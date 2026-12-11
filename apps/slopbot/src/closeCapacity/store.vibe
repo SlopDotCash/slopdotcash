@@ -1,6 +1,6 @@
 // spec/slopbot/closeCapacity.md, "Confirmed closes in the rolling day plus every unresolved attempt consume the daily cap"; spec/slopbot/closeCapacity.md, "The reopen-rate breaker stops new reservations after more than one in ten recent closes was reversed"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/slopbot/closeCapacity.md, "A reservation, its confirmation and its rejection are each recorded once, on GitHub's evidence"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { DatabaseFailure, RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
@@ -228,7 +228,7 @@ export effect function capacityState(scope: CapacityScope) {
 export effect function reserveSlot(reservation: Reservation) {
   const fence = try fenceStatement(reservation)
   const dailyCap = Math.min(Math.max(reservation.dailyCap, 0), maxDailyCap)
-  return try update(capacityAggregate(reservation, dailyCap, fence, try weekAgo(), undefined, reservation.revision), (loaded) => effect {
+  return update(capacityAggregate(reservation, dailyCap, fence, try weekAgo(), undefined, reservation.revision), (loaded) => effect {
     if (loaded.disputed) return reserved({ kind: "refused", admission: "ItemPending" }, [])
     const registry = try registryRead(reservation, loaded)
     const request = { key: { item: reservation.itemNodeId, revision: reservation.revision }, attemptId: loaded.capacity.lastAttempt + 1, fence: modelFence(reservation.fence, 1), leaseToken: 1 }
@@ -237,7 +237,12 @@ export effect function reserveSlot(reservation: Reservation) {
     try apply(loaded.capacity, { type: "reserve", request, registry })
     const attemptKey = `${reservation.claimToken}:${request.attemptId}`
     return reserved({ kind: "admitted", attemptId: request.attemptId, attemptKey }, [reservationWrite(reservation, attemptKey, loaded.iso)])
-  })
+  }) catch effect (error) => {
+    if (!(error instanceof DatabaseFailure) || !error.message.includes("malformed JSON")) throw error
+    const generation = (try (try Enforcement).project(reservation.fence.projectId)).enforcementGeneration
+    if (generation === reservation.fence.enforcementGeneration) throw error
+    return { kind: "refused", admission: "FenceChanged" } satisfies Reserved
+  }
 }
 
 export effect function confirmSlot(confirmation: Confirmation) {

@@ -215,6 +215,24 @@ layer(marketplaceIngressArea, { excludeTestServices: true, timeout: "180 seconds
       { account_id: orgAccountId, account_type: "Organization", plan_tier: "paid_org", pending_plan_tier: "none", cancelled: 0 },
     ])
 
+    const orgDowngradePending = purchasePayload("pending_change", orgAcct, freePlan, "2027-01-01T00:00:00+00:00")
+    const orgDowngradeEffective = purchasePayload("changed", orgAcct, freePlan, "2027-01-01T00:00:00+00:00")
+    const orgPaidAgain = purchasePayload("purchased", orgAcct, paidOrgPlan, "2027-01-02T00:00:00+00:00")
+    try delivered(area, "marketplace_purchase", orgDowngradePending, "mp-10")
+    try delivered(area, "marketplace_purchase", orgDowngradeEffective, "mp-11")
+    const downgraded = try area.sql("SELECT plan_tier, pending_plan_tier FROM slopbot_marketplace_accounts WHERE account_id = ?", orgAccountId)
+    try same(downgraded, [{ plan_tier: "free", pending_plan_tier: "none" }])
+    try delivered(area, "marketplace_purchase", orgPaidAgain, "mp-12")
+
+    const orgDowngradeEffectiveFirst = purchasePayload("changed", orgAcct, freePlan, "2027-01-03T00:00:00+00:00")
+    const orgDowngradePendingLate = purchasePayload("pending_change", orgAcct, freePlan, "2027-01-03T00:00:00+00:00")
+    const orgPaidRestored = purchasePayload("purchased", orgAcct, paidOrgPlan, "2027-01-04T00:00:00+00:00")
+    try delivered(area, "marketplace_purchase", orgDowngradeEffectiveFirst, "mp-13")
+    try delivered(area, "marketplace_purchase", orgDowngradePendingLate, "mp-14")
+    const downgradedReverse = try area.sql("SELECT plan_tier, pending_plan_tier FROM slopbot_marketplace_accounts WHERE account_id = ?", orgAccountId)
+    try same(downgradedReverse, [{ plan_tier: "free", pending_plan_tier: "none" }])
+    try delivered(area, "marketplace_purchase", orgPaidRestored, "mp-15")
+
     try area.sql(`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
       VALUES (${userInstallId}, ${userAccountId}, 'ada', 'User', '2026-12-06T10:00:00.000Z', 1),
              (${orgInstallId}, ${orgAccountId}, 'acme-org', 'Organization', '2026-12-06T10:00:00.000Z', 1)`)
@@ -873,5 +891,77 @@ layer(GateOnlyWorld, { excludeTestServices: true, timeout: "180 seconds" })((it)
       },
       Effect.promise(() => web.dispose()),
     )
+  })
+
+  it.effect('A paid gate-only pull request closed unmerged within fourteen days is refund due when its closing issue was wanted at opening and creates the keep label, and is kept due without writing the keep label otherwise (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { world } = try GateWorld
+    const path = "ada/gate-only-app"
+    const day = 24 * 60 * 60 * 1000
+    const openedAt = t0 + 13_000_000
+    const paidAt = openedAt + 60_000
+    const closedAt = paidAt + 60 * 60 * 1000
+    try inWorld(t0 + 12_000_000, enrollGateOnlyRepository({ repositoryId: gateOnlyRepoId, installationId: userInstallId, accountId: userAccountId, owner: "ada", repo: "gate-only-app", amountMinor: "2000000" }))
+    const [invited, plain] = try Effect.try(() => {
+      const fake = world.fake.world
+      const issue = fake.addIssue({ repo: path, author: "ada", title: "Wanted gate-only work" })
+      const item = fake.item(path, issue)
+      fake.addLabel(path, { name: "slop-wanted" })
+      fake.record(item, "labeled", fake.account("ada"), { label: { name: "slop-wanted" } })
+      const event = item.timeline[item.timeline.length - 1]
+      if (event !== undefined) item.timeline[item.timeline.length - 1] = { ...event, createdAt: new Date(openedAt - day).toISOString() }
+      const other = fake.addIssue({ repo: path, author: "ada", title: "Unwanted gate-only work" })
+      const invitedPull = fake.addPull({ repo: path, author: "carol", title: "Gate-only wanted work", body: `Closes #${issue}`, createdAt: new Date(openedAt).toISOString(), headSha })
+      const plainPull = fake.addPull({ repo: path, author: "carol", title: "Gate-only ordinary work", body: `Closes #${other}`, createdAt: new Date(openedAt).toISOString(), headSha })
+      return [invitedPull, plainPull] as const
+    })
+    const feeJob = (number: number, deliveryId: string) => ({ kind: "submission_fee" as const, deliveryId, installationId: userInstallId, repositoryId: gateOnlyRepoId, owner: "ada", repo: "gate-only-app", itemKind: "pull_request" as const, number })
+    const outcomeOf = effect (number: number) => {
+      const item = try firstRow("SELECT outcome FROM submission_fee_items WHERE repository_id = ? AND pull_number = ?", [gateOnlyRepoId, number])
+      const gate = try firstRow("SELECT state, reason FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?", [gateOnlyRepoId, number])
+      return { item, gate, labels: try pullLabels(number) }
+    }
+    const keepLabelWrites = () => world.fake.requests.filter((entry) => new URL(entry.url).pathname.startsWith(`/repositories/${gateOnlyRepoId}/labels`)).map((entry) => entry.method)
+    const gated: unknown[] = []
+    for (const number of [invited, plain]) {
+      gated.push(try inWorld(openedAt + 1000, handleGateOnlyReview({ kind: "review", deliveryId: `rev-gate-wanted-${number}`, installationId: userInstallId, repositoryId: gateOnlyRepoId, owner: "ada", repo: "gate-only-app", itemKind: "pull_request", number }, String(world.fake.app.bot.id))))
+      try Effect.promise(() => world.db.prepare("UPDATE submission_fee_items SET paid_at = ?, paid_network = 'base-mainnet', paid_deposit_id = ? WHERE repository_id = ? AND pull_number = ?").bind(new Date(paidAt).toISOString(), 200 + number, gateOnlyRepoId, number).run())
+      gated.push(try inWorld(paidAt + 1000, refreshSubmissionFee(feeJob(number, `fee-wanted-paid-${number}`))))
+      try Effect.try(() => {
+        const pull = world.fake.world.pull(path, number)
+        pull.state = "closed"
+        pull.closedAt = new Date(closedAt).toISOString()
+      })
+    }
+    const decidedAt = closedAt + 7 * day + 60 * 60 * 1000
+    const writesBefore = keepLabelWrites().length
+    const plainRefreshed = try inWorld(decidedAt, refreshSubmissionFee(feeJob(plain, "fee-wanted-plain")))
+    const plainLabelWrites = keepLabelWrites().slice(writesBefore)
+    const keepLabelAfterPlain = try Effect.try(() => world.fake.world.repo(path).labels.has("slop-keep-fee"))
+    const invitedRefreshed = try inWorld(decidedAt, refreshSubmissionFee(feeJob(invited, "fee-wanted-invited")))
+    const keepLabelAfterInvited = try Effect.try(() => world.fake.world.repo(path).labels.has("slop-keep-fee"))
+    try same({
+      gated,
+      plainRefreshed,
+      plain: try outcomeOf(plain),
+      plainLabelWrites,
+      keepLabelAfterPlain,
+      invitedRefreshed,
+      invited: try outcomeOf(invited),
+      keepLabelAfterInvited,
+    }, {
+      gated: [
+        { kind: "settled", result: "fee-needed" },
+        { outcome: "submission fee paid", review: true },
+        { kind: "settled", result: "fee-needed" },
+        { outcome: "submission fee paid", review: true },
+      ],
+      plainRefreshed: { outcome: "submission fee: kept_due: closed", review: false },
+      plain: { item: { outcome: "kept_due" }, gate: { state: "paid", reason: "kept_due: closed" }, labels: [feePaidLabel] },
+      plainLabelWrites: [],
+      keepLabelAfterPlain: false,
+      invitedRefreshed: { outcome: "submission fee: refund_due: wanted", review: false },
+      invited: { item: { outcome: "refund_due" }, gate: { state: "paid", reason: "refund_due: wanted" }, labels: [feePaidLabel] },
+      keepLabelAfterInvited: true,
+    })
   })
 })

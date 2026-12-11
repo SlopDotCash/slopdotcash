@@ -89,10 +89,11 @@ effect function completeSignIn() {
   if (member === undefined || actor !== member.actor_id) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
   const token = base64url(try randomBytes(32))
   const db = try D1
-  try db.batch([
+  const results = try db.batch([
     sql`DELETE FROM wallet_sessions WHERE expires_at <= ${at}`,
-    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)})`,
+    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)} WHERE NOT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${member.actor_id}) AND EXISTS (SELECT 1 FROM points_members WHERE actor_id = ${member.actor_id} AND closed_at IS NULL)`,
   ])
+  if (results[1]?.changes !== 1) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
   return pointsJson({ signedIn: true, githubLogin: member.login }, sessionCookieHeader(token, walletSessionLifetime))
 }
 

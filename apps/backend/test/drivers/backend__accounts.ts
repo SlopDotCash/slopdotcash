@@ -247,7 +247,7 @@ async function dispatch(event: Event, by: unknown): Promise<"accepted" | "refuse
     }
     case "startX": {
       const flow = { state: hex(), browser: hex() };
-      return settle({ kind: "startX", stateHash: flow.state, browserHash: flow.browser, verifier: "sealed", iv: "iv" }, session(by), () => world.flows.set(++world.lastFlow, flow));
+      return settle({ kind: "startX", requestPublic: event.requestPublic, stateHash: flow.state, browserHash: flow.browser, verifier: "sealed", iv: "iv" }, session(by), () => world.flows.set(++world.lastFlow, flow));
     }
     case "claimXCallback": {
       const flow = world.flows.get(event.flowId) ?? { state: hex(), browser: hex() };

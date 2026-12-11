@@ -35,4 +35,22 @@ describe("historicalParts envelope media type handling", () => {
     const latin1 = await encodeMultipart("application/json; charset=iso-8859-1");
     expect(await historicalParts(latin1.bytes, latin1.contentType)).toBeUndefined();
   });
+
+  it("rejects malformed charset values that merely start with utf-8", async () => {
+    for (const envelopeType of [
+      "application/json; charset=utf-8=junk",
+      "application/json; charset=utf-8=iso-8859-1",
+      "application/json; charset=\"utf-8",
+      "application/json; charset=utf-8\"",
+    ]) {
+      const malformed = await encodeMultipart(envelopeType);
+      expect(await historicalParts(malformed.bytes, malformed.contentType)).toBeUndefined();
+    }
+
+    const quoted = await encodeMultipart("application/json; charset=\"utf-8\"");
+    expect(await historicalParts(quoted.bytes, quoted.contentType)).toEqual({
+      envelope: JSON.stringify({ ok: true }),
+      bundle: new Uint8Array([1, 2, 3]),
+    });
+  });
 });

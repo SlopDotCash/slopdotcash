@@ -38,14 +38,14 @@ import { commitAll, testGit } from "@repo/platform/testing/git"
 
 type Variant = "clean" | "pruned" | "disagreeing" | "failing"
 
-interface Chain { anchor: string }
+interface Chain { anchor: string; finalized: number }
 
 interface Endpoint { readonly url: string; readonly blocks: Array<number> }
 
 service Fixture {
   readonly db: D1Database
   readonly chain: Chain
-  readonly endpoints: Readonly<Record<"first" | "second" | Exclude<Variant, "clean">, Endpoint>>
+  readonly endpoints: Readonly<Record<"first" | "second" | "replacement" | Exclude<Variant, "clean">, Endpoint>>
 }
 
 const anchorSlot = 40
@@ -106,7 +106,7 @@ function chainRpc(chain: Chain, variant: Variant, blocks: Array<number>): Handle
     const call = JSON.parse(await request.text()) as RpcCall
     if (call.method === "getBlock" && signaturesOnly(call.params[1])) blocks.push(Number(call.params[0]))
     if (variant === "failing" && call.method === "getBlock") return new Response("upstream failure", { status: 500, headers: { "content-type": "text/plain" } })
-    return unlandedAnswer({ genesis, firstAvailable: variant === "pruned" ? anchorSlot + 1 : 0, tipSlot, block: (slot) => blockAt(chain, variant, slot) }, call)
+    return unlandedAnswer({ genesis, firstAvailable: variant === "pruned" ? anchorSlot + 1 : 0, tipSlot: chain.finalized, block: (slot) => blockAt(chain, variant, slot) }, call)
   }
 }
 
@@ -118,10 +118,10 @@ effect function served(chain: Chain, variant: Variant) {
 
 const Started = Layer.effect(Fixture, effect {
   const started = try acquireRelease(promise(() => journalDatabase("fees-expiry")), (opened) => promise(() => opened[Symbol.asyncDispose]()))
-  const chain: Chain = { anchor: "" }
+  const chain: Chain = { anchor: "", finalized: tipSlot }
   const first = try served(chain, "clean")
   const second = try served(chain, "clean")
-  return { db: started.db, chain, endpoints: { first, second, pruned: try served(chain, "pruned"), disagreeing: try served(chain, "disagreeing"), failing: try served(chain, "failing") } }
+  return { db: started.db, chain, endpoints: { first, second, replacement: try served(chain, "clean"), pruned: try served(chain, "pruned"), disagreeing: try served(chain, "disagreeing"), failing: try served(chain, "failing") } }
 })
 
 interface World {
@@ -515,6 +515,33 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       mainnetLoopback: [],
     })
   })
+
+  for (const legacyRetry of [false, true]) {
+    it.effect(`A replaced primary operator resumes from the recovery operator's retained tip${legacyRetry ? ", restarting a page an older worker kept at a later tip," : ""} and the send expires once both operators complete matching histories (spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"; spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change")`, () => effect {
+      try labelled()
+      const { chain, endpoints } = try Fixture
+      const world = try unlanded(legacyRetry ? 808 : 807)
+      chain.finalized = 100
+      const outcomes = [(try attempt(world, endpoints.first, endpoints.second)).outcome]
+      chain.finalized = tipSlot
+      if (legacyRetry) outcomes.push((try attempt(world, endpoints.replacement, endpoints.pruned)).outcome)
+      const tips = (try evidence(world)).scans.map((row) => row[5])
+      for (let run = 0; run < 2; run++) outcomes.push((try attempt(world, endpoints.replacement, endpoints.second)).outcome)
+      const restarted = legacyRetry ? [["replacement", 1, 32, false, 73, tipSlot], ["replacement", 2, 32, false, 62, 100]] : [["replacement", 1, 32, false, 62, 100]]
+
+      try same({ outcomes, tips, proven: try evidence(world) }, {
+        outcomes: legacyRetry ? ["held", "held", "held", "expired"] : ["held", "held", "expired"],
+        tips: legacyRetry ? [100, 100, tipSlot] : [100, 100],
+        proven: {
+          scans: [["first", 1, 32, false, 62, 100], ["second", 1, 32, false, 62, 100], ...restarted, ["second", 2, 52, true, anchorSlot, 100], ["replacement", restarted.length + 1, 52, true, anchorSlot, 100]],
+          digests: 1,
+          sends: [["failed", "blockhash expired; two independent retained histories prove no inclusion"]],
+          gas: [["0", true]],
+          proofs: [["replacement", "second"]],
+        },
+      })
+    })
+  }
 
   it.effect(`Qualify the public Solana RPC pair from the retained synthetic witness, refusing any retained record its pages do not reconstruct, a pair of one operator, a prior witness that went past qualification or whose digest or history differs, a rotation without protected manual main and the private candidate, and a rotation whose fee source or fee database differs from the reviewed checkout, before any receipt or lease write (spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"; spec/fees/solanaRpcRotation.md, "A rotation starts only from protected manual main, the exact pinned active version and byte-identical fee source"; spec/fees/solanaRpcRotation.md, "A prior failed run's witness supplies history only, never authority")`, () => scoped(effect {
     const fs = try FileSystem.FileSystem
