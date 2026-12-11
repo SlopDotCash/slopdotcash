@@ -1,6 +1,7 @@
-// spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"
+// spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
 import { assert, describe, it } from "@effect/vitest";
 import type { EvmAddress } from "../src/chain/evm/abi.ts";
+import { pickReasonOk } from "../src/prizes/record.ts";
 import { type PrizeListRow, type PrizeVaultView, prizePrecheck } from "../src/signer/prizeChecks.ts";
 
 const view: PrizeVaultView = {
@@ -41,5 +42,13 @@ describe("prize signer pick reason length", () => {
   it("measures the trimmed reason at both bounds", () => {
     assert.strictEqual(prizePrecheck(rowWithReason(`  ${"a".repeat(500)}  `), view).kind, "entries");
     assert.deepStrictEqual(prizePrecheck(rowWithReason(`  ${"a".repeat(19)}  `), view), { kind: "refused", reason: "reason_missing" });
+  });
+
+  it("gives the same answer at submission and at signing", () => {
+    for (const [count, accepted] of [[19, false], [20, true], [500, true], [501, false]] as const) {
+      const reason = "🏆".repeat(count);
+      assert.strictEqual(pickReasonOk(reason), accepted);
+      assert.strictEqual(prizePrecheck(rowWithReason(reason), view).kind === "entries", accepted);
+    }
   });
 });
