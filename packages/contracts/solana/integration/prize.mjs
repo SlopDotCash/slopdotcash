@@ -47,7 +47,12 @@ export function bytes32(value) {
       ? /^[0-9a-f]{64}$/iu.test(value)
         ? Buffer.from(value, "hex")
         : null
-      : Buffer.from(value);
+      : Array.isArray(value) &&
+          !value.every(
+            (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
+          )
+        ? null
+        : Buffer.from(value);
   if (!bytes || bytes.length !== 32)
     throw new Error("Expected 32 bytes or 64 hex digits");
   return bytes;

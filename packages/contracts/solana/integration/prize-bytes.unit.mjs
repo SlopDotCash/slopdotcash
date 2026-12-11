@@ -154,6 +154,9 @@ test("numbers out of range are refused, not wrapped", () => {
   assert.throws(() => prize.u32(2 ** 32), RangeError);
   assert.throws(() => prize.i64(1n << 63n), RangeError);
   assert.throws(() => prize.bytes32("ab"));
+  assert.throws(() => prize.bytes32([256, ...Array(31).fill(0)]));
+  assert.throws(() => prize.bytes32([-1, ...Array(31).fill(0)]));
+  assert.throws(() => prize.bytes32([1.5, ...Array(31).fill(0)]));
   assert.equal(prize.feeFor(101), 3n);
   assert.equal(prize.feeFor(1), 1n);
   assert.equal(prize.feeFor(1_000_000), 20_000n);
