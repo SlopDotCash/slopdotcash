@@ -1054,6 +1054,46 @@ describe("emulate/cli", () => {
     expect(badUrlErr.code).toBe(1);
     expect(badUrlErr.stdout).not.toContain("supersecret123");
   });
+
+  it("rejects non-integer --timeout values for start and stop with a usage error", async () => {
+    const root = makeTempDir("vs-emu-cli-timeout-");
+    for (const subcommand of ["start", "stop"]) {
+      for (const timeout of ["500ms", "1.5", "1e3", "0", "-5", ""]) {
+        const result = await runCliAt(root, [subcommand, "--service", "demo", "--timeout", timeout, "--json"]);
+        expect(result.code).toBe(2);
+        expect((JSON.parse(result.stdout) as { ok: boolean; error: string })).toEqual({
+          ok: false,
+          error: `--timeout must be a positive integer (got ${timeout})`,
+        });
+      }
+    }
+  });
+
+  it("refuses extra positional arguments at the vibestack entry point instead of silently discarding them", async () => {
+    const root = makeTempDir("vs-emu-cli-positional-");
+    fs.mkdirSync(path.join(root, "emulators"), { recursive: true });
+    fs.writeFileSync(path.join(root, "emulators", "manifest.json"), '{"version":1,"entries":[]}\n');
+    for (const [args, message] of [
+      [["ps", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["start", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["stop", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+      [["audit", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["status", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["capture", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [["verify", "extra", "--json"], 'Unexpected positional argument "extra".'],
+      [
+        ["start", "--service", "svc-a", "svc-b", "svc-c", "--json"],
+        'Unexpected positional argument "svc-b".',
+      ],
+    ] as const) {
+      const result = await runCliAt(root, [...args]);
+      expect(result.code).toBe(2);
+      expect((JSON.parse(result.stdout) as { ok: boolean; error: string })).toEqual({ ok: false, error: message });
+    }
+    const single = await runCliAt(root, ["ps", "svc-a", "--json"]);
+    expect(single.code).toBe(0);
+    expect((JSON.parse(single.stdout) as { ok: boolean }).ok).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1224,6 +1264,43 @@ describe("emulate/verifier-regressions", () => {
     );
     const auditRes = auditExternalServices(auditDir);
     expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
+  });
+
+  it("keeps an unscoped fault armed when resetting a single namespace", async () => {
+    const srv = await createEmulatorServer<{ n: number }>({
+      createInitial: () => ({ n: 0 }),
+      onRequest: (_req, res, ctx) => {
+        const cur = ctx.getState();
+        ctx.setState({ n: cur.n + 1 });
+        sendJson(res, 200, { ns: ctx.namespace, n: cur.n + 1 });
+      },
+    });
+    runningServers.push(srv);
+
+    // Arm a fault with no namespace: it applies to every namespace.
+    await fetch(`${srv.origin}/__control/fault`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path: "/hit", status: 503, remaining: 5 }),
+    });
+    expect(srv.faults.list()).toHaveLength(1);
+
+    // The fault fires for another namespace before the reset.
+    expect((await fetch(`${srv.origin}/hit`, { headers: { "x-vibestack-namespace": "other" } })).status).toBe(503);
+
+    // Reset only the default namespace: the unscoped fault must stay armed for "other".
+    await fetch(`${srv.origin}/__control/reset`, { method: "POST" });
+    expect(srv.faults.list()).toHaveLength(1);
+    expect(srv.faults.list("other")).toHaveLength(1);
+    expect((await fetch(`${srv.origin}/hit`, { headers: { "x-vibestack-namespace": "other" } })).status).toBe(503);
+
+    // Reset-all still clears the unscoped fault.
+    await fetch(`${srv.origin}/__control/reset`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ all: true }),
+    });
+    expect(srv.faults.list()).toHaveLength(0);
   });
 
   it("supports per-route preflightHeaders, onUpgrade WebSocket/socket handlers with namespace context, and filters RFC 2606 + meta/stories fixtures", async () => {
