@@ -1,9 +1,11 @@
 import { assert, it, layer } from "@effect/vitest"
 import { ed25519 } from "@noble/curves/ed25519.js"
+import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import { type Address, SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { keyBytes as keyOf } from "../src/chain/solana/pda.ts"
 import { type Built, ed25519Verification } from "../src/chain/solana/instructions.ts"
 import type { Instruction } from "../src/chain/solana/transactions.ts"
 import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
@@ -116,6 +118,18 @@ it.effect('source digests differ for another prize, batch or actor (spec/contrac
   assert.strictEqual(new Set(digests.slice(0, 7)).size, 7)
   assert.strictEqual(digests[7], digests[0])
   assert.match(digests[0], /^0x[0-9a-f]{64}$/u)
+  const batches = try Effect.try(() => {
+    const prize = at.prize(SYSTEM_PROGRAM, word("13".repeat(32)))
+    const actors = [1n, 2n, 3n, 77n, 9_007_199_254_740_993n]
+    const digestsOf: Record<number, string[]> = { 1: [], 2: [], 4294967295: [] }
+    for (const batch of [1, 2, 0xffffffff]) for (const actorId of actors) digestsOf[batch]?.push(pickSourceDigestSolana(prize, batch, actorId))
+    const tail = bytesToHex(sha256(new Uint8Array([...new TextEncoder().encode("slop-prize-pick-v1"), ...keyOf(prize), 2, 0, 0, 0, 77, 0, 0, 0, 0, 0, 0, 0])).slice(0, 28))
+    return { first: digestsOf[1] ?? [], second: digestsOf[2] ?? [], last: digestsOf[0xffffffff] ?? [], expected: `0x00000002${tail}`, actual: pickSourceDigestSolana(prize, 2, 77n) }
+  })
+  assert.strictEqual(batches.actual, batches.expected)
+  assert.ok(batches.first.every((low) => batches.second.every((high) => low < high)))
+  assert.ok(batches.second.every((low) => batches.last.every((high) => low < high)))
+  assert.ok(batches.first.every((digest) => digest.startsWith("0x00000001")))
 })
 
 it.effect('payable binding is prior until the replacement activates (spec/contracts/solanaPrize.md, "Anyone pays a committed award to the wallet of its actor\'s payable binding, at the version the caller names"; spec/contracts/solanaPrize.md, "The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline")', () => effect {
@@ -261,5 +275,15 @@ layer(Started, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     assert.strictEqual(decodeStaging(raw.Config), undefined)
     const discriminators = try Effect.try(() => Object.keys(decoders).map((name) => [[...accountDiscriminator(name)], [...(fixtures.idlAccounts.find((account) => account.name === name)?.discriminator ?? [])]]))
     assert.deepStrictEqual(discriminators.map(([ours]) => ours), discriminators.map(([, idl]) => idl))
+
+    const second = try Effect.try(() => {
+      const entries = sortedEntries([11n, 10n].map((actorId) => ({ actorId, gross: actorId * 10_000n, sourceDigest: pickSourceDigestSolana(picksPrize, 2, actorId) })))
+      const root = prizeRoot(entries)
+      return { entries, message: prizePicksMessage({ programId: chain.programId, prize: picksPrize, networkDomain: chain.config.network, root, total: 210_000n, count: 2, batch: 2 }) }
+    })
+    try send(keys.sponsor, () => [unwrap(openStaging(addresses, { stager: sponsor, prize: picksPrize })), unwrap(stageEntries(addresses, { stager: sponsor, prize: picksPrize, entries: second.entries }))])
+    try send(keys.sponsor, () => [plan.attest(second.message), commitPicks(addresses, { owner: sponsor, prize: picksPrize, batch: 2 })])
+    const afterSecond = decodePrize(try read(picksPrize))
+    assert.deepStrictEqual({ batches: afterSecond?.picksBatches, last: afterSecond?.lastPickSource, above: (second.entries[0]?.sourceDigest ?? "") > pick.sourceDigest }, { batches: 2, last: second.entries[1]?.sourceDigest, above: true })
   }, 600_000)
 })

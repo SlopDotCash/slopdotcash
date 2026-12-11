@@ -1,4 +1,4 @@
--- spec/settlement/prizePots.md, "A pot pays in the network's stablecoin, or in a project token the registrar allows, within whole-token bounds".
+-- spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token".
 CREATE TABLE prize_award_lists_0247_copy AS SELECT * FROM prize_award_lists;
 DROP INDEX prize_award_lists_ready;
 DROP TABLE prize_award_lists;
