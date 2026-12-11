@@ -19,6 +19,7 @@ export interface SolanaPrizeFacts {
   readonly owner: Address
   readonly identityAuthority: Address
   readonly splitSigner: Address
+  readonly statedAmount: bigint
   readonly free: bigint
   readonly picksBatches: number
   readonly frozen: boolean
@@ -78,6 +79,7 @@ export effect function verifySolanaPrize(pin: SolanaPrizePin, reviews: ReadonlyA
     owner,
     identityAuthority: config.identityAuthority,
     splitSigner: config.splitSigner,
+    statedAmount: state.statedAmount,
     free: state.free,
     picksBatches: state.picksBatches,
     frozen: config.frozen,

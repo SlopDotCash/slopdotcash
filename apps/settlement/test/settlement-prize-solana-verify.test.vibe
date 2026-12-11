@@ -151,7 +151,7 @@ layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTe
     const { chain, pin, review, terms, picksId, otherMint, otherId } = try Bench
     const { addresses, keys } = chain
     try send(chain, keys.authority, () => [removeUpgradeAuthority(addresses, { authority: keys.authority.address })])
-    const facts = { ...terms, rule: "split" as const, mint: USDC, owner: keys.sponsor.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, free: AMOUNT, picksBatches: 0, frozen: false, rotationPending: false } satisfies SolanaPrizeFacts
+    const facts = { ...terms, rule: "split" as const, mint: USDC, owner: keys.sponsor.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, statedAmount: AMOUNT, free: AMOUNT, picksBatches: 0, frozen: false, rotationPending: false } satisfies SolanaPrizeFacts
     assert.deepStrictEqual(try verdict(pin, [review]), facts)
     const picksPrize = try Effect.try(() => addresses.prize(keys.sponsor.address, picksId))
     assert.deepStrictEqual(try verdict({ ...pin, prizeId: picksId, prize: picksPrize }, [review]), { ...facts, rule: "picks", free: 0n })
