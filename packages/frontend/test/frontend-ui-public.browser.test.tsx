@@ -820,7 +820,7 @@ describe("Read public standings without the owners' own", () => {
   // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
   it("Home ranks the summary the journal publishes", async () => {
     const { summary } = await publishPoints();
-    const published: { readonly collectedThrough?: string } = JSON.parse(summary);
+    const published = JSON.parse(summary) as { readonly collectedThrough?: string | null };
     const collectedThrough = published.collectedThrough ?? "2026-10-01T00:00:00.000Z";
     await site.serve(summaryPath, 200, { ...published, collectedThrough });
     await site.clock(new Date(Date.parse(collectedThrough) + 30.5 * 3_600_000).toISOString());
