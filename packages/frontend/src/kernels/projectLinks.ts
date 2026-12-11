@@ -25,7 +25,7 @@ export const maxLinkLength = 500;
 
 const xHandlePattern = /^[A-Za-z0-9_]{1,15}$/u;
 
-const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "twitter.com", "www.twitter.com"]);
+const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 
 const schemePattern = /^[a-z][a-z0-9+.-]*:/iu;
 
