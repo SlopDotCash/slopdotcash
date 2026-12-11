@@ -87,6 +87,45 @@ authority, keypair-only destinations, the shared network domain, program ID
 and initialisation order, the 2% fee taking an award below 50 units) are
 recorded in the review files and need no change.
 
+## Final whole-branch review and the last fix
+
+After the fixes above, a third AI-assisted review read the whole branch
+(program, tests, planner, spec and runbook) on 10 December 2026. It found no
+Critical issue and two Important ones, both about the freeze:
+
+- **The two releases were not stopped by a freeze** (I-1). `reclaim_award`
+  was refused while frozen, but `release_uncommitted_split` and
+  `release_uncommitted_picks` were not, so during a freeze the owner could
+  still take back the part of a committed list whose awards had not been
+  committed yet.
+- **A registrar that can never unfreeze held unpaid awards for good** (I-2).
+  With a 2 of 2 registrar, one lost key while frozen meant no payment and no
+  reclaim, ever, in a program nobody can change.
+
+Fixed in commit aecbbb9ba (with tests that failed before the change):
+
+- Both releases now take the Config account and are refused while frozen
+  (`Frozen`), as `reclaim_award` is.
+- A reclaim or a release is allowed even while frozen once 730 days
+  (`FROZEN_LONG_STOP`, twice the 365-day period) have passed since the commit
+  time it already measures from: the award's for a reclaim, the split's or
+  the batch's for a release. Before that, and in every other respect, each
+  instruction is unchanged. No error code, account layout or seed changed.
+
+What this costs, accepted by the operator: if the program stays frozen for
+730 days, sponsors can take back unpaid awards, and the contributors behind
+them are never paid by the program. Until then the money cannot move.
+
+Still open for the owner before deployment: 2 of 2 or 2 of 3 for the
+registrar. The runbook states the risk of 2 of 2 in step 1. The six minor
+points of the final review were wording in the runbook and are corrected
+there.
+
+These last bytes were tested by the LiteSVM suites on the `--arch v2` build.
+They have not been run on devnet; the devnet runs used the bytes before this
+fix. The `solana-prize` CI job runs the validator suite on the `--arch v3`
+build.
+
 ## Not reviewed
 
 - Off-chain services: the attester and split signer Workers, the keeper,

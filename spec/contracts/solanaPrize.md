@@ -52,7 +52,10 @@ The rest follows from those two and from Solana's account model:
   10 December 2026): an allowed mint must have 6 decimals; the owner's cancel
   of a pending replacement binding counts toward the three-cancel cap even
   while the binding before it is live, where the EVM vault never counts it;
-  and `reclaim_award` is refused while frozen, where the EVM vault allows it.
+  and `reclaim_award`, `release_uncommitted_split` and
+  `release_uncommitted_picks` are refused while frozen until 730 days after
+  the commit time each measures from, where the EVM vault allows a reclaim
+  whenever its 365 days have passed.
 - Refusals are the program's `PrizeError` codes, named as on EVM where the
   meaning is the same, with these departures: the EVM `VoidedSplit` is
   `SplitVoided`; `DuplicateAward` and `DuplicatePrize` do not exist, because a
@@ -101,8 +104,13 @@ prize:
   authority; it becomes payable after 3 days unless the registrar proposes an
   identity authority rotation (cancels then stop counting) or freezes the
   program and voids the binding.
-- A registrar that freezes the program and never unfreezes it holds unpaid
-  awards for good, since `reclaim_award` is refused while frozen.
+- A registrar that freezes the program and can never unfreeze it, for
+  example after losing a key, stops payments for good. It does not hold the
+  money for good: from 730 days after a list's commit the owner can reclaim
+  that list's unpaid awards and release its uncommitted remainder even while
+  frozen, then withdraw. The cost is that the contributors behind those
+  awards are never paid by the program, and that for those 730 days nobody
+  can move the money.
 
 ## Story: Pin the program's keys
 
@@ -148,6 +156,7 @@ pure val maxPayoutPeriod = 90 * day
 pure val splitReview = 72 * 3600
 pure val backstop = 90 * day
 pure val unclaimedAfter = 365 * day
+pure val frozenLongStop = 2 * unclaimedAfter
 pure val rotationDelay = 7 * day
 pure val rebindDelay = 3 * day
 pure val maxListEntries = 500
@@ -300,15 +309,20 @@ pure def sometimesSplitSignerRotated(p: Prize): bool = p.configured and p.splitS
 pure def sometimesRegistrarTransferred(p: Prize): bool = p.configured and p.registrar == "nextAttester"
 ```
 
-### The registrar freezes bindings, split proposals and commits, picks, award commits, payments and award reclaims, and lifts the freeze only with no rotation pending
+### The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending
 
 `freeze` stops `bind_wallet`, `propose_split`, `commit_split`,
-`commit_split_award`, `commit_picks`, `commit_pick_award`, `pay` and
-`reclaim_award`; while frozen the registrar may void a pending split or an
-actor's bindings. Deposits, staging, objections, binding cancellations,
-withdrawals, releases and fee claims still work, and every deadline keeps
-running. Stopping reclaims means a long freeze cannot hand the sponsor every
-unpaid award (operator decision, 10 December 2026).
+`commit_split_award`, `commit_picks`, `commit_pick_award`, `pay`,
+`reclaim_award`, `release_uncommitted_split` and
+`release_uncommitted_picks`; while frozen the registrar may void a pending
+split or an actor's bindings. Deposits, staging, objections, binding
+cancellations, withdrawals and fee claims still work, and every deadline
+keeps running. Stopping reclaims and releases means a freeze cannot hand the
+sponsor every unpaid award or uncommitted remainder. The stop is not for
+good: from 730 days after the commit time each measures from, a reclaim or a
+release is allowed even while frozen, so a registrar that can never unfreeze
+cannot hold a sponsor's money for good (operator decision,
+10 December 2026).
 `unfreeze` is refused while an identity authority or split signer rotation
 is pending.
 
@@ -632,18 +646,20 @@ pure def sometimesAwardCommitted(p: Prize): bool = p.awards.length() > 0
 pure def sometimesAwardCommittedLate(p: Prize): bool = p.awards.some(a => a.committedAt < p.now - day)
 ```
 
-### From 365 days after a list's commit, the owner returns its uncommitted remainder to free funds once, and no later award of that list commits
+### From 365 days after a list's commit, or 730 days while frozen, the owner returns its uncommitted remainder to free funds once, and no later award of that list commits
 
 `release_uncommitted_split` and `release_uncommitted_picks` move the part of
 a committed list whose awards were never committed from its reservation to
 free funds and mark the list released. With every entry checked at staging
 this should not be needed; it exists so no money is held for good (operator
-decision, 10 December 2026). Committed awards are untouched.
+decision, 10 December 2026). Committed awards are untouched. Both are refused
+while frozen until 730 days after the list's commit.
 
 ```quint
 pure def canReleaseUncommittedSplit(p: Prize, by: str): bool =
   p.created and by == p.owner and p.split.committed and not(p.split.released)
     and p.now >= p.split.committedAt + unclaimedAfter
+    and (not(p.frozen) or p.now >= p.split.committedAt + frozenLongStop)
 pure def releaseUncommittedSplit(p: Prize, by: str): Prize =
   val amount = p.split.total - p.split.awarded
   { ...p, reservedLists: p.reservedLists - amount, free: p.free + amount, split: { ...p.split, released: true } }
@@ -651,6 +667,7 @@ pure def canReleaseUncommittedPicks(p: Prize, batch: int, by: str): bool =
   val b = batchFor(p.batches, batch)
   p.created and by == p.owner and batch > 0 and b.batch == batch and not(b.released)
     and p.now >= b.committedAt + unclaimedAfter
+    and (not(p.frozen) or p.now >= b.committedAt + frozenLongStop)
 pure def releaseUncommittedPicks(p: Prize, batch: int, by: str): Prize =
   val b = batchFor(p.batches, batch)
   { ...p, reservedLists: p.reservedLists - (b.total - b.awarded), free: p.free + (b.total - b.awarded),
@@ -660,6 +677,11 @@ pure def stepReleaseAfterAYear(before: Prize, after: Prize): bool =
     implies before.now >= before.split.committedAt + unclaimedAfter)
   and after.batches.every(b => (b.released and not(batchFor(before.batches, b.batch).released))
     implies before.now >= b.committedAt + unclaimedAfter)
+pure def stepFrozenReleaseOnlyAtLongStop(before: Prize, after: Prize): bool = before.frozen implies (
+  ((after.split.released and not(before.split.released))
+    implies before.now >= before.split.committedAt + frozenLongStop)
+  and after.batches.every(b => (b.released and not(batchFor(before.batches, b.batch).released))
+    implies before.now >= b.committedAt + frozenLongStop))
 pure def sometimesSplitReleased(p: Prize): bool = p.split.released
 pure def sometimesPicksReleased(p: Prize): bool = p.batches.some(b => b.released and b.awarded < b.total)
 ```
@@ -824,13 +846,14 @@ pure def sometimesWithdrawn(p: Prize): bool = p.grossWithdrawn > 0
 pure def sometimesWithdrawnAtBackstop(p: Prize): bool = p.grossWithdrawn > 0 and splitPending(p)
 ```
 
-### An award unpaid 365 days after its list's commit returns to free funds by the owner's call, never while frozen, and is never paid
+### An award unpaid 365 days after its list's commit, or 730 days while frozen, returns to free funds by the owner's call and is never paid
 
 ```quint
 pure def canReclaimAward(p: Prize, source: int, by: str): bool =
   val a = awardFor(p.awards, source)
-  p.created and not(p.frozen) and by == p.owner and a.actor != 0 and not(a.paid) and not(a.reclaimed)
+  p.created and by == p.owner and a.actor != 0 and not(a.paid) and not(a.reclaimed)
     and p.now >= a.committedAt + unclaimedAfter
+    and (not(p.frozen) or p.now >= a.committedAt + frozenLongStop)
 pure def reclaimAward(p: Prize, source: int, by: str): Prize =
   val a = awardFor(p.awards, source)
   { ...p, awards: withAward(p.awards, { ...a, reclaimed: true }), free: p.free + a.gross,
@@ -838,11 +861,14 @@ pure def reclaimAward(p: Prize, source: int, by: str): Prize =
 pure def stepReclaimAfterAYear(before: Prize, after: Prize): bool = after.awards.every(a =>
   not(a.reclaimed) or awardFor(before.awards, a.source).reclaimed
     or (before.now >= a.committedAt + unclaimedAfter and not(a.paid)))
-pure def stepNoReclaimWhileFrozen(before: Prize, after: Prize): bool = before.frozen implies after.awards.every(a =>
-  not(a.reclaimed) or awardFor(before.awards, a.source).reclaimed)
+pure def stepFrozenReclaimOnlyAtLongStop(before: Prize, after: Prize): bool = before.frozen implies after.awards.every(a =>
+  not(a.reclaimed) or awardFor(before.awards, a.source).reclaimed
+    or before.now >= a.committedAt + frozenLongStop)
 pure def stepReclaimedNeverPaid(before: Prize, after: Prize): bool = after.awards.every(a =>
   not(awardFor(before.awards, a.source).reclaimed) or (a.reclaimed and not(a.paid)))
 pure def sometimesReclaimed(p: Prize): bool = p.awards.some(a => a.reclaimed)
+pure def sometimesReclaimedWhileFrozen(p: Prize): bool =
+  p.frozen and p.awards.some(a => a.reclaimed and p.now >= a.committedAt + frozenLongStop)
 ```
 
 ### Anyone moves accrued fees to a token account the fee recipient owns
@@ -858,8 +884,8 @@ pure def sometimesFeesClaimed(p: Prize): bool = p.claimedFees > 0
 
 These sets bound simulation only. The window ends at 1,000; the samples reach
 the review end, a replacement's activation, a commit just before the payout
-deadline, both payout deadlines, the last proposal time, the backstop and a
-year after a commit.
+deadline, both payout deadlines, the last proposal time, the backstop, a
+year after a commit and two years after one.
 
 ```quint
 pure val registrarValues = Set("registrar", "attester")
@@ -898,7 +924,7 @@ pure val walletSignedValues = Set(true, false)
 pure val sourceValues = Set(0, 10, 11, 12)
 pure val recipientValues = Set("fees", "other")
 pure val grossValues = Set(0, 46, 50, 100)
-pure val timestampValues = Set(500, 1000, 260200, 260201, 1200000, 1210600, 7517800, 7777000, 39400000)
+pure val timestampValues = Set(500, 1000, 260200, 260201, 1200000, 1210600, 7517800, 7777000, 39400000, 63100000)
 pure val weight_deposit = 4
 pure val weight_stageEntries = 4
 pure val weight_proposeSplit = 4
@@ -1032,6 +1058,19 @@ pure val eval_witness_sometimesReclaimed = (
   ("commitPicks", 1, true, "sponsor"),
   ("commitPickAward", 1, { actor: 1, gross: 50, source: 12 }, "keeper"),
   ("tick", 39400000, "other"),
+  ("reclaimAward", 12, "sponsor"))
+pure val eval_witness_sometimesReclaimedWhileFrozen = (
+  ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
+  ("setAllowedMint", "usdc", true, true, "registrar"),
+  ("createPrize", 1, "usdc", 1, 1000, 1210600, SponsorPicks, 100, "sponsor"),
+  ("deposit", 100, true, "other"),
+  ("openStaging", "sponsor"),
+  ("stageEntries", List({ actor: 1, gross: 50, source: 12 }), "sponsor"),
+  ("tick", 1000, "other"),
+  ("commitPicks", 1, true, "sponsor"),
+  ("commitPickAward", 1, { actor: 1, gross: 50, source: 12 }, "keeper"),
+  ("freeze", "registrar"),
+  ("tick", 63100000, "other"),
   ("reclaimAward", 12, "sponsor"))
 pure val eval_witness_sometimesPendingCancelled = (
   ("initializeConfig", "registrar", "attester", "signer", "fees", 7, 0, "deployer"),
