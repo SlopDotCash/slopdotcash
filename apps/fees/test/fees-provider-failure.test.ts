@@ -47,8 +47,8 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
   });
   it("keeps the EVM identity, balance and status methods fees itself calls, and still drops an unlisted method", () => {
         for (const method of ["eth_chainId", "eth_getBalance", "eth_getTransactionByHash"]) {
-        expect(providerFailureOf({ _tag: "RpcUnavailable", method, message: "RPC HTTP failure: 401" }, "evm-rpc")).toEqual({
-          provider: "evm-rpc",
+    expect(providerFailureOf({ _tag: "RpcUnavailable", method, message: "RPC HTTP failure: 401" }, "evm-rpc")).toEqual({
+      provider: "evm-rpc",
         stage: "rpc-response",
         method,
         httpStatus: 401,
