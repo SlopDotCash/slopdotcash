@@ -3,8 +3,10 @@ import { clearanceStateLabel } from "../src/screens/admin/vetting.ts";
 import { caseOf } from "../src/screens/security/cases/case.schema.ts";
 import {
   awardText,
+  escalationLabel,
   eventLabel,
   listPresentation,
+  lossLabel,
   paymentLabel,
   receiptPresentation,
   relatedPartyPresentation,
@@ -111,6 +113,20 @@ describe("security case labels", () => {
     expect(eventLabel("submit")).toBe("Submitted");
     for (const state of unknownStates) {
       expect(eventLabel(state)).toBe(state);
+    }
+  });
+
+  it("labels a known potential loss and falls back for unknown values", () => {
+    expect(lossLabel("likely")).toEqual(["Likely", "Negative"]);
+    for (const state of unknownStates) {
+      expect(lossLabel(state)).toBeUndefined();
+    }
+  });
+
+  it("labels a known escalation reason and falls back for unknown reasons", () => {
+    expect(escalationLabel("private-security-case")).toBe("Every private security case goes to a moderator");
+    for (const state of unknownStates) {
+      expect(escalationLabel(state)).toBe(state);
     }
   });
 });
