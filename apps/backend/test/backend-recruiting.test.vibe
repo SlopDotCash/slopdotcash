@@ -121,6 +121,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: employerTwo.cookie },
     })).status
     const bobInboxRows = try area.sql("SELECT subject, detail FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", bob.githubId)
+    const emojiIntroSent = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "🚀".repeat(51), roleTitle: "Engineer", message: "🚀".repeat(501) },
+      headers: { cookie: employer.cookie },
+    })).status
+    const emojiShortRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "Acme", roleTitle: "Engineer", message: "🚀".repeat(5) },
+      headers: { cookie: employerTwo.cookie },
+    }))
     const duplicateIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
       json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "Second request should be refused." },
       headers: { cookie: employer.cookie },
@@ -194,6 +202,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       inboxActionPath: inboxRows[0]?.action_path,
       inboxDetail: inboxRows[0]?.detail,
       longIntroSent,
+      emojiIntroSent,
+      emojiShortRefused,
       bobInbox: bobInboxRows.map((row) => [row.subject, row.detail]),
       activityEmailsQueued: activityOutboxRows.length,
       securityEmailsQueued: securityOutboxRows.length,
@@ -237,6 +247,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       inboxActionPath: "/account#recruiting",
       inboxDetail: maximumMessage,
       longIntroSent: 201,
+      emojiIntroSent: 201,
+      emojiShortRefused: [400, "invalid_request"],
       bobInbox: [["@beta-hiring · Beta", `Recruiting introduction from @beta-hiring at Beta…: ${longMessage}`]],
       activityEmailsQueued: 0,
       securityEmailsQueued: 0,
