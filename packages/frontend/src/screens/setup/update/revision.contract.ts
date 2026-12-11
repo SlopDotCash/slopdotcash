@@ -236,6 +236,7 @@ const release = branchChoices[0];
 export const theFeeAmountIsAtMostTwoPlacesInsideItsRange = vectors<string, unknown>(
   [
     ["", { kind: "amount", minor: "2000000" }],
+    ["$", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
     ["$2.50", { kind: "amount", minor: "2500000" }],
     ["10", { kind: "amount", minor: "10000000" }],
     ["0.99", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
