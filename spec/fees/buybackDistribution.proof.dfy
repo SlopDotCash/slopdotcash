@@ -3193,3 +3193,1336 @@ lemma RaisingWeightEasyCases(period: int, total: seq<int>, projects: seq<Project
     assert raised(projects, "", extra) == [];
   }
 }
+
+// spec/fees/buybackDistribution.md, "Laws of the month's distribution": raising one project's weight never lowers its part
+lemma RwFoldScale(g: ((int, int), int) -> (int, int), s: int, p: int, xs: seq<int>)
+  requires forall acc: (int, int), d: int :: g(acc, d) == (acc.0 + d * acc.1, 1000 * acc.1)
+  ensures Std.Collections.Seq.FoldLeft(g, (s, p), xs).0 == s + p * Std.Collections.Seq.FoldLeft(g, (0, 1), xs).0
+  ensures Std.Collections.Seq.FoldLeft(g, (s, p), xs).1 == p * Std.Collections.Seq.FoldLeft(g, (0, 1), xs).1
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var x := xs[0];
+    var t := xs[1..];
+    RwFoldScale(g, s + x * p, 1000 * p, t);
+    RwFoldScale(g, x, 1000, t);
+    var F := Std.Collections.Seq.FoldLeft(g, (0, 1), t);
+    assert g((s, p), x) == (s + x * p, 1000 * p);
+    assert g((0, 1), x) == (x, 1000);
+    assert p * (x + 1000 * F.0) == x * p + 1000 * p * F.0;
+    assert p * (1000 * F.1) == 1000 * p * F.1;
+  }
+}
+
+lemma RwValCons(V: seq<int> -> int, a: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  ensures V([]) == 0
+  ensures |a| > 0 ==> V(a) == a[0] + 1000 * V(a[1..])
+{
+  var g := (acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1);
+  assert V([]) == Std.Collections.Seq.FoldLeft(g, (0, 1), []).0;
+  if |a| > 0 {
+    assert V(a) == Std.Collections.Seq.FoldLeft(g, (0, 1), a).0;
+    assert g((0, 1), a[0]) == (a[0], 1000);
+    assert Std.Collections.Seq.FoldLeft(g, (0, 1), a) == Std.Collections.Seq.FoldLeft(g, (a[0], 1000), a[1..]);
+    RwFoldScale(g, a[0], 1000, a[1..]);
+    assert V(a[1..]) == Std.Collections.Seq.FoldLeft(g, (0, 1), a[1..]).0;
+  }
+}
+
+lemma RwNonneg(V: seq<int> -> int, a: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall d :: d in a ==> 0 <= d
+  ensures V(a) >= 0
+  decreases |a|
+{
+  RwValCons(V, a);
+  if |a| > 0 {
+    assert a[0] in a;
+    forall d | d in a[1..] ensures 0 <= d { assert d in a; }
+    RwNonneg(V, a[1..]);
+  }
+}
+
+lemma RwValidNonneg(V: seq<int> -> int, a: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a)
+  ensures V(a) >= 0
+{
+  RwNonneg(V, a);
+}
+
+lemma RwValAt(V: seq<int> -> int, a: seq<int>, i: int)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires 0 <= i < |a|
+  ensures V(a[i..]) == a[i] + 1000 * V(a[i + 1..])
+{
+  RwValCons(V, a[i..]);
+  assert a[i..][0] == a[i];
+  assert a[i..][1..] == a[i + 1..];
+}
+
+lemma RwCmpSuffix(V: seq<int> -> int, a: seq<int>, b: seq<int>, f: (settlement__money_CompareFold, int) -> settlement__money_CompareFold, index: int, previous: int, work: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall c: settlement__money_CompareFold, x: int :: f(c, x) == settlement__money_CompareFold((c.index + 1), (if (settlement__money_nthOr0_settlement__money(a, c.index, 0) == settlement__money_nthOr0_settlement__money(b, c.index, 0)) then c.comparison else (if (settlement__money_nthOr0_settlement__money(a, c.index, 0) > settlement__money_nthOr0_settlement__money(b, c.index, 0)) then 1 else -1)))
+  requires forall d :: d in a ==> 0 <= d < 1000
+  requires forall d :: d in b ==> 0 <= d < 1000
+  requires 0 <= index && index + |work| == (if |a| >= |b| then |a| else |b|)
+  ensures var u := V(a[(if index < |a| then index else |a|)..]);
+    var v := V(b[(if index < |b| then index else |b|)..]);
+    Std.Collections.Seq.FoldLeft(f, settlement__money_CompareFold(index, previous), work).comparison == (if u > v then 1 else if u < v then -1 else previous)
+  decreases |work|
+{
+  RwValCons(V, []);
+  if |work| == 0 {
+    assert a[|a|..] == [] && b[|b|..] == [];
+  } else {
+    var k := index + 1;
+    var da := settlement__money_nthOr0_settlement__money(a, index, 0);
+    var db := settlement__money_nthOr0_settlement__money(b, index, 0);
+    var next := if da == db then previous else if da > db then 1 else -1;
+    assert f(settlement__money_CompareFold(index, previous), work[0]) == settlement__money_CompareFold(k, next);
+    RwCmpSuffix(V, a, b, f, k, next, work[1..]);
+    var u := V(a[(if index < |a| then index else |a|)..]);
+    var v := V(b[(if index < |b| then index else |b|)..]);
+    var tu := V(a[(if k < |a| then k else |a|)..]);
+    var tv := V(b[(if k < |b| then k else |b|)..]);
+    if index < |a| {
+      RwValAt(V, a, index);
+      assert a[index] in a;
+    } else {
+      assert a[|a|..] == [];
+    }
+    if index < |b| {
+      RwValAt(V, b, index);
+      assert b[index] in b;
+    } else {
+      assert b[|b|..] == [];
+    }
+    assert u == da + 1000 * tu && v == db + 1000 * tv;
+    assert 0 <= da < 1000 && 0 <= db < 1000;
+  }
+}
+
+lemma RwCmp(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  ensures settlement__money_compareAmounts(a, b) == (if V(a) > V(b) then 1 else if V(a) < V(b) then -1 else 0)
+{
+  var longest := (if (|a| >= |b|) then a else b);
+  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) == settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) > settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1)));
+  assert settlement__money_compareAmounts(a, b) == Std.Collections.Seq.FoldLeft(f, settlement__money_CompareFold(0, 0), longest).comparison;
+  RwCmpSuffix(V, a, b, f, 0, 0, longest);
+  assert a[0..] == a && b[0..] == b;
+}
+
+lemma RwEq(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  ensures settlement__money_equalAmounts(a, b) <==> V(a) == V(b)
+{
+  RwCmp(V, a, b);
+}
+
+lemma RwSmall(V: seq<int> -> int)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  ensures settlement__money_validAmount([0]) && settlement__money_validAmount([1])
+  ensures V([0]) == 0 && V([1]) == 1
+  ensures settlement__money_zero == [0]
+{
+  RwValCons(V, []);
+  RwValCons(V, [0]);
+  RwValCons(V, [1]);
+  assert [0][1..] == [] && [1][1..] == [];
+}
+
+lemma RwPos(V: seq<int> -> int, a: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a)
+  ensures settlement__money_positiveAmount(a) <==> V(a) > 0
+{
+  RwSmall(V);
+  RwCmp(V, a, settlement__money_zero);
+}
+
+lemma RwAmt(V: seq<int> -> int, n: int) returns (a: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires n >= 0
+  ensures settlement__money_validAmount(a) && V(a) == n
+  decreases n
+{
+  if n < 1000 {
+    a := [n];
+    RwValCons(V, []);
+    RwValCons(V, a);
+    assert a[1..] == [];
+  } else {
+    var r := RwAmt(V, n / 1000);
+    a := [n % 1000] + r;
+    RwValCons(V, a);
+    assert a[1..] == r && a[0] == n % 1000;
+    forall x | x in a ensures 0 <= x < 1000 {
+      if x != n % 1000 { assert x in r; }
+    }
+  }
+}
+
+lemma RwAddOne(V: seq<int> -> int, x: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(x)
+  ensures settlement__money_validAmount(settlement__money_addAmounts(x, [1]))
+  ensures V(settlement__money_addAmounts(x, [1])) == V(x) + 1
+{
+  RwSmall(V);
+  var one: seq<int> := [1];
+  var zero := settlement__money_zero;
+  settlement__money_lawAdditionValid_ensures(x, one);
+  settlement__money_lawAdditionValid_ensures(x, zero);
+  settlement__money_lawAddOrder_ensures(zero, one, x);
+  RwCmp(V, zero, one);
+  settlement__money_lawAddCommutative_ensures(zero, x);
+  settlement__money_lawAddCommutative_ensures(one, x);
+  settlement__money_lawZeroIdentity_ensures(x);
+  RwEq(V, settlement__money_addAmounts(x, zero), x);
+  RwCmp(V, settlement__money_addAmounts(x, zero), settlement__money_addAmounts(x, one));
+  RwValidNonneg(V, x);
+  var y := RwAmt(V, V(x) + 1);
+  RwCmp(V, x, y);
+  settlement__money_lawUnitGap_ensures(x, y);
+  RwCmp(V, settlement__money_addAmounts(x, one), y);
+}
+
+lemma RwAdd(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  ensures settlement__money_validAmount(settlement__money_addAmounts(a, b))
+  ensures V(settlement__money_addAmounts(a, b)) == V(a) + V(b)
+  decreases V(b)
+{
+  RwSmall(V);
+  RwValidNonneg(V, b);
+  var zero := settlement__money_zero;
+  var one: seq<int> := [1];
+  settlement__money_lawAdditionValid_ensures(a, b);
+  if V(b) == 0 {
+    RwEq(V, b, zero);
+    settlement__money_lawAddCongruence_ensures(b, zero, a);
+    settlement__money_lawZeroIdentity_ensures(a);
+    settlement__money_lawAdditionValid_ensures(a, zero);
+    RwEq(V, settlement__money_addAmounts(a, b), settlement__money_addAmounts(a, zero));
+    RwEq(V, settlement__money_addAmounts(a, zero), a);
+  } else {
+    var b1 := settlement__money_subtractAmounts(b, one);
+    settlement__money_lawSubtractionValid_ensures(b, one);
+    RwCmp(V, b, one);
+    settlement__money_lawSubtractionReconstructs_ensures(b, one);
+    var bb := settlement__money_addAmounts(b1, one);
+    RwAddOne(V, b1);
+    RwEq(V, bb, b);
+    RwValidNonneg(V, b1);
+    RwAdd(V, a, b1);
+    var ab1 := settlement__money_addAmounts(a, b1);
+    RwAddOne(V, ab1);
+    settlement__money_lawAddAssociative_ensures(a, b1, one);
+    settlement__money_lawAdditionValid_ensures(a, bb);
+    settlement__money_lawAddCongruence_ensures(bb, b, a);
+    RwEq(V, settlement__money_addAmounts(ab1, one), settlement__money_addAmounts(a, bb));
+    RwEq(V, settlement__money_addAmounts(a, bb), settlement__money_addAmounts(a, b));
+  }
+}
+
+lemma RwSub(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  requires V(a) >= V(b)
+  ensures settlement__money_validAmount(settlement__money_subtractAmounts(a, b))
+  ensures V(settlement__money_subtractAmounts(a, b)) == V(a) - V(b)
+{
+  var d := settlement__money_subtractAmounts(a, b);
+  settlement__money_lawSubtractionValid_ensures(a, b);
+  RwCmp(V, a, b);
+  settlement__money_lawSubtractionReconstructs_ensures(a, b);
+  RwAdd(V, d, b);
+  RwEq(V, settlement__money_addAmounts(d, b), a);
+}
+
+lemma RwDistrib(x: int, y: int)
+  ensures x * (y - 1) + x == x * y
+{
+}
+
+lemma RwMul(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b)
+  ensures settlement__money_validAmount(settlement__money_multiplyAmounts(a, b))
+  ensures V(settlement__money_multiplyAmounts(a, b)) == V(a) * V(b)
+  decreases V(b)
+{
+  RwSmall(V);
+  RwValidNonneg(V, b);
+  var zero := settlement__money_zero;
+  var one: seq<int> := [1];
+  settlement__money_lawMultiplyValid_ensures(a, b);
+  if V(b) == 0 {
+    RwEq(V, b, zero);
+    settlement__money_lawMultiplyCongruence_ensures(b, zero, a);
+    settlement__money_lawMultiplyZero_ensures(a);
+    settlement__money_lawMultiplyValid_ensures(a, zero);
+    RwEq(V, settlement__money_multiplyAmounts(a, b), settlement__money_multiplyAmounts(a, zero));
+    RwEq(V, settlement__money_multiplyAmounts(a, zero), zero);
+  } else {
+    var b1 := settlement__money_subtractAmounts(b, one);
+    RwSub(V, b, one);
+    RwValidNonneg(V, b1);
+    settlement__money_lawSubtractionReconstructs_ensures(b, one);
+    RwCmp(V, b, one);
+    var bb := settlement__money_addAmounts(b1, one);
+    settlement__money_lawAdditionValid_ensures(b1, one);
+    RwMul(V, a, b1);
+    settlement__money_lawMultiplyValid_ensures(a, one);
+    settlement__money_lawMultiplyValid_ensures(a, bb);
+    settlement__money_lawMultiplyAddition_ensures(a, b1, one);
+    settlement__money_lawMultiplyOne_ensures(a);
+    settlement__money_lawMultiplyCongruence_ensures(bb, b, a);
+    var m1 := settlement__money_multiplyAmounts(a, b1);
+    var ma := settlement__money_multiplyAmounts(a, one);
+    RwAdd(V, m1, ma);
+    RwEq(V, ma, a);
+    RwEq(V, settlement__money_multiplyAmounts(a, bb), settlement__money_addAmounts(m1, ma));
+    RwEq(V, settlement__money_multiplyAmounts(a, bb), settlement__money_multiplyAmounts(a, b));
+    RwDistrib(V(a), V(b));
+  }
+}
+
+lemma RwMulLe(a: int, b: int, k: int)
+  requires a <= b && k >= 0
+  ensures a * k <= b * k
+{
+  assert b * k - a * k == (b - a) * k;
+}
+
+lemma RwMulLt(a: int, b: int, k: int)
+  requires a < b && k > 0
+  ensures a * k < b * k
+{
+  assert b * k - a * k == (b - a) * k;
+}
+
+lemma RwMulLtCancel(a: int, b: int, k: int)
+  requires a * k < b * k && k > 0
+  ensures a < b
+{
+  if a >= b {
+    RwMulLe(b, a, k);
+  }
+}
+
+lemma RwDivUnique(a: int, b: int, q: int, r: int)
+  requires b > 0 && 0 <= r < b && q * b + r == a
+  ensures q == a / b
+{
+  var q0 := a / b;
+  var r0 := a % b;
+  assert a == q0 * b + r0 && 0 <= r0 < b;
+  if q > q0 {
+    RwMulLe(q0 + 1, q, b);
+    assert (q0 + 1) * b == q0 * b + b;
+  } else if q < q0 {
+    RwMulLe(q + 1, q0, b);
+    assert (q + 1) * b == q * b + b;
+  }
+}
+
+lemma RwFloorLt(x: int, y: int, b: int)
+  requires y > 0 && x / y < b
+  ensures x < b * y
+{
+  assert x == (x / y) * y + x % y;
+  RwMulLe(x / y + 1, b, y);
+  assert (x / y + 1) * y == (x / y) * y + y;
+}
+
+lemma RwFloorLe(x: int, y: int)
+  requires y > 0
+  ensures (x / y) * y <= x
+{
+  assert x == (x / y) * y + x % y;
+}
+
+lemma RwDiv(V: seq<int> -> int, a: seq<int>, b: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(a) && settlement__money_validAmount(b) && V(b) > 0
+  ensures settlement__money_validAmount(settlement__money_divideAmounts(a, b).quotient)
+  ensures V(settlement__money_divideAmounts(a, b).quotient) == V(a) / V(b)
+{
+  var q := settlement__money_divideAmounts(a, b).quotient;
+  var r := settlement__money_divideAmounts(a, b).remainder;
+  RwPos(V, b);
+  settlement__money_lawDivisionValid_ensures(a, b);
+  settlement__money_lawDivisionReconstructs_ensures(a, b);
+  settlement__money_lawDivisionRemainder_ensures(a, b);
+  RwCmp(V, r, b);
+  RwValidNonneg(V, r);
+  RwMul(V, q, b);
+  var qb := settlement__money_multiplyAmounts(q, b);
+  RwAdd(V, qb, r);
+  RwEq(V, settlement__money_addAmounts(qb, r), a);
+  RwDivUnique(V(a), V(b), V(q), V(r));
+}
+
+lemma RwSumStep(S: (int, int -> int) -> int, n: int, f: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  ensures n <= 0 ==> S(n, f) == 0
+  ensures n >= 0 ==> S(n + 1, f) == S(n, f) + f(n)
+{
+  var g := (acc: int, i: int) => acc + f(i);
+  if n <= 0 {
+    assert seq(if n < 0 then 0 else n, (i: int) => i) == [];
+    assert S(n, f) == Std.Collections.Seq.FoldLeft(g, 0, []);
+  }
+  if n >= 0 {
+    var xs := seq(n, (i: int) => i);
+    assert seq(n + 1, (i: int) => i) == xs + [n];
+    ProofLib.FoldLeftAppend(g, 0, xs, n);
+    assert S(n + 1, f) == Std.Collections.Seq.FoldLeft(g, 0, xs + [n]);
+    assert S(n, f) == Std.Collections.Seq.FoldLeft(g, 0, xs);
+  }
+}
+
+lemma RwSumExt(S: (int, int -> int) -> int, n: int, f: int -> int, g: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> f(i) == g(i)
+  ensures S(n, f) == S(n, g)
+  decreases n
+{
+  if n > 0 {
+    RwSumExt(S, n - 1, f, g);
+    RwSumStep(S, n - 1, f);
+    RwSumStep(S, n - 1, g);
+  } else {
+    RwSumStep(S, n, f);
+    RwSumStep(S, n, g);
+  }
+}
+
+lemma RwSumLe(S: (int, int -> int) -> int, n: int, f: int -> int, g: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> f(i) <= g(i)
+  ensures S(n, f) <= S(n, g)
+  decreases n
+{
+  if n > 0 {
+    RwSumLe(S, n - 1, f, g);
+    RwSumStep(S, n - 1, f);
+    RwSumStep(S, n - 1, g);
+  } else {
+    RwSumStep(S, n, f);
+    RwSumStep(S, n, g);
+  }
+}
+
+lemma RwSumLt(S: (int, int -> int) -> int, n: int, f: int -> int, g: int -> int, k: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> f(i) <= g(i)
+  requires 0 <= k < n && f(k) < g(k)
+  ensures S(n, f) < S(n, g)
+  decreases n
+{
+  RwSumStep(S, n - 1, f);
+  RwSumStep(S, n - 1, g);
+  if k == n - 1 {
+    RwSumLe(S, n - 1, f, g);
+  } else {
+    RwSumLt(S, n - 1, f, g, k);
+  }
+}
+
+lemma RwSumLin(S: (int, int -> int) -> int, n: int, f: int -> int, g: int -> int, h: int -> int, x: int, y: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> h(i) == x * f(i) + y * g(i)
+  ensures S(n, h) == x * S(n, f) + y * S(n, g)
+  decreases n
+{
+  if n > 0 {
+    RwSumLin(S, n - 1, f, g, h, x, y);
+    RwSumStep(S, n - 1, f);
+    RwSumStep(S, n - 1, g);
+    RwSumStep(S, n - 1, h);
+    var a := S(n - 1, f);
+    var b := S(n - 1, g);
+    assert x * (a + f(n - 1)) == x * a + x * f(n - 1);
+    assert y * (b + g(n - 1)) == y * b + y * g(n - 1);
+  } else {
+    RwSumStep(S, n, f);
+    RwSumStep(S, n, g);
+    RwSumStep(S, n, h);
+  }
+}
+
+lemma RwSumZero(S: (int, int -> int) -> int, n: int, f: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> f(i) == 0
+  ensures S(n, f) == 0
+  decreases n
+{
+  if n > 0 {
+    RwSumZero(S, n - 1, f);
+    RwSumStep(S, n - 1, f);
+  } else {
+    RwSumStep(S, n, f);
+  }
+}
+
+lemma RwSumWitness(S: (int, int -> int) -> int, n: int, f: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires S(n, f) != 0
+  ensures exists i :: 0 <= i < n && f(i) != 0
+{
+  if forall i :: 0 <= i < n ==> f(i) == 0 {
+    RwSumZero(S, n, f);
+  }
+}
+
+lemma RwFilterWeight(V: seq<int> -> int, S: (int, int -> int) -> int, P: ProjectMonth -> bool, xs: seq<ProjectMonth>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < |xs| ==> settlement__money_validAmount(projectWeight(xs[i]))
+  ensures settlement__money_validAmount(totalWeight(ProofLib.Filter(P, xs)))
+  ensures V(totalWeight(ProofLib.Filter(P, xs))) == S(|xs|, (i: int) => if 0 <= i < |xs| && P(xs[i]) then V(projectWeight(xs[i])) else 0)
+  decreases |xs|
+{
+  RwSmall(V);
+  var f := (i: int) => if 0 <= i < |xs| && P(xs[i]) then V(projectWeight(xs[i])) else 0;
+  if |xs| == 0 {
+    ProofLib.FilterNil(P, xs);
+    RwSumStep(S, 0, f);
+  } else {
+    var init := xs[..|xs| - 1];
+    var x := xs[|xs| - 1];
+    assert xs == init + [x];
+    assert forall i :: 0 <= i < |init| ==> init[i] == xs[i];
+    RwFilterWeight(V, S, P, init);
+    ProofLib.FilterAppend(P, init, x);
+    var g := (i: int) => if 0 <= i < |init| && P(init[i]) then V(projectWeight(init[i])) else 0;
+    RwSumExt(S, |init|, f, g);
+    var fi := ProofLib.Filter(P, init);
+    var add := (sum: seq<int>, p: ProjectMonth) => settlement__money_addAmounts(sum, projectWeight(p));
+    RwSumStep(S, |init|, f);
+    assert f(|init|) == (if P(x) then V(projectWeight(x)) else 0);
+    if P(x) {
+      assert ProofLib.Filter(P, xs) == fi + [x];
+      ProofLib.FoldLeftAppend(add, settlement__money_zero, fi, x);
+      assert totalWeight(fi + [x]) == settlement__money_addAmounts(totalWeight(fi), projectWeight(x));
+      RwAdd(V, totalWeight(fi), projectWeight(x));
+    } else {
+      assert ProofLib.Filter(P, xs) == fi + [];
+      assert fi + [] == fi;
+    }
+  }
+}
+
+lemma RwFilterCount<T>(S: (int, int -> int) -> int, Q: T -> bool, E: T -> bool, xs: seq<T>, f: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: f(i) == (if 0 <= i < |xs| && Q(xs[i]) && E(xs[i]) then 1 else 0)
+  ensures |ProofLib.Filter(E, ProofLib.Filter(Q, xs))| == S(|xs|, f)
+  decreases |xs|
+{
+  if |xs| == 0 {
+    ProofLib.FilterNil(Q, xs);
+    ProofLib.FilterNil(E, ProofLib.Filter(Q, xs));
+    RwSumStep(S, 0, f);
+  } else {
+    var init := xs[..|xs| - 1];
+    var x := xs[|xs| - 1];
+    assert xs == init + [x];
+    var g := (i: int) => if 0 <= i < |init| && Q(init[i]) && E(init[i]) then 1 else 0;
+    RwFilterCount(S, Q, E, init, g);
+    ProofLib.FilterAppend(Q, init, x);
+    RwSumExt(S, |init|, f, g);
+    RwSumStep(S, |init|, f);
+    var fq := ProofLib.Filter(Q, init);
+    if Q(x) {
+      assert ProofLib.Filter(Q, xs) == fq + [x];
+      ProofLib.FilterAppend(E, fq, x);
+    } else {
+      assert ProofLib.Filter(Q, xs) == fq + [];
+      assert fq + [] == fq;
+    }
+  }
+}
+
+lemma RwFoldCat<A, T>(f: (A, T) -> A, init: A, xs: seq<T>, ys: seq<T>)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs + ys) == Std.Collections.Seq.FoldLeft(f, Std.Collections.Seq.FoldLeft(f, init, xs), ys)
+  decreases |xs|
+{
+  if |xs| == 0 {
+    assert xs + ys == ys;
+  } else {
+    assert (xs + ys)[1..] == xs[1..] + ys;
+    RwFoldCat(f, f(init, xs[0]), xs[1..], ys);
+  }
+}
+
+lemma RwRestFold(V: seq<int> -> int, f: (seq<int>, string) -> seq<int>, cap: seq<int>, init: seq<int>, xs: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall a, x :: f(a, x) == settlement__money_subtractAmounts(a, cap)
+  requires settlement__money_validAmount(cap) && settlement__money_validAmount(init)
+  requires V(init) >= |xs| * V(cap)
+  ensures settlement__money_validAmount(Std.Collections.Seq.FoldLeft(f, init, xs))
+  ensures V(Std.Collections.Seq.FoldLeft(f, init, xs)) == V(init) - |xs| * V(cap)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    RwValidNonneg(V, cap);
+    var c := V(cap);
+    assert |xs| * c == (|xs| - 1) * c + c;
+    RwMulLe(0, |xs| - 1, c);
+    RwSub(V, init, cap);
+    RwRestFold(V, f, cap, f(init, xs[0]), xs[1..]);
+  }
+}
+
+lemma RwWeights(V: seq<int> -> int, total: seq<int>, projects: seq<ProjectMonth>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires validMonth(total, projects)
+  ensures forall i :: 0 <= i < |projects| ==> (settlement__money_validAmount(projectWeight(projects[i])) && V(projectWeight(projects[i])) >= 0
+    && (settlement__money_positiveAmount(projectWeight(projects[i])) <==> V(projectWeight(projects[i])) > 0))
+{
+  forall i | 0 <= i < |projects|
+    ensures settlement__money_validAmount(projectWeight(projects[i])) && V(projectWeight(projects[i])) >= 0
+    ensures settlement__money_positiveAmount(projectWeight(projects[i])) <==> V(projectWeight(projects[i])) > 0
+  {
+    WeightValid(total, projects, projects[i]);
+    RwValidNonneg(V, projectWeight(projects[i]));
+    RwPos(V, projectWeight(projects[i]));
+  }
+}
+
+lemma RwUWSum(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  ensures settlement__money_validAmount(totalWeight(uncappedOf(projects, capped)))
+  ensures V(totalWeight(uncappedOf(projects, capped))) == S(|projects|, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped then V(projectWeight(projects[i])) else 0)
+  ensures V(totalWeight(uncappedOf(projects, capped))) >= 0
+{
+  RwWeights(V, total, projects);
+  UncappedFrom(projects, capped);
+  var Q := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped)));
+  RwFilterWeight(V, S, Q, projects);
+  RwSumExt(S, |projects|, (i: int) => if 0 <= i < |projects| && Q(projects[i]) then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped then V(projectWeight(projects[i])) else 0);
+  RwValidNonneg(V, totalWeight(uncappedOf(projects, capped)));
+}
+
+lemma RwCapFacts(V: seq<int> -> int, total: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires settlement__money_validAmount(total)
+  ensures settlement__money_validAmount(capOf(total)) && V(capOf(total)) >= 0
+{
+  CapValid(total);
+  RwValidNonneg(V, capOf(total));
+}
+
+lemma RwArith(R: int, c: int, W: int, Wp: int, S: int, m: int)
+  requires R >= 0 && c >= 0 && Wp >= 0 && S >= 0 && m >= 0 && W == Wp + S
+  requires R * S - c * W * m >= 0
+  requires m > 0 ==> R * S - c * W * m > 0 && S > 0
+  ensures R - m * c >= 0
+  ensures (R - m * c) * W >= R * Wp
+{
+  RwMulLe(S, W, R);
+  assert R * W == R * Wp + R * S;
+  assert (R - m * c) * W == R * W - c * W * m;
+  if m > 0 {
+    assert W > 0;
+    assert (R - m * c) * W > 0;
+    if R - m * c < 0 {
+      RwMulLt(R - m * c, 0, W);
+    }
+  }
+}
+
+lemma RwArithSum(R: int, c: int, W: int, Wp: int, Sw: int, m: int, H: int)
+  requires R >= 0 && c >= 0 && Wp >= 0 && Sw >= 0 && m >= 0 && W == Wp + Sw
+  requires H == R * Sw + (-(c * W)) * m && H >= 0
+  requires m > 0 ==> H > 0 && Sw > 0
+  ensures R - m * c >= 0
+  ensures (R - m * c) * W >= R * Wp
+{
+  RwNegMul(c * W, m);
+  RwArith(R, c, W, Wp, Sw, m);
+}
+
+lemma RwArithShare(R: int, c: int, W: int, Wp: int, Rp: int, w: int)
+  requires R >= 0 && c >= 0 && w >= 0 && 0 <= Wp <= W && Rp >= 0
+  requires Rp * W >= R * Wp && R * w >= c * W
+  ensures Rp * w >= c * Wp
+{
+  if W == 0 {
+    assert Wp == 0;
+    RwMulLe(0, Rp, w);
+  } else {
+    RwMulLe(R * Wp, Rp * W, w);
+    RwMulLe(c * W, R * w, Wp);
+    assert (Rp * w) * W == (Rp * W) * w;
+    assert (R * Wp) * w == (R * w) * Wp;
+    assert (c * W) * Wp == (c * Wp) * W;
+    if Rp * w < c * Wp {
+      RwMulLt(Rp * w, c * Wp, W);
+    }
+  }
+}
+
+lemma RwStepNames(total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, sm: seq<ProjectMonth>, names: seq<string>, E: ProjectMonth -> bool)
+  requires validMonth(total, projects)
+  requires sm == ProofLib.Filter(E, uncappedOf(projects, capped))
+  requires |names| == |sm| && forall k :: 0 <= k < |sm| ==> names[k] == sm[k].project
+  ensures forall i :: 0 <= i < |projects| ==> (projects[i].project in names <==> (settlement__money_positiveAmount(projectWeight(projects[i])) && projects[i].project !in capped && E(projects[i])))
+{
+  UncappedFrom(projects, capped);
+  var Q := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped)));
+  var U := uncappedOf(projects, capped);
+  forall i | 0 <= i < |projects|
+    ensures projects[i].project in names <==> (settlement__money_positiveAmount(projectWeight(projects[i])) && projects[i].project !in capped && E(projects[i]))
+  {
+    var p := projects[i];
+    if p.project in names {
+      var k :| 0 <= k < |names| && names[k] == p.project;
+      ProofLib.FilterMember(E, U, sm[k]);
+      assert sm[k] in sm;
+      SameNameSameProject(total, projects, p, sm[k]);
+    }
+    if settlement__money_positiveAmount(projectWeight(p)) && p.project !in capped && E(p) {
+      ProofLib.FilterMember(Q, projects, p);
+      ProofLib.FilterMember(E, U, p);
+      var k :| 0 <= k < |sm| && sm[k] == p;
+      assert names[k] == p.project;
+    }
+  }
+}
+
+lemma RwStepMembers(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>) returns (after: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  requires (forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j])
+  requires (forall n :: n in capped ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  requires S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0) == |capped|
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), capped))
+  requires V(restAfterCaps(total, capOf(total), capped)) == V(total) - |capped| * V(capOf(total))
+  requires V(restAfterCaps(total, capOf(total), capped)) >= 0
+  requires (forall i :: 0 <= i < |projects| && projects[i].project in capped ==> V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))))
+  ensures after == fillRound(total, capOf(total), projects, capped)
+  ensures forall i, j :: 0 <= i < j < |after| ==> after[i] != after[j]
+  ensures forall n :: n in after ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q))
+  ensures forall i :: 0 <= i < |projects| ==> (projects[i].project in after <==> projects[i].project in capped || (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))))
+  ensures |after| == |capped| + S(|projects|, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0)
+  ensures |capped| <= |after|
+  ensures Std.Collections.Seq.FoldLeft((rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, capOf(total)), restAfterCaps(total, capOf(total), capped), after[|capped|..]) == restAfterCaps(total, capOf(total), after)
+{
+  var n := |projects|;
+  var cap := capOf(total);
+  RwCapFacts(V, total);
+  var c := V(cap);
+  RwWeights(V, total, projects);
+  var U := uncappedOf(projects, capped);
+  UncappedFrom(projects, capped);
+  var rest := restAfterCaps(total, cap, capped);
+  var R := V(rest);
+  var uw := totalWeight(U);
+  RwUWSum(V, S, total, projects, capped);
+  var W := V(uw);
+  var E := (p: ProjectMonth) => (settlement__money_compareAmounts(settlement__money_multiplyAmounts(rest, projectWeight(p)), settlement__money_multiplyAmounts(cap, uw)) > 0);
+  var sm := ProofLib.Filter(E, U);
+  var names := seq(|sm|, k requires 0 <= k < |sm| => sm[k].project);
+  FillRoundShape(total, cap, projects, capped);
+  after := fillRound(total, cap, projects, capped);
+  assert after == capped + names;
+  assert after[|capped|..] == names;
+  FillRoundFacts(total, cap, projects, capped);
+  RwStepNames(total, projects, capped, sm, names, E);
+  RwMul(V, cap, uw);
+  forall i | 0 <= i < n
+    ensures E(projects[i]) <==> R * V(projectWeight(projects[i])) > c * W
+  {
+    RwMul(V, rest, projectWeight(projects[i]));
+    RwCmp(V, settlement__money_multiplyAmounts(rest, projectWeight(projects[i])), settlement__money_multiplyAmounts(cap, uw));
+  }
+  var Q := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in capped)));
+  var qe := (i: int) => if 0 <= i < |projects| && Q(projects[i]) && E(projects[i]) then 1 else 0;
+  var isn := (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0;
+  RwFilterCount(S, Q, E, projects, qe);
+  assert U == ProofLib.Filter(Q, projects);
+  assert sm == ProofLib.Filter(E, ProofLib.Filter(Q, projects));
+  assert |sm| == S(n, qe);
+  forall i | 0 <= i < n
+    ensures qe(i) == isn(i)
+  {
+  }
+  RwSumExt(S, n, qe, isn);
+  assert |after| == |capped| + S(n, isn);
+  var lam := (rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, cap);
+  assert restAfterCaps(total, cap, after) == Std.Collections.Seq.FoldLeft(lam, total, capped + names);
+  RwFoldCat(lam, total, capped, names);
+}
+
+lemma RwStepInt(S: (int, int -> int) -> int, n: int, R: int, c: int, W: int, Wp: int, cnt: int, w: int -> int, inC: int -> bool, inA: int -> bool, isNew: int -> bool) returns (m: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires R >= 0 && c >= 0 && Wp >= 0
+  requires forall i :: 0 <= i < n ==> w(i) >= 0
+  requires forall i :: 0 <= i < n ==> (isNew(i) <==> w(i) > 0 && !inC(i) && R * w(i) > c * W)
+  requires forall i :: 0 <= i < n ==> (inA(i) <==> inC(i) || isNew(i))
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires W == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0)
+  requires Wp == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0)
+  requires forall i :: 0 <= i < n && inC(i) ==> R * w(i) >= c * W
+  ensures m == S(n, (i: int) => if 0 <= i < n && isNew(i) then 1 else 0)
+  ensures S(n, (i: int) => if 0 <= i < n && inA(i) then 1 else 0) == cnt + m
+  ensures R - m * c >= 0
+  ensures (R - m * c) * W >= R * Wp
+  ensures Wp <= W
+  ensures forall i :: 0 <= i < n && inA(i) ==> R * w(i) >= c * W
+{
+  var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
+  var inP := (i: int) => if 0 <= i < n && inA(i) then 1 else 0;
+  var uB := (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0;
+  var uP := (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0;
+  var nn := (i: int) => if 0 <= i < n && isNew(i) then 1 else 0;
+  var nw := (i: int) => if 0 <= i < n && isNew(i) then w(i) else 0;
+  m := S(n, nn);
+  RwSumLin(S, n, inB, nn, inP, 1, 1);
+  RwSumLin(S, n, uP, nw, uB, 1, 1);
+  var Sw := S(n, nw);
+  var h := (i: int) => R * nw(i) + (-(c * W)) * nn(i);
+  RwSumLin(S, n, nw, nn, h, R, -(c * W));
+  var zero := (i: int) => 0;
+  RwSumZero(S, n, zero);
+  forall i | 0 <= i < n
+    ensures zero(i) <= h(i) && zero(i) <= nw(i) && zero(i) <= nn(i)
+  {
+  }
+  RwSumLe(S, n, zero, h);
+  RwSumLe(S, n, zero, nw);
+  RwSumLe(S, n, zero, nn);
+  assert W == S(n, uB);
+  assert Wp == S(n, uP);
+  assert cnt == S(n, inB);
+  if m > 0 {
+    RwSumWitness(S, n, nn);
+    var k :| 0 <= k < n && nn(k) != 0;
+    RwSumLt(S, n, zero, h, k);
+    RwSumLt(S, n, zero, nw, k);
+  }
+  RwArithSum(R, c, W, Wp, Sw, m, S(n, h));
+  forall i | 0 <= i < n && inA(i)
+    ensures R * w(i) >= c * W
+  {
+    if !inC(i) {
+      assert isNew(i);
+    }
+  }
+}
+
+lemma RwStepIntShares(n: int, R: int, c: int, W: int, Wp: int, Rp: int, w: int -> int, inA: int -> bool)
+  requires R >= 0 && c >= 0 && Rp >= 0 && 0 <= Wp <= W && Rp * W >= R * Wp
+  requires forall i :: 0 <= i < n ==> w(i) >= 0
+  requires forall i :: 0 <= i < n && inA(i) ==> R * w(i) >= c * W
+  ensures forall i :: 0 <= i < n && inA(i) ==> Rp * w(i) >= c * Wp
+{
+  forall i | 0 <= i < n && inA(i)
+    ensures Rp * w(i) >= c * Wp
+  {
+    RwArithShare(R, c, W, Wp, Rp, w(i));
+  }
+}
+
+lemma RwStepShares(V: seq<int> -> int, projects: seq<ProjectMonth>, after: seq<string>, Rp: int, bound: int, w: int -> int, inA: int -> bool)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall i :: 0 <= i < |projects| && inA(i) ==> Rp * w(i) >= bound
+  requires forall i :: 0 <= i < |projects| ==> (inA(i) <==> projects[i].project in after) && w(i) == V(projectWeight(projects[i]))
+  ensures forall i :: 0 <= i < |projects| && projects[i].project in after ==> Rp * V(projectWeight(projects[i])) >= bound
+{
+  forall i | 0 <= i < |projects| && projects[i].project in after
+    ensures Rp * V(projectWeight(projects[i])) >= bound
+  {
+    assert inA(i);
+    RwSubstMul(Rp, V(projectWeight(projects[i])), Rp, w(i));
+  }
+}
+
+lemma RwSubstMul(a: int, b: int, a2: int, b2: int)
+  requires a == a2 && b == b2
+  ensures a * b == a2 * b2
+{
+}
+
+lemma RwNegMul(x: int, y: int)
+  ensures (-x) * y == -(x * y)
+{
+}
+
+lemma RwShareRing(c: int, W: int, cnt: int, R: int)
+  ensures c * W * cnt + R * W == W * (R + cnt * c)
+{
+}
+
+lemma RwSwap(x: int, y: int, z: int)
+  ensures x * (y * z) == y * (x * z)
+{
+}
+
+lemma RwRot(x: int, y: int, z: int)
+  ensures (x * y) * z == (x * z) * y
+{
+}
+
+lemma RwDistrib3(a: int, b: int, c: int)
+  ensures (a + b) * c == a * c + b * c
+{
+}
+
+lemma RwStepCountInt(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, after: seq<string>) returns (m: int)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  requires (forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j])
+  requires (forall n :: n in capped ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  requires S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0) == |capped|
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), capped))
+  requires V(restAfterCaps(total, capOf(total), capped)) == V(total) - |capped| * V(capOf(total))
+  requires V(restAfterCaps(total, capOf(total), capped)) >= 0
+  requires (forall i :: 0 <= i < |projects| && projects[i].project in capped ==> V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))))
+  requires forall i :: 0 <= i < |projects| ==> (projects[i].project in after <==> projects[i].project in capped || (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))))
+  requires |after| == |capped| + S(|projects|, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0)
+  ensures m == |after| - |capped|
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in after then 1 else 0) == |after|
+  ensures V(restAfterCaps(total, capOf(total), capped)) - m * V(capOf(total)) >= 0
+  ensures (V(restAfterCaps(total, capOf(total), capped)) - m * V(capOf(total))) * V(totalWeight(uncappedOf(projects, capped))) >= V(restAfterCaps(total, capOf(total), capped)) * V(totalWeight(uncappedOf(projects, after)))
+  ensures 0 <= V(totalWeight(uncappedOf(projects, after))) <= V(totalWeight(uncappedOf(projects, capped)))
+  ensures forall i :: 0 <= i < |projects| && projects[i].project in after ==> V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))
+{
+  assert settlement__money_validAmount(total);
+  RwCapFacts(V, total);
+  RwWeights(V, total, projects);
+  RwUWSum(V, S, total, projects, capped);
+  RwUWSum(V, S, total, projects, after);
+  hide *;
+  var n := |projects|;
+  var c := V(capOf(total));
+  var R := V(restAfterCaps(total, capOf(total), capped));
+  var W := V(totalWeight(uncappedOf(projects, capped)));
+  var Wp := V(totalWeight(uncappedOf(projects, after)));
+  var w := (i: int) => if 0 <= i < n then V(projectWeight(projects[i])) else 0;
+  var inC := (i: int) => 0 <= i < n && projects[i].project in capped;
+  var inA := (i: int) => 0 <= i < n && projects[i].project in after;
+  var isNew := (i: int) => (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))));
+  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0, (i: int) => if 0 <= i < n && inC(i) then 1 else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in after then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0);
+  m := RwStepInt(S, n, R, c, W, Wp, |capped|, w, inC, inA, isNew);
+  RwSumExt(S, n, (i: int) => if 0 <= i < n && isNew(i) then 1 else 0, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < n && inA(i) then 1 else 0, (i: int) => if 0 <= i < |projects| && projects[i].project in after then 1 else 0);
+  RwStepShares(V, projects, after, R, c * W, w, inA);
+}
+
+lemma RwStepCount(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, after: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  requires (forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j])
+  requires (forall n :: n in capped ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  requires S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0) == |capped|
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), capped))
+  requires V(restAfterCaps(total, capOf(total), capped)) == V(total) - |capped| * V(capOf(total))
+  requires V(restAfterCaps(total, capOf(total), capped)) >= 0
+  requires (forall i :: 0 <= i < |projects| && projects[i].project in capped ==> V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))))
+  requires forall i :: 0 <= i < |projects| ==> (projects[i].project in after <==> projects[i].project in capped || (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))))
+  requires |after| == |capped| + S(|projects|, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0)
+  requires |capped| <= |after|
+  requires Std.Collections.Seq.FoldLeft((rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, capOf(total)), restAfterCaps(total, capOf(total), capped), after[|capped|..]) == restAfterCaps(total, capOf(total), after)
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in after then 1 else 0) == |after|
+  ensures settlement__money_validAmount(restAfterCaps(total, capOf(total), after))
+  ensures V(restAfterCaps(total, capOf(total), after)) == V(total) - |after| * V(capOf(total))
+  ensures V(restAfterCaps(total, capOf(total), after)) >= 0
+  ensures forall i :: 0 <= i < |projects| && projects[i].project in after ==> V(restAfterCaps(total, capOf(total), after)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, after)))
+{
+  assert settlement__money_validAmount(total);
+  RwCapFacts(V, total);
+  RwWeights(V, total, projects);
+  var m := RwStepCountInt(V, S, total, projects, capped, after);
+  hide *;
+  var n := |projects|;
+  var cap := capOf(total);
+  var c := V(capOf(total));
+  var R := V(restAfterCaps(total, capOf(total), capped));
+  var W := V(totalWeight(uncappedOf(projects, capped)));
+  var Wp := V(totalWeight(uncappedOf(projects, after)));
+  var lam := (rest: seq<int>, ignored: string) => settlement__money_subtractAmounts(rest, capOf(total));
+  RwMulLe(0, m, c);
+  assert |after[|capped|..]| == m;
+  RwRestFold(V, lam, cap, restAfterCaps(total, cap, capped), after[|capped|..]);
+  var Rp := V(restAfterCaps(total, capOf(total), after));
+  assert Rp == R - m * c;
+  RwDistrib3(|capped|, m, c);
+  assert Rp == V(total) - |after| * c;
+  RwSubstMul(Rp, W, R - m * c, W);
+  var w := (i: int) => if 0 <= i < n then V(projectWeight(projects[i])) else 0;
+  var inA := (i: int) => 0 <= i < n && projects[i].project in after;
+  RwStepIntShares(n, R, c, W, Wp, Rp, w, inA);
+  RwStepShares(V, projects, after, Rp, c * Wp, w, inA);
+}
+
+lemma RwStep(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>) returns (after: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  requires (forall i, j :: 0 <= i < j < |capped| ==> capped[i] != capped[j])
+  requires (forall n :: n in capped ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  requires S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0) == |capped|
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), capped))
+  requires V(restAfterCaps(total, capOf(total), capped)) == V(total) - |capped| * V(capOf(total))
+  requires V(restAfterCaps(total, capOf(total), capped)) >= 0
+  requires (forall i :: 0 <= i < |projects| && projects[i].project in capped ==> V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))))
+  ensures after == fillRound(total, capOf(total), projects, capped)
+  ensures validMonth(total, projects)
+  ensures (forall i, j :: 0 <= i < j < |after| ==> after[i] != after[j])
+  ensures (forall n :: n in after ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in after then 1 else 0) == |after|
+  ensures settlement__money_validAmount(restAfterCaps(total, capOf(total), after))
+  ensures V(restAfterCaps(total, capOf(total), after)) == V(total) - |after| * V(capOf(total))
+  ensures V(restAfterCaps(total, capOf(total), after)) >= 0
+  ensures (forall i :: 0 <= i < |projects| && projects[i].project in after ==> V(restAfterCaps(total, capOf(total), after)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, after))))
+{
+  after := RwStepMembers(V, S, total, projects, capped);
+  hide *;
+  RwStepCount(V, S, total, projects, capped, after);
+}
+
+lemma RwRounds(V: seq<int> -> int, S: (int, int -> int) -> int, fr: (seq<string>, ProjectMonth) -> seq<string>, total: seq<int>, projects: seq<ProjectMonth>, c: seq<string>, xs: seq<ProjectMonth>) returns (r: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall a, x :: fr(a, x) == fillRound(total, capOf(total), projects, a)
+  requires validMonth(total, projects)
+  requires (forall i, j :: 0 <= i < j < |c| ==> c[i] != c[j])
+  requires (forall n :: n in c ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  requires S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in c then 1 else 0) == |c|
+  requires settlement__money_validAmount(restAfterCaps(total, capOf(total), c))
+  requires V(restAfterCaps(total, capOf(total), c)) == V(total) - |c| * V(capOf(total))
+  requires V(restAfterCaps(total, capOf(total), c)) >= 0
+  requires (forall i :: 0 <= i < |projects| && projects[i].project in c ==> V(restAfterCaps(total, capOf(total), c)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, c))))
+  ensures r == Std.Collections.Seq.FoldLeft(fr, c, xs)
+  ensures validMonth(total, projects)
+  ensures (forall i, j :: 0 <= i < j < |r| ==> r[i] != r[j])
+  ensures (forall n :: n in r ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in r then 1 else 0) == |r|
+  ensures settlement__money_validAmount(restAfterCaps(total, capOf(total), r))
+  ensures V(restAfterCaps(total, capOf(total), r)) == V(total) - |r| * V(capOf(total))
+  ensures V(restAfterCaps(total, capOf(total), r)) >= 0
+  ensures (forall i :: 0 <= i < |projects| && projects[i].project in r ==> V(restAfterCaps(total, capOf(total), r)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, r))))
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var next := RwStep(V, S, total, projects, c);
+    r := RwRounds(V, S, fr, total, projects, next, xs[1..]);
+  } else {
+    r := c;
+  }
+}
+
+lemma RwCapped(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>) returns (r: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  ensures r == cappedProjects(total, projects)
+  ensures validMonth(total, projects)
+  ensures (forall i, j :: 0 <= i < j < |r| ==> r[i] != r[j])
+  ensures (forall n :: n in r ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in r then 1 else 0) == |r|
+  ensures settlement__money_validAmount(restAfterCaps(total, capOf(total), r))
+  ensures V(restAfterCaps(total, capOf(total), r)) == V(total) - |r| * V(capOf(total))
+  ensures V(restAfterCaps(total, capOf(total), r)) >= 0
+  ensures (forall i :: 0 <= i < |projects| && projects[i].project in r ==> V(restAfterCaps(total, capOf(total), r)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, r))))
+{
+  var local_3 := capOf(total);
+  RwCapFacts(V, total);
+  var fr := (capped: seq<string>, p: ProjectMonth) => fillRound(total, local_3, projects, capped);
+  assert cappedProjects(total, projects) == Std.Collections.Seq.FoldLeft(fr, [], projects);
+  var empty: seq<string> := [];
+  RwSumZero(S, |projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in empty then 1 else 0);
+  assert restAfterCaps(total, local_3, empty) == total;
+  assert restAfterCaps(total, capOf(total), empty) == total;
+  RwValidNonneg(V, total);
+  r := RwRounds(V, S, fr, total, projects, empty, projects);
+}
+
+lemma RwConfig(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>) returns (C: seq<string>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires validMonth(total, projects)
+  ensures C == cappedProjects(total, projects)
+  ensures validMonth(total, projects)
+  ensures (forall i, j :: 0 <= i < j < |C| ==> C[i] != C[j])
+  ensures (forall n :: n in C ==> exists q :: q in projects && q.project == n && settlement__money_positiveAmount(projectWeight(q)))
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in C then 1 else 0) == |C|
+  ensures settlement__money_validAmount(restAfterCaps(total, capOf(total), C))
+  ensures V(restAfterCaps(total, capOf(total), C)) == V(total) - |C| * V(capOf(total))
+  ensures V(restAfterCaps(total, capOf(total), C)) >= 0
+  ensures (forall i :: 0 <= i < |projects| && projects[i].project in C ==> V(restAfterCaps(total, capOf(total), C)) * V(projectWeight(projects[i])) >= V(capOf(total)) * V(totalWeight(uncappedOf(projects, C))))
+  ensures V(capOf(total)) >= 0
+  ensures V(totalWeight(uncappedOf(projects, C))) == S(|projects|, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C then V(projectWeight(projects[i])) else 0)
+  ensures V(totalWeight(uncappedOf(projects, C))) >= 0
+  ensures forall i :: 0 <= i < |projects| ==> V(projectWeight(projects[i])) >= 0
+  ensures forall i :: 0 <= i < |projects| && projects[i].project in C ==> V(projectWeight(projects[i])) > 0
+  ensures forall i :: 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C ==> V(restAfterCaps(total, capOf(total), C)) * V(projectWeight(projects[i])) <= V(capOf(total)) * V(totalWeight(uncappedOf(projects, C))) && V(totalWeight(uncappedOf(projects, C))) > 0
+  ensures forall i :: 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 ==> settlement__money_validAmount(partOf(total, projects, projects[i].project))
+  ensures forall i :: 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 ==> V(partOf(total, projects, projects[i].project)) == (if projects[i].project in C then V(capOf(total)) else V(restAfterCaps(total, capOf(total), C)) * V(projectWeight(projects[i])) / V(totalWeight(uncappedOf(projects, C))))
+{
+  C := RwCapped(V, S, total, projects);
+  var cap := capOf(total);
+  RwCapFacts(V, total);
+  RwWeights(V, total, projects);
+  RwUWSum(V, S, total, projects, C);
+  CappedStable(total, projects);
+  var U := uncappedOf(projects, C);
+  UncappedFrom(projects, C);
+  var Q := (p: ProjectMonth) => (settlement__money_positiveAmount(projectWeight(p)) && !((p.project in C)));
+  var rest := restAfterCaps(total, cap, C);
+  var uw := totalWeight(U);
+  RwMul(V, cap, uw);
+  forall i | 0 <= i < |projects| && projects[i].project in C
+    ensures V(projectWeight(projects[i])) > 0
+  {
+    var q :| q in projects && q.project == projects[i].project && settlement__money_positiveAmount(projectWeight(q));
+    SameNameSameProject(total, projects, q, projects[i]);
+  }
+  forall i | 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C
+    ensures V(restAfterCaps(total, capOf(total), C)) * V(projectWeight(projects[i])) <= V(cap) * V(totalWeight(uncappedOf(projects, C))) && V(totalWeight(uncappedOf(projects, C))) > 0
+  {
+    ProofLib.FilterMember(Q, projects, projects[i]);
+    FillRoundStable(total, cap, projects, C, projects[i]);
+    RwMul(V, rest, projectWeight(projects[i]));
+    RwCmp(V, settlement__money_multiplyAmounts(rest, projectWeight(projects[i])), settlement__money_multiplyAmounts(cap, uw));
+    UncappedWeightPositive(total, projects, C, projects[i]);
+    RwPos(V, uw);
+  }
+  forall i | 0 <= i < |projects| && V(projectWeight(projects[i])) > 0
+    ensures settlement__money_validAmount(partOf(total, projects, projects[i].project))
+    ensures V(partOf(total, projects, projects[i].project)) == (if projects[i].project in C then V(cap) else V(restAfterCaps(total, capOf(total), C)) * V(projectWeight(projects[i])) / V(totalWeight(uncappedOf(projects, C))))
+  {
+    PartInIndex(total, projects, i);
+    var parts := projectParts(total, projects);
+    assert partOf(total, projects, projects[i].project) == parts[i].amount;
+    if projects[i].project in C {
+      assert parts[i].amount == cap;
+    } else {
+      assert parts[i].amount == settlement__money_divideAmounts(settlement__money_multiplyAmounts(rest, projectWeight(projects[i])), uw).quotient;
+      RwMul(V, rest, projectWeight(projects[i]));
+      RwDiv(V, settlement__money_multiplyAmounts(rest, projectWeight(projects[i])), uw);
+    }
+  }
+}
+
+lemma RwShareSum(S: (int, int -> int) -> int, n: int, c: int, R: int, W: int, T: int, cnt: int, w: int -> int, inC: int -> bool, f: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires W == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0)
+  requires R + cnt * c == T
+  requires forall i :: 0 <= i < n && inC(i) ==> w(i) > 0
+  requires forall i :: f(i) == (if 0 <= i < n && w(i) > 0 then (if inC(i) then c * W else R * w(i)) else 0)
+  ensures S(n, f) == W * T
+{
+  var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
+  var uB := (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0;
+  RwSumLin(S, n, inB, uB, f, c * W, R);
+  RwShareRing(c, W, cnt, R);
+}
+
+lemma RwPointAbove(c: int, R: int, W: int, Rp: int, Wp: int, x: int, inc: bool, incp: bool)
+  requires c >= 0 && R >= 0 && W > 0 && Wp > 0 && Rp >= 0 && x > 0 && Rp * W <= R * Wp
+  requires inc ==> R * x >= c * W
+  requires !inc ==> R * x <= c * W
+  requires incp ==> Rp * x >= c * Wp
+  requires !incp ==> Rp * x <= c * Wp
+  ensures W * (if incp then c * Wp else Rp * x) <= Wp * (if inc then c * W else R * x)
+{
+  if incp && inc {
+    assert W * (c * Wp) == Wp * (c * W);
+  } else if incp {
+    RwMulLe(c * Wp, Rp * x, W);
+    RwMulLe(Rp * W, R * Wp, x);
+    assert (Rp * x) * W == (Rp * W) * x && (R * Wp) * x == Wp * (R * x) && (c * Wp) * W == W * (c * Wp);
+  } else if inc {
+    RwMulLe(Rp * x, c * Wp, W);
+    assert (Rp * x) * W == W * (Rp * x) && (c * Wp) * W == Wp * (c * W);
+  } else {
+    RwMulLe(Rp * W, R * Wp, x);
+    assert (Rp * W) * x == W * (Rp * x) && (R * Wp) * x == Wp * (R * x);
+  }
+}
+
+lemma RwFirstBelow(c: int, R: int, W: int, Rp: int, Wp: int, w0: int, wp0: int, inc: bool, before: int, after: int)
+  requires c >= 0 && R >= 0 && W > 0 && Wp > 0 && Rp >= 0 && wp0 >= w0 > 0
+  requires inc ==> R * w0 >= c * W
+  requires before == (if inc then c else R * w0 / W)
+  requires after == Rp * wp0 / Wp
+  requires after < before
+  ensures W * (Rp * wp0) < Wp * (if inc then c * W else R * w0)
+  ensures Rp * W < R * Wp
+{
+  RwMulLe(w0, wp0, R);
+  if inc {
+    RwFloorLt(Rp * wp0, Wp, c);
+    RwMulLt(Rp * wp0, c * Wp, W);
+    RwMulLe(c * W, R * w0, Wp);
+    RwMulLe(w0 * R, wp0 * R, Wp);
+    assert (Rp * wp0) * W == W * (Rp * wp0) && (c * Wp) * W == Wp * (c * W);
+  } else {
+    var b := R * w0 / W;
+    RwFloorLt(Rp * wp0, Wp, b);
+    RwFloorLe(R * w0, W);
+    RwMulLt(Rp * wp0, b * Wp, W);
+    RwMulLe(b * W, R * w0, Wp);
+    RwMulLe(w0 * R, wp0 * R, Wp);
+    assert b * Wp * W == b * W * Wp;
+    assert (Rp * wp0) * W == W * (Rp * wp0) && (R * w0) * Wp == Wp * (R * w0);
+  }
+  RwRot(Rp, W, wp0);
+  RwRot(R, Wp, wp0);
+  RwRot(R, wp0, Wp);
+  assert (Rp * W) * wp0 < (R * Wp) * wp0;
+  RwMulLtCancel(Rp * W, R * Wp, wp0);
+}
+
+lemma RwNoDrop(S: (int, int -> int) -> int, n: int, T: int, c: int, R: int, W: int, cnt: int, Rp: int, Wp: int, cntp: int, w: int -> int, wp: int -> int, inC: int -> bool, inCp: int -> bool, before: int, after: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires n > 0 && c >= 0 && R >= 0 && Rp >= 0 && W >= 0 && Wp > 0
+  requires R + cnt * c == T && Rp + cntp * c == T
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires cntp == S(n, (i: int) => if 0 <= i < n && inCp(i) then 1 else 0)
+  requires W == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0)
+  requires Wp == S(n, (i: int) => if 0 <= i < n && wp(i) > 0 && !inCp(i) then wp(i) else 0)
+  requires forall i :: 0 <= i < n ==> w(i) >= 0 && wp(i) >= 0 && (w(i) > 0 <==> wp(i) > 0)
+  requires forall i :: 0 < i < n ==> wp(i) == w(i)
+  requires wp(0) >= w(0) > 0 && !inCp(0)
+  requires forall i :: 0 <= i < n && inC(i) ==> w(i) > 0 && R * w(i) >= c * W
+  requires forall i :: 0 <= i < n && w(i) > 0 && !inC(i) ==> R * w(i) <= c * W && W > 0
+  requires forall i :: 0 <= i < n && inCp(i) ==> wp(i) > 0 && Rp * wp(i) >= c * Wp
+  requires forall i :: 0 <= i < n && wp(i) > 0 && !inCp(i) ==> Rp * wp(i) <= c * Wp
+  requires before == (if inC(0) then c else R * w(0) / W)
+  requires after == Rp * wp(0) / Wp
+  ensures after >= before
+{
+  if after < before {
+    var fp := (i: int) => if 0 <= i < n && wp(i) > 0 then (if inCp(i) then c * Wp else Rp * wp(i)) else 0;
+    RwShareSum(S, n, c, Rp, Wp, T, cntp, wp, inCp, fp);
+    if W > 0 {
+      RwFirstBelow(c, R, W, Rp, Wp, w(0), wp(0), inC(0), before, after);
+      var f := (i: int) => if 0 <= i < n && w(i) > 0 then (if inC(i) then c * W else R * w(i)) else 0;
+      RwShareSum(S, n, c, R, W, T, cnt, w, inC, f);
+      var a := (i: int) => Wp * f(i) + 0 * f(i);
+      var ap := (i: int) => W * fp(i) + 0 * fp(i);
+      RwSumLin(S, n, f, f, a, Wp, 0);
+      RwSumLin(S, n, fp, fp, ap, W, 0);
+      forall i | 0 <= i < n
+        ensures ap(i) <= a(i)
+      {
+        if i == 0 {
+          assert a(i) == Wp * (if inC(0) then c * W else R * w(0));
+        } else if w(i) > 0 {
+          RwPointAbove(c, R, W, Rp, Wp, w(i), inC(i), inCp(i));
+        }
+      }
+      assert ap(0) < a(0);
+      RwSumLt(S, n, ap, a, 0);
+      RwSwap(Wp, W, T);
+    } else {
+      assert inC(0);
+      RwFloorLt(Rp * wp(0), Wp, c);
+      var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
+      var gg := (i: int) => (c * Wp) * inB(i) + 0 * inB(i);
+      RwSumLin(S, n, inB, inB, gg, c * Wp, 0);
+      RwMulLe(cnt * c, T, Wp);
+      RwRot(c, Wp, cnt);
+      assert c * Wp * cnt == (cnt * c) * Wp;
+      forall i | 0 <= i < n
+        ensures fp(i) <= gg(i)
+      {
+        if w(i) > 0 {
+          assert inC(i);
+        }
+      }
+      assert fp(0) < gg(0);
+      RwSumLt(S, n, fp, gg, 0);
+    }
+  }
+}
+
+lemma RwMain(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, extra: seq<int>)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires settlement__money_validAmount(extra) && validMonth(total, projects) && |projects| > 0
+  requires settlement__money_positiveAmount(projectWeight(projects[0]))
+  requires projects[0].project !in cappedProjects(total, raised(projects, projects[0].project, extra))
+  ensures settlement__money_compareAmounts(partOf(total, raised(projects, projects[0].project, extra), projects[0].project), partOf(total, projects, projects[0].project)) >= 0
+{
+  var n := |projects|;
+  var name := projects[0].project;
+  var other := raised(projects, name, extra);
+  var p0 := projects[0];
+  RaisedValid(total, projects, extra);
+  assert |other| == n;
+  forall i | 0 <= i < n
+    ensures other[i].project == projects[i].project
+    ensures i > 0 ==> other[i] == projects[i]
+  {
+    if i > 0 {
+      DistinctNamesAt(total, projects, p0, 0, i);
+    }
+  }
+  ZeroNotPositive();
+  assert p0.usdMicro && p0.obligationsCreated;
+  assert other[0] == p0.(reserved := settlement__money_addAmounts(p0.reserved, extra));
+  WeightValid(total, projects, p0);
+  RwAdd(V, p0.reserved, extra);
+  RwValidNonneg(V, extra);
+  RwPos(V, projectWeight(p0));
+  var C := RwConfig(V, S, total, projects);
+  var Cp := RwConfig(V, S, total, other);
+  var c := V(capOf(total));
+  var T := V(total);
+  var R := V(restAfterCaps(total, capOf(total), C));
+  var Rp := V(restAfterCaps(total, capOf(total), Cp));
+  var W := V(totalWeight(uncappedOf(projects, C)));
+  var Wp := V(totalWeight(uncappedOf(other, Cp)));
+  var w := (i: int) => if 0 <= i < n then V(projectWeight(projects[i])) else 0;
+  var wp := (i: int) => if 0 <= i < n then V(projectWeight(other[i])) else 0;
+  var inC := (i: int) => 0 <= i < n && projects[i].project in C;
+  var inCp := (i: int) => 0 <= i < n && other[i].project in Cp;
+  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && projects[i].project in C then 1 else 0, (i: int) => if 0 <= i < n && inC(i) then 1 else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < |other| && other[i].project in Cp then 1 else 0, (i: int) => if 0 <= i < n && inCp(i) then 1 else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0);
+  RwSumExt(S, n, (i: int) => if 0 <= i < |other| && V(projectWeight(other[i])) > 0 && other[i].project !in Cp then V(projectWeight(other[i])) else 0, (i: int) => if 0 <= i < n && wp(i) > 0 && !inCp(i) then wp(i) else 0);
+  assert wp(0) > 0 && !inCp(0);
+  assert Wp > 0;
+  var before := V(partOf(total, projects, name));
+  var after := V(partOf(total, other, name));
+  assert other[0].project == name;
+  RwNoDrop(S, n, T, c, R, W, |C|, Rp, Wp, |Cp|, w, wp, inC, inCp, before, after);
+  RwCmp(V, partOf(total, other, name), partOf(total, projects, name));
+}
+
+lemma lawRaisingWeightNeverLowersPart_ensures(period: int, total: seq<int>, projects: seq<ProjectMonth>, extra: seq<int>)
+  ensures (lawRaisingWeightNeverLowersPart(period, total, projects, extra) == true)
+{
+  if settlement__money_validAmount(extra) {
+    if |projects| == 0 || !validMonth(total, projects) || !settlement__money_positiveAmount(projectWeight(projects[0]))
+      || projects[0].project in cappedProjects(total, raised(projects, projects[0].project, extra)) {
+      RaisingWeightEasyCases(period, total, projects, extra);
+    } else {
+      var V := (a: seq<int>) => Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0;
+      var S := (n: int, f: int -> int) => Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i));
+      RwMain(V, S, total, projects, extra);
+      assert nthOr0_fees__buybackDistribution(projects, 0, ProjectMonth("", settlement__money_zero, true, true, [], [], [])) == projects[0];
+    }
+  }
+}
