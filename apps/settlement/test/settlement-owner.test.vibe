@@ -22,11 +22,12 @@ import { decodeEscrowLogs } from "../src/chain/evm/events.ts"
 import { type MonthlyEntry, type MonthlyReservation, type SumTree, SOURCE_SEQUENCE_CALL, commitMonthlyLeafCalldata, decodeMonthlyReserve, monthlyReserveCall, monthlyRootCall, reserveMonthlyCalldata, reserveStruct, sumTree } from "../src/chain/evm/monthlyRoot.ts"
 import { walletTypedData } from "../src/chain/evm/typedData.ts"
 import { type U64, concat, digestBytes, i64, i64le, u64, u64le } from "../src/chain/solana/bytes.ts"
-import { anchorData, meta } from "../src/chain/solana/instructions.ts"
+import { anchorData, meta, pledgeMonthInstructions, setMonthlyCommitment } from "../src/chain/solana/instructions.ts"
 import { type Purpose, PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
 import { type Instruction, compileLegacy, unsignedTransaction, withSignature } from "../src/chain/solana/transactions.ts"
 import type { NetworkKey } from "../src/kernels/networks.ts"
 import { checkMonthLock, lockedFunds, reviewLock, reviewRelease } from "../src/owner/monthLock.vibe"
+import { checkMonthlySetting, reviewMonthlySetting } from "../src/owner/monthlySetting.vibe"
 import { paymentNetworks } from "../src/owner/networks.vibe"
 import { type FundingOperation, fundingInstructions, registryProjectDigest } from "../src/owner/ownerInstructions.ts"
 import { ownerRoutes } from "../src/owner/routes.vibe"
@@ -260,6 +261,54 @@ layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true,
       budgetedCheck: "finalized",
       prefixedCheck: mismatch,
       malformedId: "WalletActionRefused: Enter a Solana transaction signature from your wallet.",
+    })
+  }), 300_000)
+
+  it.effect('A guarded withdrawal, month lock and monthly setting finalize with a compute-budget prefix and refuse an unreviewed instruction prefix (spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request")', () => onChain(effect {
+    const { verified, owner } = try opened("owner-guarded-plans")
+    const deposit = intentOf("deposit", owner, try amount(1_000_000n))
+    const depositPlan = try reviewFunding(verified, deposit, capture, depositFacts)
+    const deposited = try checkFunding(verified, deposit, depositPlan.blockhash, try sentPlan(owner, depositPlan.transaction), capture, depositFacts)
+    const withdrawal = intentOf("withdraw", owner, try amount(500_000n))
+    const withdrawalPlan = try reviewFunding(verified, withdrawal, capture, ownerFacts)
+    const withdrawalBlockhash = withdrawalPlan.blockhash as Blockhash
+    const price: Instruction = { program: COMPUTE_BUDGET, accounts: [], data: concat(Uint8Array.of(3), u64le(try amount(1n))) }
+    const { deployment } = try Escrow
+    const transfer: Instruction = { program: SYSTEM_PROGRAM, accounts: [meta(owner.address, true, true), meta(deployment.chain.payer.address, true)], data: concat(Uint8Array.of(2, 0, 0, 0), u64le(try amount(1n))) }
+    const prefixedWithdrawal = try sentOwn(owner, withdrawalBlockhash, [transfer, ...instructionsOf(verified, withdrawal)])
+    const prefixedWithdrawalCheck = try refusalOf(checkFunding(verified, withdrawal, withdrawalPlan.blockhash, prefixedWithdrawal, capture, ownerFacts))
+    const budgetedWithdrawal = try sentOwn(owner, withdrawalBlockhash, [price, ...instructionsOf(verified, withdrawal)])
+    const budgetedWithdrawalCheck = try checkFunding(verified, withdrawal, withdrawalPlan.blockhash, budgetedWithdrawal, capture, ownerFacts)
+    const setting = { wallet: owner.address, cap: "100000", enabled: true }
+    const settingPlan = try reviewMonthlySetting({ verified, intent: setting, capture })
+    if (settingPlan.transaction === null) return try die(new Error("the monthly setting planned no transaction"))
+    const settingBlockhash = settingPlan.transaction.blockhash as Blockhash
+    const builtSetting = setMonthlyCommitment({ program: verified.program, project: verified.project, owner: owner.address, cap: try amount(100_000n), enabled: true })
+    if (builtSetting.kind === "refused") return try die(new Error("the monthly setting instruction was refused"))
+    const prefixedSetting = try sentOwn(owner, settingBlockhash, [transfer, builtSetting.value])
+    const prefixedSettingCheck = try refusalOf(checkMonthlySetting({ verified, intent: setting, blockhash: settingBlockhash, transactionId: prefixedSetting, capture }))
+    const budgetedSetting = try sentOwn(owner, settingBlockhash, [price, builtSetting.value])
+    const budgetedSettingCheck = try checkMonthlySetting({ verified, intent: setting, blockhash: settingBlockhash, transactionId: budgetedSetting, capture })
+    const locking = try opened("owner-guarded-lock")
+    const lockDeposit = intentOf("deposit", locking.owner, try amount(1_000_000n))
+    const lockDepositPlan = try reviewFunding(locking.verified, lockDeposit, capture, depositFacts)
+    const lockDeposited = try checkFunding(locking.verified, lockDeposit, lockDepositPlan.blockhash, try sentPlan(locking.owner, lockDepositPlan.transaction), capture, depositFacts)
+    const lockNowSeconds = Math.floor((try Clock.currentTimeMillis) / 1000)
+    const lockPlan = try reviewLock({ deployment: locking.record, verified: locking.verified, wallet: locking.owner.address, capture, count: 3, amount: 200_000n, nowSeconds: lockNowSeconds })
+    if (lockPlan.transaction === null) return try die(new Error("the guarded lock planned no transaction"))
+    const lockBlockhash = lockPlan.transaction.blockhash as Blockhash
+    const builtLock = pledgeMonthInstructions({ program: locking.verified.program, project: locking.verified.project, owner: locking.owner.address, periods: lockPlan.periods, amount: 200_000n })
+    if (builtLock.kind === "refused") return try die(new Error("the lock instructions were refused"))
+    const lockTransfer: Instruction = { program: SYSTEM_PROGRAM, accounts: [meta(locking.owner.address, true, true), meta(deployment.chain.payer.address, true)], data: concat(Uint8Array.of(2, 0, 0, 0), u64le(try amount(1n))) }
+    const prefixedLock = try sentOwn(locking.owner, lockBlockhash, [lockTransfer, ...builtLock.value])
+    const prefixedLockCheck = try refusalOf(checkMonthLock({ verified: locking.verified, wallet: locking.owner.address, check: { action: "lock", periods: lockPlan.periods, amount: 200_000n }, blockhash: lockBlockhash, transactionId: prefixedLock, capture }))
+    const budgetedLock = try sentOwn(locking.owner, lockBlockhash, [price, ...builtLock.value])
+    const budgetedLockCheck = try checkMonthLock({ verified: locking.verified, wallet: locking.owner.address, check: { action: "lock", periods: lockPlan.periods, amount: 200_000n }, blockhash: lockBlockhash, transactionId: budgetedLock, capture })
+    try same({ deposited, withdrawal: { prefixed: prefixedWithdrawalCheck, budgeted: budgetedWithdrawalCheck }, setting: { prefixed: prefixedSettingCheck, budgeted: budgetedSettingCheck }, lock: { deposited: lockDeposited, prefixed: prefixedLockCheck, budgeted: budgetedLockCheck } }, {
+      deposited: "finalized",
+      withdrawal: { prefixed: mismatch, budgeted: "finalized" },
+      setting: { prefixed: mismatch, budgeted: "finalized" },
+      lock: { deposited: "finalized", prefixed: mismatch, budgeted: "finalized" },
     })
   }), 300_000)
 })
