@@ -1,4 +1,4 @@
-// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { FlaskConical } from "lucide-react";
@@ -21,7 +21,7 @@ const pilotConditions = [
   },
   {
     title: "3. Public method and records",
-    detail: "Opted-in projects, sample sizes from the public evaluation feed, and active review-fund payment terms are published here. Evaluation pull requests carry slopbot:evaluation and earn zero ordinary Points.",
+    detail: "Opted-in projects, sample sizes and merge decisions from the public evaluation feed, and active review-fund payment terms are published here. Evaluation pull requests carry slopbot:evaluation and earn zero ordinary Points.",
   },
 ] as const;
 
@@ -95,11 +95,11 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
           </MetricGrid>
           {!state.value.feedAvailable ? (
             <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "proving-ground")}>Try again</Button>}>
-              The public evaluation feed ({state.value.feedPath}) could not be read. Sample sizes are unavailable until it answers.
+              The public evaluation feed ({state.value.feedPath}) could not be read. Sample sizes and results are unavailable until it answers.
             </Alert>
           ) : state.value.feedTruncated ? (
             <Alert variant="warn">
-              The public evaluation feed exceeded the page limit; displayed sample sizes are lower bounds. Read the full paginated feed at{" "}
+              The public evaluation feed exceeded the page limit; displayed sample sizes and results are incomplete. Read the full paginated feed at{" "}
               <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a>.
             </Alert>
           ) : null}
@@ -124,6 +124,9 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
                     <TableHead>Repositories</TableHead>
                     <TableHead>Payment terms</TableHead>
                     <TableHead className="text-right">Evaluation PRs</TableHead>
+                    <TableHead className="text-right">Merged</TableHead>
+                    <TableHead className="text-right">Rejected</TableHead>
+                    <TableHead className="text-right">Open</TableHead>
                     <TableHead className="text-right">Runs</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -142,12 +145,18 @@ export function ProvingGroundPage({ runtime }: { runtime: PageRuntime }) {
                         <PaymentTermsCell terms={project.paymentTerms} />
                       </TableCell>
                       <TableCell className="text-right font-mono text-xs tabular-nums">{state.value.feedAvailable ? project.evaluationPullRequests : "—"}</TableCell>
+                      {(["merged", "rejected", "open"] as const).map((result) => (
+                        <TableCell key={result} className="text-right font-mono text-xs tabular-nums">{project.results?.[result] ?? "—"}</TableCell>
+                      ))}
                       <TableCell className="text-right font-mono text-xs tabular-nums">{state.value.feedAvailable ? project.evaluationRuns : "—"}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
               </Table>
             )}
+            <p className="text-xs text-muted-foreground">
+              A project is listed while it is opted in, with or without runs. Each run&apos;s author reported its pull requests; these counts do not check their repository or timing. Merged and rejected are what GitHub reported; rejected means closed without a merge, whoever closed it. Every other listed pull request counts as open.
+            </p>
             <p className="text-xs text-muted-foreground">
               Public feed: <a href={state.value.feedPath} className={link}>{state.value.feedPath}</a> ·{" "}
               <a href="/api/v1/projects" className={link}>Project registry</a> ·{" "}

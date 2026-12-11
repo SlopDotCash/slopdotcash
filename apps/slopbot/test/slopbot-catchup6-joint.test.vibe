@@ -18,7 +18,7 @@ import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inference/publish.vibe"
-import { prepareWorkUnitEvidence } from "../src/value/workUnits/prepare.vibe"
+import { prepareWorkUnitEvidence, workUnitDigest } from "../src/value/workUnits/prepare.vibe"
 import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
 import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import { historyIdentity, journalUnserved } from "./support/collectWorld.vibe"
@@ -97,12 +97,12 @@ effect function loaded(census: ValueCensus) {
   return read catch (error) => ({ kind: error._tag, message: error.message })
 }
 
-effect function collected(world: Seeded, feed: Feed, census: ValueCensus, handler: Handler = world.fake.handler) {
+effect function collected(world: Seeded, feed: Feed, census: ValueCensus, handler: Handler = world.fake.handler, registration = policyOf(world)) {
   const net = internet({ github: handler, hosts: { [feedHost]: feedHandler(feed) } })
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const rest = handler === world.fake.handler ? githubOver(world) : githubOverHandler(world, handler)
   const services = Layer.mergeAll(rest, Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
-  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)] }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+  provide Layer.provide(collectValueInputs({ repositories: [registration] }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
     return try loaded(census)
   }
 }
@@ -176,7 +176,7 @@ function jointOf(result: { readonly kind: string; readonly inputs?: { readonly j
 }
 
 describe('Recover complete history at a fixed sequence boundary (spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => {
-  it.live("retains the exact ordinary commit-count proof through joint publication readback and nightly collection", () => effect {
+  it.live(`retains the exact ordinary commit-count proof through joint publication readback and nightly collection, and keeps a merged assessment whose digest changed (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
     provide webCrypto {
       const world = try seeded()
       const git = world.fake.world
@@ -195,6 +195,34 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
       try same({ raw: jointOf(result) }, { raw: [[outcome.id, "unresolved", false, rows[0]?.record_digest]] })
       const noOmission = try collected(world, feed, census, ordinaryCountHandler(world, head, merge, false))
       try same({ json: jointOf(noOmission) }, { json: [[outcome.id, "unresolved", false, rows[0]?.record_digest]] })
+      const open = { ...policyOf(world), expectedNodeId: null }
+      const statusOf = (recorded: WorkUnitRecord) => effect {
+        const kept: Feed = { joint: new Map([[5, try journalRows([recorded])]]), single: new Map() }
+        return jointOf(try collected(world, kept, census, ordinaryCountHandler(world, head, merge, false), open))[0]?.[1]
+      }
+      const sourceDigests = record.sources.map(({ pullRequestNodeId }) => ({ pullRequestNodeId, digest: "f".repeat(64) }))
+      const changed: WorkUnitRecord = {
+        ...record,
+        sources: record.sources.map((source) => ({ ...source, sourceDigest: "f".repeat(64) })),
+        sourceDigest: workUnitDigest({ projectId: record.projectId, sourceDigests, claims: record.claims, limitations: [] }),
+      }
+      const units = record.units.map(({ claimIds, assessment }) => {
+        const unit = { claimIds, assessment: { ...assessment, status: "assessed" as const, tier: "micro" as const, evidenceUrls: [`https://github.com/${repository}/pull/5`], limitations: [] } }
+        return { ...unit, workUnitId: workUnitIdentity(unit) }
+      })
+      try same({
+        recordedPinned: try statusOf(record),
+        mergedAssessmentAfterActivity: try statusOf({ ...changed, units }),
+        unresolvedAfterActivity: try statusOf(changed),
+        groupDigestNotItsSources: try statusOf({ ...changed, units, sourceDigest: "a".repeat(64) }),
+        unadmittedProducer: try statusOf({ ...changed, units, model: { provider: "surplus", requested: "unknown-model", reported: "unknown-model" } }),
+      }, {
+        recordedPinned: "unresolved",
+        mergedAssessmentAfterActivity: "assessed",
+        unresolvedAfterActivity: "stale",
+        groupDigestNotItsSources: "stale",
+        unadmittedProducer: "stale",
+      })
     }
   }, 90_000)
   it.live("a census source with a joint record is consumed and its member takes the joint decision, with no refusal, the same from whole journals as page by page", () => effect {

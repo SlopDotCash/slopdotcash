@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "f0a759fd39a8bcae0c9c488ac1125f361463d83d4034e9411b862aa81762a5f8",
+      "sha256": "b540f8c88f7bafe42676120d677f0006c6c6b1e8af2177f0b147978bf94952ca",
       "module": "app",
       "stories": [
         {
@@ -73,7 +73,7 @@
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 200,
+          "line": 202,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -1563,18 +1563,18 @@
     },
     {
       "path": "spec/backend/evaluationOptIn.md",
-      "sha256": "03bac911487c68caa10dd1a4be9b41ac3e6f82e43189fbcb42995c6b6d373ab5",
+      "sha256": "a4f233711860c7d5bc42eb34df6b94373e51048fe0d8330541a7cd35f4f01a8f",
       "module": "backend__evaluationOptIn",
       "stories": [
         {
           "heading": "Story: A project owner opts in before any evaluation run",
-          "line": 17
+          "line": 18
         }
       ],
       "rules": [
         {
           "heading": "Story: A project owner opts in before any evaluation run / A project accepts evaluation runs only after its owner saved Yes",
-          "line": 22,
+          "line": 23,
           "definitions": [
             "newProjectEvaluationRuns",
             "acceptsEvaluation",
@@ -1583,7 +1583,7 @@
         },
         {
           "heading": "Story: A project owner opts in before any evaluation run / The settings control shows only the saved Yes and saves the owner's choice",
-          "line": 36,
+          "line": 37,
           "definitions": [
             "evaluationCheckedOnLoad",
             "evaluationAfterEdit",
@@ -1607,6 +1607,10 @@
         {
           "target": "../contributor/evaluationRun.md",
           "line": 13
+        },
+        {
+          "target": "../contributor/evaluationRun.md",
+          "line": 15
         }
       ]
     },
@@ -6894,7 +6898,7 @@
     },
     {
       "path": "spec/contributor/evaluationRun.md",
-      "sha256": "cc85c808a1b7c79bddf3e371eb19ea6318efe30bc5e41b816a86297ab086be84",
+      "sha256": "b005b22816e7cbd3396eba087b612d8c8d7aed1262b6b313bbff3ed5dfa2d568",
       "module": "contributor__evaluationRun",
       "stories": [
         {
@@ -6908,6 +6912,10 @@
         {
           "heading": "Story: List evaluation pull requests for the Points scoring",
           "line": 148
+        },
+        {
+          "heading": "Story: Publish the proving-ground method and results",
+          "line": 174
         }
       ],
       "rules": [
@@ -6974,6 +6982,27 @@
             "lawFeedListsEveryEvaluationPull",
             "lawOrdinaryRunsListNothing"
           ]
+        },
+        {
+          "heading": "Story: Publish the proving-ground method and results / The proving-ground page counts each project's evaluation pull requests as merged, rejected or open",
+          "line": 180,
+          "definitions": [
+            "EvaluationResult",
+            "ResultCounts",
+            "noResults",
+            "evaluationResult",
+            "joinedResult",
+            "countResult",
+            "resultTotal",
+            "lawEachPullCountsOnce",
+            "lawRepeatedListingKeepsResult",
+            "lawOnlyARecordedMergeOrCloseEndsIt",
+            "recordedValues",
+            "leftValues",
+            "rightValues",
+            "resultValues",
+            "countsValues"
+          ]
         }
       ],
       "imports": [
@@ -7001,6 +7030,14 @@
         {
           "target": "../points/workUnits.md",
           "line": 20
+        },
+        {
+          "target": "./traceServer.md",
+          "line": 156
+        },
+        {
+          "target": "../settlement/reviewFund.md",
+          "line": 184
         }
       ]
     },
@@ -42323,7 +42360,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "03df92e526db00deba19ac3511cd8d2b660b242b549026cc270625a3aa141b17",
+      "sha256": "65b022c6008548f2a5339ecb17617759463bd3587e42e2434b5dfdce26e818b9",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -42414,15 +42451,36 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / A record from a retired producer stays readable and is reused without a new call",
-          "line": 217,
+          "line": 219,
           "definitions": [
             "lawRetiredProducerReadsAsCurrent",
             "lawUnadmittedProducerIsNeverReused"
           ]
         },
         {
+          "heading": "Story: Reuse the exact current assessment before spending again / The publisher and the collector read a record's source digest the same way",
+          "line": 239,
+          "definitions": [
+            "SourceRead",
+            "nodePins",
+            "keepsMergedAssessment",
+            "digestRead",
+            "lawPinnedAndUnpinnedAreOneSource",
+            "lawPinOfAnotherNodeNeverMatches",
+            "lawPinReadsOnlyItselfOrTheObservedNode",
+            "lawUnchangedSourceReadsCurrent",
+            "lawChangedOutcomeIsNeverKept",
+            "lawOnlyMergedAssessmentIsKept",
+            "lawMergedAssessmentIsKept",
+            "pinValues",
+            "nodeValues",
+            "keptRead",
+            "sourceReadValues"
+          ]
+        },
+        {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 237,
+          "line": 289,
           "definitions": [
             "rootRecord",
             "siblingRecord",
