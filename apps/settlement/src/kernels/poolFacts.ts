@@ -86,7 +86,7 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
   const firstReads = counted.flatMap((vault) => {
     const fresh = !earlier(vault);
     const first = vault.monthStarts?.find((start) => start.period === period && (fresh || start.blockTime - periodStartSeconds(period) < firstReadWindowSeconds));
-    return first === undefined ? [] : [{ first, withdrawnNow: vault.totalGrossWithdrawn }];
+    return first === undefined ? [] : [{ first, held: fresh ? (vault.freeBalance ?? 0n) : first.freeBalance, withdrawnNow: vault.totalGrossWithdrawn }];
   });
   const priorOwed = prior >= FIRST_PERIOD && counted.some(earlier);
   return {
@@ -98,7 +98,7 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
     priorPending: nowSeconds < cutoffAt(prior),
     freeNow: toAmount(sum(counted.map((vault) => vault.freeBalance ?? 0n))),
     monthStartRead: firstReads.length > 0,
-    freeAtStart: toAmount(sum(firstReads.map(({ first }) => first.freeBalance))),
+    freeAtStart: toAmount(sum(firstReads.map(({ held }) => held))),
     withdrawnSince: firstReads.some(({ first, withdrawnNow }) => withdrawnNow !== undefined && withdrawnNow > first.totalGrossWithdrawn),
     pledgeSupport: pledging.length > 0,
     pledged: toAmount(sum(pledging.flatMap((vault) => (vault.pledges ?? []).filter((pledge) => pledge.period === period).map((pledge) => pledge.amount)))),
