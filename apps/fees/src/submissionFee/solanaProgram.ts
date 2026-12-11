@@ -594,7 +594,8 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     const mint = call.accounts[4];
     const vault = call.accounts[5];
     const destination = call.accounts[6];
-    if (mint === undefined || vault === undefined || destination === undefined)
+    const payer = call.accounts[0];
+    if (mint === undefined || vault === undefined || destination === undefined || payer === undefined)
       return { ok: false, issue: "Malformed settlement accounts" };
     if (vault !== submissionVaultAddress(programId, mint))
       return { ok: false, issue: "The settlement names another vault" };
@@ -612,6 +613,8 @@ export function submissionSettlement(transaction: unknown, programId: string, de
       }
     }
     if (amount === null || amount <= 0n) return { ok: false, issue: "The settlement shows no token transfer" };
+    if (kind === "reclaimed")
+      return { ok: true, settlement: { kind, destination, mint, amount: amount.toString(), destinationOwner: payer, destinationRose: amount.toString() } };
     const position = keys.indexOf(destination);
     const before = findTokenBalance(meta.preTokenBalances, position);
     const after = findTokenBalance(meta.postTokenBalances, position);
