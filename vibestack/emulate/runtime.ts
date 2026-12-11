@@ -131,10 +131,12 @@ function sleep(ms: number): Promise<void> {
 async function terminatePid(pid: number, timeoutMs = DEFAULT_STOP_TIMEOUT_MS): Promise<void> {
   if (!isPidAlive(pid)) return;
   sendSignal(pid, "SIGTERM");
-  const deadline = Date.now() + Math.max(200, timeoutMs);
+  const deadline = Date.now() + Math.max(1, timeoutMs);
   while (Date.now() < deadline) {
     if (!isPidAlive(pid)) return;
-    await sleep(40);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) break;
+    await sleep(Math.min(40, remaining));
   }
   if (isPidAlive(pid)) {
     sendSignal(pid, "SIGKILL");
@@ -167,21 +169,24 @@ async function probeReadiness(
   port: number | undefined,
   healthPath: string | undefined,
   fetchImpl: typeof fetch,
+  probeTimeoutMs?: number,
 ): Promise<boolean> {
   if (port === undefined) return true;
   if (healthPath) {
     const normalized = healthPath.startsWith("/") ? healthPath : `/${healthPath}`;
+    const httpBudget = probeTimeoutMs === undefined ? 500 : Math.min(500, Math.max(1, probeTimeoutMs));
     try {
       const res = await fetchImpl(`http://127.0.0.1:${port}${normalized}`, {
         method: "GET",
-        signal: AbortSignal.timeout(500),
+        signal: AbortSignal.timeout(httpBudget),
       });
       return res.status >= 200 && res.status < 400;
     } catch {
       return false;
     }
   }
-  return probeTcpPort(port);
+  const tcpBudget = probeTimeoutMs === undefined ? 400 : Math.min(400, Math.max(1, probeTimeoutMs));
+  return probeTcpPort(port, "127.0.0.1", tcpBudget);
 }
 
 function urlForEntry(entry: Pick<EmulatorEntry, "kind" | "port">): string | undefined {
@@ -302,21 +307,25 @@ async function startSingleEmulator(
     );
   }
 
-  const deadline = Date.now() + Math.max(200, timeoutMs);
+  const deadline = Date.now() + Math.max(1, timeoutMs);
   let ready = false;
 
   if (entry.port !== undefined) {
-    while (Date.now() < deadline) {
+    while (true) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       if (spawnError) break;
       if (exited) break;
-      if (await probeReadiness(entry.port, entry.healthPath, fetchImpl)) {
+      if ((await probeReadiness(entry.port, entry.healthPath, fetchImpl, remaining)) && Date.now() <= deadline) {
         ready = true;
         break;
       }
-      await sleep(50);
+      const sleepMs = Math.min(50, deadline - Date.now());
+      if (sleepMs <= 0) break;
+      await sleep(sleepMs);
     }
   } else {
-    await sleep(Math.min(120, Math.max(40, timeoutMs)));
+    await sleep(Math.min(120, Math.max(1, timeoutMs)));
     ready = !spawnError && !exited && isPidAlive(pid);
   }
 

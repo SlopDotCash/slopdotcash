@@ -127,6 +127,16 @@ A payout accrues only when it is a paid reference-stablecoin payout from
 November 2026 on, paid before its project's window ends, its project has a
 referrer and no hold, and the referrer is neither a team account (`lalalune`,
 `drew-dot-com`, administrators and moderators) nor participation-banned.
+A payout from a treasury-funded pool earns no referral credit (operator
+decision, 10 December 2026): when the vault that paid it recorded a finalized
+deposit from a Slop Cash S.P. treasury wallet at or before the payment
+(`TREASURY_DEPOSITORS` in `apps/settlement/src/referrals/source.vibe`: the
+S.P. operating wallet, the S.P. treasury and the operating wallet's Solana
+account), the source adapter freezes that payout as held with the reason
+`treasury-funded pool: the paying vault received a deposit from the Slop
+Cash S.P. treasury`. An operator hold's reason comes first. Payouts made
+before the vault's first treasury deposit keep their credit.
+
 Every other payout is still recorded, at zero. Each record's outcome is
 decided in this order: AssetNotEligible for a payout that is not a reference
 stablecoin; ReferrerExcluded for a team-account, banned or missing referrer;

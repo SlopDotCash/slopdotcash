@@ -2,6 +2,8 @@
 
 const utcMinute = new Intl.DateTimeFormat("en-US", { day: "numeric", hour: "2-digit", hour12: false, minute: "2-digit", month: "short", timeZone: "UTC", year: "numeric" });
 
+/** @throws {never} */
 export function formatDateTime(value: string): string {
-  return `${utcMinute.format(new Date(value))} UTC`;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : `${utcMinute.format(date)} UTC`;
 }

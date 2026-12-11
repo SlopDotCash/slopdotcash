@@ -5,11 +5,12 @@ import { email } from "./fixtures.ts";
 
 const onToggle = fn();
 const onEdit = fn();
+const onCancel = fn();
 const onRequest = fn();
 const onRetry = fn();
 
 export const meta: ComponentMeta<EmailPreferencesProps> = {
-  args: { panel: email.verified, signInHref: "/login?next=%2Faccount%23notifications", onToggle, onEdit, onRequest, onRetry },
+  args: { panel: email.verified, signInHref: "/login?next=%2Faccount%23notifications", onToggle, onEdit, onCancel, onRequest, onRetry },
   examples: {
     Unverified: { panel: email.unverified },
     Pending: { panel: email.pending },
