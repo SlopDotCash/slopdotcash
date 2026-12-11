@@ -242,7 +242,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
     }
   })
 
-  it.effect('A future-dated vault snapshot is not fresh, so preparing a vault award is refused and program funds are unavailable (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot")', effect {
+  it.effect('A future-dated vault snapshot is not fresh, so preparing a vault award is refused and program funds are unavailable (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot")', () => effect {
     const { db } = try Ledger
     const caseId = "sc_future_snapshot_case"
     const projectId = "future-snapshot-project"
@@ -252,7 +252,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
       const payments = try DirectPayments
       try payments.act("consent-payment", { caseId, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 4, "consent-payment", reporterId, "reporter"))
       try promise(() => db.batch([db.prepare("UPDATE security_vault_snapshots SET observed_at = ? WHERE project_id = ?").bind(new Date(Date.now() + 60 * 60_000).toISOString(), projectId)]))
-      const fundsRead = try (effect { provide d1(db) { return try readSecurityProgramFunds(projectId, { amount: { currency: "USDC", decimals: 6, network: "base" }, deployments: [{ network: "base-mainnet", chain: "base", vault, asset: usdc, decimals: 6 }] }, Date.now()) } })
+      const fundsRead = try (effect { provide d1(db) { return try readSecurityProgramFunds(projectId, { amount: { currency: "USDC", decimals: 6, network: "base" }, deployments: [{ network: "base-mainnet", vault, asset: usdc }] }, Date.now()) } })
       const prepared = try reasonOf(payments.act("prepare-payment", { caseId, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 5, "prepare-payment", payerId, "payer")))
       const settled = try rowsOf(db, "SELECT case_id FROM security_settlements WHERE case_id = ?", caseId)
       try same({ prepared, settled, funds: fundsRead.funds }, { prepared: "paymentVaultUnverified", settled: [], funds: undefined })
