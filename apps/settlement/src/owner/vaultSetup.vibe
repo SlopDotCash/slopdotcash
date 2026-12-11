@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"
+// spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"; spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/security/program.md, "A program revision needs current owner authority and exact split rules"
 import { type BlockRef, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { REVIEWED_FACTORIES, REVIEWED_SOLANA_PROGRAMS, type ReviewedFactory, type ReviewedSolanaProgram } from "@repo/platform/chain/reviewed"
 import { type Signature, SYSTEM_PROGRAM, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address, solanaRpc } from "@repo/platform/chain/solana"
@@ -100,6 +100,11 @@ function termsOf(manifest: Fields): Terms {
 function chargesFeeOnTop(terms: Terms): boolean {
   const split = fieldsOf(terms.bounty?.split)
   return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === securityFeeOnTopBasisPoints
+}
+
+function isFullAward(terms: Terms): boolean {
+  const split = fieldsOf(terms.bounty?.split)
+  return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0
 }
 
 function deploymentsOf(terms: Terms, scope: PolicyScope): ReadonlyArray<unknown> {
@@ -317,7 +322,7 @@ effect function creatorOf(actor: VaultActor, input: VaultSetupInput, terms: Term
   if (key === undefined) throw unavailable
   const feeOnTop = bounty && chargesFeeOnTop(terms)
   const network = NETWORKS[key]
-  if (bounty ? terms.bountyAmount.currency !== "USDC" || network.chain !== terms.bountyAmount.network || input.automatic
+  if (bounty ? terms.bountyAmount.currency !== "USDC" || network.chain !== terms.bountyAmount.network || input.automatic || isFullAward(terms)
     : terms.manifest.escrow === undefined || terms.reward.kind !== "monthly-pool" || network.chain !== terms.reward.chain || cap === undefined || cap <= 0n)
     throw unavailable
   const wallets = try (try Wallets).authorized({ githubId: actor.githubId, network: WALLET_NETWORK[network.chain] })
@@ -546,6 +551,8 @@ effect function evmRegister(projectId: string, input: VaultSetupInput, creator: 
   throw refused(rows.vaultSetupUnavailableVaultCreationIsUnavailableOnThisNetwork)
 }
 
+export const SOLANA_PLACEHOLDER_TRANSACTION = "1".repeat(64)
+
 interface SolanaResolved {
   readonly candidate: SolanaDeployment
   readonly record: Fields
@@ -584,7 +591,7 @@ effect function solanaPrepared(projectId: string, input: VaultSetupInput, creato
   if (planned.kind === "refused") throw new WalletActionRefused({ message: SOLANA_CREATION_REFUSALS[planned.issue] })
   const parsed = try reviewedDeployment(projectId, input.scope, "solana", {
     ...record, factory: null, factoryCodeSha256: null, registrar: null, projectPda: planned.plan.project, vault: planned.plan.vault, owner: creator.owner, asset: creator.asset,
-    deploymentTransaction: input.transactionId ?? "1".repeat(88),
+    deploymentTransaction: input.transactionId ?? SOLANA_PLACEHOLDER_TRANSACTION,
   }, creator.feeOnTop ? "charged-on-top" : "deduct-from-gross")
   if (parsed.family !== "solana") throw new PolicyInvalid({ message: "Escrow program does not match the network" })
   return { candidate: parsed, record, creation, plan: planned.plan, decimals } satisfies SolanaResolved
@@ -661,7 +668,7 @@ effect function solanaRegistered(projectId: string, input: VaultSetupInput, crea
   const fetched = try (try SolanaRpc).transaction(transactionId as Signature, "finalized")
   if (fetched === undefined) return { kind: "pending" } satisfies SolanaRead
   const message = try walletMessage(resolved.creation.owner, fetched.transaction.message.recentBlockhash, resolved.plan.instructions)
-  const checked = try checkWalletTransaction(resolved.creation.owner, message, transactionId, false)
+  const checked = try checkWalletTransaction(resolved.creation.owner, message, transactionId)
   if (checked.status === "pending") return { kind: "pending" } satisfies SolanaRead
   if (checked.status === "failed") throw creationRefused("vault_creation_failed", "The exact vault creation transaction failed. Review a new request.")
   try verifiedDeployment(resolved.candidate)
@@ -919,7 +926,7 @@ effect function bountyRead(projectId: string, actor: VaultActor) {
   const restrictions = try Restrictions
   const canSetup = !isRetired(project) && !(try restrictions.project(projectId)).restricted && !(try restrictions.account(actor.githubId)).banned && !(try restrictions.account(project.view.stewardGithubId)).banned
   const program = programTermsOf(project.terms)
-  const open = canSetup && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
+  const open = canSetup && !isFullAward(project.terms) && deploymentsOf(project.terms, "security-bounty").length === 0 && (try PaymentNetworks).served.length > 0
   const networks = open ? try setupNetworks(project, "security-bounty") : []
   const funds: ProgramFundsView | null = program === undefined ? null : (try (try SecurityProgramFunds).read({ projectId, terms: program })).funds ?? null
   return { revision: project.view.revision, canSetup, networks, funds }

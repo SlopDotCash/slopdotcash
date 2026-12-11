@@ -295,6 +295,47 @@ effect function onceAtATime(assessed: Assessed.Shape) {
   })
 }
 
+const reportP = { summary: "Earlier report window excludes a later duplicate", description: "A later duplicate arrives while the earlier report waits for a rerun; the earlier report must not be matched against it.", severity: "high" }
+const reportQ = { summary: "Later report still sees the earlier case", description: "A later report arrives after the earlier one; assessment of the later report still sees the earlier case.", severity: "high" }
+const reportR = { summary: "Later report at the same receipt time still sees the earlier case", description: "A later report arrives at the same receipt time as the earlier one; assessment of the later report still sees the earlier case.", severity: "high" }
+
+effect function priorCasesExcludeLater(assessed: Assessed.Shape) {
+  const { world, fake, clock } = assessed
+  const a = try submit(world, "assessment-case-p-01", reportP)
+  try qualify(world, a.id)
+  fake.reply(about(reportP.summary), { failure: "unavailable" })
+  const failed = try assessQualified({ caseId: a.caseId, version: 1 })
+  const c = try submit(world, "assessment-case-r-01", reportR)
+  try qualify(world, c.id)
+  clock.advance(1000)
+  const b = try submit(world, "assessment-case-q-01", reportQ)
+  try qualify(world, b.id)
+  fake.reply(about(reportP.summary), { text: proposal("Prior window keeps only earlier reports.", []) })
+  const rerun = try outcome(analyze({ caseId: a.caseId, actor: actor(maintainer) }))
+  const sentA = fake.calls.at(-1)
+  fake.reply(about(reportR.summary), { text: proposal("Later report sees the earlier case.", []) })
+  const firstC = try assessQualified({ caseId: c.caseId, version: 1 })
+  const sentC = fake.calls.at(-1)
+  const complete = { provider: "surplus", model: "claude-sonnet-5.5", prompt: analysisPromptRevision, digest: 64, severity: "high", loss: "likely", rootCause: "stale-oracle-price", retryable: false }
+  const idsA = ((jsonValue(said(sentA)) as { readonly earlierReports: ReadonlyArray<{ readonly id: string }> }).earlierReports).map((entry) => entry.id)
+  const idsC = ((jsonValue(said(sentC)) as { readonly earlierReports: ReadonlyArray<{ readonly id: string }> }).earlierReports).map((entry) => entry.id)
+  try same({
+    failed: failed.kind === "finished" ? shown(failed.analysis)?.state : failed,
+    rerun: "value" in rerun ? shown(rerun.value) : rerun,
+    earlierForAOmitsLater: !idsA.includes(b.caseId) && !idsA.includes(c.caseId),
+    firstC: firstC.kind === "finished" ? shown(firstC.analysis) : firstC,
+    earlierForCSeesEarlier: idsC.includes(a.caseId),
+    earlierForCOmitsLater: !idsC.includes(b.caseId),
+  }, {
+    failed: "failed",
+    rerun: { ...complete, attempt: 2, version: 1, state: "complete", summary: "Prior window keeps only earlier reports.", duplicates: [] },
+    earlierForAOmitsLater: true,
+    firstC: { ...complete, attempt: 1, version: 1, state: "complete", summary: "Later report sees the earlier case.", duplicates: [] },
+    earlierForCSeesEarlier: true,
+    earlierForCOmitsLater: true,
+  })
+}
+
 const reportF = { summary: "Withdrawal queue skips the pause", description: "Queued withdrawals still settle while the vault is paused, so a paused vault keeps paying out.", severity: "high" }
 const revisedF = { summary: "Withdrawal queue skips the pause, revised", description: "Queued withdrawals still settle while the vault is paused; the attached test drains a paused vault.", severity: "critical" }
 const ownerLine = "Losses that need the vault to stay paused for more than a week"
@@ -447,6 +488,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const assessed = try Assessed
     provide shellOf(assessed) {
       try onceAtATime(assessed)
+    }
+  })
+
+  it.effect('A re-assessed earlier report is never sent a later report as an earlier case, and equal receipt times keep the earlier-inserted case first (spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"; spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first")', () => effect {
+    const assessed = try Assessed
+    provide shellOf(assessed) {
+      try priorCasesExcludeLater(assessed)
     }
   })
 

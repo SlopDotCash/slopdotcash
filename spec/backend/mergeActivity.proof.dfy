@@ -12,6 +12,16 @@ lemma lawOpenCountCoversWaiting_ensures(open: seq<OpenPull>, now: int)
   );
 }
 
+lemma lawCappedResponseKeepsWaitingMinimum_ensures(page: int, hasNextPage: bool)
+  ensures (lawCappedResponseKeepsWaitingMinimum(page, hasNextPage) == true)
+{
+  var pull := OpenPull(Contributor, false, false, 0, waitingResponseExcluded(false, responseReadCapped(page, hasNextPage)));
+  WaitingOutsideFilter([pull], waitingHours);
+  OutsideOpenFilter([pull], 0);
+  ProofLib.FilterCons((p: OpenPull) => (((outsideAuthor(p.association, p.bot) && !(p.draft)) && !(p.maintainerResponded)) && (p.openedAt <= (waitingHours - waitingHours))), [pull]);
+  ProofLib.FilterCons((p: OpenPull) => (outsideAuthor(p.association, p.bot) && !(p.draft)), [pull]);
+}
+
 lemma readSucceeded_ensures(m: Merges, open: seq<OpenPull>, capped: bool, merged: seq<MergedPull>, countedBeyond: int, countCapped: bool, wanted: seq<WantedIssue>, by_: string)
   ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysNoWantedWithoutLabel(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))
   ensures (inv(m) ==> canReadSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_) ==> alwaysRunBounded(readSucceeded(m, open, capped, merged, countedBeyond, countCapped, wanted, by_).state))

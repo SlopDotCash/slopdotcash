@@ -61,6 +61,25 @@ Commands:
   ps [service] [--service <name>] [--json]
       List running emulators tracked under .spec-cache/emulate/ and prune stale PID files.`;
 
+const NO_POSITIONAL_SUBCOMMANDS: ReadonlySet<string> = new Set(["audit", "status", "capture", "verify"]);
+const SERVICE_POSITIONAL_SUBCOMMANDS: ReadonlySet<string> = new Set(["start", "stop", "ps"]);
+
+/** First positional the dispatcher would silently discard, if any. Shared with the project CLI wrapper so both entry points refuse the same extra argument. `positionals` excludes the subcommand itself. */
+export function findUnexpectedEmulatePositional(
+  subcommand: string,
+  positionals: readonly string[],
+  service: string | undefined,
+): string | undefined {
+  if (NO_POSITIONAL_SUBCOMMANDS.has(subcommand)) {
+    return positionals[0];
+  }
+  if (SERVICE_POSITIONAL_SUBCOMMANDS.has(subcommand)) {
+    if (service !== undefined) return positionals[0];
+    return positionals[1];
+  }
+  return undefined;
+}
+
 class CliUsageError extends Error {
   constructor(message: string) {
     super(message);
@@ -472,6 +491,15 @@ export async function runEmulateCommand(
     return 0;
   }
 
+  const unexpectedPositional = findUnexpectedEmulatePositional(
+    subcommand,
+    parsed.positionals,
+    getFlag(parsed, "service"),
+  );
+  if (unexpectedPositional !== undefined) {
+    return fail(new CliUsageError(`Unexpected positional argument "${unexpectedPositional}".`), wantsJson, 2);
+  }
+
   const json = parsed.booleans.has("json");
   const manifestPath = getFlag(parsed, "manifest") ?? DEFAULT_MANIFEST_PATH;
 
@@ -590,8 +618,9 @@ export async function runEmulateCommand(
       const timeoutRaw = getFlag(parsed, "timeout");
       let timeoutMs: number | undefined;
       if (timeoutRaw !== undefined) {
-        const parsedTimeout = Number.parseInt(timeoutRaw, 10);
-        if (!Number.isFinite(parsedTimeout) || parsedTimeout <= 0) {
+        const trimmedTimeout = timeoutRaw.trim();
+        const parsedTimeout = /^\d+$/u.test(trimmedTimeout) ? Number(trimmedTimeout) : Number.NaN;
+        if (!Number.isSafeInteger(parsedTimeout) || parsedTimeout <= 0) {
           throw new CliUsageError(`--timeout must be a positive integer (got ${timeoutRaw})`);
         }
         timeoutMs = parsedTimeout;

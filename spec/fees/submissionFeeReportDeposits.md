@@ -119,7 +119,7 @@ nothing decided into a `recorded` one (`releaseUnpaid` in
 `backend/security/report-deposit.ts`); a deposit that names it is then an
 unknown item, and a row paid in the same moment stays asked. The chain record and the Worker's scan are the
 pull request deposit's own transitions; only the judgement and the action
-differ.
+differ. A deposit that is already refunded, kept or reclaimed is never judged.
 
 ```quint
 type ReportRow = { mode: ReportMode, amountValid: bool }
@@ -172,7 +172,7 @@ pure def payByOther(r: ReportDeposit, by: D::Party): ReportDeposit = { ...r, dep
 pure def canEndGrace(r: ReportDeposit, by: D::Party): bool = D::canEndGrace(r.deposit, by)
 pure def endGrace(r: ReportDeposit, by: D::Party): ReportDeposit = { ...r, deposit: D::endGrace(r.deposit, by) }
 pure def canJudge(r: ReportDeposit, by: D::Party): bool = by == D::Worker and r.deposit.row != D::NoRow
-  and r.deposit.judgement == D::Unjudged
+  and r.deposit.judgement == D::Unjudged and D::openState(r.deposit.state)
   and (verdictOf(r) != D::UnknownItem or (r.deposit.row == D::FinalRow and r.deposit.graceOver))
 pure def judge(r: ReportDeposit, by: D::Party): ReportDeposit =
   val verdict = verdictOf(r)

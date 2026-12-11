@@ -1,0 +1,140 @@
+// spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"
+import { isoNow } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
+import { RegistryManifests } from "@repo/ports/backend"
+import { type PointWeight, type PointsWindow, WindowLedger } from "@repo/ports/points"
+import type { Revision as Row } from "../kernels/records/canonical.ts"
+import { instantOf } from "../kernels/records/instants.ts"
+import type { RegistryRepository } from "../census/projects.vibe"
+import { categoryOf } from "../journal/ledger.vibe"
+import { acceptedWork } from "../../gen/points__journal.effect.vibe"
+import { periodOf } from "../../gen/points__periods.effect.vibe"
+import { excluded } from "../../gen/points__rewardWeights.effect.vibe"
+import { MonthlyRepositories, PayloadRow, coversWindow, currentPointsBatch, heldIn, revisionOf } from "./live.vibe"
+import { exclusionsOf, monthWeights, projectionOf } from "./weights.vibe"
+
+module verified {
+  import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
+  /** @throws {never} */
+  export function githubUserIdFromNodeId(node: string): bigint { return decoded(node) }
+}
+import { githubUserIdFromNodeId } from verified
+
+const githubRepository = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:[/#?]|$)/u
+
+export function repositoryOfSource(sourceUrl: string): string | undefined {
+  const match = githubRepository.exec(sourceUrl)
+  return match === null ? undefined : `${match[1]}/${match[2]}`.toLowerCase()
+}
+
+function identitiesOf(repository: RegistryRepository): ReadonlyArray<string> {
+  return [repository.id, ...(repository.aliases ?? [])].map((name) => name.toLowerCase())
+}
+
+interface ScopedProject {
+  readonly manifest: string
+  readonly repositories: ReadonlyArray<RegistryRepository>
+  readonly identities: ReadonlySet<string>
+  readonly opens: string
+}
+
+effect function scopedProjects(window: PointsWindow) {
+  const registry = try RegistryManifests
+  const scoped = new Map<string, ScopedProject>()
+  const wanted = new Map<string, string[]>()
+  for (const repository of window.repositories) wanted.set(repository.projectId, [...wanted.get(repository.projectId) ?? [], repository.fullName.toLowerCase()])
+  for (const [projectId, names] of wanted) {
+    const registered = try registry.project(projectId)
+    if (registered === undefined) return undefined
+    const manifest = Schema.decodeUnknownEffect(Schema.fromJsonString(MonthlyRepositories))(registered.manifest) catch effect () => {
+      throw new RowMismatch({ text: `project ${projectId} manifest`, issue: "its repository scope is not readable" })
+    }
+    const repositories: RegistryRepository[] = []
+    for (const name of names) {
+      const found = manifest.repositories.find((repository) => identitiesOf(repository).includes(name))
+      if (found === undefined) return undefined
+      repositories.push(found)
+    }
+    const rewardStartAt = manifest.reward?.rewardStartAt
+    const opens = rewardStartAt !== undefined && rewardStartAt > window.from ? rewardStartAt : window.from
+    scoped.set(projectId, { manifest: registered.manifest, repositories, identities: new Set(repositories.flatMap(identitiesOf)), opens })
+  }
+  return scoped
+}
+
+export effect function windowWeights(window: PointsWindow) {
+  const batch = try currentPointsBatch()
+  if (batch === undefined) return { kind: "wait" as const, reason: "no_batch" as const }
+  if (window.complete && batch.generated_at < window.until) return { kind: "wait" as const, reason: "batch_before_window_end" as const }
+  const scoped = try scopedProjects(window)
+  if (scoped === undefined) return { kind: "wait" as const, reason: "unknown_repository" as const }
+  if (window.complete) {
+    for (const project of scoped.values()) {
+      for (const repository of project.repositories) {
+        if (!(try coversWindow(batch.digest, repository, project.opens, window.until))) return { kind: "wait" as const, reason: "not_covered" as const }
+        if ((try heldIn(batch.digest, repository, project.opens, window.until)).length > 0) return { kind: "wait" as const, reason: "held" as const }
+      }
+    }
+  }
+  const projects = JSON.stringify([...scoped.keys()])
+  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.projectId') IN (SELECT value FROM json_each(${projects})) AND json_extract(r.payload, '$.award.occurredAt') >= ${window.from} AND json_extract(r.payload, '$.award.occurredAt') < ${window.until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key`)
+  const today = instantOf(try isoNow())
+  if (today === null) return try die(new Error("the clock is not an exact UTC instant"))
+  const groups = new Map<string, { project: string; period: number; revisions: Row[] }>()
+  const counted: string[] = []
+  let leftOut = 0
+  for (const row of stored) {
+    const revision = try revisionOf(row.payload)
+    const project = scoped.get(revision.award.projectId)
+    if (project === undefined || revision.award.occurredAt < project.opens) continue
+    const repository = repositoryOfSource(revision.award.sourceUrl)
+    if (repository === undefined) {
+      leftOut += 1
+      continue
+    }
+    if (!project.identities.has(repository)) continue
+    const occurred = instantOf(revision.award.occurredAt)
+    if (occurred === null) throw new RowMismatch({ text: `points revision ${revision.id}`, issue: "its award time is not an exact UTC instant" })
+    const period = periodOf(occurred)
+    const key = `${revision.award.projectId}\n${period}`
+    const group = groups.get(key) ?? { project: revision.award.projectId, period, revisions: [] }
+    group.revisions.push(revision)
+    groups.set(key, group)
+    counted.push(row.payload)
+  }
+  if ((try currentPointsBatch())?.digest !== batch.digest) return { kind: "wait" as const, reason: "no_batch" as const }
+  const totals = new Map<number, number>()
+  const logins = new Map<number, string>()
+  const provisional = new Set<number>()
+  const openPeriod = periodOf(today)
+  for (const group of [...groups.values()].sort((a, b) => a.project.localeCompare(b.project) || a.period - b.period)) {
+    const project = scoped.get(group.project)
+    if (project === undefined) continue
+    const exclusions = try exclusionsOf(group.project, project.manifest)
+    const projection = try projectionOf(group.project, group.revisions, today)
+    const weighted = try monthWeights(group.project, group.period, Math.max(openPeriod, group.period + 1), exclusions, projection.ledger)
+    for (const weight of weighted) {
+      totals.set(weight.actor, (totals.get(weight.actor) ?? 0) + weight.weight)
+      const login = projection.logins.get(weight.actor)
+      if (login !== undefined) logins.set(weight.actor, login)
+    }
+    for (const revision of group.revisions) {
+      if (!revision.award.provisional || !acceptedWork(categoryOf(revision.award.category))) continue
+      const actor = Number(githubUserIdFromNodeId(revision.award.actor.id))
+      if (!excluded(exclusions, group.period, actor)) provisional.add(actor)
+    }
+  }
+  const weights = [...totals].filter(([, points]) => points > 0).sort(([a], [b]) => a - b).map(([actor, points]) => ({ githubId: String(actor), login: logins.get(actor) ?? "", points }) satisfies PointWeight)
+  const provisionalIds = [...provisional].sort((a, b) => a - b).map((actor) => String(actor))
+  return { kind: "weights" as const, sha256: try sha256Hex(counted.join("\n")), weights, provisionalIds, leftOut }
+}
+
+export const WindowLedgerLive = Layer.effect(WindowLedger, effect {
+  const db = try D1
+  const manifests = try RegistryManifests
+  const crypto = try Experimental.Crypto.Crypto
+  return {
+    weights: (window) => provideService(provideService(provideService(windowWeights(window), D1, db), RegistryManifests, manifests), Experimental.Crypto.Crypto, crypto),
+  } satisfies WindowLedger.Shape
+})

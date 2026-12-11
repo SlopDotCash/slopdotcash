@@ -303,10 +303,10 @@ describe("public extra reads", () => {
       noticePresentation({
         kind: "project_revision",
         eventKey: "recruiting-intro:intro-1",
-        subject: "Acme",
+        subject: "@acme-hiring · Acme",
         actionPath: "/account#recruiting",
       }),
-      { title: "Recruiting introduction from Acme", action: "Manage recruiting settings" },
+      { title: "Recruiting introduction from @acme-hiring · Acme", action: "Manage recruiting settings" },
     )
   }, provideFetch((request) => {
     const url = new URL(request.url)

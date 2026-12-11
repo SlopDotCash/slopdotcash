@@ -214,6 +214,7 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
     repositories: input.repositories,
     network: input.network,
     rule: input.rule,
+    token: (input.token ?? NETWORKS[input.network].assets[0].address).toLowerCase(),
     statedAmount: input.statedAmount,
     windowStart: input.windowStart,
     windowEnd: input.windowEnd,
@@ -231,7 +232,7 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
   const excludedIds = [actor.githubId]
   for (const login of draft.excludedLogins) excludedIds.push(try actorIdOf(login))
   const id = `p_${(try randomId()).replaceAll("-", "")}`
-  const token = NETWORKS[draft.network].assets[0].address
+  const token = draft.token
   const createdAt = new Date(now * 1000).toISOString()
   try (try D1).run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at) VALUES (${id}, ${input.requestKey}, ${Number(actor.githubId)}, ${actor.login}, ${JSON.stringify(draft.excludedLogins)}, ${JSON.stringify(excludedIds)}, ${draft.title}, ${draft.description}, ${JSON.stringify(repositories)}, ${draft.network}, ${token}, ${draft.rule}, ${draft.statedAmount}, ${draft.windowStart}, ${draft.windowEnd}, ${payoutDeadlineOf(draft)}, ${prizeIdOf(id)}, 'draft', ${createdAt}) ON CONFLICT (request_key) DO NOTHING`)
   const saved = try potByKey(input.requestKey)
