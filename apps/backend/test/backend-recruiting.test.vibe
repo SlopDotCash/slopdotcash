@@ -258,6 +258,64 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     })
   })
 
+  it.effect(`recruitingConcurrentIntroductionsStayAtomic: identical concurrent introductions deliver once, and concurrent introductions at the daily limit deliver once (${storyIntro}; ${ruleZeroEmail})`, () => effect {
+    const area = try Area
+    const carol = try member("711", "carol-atomic")
+    const dave = try member("712", "dave-atomic")
+    const erin = try member("713", "erin-atomic")
+    const pairEmployer = try member("811", "pair-atomic")
+    const limitEmployer = try member("812", "limit-atomic")
+    for (const target of [carol, dave, erin]) {
+      try area.request("/api/v1/recruiting/opt-in", {
+        json: { optedIn: true, languages: ["TypeScript"], projects: ["slop"], note: "Open to roles" },
+        headers: { cookie: target.cookie },
+      })
+    }
+    const intro = (targetLogin: string, cookie: string) => area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin, company: "Acme", roleTitle: "Staff Engineer", message: "We loved your TypeScript work on Slop." },
+      headers: { cookie },
+    })
+    const introRows = (requesterGithubId: string) => area.sql("SELECT target_github_id FROM recruiting_introductions WHERE requester_github_id = ?", requesterGithubId)
+    const inboxRows = (recipientGithubId: string) => area.sql("SELECT event_key FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", recipientGithubId)
+
+    const pairAnswers = try Effect.all([intro("carol-atomic", pairEmployer.cookie), intro("carol-atomic", pairEmployer.cookie)], { concurrency: "unbounded" })
+    const pairIntroRows = try introRows(pairEmployer.githubId)
+    const pairInbox = try inboxRows(carol.githubId)
+
+    const seededAt = try isoAt(try Clock.currentTimeMillis)
+    for (let index = 0; index < 9; index += 1) {
+      try area.sql(
+        "INSERT INTO recruiting_introductions (id, requester_github_id, requester_login, target_github_id, target_login, company, role_title, message, project_id, event_key, created_at) VALUES (?, ?, ?, ?, ?, 'Acme', 'Staff Engineer', 'Seeded earlier introduction.', NULL, ?, ?)",
+        `intro-seeded-${index}`,
+        limitEmployer.githubId,
+        limitEmployer.login,
+        `90${index}`,
+        `seeded-${index}`,
+        `recruiting-intro:intro-seeded-${index}`,
+        seededAt,
+      )
+    }
+    const limitAnswers = try Effect.all([intro("dave-atomic", limitEmployer.cookie), intro("erin-atomic", limitEmployer.cookie)], { concurrency: "unbounded" })
+    const limitIntroRows = try introRows(limitEmployer.githubId)
+    const limitInbox = [...(try inboxRows(dave.githubId)), ...(try inboxRows(erin.githubId))]
+
+    try same({
+      pairOutcomes: pairAnswers.map(shown).sort(([left], [right]) => left - right).map(([status, error]) => status === 201 ? [201] : [status, error]),
+      pairIntroRows: pairIntroRows.length,
+      pairInbox: pairInbox.length,
+      limitOutcomes: limitAnswers.map(shown).sort(([left], [right]) => left - right).map(([status, error]) => status === 201 ? [201] : [status, error]),
+      limitIntroRows: limitIntroRows.length,
+      limitInbox: limitInbox.length,
+    }, {
+      pairOutcomes: [[201], [409, "introduction_already_sent"]],
+      pairIntroRows: 1,
+      pairInbox: 1,
+      limitOutcomes: [[201], [429, "rate_limited"]],
+      limitIntroRows: 10,
+      limitInbox: 1,
+    })
+  })
+
   it.effect(`recruitingLoginCollisionFailsClosed: a login two members hold names no recruiting profile and routes no introduction (${ruleZeroEmail}; ${ruleLoginLookup})`, () => effect {
     const area = try Area
     const renamed = try member("701", "carol-dev")
