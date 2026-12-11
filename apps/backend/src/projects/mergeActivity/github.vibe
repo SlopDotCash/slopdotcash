@@ -5,6 +5,7 @@ import { GitHubApp, type Scope } from "@repo/platform/github/app"
 import type { Association, MergedPull, OpenPull } from "../../../gen/backend__mergeActivity.ts"
 import { countPageSize, countPages, countReadCapped, medianWindowHours, mergedPageSize, mergedPages, openPageSize, openPages, openReadCapped, outsideAuthor, responsePages, responseReadCapped, waitingHours, wantedIssuesStored, wantedTitleLength, waitingResponseExcluded } from "../../../gen/backend__mergeActivity.effect.vibe"
 import type { WantedIssue } from "../../client/projects.vibe"
+import { titleCutToCharacters } from "./title.ts"
 
 export const hourMillis = 3_600_000
 
@@ -144,7 +145,7 @@ export function ownIssue(repository: string, number: number, url: string) {
 function wantedOf(repository: string, node: typeof WantedNode.Type): WantedIssue | undefined {
   const { number, title, url } = node
   if (typeof number !== "number" || !Number.isSafeInteger(number) || typeof title !== "string" || typeof url !== "string" || !ownIssue(repository, number, url)) return undefined
-  return { number, title: title.slice(0, wantedTitleLength), url, openPullRequests: Math.max(0, node.closedByPullRequestsReferences?.totalCount ?? 0) }
+  return { number, title: titleCutToCharacters(title, wantedTitleLength), url, openPullRequests: Math.max(0, node.closedByPullRequestsReferences?.totalCount ?? 0) }
 }
 
 function mergedOf(node: MergedNode, createdAt: string, mergedAt: string): MergedPull {
