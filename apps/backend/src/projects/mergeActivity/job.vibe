@@ -15,7 +15,8 @@ schema ProjectManifest { id: string; manifest: string }
 schema ListedRepository { id: string; githubUrl?: string }
 schema CatchUpStart { startedAt: string }
 schema SlopbotSettings { intakeCap?: number; wantedIssues?: boolean; catchUpUntil?: string | null; catchUpHistory?: ReadonlyArray<CatchUpStart> }
-schema RewardFields { kind?: string; monthlyCapMinor?: string }
+schema RewardCycleCap { cycleId?: string; monthlyCapMinor?: string }
+schema RewardFields { kind?: string; monthlyCapMinor?: string; cycleCaps?: ReadonlyArray<RewardCycleCap> | null }
 schema SecurityBountyFields { rewardMode?: string }
 schema Listing { status: string; listingTier: string; repositories: ReadonlyArray<ListedRepository>; slopbot?: SlopbotSettings; reward?: RewardFields | null; securityBounty?: SecurityBountyFields | null }
 
