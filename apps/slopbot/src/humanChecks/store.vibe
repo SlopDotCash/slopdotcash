@@ -1,0 +1,128 @@
+// spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
+import { isoAt } from "@repo/platform/clock"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { type Event, type HumanCheck, apply, decodeState } from "../../gen/slopbot__humanChecks.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
+
+export schema CheckRow {
+  readonly check_id: string
+  readonly deposit_id: string
+  readonly requester_github_id: string
+  readonly requester_wallet: string
+  readonly network: string
+  readonly chain_id: number
+  readonly contract: string
+  readonly token: string
+  readonly fee_wallet: string
+  readonly kind: string
+  readonly fee_minor: number
+  readonly share_bps: number
+  readonly repository_id: number
+  readonly opened_at: string
+  readonly phase: string
+  readonly checker_github_id: string | null
+  readonly state_json: string
+  readonly version: number
+  readonly updated_at: string
+}
+
+export interface StoredCheck {
+  readonly row: CheckRow
+  readonly state: HumanCheck
+}
+
+export interface Change {
+  readonly events: ReadonlyArray<Event>
+  readonly by: number
+  readonly actor: string | null
+  readonly label: string
+  readonly chainEventId?: number
+  readonly with?: (next: HumanCheck, at: string) => ReadonlyArray<Statement>
+}
+
+export error CheckMissing { checkId: string }
+export error CheckContended { checkId: string }
+
+const checkColumns = sql`check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
+  fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at`
+
+const maxAttempts = 4
+
+effect function stored(row: CheckRow) {
+  const parsed: unknown = try Effect.try(() => JSON.parse(row.state_json) as unknown)
+  return { row, state: try decodeState(parsed) } satisfies StoredCheck
+}
+
+export effect function loadCheck(checkId: string) {
+  const row = try first(CheckRow, sql`SELECT ${checkColumns} FROM human_checks WHERE check_id = ${checkId}`)
+  return row === undefined ? undefined : try stored(row)
+}
+
+export effect function checksWhere(condition: Statement, limit: number) {
+  const found = try rows(CheckRow, sql`SELECT ${checkColumns} FROM human_checks WHERE ${condition} ORDER BY updated_at, check_id LIMIT ${limit}`)
+  const loaded: StoredCheck[] = []
+  for (const row of found) loaded.push(try stored(row))
+  return loaded
+}
+
+export effect function checkByDeposit(network: string, contract: string, depositId: string) {
+  const row = try first(CheckRow, sql`SELECT ${checkColumns} FROM human_checks WHERE network = ${network} AND contract = ${contract} AND deposit_id = ${depositId}`)
+  return row === undefined ? undefined : try stored(row)
+}
+
+export function checkerOf(state: HumanCheck) {
+  return state.checker > 0 ? String(state.checker) : null
+}
+
+export effect function stepTo(state: HumanCheck, seconds: number, events: ReadonlyArray<Event>, by: number) {
+  let current: HumanCheck = state
+  if (seconds > current.now) current = try apply(current, { type: "elapse", seconds: seconds - current.now }, signedIn(by))
+  for (const event of events) current = try apply(current, event, signedIn(by))
+  return current
+}
+
+function transition(checkId: string, version: number, label: string, actor: string | null, chainEventId: number | null, at: string) {
+  return sql`INSERT INTO human_check_transitions (check_id, version, event, actor_github_id, chain_event_id, at)
+    VALUES (${checkId}, ${version}, ${label}, ${actor}, ${chainEventId}, ${at})`
+}
+
+export function openStatements(row: Omit<CheckRow, "phase" | "checker_github_id" | "state_json" | "version" | "updated_at">, state: HumanCheck, actor: string) {
+  return [
+    sql`INSERT INTO human_checks (check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet,
+        kind, fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
+      VALUES (${row.check_id}, ${row.deposit_id}, ${row.requester_github_id}, ${row.requester_wallet}, ${row.network}, ${row.chain_id},
+        ${row.contract}, ${row.token}, ${row.fee_wallet}, ${row.kind}, ${row.fee_minor}, ${row.share_bps}, ${row.repository_id},
+        ${row.opened_at}, ${state.phase}, ${checkerOf(state)}, ${JSON.stringify(state)}, 1, ${row.opened_at})`,
+    transition(row.check_id, 1, "openCheck", actor, null, row.opened_at),
+  ]
+}
+
+export function saveStatements(current: StoredCheck, next: HumanCheck, label: string, actor: string | null, chainEventId: number | null, at: string) {
+  const version = current.row.version + 1
+  return [
+    transition(current.row.check_id, version, label, actor, chainEventId, at),
+    sql`UPDATE human_checks SET state_json = ${JSON.stringify(next)}, phase = ${next.phase}, checker_github_id = ${checkerOf(next)},
+        version = ${version}, updated_at = ${at}
+      WHERE check_id = ${current.row.check_id} AND version = ${current.row.version}`,
+  ]
+}
+
+export effect function advance<E, R>(checkId: string, change: (current: StoredCheck) => Change!E!R, atSeconds?: (current: StoredCheck) => number) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const current = try loadCheck(checkId)
+    if (current === undefined) throw new CheckMissing({ checkId })
+    const wanted = try change(current)
+    const nowMs = try Clock.currentTimeMillis
+    const seconds = atSeconds === undefined ? Math.floor(nowMs / 1000) : atSeconds(current)
+    const next = try stepTo(current.state, seconds, wanted.events, wanted.by)
+    const at = try isoAt(nowMs)
+    const statements = [...saveStatements(current, next, wanted.label, wanted.actor, wanted.chainEventId ?? null, at), ...(wanted.with?.(next, at) ?? [])]
+    const db = try D1
+    const saved = db.batch(statements) catch effect (error) => {
+      if (error._tag === "ConstraintViolation" && attempt < maxAttempts) return undefined
+      throw error
+    }
+    if (saved !== undefined) return { previous: current, next }
+  }
+  throw new CheckContended({ checkId })
+}

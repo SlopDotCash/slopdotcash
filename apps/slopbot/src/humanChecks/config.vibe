@@ -1,0 +1,68 @@
+// spec/slopbot/humanChecks.md, "The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request"
+import { ConfigInvalid, type Tier, tierOf } from "@repo/platform/config"
+import { type CheckTerms, type HumanChecksMode, baseMainnetTerms, baseSepoliaTerms, noTerms } from "../../gen/slopbot__humanChecks.effect.vibe"
+
+export interface HumanChecksVars {
+  readonly SLOP_ENVIRONMENT?: string
+  readonly HUMAN_CHECKS_MODE?: string
+  readonly HUMAN_CHECKS_TERMS?: string
+}
+
+export service HumanChecksSettings {
+  readonly mode: HumanChecksMode
+  readonly terms: CheckTerms
+}
+
+export service HumanChecksRpc {
+  readonly url: string
+}
+
+export function humanChecksRpc(url: string | undefined) {
+  return Layer.succeed(HumanChecksRpc, { url: (url ?? "").trim() })
+}
+
+schema LocalTerms {
+  readonly network: string
+  readonly chainId: number
+  readonly confirmations: number
+  readonly contract: string
+  readonly startBlock: number
+  readonly token: string
+  readonly feeWallet: string
+}
+
+const address = /^0x[0-9a-f]{40}$/u
+
+export effect function modeOf(text: string | undefined): HumanChecksMode!ConfigInvalid {
+  const value = (text ?? "off").trim()
+  if (value === "off" || value === "") return "ModeOff"
+  if (value === "dry_run") return "ModeDryRun"
+  if (value === "live") return "ModeLive"
+  throw new ConfigInvalid({ name: "HUMAN_CHECKS_MODE", issue: "not off, dry_run or live" })
+}
+
+effect function localTerms(text: string | undefined) {
+  if (text === undefined || text.trim() === "") return noTerms
+  const parsed: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "not JSON" }) })
+  const terms = Schema.decodeUnknownEffect(LocalTerms)(parsed) catch effect () => { throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "does not match its schema" }) }
+  if (![terms.contract, terms.token, terms.feeWallet].every((value) => address.test(value)))
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "addresses must be lowercase hex" })
+  return { ...terms } satisfies CheckTerms
+}
+
+export effect function termsOf(tier: Tier, localText: string | undefined) {
+  if (tier === "production") return baseMainnetTerms
+  if (tier === "staging") return baseSepoliaTerms
+  return try localTerms(localText)
+}
+
+export effect function settingsOf(vars: HumanChecksVars) {
+  const tier = try tierOf(vars.SLOP_ENVIRONMENT)
+  if (tier !== "local" && (vars.HUMAN_CHECKS_TERMS ?? "").trim() !== "")
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "only a local environment names its own terms" })
+  return { mode: try modeOf(vars.HUMAN_CHECKS_MODE), terms: try termsOf(tier, vars.HUMAN_CHECKS_TERMS) }
+}
+
+export function humanChecksSettings(vars: HumanChecksVars) {
+  return Layer.effect(HumanChecksSettings, settingsOf(vars))
+}

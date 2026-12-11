@@ -1,0 +1,334 @@
+// spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim"; spec/slopbot/humanChecks.md, "Only the checker's own signed-in browser session claims or delivers a check"; spec/slopbot/humanChecks.md, "Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands"; spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"
+import { keccak } from "@repo/platform/chain/evm"
+import { randomToken, sha256Hex } from "@repo/platform/crypto"
+import { DatabaseFailure, D1, type Statement, databaseTemporarilyUnavailable, first, sql } from "@repo/platform/d1"
+import { type Actor, Refused, body, handleRaw, json } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
+import {
+  type CheckVerdict,
+  type HumanCheck,
+  canLapseClaim,
+  checkerPayout,
+  defaultCheckerShareBps,
+  disputeWindowSeconds,
+  elapse,
+  initial,
+  offeredOpen,
+  platformFee,
+  requesterSeesDelivery,
+  requestsOpen,
+} from "../../gen/slopbot__humanChecks.effect.vibe"
+import {
+  type CheckDelivery,
+  type CheckView,
+  DecideDisputeBody,
+  DeliverCheckBody,
+  DisputeReasonBody,
+  OpenCheckBody,
+  claimCheck,
+  decideDispute,
+  deliverCheck,
+  disputeReason,
+  listChecks,
+  openCheck,
+  readCheck,
+} from "../client/humanChecks.vibe"
+import { depositIdOf } from "./abi.ts"
+import { HumanChecksSettings } from "./config.vibe"
+import { authorizedWallets, checkerProfile } from "./profile.vibe"
+import { type StoredCheck, advance, checksWhere, loadCheck, openStatements, stepTo } from "./store.vibe"
+
+const privateHeaders = { "cache-control": "private, no-store" } as const
+const word = /^0x[0-9a-f]{64}$/u
+const sha256 = /^[0-9a-f]{64}$/u
+const wholeMinor = /^[1-9][0-9]{0,11}$/u
+const verdicts: ReadonlyArray<Exclude<CheckVerdict, "NoVerdict">> = ["ReadyToSubmit", "NeedsChanges", "DoNotSubmit"]
+const listLimit = 100
+
+schema DeliveryRow {
+  readonly verdict: "ReadyToSubmit" | "NeedsChanges" | "DoNotSubmit"
+  readonly notes: string
+  readonly evidence_digest: string
+  readonly evidence_bytes: number
+  readonly report_digest: string
+}
+
+schema ReasonRow { readonly reason: string }
+
+function refused(status: number, code: string, message: string) {
+  return new Refused({ status, code, message, headers: privateHeaders })
+}
+
+function nowSeconds(ms: number) {
+  return Math.floor(ms / 1000)
+}
+
+effect function current(checkId: string) {
+  if (!word.test(checkId)) throw refused(404, "not_found", "No such check.")
+  const found = try loadCheck(checkId)
+  if (found === undefined) throw refused(404, "not_found", "No such check.")
+  return found
+}
+
+effect function deliveryOf(check: StoredCheck) {
+  if (check.state.reportDigest === "") return null
+  const row = try first(DeliveryRow, sql`SELECT verdict, notes, evidence_digest, evidence_bytes, report_digest FROM human_check_deliveries
+    WHERE check_id = ${check.row.check_id} AND report_digest = ${check.state.reportDigest} AND checker_github_id = ${String(check.state.checker)}`)
+  if (row === undefined) return null
+  return { verdict: row.verdict, notes: row.notes, evidenceDigest: row.evidence_digest, evidenceBytes: row.evidence_bytes, reportDigest: row.report_digest } satisfies CheckDelivery
+}
+
+effect function reasonOf(check: StoredCheck) {
+  if (check.state.disputeReasonDigest === "") return null
+  const row = try first(ReasonRow, sql`SELECT reason FROM human_check_dispute_reasons WHERE check_id = ${check.row.check_id} AND reason_digest = ${check.state.disputeReasonDigest}`)
+  return row?.reason ?? null
+}
+
+effect function viewOf(check: StoredCheck, role: CheckView["role"]) {
+  const { row, state } = check
+  const seesDelivery = role === "checker" || (role === "requester" && requesterSeesDelivery(state)) || role === "moderator"
+  const seesReason = role !== "offered" && state.disputeReasonDigest !== ""
+  const decision = state.decision.decided
+    ? { uphold: state.decision.uphold, byBot: state.decision.byBot, model: state.decision.model, provider: state.decision.provider, confidenceHundredths: state.decision.confidenceHundredths }
+    : null
+  return {
+    checkId: row.check_id,
+    depositId: row.deposit_id,
+    role,
+    phase: state.phase,
+    kind: state.request.kind,
+    repositoryId: state.pkg.repositoryId,
+    baseRevision: state.pkg.baseRevision,
+    diffDigest: state.pkg.diffDigest,
+    summaryDigest: state.pkg.summaryDigest,
+    stepsDigest: state.request.stepsDigest,
+    environment: state.request.environment,
+    network: row.network,
+    chainId: row.chain_id,
+    contract: row.contract,
+    amountMinor: String(state.feeMinor),
+    shareBps: state.shareBps,
+    checkerMinor: String(checkerPayout(state.feeMinor, state.shareBps)),
+    platformMinor: String(platformFee(state.feeMinor, state.shareBps)),
+    requesterWallet: state.requesterWallet,
+    checkerGithubId: role === "offered" || state.checker === 0 ? null : String(state.checker),
+    checkerWallet: role === "offered" ? "" : state.checkerWallet,
+    chainReportDigest: state.chainReportDigest,
+    notices: role === "offered" ? [] : [...state.notices],
+    delivery: seesDelivery ? try deliveryOf(check) : null,
+    disputeReason: seesReason ? try reasonOf(check) : null,
+    escalated: state.escalated,
+    decision: role === "offered" ? null : decision,
+    openedAt: row.opened_at,
+    updatedAt: row.updated_at,
+  } satisfies CheckView
+}
+
+effect function roleOf(check: StoredCheck, actor: Actor) {
+  const member = Number(actor.githubId)
+  if (check.state.requester === member) return "requester" as const
+  if (check.state.checker === member) return "checker" as const
+  if ((check.state.escalated || check.state.decision.decided) && (try (try Roles).has(actor.githubId, "moderator"))) return "moderator" as const
+  const nowMs = try Clock.currentTimeMillis
+  const seconds = nowSeconds(nowMs)
+  const seen = seconds > check.state.now ? elapse(check.state, seconds - check.state.now) : check.state
+  const profile = try checkerProfile(actor.githubId, check.state.pkg.repositoryId)
+  return offeredOpen(seen, member, profile) ? "offered" as const : undefined
+}
+
+effect function readHandler(checkId: string, actor: Actor) {
+  const check = try current(checkId)
+  const role = try roleOf(check, actor)
+  if (role === undefined) throw refused(404, "not_found", "No such check.")
+  return json(try viewOf(check, role), 200, privateHeaders)
+}
+
+effect function listHandler(actor: Actor) {
+  const mine = try checksWhere(sql`requester_github_id = ${actor.githubId}`, listLimit)
+  const claimed = try checksWhere(sql`checker_github_id = ${actor.githubId}`, listLimit)
+  const open = try checksWhere(sql`phase = 'Open' AND requester_github_id != ${actor.githubId}`, listLimit)
+  const offered: CheckView[] = []
+  for (const check of open) {
+    if ((try roleOf(check, actor)) === "offered") offered.push(try viewOf(check, "offered"))
+  }
+  const mineViews: CheckView[] = []
+  for (const check of mine) mineViews.push(try viewOf(check, "requester"))
+  const claimedViews: CheckView[] = []
+  for (const check of claimed) claimedViews.push(try viewOf(check, "checker"))
+  return json({ mine: mineViews, offered, claimed: claimedViews }, 200, privateHeaders)
+}
+
+effect function openHandler(actor: Actor) {
+  const input = try body(OpenCheckBody, openCheck.limitKib)
+  const { mode, terms } = try HumanChecksSettings
+  if (!requestsOpen(mode, terms)) throw refused(409, "checks_unavailable", "Paid human checks are not taking requests.")
+  const kind = allCheckKinds.find((entry) => entry === input.kind)
+  const wallet = input.wallet.toLowerCase()
+  if (kind === undefined || !wholeMinor.test(input.feeMinor)) throw refused(400, "invalid_request", "Name a published kind and a whole fee in minor units.")
+  if (!(try authorizedWallets(actor.githubId)).includes(wallet)) throw refused(403, "wallet_not_yours", "Name one of your own verified Base wallets.")
+  const checkId = `0x${try randomToken(32)}`
+  const depositId = depositIdOf(wallet, checkId, keccak)
+  if (depositId === undefined) throw refused(400, "invalid_request", "Name one of your own verified Base wallets.")
+  const nowMs = try Clock.currentTimeMillis
+  const pkg = { repositoryId: input.repositoryId, baseRevision: input.baseRevision, diffDigest: input.diffDigest, summaryDigest: input.summaryDigest, sizeBytes: input.packageBytes, redacted: input.redacted }
+  const request = { kind, stepsDigest: input.stepsDigest ?? "", environment: input.environment ?? "" }
+  const feeMinor = Number(input.feeMinor)
+  const event = { type: "openCheck" as const, pkg, feeMinor, shareBps: defaultCheckerShareBps, request, wallet, terms, mode, checkId }
+  const state: HumanCheck = stepTo(initial, nowSeconds(nowMs), [event], Number(actor.githubId)) catch effect (error) => {
+    if (error._tag === "Rejected") throw refused(400, "invalid_request", "The request, package, fee or wallet is not valid.")
+    throw error
+  }
+  const openedAt = new Date(nowMs).toISOString()
+  try (try D1).batch(openStatements({
+    check_id: checkId,
+    deposit_id: depositId,
+    requester_github_id: actor.githubId,
+    requester_wallet: wallet,
+    network: terms.network,
+    chain_id: terms.chainId,
+    contract: terms.contract,
+    token: terms.token,
+    fee_wallet: terms.feeWallet,
+    kind,
+    fee_minor: feeMinor,
+    share_bps: state.shareBps,
+    repository_id: pkg.repositoryId,
+    opened_at: openedAt,
+  }, state, actor.githubId))
+  return json({
+    checkId,
+    depositId,
+    network: terms.network,
+    chainId: terms.chainId,
+    contract: terms.contract,
+    token: terms.token,
+    feeWallet: terms.feeWallet,
+    requesterWallet: wallet,
+    amountMinor: String(feeMinor),
+    shareBps: state.shareBps,
+    checkerMinor: String(checkerPayout(feeMinor, state.shareBps)),
+    platformMinor: String(platformFee(feeMinor, state.shareBps)),
+  }, 201, privateHeaders)
+}
+
+effect function rejectedAs<A, E, R>(run: A!E!R, code: string, message: string) {
+  return run catch effect (error) => {
+    if (typeof error === "object" && error !== null && "_tag" in error && error._tag === "Rejected") throw refused(409, code, message)
+    throw error
+  }
+}
+
+effect function claimHandler(checkId: string, actor: Actor) {
+  const found = try current(checkId)
+  const profile = try checkerProfile(actor.githubId, found.state.pkg.repositoryId)
+  const member = Number(actor.githubId)
+  const claimed = try rejectedAs(advance(checkId, (check) => effect {
+    const nowMs = try Clock.currentTimeMillis
+    const seconds = nowSeconds(nowMs)
+    const seen = seconds > check.state.now ? elapse(check.state, seconds - check.state.now) : check.state
+    const lapse = canLapseClaim(seen) ? [{ type: "lapseClaim" as const }] : []
+    return { events: [...lapse, { type: "claimCheck" as const, profile, channel: "BrowserSession" as const }], by: member, actor: actor.githubId, label: "claimCheck" }
+  }), "not_offered", "This check is not offered to you.")
+  return json(try viewOf({ row: { ...found.row, phase: claimed.next.phase }, state: claimed.next }, "checker"), 200, privateHeaders)
+}
+
+effect function deliverHandler(checkId: string, actor: Actor) {
+  const input = try body(DeliverCheckBody, deliverCheck.limitKib)
+  const verdict = verdicts.find((entry) => entry === input.verdict)
+  const evidenceDigest = (input.evidenceDigest ?? "").toLowerCase()
+  const evidenceBytes = input.evidenceBytes ?? 0
+  if (verdict === undefined || input.notes.trim() === "" || input.notes.length > 20000)
+    throw refused(400, "invalid_request", "Give a verdict and your notes.")
+  if (evidenceDigest !== "" && !sha256.test(evidenceDigest)) throw refused(400, "invalid_evidence", "The evidence digest must be a SHA-256 in lowercase hexadecimal.")
+  if ((evidenceDigest === "") !== (evidenceBytes === 0) || !Number.isSafeInteger(evidenceBytes) || evidenceBytes < 0)
+    throw refused(400, "invalid_evidence", "Give the evidence digest and its size together.")
+  const found = try current(checkId)
+  const notesDigest = try sha256Hex(input.notes)
+  const report = JSON.stringify({ checkId, depositId: found.row.deposit_id, checker: actor.githubId, verdict, notesDigest, evidenceDigest, evidenceBytes })
+  const reportDigest = `0x${try sha256Hex(report)}`
+  const evidence = { digest: evidenceDigest, sizeBytes: evidenceBytes }
+  try rejectedAs(advance(checkId, () => effect {
+    return {
+      events: [{ type: "deliverCheck" as const, verdict, reportDigest, evidence, channel: "BrowserSession" as const }],
+      by: Number(actor.githubId),
+      actor: actor.githubId,
+      label: "deliverCheck",
+      with: (_next: HumanCheck, at: string): ReadonlyArray<Statement> => [sql`INSERT INTO human_check_deliveries
+          (check_id, checker_github_id, verdict, notes, notes_digest, evidence_digest, evidence_bytes, report_digest, delivered_at)
+        VALUES (${checkId}, ${actor.githubId}, ${verdict}, ${input.notes}, ${notesDigest}, ${evidenceDigest}, ${evidenceBytes}, ${reportDigest}, ${at})`],
+    }
+  }), "not_deliverable", "Only the assigned checker delivers, once, inside the delivery window.")
+  return json({ checkId, depositId: found.row.deposit_id, reportDigest }, 200, privateHeaders)
+}
+
+effect function disputeReasonHandler(checkId: string, actor: Actor) {
+  const input = try body(DisputeReasonBody, disputeReason.limitKib)
+  const reason = input.reason.trim()
+  if (reason === "" || reason.length > 4000) throw refused(400, "invalid_request", "Say why you dispute this check.")
+  const found = try current(checkId)
+  const nowMs = try Clock.currentTimeMillis
+  const open = found.state.phase === "Delivered" && nowSeconds(nowMs) < found.state.deliveredAt + disputeWindowSeconds
+  if (found.state.requester !== Number(actor.githubId)) throw refused(404, "not_found", "No such check.")
+  if (!open) throw refused(409, "not_disputable", "Only a delivered check can be disputed, within 72 hours of delivery.")
+  const reasonDigest = `0x${try sha256Hex(reason)}`
+  try (try D1).run(sql`INSERT OR IGNORE INTO human_check_dispute_reasons (check_id, requester_github_id, reason, reason_digest, at)
+    VALUES (${checkId}, ${actor.githubId}, ${reason}, ${reasonDigest}, ${new Date(nowMs).toISOString()})`)
+  return json({ checkId, depositId: found.row.deposit_id, reasonDigest }, 200, privateHeaders)
+}
+
+export function decisionRow(check: StoredCheck, next: HumanCheck, at: string): Statement {
+  const d = next.decision
+  return sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, model, provider,
+      evidence_digest, confidence_hundredths, moderator_github_id, decided_at)
+    VALUES (${check.row.check_id}, ${check.row.deposit_id}, ${check.row.network}, ${check.row.chain_id}, ${check.row.contract},
+      ${d.uphold ? 1 : 0}, ${d.byBot ? 1 : 0}, ${d.model}, ${d.provider}, ${d.evidenceDigest}, ${d.confidenceHundredths},
+      ${d.moderator > 0 ? String(d.moderator) : null}, ${at})`
+}
+
+
+effect function decideHandler(checkId: string, actor: Actor) {
+  const input = try body(DecideDisputeBody, decideDispute.limitKib)
+  const isModerator = try (try Roles).has(actor.githubId, "moderator")
+  const decided = try rejectedAs(advance(checkId, (check) => effect {
+    return {
+      events: [{ type: "resolveDispute" as const, isModerator, uphold: input.uphold }],
+      by: Number(actor.githubId),
+      actor: actor.githubId,
+      label: "resolveDispute",
+      with: (next: HumanCheck, at: string): ReadonlyArray<Statement> => [decisionRow(check, next, at)],
+    }
+  }), "not_decidable", "Only a moderator who is neither party decides an escalated dispute, once.")
+  return json(try viewOf({ row: decided.previous.row, state: decided.next }, "moderator"), 200, privateHeaders)
+}
+
+effect function wrapError(error: unknown) {
+  if (error instanceof Refused) throw error
+  if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) throw refused(503, "temporarily_unavailable", "Temporarily unavailable. Try again.")
+  try Effect.logError("human checks API failure", error)
+  throw refused(500, "internal_error", "Human checks service error.")
+}
+
+export const humanCheckRoutes = Layer.mergeAll(
+  handleRaw(listChecks, (input) => effect {
+    return listHandler(input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(openCheck, (input) => effect {
+    return openHandler(input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(readCheck, (input) => effect {
+    return readHandler(input.params.checkId ?? "", input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(claimCheck, (input) => effect {
+    return claimHandler(input.params.checkId ?? "", input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(deliverCheck, (input) => effect {
+    return deliverHandler(input.params.checkId ?? "", input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(disputeReason, (input) => effect {
+    return disputeReasonHandler(input.params.checkId ?? "", input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+  handleRaw(decideDispute, (input) => effect {
+    return decideHandler(input.params.checkId ?? "", input.actor) catch effect (error) => { return try wrapError(error) }
+  }),
+)

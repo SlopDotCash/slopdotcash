@@ -1,0 +1,200 @@
+// spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "Only the checker's own signed-in browser session claims or delivers a check"; spec/slopbot/humanChecks.md, "Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands"; spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+const privateNoStore = { "cache-control": "private, no-store" } as const
+
+export schema OpenCheckBody {
+  readonly kind: string
+  readonly stepsDigest?: string
+  readonly environment?: string
+  readonly repositoryId: number
+  readonly baseRevision: string
+  readonly diffDigest: string
+  readonly summaryDigest: string
+  readonly packageBytes: number
+  readonly redacted: boolean
+  readonly feeMinor: string
+  readonly wallet: string
+}
+
+export schema DepositTerms {
+  readonly checkId: string
+  readonly depositId: string
+  readonly network: string
+  readonly chainId: number
+  readonly contract: string
+  readonly token: string
+  readonly feeWallet: string
+  readonly requesterWallet: string
+  readonly amountMinor: string
+  readonly shareBps: number
+  readonly checkerMinor: string
+  readonly platformMinor: string
+}
+
+export schema CheckDelivery {
+  readonly verdict: "ReadyToSubmit" | "NeedsChanges" | "DoNotSubmit"
+  readonly notes: string
+  readonly evidenceDigest: string
+  readonly evidenceBytes: number
+  readonly reportDigest: string
+}
+
+export schema CheckDecisionView {
+  readonly uphold: boolean
+  readonly byBot: boolean
+  readonly model: string
+  readonly provider: string
+  readonly confidenceHundredths: number
+}
+
+export schema CheckView {
+  readonly checkId: string
+  readonly depositId: string
+  readonly role: "requester" | "checker" | "moderator" | "offered"
+  readonly phase: string
+  readonly kind: string
+  readonly repositoryId: number
+  readonly baseRevision: string
+  readonly diffDigest: string
+  readonly summaryDigest: string
+  readonly stepsDigest: string
+  readonly environment: string
+  readonly network: string
+  readonly chainId: number
+  readonly contract: string
+  readonly amountMinor: string
+  readonly shareBps: number
+  readonly checkerMinor: string
+  readonly platformMinor: string
+  readonly requesterWallet: string
+  readonly checkerGithubId: string | null
+  readonly checkerWallet: string
+  readonly chainReportDigest: string
+  readonly notices: ReadonlyArray<string>
+  readonly delivery: CheckDelivery | null
+  readonly disputeReason: string | null
+  readonly escalated: boolean
+  readonly decision: CheckDecisionView | null
+  readonly openedAt: string
+  readonly updatedAt: string
+}
+
+export schema CheckList {
+  readonly mine: ReadonlyArray<CheckView>
+  readonly offered: ReadonlyArray<CheckView>
+  readonly claimed: ReadonlyArray<CheckView>
+}
+
+export schema DeliverCheckBody {
+  readonly verdict: string
+  readonly notes: string
+  readonly evidenceDigest?: string
+  readonly evidenceBytes?: number
+}
+
+export schema DeliverCheckAnswer {
+  readonly checkId: string
+  readonly depositId: string
+  readonly reportDigest: string
+}
+
+export schema DisputeReasonBody {
+  readonly reason: string
+}
+
+export schema DisputeReasonAnswer {
+  readonly checkId: string
+  readonly depositId: string
+  readonly reasonDigest: string
+}
+
+export schema DecideDisputeBody {
+  readonly uphold: boolean
+}
+
+export const listChecks = route({
+  method: "GET",
+  path: "/api/v1/human-checks",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: CheckList,
+  rejected: "not_signed_in",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const openCheck = route({
+  method: "POST",
+  path: "/api/v1/human-checks",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: OpenCheckBody,
+  answer: DepositTerms,
+  rejected: "invalid_request",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const readCheck = route({
+  method: "GET",
+  path: "/api/v1/human-checks/:checkId",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: CheckView,
+  rejected: "not_found",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const claimCheck = route({
+  method: "POST",
+  path: "/api/v1/human-checks/:checkId/claim",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: undefined,
+  answer: CheckView,
+  rejected: "not_found",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const deliverCheck = route({
+  method: "POST",
+  path: "/api/v1/human-checks/:checkId/deliver",
+  access: "sessionWrite",
+  limitKib: 32,
+  request: DeliverCheckBody,
+  answer: DeliverCheckAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const disputeReason = route({
+  method: "POST",
+  path: "/api/v1/human-checks/:checkId/dispute-reason",
+  access: "sessionWrite",
+  limitKib: 8,
+  request: DisputeReasonBody,
+  answer: DisputeReasonAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const decideDispute = route({
+  method: "POST",
+  path: "/api/v1/human-checks/:checkId/decision",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: DecideDisputeBody,
+  answer: CheckView,
+  rejected: "invalid_request",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const humanChecksApi: ReadonlyArray<AnyRoute> = [listChecks, openCheck, readCheck, claimCheck, deliverCheck, disputeReason, decideDispute]

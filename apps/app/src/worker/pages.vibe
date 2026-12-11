@@ -18,11 +18,11 @@ import { AccessJournalLive, ClearanceLive, EnforcementLive, PublicSecurityLive, 
 import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { DirectPaymentsLive, DirectRoutesLive, type MonthlyReleaseBindings, type PaymentNetworkVars, type RecoveryBindings, type ReservedAwardFeedVars, bindingRecovery, evmDirectRails, monthlyReleases, paymentNetworks, paymentRpc, reservedAwardFeedAccess, reviewedGenesis, settlement, solanaDirectRails, sweepSavedVaultCreations } from "@repo/settlement/live"
-import { type HistoricalValueBinding, ReportingReadinessLive, historicalValueImport, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
+import { type HistoricalValueBinding, type HumanChecksVars, ReportingReadinessLive, historicalValueImport, humanChecksSettings, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
 import { documents } from "./document.vibe"
 import { workerCaches } from "./edgeCaches.ts"
 
-export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, PublicDataVars, MonthlyReleaseBindings {
+export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, HumanChecksVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, PublicDataVars, MonthlyReleaseBindings {
   readonly SLOP_DB: D1Database
   readonly PRIVATE_TRACES: R2Bucket
   readonly GITHUB_INTAKE_APP_ID?: string
@@ -73,6 +73,7 @@ function bindings(env: PagesEnv) {
     githubReadToken(env.SLOP_GITHUB_READ_TOKEN),
     repositoryAccessReader(env.SLOPBOT),
     historicalValueImport(env.SLOPBOT_VALUE_IMPORT),
+    humanChecksSettings(env),
     disputeTriage(env.SLOPBOT),
     paymentNetworks(env),
     bindingRecovery(env),

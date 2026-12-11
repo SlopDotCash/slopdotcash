@@ -1,13 +1,15 @@
 // spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
 import type { AnyRoute } from "@repo/platform/route"
+import { humanChecksApi } from "./humanChecks.vibe"
 import { importApi } from "./import.vibe"
 import { assessmentApi } from "./inbox.vibe"
 import { marketplaceApi } from "./marketplace.vibe"
 import { summaryApi } from "./feeds.vibe"
 import { queueApi } from "./queue.vibe"
 
+export * from "./humanChecks.vibe"
 export * from "./inbox.vibe"
 export * from "./queue.vibe"
 export { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "../../gen/slopbot__categories.ts"
 
-export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi]
+export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi, ...humanChecksApi]

@@ -1,0 +1,139 @@
+// spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"
+import type { Abi } from "@repo/platform/chain/evm";
+
+const id = { type: "bytes32", name: "id", indexed: true } as const;
+
+export const humanCheckDepositsAbi = [
+  {
+    type: "event",
+    name: "Deposited",
+    inputs: [
+      id,
+      { type: "bytes32", name: "checkId", indexed: true },
+      { type: "address", name: "requester", indexed: true },
+      { type: "uint128", name: "amount", indexed: false },
+      { type: "uint16", name: "shareBps", indexed: false },
+    ],
+  },
+  { type: "event", name: "CheckerAssigned", inputs: [id, { type: "address", name: "checker", indexed: true }] },
+  { type: "event", name: "Reopened", inputs: [id] },
+  { type: "event", name: "Revoked", inputs: [id, { type: "uint128", name: "amount", indexed: false }] },
+  { type: "event", name: "Expired", inputs: [id, { type: "uint128", name: "amount", indexed: false }] },
+  { type: "event", name: "Delivered", inputs: [id, { type: "bytes32", name: "reportDigest", indexed: false }] },
+  {
+    type: "event",
+    name: "Released",
+    inputs: [id, { type: "uint256", name: "checkerAmount", indexed: false }, { type: "uint256", name: "platformAmount", indexed: false }],
+  },
+  { type: "event", name: "Disputed", inputs: [id, { type: "bytes32", name: "reasonDigest", indexed: false }] },
+  {
+    type: "event",
+    name: "Collected",
+    inputs: [id, { type: "uint256", name: "checkerAmount", indexed: false }, { type: "uint256", name: "platformAmount", indexed: false }],
+  },
+  {
+    type: "event",
+    name: "Resolved",
+    inputs: [
+      id,
+      { type: "bool", name: "refund", indexed: false },
+      { type: "uint256", name: "checkerAmount", indexed: false },
+      { type: "uint256", name: "platformAmount", indexed: false },
+    ],
+  },
+] as const satisfies Abi;
+
+export type CheckEventName = "Deposited" | "CheckerAssigned" | "Reopened" | "Revoked" | "Expired" | "Delivered" | "Released" | "Disputed" | "Collected" | "Resolved";
+
+export interface CheckEventFields {
+  readonly checkId?: string;
+  readonly requester?: string;
+  readonly amount?: string;
+  readonly shareBps?: number;
+  readonly checker?: string;
+  readonly digest?: string;
+  readonly refund?: boolean;
+}
+
+const word = /^0x[0-9a-f]{64}$/u;
+const address = /^0x[0-9a-f]{40}$/u;
+
+function lower(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === "string" && pattern.test(value.toLowerCase()) ? value.toLowerCase() : undefined;
+}
+
+/** @throws {never} */
+export function depositIdOf(requester: string, checkId: string, keccak: (data: `0x${string}`) => string): string | undefined {
+  const wallet = lower(requester, address);
+  const check = lower(checkId, word);
+  if (wallet === undefined || check === undefined) return undefined;
+  return keccak(`0x${"0".repeat(24)}${wallet.slice(2)}${check.slice(2)}`).toLowerCase();
+}
+
+/** @throws {never} */
+export function fieldsOf(name: string, args: unknown): { readonly name: CheckEventName; readonly depositId: string; readonly fields: CheckEventFields } | undefined {
+  if (typeof args !== "object" || args === null) return undefined;
+  const raw = args as Readonly<Record<string, unknown>>;
+  const depositId = lower(raw.id, word);
+  if (depositId === undefined) return undefined;
+  switch (name) {
+    case "Deposited": {
+      const checkId = lower(raw.checkId, word);
+      const requester = lower(raw.requester, address);
+      const amount = typeof raw.amount === "bigint" ? raw.amount : undefined;
+      const shareBps = typeof raw.shareBps === "number" ? raw.shareBps : undefined;
+      if (checkId === undefined || requester === undefined || amount === undefined || shareBps === undefined) return undefined;
+      return { name, depositId, fields: { checkId, requester, amount: amount.toString(), shareBps } };
+    }
+    case "CheckerAssigned": {
+      const checker = lower(raw.checker, address);
+      return checker === undefined ? undefined : { name, depositId, fields: { checker } };
+    }
+    case "Delivered": {
+      const digest = lower(raw.reportDigest, word);
+      return digest === undefined ? undefined : { name, depositId, fields: { digest } };
+    }
+    case "Disputed": {
+      const digest = lower(raw.reasonDigest, word);
+      return digest === undefined ? undefined : { name, depositId, fields: { digest } };
+    }
+    case "Resolved":
+      return typeof raw.refund === "boolean" ? { name, depositId, fields: { refund: raw.refund } } : undefined;
+    case "Reopened":
+    case "Revoked":
+    case "Expired":
+    case "Released":
+    case "Collected":
+      return { name, depositId, fields: {} };
+    default:
+      return undefined;
+  }
+}
+
+const eventNames: ReadonlyArray<CheckEventName> = ["Deposited", "CheckerAssigned", "Reopened", "Revoked", "Expired", "Delivered", "Released", "Disputed", "Collected", "Resolved"];
+
+/** @throws {never} */
+export function eventNameOf(text: string): CheckEventName | undefined {
+  return eventNames.find((name) => name === text);
+}
+
+/** @throws {never} */
+export function storedFields(text: string): CheckEventFields | undefined {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** @throws {never} */
+export function blockOf(value: number): bigint {
+  return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : 0n;
+}
+
+/** @throws {never} */
+export function modelAmount(text: string | undefined): number {
+  if (text === undefined || !/^[0-9]{1,15}$/u.test(text)) return -1;
+  return Number(text);
+}

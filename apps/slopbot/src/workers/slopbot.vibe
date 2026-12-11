@@ -20,6 +20,8 @@ import { enqueuePendingPointsDisputes } from "../disputes/pointsTriage.vibe"
 import { dispatchFeeChecks } from "../fee/dispatch.vibe"
 import { checkStandingDeposits } from "../fee/standing.vibe"
 import { submissionFeeMode } from "../fee/store.vibe"
+import { type HumanChecksVars, humanChecksRpc, humanChecksSettings } from "../humanChecks/config.vibe"
+import { humanChecksPass } from "../humanChecks/scan.vibe"
 import { eventLogRoutes } from "../events/routes.vibe"
 import { feedRoutes } from "../feeds/routes.vibe"
 import { dispatchMaintainerHolds } from "../holds/record.vibe"
@@ -54,7 +56,8 @@ export interface PublisherEnv extends AppVars, ValueSettingsVars, RoleVars {
   readonly VALUE_MERGE_VERIFIER: MergeVerifierBinding
 }
 
-export interface Env extends PublisherEnv, WebhookVars, ActivationVars, ProviderKeys {
+export interface Env extends PublisherEnv, WebhookVars, ActivationVars, ProviderKeys, HumanChecksVars {
+  readonly HUMAN_CHECKS_RPC_URL?: string
   readonly SLOPBOT_QUEUE: Queue<Job>
   readonly SLOP_NOTIFY: Fetcher
   readonly SUBMISSION_FEE_MODE?: string
@@ -71,7 +74,7 @@ const jobSettings = Layer.effect(JobSettings, effect {
 })
 
 function services(env: Env) {
-  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), valueQueueAccess(env.OPERATOR_FEED_TOKEN), githubReads(env.SLOPBOT_READS))
+  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), humanChecksSettings(env), humanChecksRpc(env.HUMAN_CHECKS_RPC_URL), valueQueueAccess(env.OPERATOR_FEED_TOKEN), githubReads(env.SLOPBOT_READS))
   const providers = Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto))
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
   const enforcement = Layer.provideMerge(EnforcementRowsLive, notices)
@@ -88,6 +91,7 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot ready labels", run: () => Effect.asVoid(dispatchReadyChecks()) },
     { name: "slopbot submission fees", run: () => Effect.asVoid(dispatchFeeChecks()) },
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
+    { name: "slopbot human checks", run: () => Effect.asVoid(humanChecksPass()) },
     { name: "slopbot points disputes", run: () => Effect.asVoid(enqueuePendingPointsDisputes()) },
     { name: "slopbot parked value requests", run: () => Effect.asVoid(resumeParked()) },
     { name: "slopbot value requests", run: () => Effect.asVoid(dispatchValueRequests()) },

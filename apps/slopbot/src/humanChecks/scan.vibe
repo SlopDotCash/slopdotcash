@@ -1,0 +1,239 @@
+// spec/slopbot/humanChecks.md, "The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request"; spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"; spec/slopbot/humanChecks.md, "The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution"
+import { type Address, EvmRpc, decodeEvents, evmRpc } from "@repo/platform/chain/evm"
+import { isoAt } from "@repo/platform/clock"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { type CheckTerms, type Event, type HumanCheck, canLapseClaim, canSignResolution, elapse, readsChain } from "../../gen/slopbot__humanChecks.effect.vibe"
+import { type CheckEventFields, type CheckEventName, blockOf, eventNameOf, fieldsOf, humanCheckDepositsAbi, modelAmount, storedFields } from "./abi.ts"
+import { HumanChecksRpc, HumanChecksSettings } from "./config.vibe"
+import { type StoredCheck, advance, checkByDeposit, checksWhere, loadCheck } from "./store.vibe"
+
+export error HumanChecksChainRefused { issue: string }
+
+export interface ScanResult {
+  readonly status: "off" | "ran"
+  readonly finalizedThrough: number | null
+  readonly recorded: number
+  readonly applied: number
+  readonly notOurs: number
+  readonly refused: number
+  readonly lapsed: number
+  readonly signed: number
+}
+
+schema CursorRow { readonly next_block: number }
+
+schema PendingRow {
+  readonly id: number
+  readonly deposit_id: string
+  readonly event: string
+  readonly fields_json: string
+  readonly block_time: string
+}
+
+const pageBlocks = 2000
+const pagesPerRun = 20
+const pendingPerRun = 500
+const lapsePerRun = 100
+
+function refusedBy(issue: string) {
+  return new HumanChecksChainRefused({ issue })
+}
+
+effect function cursorOf(terms: CheckTerms) {
+  const row = try first(CursorRow, sql`SELECT next_block FROM human_check_cursors WHERE network = ${terms.network} AND contract = ${terms.contract}`)
+  return row === undefined ? terms.startBlock : row.next_block
+}
+
+function cursorStatement(terms: CheckTerms, next: number) {
+  return sql`INSERT INTO human_check_cursors (network, contract, next_block) VALUES (${terms.network}, ${terms.contract}, ${next})
+    ON CONFLICT(network, contract) DO UPDATE SET next_block = excluded.next_block WHERE excluded.next_block > human_check_cursors.next_block`
+}
+
+effect function recordPage(terms: CheckTerms, from: number, to: number) {
+  const evm = try EvmRpc
+  const logs = try evm.logs({ address: terms.contract as Address, topics: [], fromBlock: blockOf(from), toBlock: blockOf(to) })
+  const times = new Map<bigint, string>()
+  const statements: Statement[] = []
+  const recordedAt = try isoAt(try Clock.currentTimeMillis)
+  for (const decoded of decodeEvents(humanCheckDepositsAbi, logs)) {
+    const log = decoded.log
+    if (log.address.toLowerCase() !== terms.contract || log.removed) throw refusedBy("A log outside the published contract")
+    if (log.blockNumber < blockOf(from) || log.blockNumber > blockOf(to)) throw refusedBy("A log outside its page")
+    if (decoded.kind === "malformed") throw refusedBy("A malformed human check event")
+    if (decoded.kind === "unknown") continue
+    const event = fieldsOf(decoded.name, decoded.args)
+    if (event === undefined) continue
+    let time = times.get(log.blockNumber)
+    if (time === undefined) {
+      const block = try evm.blockByNumber(log.blockNumber)
+      if (block === undefined || block.hash.toLowerCase() !== log.blockHash.toLowerCase()) throw refusedBy("The block of a finalized log is unavailable")
+      time = try isoAt(block.timestamp * 1000)
+      times.set(log.blockNumber, time)
+    }
+    statements.push(sql`INSERT OR IGNORE INTO human_check_chain_events
+        (network, contract, deposit_id, event, fields_json, tx_hash, block_number, block_hash, log_index, block_time, recorded_at)
+      VALUES (${terms.network}, ${terms.contract}, ${event.depositId}, ${event.name}, ${JSON.stringify(event.fields)},
+        ${log.transactionHash.toLowerCase()}, ${Number(log.blockNumber)}, ${log.blockHash.toLowerCase()}, ${log.logIndex}, ${time}, ${recordedAt})`)
+  }
+  statements.push(cursorStatement(terms, to + 1))
+  try (try D1).batch(statements)
+  return statements.length - 1
+}
+
+function chainEventOf(name: CheckEventName, fields: CheckEventFields, eventKey: number, terms: CheckTerms): Event | undefined {
+  const finalized = true
+  switch (name) {
+    case "Deposited": {
+      return {
+        type: "observeDeposit",
+        deposit: {
+          eventKey,
+          finalized,
+          contract: terms.contract,
+          token: terms.token,
+          checkId: fields.checkId ?? "",
+          depositor: fields.requester ?? "",
+          amount: modelAmount(fields.amount),
+          shareBps: fields.shareBps ?? 0,
+        },
+      }
+    }
+    case "CheckerAssigned": return { type: "observeAssigned", wallet: fields.checker ?? "", eventKey, finalized }
+    case "Reopened": return { type: "observeReopened", eventKey, finalized }
+    case "Revoked": return { type: "observeRevoked", eventKey, finalized }
+    case "Expired": return { type: "observeExpired", eventKey, finalized }
+    case "Delivered": return { type: "observeDelivered", digest: fields.digest ?? "", eventKey, finalized }
+    case "Released": return { type: "observeReleased", eventKey, finalized }
+    case "Collected": return { type: "observeCollected", eventKey, finalized }
+    case "Disputed": return { type: "observeDisputed", reasonDigest: fields.digest ?? "", eventKey, finalized }
+    case "Resolved": return { type: "observeResolution", refund: fields.refund === true, eventKey, finalized }
+    default: return undefined
+  }
+}
+
+function settle(id: number, outcome: "applied" | "not_ours" | "refused", checkId: string | null, at: string) {
+  return sql`UPDATE human_check_chain_events SET outcome = ${outcome}, check_id = ${checkId}, outcome_at = ${at} WHERE id = ${id} AND outcome IS NULL`
+}
+
+effect function checkOf(terms: CheckTerms, pending: PendingRow, name: CheckEventName, fields: CheckEventFields) {
+  if (name !== "Deposited") return try checkByDeposit(terms.network, terms.contract, pending.deposit_id)
+  const found = try loadCheck(fields.checkId ?? "")
+  return found !== undefined && found.row.network === terms.network && found.row.contract === terms.contract ? found : undefined
+}
+
+effect function signedFirst(check: StoredCheck) {
+  if (!canSignResolution(check.state)) return [] as ReadonlyArray<Event>
+  const sent = try first(CursorRow, sql`SELECT 1 AS next_block FROM human_check_resolver_sends
+    WHERE check_id = ${check.row.check_id} AND status IN ('signed', 'finalized')`)
+  return sent === undefined ? [] : [{ type: "signResolution" as const }]
+}
+
+effect function applyOne(terms: CheckTerms, pending: PendingRow) {
+  const fields = storedFields(pending.fields_json)
+  const name = eventNameOf(pending.event)
+  const at = try isoAt(try Clock.currentTimeMillis)
+  const check = fields === undefined || name === undefined ? undefined : try checkOf(terms, pending, name, fields)
+  const event = fields === undefined || name === undefined ? undefined : chainEventOf(name, fields, pending.id, terms)
+  if (check === undefined || event === undefined) {
+    try (try D1).run(settle(pending.id, "not_ours", null, at))
+    return "not_ours" as const
+  }
+  const blockSeconds = Math.floor(Date.parse(pending.block_time) / 1000)
+  const attempt = (atBlock: boolean) => advance(check.row.check_id, (current) => effect {
+    return {
+      events: [...(try signedFirst(current)), event],
+      by: 0,
+      actor: null,
+      label: event.type,
+      chainEventId: pending.id,
+      with: (_next: HumanCheck, settledAt: string) => [settle(pending.id, "applied", current.row.check_id, settledAt)],
+    }
+  }, atBlock ? (current) => Math.max(current.state.now, blockSeconds) : undefined)
+  const rejected = (error: { readonly _tag: string }) => error._tag === "Rejected"
+  const byBlockTime = Effect.as(attempt(true), true) catch effect (error) => {
+    if (rejected(error)) return false
+    throw error
+  }
+  if (byBlockTime) return "applied" as const
+  const byWallClock = Effect.as(attempt(false), true) catch effect (error) => {
+    if (rejected(error)) return false
+    throw error
+  }
+  if (byWallClock) return "applied" as const
+  try (try D1).run(settle(pending.id, "refused", check.row.check_id, at))
+  return "refused" as const
+}
+
+export effect function signResolutions() {
+  let signed = 0
+  for (const check of try checksWhere(sql`phase = 'Disputed' AND EXISTS (SELECT 1 FROM human_check_resolver_sends s
+      WHERE s.check_id = human_checks.check_id AND s.status IN ('signed', 'finalized'))`, lapsePerRun)) {
+    if (!canSignResolution(check.state)) continue
+    try advance(check.row.check_id, () => effect {
+      return { events: [{ type: "signResolution" as const }], by: 0, actor: null, label: "signResolution" }
+    })
+    signed += 1
+  }
+  return signed
+}
+
+export effect function lapseClaims() {
+  let lapsed = 0
+  const nowMs = try Clock.currentTimeMillis
+  const seconds = Math.floor(nowMs / 1000)
+  for (const check of try checksWhere(sql`phase = 'Claimed'`, lapsePerRun)) {
+    const seen = seconds > check.state.now ? elapse(check.state, seconds - check.state.now) : check.state
+    if (!canLapseClaim(seen)) continue
+    const done = Effect.as(advance(check.row.check_id, () => effect {
+      return { events: [{ type: "lapseClaim" as const }], by: 0, actor: null, label: "lapseClaim" }
+    }), 1) catch effect (error) => {
+      if (error._tag === "Rejected") return 0
+      throw error
+    }
+    lapsed += done
+  }
+  return lapsed
+}
+
+export effect function applyPending(terms: CheckTerms) {
+  const counts = { applied: 0, notOurs: 0, refused: 0 }
+  const pending = try rows(PendingRow, sql`SELECT id, deposit_id, event, fields_json, block_time FROM human_check_chain_events
+    WHERE network = ${terms.network} AND contract = ${terms.contract} AND outcome IS NULL
+    ORDER BY block_number, log_index LIMIT ${pendingPerRun}`)
+  for (const row of pending) {
+    const outcome = try applyOne(terms, row)
+    if (outcome === "applied") counts.applied += 1
+    else if (outcome === "not_ours") counts.notOurs += 1
+    else counts.refused += 1
+  }
+  return counts
+}
+
+export effect function scanFinalized(terms: CheckTerms) {
+  const evm = try EvmRpc
+  if (Number(try evm.chainId()) !== terms.chainId) throw refusedBy("The chain identity differs from the published terms")
+  const finalized = Number((try evm.head("finalized")).number)
+  let next = try cursorOf(terms)
+  let recorded = 0
+  for (let pages = 0; pages < pagesPerRun && next <= finalized; pages += 1) {
+    const to = Math.min(next + pageBlocks - 1, finalized)
+    recorded += try recordPage(terms, next, to)
+    next = to + 1
+  }
+  return { finalizedThrough: next - 1, recorded }
+}
+
+export effect function humanChecksPass() {
+  const { mode, terms } = try HumanChecksSettings
+  const idle: ScanResult = { status: "off", finalizedThrough: null, recorded: 0, applied: 0, notOurs: 0, refused: 0, lapsed: 0, signed: 0 }
+  if (!readsChain(mode, terms)) return idle
+  const { url } = try HumanChecksRpc
+  if (url === "") throw refusedBy("Reading the chain needs HUMAN_CHECKS_RPC_URL")
+  provide evmRpc({ urls: Redacted.make([url, url]), chainId: blockOf(terms.chainId) }) {
+    const scanned = try scanFinalized(terms)
+    const signed = try signResolutions()
+    const applied = try applyPending(terms)
+    const lapsed = try lapseClaims()
+    return { status: "ran", ...scanned, ...applied, lapsed, signed } satisfies ScanResult
+  }
+}
