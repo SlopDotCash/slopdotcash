@@ -64,13 +64,16 @@ effect function observed<E, R>(provider: ExpiryProvider, target: Target, genesis
   if (previous !== undefined && (previous.txId !== target.txId || previous.operator !== provider.operator || previous.blockhash !== target.blockhash || previous.blockhashSlot !== target.blockhashSlot)) return undefined
   const horizonSlot = horizon.slot ?? previous?.tipSlot ?? expired.context.slot
   horizon.slot = horizonSlot
-  if (expired.context.slot < horizonSlot || (previous !== undefined && previous.tipSlot !== horizonSlot)) return undefined
+  if (expired.context.slot < horizonSlot) return undefined
   const tip = try historyBlock(rpc, horizonSlot)
   if (tip === undefined) return undefined
   const horizonHash = horizon.hash ?? previous?.tipHash ?? tip.blockhash
   horizon.hash = horizonHash
-  if (tip.blockhash !== horizonHash || (previous !== undefined && previous.tipHash !== horizonHash)) return undefined
-  const scan = try scanned(rpc, target, previous ?? initialCursor(target, provider.operator, horizonSlot, horizonHash))
+  if (tip.blockhash !== horizonHash || (previous !== undefined && previous.tipSlot === horizonSlot && previous.tipHash !== horizonHash)) return undefined
+  const from = previous === undefined ? initialCursor(target, provider.operator, horizonSlot, horizonHash)
+    : previous.tipSlot !== horizonSlot ? { ...initialCursor(target, provider.operator, horizonSlot, horizonHash), revision: previous.revision }
+    : previous
+  const scan = try scanned(rpc, target, from)
   if (scan === undefined) return undefined
   if (scan.page.length > 0 && !(try store.save(previous, scan.cursor, scan.page))) return undefined
   return { operator: provider.operator, firstAvailableSlot, finalizedContextSlot: expired.context.slot, signatureContextSlot: signature.context.slot, coverage: scan.cursor } satisfies Observation
@@ -80,6 +83,14 @@ export effect function proveExpiry<E, R>(target: Target, providers: ReadonlyArra
   const [first, second] = providers
   if (!slotNumber(target.blockhashSlot) || first === undefined || second === undefined || providers.length !== 2 || first.operator === second.operator) return undefined
   const horizon: Horizon = { slot: undefined, hash: undefined }
+  for (const provider of providers) {
+    const retained = store.read(provider.operator)
+    if (retained !== undefined && retained.txId === target.txId && retained.operator === provider.operator && retained.blockhash === target.blockhash && retained.blockhashSlot === target.blockhashSlot
+      && (horizon.slot === undefined || retained.tipSlot < horizon.slot)) {
+      horizon.slot = retained.tipSlot
+      horizon.hash = retained.tipHash
+    }
+  }
   const a = try observed(first, target, genesis, horizon, store)
   if (a === undefined) return undefined
   const b = try observed(second, target, genesis, horizon, store)
