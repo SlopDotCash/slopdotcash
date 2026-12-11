@@ -266,6 +266,14 @@ export function bindingInstructions(bind: Instruction): ReadonlyArray<Instructio
   return [computeUnitLimit(BINDING_COMPUTE_UNITS), computeUnitPrice(BINDING_UNIT_PRICE_MICROLAMPORTS), bind];
 }
 
+export const DIRECT_COMPUTE_UNITS = 200_000;
+export const DIRECT_UNIT_PRICE_MICROLAMPORTS = 1n;
+
+/** @throws {never} */
+export function directTransferInstructions(instructions: ReadonlyArray<Instruction>): ReadonlyArray<Instruction> {
+  return [computeUnitLimit(DIRECT_COMPUTE_UNITS), computeUnitPrice(DIRECT_UNIT_PRICE_MICROLAMPORTS), ...instructions];
+}
+
 /** @throws {never} */
 export function createTokenAccount(input: { readonly payer: Address; readonly owner: Address; readonly mint: Address; readonly tokenProgram: TokenProgram }): Instruction {
   return {

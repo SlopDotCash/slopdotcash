@@ -10,7 +10,7 @@ import { type CaseContext, type DirectRefusal, DirectRefused, type RecoveryRefus
 import { type DirectBounty, Rejected, authorizedWallets } from "../../gen/settlement__directBounty.effect.vibe"
 import { fullRailAdmission, validSplit } from "../../gen/settlement__payment.effect.vibe"
 import type { ConsentDetail, ConsentPaymentBody, DirectIntent, PaymentAsset, PaymentWallet, PrepareDetail, PreparePaymentBody, VerifyDetail, VerifyPaymentBody } from "../client/direct.vibe"
-import { createTokenAccount, meta } from "../chain/solana/instructions.ts"
+import { createTokenAccount, directTransferInstructions, meta } from "../chain/solana/instructions.ts"
 import { isTokenProgram, tokenAccountAddress } from "../chain/solana/pda.ts"
 import { REVIEWED_SOLANA_PROGRAMS } from "../chain/solana/programs.ts"
 import { type Instruction, compileLegacy, signedBy } from "../chain/solana/transactions.ts"
@@ -267,7 +267,7 @@ effect function heldTokens(account: { readonly owner: Address; readonly data: Ui
 }
 
 effect function compiledMessage(plan: TransferPlan, blockhash: Blockhash) {
-  const compiled = compileLegacy({ payer: plan.payer, blockhash, instructions: plan.instructions })
+  const compiled = compileLegacy({ payer: plan.payer, blockhash, instructions: directTransferInstructions(plan.instructions) })
   if (compiled.kind === "refused") return try invalid("The direct award does not fit one Solana transaction")
   return compiled.bytes
 }
