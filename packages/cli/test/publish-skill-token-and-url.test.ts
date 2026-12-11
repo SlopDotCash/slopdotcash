@@ -211,6 +211,38 @@ describe("publish-skill bearer token redaction, base URL routing, and frontmatte
       expect(insecureQueryRec.out()).not.toContain("secret-http-query");
       expect(insecureQueryRec.out()).not.toContain("secret-frag");
       expect(insecureQueryRec.err()).not.toContain("secret-http-query");
+
+      for (const directRegistry of [
+        "https://registry.example.com/v1/skills?api_key=secret-direct-query",
+        "https://registry.example.com/v1/skills#secret-direct-frag",
+        "http://127.0.0.1:8787/v1/skills?api_key=secret-loopback-query",
+      ]) {
+        const directRec = createRecorder();
+        expect(
+          await runCli({
+            argv: [
+              "publish-skill",
+              "publish",
+              "--skill",
+              "slop-contributor",
+              "--registry",
+              directRegistry,
+              "--dry-run",
+              "--json",
+            ],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: directRec.io,
+          }),
+        ).toBe(2);
+        expect(directRec.out()).not.toContain("secret-direct-query");
+        expect(directRec.out()).not.toContain("secret-direct-frag");
+        expect(directRec.out()).not.toContain("secret-loopback-query");
+        expect(directRec.err()).not.toContain("secret-direct-query");
+        expect(directRec.err()).not.toContain("secret-direct-frag");
+        expect(directRec.err()).not.toContain("secret-loopback-query");
+      }
     } finally {
       if (prevBase === undefined) delete process.env.CLAWHUB_BASE_URL;
       else process.env.CLAWHUB_BASE_URL = prevBase;
