@@ -145,7 +145,7 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     ]);
   });
 
-  it("treats *_test.rs files as test files for the authenticated() exemption", async () => {
+  it("still flags authenticated() in src/*_test.rs, exempting only tests/", async () => {
     const dir = makeProject("vs-lint-rs-testfiles-", {
       "Cargo.toml": '[package]\nname = "demo-app"\nversion = "0.1.0"\n',
       "src/foo_test.rs": "fn helper() { let _ = authenticated(Role::Admin); }\n",
@@ -154,7 +154,10 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     });
     const rustRes = await lintPolyglotOwner(dir, "rust");
     expect(rustRes.ok).toBe(false);
-    expect(rustRes.issues.filter((i) => i.rule === "machine/senders").map((i) => i.file)).toEqual(["src/plain.rs"]);
+    expect(rustRes.issues.filter((i) => i.rule === "machine/senders").map((i) => i.file).sort()).toEqual([
+      "src/foo_test.rs",
+      "src/plain.rs",
+    ]);
   });
 
   it("passes cleanly on compliant Python owner", async () => {
