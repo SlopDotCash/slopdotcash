@@ -1,0 +1,291 @@
+// spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, layer } from "@effect/vitest"
+import { type Abi, EvmRpc, type Hex, encodeCall, evmRpc } from "@repo/platform/chain/evm"
+import { RpcMalformed } from "@repo/platform/chain/rpc"
+import { SYSTEM_PROGRAM, type Address, base58Encode, base64Decode, base64Encode, decodeTransaction, findPda, publicKey } from "@repo/platform/chain/solana"
+import { sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
+import { anvil, deploy, forgeBuild, serve } from "@repo/platform/testing/chains"
+import { Response } from "miniflare"
+import { qualify } from "../src/programs/qualify.vibe"
+import { hexBytes } from "../src/qualification/escrow/envelope.ts"
+import { networks } from "../src/qualification/escrow/plan.vibe"
+import type { Registry } from "../src/qualification/escrow/registry.ts"
+import { onlyReads } from "../src/qualification/escrow/vaultUpgrade.vibe"
+
+const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pathname
+const testContracts = new URL("./support", import.meta.url).pathname
+const factoryAbi = [
+  { type: "function", name: "initialize", stateMutability: "nonpayable", inputs: [{ name: "registrar", type: "address" }, { name: "feeRecipient", type: "address" }, { name: "identityAuthority", type: "address" }, { name: "bindingDelay", type: "uint64" }, { name: "upgradeAuthority", type: "address" }, { name: "implementation", type: "address" }], outputs: [] },
+  { type: "function", name: "create", stateMutability: "nonpayable", inputs: [{ name: "projectId", type: "bytes32" }, { name: "token", type: "address" }, { name: "purpose", type: "uint8" }], outputs: [{ name: "", type: "address" }] },
+  { type: "function", name: "vaultKey", stateMutability: "pure", inputs: [{ name: "owner", type: "address" }, { name: "projectId", type: "bytes32" }, { name: "token", type: "address" }, { name: "purpose", type: "uint8" }], outputs: [{ name: "", type: "bytes32" }] },
+  { type: "function", name: "vaults", stateMutability: "view", inputs: [{ name: "key", type: "bytes32" }], outputs: [{ name: "", type: "address" }] },
+  { type: "function", name: "upgradeToAndCall", stateMutability: "payable", inputs: [{ name: "implementation", type: "address" }, { name: "data", type: "bytes" }], outputs: [] },
+  { type: "function", name: "currentPeriod", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint32" }] },
+  { type: "function", name: "mint", stateMutability: "nonpayable", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [] },
+  { type: "function", name: "approve", stateMutability: "nonpayable", inputs: [{ name: "spender", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ name: "", type: "bool" }] },
+  { type: "function", name: "deposit", stateMutability: "payable", inputs: [{ name: "amount", type: "uint128" }], outputs: [] },
+] as const satisfies Abi
+
+schema Planned {
+  readonly steps: ReadonlyArray<{ readonly key: string; readonly signer: string; readonly to: string; readonly value: string; readonly data: string }>
+}
+
+interface Funded { readonly projectId: string; readonly network: string; readonly vault: string }
+
+const Base = Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer)
+
+function text(value: unknown) {
+  return typeof value === "string" ? value.toLowerCase() : ""
+}
+
+function projectIdOf(byte: string) {
+  return `0x${byte.repeat(32)}`
+}
+
+effect function workspace(url: string, registry: Registry) {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-vault-upgrade-" })
+  const at = (name: string) => `${directory}/${name}`
+  return {
+    at,
+    write: (name: string, value: unknown) => fs.writeFileString(at(name), JSON.stringify(value)),
+    funding: (vaults: ReadonlyArray<Funded>) => fs.writeFileString(at("funding.json"), JSON.stringify({ schema: "slop-pool-funding-v1", projects: vaults.map(({ projectId, network, vault }) => ({ projectId, vaults: [{ network, vault, openPledgedGross: null }] })) })),
+    run: (...args: ReadonlyArray<string>) => effect {
+      const environment = ConfigProvider.layer(ConfigProvider.fromUnknown({ QUALIFICATION_RPC_URLS: url }))
+      const ran = try exit(Effect.provide(qualify(["upgrade", ...args.map((arg) => arg.includes(".json") ? at(arg) : arg)], registry), environment))
+      if (Exit.isSuccess(ran)) return "ok"
+      const failure = Cause.squash(ran.cause)
+      return failure instanceof Error ? failure.message : String(failure)
+    },
+    steps: (name: string) => effect {
+      const contents = try fs.readFileString(at(name))
+      const value = try orDie(Effect.try(() => JSON.parse(contents) as unknown))
+      return (try orDie(Schema.decodeUnknownEffect(Planned)(value))).steps
+    },
+    report: (name: string) => fs.exists(at(name)),
+  }
+}
+
+const started = effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (running) => promise(() => running.close()))
+  const built = try acquireRelease(promise(() => forgeBuild(contracts, ["src/ProjectEscrow.sol", "vendor/openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol"])), (output) => promise(() => output.close()))
+  const builtToken = try acquireRelease(promise(() => forgeBuild(testContracts, ["TestUsdc.sol"])), (output) => promise(() => output.close()))
+  const [owner, registrar, identity, upgrader, stranger] = chain.accounts
+  if (owner === undefined || registrar === undefined || identity === undefined || upgrader === undefined || stranger === undefined) return try die(new Error("anvil has too few accounts"))
+  const artifact = (file: string, name: string) => `${built.out}/${file}/${name}.json`
+  const deployed = effect (path: string, args: ReadonlyArray<unknown>) => text(try promise(() => deploy(chain, path, args, registrar.address)))
+  const earlier = try deployed(artifact("ProjectEscrow.sol", "ProjectEscrow"), [])
+  const target = try deployed(artifact("ProjectEscrow.sol", "ProjectEscrow"), [])
+  const factoryImplementation = try deployed(artifact("ProjectEscrow.sol", "EscrowFactory"), [])
+  const initialize = try encodeCall(factoryAbi, "initialize", [registrar.address, "0x0000000000000000000000000000000000000fee", identity.address, 0n, upgrader.address, earlier])
+  const factory = try deployed(artifact("ERC1967Proxy.sol", "ERC1967Proxy"), [factoryImplementation, initialize])
+  const token = try deployed(`${builtToken.out}/TestUsdc.sol/TestUsdc.json`, [])
+  const sha = effect (at: string) => try sha256Hex(hexBytes(text(try promise(() => chain.rpc("eth_getCode", [at, "latest"])))) ?? new Uint8Array())
+  const send = effect (from: string, to: string, data: string) => (try promise(() => chain.transact({ from: from as Hex, to: to as Hex, data: data as Hex }))).status
+  const vaultOf = effect (byte: string) => {
+    try send(owner.address, factory, try encodeCall(factoryAbi, "create", [projectIdOf(byte), token, 0]))
+    const keyCall = try encodeCall(factoryAbi, "vaultKey", [owner.address, projectIdOf(byte), token, 0])
+    const key = text(try promise(() => chain.rpc("eth_call", [{ to: factory, data: keyCall }, "latest"])))
+    const vaultCall = try encodeCall(factoryAbi, "vaults", [key])
+    return `0x${text(try promise(() => chain.rpc("eth_call", [{ to: factory, data: vaultCall }, "latest"]))).slice(-40)}`
+  }
+  const deposit = effect (vault: string, amount: bigint) => {
+    try send(owner.address, token, try encodeCall(factoryAbi, "mint", [owner.address, amount]))
+    try send(owner.address, token, try encodeCall(factoryAbi, "approve", [vault, amount]))
+    return try send(owner.address, vault, try encodeCall(factoryAbi, "deposit", [amount]))
+  }
+  const upgradeBesideDeposit = effect (vault: string, data: string) => {
+    try send(owner.address, token, try encodeCall(factoryAbi, "mint", [owner.address, 1n]))
+    try send(owner.address, token, try encodeCall(factoryAbi, "approve", [vault, 1n]))
+    const deposited = try encodeCall(factoryAbi, "deposit", [1n])
+    const sendOne = (from: string, call: string) => promise(() => chain.rpc("eth_sendTransaction", [{ from, to: vault, data: call, gas: "0x7a120" }]))
+    try promise(() => chain.rpc("evm_setAutomine", [false]))
+    try sendOne(upgrader.address, data)
+    try sendOne(owner.address, deposited)
+    try promise(() => chain.rpc("evm_mine", []))
+    try promise(() => chain.rpc("evm_setAutomine", [true]))
+  }
+  const registry: Registry = {
+    evm: [{
+      network: "Base", sourceCommit: "0".repeat(40), factory, proxyCodeSha256: try sha(factory), vaultImplementation: earlier, vaultImplementationCodeSha256: try sha(earlier),
+      factoryImplementation, factoryImplementationCodeSha256: try sha(factoryImplementation), authority: text(upgrader.address),
+    }],
+    solana: [],
+  }
+  const targetFile = {
+    network: "Base", sourceCommit: "0".repeat(40), vaultImplementation: target, vaultImplementationCodeSha256: try sha(target),
+    factoryImplementation, factoryImplementationCodeSha256: try sha(factoryImplementation), from: [earlier],
+  }
+  return { chain, factory, earlier, target, targetFile, registry, send, vaultOf, deposit, upgradeBesideDeposit, upgrader: text(upgrader.address), stranger: text(stranger.address) }
+}
+
+layer(Base, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('The owner upgrades every live EVM vault from an unsigned plan, and each is verified only after its own exact step (spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"; spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable")', () => effect {
+    const world = try started
+    const { chain, upgrader, stranger, registry, targetFile } = world
+    const files = try workspace(chain.url, registry)
+    const alpha = try world.vaultOf("a1")
+    const beta = try world.vaultOf("b2")
+    const gamma = try world.vaultOf("c3")
+    const delta = try world.vaultOf("e5")
+    try world.deposit(alpha, 5_000_000n)
+    const live = (vaults: ReadonlyArray<readonly [string, string]>) => files.funding([...vaults.map(([projectId, vault]) => ({ projectId, network: "base-mainnet", vault })), { projectId: "elsewhere", network: "robinhood-mainnet", vault: stranger }])
+    const finalize = effect () => {
+      const head = try promise(() => chain.mine())
+      chain.setFinalized(head)
+    }
+    const nonce = () => promise(() => chain.rpc("eth_getTransactionCount", [upgrader, "latest"]))
+    try finalize()
+    try files.write("target.json", targetFile)
+    try files.write("wrong-code.json", { ...targetFile, vaultImplementationCodeSha256: "0".repeat(64) })
+    try files.write("unknown-code.json", { ...targetFile, from: [] })
+    try live([["alpha", alpha], ["beta", beta], ["gamma", gamma], ["delta", delta]])
+    const unsignedNonce = try nonce()
+    const refusedPlans = {
+      wrongCode: (try files.run("plan", "wrong-code.json", "funding.json", "refused.json")).startsWith("no confirmed upgrade for factory"),
+      unknownCode: (try files.run("plan", "unknown-code.json", "funding.json", "refused.json")).includes(`alpha (${alpha}, running ${world.earlier})`),
+      planned: try files.report("refused.json"),
+    }
+    const planned = try files.run("plan", "target.json", "funding.json", "plan.json")
+    const steps = try files.steps("plan.json")
+    const noteOfPlan = { planned, keys: steps.map((step) => step.key), signers: [...new Set(steps.map((step) => step.signer))], to: steps.map((step) => step.to), value: [...new Set(steps.map((step) => step.value))], nonce: (try nonce()) === unsignedNonce }
+    const beforeSigning = try files.run("verify", "plan.json", "funding.json", "report.json")
+    const sign = effect (key: string, from: string) => {
+      const step = steps.find((candidate) => candidate.key === key)
+      return step === undefined ? "missing" : try world.send(from, step.to, step.data)
+    }
+    const otherSigner = try exit(Effect.sandbox(sign("alpha", stranger)))
+    const signed = [try sign("factory", upgrader), try sign("alpha", upgrader)]
+    const extraCall = try encodeCall(factoryAbi, "upgradeToAndCall", [world.target, try encodeCall(factoryAbi, "currentPeriod", [])])
+    try world.send(upgrader, gamma, extraCall)
+    try world.upgradeBesideDeposit(delta, steps.find((step) => step.key === "delta")?.data ?? "0x")
+    try world.deposit(alpha, 1_000_000n)
+    try finalize()
+    const partly = try files.run("verify", "plan.json", "funding.json", "report.json")
+    try sign("beta", upgrader)
+    try finalize()
+    try live([["alpha", alpha], ["gamma", gamma], ["delta", delta]])
+    const droppedVault = try files.run("verify", "plan.json", "funding.json", "report.json")
+    const late = try world.vaultOf("d4")
+    try finalize()
+    try live([["alpha", alpha], ["beta", beta], ["gamma", gamma], ["delta", delta], ["late", late]])
+    const uncovered = try files.run("verify", "plan.json", "funding.json", "report.json")
+    const replanned = { ran: try files.run("plan", "target.json", "funding.json", "again.json"), steps: (try files.steps("again.json")).length, verified: try files.run("verify", "again.json", "funding.json", "report.json"), report: try files.report("report.json"), rewritten: try files.run("verify", "again.json", "funding.json", "report.json") }
+    assert.deepStrictEqual({ refusedPlans, noteOfPlan, beforeSigning, otherSigner: Exit.isSuccess(otherSigner) ? otherSigner.value : "refused", signed, partly, droppedVault, uncovered, replanned }, {
+      refusedPlans: { wrongCode: true, unknownCode: true, planned: false },
+      noteOfPlan: { planned: "ok", keys: ["factory", "alpha", "beta", "gamma", "delta"], signers: [upgrader], to: [world.factory, alpha, beta, gamma, delta], value: ["0"], nonce: true },
+      beforeSigning: "not verified: factory AwaitingSignature, alpha AwaitingSignature, beta AwaitingSignature, gamma AwaitingSignature, delta AwaitingSignature",
+      otherSigner: "reverted",
+      signed: ["success", "success"],
+      partly: "not verified: beta AwaitingSignature, gamma VaultRefused, delta VaultRefused",
+      droppedVault: "not verified: beta VaultRefused, gamma VaultRefused, delta VaultRefused",
+      uncovered: "not verified: gamma VaultRefused, delta VaultRefused, late VaultRefused",
+      replanned: { ran: "ok", steps: 0, verified: "ok", report: true, rewritten: `${files.at("report.json")} already exists or cannot be written` },
+    })
+  })
+
+  it.effect('The upgrade program refuses a signed transaction before it reaches the network (spec/operations/upgradeVerification.md, "An EVM upgrade verification passes only when every preserved slot, award and later payment reconciles, and it never signs")', () => effect {
+    const asked: string[] = []
+    const server = try acquireRelease(promise(() => serve(async (request) => {
+      const { method } = JSON.parse(await request.text()) as { method: string }
+      asked.push(method)
+      return Response.json({ jsonrpc: "2.0", id: 1, result: "0x2105" })
+    })), (served) => promise(() => served.close()))
+    provide evmRpc({ urls: Redacted.make([server.url]), chainId: 8453n }) {
+      const rpc = try EvmRpc
+      const sent = try exit(onlyReads(rpc.sendRaw("0x00")))
+      const read = try exit(onlyReads(rpc.chainId()))
+      assert.deepStrictEqual({ sent: Exit.isFailure(sent) ? Cause.squash(sent.cause) : "sent", read: Exit.isSuccess(read), asked }, { sent: new RpcMalformed({ method: "eth_sendRawTransaction", issue: "only reads reach the network" }), read: true, asked: ["eth_chainId", "eth_chainId", "eth_chainId"] })
+    }
+  })
+
+  it.effect('The owner upgrades the Solana program and migrates each live project from an unsigned plan (spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"; spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable")', () => effect {
+    const loader = "BPFLoaderUpgradeab1e11111111111111111111111"
+    const keyOf = (fill: number) => base58Encode(new Uint8Array(32).fill(fill)) as Address
+    const program = keyOf(1)
+    const authority = keyOf(2)
+    const buffer = keyOf(3)
+    const payer = keyOf(4)
+    const alpha = keyOf(5)
+    const beta = keyOf(6)
+    const bytesOf = (key: string) => publicKey(key) ?? new Uint8Array(32)
+    const pda = (seeds: ReadonlyArray<Uint8Array>, owner: Address) => findPda(seeds, owner)?.address ?? keyOf(0)
+    const programData = pda([bytesOf(program)], loader as Address)
+    const vaultOf = (project: Address) => pda([utf8("vault"), bytesOf(project)], program)
+    const joined = (...parts: ReadonlyArray<Uint8Array>) => Uint8Array.from(parts.flatMap((part) => [...part]))
+    const oldCode = new Uint8Array(64).fill(7)
+    const newCode = joined(new Uint8Array(48).fill(9), new Uint8Array(16))
+    const programOf = (code: Uint8Array) => joined(Uint8Array.of(3, 0, 0, 0), new Uint8Array(8), Uint8Array.of(1), bytesOf(authority), code)
+    const bufferOf = (owner: Address) => joined(Uint8Array.of(1, 0, 0, 0, 1), bytesOf(owner), newCode.slice(0, 48))
+    const projectOf = (size: number, identity = 8) => joined(Uint8Array.of(0xcd, 0xa8, 0xbd, 0xca, 0xb5, 0xf7, 0x8e, 0x13), new Uint8Array(size - 8).fill(identity))
+    const month = new Uint8Array(109)
+    month.set(Uint8Array.of(0x11, 0x70, 0xc1, 0x90, 0x2b, 0xd6, 0xfc, 0x6b))
+    const unsettled = Uint8Array.from(month)
+    unsettled[84] = 1
+    unsettled[108] = 1
+    const ledger = { code: oldCode, buffer: bufferOf(authority), projects: new Map([[alpha, projectOf(332)], [beta, projectOf(332)]]), months: [month] }
+    const account = (owner: string, data: Uint8Array) => ({ owner, lamports: 1, data: [base64Encode(data), "base64"], executable: false })
+    const asked = new Set<string>()
+    const server = try acquireRelease(promise(() => serve(async (request) => {
+      const { method, params } = JSON.parse(await request.text()) as { method: string; params: ReadonlyArray<unknown> }
+      asked.add(method)
+      const context = { slot: 900 }
+      const answer = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result })
+      if (method === "getGenesisHash") return answer(networks.Solana.identity)
+      if (method === "getSlot") return answer(900)
+      if (method === "getLatestBlockhash") return answer({ context, value: { blockhash: keyOf(9), lastValidBlockHeight: 1000 } })
+      if (method === "simulateTransaction") return answer({ context, value: { err: null } })
+      if (method === "getAccountInfo") return answer({ context, value: params[0] === programData ? account(loader, programOf(ledger.code)) : params[0] === buffer ? account(loader, ledger.buffer) : null })
+      if (method === "getProgramAccounts") {
+        const months = JSON.stringify(params).includes(base64Encode(month.slice(0, 8)))
+        return answer(months ? ledger.months.map((data) => ({ pubkey: keyOf(40), account: account(program, data) })) : [...ledger.projects].map(([pubkey, data]) => ({ pubkey, account: account(program, data) })))
+      }
+      return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } })
+    })), (served) => promise(() => served.close()))
+    const registry: Registry = { evm: [], solana: [{ network: "Solana", program, programSha256: try sha256Hex(oldCode), programLength: oldCode.length, authority }] }
+    const files = try workspace(server.url, registry)
+    const target = { network: "Solana", sourceCommit: "0".repeat(40), codeSha256: try sha256Hex(newCode), buffer, payer, projectSize: 340, monthSize: 109, from: [try sha256Hex(oldCode)], fromProjectSizes: [332] }
+    try files.write("target.json", target)
+    try files.funding([{ projectId: "alpha", network: "solana-mainnet", vault: vaultOf(alpha) }, { projectId: "beta", network: "solana-mainnet", vault: vaultOf(beta) }])
+    const plan = effect (name: string) => try files.run("plan", "target.json", "funding.json", name)
+    ledger.months = [unsettled]
+    const heldMonth = (try plan("refused.json")).startsWith("no confirmed upgrade for program")
+    ledger.months = [month]
+    ledger.buffer = bufferOf(payer)
+    const foreignBuffer = (try plan("refused.json")).startsWith("no confirmed upgrade for program")
+    ledger.buffer = bufferOf(authority)
+    const planned = try plan("plan.json")
+    const steps = (try files.steps("plan.json")).map((step) => {
+      const decoded = decodeTransaction(base64Decode(step.data) ?? new Uint8Array())
+      const message = decoded.kind === "decoded" ? decoded.value.message : undefined
+      const instruction = message?.instructions[0]
+      return {
+        key: step.key, signer: step.signer, payer: message?.accountKeys[0], unsigned: decoded.kind === "decoded" && decoded.value.signatures.every((signature) => signature.every((byte) => byte === 0)),
+        program: message?.accountKeys[instruction?.programIndex ?? -1], accounts: instruction?.accounts.map((index) => message?.accountKeys[index]), data: [...instruction?.data ?? []],
+      }
+    })
+    const verify = () => files.run("verify", "plan.json", "funding.json", "report.json")
+    const beforeSigning = try verify()
+    ledger.code = newCode
+    ledger.projects.set(alpha, projectOf(340))
+    const partly = try verify()
+    ledger.projects.set(beta, projectOf(340, 9))
+    const changedIdentity = try verify()
+    ledger.projects.set(beta, projectOf(340))
+    const verified = try verify()
+    const migration = [1, 96, 78, 101, 244, 33, 203, 108]
+    assert.deepStrictEqual({ heldMonth, foreignBuffer, planned, steps, beforeSigning, partly, changedIdentity, verified, sent: asked.has("sendTransaction") }, {
+      heldMonth: true, foreignBuffer: true, planned: "ok",
+      steps: [
+        { key: "program", signer: authority, payer: authority, unsigned: true, program: loader, accounts: [programData, program, buffer, authority, "SysvarRent111111111111111111111111111111111", "SysvarC1ock11111111111111111111111111111111", authority], data: [3, 0, 0, 0] },
+        { key: "alpha", signer: payer, payer, unsigned: true, program, accounts: [payer, alpha, SYSTEM_PROGRAM], data: migration },
+        { key: "beta", signer: payer, payer, unsigned: true, program, accounts: [payer, beta, SYSTEM_PROGRAM], data: migration },
+      ],
+      beforeSigning: "not verified: program AwaitingSignature, alpha AwaitingSignature, beta AwaitingSignature",
+      partly: "not verified: beta AwaitingSignature",
+      changedIdentity: "not verified: beta VaultRefused",
+      verified: "ok", sent: false,
+    })
+  })
+})

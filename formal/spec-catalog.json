@@ -20240,18 +20240,22 @@
     },
     {
       "path": "spec/operations/upgradeVerification.md",
-      "sha256": "2e496d2c4a278dccc59f55ac574db6954679c1b4618f053be306c38b9644e9bf",
+      "sha256": "89c89542da200dd942ccd92c02e6d9d74a2d75b1ccecbee4c220ad4104d26a41",
       "module": "operations__upgradeVerification",
       "stories": [
         {
           "heading": "Story: Qualify an executed EVM upgrade from finalized evidence without signing",
-          "line": 17
+          "line": 18
+        },
+        {
+          "heading": "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards",
+          "line": 102
         }
       ],
       "rules": [
         {
           "heading": "Story: Qualify an executed EVM upgrade from finalized evidence without signing / An EVM upgrade verification passes only when every preserved slot, award and later payment reconciles, and it never signs",
-          "line": 19,
+          "line": 20,
           "definitions": [
             "RpcMethod",
             "LaterActivity",
@@ -20276,6 +20280,31 @@
             "passingEvidence",
             "evidenceValues",
             "weight_request"
+          ]
+        },
+        {
+          "heading": "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards / A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed",
+          "line": 104,
+          "definitions": [
+            "UpgradeReading",
+            "UpgradeNeed",
+            "upgradeNeed",
+            "rValues",
+            "lawOnlyConfirmedStepIsOffered",
+            "lawUpgradedVaultNeedsNoSignature"
+          ]
+        },
+        {
+          "heading": "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards / A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable",
+          "line": 147,
+          "definitions": [
+            "RunningCode",
+            "UpgradeCheck",
+            "VaultVerdict",
+            "vaultVerdict",
+            "cValues",
+            "lawVerifiedVaultRunsTheTarget",
+            "lawPlannedStepIsExact"
           ]
         }
       ],
