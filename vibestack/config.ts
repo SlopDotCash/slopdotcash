@@ -1000,7 +1000,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     }
 
     if (!line.trim()) continue;
-    if (/^\S/.test(line)) break;
+    if (/^(?!-(?:\s|$))\S/.test(line)) break;
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;

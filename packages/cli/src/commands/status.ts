@@ -104,7 +104,10 @@ export const statusCommand = defineCommand({
       description: "Filter to one workspace package by name or relative path",
     },
   },
-  run: ({ flags }, ctx) => {
+  run: ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --package <name|path> instead.`, exitCode: 2 };
+    }
     const requested = flags.package?.trim();
     if (flags.package !== undefined && !requested) {
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
