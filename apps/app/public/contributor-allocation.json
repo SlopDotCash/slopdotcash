@@ -84,7 +84,7 @@
       { "githubId": "29431502", "amountBase": "1537000000000000000000", "transactionId": null },
       { "githubId": "29613164", "amountBase": "5299000000000000000000", "transactionId": null },
       { "githubId": "29989939", "amountBase": "3187000000000000000000", "transactionId": null },
-      { "githubId": "30051356", "amountBase": "159419000000000000000000", "transactionId": null },
+      { "githubId": "30051356", "amountBase": "159419000000000000000000", "transactionId": "0x2d2aaaacc479373d462715ed87cc008da5953b761f727293920474daf529c8b1" },
       { "githubId": "31582215", "amountBase": "1537000000000000000000", "transactionId": null },
       { "githubId": "31816352", "amountBase": "1537000000000000000000", "transactionId": "0x06b3373c94e05e2e3c96c506fe98cc17b65c874727c0ef46528489e4e1eb7ce2" },
       { "githubId": "32437884", "amountBase": "188085000000000000000000", "transactionId": "0x72d27459c24751eae5d81ccbc5d13423c405b1d98be90992e951daee24741952" },

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import type { DeploymentReceipt, StageTarget } from "vibestack/alchemy";
 import { defineCommand } from "../runner.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
@@ -27,12 +28,95 @@ function findAlchemyBin(rootDir: string): string | undefined {
   }
 }
 
+const ESC = String.fromCodePoint(0x1b);
+
+function countChar(text: string, ch: string): number {
+  let count = 0;
+  for (const current of text) {
+    if (current === ch) count += 1;
+  }
+  return count;
+}
+
+function sanitizeLogOutput(output: string): string {
+  const unescaped = output
+    .replace(/\\\//gu, "/")
+    .replace(/\\u001[bB]/gu, ESC)
+    .replace(/\\"/gu, '"')
+    .replace(/\\[nrt\\]/gu, " ");
+  return stripVTControlCharacters(unescaped);
+}
+
+function trimCandidatePunctuation(raw: string): string {
+  let candidate = raw.trim();
+  while (candidate.length > 0) {
+    if (/[.,;:!?)}]$/u.test(candidate)) {
+      candidate = candidate.slice(0, -1);
+      continue;
+    }
+    if (candidate.endsWith("]") && countChar(candidate, "]") > countChar(candidate, "[")) {
+      candidate = candidate.slice(0, -1);
+      continue;
+    }
+    break;
+  }
+  return candidate;
+}
+
+function isExcludedDeployHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return (
+    lower === "alchemy.run" ||
+    lower.endsWith(".alchemy.run") ||
+    lower === "cloudflare.com" ||
+    lower.endsWith(".cloudflare.com")
+  );
+}
+
+function cleanOriginCandidate(raw: string, allowNonRootPath = false): string | undefined {
+  const candidate = trimCandidatePunctuation(raw);
+  if (candidate.length === 0) return undefined;
+  let origin = normalizeOrigin(candidate);
+  if (!origin && allowNonRootPath) {
+    const authority = candidate.replace(/^https?:\/\//iu, "").split(/[/?#]/u, 1)[0] ?? "";
+    if (authority.includes("@")) return undefined;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+      if (parsed.username !== "" || parsed.password !== "") return undefined;
+      origin = normalizeOrigin(parsed.origin);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!origin) return undefined;
+  if (isExcludedDeployHost(new URL(origin).hostname)) return undefined;
+  return origin;
+}
+
 function extractDeployedUrl(output: string): string | undefined {
-  const matches = output.match(/https?:\/\/[^\s"'<>]+/g);
-  if (!matches) return undefined;
-  for (const candidate of matches.toReversed()) {
-    if (!candidate.includes("alchemy.run") && !candidate.includes("cloudflare.com/client/v4")) {
-      return candidate.replace(/[.,);]+$/, "");
+  const sanitized = sanitizeLogOutput(output);
+  const keyed = [
+    ...sanitized.matchAll(
+      /(?:^|[^A-Za-z0-9_$-])["']?url["']?\s*[:=]\s*["']?(https?:\/\/[^\s"'<>`\\]+)["']?(\s*,\s*["']?method["']?\s*:)?/gu,
+    ),
+  ];
+  const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
+  for (const allowNonRootPath of [false, true]) {
+    for (const match of keyed.toReversed()) {
+      if (match[2] !== undefined) continue;
+      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      if (origin) return origin;
+    }
+    for (const match of keyed.toReversed()) {
+      const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
+      if (origin) return origin;
+    }
+    if (matches) {
+      for (const candidate of matches.toReversed()) {
+        const origin = cleanOriginCandidate(candidate, allowNonRootPath);
+        if (origin) return origin;
+      }
     }
   }
   return undefined;
@@ -75,7 +159,10 @@ export const deployCommand = defineCommand({
       description: "Explicit base URL to verify when running --verify",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, exitCode: 2, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --stage <name> instead.` };
+    }
     if (flags.stage !== undefined && flags.stage.trim() === "") {
       return { ok: false, message: "--stage must not be empty.", exitCode: 2 };
     }
@@ -84,6 +171,9 @@ export const deployCommand = defineCommand({
     }
     if (flags["dry-run"] && flags.destroy) {
       return { ok: false, message: "Cannot combine --dry-run and --destroy.", exitCode: 2 };
+    }
+    if (flags.adopt && flags.destroy) {
+      return { ok: false, message: "Cannot combine --adopt with --destroy.", exitCode: 2 };
     }
     if (flags.verify && (flags.destroy || flags["dry-run"])) {
       return { ok: false, message: "Cannot combine --verify with --dry-run or --destroy.", exitCode: 2 };
@@ -144,9 +234,9 @@ export const deployCommand = defineCommand({
     }
 
     const action: DeploySummary["action"] = flags["dry-run"] ? "plan" : flags.destroy ? "destroy" : "deploy";
-    const adopt = flags.adopt || target.kind === "staging" || target.kind === "production";
+    const adopt = action !== "destroy" && (flags.adopt || target.kind === "staging" || target.kind === "production");
     const args = ["--fast-distilled", action, "--stage", target.stage, "--config", configPath];
-    if (adopt && action !== "destroy") args.push("--adopt");
+    if (adopt) args.push("--adopt");
     if (action !== "plan") args.push("--yes", "--no-input");
     if (ctx.json) args.push("--log-format", "json");
 
@@ -159,8 +249,8 @@ export const deployCommand = defineCommand({
     });
 
     if (captureOutput && !ctx.json) {
-      if (result.stdout) process.stdout.write(result.stdout);
-      if (result.stderr) process.stderr.write(result.stderr);
+      if (result.stdout) ctx.io.writeOut(result.stdout);
+      if (result.stderr) ctx.io.writeErr(result.stderr);
     }
 
     if (result.error) {
@@ -169,7 +259,8 @@ export const deployCommand = defineCommand({
 
     const exitCode = result.status ?? 1;
     const combinedOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-    const detectedUrl = verifyUrl ?? extractDeployedUrl(combinedOutput) ?? defaultUrlForStage(target);
+    const detectedUrl =
+      action === "destroy" ? undefined : (verifyUrl ?? extractDeployedUrl(combinedOutput) ?? defaultUrlForStage(target));
 
     if (exitCode !== 0) {
       const data: DeploySummary = {

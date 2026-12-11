@@ -33,6 +33,7 @@ export interface SolanaNetwork extends NetworkCommon {
 export type Network = EvmNetwork | SolanaNetwork;
 
 export const EVM_NATIVE_ASSET = "0x0000000000000000000000000000000000000000";
+export const EVM_ROUTER_NATIVE_ASSET = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 export const SOLANA_NATIVE_ASSET = "11111111111111111111111111111111";
 export const SECURITY_FEE_BASIS_POINTS = 2500;
 
