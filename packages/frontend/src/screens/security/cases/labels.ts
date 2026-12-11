@@ -73,6 +73,7 @@ const eventLabels: Readonly<Record<string, string>> = {
   "receipt-mismatch": "Receipt mismatch",
   "assign-triager": "Triager +",
   "revoke-triager": "Triager −",
+  "authority-change": "Roles changed",
   triage: "Triage",
   "next-action": "Next action",
   "request-information": "Info requested",
