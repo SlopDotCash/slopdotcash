@@ -122,13 +122,13 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
             rootDir: root,
             cwd: root,
             io: rec.io,
-          ),
+          }),
         ).toBe(1);
         expect(JSON.parse(rec.out()) as unknown).toEqual({
           ok: false,
           command: "qa",
           error,
-        );
+        });
       }
 
       const rec = createRecorder();
@@ -138,8 +138,8 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
           commands,
           rootDir: root,
           cwd: root,
-          io: rec.io,
-        ),
+        io: rec.io,
+        }),
       ).toBe(0);
       expect(
         (JSON.parse(rec.out()) as { readonly ok: boolean }).ok,
@@ -149,7 +149,7 @@ describe("qa --base git flag safety, target directory resolution, and delegated 
     }
   });
   
-                            test("refuses empty or extra positional arguments instead of falling back to rootDir and wiping .cache/qa", async () => {
+test("refuses empty or extra positional arguments instead of falling back to rootDir and wiping .cache/qa", async () => {
     const root = createGitFixtureRepo();
     try {
       const cacheFile = path.join(root, ".cache", "qa", "receipts.json");
