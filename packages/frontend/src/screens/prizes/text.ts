@@ -36,7 +36,7 @@ const refusals: Readonly<Record<string, string>> = {
   bad_entries: "the picks could not be read",
 };
 
-export const refusedText = (refusal: string) => `Slop refused these picks: ${refusals[refusal] ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
+export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
