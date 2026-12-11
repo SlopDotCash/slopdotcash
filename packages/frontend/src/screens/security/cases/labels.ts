@@ -157,7 +157,7 @@ export function ownerResponsePresentation(record: Pick<SecurityCase, "submission
 /** @throws {never} */
 export function submissionPresentation(record: Pick<SecurityCase, "submissionState" | "receivedAtSource">): Presentation {
   if (record.receivedAtSource === "slop-received") return badge("Slop received", record.submissionState === "verified" ? "Positive" : "Caution", "Check");
-  const [label, tone] = Object.hasOwn(submissionLabels, record.submissionState) ? submissionLabels[record.submissionState] : [record.submissionState, "Neutral"];
+  const [label, tone] = Object.hasOwn(submissionLabels, record.submissionState) ? submissionLabels[record.submissionState] : [record.submissionState, "Neutral"] as const;
   return badge(label, tone, tone === "Positive" ? "Check" : "Clock");
 }
 
@@ -171,7 +171,7 @@ export function listPresentation(record: SecurityCase): Presentation {
 
 /** @throws {never} */
 export function relatedPartyPresentation(review: string): Presentation {
-  const [label, tone] = Object.hasOwn(relatedPartyLabels, review) ? relatedPartyLabels[review] : [review, "Neutral"];
+  const [label, tone] = Object.hasOwn(relatedPartyLabels, review) ? relatedPartyLabels[review] : [review, "Neutral"] as const;
   return badge(label, tone);
 }
 
@@ -231,12 +231,12 @@ export function eventLabel(kind: string): string {
   return Object.hasOwn(eventLabels, kind) ? eventLabels[kind] : kind;
 }
 
-
+/** @throws {never} */
 export function lossLabel(loss: string): readonly [string, Tone] | undefined {
   return Object.hasOwn(lossLabels, loss) ? lossLabels[loss] : undefined;
 }
 
-
+/** @throws {never} */
 export function escalationLabel(reason: string): string {
   return Object.hasOwn(escalationLabels, reason) ? escalationLabels[reason] : reason;
 }
