@@ -193,7 +193,8 @@ export function associatedUsdcAccount(wallet: string, mint: string = SOLANA_SUBM
 
 /** @throws {never} */
 export function decodeSubmissionConfig(bytes: Uint8Array): SubmissionConfig | undefined {
-  if (bytes.length < 122 || !sameBytes(bytes.subarray(0, 8), CONFIG_DISCRIMINATOR)) return undefined;
+  if (bytes.length !== 122 || !sameBytes(bytes.subarray(0, 8), CONFIG_DISCRIMINATOR)) return undefined;
+  if (bytes[120] !== 0 && bytes[120] !== 1) return undefined;
   const reclaimDelay = readI64Le(bytes, 104);
   if (reclaimDelay < 0n || reclaimDelay > BigInt(Number.MAX_SAFE_INTEGER)) return undefined;
   return {
