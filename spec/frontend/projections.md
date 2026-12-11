@@ -417,7 +417,9 @@ out over everyone, the owners included, so none changes. When an owner left
 out holds a share, the page says that the shares listed do not add up. An
 owner the project excludes from payout holds none. When only owners have
 accepted work, the page says that nobody is ranked. An archived month's record
-still names everyone it pays.
+still names everyone it pays. A [prize pot](../settlement/prizePots.md)'s month
+page lists its standings and proposed split as they are, owners included, with
+no note.
 
 ```quint
 pure val unlistedShareText = "Some accounts with a share are not listed, so the shares shown do not add up to the whole."

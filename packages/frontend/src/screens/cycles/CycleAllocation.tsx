@@ -73,8 +73,9 @@ function RewardValue({ view, leader, project, funded }: { view: ProjectCycleView
 export function CycleAllocation({ view, updatedAt, project, committedMinor, funding, vaults, networkPays }: CycleAllocationProps) {
   const reviewers = new Map(reviewerStandings(view.ledger).map((reviewer) => [reviewer.actor.id, reviewer]));
   const everyone: ReadonlyArray<PoolContributor | PrizeContributor> = view.leaders;
-  const leaders = [...publicStandings(everyone)].sort((left, right) => left.rank - right.rank || left.actor.id.localeCompare(right.actor.id));
-  const note = unlistedShareNote(everyone.filter((leader) => leader.weight > 0n && isOwnerAccount(leader.actor)).length);
+  const prizePot = view.kind === "external-prize-share";
+  const leaders = [...(prizePot ? everyone : publicStandings(everyone))].sort((left, right) => left.rank - right.rank || left.actor.id.localeCompare(right.actor.id));
+  const note = unlistedShareNote(prizePot ? 0 : everyone.filter((leader) => leader.weight > 0n && isOwnerAccount(leader.actor)).length);
   const budget = project.reward.reviewBudget;
   const monthlyPool = view.kind === "monthly-pool" && view.project.reward.kind === "monthly-pool";
   const pool = monthlyPool

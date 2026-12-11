@@ -817,6 +817,24 @@ describe("Read public standings without the owners' own", () => {
     await accessible();
   });
 
+  // spec/frontend/projections.md, "A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+  it("a prize pot's month lists its standings with the owners and no note", async () => {
+    const { primary, leaders } = await publishPoints("whole", {
+      kind: "external-prize-share",
+      fundingState: "external-opportunity",
+      rewardStartAt: "2026-09-01T00:00:00.000Z",
+      externalOpportunity: { name: "Open prize", advertisedAmountDisplay: "Undisclosed" },
+    });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-10-01T00:00:00.000Z", cycles: [] });
+    expect(leaders.some((leader) => leader.login === "lalalune")).toBe(true);
+    await site.open(`/cycles/${primary.projectId}/2026-09`);
+    const allocation = named("region", "September 2026");
+    await shown(allocation).toMatchObject({ visible: true });
+    expect(/#\d+\s+lalalune\b/iu.test(await textOf(allocation))).toBe(true);
+    await shown({ text: unlistedShareText, exact: true, within: allocation }).toMatchObject({ count: 0 });
+    await accessible();
+  });
+
   // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
   it("Home ranks the summary the journal publishes", async () => {
     const { summary } = await publishPoints();
