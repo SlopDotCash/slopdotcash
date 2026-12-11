@@ -79,16 +79,18 @@ const startOf = (vaults: ReadonlyArray<FactsVault>) => {
     pays: () => true,
     nowSeconds: midDecember,
   });
-  return { monthStartRead: facts.monthStartRead, priorAmount: fromAmount(facts.priorAmount) };
+  return { monthStartRead: facts.monthStartRead, priorAmount: fromAmount(facts.priorAmount), freeAtStart: fromAmount(facts.freeAtStart) };
 };
 
 export const poolFactsCountANewVaultFromItsFirstReadAndOweNoMonthBeforeIt = contract({
   input: Arbitrary.Constant(null),
-  run: () => [startOf([vault({ monthStarts: [lateRead] })]), startOf([vault({ monthStarts: [novemberRead, lateRead] })]), startOf([vault({ monthStarts: [novemberRead, firstRead] })])],
+  run: () => [startOf([vault({ monthStarts: [lateRead] })]), startOf([vault({ monthStarts: [novemberRead, lateRead] })]), startOf([vault({ monthStarts: [novemberRead, firstRead] })]), startOf([vault({ monthStarts: [{ ...lateRead, freeBalance: 0n }] })]), startOf([vault({ freeBalance: 0n, monthStarts: [novemberRead, firstRead] })])],
   invariant: (_, outcomes) =>
     outcomes[0]?.monthStartRead === true && outcomes[0]?.priorAmount === 0n
     && outcomes[1]?.monthStartRead === false && outcomes[1]?.priorAmount === cap
-    && outcomes[2]?.monthStartRead === true && outcomes[2]?.priorAmount === cap,
+    && outcomes[2]?.monthStartRead === true && outcomes[2]?.priorAmount === cap
+    && outcomes[3]?.freeAtStart === cap
+    && outcomes[4]?.freeAtStart === cap,
 });
 
 export const poolFactsCountPledgesOnlyInPledgingVaultsAndFreeFundsElsewhere = contract({
