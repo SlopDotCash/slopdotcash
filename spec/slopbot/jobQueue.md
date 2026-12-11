@@ -140,22 +140,19 @@ pure val fair_recordDispatch = "weak"
 
 ### A dead-lettered job stays visible and the operator replays it from the dead-letter queue
 
-The worker automatically records deliveries from the dead-letter queue for operator inspection; recording does not requeue a job. A review whose copies are all dead-lettered keeps its
-failed review row and its public "could not complete" comment, which is
-the retryable-failure outcome; GitHub's next event for the item may start
-it again. The operator lists the queue at `GET /api/v1/operator/dlq`
-under the operator secret (fifty rows by default, at most two hundred,
-`includeReplayed=1` shows rows already replayed) and replays one job at
-`POST /api/v1/operator/dlq/:id/replay`: the stored job is queued again
-on `SLOPBOT_QUEUE` and the row is marked replayed with its replay count
-raised by one. An unknown id answers 404, a stored job that no longer
-parses answers 422, and an unavailable queue answers 503. The slop.cash
-worker holds no queue, so it forwards the replay through the
-`DlqReplayForwarder` to `POST /v1/operator/dlq/:id/replay` on the slopbot
-worker, which answers only its own origin. The dead-lettered copy itself
-stays terminal: replay queues a fresh copy of the stored job, it does not
-resurrect the dead-lettered one. Whether recorded jobs should ever be automatically replayed is still
-an owner decision.
+The slopbot worker records each delivery from the dead-letter queue for the
+operator and requeues nothing itself. A review whose copies are all
+dead-lettered keeps its failed review row and its public "could not complete"
+comment, which is the retryable-failure outcome; GitHub's next event for the
+item may start it again. Under the operator secret, `GET /api/v1/operator/dlq`
+lists the recorded jobs (fifty by default, at most two hundred, replayed ones
+only with `includeReplayed=1`), and `POST /api/v1/operator/dlq/:id/replay`
+queues the stored job again as a fresh copy and marks the row replayed; the
+dead-lettered copy stays terminal. An unknown id answers 404, a stored job that
+no longer parses 422 and an unavailable queue 503. The slop.cash worker holds
+no queue, so it forwards a replay to `POST /v1/operator/dlq/:id/replay` on the
+slopbot worker, which serves that route only at its internal origin. Replaying
+a recorded job automatically is still an owner decision.
 
 ```quint
 pure def deadLettered(q: JobQueue): bool =
