@@ -1,9 +1,10 @@
-// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
+// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import { Avatar, EmptyState, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { emptyLeaderboardText, unlistedShareNote } from "../../../gen/frontend__projections.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { cyclePoolFunding, type FundingVault, type PoolFunding } from "../../kernels/poolFunding.ts";
 import { capFor, type ExclusionRelationship, type PoolContributor, type PrizeContributor, type ProjectCycleView } from "../../projections/projectView.ts";
-import { reviewerStandings } from "../../projections/standings.ts";
+import { isOwnerAccount, publicStandings, reviewerStandings } from "../../projections/standings.ts";
 import type { ShownProject } from "../projects/project.schema.ts";
 import { formatDate, formatMonth } from "../projects/summary.ts";
 import { percentText } from "./labels.ts";
@@ -71,7 +72,9 @@ function RewardValue({ view, leader, project, funded }: { view: ProjectCycleView
 
 export function CycleAllocation({ view, updatedAt, project, committedMinor, funding, vaults, networkPays }: CycleAllocationProps) {
   const reviewers = new Map(reviewerStandings(view.ledger).map((reviewer) => [reviewer.actor.id, reviewer]));
-  const leaders: ReadonlyArray<PoolContributor | PrizeContributor> = [...view.leaders].sort((left, right) => left.rank - right.rank || left.actor.id.localeCompare(right.actor.id));
+  const everyone: ReadonlyArray<PoolContributor | PrizeContributor> = view.leaders;
+  const leaders = [...publicStandings(everyone)].sort((left, right) => left.rank - right.rank || left.actor.id.localeCompare(right.actor.id));
+  const note = unlistedShareNote(everyone.filter((leader) => leader.weight > 0n && isOwnerAccount(leader.actor)).length);
   const budget = project.reward.reviewBudget;
   const monthlyPool = view.kind === "monthly-pool" && view.project.reward.kind === "monthly-pool";
   const pool = monthlyPool
@@ -114,7 +117,7 @@ export function CycleAllocation({ view, updatedAt, project, committedMinor, fund
         ) : null}
       </div>
       {leaders.length === 0 ? (
-        <EmptyState title="No accepted work" />
+        <EmptyState title={emptyLeaderboardText(everyone.length)} />
       ) : (
         <Table label={`${project.name} leaderboard`}>
           <TableCaption visuallyHidden>{project.name} leaderboard</TableCaption>
@@ -167,6 +170,7 @@ export function CycleAllocation({ view, updatedAt, project, committedMinor, fund
           </TableBody>
         </Table>
       )}
+      {note === "" ? null : <p className="text-sm text-muted-foreground">{note}</p>}
     </section>
   );
 }

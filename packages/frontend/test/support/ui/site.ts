@@ -94,6 +94,7 @@ interface PublishedFile {
 
 interface PublishedFixture {
   readonly registry: Published["registry"];
+  readonly summary: string;
   readonly files: ReadonlyArray<PublishedFile>;
   readonly transport: {
     readonly root: Uint8Array;
@@ -693,6 +694,7 @@ async function published(context: BrowserCommandContext, into: Session, leaderbo
     registry: fixture.registry,
     leaders: fixture.leaderboard.snapshot.leaders.map(({ actor }) => ({ id: actor.id, login: actor.login, avatarUrl: actor.avatarUrl })),
     parts: fixture.transport.parts.map((part) => part.path),
+    summary: fixture.summary,
   };
 }
 

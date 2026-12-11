@@ -68,7 +68,7 @@ function ToolTable({ title, heading, rows }: { title: string; heading: string; r
 }
 
 function SeasonSection({ table }: { table: SeasonTable }) {
-  const members = publicStandings(table.members, (member) => [member.actor.login]);
+  const members = publicStandings(table.members);
   const span = table.season.fromMonth === table.season.throughMonth
     ? formatMonth(table.season.fromMonth)
     : `${formatMonth(table.season.fromMonth)} – ${formatMonth(table.season.throughMonth)}`;

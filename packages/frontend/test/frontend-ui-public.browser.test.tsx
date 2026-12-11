@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
-import { promiseNoticeText } from "../gen/frontend__projections.ts";
+import { promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
@@ -557,7 +557,8 @@ const summaryPath = "/data/points-summary.json";
 const topContributors = named("region", "Top contributors");
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const summaryContributors = [
-  { actor: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "LalaLune" }, total: 9000 },
+  { actor: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "renamed-owner" }, total: 9500 },
+  { actor: { id: "U_lalalune", login: "LalaLune" }, total: 9000 },
   { actor: { id: "U_shawmakesmagic", login: "shawmakesmagic" }, total: 8000 },
   { actor: { id: "U_top_ada", login: "top-ada" }, total: 700 },
   { actor: { id: "U_top_grace", login: "top-grace" }, total: 700 },
@@ -582,7 +583,7 @@ async function homeAfterSummary() {
 
 // spec/frontend/presentation.md, "Story: See who is contributing now on Home"; spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
 describe("See who is contributing now on Home", () => {
-  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
+  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
   it("Home ranks the top ten without the owners while fresh", async () => {
     await site.serve(summaryPath, 200, standingsSummary(hoursAgo(5.5)));
     await homeAfterSummary();
@@ -600,7 +601,7 @@ describe("See who is contributing now on Home", () => {
     await accessible();
     await site.restore();
 
-    for (const stale of [standingsSummary(hoursAgo(24)), standingsSummary(), standingsSummary("2026-12-06 12:05:00")]) {
+    for (const stale of [standingsSummary(hoursAgo(36)), standingsSummary(), standingsSummary("2026-12-06 12:05:00")]) {
       await site.serve(summaryPath, 200, stale);
       await homeAfterSummary();
       await shown(named("region", "Projects")).toMatchObject({ visible: true });
@@ -799,6 +800,36 @@ async function profileOf(leader: PublishedActor) {
   await site.open(`/contributors/${leader.login}`);
   await shown(heading(leader.login)).toMatchObject({ visible: true });
 }
+
+// spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
+describe("Read public standings without the owners' own", () => {
+  // spec/frontend/projections.md, "A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+  it("an open month's leaderboard lists no owner", async () => {
+    const { primary, leaders } = await publishPoints("whole", { rewardStartAt: "2026-09-01T00:00:00.000Z" });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-10-01T00:00:00.000Z", cycles: [] });
+    expect(leaders.some((leader) => leader.login === "lalalune")).toBe(true);
+    await site.open(`/cycles/${primary.projectId}/2026-09`);
+    const allocation = named("region", "September 2026");
+    await shown(allocation).toMatchObject({ visible: true });
+    const text = await textOf(allocation);
+    expect([/lalalune/iu.test(text), /#3\s+NubsCarson\b[^#]*\b2\.93%/u.test(text)]).toEqual([false, true]);
+    await shown({ text: unlistedShareText, exact: true, within: allocation }).toMatchObject({ visible: true });
+    await accessible();
+  });
+
+  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+  it("Home ranks the summary the journal publishes", async () => {
+    const { summary } = await publishPoints();
+    const published: { readonly collectedThrough?: string } = JSON.parse(summary);
+    const collectedThrough = published.collectedThrough ?? "2026-10-01T00:00:00.000Z";
+    await site.serve(summaryPath, 200, { ...published, collectedThrough });
+    await site.clock(new Date(Date.parse(collectedThrough) + 30.5 * 3_600_000).toISOString());
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
+    const text = await textOf(topContributors);
+    expect([text.includes("Updated 30 h ago"), /lalalune|shawmakesmagic/iu.test(text)]).toEqual([true, false]);
+  });
+});
 
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/points/projectionTransport.md, "Story: Read the published projection without mistaking a reset for a refusal"
 describe("Read a contributor's profile over the published", () => {

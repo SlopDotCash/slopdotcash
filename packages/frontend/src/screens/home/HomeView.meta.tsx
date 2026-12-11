@@ -18,25 +18,25 @@ export const meta: ComponentMeta<HomeViewProps> = {
     CommunityPages: { projects: current(manyCommunity) },
     FeaturedOnly: { projects: current([pool]) },
     AllProjects: { projects: current(listed), view: "AllProjects" },
-    StandingsStale: { standings: { ...fresh, summary: current(standingsSummary(summaryNowMs - 24 * 3_600_000)) } },
+    StandingsStale: { standings: { ...fresh, summary: current(standingsSummary(summaryNowMs - 36 * 3_600_000)) } },
     StandingsUncollected: { standings: { ...fresh, summary: current(standingsSummary(undefined)) } },
     StandingsFailed: { standings: { ...fresh, summary: failed() } },
   },
   play: {
-    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
     Default: async () => {
       const standings = screen.getByRole("region", { name: "Top contributors" });
       await expect([standings.textContent?.includes("Updated 3 h ago"), standings.textContent?.includes("LalaLune"), standings.textContent?.includes("ShawMakesMagic"), screen.getAllByRole("row").length]).toEqual([true, false, false, 4]);
     },
-    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"
+    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"
     StandingsStale: async () => {
       await expect(screen.queryByRole("region", { name: "Top contributors" })).toBeNull();
     },
-    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"
+    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"
     StandingsUncollected: async () => {
       await expect(screen.queryByRole("region", { name: "Top contributors" })).toBeNull();
     },
-    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"
+    // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"
     StandingsFailed: async () => {
       await expect([screen.queryByRole("region", { name: "Top contributors" }), screen.queryByRole("button", { name: "Retry points" })]).toEqual([null, null]);
     },

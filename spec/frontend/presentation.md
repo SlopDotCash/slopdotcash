@@ -15,7 +15,7 @@ empty, stale or failed discovery never removes the generic agent setup.
 Offer data comes from its own authorized public read; failure never invents an
 offer. The section-order list specifies relative placement, not extra headings,
 cards or controls. The top contributors come last, after the projects, and
-only while the [standings were collected recently](#home-shows-the-top-ten-public-contributors-only-while-the-standings-were-collected-within-the-last-24-hours):
+only while the [standings were collected recently](#home-shows-the-top-ten-public-contributors-only-while-the-standings-were-collected-within-the-last-36-hours):
 owner decision, 6 December 2026, restoring the section that the operator
 decision of 18 November 2026 removed (development `src/App.tsx` `HomePage`
 at `8660a6121` has none).
@@ -596,7 +596,7 @@ pure val queryValues = Set("", "maintainer", "contributor", "invalid")
 > old ranking is never presented as the current one (owner decision,
 > 6 December 2026).
 
-### Home shows the top ten public contributors only while the standings were collected within the last 24 hours
+### Home shows the top ten public contributors only while the standings were collected within the last 36 hours
 
 Home reads the published Points summary (`/data/points-summary.json`): the
 lifetime total of each contributor and `collectedThrough`, the newest end of
@@ -606,13 +606,13 @@ every journal build re-stamps it even when nothing new was collected. The
 shell parses `collectedThrough` as an exact UTC time. A summary without one,
 or with one that does not parse, has no known collection. A summary whose
 totals or logins do not parse is an invalid read. The section shows only
-when the read is current, its collection is known and under 24 hours old by
+when the read is current, its collection is known and under 36 hours old by
 the page's clock, and at least one contributor remains once the
 [owner accounts are left out](./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves).
 The clock is read once when the page opens. A collection up to five minutes
-ahead of that clock counts as just made. Collections take hours, so a
-healthy `collectedThrough` sits several hours behind; 24 hours matches the
-stale-data alarm. Otherwise (loading, failed, invalid, empty, stale, no
+ahead of that clock counts as just made. A collection is about 12 hours old
+by the time it is live and stays up while the next one, as long again, runs,
+so 36 hours leaves room for a slow one. Otherwise (loading, failed, invalid, empty, stale, no
 known collection, too old or too far ahead) Home renders nothing for it: no
 heading, placeholder, empty table or retry.
 
@@ -628,7 +628,7 @@ type UpdatedAgo = MinutesAgo({ minutes: int }) | HoursAgo({ hours: int })
 type HomeStandingsView = StandingsHidden | StandingsShown({ updated: UpdatedAgo })
 type CollectedThrough = CollectionUnknown | CollectedAt({ atMs: int })
 pure val homeStandingsTop = 10
-pure val standingsFreshMs = 86400000
+pure val standingsFreshMs = 129600000
 pure val standingsClockSkewMs = 300000
 pure def updatedAgo(ageMs: int): UpdatedAgo =
   if (ageMs < 3600000) MinutesAgo({ minutes: if (ageMs < 0) 0 else ageMs / 60000 }) else HoursAgo({ hours: ageMs / 3600000 })
@@ -655,13 +655,13 @@ pure def lawNoPublicContributorHidesTheSection(status: R::ReadStatus, collected:
 pure def lawFreshCurrentStandingsAreShown(collectedAtMs: int, nowMs: int, publicContributors: int): bool =
   (publicContributors > 0 and collectedAtMs <= nowMs and nowMs - collectedAtMs < standingsFreshMs)
     implies standingsShown(homeStandingsView(R::Current, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors))
-pure def lawShownAgeStaysUnderADay(ageMs: int): bool =
+pure def lawShownAgeStaysUnderTheLimit(ageMs: int): bool =
   val updated = updatedAgo(ageMs)
-  ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 24 | MinutesAgo(m) => m.minutes < 60 })
+  ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 36 | MinutesAgo(m) => m.minutes < 60 })
 pure val statusValues = Set(R::Current, R::Stale, R::Loading, R::Failed, R::Invalid, R::Empty)
-pure val collectedValues = Set(CollectionUnknown, CollectedAt({ atMs: 0 }), CollectedAt({ atMs: 86000000 }), CollectedAt({ atMs: 86700000 }))
-pure val collectedAtMsValues = Set(0, 1000000, 86000000, 86400000, 86700000)
-pure val nowMsValues = Set(0, 86400000, 86400001)
+pure val collectedValues = Set(CollectionUnknown, CollectedAt({ atMs: 0 }), CollectedAt({ atMs: 129000000 }), CollectedAt({ atMs: 129900000 }))
+pure val collectedAtMsValues = Set(0, 1000000, 129000000, 129600000, 129900000)
+pure val nowMsValues = Set(0, 129600000, 129600001)
 pure val publicContributorsValues = Set(0, 1, 12)
-pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 86399999)
+pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 86400000, 129599999)
 ```

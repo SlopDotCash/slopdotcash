@@ -1,4 +1,5 @@
 // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { compareCodeUnits, eventThirds, type GitHubActor, type LeaderboardSnapshot, type PenaltyDeductions, penaltyDeductions, pointsOf, type PublishedPenalty, type RepositoryRegistry, registryOf, type ScoreEvent } from "@repo/points/client";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import { type LoginKey, ownerAccount, pointsFor, rankAt, type StandingEntry } from "../../gen/frontend__projections.ts";
@@ -8,6 +9,11 @@ export interface Standing {
   readonly actor: number;
   readonly points: number;
   readonly rank: number;
+}
+
+export interface RankedActor {
+  readonly id: string;
+  readonly login: string;
 }
 
 export interface ClosedCycleContributor {
@@ -87,8 +93,13 @@ export function loginKey(login: string): LoginKey {
 }
 
 /** @throws {never} */
-export function publicStandings<T extends { readonly rank: number; readonly points: number }>(rows: ReadonlyArray<T>, loginsOf: (row: T) => ReadonlyArray<string>): ReadonlyArray<T> {
-  const shown = rows.filter((row) => !ownerAccount(loginsOf(row).map(loginKey)));
+export function isOwnerAccount(actor: RankedActor, logins: ReadonlyArray<string> = [actor.login]): boolean {
+  return ownerAccount(Number(githubUserIdFromNodeId(actor.id)), logins.map(loginKey));
+}
+
+/** @throws {never} */
+export function publicStandings<T extends { readonly rank: number; readonly actor: RankedActor; readonly points: number }>(rows: ReadonlyArray<T>, loginsOf?: (row: T) => ReadonlyArray<string>): ReadonlyArray<T> {
+  const shown = rows.filter((row) => !isOwnerAccount(row.actor, loginsOf?.(row)));
   const totals = shown.map((row) => row.points);
   return shown.map((row) => ({ ...row, rank: rankAt(totals, row.points) }));
 }

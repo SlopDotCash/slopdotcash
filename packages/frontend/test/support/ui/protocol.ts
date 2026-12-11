@@ -159,6 +159,7 @@ export interface Published {
   readonly registry: RepositoryRegistry;
   readonly leaders: ReadonlyArray<PublishedActor>;
   readonly parts: ReadonlyArray<string>;
+  readonly summary: string;
 }
 
 export interface Box {

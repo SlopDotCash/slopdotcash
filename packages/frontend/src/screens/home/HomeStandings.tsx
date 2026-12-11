@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+// spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
 import { type CollectedThrough, homeStandingsTop, homeStandingsView, type UpdatedAgo } from "../../../gen/frontend__presentation.ts";
 import type { StandingsSummary } from "../../reads/points.vibe";
 import { ContributorStandings } from "../points/ContributorStandings.tsx";

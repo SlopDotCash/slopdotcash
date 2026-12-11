@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 24 hours"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import type { Person } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
 import type { StandingsSummary } from "../../reads/points.vibe";
