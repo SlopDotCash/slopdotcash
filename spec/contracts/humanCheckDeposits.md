@@ -126,8 +126,9 @@ pure def canDeposit(d: Deposits, checkId: str, amount: int, shareBps: int, allow
     and amount >= minFee and amount <= maxFee and shareBps >= minShareBps and shareBps <= maxShareBps
     and allowance >= amount and received == amount
 pure def deposit(d: Deposits, checkId: str, amount: int, shareBps: int, allowance: int, received: int, by: str): Deposits =
-  { ...d, state: Open, requester: by, checkId: checkId, amount: amount, shareBps: shareBps, openedAt: d.now,
-    balance: d.balance + amount }
+  { ...d, state: Open, requester: by, checkId: checkId, checker: "", amount: amount, shareBps: shareBps,
+    openedAt: d.now, assignedAt: 0, deliveredAt: 0, reportDigest: "", reasonDigest: "", checkerPaid: 0,
+    platformPaid: 0, requesterRefunded: 0, balance: d.balance + amount }
 pure def canDepositWithPermit(d: Deposits, checkId: str, amount: int, shareBps: int, permitApplied: bool, allowance: int,
   received: int, by: str): bool =
   canDeposit(d, checkId, amount, shareBps, allowanceAfterPermit(permitApplied, allowance, amount), received, by)

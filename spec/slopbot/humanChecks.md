@@ -356,7 +356,7 @@ pure def canOpenCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int,
     and requestsOpen(mode, terms)
 pure def openCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
   request: CheckRequest, wallet: str, terms: CheckTerms, mode: HumanChecksMode, checkId: str): HumanCheck =
-  { ...c, phase: Requested, requester: by, requesterWallet: wallet, checkId: checkId, terms: terms,
+  { ...initial, now: c.now, phase: Requested, requester: by, requesterWallet: wallet, checkId: checkId, terms: terms,
     feeMinor: feeMinor, shareBps: shareBps, pkg: pkg, request: request }
 pure def admitted(c: HumanCheck, deposit: ChainDeposit): bool =
   deposit.contract == c.terms.contract and deposit.token == c.terms.token and deposit.checkId == c.checkId
@@ -589,7 +589,9 @@ for an upheld dispute, the fixed split for a rejected one. The record follows
 the finalized `Resolved` event. A resolution that differs from the recorded
 decision, or arrives without one, is still followed as the chain says, is
 flagged to the moderators and records no strike. Released, refunded and
-cancelled are final.
+cancelled are final. No moderator is recorded before a dispute, nothing is
+decided or paid while the request waits for its deposit, and only the claimed
+checker's browser delivery, after assignment, is ever recorded.
 
 ```quint
 pure def canSignResolution(c: HumanCheck): bool = c.phase == Disputed and c.decision.decided and not(c.resolverSigned)
@@ -643,6 +645,13 @@ pure def alwaysDecisionRecordedWithItsSource(c: HumanCheck): bool =
       and c.decision.confidenceHundredths >= botConfidenceHundredths and c.decision.moderator == 0
     else c.decision.moderator > 0 and c.decision.moderator == c.arbiter)
 pure def alwaysClockPositive(c: HumanCheck): bool = c.now > 0
+pure def alwaysNoArbiterBeforeDispute(c: HumanCheck): bool =
+  (c.phase == Requested implies
+    (c.resolution == NoResolution and c.route == NotReleased and not(c.checkerStrikeRecorded)))
+    and ((c.phase != Disputed and not(terminal(c.phase))) implies c.arbiter == 0)
+pure def alwaysBrowserDeliveryOnlyByTheChecker(c: HumanCheck): bool =
+  c.browserDelivered implies
+    (c.checker > 0 and c.phase != Requested and c.phase != Open and c.phase != Claimed)
 pure def stepTerminalIsIrreversible(before: HumanCheck, after: HumanCheck): bool =
   terminal(before.phase) implies
     (after.phase == before.phase and after.escrowHeld == before.escrowHeld
