@@ -193,6 +193,28 @@ describe("project CLI", () => {
     expect(helpAmbiguous.out()).toBe("");
     expect(helpAmbiguous.err()).toContain("ambiguous");
 
+    const repeatedHelp = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "-hh", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: repeatedHelp.io,
+    })).toBe(0);
+    expect(repeatedHelp.out()).toContain("Usage: pnpm cli echo");
+    expect(repeatedHelp.out()).not.toContain("hello");
+
+    const combinedHelp = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "-uh", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: combinedHelp.io,
+    })).toBe(0);
+    expect(combinedHelp.out()).toContain("Usage: pnpm cli echo");
+    expect(combinedHelp.out()).not.toContain("HELLO");
+
     const jsonLiteral = createRecorder();
     expect(await runCli({
       argv: ["echo", "--prefix=--json", "hello"],
@@ -385,6 +407,14 @@ describe("project CLI", () => {
     }
 
     for (const [argv, message] of [
+      [
+        ["deploy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+      [
+        ["deploy", "--destroy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
       [["deploy", "--url", "https://example.invalid", "--json"], "--url only takes effect with --verify."],
       [["deploy", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
       [["deploy", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],

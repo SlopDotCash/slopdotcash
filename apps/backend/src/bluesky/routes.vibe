@@ -192,10 +192,10 @@ effect function retried(reply: ReplyClient, tokenHash: string, session: Session,
 effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, now: number) {
   const asked = try body(ProjectFeedReply, projectFeedReply.limitKib)
   const text = replyTextOf(asked.text)
-  if (text.kind === "refused") throw refuse(refusals.ReplyTextRefused.status, refusals.ReplyTextRefused.code, textRefusals[text.reason])
   const { did, handle } = found.session
   const burst = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-burst", did), now, replyBurstSeconds)
   const day = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-day", did), now, replyDaySeconds)
+  if (text.kind === "refused") throw refuse(refusals.ReplyTextRefused.status, refusals.ReplyTextRefused.code, textRefusals[text.reason])
   if (!withinReplyLimits(burst.count, day.count)) return limited(withinReplyLimits(burst.count, 0) ? day : burst, now, refusals.ReplyLimited.message)
   const target = replyTargetOf(account, asked.postUrl) catch () => "unreadable" as const
   if (target === "unreadable") throw refusals.ReplyUnavailable

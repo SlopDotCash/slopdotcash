@@ -15,7 +15,7 @@ export schema Intent =
   | { kind: "revokeSession"; prefix: string }
   | { kind: "publishMembership"; requestPublic: boolean }
   | { kind: "close"; confirmation: string }
-  | { kind: "startX"; stateHash: string; browserHash: string; verifier: string; iv: string }
+  | { kind: "startX"; requestPublic: boolean; stateHash: string; browserHash: string; verifier: string; iv: string }
   | { kind: "claimXCallback"; stateHash: string; browserHash: string }
   | { kind: "commitX"; stateHash: string; xId: string; username: string; wellFormed: boolean }
   | { kind: "failX"; stateHash: string }
@@ -121,7 +121,7 @@ function eventOf(intent: Intent, loaded: Loaded, by: number): Event {
       const login = member?.login ?? ""
       return { type: "close", confirmation: login !== "" && asciiFolded(intent.confirmation) === asciiFolded(login) ? login : intent.confirmation }
     }
-    case "startX": return { type: "startX" }
+    case "startX": return { type: "startX", requestPublic: intent.requestPublic }
     case "claimXCallback": {
       const flow = loaded.flows.find((row) => row.state_hash === intent.stateHash)
       const flowId = flow === undefined ? state.xRegistry.lastFlow + 1 : known(names, "xFlow", flow.state_hash)

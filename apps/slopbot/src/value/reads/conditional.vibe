@@ -1,0 +1,161 @@
+// spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"
+import type { R2Bucket } from "@repo/platform/bindings"
+import { peeked, replayedAnswer } from "./replayed.ts"
+
+export interface ReadTally {
+  readonly revalidated: number
+  readonly full: number
+}
+
+export interface StoredAnswer {
+  readonly etag: string | undefined
+  readonly lastModified: string | undefined
+  readonly link: string | undefined
+  readonly contentType: string | undefined
+  readonly bytes: Uint8Array
+}
+
+export service GitHubReads {
+  read(key: string): (StoredAnswer | undefined)!!
+  keep(key: string, answer: StoredAnswer): void!!
+}
+
+export const noReads: ReadTally = { revalidated: 0, full: 0 }
+
+const githubApi = "https://api.github.com"
+const storedLimitBytes = 1_048_576
+const keyLimitBytes = 900
+const storeOperationsPerJob = 400
+const neverStored = /^\/(?:rate_limit|app(?:\/|$)|installation(?:\/|$))|\/access_tokens(?:$|\/)/u
+const sha = "[0-9a-f]{40}"
+const datedByContent = new RegExp(`^/(?:repos/[^/]+/[^/]+|repositories/\\d+)/(?:commits/${sha}$|git/(?:commits|trees|blobs)/${sha}$|compare/${sha}\\.\\.\\.${sha}$|pulls/\\d+(?:/(?:files|commits))?$|contents/.+)`, "u")
+const pinnedRef = new RegExp(`(?:^|&)ref=${sha}(?:&|$)`, "u")
+
+function opaqueTag(tag: string | undefined) {
+  return tag?.replace(/^W\//u, "")
+}
+
+interface ReadKey {
+  readonly key: string
+  readonly byDate: boolean
+}
+
+function keyOf(installationId: number, request: HttpClientRequest.HttpClientRequest): ReadKey | undefined {
+  if (request.method !== "GET") return undefined
+  const url = URL.parse(request.url)
+  if (url === null || url.origin !== githubApi || neverStored.test(url.pathname)) return undefined
+  const key = `reads/${installationId}${url.pathname}${url.search} ${request.headers.accept ?? ""}`
+  if (new TextEncoder().encode(key).length > keyLimitBytes) return undefined
+  const contents = url.pathname.includes("/contents/")
+  const byDate = datedByContent.test(url.pathname) && (!contents || pinnedRef.test(url.search.slice(1)))
+  return { key, byDate }
+}
+
+function storable(headers: Readonly<Record<string, string>>, bytes: Uint8Array, byDate: boolean) {
+  const etag = headers.etag
+  const lastModified = byDate ? headers["last-modified"] : undefined
+  if ((etag === undefined && lastModified === undefined) || bytes.length > storedLimitBytes) return undefined
+  return { etag, lastModified, link: headers.link, contentType: headers["content-type"], bytes } satisfies StoredAnswer
+}
+
+function metadataOf(answer: StoredAnswer) {
+  const metadata: Record<string, string> = {}
+  if (answer.etag !== undefined) metadata.etag = answer.etag
+  if (answer.lastModified !== undefined) metadata.lastModified = answer.lastModified
+  if (answer.link !== undefined) metadata.link = answer.link
+  if (answer.contentType !== undefined) metadata.contentType = answer.contentType
+  return metadata
+}
+
+export function githubReads(bucket: R2Bucket | undefined) {
+  if (bucket === undefined) return noGitHubReads
+  return Layer.succeed(GitHubReads, {
+    read: (key) => effect {
+      const found = tryPromise(() => bucket.get(key)) catch () => null
+      if (found === null) return undefined
+      const bytes = tryPromise(() => found.arrayBuffer()) catch () => undefined
+      if (bytes === undefined) return undefined
+      const metadata = found.customMetadata ?? {}
+      return { etag: metadata.etag, lastModified: metadata.lastModified, link: metadata.link, contentType: metadata.contentType, bytes: new Uint8Array(bytes) } satisfies StoredAnswer
+    },
+    keep: (key, answer) => effect {
+      tryPromise(() => bucket.put(key, answer.bytes, { customMetadata: metadataOf(answer) })) catch () => null
+    },
+  })
+}
+
+export const noGitHubReads = Layer.succeed(GitHubReads, {
+  read: () => succeed(undefined),
+  keep: () => Effect.void,
+})
+
+effect function answered(request: HttpClientRequest.HttpClientRequest, headers: Readonly<Record<string, string>>, bytes: Uint8Array) {
+  return try orDie(Effect.try(() => replayedAnswer(request, 200, headers, bytes)))
+}
+
+effect function replayedFrom(request: HttpClientRequest.HttpClientRequest, stored: StoredAnswer) {
+  return try answered(request, { "content-type": "application/json; charset=utf-8", ...metadataHeaders(stored) }, stored.bytes)
+}
+
+function metadataHeaders(stored: StoredAnswer) {
+  const headers: Record<string, string> = {}
+  if (stored.contentType !== undefined) headers["content-type"] = stored.contentType
+  if (stored.link !== undefined) headers.link = stored.link
+  if (stored.etag !== undefined) headers.etag = stored.etag
+  if (stored.lastModified !== undefined) headers["last-modified"] = stored.lastModified
+  return headers
+}
+
+interface JobStore {
+  readonly reads: GitHubReads.Shape
+  readonly seen: Map<string, StoredAnswer>
+  operations: number
+}
+
+effect function recalled(store: JobStore, key: string) {
+  const seen = store.seen.get(key)
+  if (seen !== undefined || store.operations >= storeOperationsPerJob) return seen
+  store.operations += 1
+  return try store.reads.read(key)
+}
+
+effect function remembered(store: JobStore, key: string, answer: StoredAnswer) {
+  store.seen.set(key, answer)
+  if (store.operations >= storeOperationsPerJob) return
+  store.operations += 1
+  try store.reads.keep(key, answer)
+}
+
+effect function kept(request: HttpClientRequest.HttpClientRequest, response: HttpClientResponse.HttpClientResponse, read: ReadKey, store: JobStore, tally: Ref.Ref<ReadTally>) {
+  if (response.status !== 200) return response
+  try Ref.update(tally, (current) => ({ ...current, full: current.full + 1 }))
+  const body = try orDie(tryPromise(() => peeked(request, response, storedLimitBytes)))
+  if (body === undefined) return response
+  if (body.kind === "large") return body.response
+  const answer = storable(response.headers, body.bytes, read.byDate)
+  if (answer !== undefined) try remembered(store, read.key, answer)
+  return try answered(request, response.headers, body.bytes)
+}
+
+effect function conditionalRead(base: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest, read: ReadKey, store: JobStore, tally: Ref.Ref<ReadTally>) {
+  const stored = try recalled(store, read.key)
+  const byDate = read.byDate && stored?.lastModified !== undefined
+  if (stored === undefined || (!byDate && stored.etag === undefined)) return try kept(request, try base.execute(request), read, store, tally)
+  const asked = byDate ? HttpClientRequest.setHeader(request, "if-modified-since", stored.lastModified ?? "") : HttpClientRequest.setHeader(request, "if-none-match", stored.etag ?? "")
+  const response = try base.execute(asked)
+  if (response.status !== 304) return try kept(request, response, read, store, tally)
+  if (!byDate && opaqueTag(response.headers.etag) !== opaqueTag(stored.etag)) return try kept(request, try base.execute(request), read, store, tally)
+  try Ref.update(tally, (current) => ({ ...current, revalidated: current.revalidated + 1 }))
+  return try replayedFrom(request, stored)
+}
+
+export function conditionalReads(installationId: number, tally: Ref.Ref<ReadTally>) {
+  return Layer.effect(HttpClient.HttpClient, effect {
+    const base = try HttpClient.HttpClient
+    const store: JobStore = { reads: try GitHubReads, seen: new Map(), operations: 0 }
+    return HttpClient.transform(base, (sent, request) => {
+      const read = keyOf(installationId, request)
+      return read === undefined ? sent : conditionalRead(base, request, read, store, tally)
+    })
+  })
+}
