@@ -57,7 +57,7 @@ export interface SolanaAttesterVars {
   readonly TEST_SOLANA_SIGNER_SEED?: string
 }
 
-effect function prizePinsOf(pins: string | undefined) {
+export effect function prizePinsOf(pins: string | undefined) {
   const found: SolanaPrizePin[] = []
   for (const entry of try jsonVar("PAYMENT_DEPLOYMENTS", pins, Listed)) {
     if (typeof entry !== "object" || entry === null || !("kind" in entry) || entry.kind !== "prize") continue

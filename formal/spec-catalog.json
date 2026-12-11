@@ -35204,7 +35204,7 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "bcdcaf8e7d708714a50132c39a690dbfde8c2d9d1b711169eaf20c6e1a64fa85",
+      "sha256": "471926d571b6844be716586d1afbfa89d6a2581404bb99c6ea158be25ec17cb2",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -35223,14 +35223,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 40,
+          "line": 45,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 49,
+          "line": 55,
           "definitions": [
             "Timing",
             "splitReview",
@@ -35242,7 +35242,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 88,
+          "line": 97,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -35250,7 +35250,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 107,
+          "line": 121,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -35258,28 +35258,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 120,
+          "line": 136,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 135,
+          "line": 151,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 146,
+          "line": 162,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 162,
+          "line": 178,
           "definitions": [
             "escrowReader"
           ]
