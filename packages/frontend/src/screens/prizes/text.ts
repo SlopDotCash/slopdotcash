@@ -55,7 +55,8 @@ export const stakeText = (pot: PrizePot) => `${amountOf(pot, pot.statedAmount)} 
 
 export function fundingText(pot: PrizePot): string | undefined {
   if (pot.status !== "registered" || pot.chain?.funded === true) return undefined;
-  return `Not funded yet: ${amountOf(pot, pot.chain?.totalDeposited ?? "0")} of ${amountOf(pot, pot.statedAmount)}`;
+  if (pot.chain === undefined) return "Not funded yet";
+  return `Not funded yet: ${amountOf(pot, pot.chain.totalDeposited)} of ${amountOf(pot, pot.statedAmount)}`;
 }
 
 export const splitCommitted = (pot: PrizePot) => pot.chain?.split !== undefined && pot.chain.split.chunks > 0 && pot.chain.split.committedChunks === 2 ** pot.chain.split.chunks - 1;
