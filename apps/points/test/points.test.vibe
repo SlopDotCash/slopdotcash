@@ -4306,12 +4306,12 @@ import { seededGithub, slopbotFake } from fakes
     return outcome
   }
 
-  effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>) {
-    return try provideService(loadVaultPayouts(actors, "https://slop.cash"), FetchHttpClient.Fetch, site.fetch)
+  effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>, waited: number[] = []) {
+    return try provideService(loadVaultPayouts(actors, "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch)
   }
 
-  effect function readFailure(site: ReturnType<typeof slopCash>) {
-    const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash"), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
+  effect function readFailure(site: ReturnType<typeof slopCash>, waited: number[] = []) {
+    const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
     return outcome
   }
 
