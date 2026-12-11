@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/presentation.md, "Marking read takes only the unread notices the filter shows"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type InboxNotice, type NotificationsPage, acknowledgeCaseNotice, isNotificationEventKey, listNotices, markNoticesRead, maxNotificationMark } from "@repo/operations/client"
 import { ActorChanged, type CallFailure, call } from "../../platform/api.vibe"
 import { type ReadFailure, type Resource, Unreadable, resource } from "../../reads/resource.vibe"
@@ -15,6 +15,7 @@ export const inboxMessages = {
   viewChanged: "Account changed",
   privateUnavailable: "Notices unavailable",
   markFailed: "Not saved",
+  notRefreshed: "Saved, but the list did not refresh",
   acknowledgeFailed: "Not saved",
   marked: "Marked read",
   acknowledged: "Notice acknowledged",
@@ -157,9 +158,14 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     return try update((view) => ({ ...view, status: "failed", page: undefined, message }))
   }
 
-  effect function revalidated(mine: number) {
+  effect function kept(held: InboxView, message: string) {
+    return try update((view) => ({ ...held, busy: view.busy, done: undefined, actionError: message }))
+  }
+
+  effect function revalidated(mine: number, held: InboxView | undefined) {
     const found = session.current() catch () => undefined
     if (!current(mine)) return try SubscriptionRef.get(shown)
+    if (held !== undefined && found !== null && (found === undefined || found.githubId === held.recipient)) return try kept(held, inboxMessages.notRefreshed)
     if (found === undefined) {
       try update((view) => ({ ...view, recipient: null }))
       return try failed(inboxMessages.privateUnavailable)
@@ -169,7 +175,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     return try failed(inboxMessages.unavailable)
   }
 
-  effect function read(mine: number): InboxView!!HttpClient.HttpClient {
+  effect function read(mine: number, held?: InboxView): InboxView!!HttpClient.HttpClient {
     const found = session.current() catch () => undefined
     if (!current(mine)) return try SubscriptionRef.get(shown)
     if (found === null) return try signedOut()
@@ -187,7 +193,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       return try update((view) => ({ ...view, status: "ready", page, message: undefined, readAtMs }))
     }
     if (signedOutBy(reads.failure())) return try signedOut()
-    return try revalidated(mine)
+    return try revalidated(mine, held)
   }
 
   effect function reload(behind: boolean) {
@@ -198,12 +204,11 @@ export const inboxLayer = Layer.effect(Inbox, effect {
 
   const load = () => reload(false)
 
-  effect function owns(mine: number, expected: string) {
+  effect function owns(mine: number, expected: string, held: InboxView, message: string) {
     const found = session.current() catch () => undefined
     if (!current(mine)) return false
     if (found === undefined) {
-      try update((view) => ({ ...view, recipient: null }))
-      try failed(inboxMessages.privateUnavailable)
+      try kept(held, message)
       return false
     }
     if (found === null) {
@@ -225,18 +230,19 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     const mine = try begin()
     try update((view) => ({ ...view, busy: true, done: undefined, actionError: undefined }))
     const work = effect {
-      if (!(try owns(mine, expected))) return
+      if (!(try owns(mine, expected, before, refused))) return
       const wrote = write(expected) catch (failure) => ({ failure })
       if (wrote !== undefined && "failure" in wrote) {
         if (signedOutBy(wrote.failure)) {
           if (current(mine)) try signedOut()
           return
         }
-        if (try owns(mine, expected)) try update(() => ({ ...before, done: undefined, busy: true, actionError: writeFailure(wrote.failure, refused) }))
+        const message = writeFailure(wrote.failure, refused)
+        if (try owns(mine, expected, before, message)) try kept(before, message)
         return
       }
-      if (!(try owns(mine, expected))) return
-      const after = try read(mine)
+      if (!(try owns(mine, expected, before, inboxMessages.notRefreshed))) return
+      const after = try read(mine, before)
       if (current(mine) && after.status === "ready" && after.recipient === expected) try update((view) => ({ ...view, done }))
     }
     try Effect.ensuring(work, effect {

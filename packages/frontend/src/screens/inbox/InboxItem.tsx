@@ -1,16 +1,16 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order"; spec/frontend/presentation.md, "A run of rows from one sender with one subject inside a section reads as one bundle"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
-import type { InboxNotice, NotificationsPage } from "@repo/operations/client";
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Marking read takes only the unread notices the filter shows"; spec/frontend/presentation.md, "Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order"; spec/frontend/presentation.md, "A run of rows from one sender with one subject inside a section reads as one bundle"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
+import { type InboxNotice, type NotificationsPage, maxNotificationMark } from "@repo/operations/client";
 import { Button, EmptyState, SegmentedControl, cn, focusRing } from "@repo/ui";
 import { ArrowUpRight, CheckCheck, ChevronRight, Inbox, MailWarning } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
-import { type DaySection, type InboxFilter, type InboxRow, type NoticeBundle, inboxSections, noticeAge, readOnOpen } from "../../../gen/frontend__presentation.ts";
+import { type MouseEvent, type ReactNode, useId, useState } from "react";
+import { type DaySection, type InboxFilter, type InboxRow, type NoticeBundle, inboxSections, marksWholePage, noticeAge, readOnOpen, shownUnreadKeys } from "../../../gen/frontend__presentation.ts";
 import { formatDateTime, formatNoticeAge } from "../../app/format.ts";
-import { awaitsAcknowledgment, unreadKeys } from "../../flows/account/inbox.vibe";
-import { type NoticePresentation, emailDeliveryLabel, noticePresentation } from "../../projections/notices.ts";
+import { awaitsAcknowledgment } from "../../flows/account/inbox.vibe";
+import { type NoticePresentation, emailDeliveryLabel, noticePresentation, reviewReminder } from "../../projections/notices.ts";
 
 const minuteMs = 60_000;
 
-const filters: ReadonlyArray<{ value: InboxFilter; label: string; empty: string }> = [
+export const inboxFilters: ReadonlyArray<{ value: InboxFilter; label: string; empty: string }> = [
   { value: "AllNotices", label: "All", empty: "Nothing on this page" },
   { value: "UnreadNotices", label: "Unread", empty: "You're all caught up" },
   { value: "MoneyNotices", label: "Money", empty: "No money notices on this page" },
@@ -31,9 +31,24 @@ const minuteOf = (iso: string) => localMinuteOf(Date.parse(iso));
 
 const labelOf = (look: NoticePresentation) => `${look.sender}: ${look.title}`;
 
+const bundleOpenKey = (oldest: string) => `bundle:${oldest}`;
+
 function rowOf(notice: InboxNotice, openedHere = false): InboxRow {
   const look = noticePresentation(notice);
-  return { key: notice.eventKey, noticeKind: notice.kind, bundle: `${look.sender}|${look.title}`, unread: notice.readAt === null, openedHere, awaiting: awaitsAcknowledgment(notice), atMinute: minuteOf(notice.sourceAt) };
+  return {
+    key: notice.eventKey,
+    noticeKind: notice.kind,
+    bundle: `${look.sender}|${look.title}`,
+    unread: notice.readAt === null,
+    openedHere,
+    awaiting: awaitsAcknowledgment(notice),
+    reviewReminder: reviewReminder(notice),
+    atMinute: minuteOf(notice.sourceAt),
+  };
+}
+
+function ageOf(at: string, readAtMs: number) {
+  return formatNoticeAge(noticeAge(Math.floor(readAtMs / minuteMs), Math.floor(Date.parse(at) / minuteMs)), at, readAtMs);
 }
 
 function UnreadMark({ unread }: { unread: boolean }) {
@@ -41,18 +56,23 @@ function UnreadMark({ unread }: { unread: boolean }) {
 }
 
 function Age({ at, readAtMs }: { at: string; readAtMs: number }) {
-  const age = formatNoticeAge(noticeAge(Math.floor(readAtMs / minuteMs), Math.floor(Date.parse(at) / minuteMs)), at, readAtMs);
   return (
     <time dateTime={at} title={formatDateTime(at)} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-      <span aria-hidden>{age.short}</span>
-      <span className="sr-only">{age.long}</span>
+      {ageOf(at, readAtMs).short}
     </time>
   );
 }
 
+type Delivery = InboxNotice["emailDelivery"];
+
 const troubledDelivery = { failed: "text-destructive", uncertain: "text-warn" } as const;
 
-function DeliveryMark({ delivery }: { delivery: InboxNotice["emailDelivery"] }) {
+function worstDelivery(notices: ReadonlyArray<InboxNotice>): Delivery {
+  const deliveries = notices.map((notice) => notice.emailDelivery);
+  return deliveries.includes("failed") ? "failed" : deliveries.includes("uncertain") ? "uncertain" : undefined;
+}
+
+function DeliveryMark({ delivery }: { delivery: Delivery }) {
   if (delivery !== "failed" && delivery !== "uncertain") return null;
   const label = emailDeliveryLabel(delivery);
   return (
@@ -62,79 +82,113 @@ function DeliveryMark({ delivery }: { delivery: InboxNotice["emailDelivery"] }) 
   );
 }
 
+type RowAction = { kind: "toggle"; opened: boolean; controls: string; onToggle: () => void } | { kind: "follow"; href: string; onFollow: (event: MouseEvent<HTMLAnchorElement>) => void };
+
 type SummaryProps = {
-  opened: boolean;
-  controls: string;
+  action: RowAction;
+  name: string;
   unread: boolean;
-  sender: string;
+  sender: string | null;
   subject: ReactNode;
   preview: string | null;
   trailing: ReactNode;
-  onToggle: () => void;
 };
 
-function Summary({ opened, controls, unread, sender, subject, preview, trailing, onToggle }: SummaryProps) {
-  return (
-    <button
-      type="button"
-      aria-expanded={opened}
-      aria-controls={controls}
-      onClick={onToggle}
-      className={cn(
-        focusRing,
-        "grid w-full min-w-0 flex-1 grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 rounded-md px-2 py-2.5 text-left text-sm hover:bg-accent/50 md:grid-cols-[0.5rem_10rem_minmax(0,1fr)_auto]",
-        opened && "bg-accent/30",
-      )}
-    >
+function Summary({ action, name, unread, sender, subject, preview, trailing }: SummaryProps) {
+  const previewId = useId();
+  const opened = action.kind === "toggle" && action.opened;
+  const className = cn(
+    focusRing,
+    "grid w-full min-w-0 flex-1 items-baseline gap-x-3 gap-y-0.5 rounded-md px-2 py-2.5 text-left text-sm hover:bg-accent/50",
+    sender === null ? "grid-cols-[0.5rem_minmax(0,1fr)_auto]" : "grid-cols-[0.5rem_minmax(0,1fr)_auto] md:grid-cols-[0.5rem_10rem_minmax(0,1fr)_auto]",
+    opened && "bg-accent/30",
+  );
+  const content = (
+    <>
       <UnreadMark unread={unread} />
-      <span className={cn("truncate", unread ? "font-semibold text-foreground" : "text-muted-foreground")}>{sender}</span>
-      <span className="col-span-2 col-start-2 row-start-2 truncate md:col-span-1 md:col-start-3 md:row-start-1">
+      {sender === null ? null : <span className={cn("truncate", unread ? "font-semibold text-foreground" : "text-muted-foreground")}>{sender}</span>}
+      <span className={cn("truncate", sender === null ? "col-start-2 row-start-1" : "col-span-2 col-start-2 row-start-2 md:col-span-1 md:col-start-3 md:row-start-1")}>
         <span className={unread ? "font-semibold text-foreground" : "text-foreground"}>{subject}</span>
-        {preview ? <span className="text-muted-foreground"> · {preview}</span> : null}
+        {preview ? <span id={previewId} className="text-muted-foreground"> · {preview}</span> : null}
       </span>
-      <span className="col-start-3 row-start-1 inline-flex items-center gap-1.5 md:col-start-4">{trailing}</span>
+      <span className={cn("row-start-1 inline-flex items-center gap-1.5", sender === null ? "col-start-3" : "col-start-3 md:col-start-4")}>{trailing}</span>
+    </>
+  );
+  const describedBy = preview ? previewId : undefined;
+  return action.kind === "toggle" ? (
+    <button type="button" aria-label={name} aria-describedby={describedBy} aria-expanded={action.opened} aria-controls={action.controls} onClick={action.onToggle} className={className}>
+      {content}
     </button>
+  ) : (
+    <a href={action.href} aria-label={name} aria-describedby={describedBy} onClick={action.onFollow} className={className}>
+      {content}
+    </a>
   );
 }
+
+const plainClick = (event: MouseEvent<HTMLAnchorElement>) => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 
 export type InboxItemProps = {
   notice: InboxNotice;
   readAtMs: number;
+  opened: boolean;
+  inBundle?: boolean;
   busy?: boolean;
+  onToggle: () => void;
   onOpen: (eventKeys: ReadonlyArray<string>) => void;
+  onFollow: (eventKeys: ReadonlyArray<string>, href: string) => void;
   onAcknowledge: (notice: InboxNotice) => void;
 };
 
-export function InboxItem({ notice, readAtMs, busy = false, onOpen, onAcknowledge }: InboxItemProps) {
-  const [opened, setOpened] = useState(false);
+export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = false, onToggle, onOpen, onFollow, onAcknowledge }: InboxItemProps) {
   const id = useId();
   const look = noticePresentation(notice);
   const label = labelOf(look);
-  const toggle = () => {
-    if (!opened) {
-      const keys = readOnOpen(rowOf(notice));
-      if (keys.length > 0) onOpen(keys);
-    }
-    setOpened(!opened);
-  };
+  const unread = notice.readAt === null;
+  const detail = notice.detail && notice.detail !== look.title ? notice.detail : null;
+  const age = ageOf(notice.sourceAt, readAtMs).long;
   const delivery = notice.emailDelivery;
+  const action: RowAction =
+    detail === null
+      ? {
+          kind: "follow",
+          href: notice.actionPath,
+          onFollow: (event) => {
+            const keys = readOnOpen(rowOf(notice));
+            if (keys.length === 0) return;
+            if (!plainClick(event)) return onOpen(keys);
+            event.preventDefault();
+            onFollow(keys, notice.actionPath);
+          },
+        }
+      : {
+          kind: "toggle",
+          opened,
+          controls: id,
+          onToggle: () => {
+            const keys = opened ? [] : readOnOpen(rowOf(notice));
+            if (keys.length > 0) onOpen(keys);
+            onToggle();
+          },
+        };
+  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}, ${age}`;
   return (
     <li className="border-b border-border last:border-0">
       <div className="flex items-center gap-2">
         <Summary
-          opened={opened}
-          controls={id}
-          unread={notice.readAt === null}
-          sender={look.sender}
-          subject={look.title}
-          preview={notice.detail && notice.detail !== look.title ? notice.detail : null}
+          action={action}
+          name={name}
+          unread={unread}
+          sender={inBundle ? null : look.sender}
+          subject={inBundle ? (detail ?? formatDateTime(notice.sourceAt)) : look.title}
+          preview={inBundle ? null : detail}
           trailing={
             <>
               <DeliveryMark delivery={delivery} />
+              {action.kind === "follow" ? <ArrowUpRight aria-hidden className="size-3.5 text-muted-foreground" /> : null}
               <Age at={notice.sourceAt} readAtMs={readAtMs} />
             </>
           }
-          onToggle={toggle}
         />
         {awaitsAcknowledgment(notice) ? (
           <Button size="sm" variant="outline" className="shrink-0" disabled={busy} aria-label={`Acknowledge: ${label}`} onClick={() => onAcknowledge(notice)}>
@@ -142,9 +196,9 @@ export function InboxItem({ notice, readAtMs, busy = false, onOpen, onAcknowledg
           </Button>
         ) : null}
       </div>
-      {opened ? (
+      {action.kind === "toggle" && opened ? (
         <div id={id} className="flex flex-col gap-3 px-2 pt-2 pb-4 pl-7 text-sm">
-          {notice.detail ? <p className="wrap-anywhere whitespace-pre-line text-foreground">{notice.detail}</p> : null}
+          <p className="wrap-anywhere whitespace-pre-line text-foreground">{detail}</p>
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <time dateTime={notice.sourceAt}>{formatDateTime(notice.sourceAt)}</time>
             {delivery ? <span>{emailDeliveryLabel(delivery)}</span> : null}
@@ -162,21 +216,30 @@ export function InboxItem({ notice, readAtMs, busy = false, onOpen, onAcknowledg
   );
 }
 
-type BundleProps = Omit<InboxItemProps, "notice"> & { bundle: NoticeBundle; notices: ReadonlyArray<InboxNotice>; onMark: (eventKeys: ReadonlyArray<string>) => void };
+type RowHandlers = Pick<InboxItemProps, "readAtMs" | "busy" | "onOpen" | "onFollow" | "onAcknowledge"> & {
+  opened: ReadonlySet<string>;
+  onToggle: (key: string, also?: ReadonlyArray<string>) => void;
+};
 
-function Bundle({ bundle, notices, readAtMs, busy = false, onOpen, onMark, onAcknowledge }: BundleProps) {
-  const [opened, setOpened] = useState(false);
+type BundleProps = RowHandlers & { bundle: NoticeBundle; notices: ReadonlyArray<InboxNotice>; onMark: (eventKeys: ReadonlyArray<string>) => void };
+
+function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onOpen, onFollow, onMark, onAcknowledge }: BundleProps) {
   const id = useId();
   const [newest] = notices;
-  if (newest === undefined) return null;
+  const oldest = notices.at(-1);
+  if (newest === undefined || oldest === undefined) return null;
+  const openKey = bundleOpenKey(oldest.eventKey);
+  const shown = opened.has(openKey) || notices.some((notice) => opened.has(notice.eventKey));
   const look = noticePresentation(newest);
   const count = notices.length;
   const unread = notices.filter((notice) => notice.readAt === null).map((notice) => notice.eventKey);
+  const label = `${labelOf(look)} (${count})`;
+  const name = `${bundle.unread > 0 ? `${bundle.unread} unread, ` : ""}${labelOf(look)}, ${count} notices, ${ageOf(newest.sourceAt, readAtMs).long}`;
   return (
     <li className="border-b border-border last:border-0">
       <Summary
-        opened={opened}
-        controls={id}
+        action={{ kind: "toggle", opened: shown, controls: id, onToggle: () => onToggle(openKey, shown ? notices.map((notice) => notice.eventKey) : []) }}
+        name={name}
         unread={bundle.unread > 0}
         sender={look.sender}
         subject={
@@ -187,22 +250,33 @@ function Bundle({ bundle, notices, readAtMs, busy = false, onOpen, onMark, onAck
         preview={bundle.unread > 0 ? `${bundle.unread} unread` : `${count} notices`}
         trailing={
           <>
+            <DeliveryMark delivery={worstDelivery(notices)} />
             <Age at={newest.sourceAt} readAtMs={readAtMs} />
-            <ChevronRight aria-hidden className={cn("size-4 text-muted-foreground motion-safe:transition-transform", opened && "rotate-90")} />
+            <ChevronRight aria-hidden className={cn("size-4 text-muted-foreground motion-safe:transition-transform", shown && "rotate-90")} />
           </>
         }
-        onToggle={() => setOpened(!opened)}
       />
-      {opened ? (
+      {shown ? (
         <div id={id} className="flex flex-col gap-1 pb-2 pl-5">
           {unread.length > 0 ? (
-            <Button size="sm" variant="ghost" className="self-end" disabled={busy} onClick={() => onMark(unread)}>
+            <Button size="sm" variant="ghost" className="self-end" disabled={busy} aria-label={`Mark read: ${label}`} onClick={() => onMark(unread)}>
               <CheckCheck aria-hidden /> Mark these read
             </Button>
           ) : null}
-          <ol aria-label={`${labelOf(look)} (${count})`}>
+          <ol aria-label={label}>
             {notices.map((notice) => (
-              <InboxItem key={notice.eventKey} notice={notice} readAtMs={readAtMs} busy={busy} onOpen={onOpen} onAcknowledge={onAcknowledge} />
+              <InboxItem
+                key={notice.eventKey}
+                notice={notice}
+                readAtMs={readAtMs}
+                opened={opened.has(notice.eventKey)}
+                inBundle
+                busy={busy}
+                onToggle={() => onToggle(notice.eventKey)}
+                onOpen={onOpen}
+                onFollow={onFollow}
+                onAcknowledge={onAcknowledge}
+              />
             ))}
           </ol>
         </div>
@@ -211,43 +285,62 @@ function Bundle({ bundle, notices, readAtMs, busy = false, onOpen, onMark, onAck
   );
 }
 
-export type NoticesProps = Omit<InboxItemProps, "notice"> & {
+export type NoticesProps = Pick<InboxItemProps, "readAtMs" | "busy" | "onOpen" | "onFollow" | "onAcknowledge"> & {
   page: NotificationsPage;
+  filter: InboxFilter;
+  onFilter: (filter: InboxFilter) => void;
   onMark: (eventKeys: ReadonlyArray<string>) => void;
 };
 
-export function Notices({ page, readAtMs, busy = false, onOpen, onMark, onAcknowledge }: NoticesProps) {
-  const [filter, setFilter] = useState<InboxFilter>("AllNotices");
+function emptyText(filter: InboxFilter, unread: number): string {
+  if (filter === "UnreadNotices" && unread > 0) return `No unread notices on this page. ${unread} unread ${unread === 1 ? "is" : "are"} on other pages.`;
+  return inboxFilters.find((each) => each.value === filter)?.empty ?? "";
+}
+
+export function Notices({ page, filter, readAtMs, busy = false, onFilter, onOpen, onFollow, onMark, onAcknowledge }: NoticesProps) {
   const [openedHere, setOpenedHere] = useState<ReadonlySet<string>>(() => new Set());
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   if (page.notifications.length === 0) return <EmptyState title="No notices yet" icon={<Inbox className="size-5" />} />;
   const byKey = new Map(page.notifications.map((notice) => [notice.eventKey, notice]));
-  const sections = inboxSections(page.notifications.map((notice) => rowOf(notice, openedHere.has(notice.eventKey))), filter, localMinuteOf(readAtMs));
+  const rows = page.notifications.map((notice) => rowOf(notice, openedHere.has(notice.eventKey)));
+  const sections = inboxSections(rows, filter, localMinuteOf(readAtMs));
+  const read = (keys: ReadonlyArray<string>) => setOpenedHere(new Set([...openedHere, ...keys]));
   const open = (keys: ReadonlyArray<string>) => {
-    setOpenedHere(new Set([...openedHere, ...keys]));
+    read(keys);
     onOpen(keys);
   };
-  const pageUnread = unreadKeys(page);
-  const chosen = filters.find((each) => each.value === filter) ?? filters[0];
+  const follow = (keys: ReadonlyArray<string>, href: string) => {
+    read(keys);
+    onFollow(keys, href);
+  };
+  const toggle = (key: string, also: ReadonlyArray<string> = []) => {
+    const next = new Set(opened);
+    if (next.has(key) || also.length > 0) for (const each of [key, ...also]) next.delete(each);
+    else next.add(key);
+    setOpened(next);
+  };
+  const marking = shownUnreadKeys(rows, filter).slice(0, maxNotificationMark);
+  const handlers: RowHandlers = { opened, readAtMs, busy, onToggle: toggle, onOpen: open, onFollow: follow, onAcknowledge };
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           aria-label="Show notices"
-          className="w-full flex-nowrap md:w-auto [&>*]:flex-auto [&>*]:whitespace-nowrap [&>*]:px-2 md:[&>*]:px-3"
-          options={filters.map(({ value, label }) => ({ value, label }))}
+          className="w-full md:w-auto [&>*]:flex-auto [&>*]:whitespace-nowrap [&>*]:px-2 md:[&>*]:px-3"
+          options={inboxFilters.map(({ value, label }) => ({ value, label }))}
           value={filter}
           onValueChange={(next) => {
-            setFilter(filters.find((each) => each.value === next)?.value ?? "AllNotices");
+            onFilter(inboxFilters.find((each) => each.value === next)?.value ?? "AllNotices");
             setOpenedHere(new Set());
           }}
         />
-        {pageUnread.length > 0 ? (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onMark(pageUnread)}>
-            <CheckCheck aria-hidden /> Mark page read
+        {marking.length > 0 ? (
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onMark(marking)}>
+            <CheckCheck aria-hidden /> {marksWholePage(filter) ? "Mark page read" : "Mark these read"}
           </Button>
         ) : null}
       </div>
-      {sections.length === 0 ? <EmptyState title={chosen?.empty ?? ""} icon={<Inbox className="size-5" />} /> : null}
+      {sections.length === 0 ? <EmptyState title={emptyText(filter, page.unread)} icon={<Inbox className="size-5" />} /> : null}
       {sections.map((section) => {
         const heading = `inbox-${section.day}`;
         return (
@@ -260,9 +353,19 @@ export function Notices({ page, readAtMs, busy = false, onOpen, onMark, onAcknow
                 const notices = bundle.eventKeys.flatMap((key) => byKey.get(key) ?? []);
                 const [only] = notices;
                 return notices.length === 1 && only !== undefined ? (
-                  <InboxItem key={only.eventKey} notice={only} readAtMs={readAtMs} busy={busy} onOpen={open} onAcknowledge={onAcknowledge} />
+                  <InboxItem
+                    key={only.eventKey}
+                    notice={only}
+                    readAtMs={readAtMs}
+                    opened={opened.has(only.eventKey)}
+                    busy={busy}
+                    onToggle={() => toggle(only.eventKey)}
+                    onOpen={open}
+                    onFollow={follow}
+                    onAcknowledge={onAcknowledge}
+                  />
                 ) : (
-                  <Bundle key={bundle.eventKeys[0]} bundle={bundle} notices={notices} readAtMs={readAtMs} busy={busy} onOpen={open} onMark={onMark} onAcknowledge={onAcknowledge} />
+                  <Bundle key={bundle.eventKeys.at(-1)} bundle={bundle} notices={notices} onMark={onMark} {...handlers} />
                 );
               })}
             </ol>

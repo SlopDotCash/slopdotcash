@@ -701,32 +701,42 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
     const noticeHost = document.body.appendChild(document.createElement("div"));
     const noticeRoot = createRoot(noticeHost);
     opened.push({ root: noticeRoot, runtime });
-    await act(() =>
-      Promise.resolve(
-        noticeRoot.render(
-          <ol>
-            <InboxItem
-              notice={{
-                eventKey: "recruiting-intro:intro-1",
-                kind: "project_revision",
-                subject: "@acme-hiring · Acme",
-                detail: "Recruiting introduction from @acme-hiring at Acme for Staff Engineer (project: slop): Loved your Rust work.",
-                actionPath: "/account#recruiting",
-                sourceAt: "2026-12-06T12:00:00.000Z",
-                createdAt: "2026-12-06T12:00:00.000Z",
-                readAt: null,
-              }}
-              readAtMs={Date.parse("2026-12-06T12:30:00.000Z")}
-              onOpen={() => undefined}
-              onAcknowledge={() => undefined}
-            />
-          </ol>,
+    const intro = {
+      eventKey: "recruiting-intro:intro-1",
+      kind: "project_revision",
+      subject: "@acme-hiring · Acme",
+      detail: "Recruiting introduction from @acme-hiring at Acme for Staff Engineer (project: slop): Loved your Rust work.",
+      actionPath: "/account#recruiting",
+      sourceAt: "2026-12-06T12:00:00.000Z",
+      createdAt: "2026-12-06T12:00:00.000Z",
+      readAt: null,
+    } as const;
+    let introOpened = false;
+    const renderIntro = () =>
+      act(() =>
+        Promise.resolve(
+          noticeRoot.render(
+            <ol>
+              <InboxItem
+                notice={intro}
+                readAtMs={Date.parse("2026-12-06T12:30:00.000Z")}
+                opened={introOpened}
+                onToggle={() => {
+                  introOpened = !introOpened;
+                }}
+                onOpen={() => undefined}
+                onFollow={() => undefined}
+                onAcknowledge={() => undefined}
+              />
+            </ol>,
+          ),
         ),
-      ),
-    );
+      );
+    await renderIntro();
     expect(noticeHost.querySelector("button")?.textContent).toMatch(/^@acme-hiring · Acme.*Recruiting introduction/u);
     expect(noticeHost.textContent).not.toMatch(/settings changed/iu);
     await act(() => Promise.resolve(noticeHost.querySelector("button")?.click()));
+    await renderIntro();
     expect(noticeHost.querySelector('a[href="/account#recruiting"]')?.getAttribute("aria-label")).toContain("Manage recruiting settings");
   });
 });

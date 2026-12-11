@@ -493,6 +493,7 @@ describe("Start and complete a GitHub sign-in flow", () => {
 
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 describe("Interface capability requirements survive responsive", () => {
+  // spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"
   it("at 320 px, with reduced motion and 200% text, every", async () => {
     await site.wallets({ evm: { name: "Anvil Wallet" } });
     await site.open("/account");
@@ -531,6 +532,16 @@ describe("Interface capability requirements survive responsive", () => {
     await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
     await site.enlarge(named("main"));
     await accessible();
+    await site.restore();
+
+    const heldAt = new Date().toISOString();
+    await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'payout_held','vault-kit','/earnings',?,?)", `payout-held:reflow:${heldAt}`, String(users.lea.id), heldAt, heldAt);
+    await site.open("/inbox");
+    await shown(named("radio", "Reviews")).toMatchObject({ visible: true });
+    await accessible();
+    await site.enlarge(named("main"));
+    await accessible();
+    await shown(named("radio", "Reviews")).toMatchObject({ visible: true });
     await site.restore();
   });
 });

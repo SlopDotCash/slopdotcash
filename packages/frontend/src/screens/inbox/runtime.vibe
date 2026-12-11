@@ -4,7 +4,7 @@ import type { InboxNotice } from "@repo/operations/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { type DisputeOutcome, decideDispute, listDisputes, openDispute, readDispute } from "../../flows/account/disputes.vibe"
 import { Inbox, type InboxView, inboxLayer } from "../../flows/account/inbox.vibe"
-import { currentAddress, replaceAddress } from "../../session/address.ts"
+import { currentAddress, leaveFor, replaceAddress } from "../../session/address.ts"
 import { BrowserSession } from "../../session/browserSession.vibe"
 import { EmailLink, emailActionLayer } from "../../session/emailAction.vibe"
 import { nextRevalidation } from "../../session/signals.ts"
@@ -95,6 +95,11 @@ export effect function markNotices(eventKeys: ReadonlyArray<string>) {
 
 export effect function openNotices(eventKeys: ReadonlyArray<string>) {
   try (try Inbox).open(eventKeys)
+}
+
+export effect function followNotice(eventKeys: ReadonlyArray<string>, href: string) {
+  try (try Inbox).open(eventKeys)
+  leaveFor(href)
 }
 
 export effect function acknowledgeNotice(notice: InboxNotice) {

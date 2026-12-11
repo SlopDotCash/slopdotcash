@@ -176,28 +176,37 @@ overview without reordering anything.
 Money (awards, payments, payout holds and exceptions, wallets and the
 retired trace-licensing notices), Projects (applications, scans, settings, enforcement and
 reinstatement) and Reviews (security cases and receipts, Slopbot appeals,
-disputes and scam reviews, and reinstatement reviews). A kind the Inbox does
-not name is a project notice. The filter shows every notice, the unread ones
-or one category, and every notice passes exactly one category filter. A row
-opened while the Unread filter is shown stays listed until the filter
-changes, so reading a notice never pulls it out from under the reader.
+disputes and scam reviews, reinstatement reviews, and the owner's reminder
+that private reports are waiting). That reminder is stored with the settings
+kind under a `security-queue:` event key, so the shell marks it as a review
+reminder; a recruiting introduction (`recruiting-intro:`) stays a project
+notice, since it is about the reader's own work. A kind the Inbox does not
+name is a project notice. The filter shows every notice, the unread ones or
+one category, and every notice passes exactly one category filter. The chosen
+filter holds while the reader turns pages. A row opened while the Unread
+filter is shown stays listed until the filter changes, so reading a notice
+never pulls it out from under the reader. Under Unread an empty page says the
+reader is all caught up only when no notice is unread anywhere; otherwise it
+says how many unread notices other pages hold.
 
 ```quint
 type NoticeCategory = MoneyCategory | ProjectCategory | ReviewCategory
 type InboxFilter = AllNotices | UnreadNotices | MoneyNotices | ProjectNotices | ReviewNotices
-type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, openedHere: bool, awaiting: bool, atMinute: int }
+type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, openedHere: bool, awaiting: bool, reviewReminder: bool, atMinute: int }
 pure val moneyKinds = Set("award_reserved", "payment_paid", "payout_held", "payout_exception", "wallet_changed",
   "trace_licensing_available")
 pure val reviewKinds = Set("security_case", "security_report_received", "slopbot_appeal_review", "slopbot_appeal_resolved",
   "slopbot_scam_review", "reinstatement_review")
-pure def noticeCategory(noticeKind: str): NoticeCategory =
-  if (moneyKinds.contains(noticeKind)) MoneyCategory else if (reviewKinds.contains(noticeKind)) ReviewCategory else ProjectCategory
+pure def noticeCategory(row: InboxRow): NoticeCategory =
+  if (row.reviewReminder or reviewKinds.contains(row.noticeKind)) ReviewCategory
+  else if (moneyKinds.contains(row.noticeKind)) MoneyCategory
+  else ProjectCategory
 pure def inboxShows(inboxFilter: InboxFilter, row: InboxRow): bool =
   if (inboxFilter == AllNotices) true
   else if (inboxFilter == UnreadNotices) row.unread or row.openedHere
-  else if (inboxFilter == MoneyNotices) noticeCategory(row.noticeKind) == MoneyCategory
-  else if (inboxFilter == ReviewNotices) noticeCategory(row.noticeKind) == ReviewCategory
-  else noticeCategory(row.noticeKind) == ProjectCategory
+  else if (inboxFilter == MoneyNotices) noticeCategory(row) == MoneyCategory
+  else if (inboxFilter == ReviewNotices) noticeCategory(row) == ReviewCategory
+  else noticeCategory(row) == ProjectCategory
 pure def shownCount(row: InboxRow, inboxFilter: InboxFilter): int = if (inboxShows(inboxFilter, row)) 1 else 0
 pure def lawEveryNoticePassesOneCategoryFilter(row: InboxRow): bool =
   shownCount(row, MoneyNotices) + shownCount(row, ProjectNotices) + shownCount(row, ReviewNotices) == 1
@@ -205,13 +214,35 @@ pure def lawUnreadFilterShowsOnlyUnread(row: InboxRow): bool = inboxShows(Unread
 pure def lawAllFilterShowsEveryNotice(row: InboxRow): bool = inboxShows(AllNotices, row)
 pure def lawCaseNoticesAreReviews(row: InboxRow): bool =
   (row.noticeKind == "security_case" or row.noticeKind == "security_report_received") implies inboxShows(ReviewNotices, row)
-pure val noticeKindValues = Set("payment_paid", "security_case", "slopbot_appeal_resolved", "project_revision", "unnamed_kind")
+pure def lawReviewReminderIsAReview(row: InboxRow): bool = row.reviewReminder implies inboxShows(ReviewNotices, row)
 pure val rowValues = Set(
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, atMinute: 28990000 },
-  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", bundle: "Slopbot|Appeal to decide", unread: false, openedHere: true, awaiting: false, atMinute: 28900000 })
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, reviewReminder: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28990000 },
+  { key: "slopbot-d", noticeKind: "slopbot_appeal_review", bundle: "Slopbot|Appeal to decide", unread: false, openedHere: true, awaiting: false, reviewReminder: false, atMinute: 28900000 },
+  { key: "security-queue:e", noticeKind: "project_revision", bundle: "e|Reports are waiting", unread: true, openedHere: false, awaiting: false, reviewReminder: true, atMinute: 28900000 },
+  { key: "slopbot-f", noticeKind: "slopbot_appeal_resolved", bundle: "Slopbot|Appeal resolved", unread: false, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28800000 },
+  { key: "unnamed-g", noticeKind: "unnamed_kind", bundle: "g|Notice", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28700000 })
 pure val inboxFilterValues = Set(AllNotices, UnreadNotices, MoneyNotices, ProjectNotices, ReviewNotices)
+```
+
+### Marking read takes only the unread notices the filter shows
+
+Marking follows the filter: it marks the unread notices the chosen filter
+shows on the page, never a hidden one, since a mark cannot be undone. Under
+All and Unread the action reads "Mark page read", under a category "Mark
+these read", and it is not offered when nothing shown is unread.
+
+```quint
+pure def marksWholePage(inboxFilter: InboxFilter): bool = inboxFilter == AllNotices or inboxFilter == UnreadNotices
+pure def shownUnreadKeys(rows: List[InboxRow], inboxFilter: InboxFilter): List[str] =
+  rows.select(row => inboxShows(inboxFilter, row) and row.unread).listMap(row => row.key)
+pure def lawMarkingSkipsHiddenRows(row: InboxRow, inboxFilter: InboxFilter): bool =
+  not(inboxShows(inboxFilter, row)) implies shownUnreadKeys(List(row), inboxFilter) == List()
+pure def lawMarkingSkipsReadRows(row: InboxRow, inboxFilter: InboxFilter): bool =
+  not(row.unread) implies shownUnreadKeys(List(row), inboxFilter) == List()
+pure def lawMarkingTakesShownUnreadRows(row: InboxRow, inboxFilter: InboxFilter): bool =
+  (inboxShows(inboxFilter, row) and row.unread) implies shownUnreadKeys(List(row), inboxFilter) == List(row.key)
 ```
 
 ### Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order
@@ -259,18 +290,18 @@ pure val nowMinuteValues = Set(29000000, 29001439)
 pure val atMinuteValues = Set(29001440, 29000000, 28999000, 28998000, 28995000, 28990000)
 pure val earlierMinuteValues = Set(28999999, 28990000, 28000000)
 pure val rowsValues = Set(List(), List(
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
-  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 28998000 },
-  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, atMinute: 28990000 }),
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 },
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, reviewReminder: false, atMinute: 28998000 },
+  { key: "project-revision:c", noticeKind: "project_revision", bundle: "c|Settings changed", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28990000 }),
   List(
-  { key: "payout-exception:d", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
-  { key: "payout-exception:e", noticeKind: "payout_exception", bundle: "d|Payout held", unread: false, openedHere: false, awaiting: false, atMinute: 29000000 },
-  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, atMinute: 28999000 },
-  { key: "payout-exception:f", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, atMinute: 28999000 }),
+  { key: "payout-exception:d", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 },
+  { key: "payout-exception:e", noticeKind: "payout_exception", bundle: "d|Payout held", unread: false, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 },
+  { key: "payment-paid:a", noticeKind: "payment_paid", bundle: "a|Payment paid", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28999000 },
+  { key: "payout-exception:f", noticeKind: "payout_exception", bundle: "d|Payout held", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 28999000 }),
   List(
-  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 },
-  { key: "security-case:c", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, atMinute: 29000000 },
-  { key: "security-case:d", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, atMinute: 29000000 }))
+  { key: "security-case:b", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 },
+  { key: "security-case:c", noticeKind: "security_case", bundle: "Security|Case b", unread: false, openedHere: false, awaiting: true, reviewReminder: false, atMinute: 29000000 },
+  { key: "security-case:d", noticeKind: "security_case", bundle: "Security|Case b", unread: true, openedHere: false, awaiting: false, reviewReminder: false, atMinute: 29000000 }))
 ```
 
 ### A run of rows from one sender with one subject inside a section reads as one bundle
@@ -283,7 +314,11 @@ section that share a sender and subject collapse into one bundle row that
 names how many notices it holds and how many are unread; opening it lists
 them. Bundling joins only neighbours inside one section of one page, so it
 never reorders, hides or crosses a section or page, and it keeps every
-notice and every unread mark. A case notice that still awaits
+notice and every unread mark. A closed bundle shows a failed or uncertain
+email mark when any notice in it has one. Inside an opened bundle each notice
+leads with its detail, or with its exact time when it has none, and does not
+repeat the sender and subject. Which rows are open is kept by event key, so a
+newer notice or an acknowledgment never closes what the reader opened. A case notice that still awaits
 acknowledgment keeps its own row, so a closed bundle never covers its
 Acknowledge button.
 
@@ -343,9 +378,13 @@ pure def lawRecentAgeIsWithinADay(nowMinute: int, atMinute: int): bool =
 
 Opening is the email gesture for reading, so it marks the one notice read
 with the recipient's [read](../operations/notifications.md) write; opening a
-read row writes nothing. Acknowledgment stays its own action, shown on the
-row itself while a case notice awaits it, and "Mark page read" still marks
-the unread notices of the page.
+read row writes nothing. A notice with no detail has nothing to open: its row
+is its link, and following it marks the notice read first. Acknowledgment
+stays its own action, shown on the row itself while a case notice awaits it.
+A row's accessible name is its unread state, sender, subject and age; its
+preview only describes it. A write, or the read after it, that fails in
+transport keeps the page shown and says what was not saved above the list;
+only a confirmed sign-out or account change clears the page.
 
 ```quint
 pure def readOnOpen(row: InboxRow): List[str] = if (row.unread) List(row.key) else List()

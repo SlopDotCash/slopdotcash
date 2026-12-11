@@ -351,3 +351,32 @@ lemma lawSectionBundlesKeepTheSectionRows_ensures(rows: seq<InboxRow>, inboxFilt
 {
   InboxBundleRun(sectionRows(rows, inboxFilter, nowMinute, day));
 }
+
+// spec/frontend/presentation.md, "Marking read takes only the unread notices the filter shows"
+lemma InboxShownUnreadOne(row: InboxRow, inboxFilter: InboxFilter)
+  ensures shownUnreadKeys([row], inboxFilter) == (if inboxShows(inboxFilter, row) && row.unread then [row.key] else [])
+{
+  reveal Std.Collections.Seq.Filter();
+  var p := (r: InboxRow) => (inboxShows(inboxFilter, r) && r.unread);
+  assert [row][1..] == [];
+  assert Std.Collections.Seq.Filter(p, [row][1..]) == [];
+  assert Std.Collections.Seq.Filter(p, [row]) == (if p(row) then [row] else []) + Std.Collections.Seq.Filter(p, [row][1..]);
+}
+
+lemma lawMarkingSkipsHiddenRows_ensures(row: InboxRow, inboxFilter: InboxFilter)
+  ensures (lawMarkingSkipsHiddenRows(row, inboxFilter) == true)
+{
+  InboxShownUnreadOne(row, inboxFilter);
+}
+
+lemma lawMarkingSkipsReadRows_ensures(row: InboxRow, inboxFilter: InboxFilter)
+  ensures (lawMarkingSkipsReadRows(row, inboxFilter) == true)
+{
+  InboxShownUnreadOne(row, inboxFilter);
+}
+
+lemma lawMarkingTakesShownUnreadRows_ensures(row: InboxRow, inboxFilter: InboxFilter)
+  ensures (lawMarkingTakesShownUnreadRows(row, inboxFilter) == true)
+{
+  InboxShownUnreadOne(row, inboxFilter);
+}
