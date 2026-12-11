@@ -14,9 +14,17 @@ export schema ValueQueueRow {
   readonly due: number
 }
 
+export schema ValueQueueTotals {
+  readonly requests: number
+  readonly due: number
+  readonly completed: number
+  readonly ended: number
+}
+
 export schema ValueQueueSummary {
   readonly schema: "slop-value-queue-v1"
   readonly generatedAt: string
+  readonly totals: ValueQueueTotals
   readonly rows: ReadonlyArray<ValueQueueRow>
 }
 
