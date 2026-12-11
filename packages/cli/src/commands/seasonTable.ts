@@ -24,7 +24,7 @@ export function readLocalFile(
   cwd: string,
   flag: string,
   file: string,
-): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
+): { readonly ok: true; readonly bytes: Buffer } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
   const target = resolveLocalTarget(cwd, file);
   try {
     if (!fs.statSync(target).isFile()) {
@@ -35,7 +35,7 @@ export function readLocalFile(
       if (!fs.fstatSync(fd).isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
       }
-      return { ok: true, text: fs.readFileSync(fd, "utf8") };
+      return { ok: true, bytes: fs.readFileSync(fd) };
     } finally {
       fs.closeSync(fd);
     }
@@ -84,13 +84,13 @@ export const seasonTableCommand = defineCommand({
     if (flags.seasons !== undefined) {
       const read = readLocalFile(ctx.cwd, "--seasons", flags.seasons);
       if (!read.ok) return read;
-      localSeasonsText = read.text;
+      localSeasonsText = read.bytes.toString("utf8");
     }
     let localLeaderboardText: string | undefined;
     if (flags.leaderboard !== undefined) {
       const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard);
       if (!read.ok) return read;
-      localLeaderboardText = read.text;
+      localLeaderboardText = read.bytes.toString("utf8");
     }
     const kernel = await import("@repo/points/kernels/seasons");
     const { clientKey, exactModelKey } = await import("@repo/frontend/projections/modelIdentity");

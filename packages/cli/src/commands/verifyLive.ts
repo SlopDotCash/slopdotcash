@@ -136,7 +136,7 @@ export const verifyLiveCommand = defineCommand({
     if (flags.manifest) {
       const read = readLocalFile(ctx.cwd, "--manifest", flags.manifest);
       if (!read.ok) return read;
-      manifestSha256 = createHash("sha256").update(read.text).digest("hex");
+      manifestSha256 = createHash("sha256").update(read.bytes).digest("hex");
     }
 
     const siteChecks: readonly EndpointCheck[] = [

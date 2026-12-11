@@ -29,7 +29,7 @@ function createRecorder(): {
   };
 }
 
-function sha256Hex(text: string): string {
+function sha256Hex(text: string | Buffer): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
@@ -129,6 +129,13 @@ function buildMinimalTreasuryFixtures() {
   return { registryFile, routes };
 }
 
+const verifyLiveRoutes: Readonly<Record<string, unknown>> = {
+  "/": "ok",
+  "/SKILL.md": "ok",
+  "/.well-known/agent-skills/index.json": "ok",
+  "/api/v1/project-session": { session: null },
+};
+
 async function startCountingServer(routes: Readonly<Record<string, unknown>>): Promise<{
   readonly baseUrl: string;
   readonly requests: () => number;
@@ -145,7 +152,7 @@ async function startCountingServer(routes: Readonly<Record<string, unknown>>): P
       res.end("null");
       return;
     }
-    res.writeHead(200, { "content-type": "application/json" });
+    res.writeHead(200, { "content-type": "application/json", "x-content-type-options": "nosniff", "cache-control": "no-store" });
     res.end(JSON.stringify(payload));
   });
   await new Promise<void>((resolve) => {
@@ -165,7 +172,7 @@ async function startCountingServer(routes: Readonly<Record<string, unknown>>): P
   };
 }
 
-describe("season-table and treasury-report positional and local file path validation", () => {
+describe("season-table, treasury-report and verify-live positional and local file path validation", () => {
   test("season-table refuses unexpected positional arguments with exit code 2 before hitting the network", async () => {
     const { routes } = buildMinimalSeasonFixtures();
     const srv = await startCountingServer(routes);
@@ -560,6 +567,111 @@ describe("season-table and treasury-report positional and local file path valida
       });
       expect(linkCode).toBe(0);
       expect((JSON.parse(linkRec.out()) as { readonly ok: boolean }).ok).toBe(true);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+      await srv.close();
+    }
+  });
+
+  test("verify-live refuses directories, non-regular files, and missing paths on --manifest with exit code 2 without leaking host paths", async () => {
+    const srv = await startCountingServer(verifyLiveRoutes);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-secret-host-verify-live-"));
+    try {
+      const subDir = path.join(scratch, "sub-dir");
+      fs.mkdirSync(subDir);
+      fs.symlinkSync(subDir, path.join(scratch, "dir-link"));
+      fs.symlinkSync(path.join(scratch, "does-not-exist.json"), path.join(scratch, "broken-link.json"));
+      fs.writeFileSync(path.join(scratch, "regular.json"), "{}");
+      if (process.platform !== "win32") execFileSync("mkfifo", [path.join(scratch, "manifest.fifo")]);
+
+      const cases: readonly (readonly [string, string])[] = [
+        ["./sub-dir", '--manifest path "./sub-dir" is not a file.'],
+        ["./dir-link", '--manifest path "./dir-link" is not a file.'],
+        ["./missing.json", '--manifest path "./missing.json" was not found.'],
+        ["./broken-link.json", '--manifest path "./broken-link.json" was not found.'],
+        ["./regular.json/child.json", '--manifest path "./regular.json/child.json" was not found.'],
+        ...(process.platform === "win32"
+          ? []
+          : ([
+              ["/dev/null", '--manifest path "/dev/null" is not a file.'],
+              ["./manifest.fifo", '--manifest path "./manifest.fifo" is not a file.'],
+            ] as const)),
+      ];
+
+      for (const [manifestArg, expectedError] of cases) {
+        const rec = createRecorder();
+        const code = await runCli({
+          argv: ["verify-live", "--url", srv.baseUrl, "--manifest", manifestArg, "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        });
+        expect(code).toBe(2);
+        const payload = JSON.parse(rec.out()) as { readonly ok: boolean; readonly command: string; readonly error: string };
+        expect(payload).toEqual({
+          ok: false,
+          command: "verify-live",
+          error: expectedError,
+        });
+        expect(payload.error.includes(scratch)).toBe(false);
+      }
+
+      if (process.platform !== "win32") {
+        const rec = createRecorder();
+        const swapped = await runSwappedFifoCase(scratch, "swapped-manifest.json", () =>
+          runCli({
+            argv: ["verify-live", "--url", srv.baseUrl, "--manifest", "./swapped-manifest.json", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: rec.io,
+          }),
+        );
+        expect(swapped.blockedOnOpen).toBe(false);
+        expect(swapped.code).toBe(2);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({
+          ok: false,
+          command: "verify-live",
+          error: '--manifest path "./swapped-manifest.json" is not a file.',
+        });
+      }
+      expect(srv.requests()).toBe(0);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+      await srv.close();
+    }
+  });
+
+  test("verify-live records the sha256 of a manifest's raw bytes, invalid UTF-8 included", async () => {
+    const srv = await startCountingServer(verifyLiveRoutes);
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-verify-live-manifest-"));
+    try {
+      const manifests = [
+        ["manifest.json", Buffer.from('﻿{"schemaVersion":"1","id":"x"}\r\n', "utf8")],
+        ["invalid-utf8.json", Buffer.from([0x7b, 0x22, 0x69, 0x64, 0x22, 0x3a, 0x22, 0xff, 0xfe, 0xc3, 0x28, 0x22, 0x7d, 0x0a])],
+      ] as const;
+      for (const [name, bytes] of manifests) {
+        fs.writeFileSync(path.join(scratch, name), bytes);
+        const rec = createRecorder();
+        const code = await runCli({
+          argv: ["verify-live", "--url", srv.baseUrl, "--manifest", `./${name}`, "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        });
+        expect(code).toBe(0);
+        const payload = JSON.parse(rec.out()) as {
+          readonly ok: boolean;
+          readonly data: { readonly manifestSha256: string; readonly siteReceipt: { readonly assetHash?: string } };
+        };
+        expect(payload.ok).toBe(true);
+        expect(payload.data.manifestSha256).toBe(sha256Hex(bytes));
+        expect(payload.data.siteReceipt.assetHash).toBe(sha256Hex(bytes));
+      }
+      expect(sha256Hex(manifests[1][1])).not.toBe(sha256Hex(manifests[1][1].toString("utf8")));
+      expect(srv.requests()).toBeGreaterThan(0);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
       await srv.close();

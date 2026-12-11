@@ -48,7 +48,7 @@ export const treasuryReportCommand = defineCommand({
     if (flags.registry !== undefined) {
       const read = readLocalFile(ctx.cwd, "--registry", flags.registry);
       if (!read.ok) return read;
-      localRegistryText = read.text;
+      localRegistryText = read.bytes.toString("utf8");
     }
     const kernel = await import("@repo/settlement/kernels/treasuryReport");
     try {
