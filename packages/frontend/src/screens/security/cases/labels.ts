@@ -231,6 +231,16 @@ export function eventLabel(kind: string): string {
   return Object.hasOwn(eventLabels, kind) ? eventLabels[kind] : kind;
 }
 
+
+export function lossLabel(loss: string): readonly [string, Tone] | undefined {
+  return Object.hasOwn(lossLabels, loss) ? lossLabels[loss] : undefined;
+}
+
+
+export function escalationLabel(reason: string): string {
+  return Object.hasOwn(escalationLabels, reason) ? escalationLabels[reason] : reason;
+}
+
 /** @throws {never} */
 export function eventActor(kind: string): Actor {
   return reporterEvents.has(kind) ? "Reporter" : githubEvents.has(kind) ? "GitHub" : "Program team";
