@@ -139,7 +139,7 @@ function visibleLines(markdown: string): string[] {
     }
     if (!state.inComment && state.codeRun === 0) {
       const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-      if (delimiter?.[1]) {
+      if (delimiter?.[1] && !(delimiter[1].startsWith("`") && delimiter[2]?.includes("`"))) {
         fence = delimiter[1];
         return "";
       }

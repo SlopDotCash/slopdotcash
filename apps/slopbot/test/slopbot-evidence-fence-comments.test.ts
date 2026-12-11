@@ -88,6 +88,23 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     expect(missingSubmissionEvidence(body, [guide])).toBeNull();
   });
 
+  it("does not treat a backtick run whose info string contains a backtick as a fence opener", () => {
+    const body = [
+      "``` `pnpm test` output quoted inline, not a fence",
+      "",
+      completeEvidence,
+    ].join("\n");
+    const tildeFence = [
+      "~~~ `pnpm test`",
+      completeEvidence,
+      "~~~",
+    ].join("\n");
+
+    expect(hasSlopParticipationFooter(body)).toBe(true);
+    expect(missingSubmissionEvidence(body, [guide])).toBeNull();
+    expect(hasSlopParticipationFooter(tildeFence)).toBe(false);
+  });
+
   it("still strips real HTML comments and fenced code blocks hiding the participation footer", () => {
     const hiddenByComment = [
       "<!--",
