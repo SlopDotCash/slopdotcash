@@ -14,7 +14,7 @@ export interface AttesterPayment {
   readonly idempotencyKey: string
 }
 
-export type AttesterStep = "pay" | "complete-bind"
+export type AttesterStep = "pay" | "complete-bind" | "prize/bind" | "prize/complete-bind"
 
 export error AttesterRefused { status: number }
 

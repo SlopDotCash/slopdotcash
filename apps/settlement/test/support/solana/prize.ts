@@ -213,6 +213,7 @@ export interface PreloadedAccount {
 export interface PrizeChainOptions {
   readonly rehearsal?: boolean;
   readonly mint?: Address;
+  readonly bindingDelay?: bigint;
   readonly preload?: (context: { readonly keys: Omit<PrizeKeys, "payer">; readonly mint: Address; readonly network: Bytes32; readonly bindingDelay: bigint; readonly code: Uint8Array }) => ReadonlyArray<PreloadedAccount>;
 }
 
@@ -241,6 +242,7 @@ export function prizeBytes(fields: { readonly owner: Address; readonly prizeId: 
 
 async function started(options: PrizeChainOptions): Promise<PrizeChain & { close(): Promise<void> }> {
   const programId = prizeFixtures().programId;
+  const bindingDelay = options.bindingDelay ?? BINDING_DELAY;
   const addresses = prizeAddresses(programId);
   const keys = { authority: keypair(), registrar: keypair(), identityAuthority: keypair(), splitSigner: keypair(), feeRecipient: keypair(), sponsor: keypair() };
   const testMint = addressOf(sha256(utf8("slop-test-prize-usdc-mint"))) as Address;
@@ -259,7 +261,7 @@ async function started(options: PrizeChainOptions): Promise<PrizeChain & { close
         ...programAccounts(programId, keys.authority.address, code),
         { address: mint, owner: TOKEN_PROGRAM, executable: false, lamports: FIXTURE_LAMPORTS, bytes: classicMint(keys.sponsor.address) },
         { address: sponsorTokens, owner: TOKEN_PROGRAM, executable: false, lamports: FIXTURE_LAMPORTS, bytes: tokenAccount(mint, keys.sponsor.address, undefined) },
-        ...(options.preload?.({ keys, mint, network: NETWORK, bindingDelay: BINDING_DELAY, code }) ?? []).map((account) => ({ ...account, lamports: PRELOAD_LAMPORTS })),
+        ...(options.preload?.({ keys, mint, network: NETWORK, bindingDelay, code }) ?? []).map((account) => ({ ...account, lamports: PRELOAD_LAMPORTS })),
       ];
       const files = await Promise.all(accounts.map(async (account, at) => {
         const jsonPath = join(directory, `account-${at}.json`);
@@ -285,9 +287,9 @@ async function started(options: PrizeChainOptions): Promise<PrizeChain & { close
   try {
     const payer = { address: validator.payer.address as Address, seed: validator.payer.secretKey.slice(0, 32) };
     for (const funded of [keys.authority, keys.identityAuthority, keys.sponsor]) await validator.airdrop(funded.address, 10_000_000_000n);
-    const chain = { validator, programId, addresses, config: { address: addresses.config(), network: NETWORK, bindingDelay: BINDING_DELAY }, mint, sponsorTokens, keys: { ...keys, payer }, close };
+    const chain = { validator, programId, addresses, config: { address: addresses.config(), network: NETWORK, bindingDelay }, mint, sponsorTokens, keys: { ...keys, payer }, close };
     await submit(chain, keys.authority, [
-      initializeConfig(addresses, { authority: keys.authority.address, registrar: keys.registrar.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, feeRecipient: keys.feeRecipient.address, network: NETWORK, bindingDelay: BINDING_DELAY }),
+      initializeConfig(addresses, { authority: keys.authority.address, registrar: keys.registrar.address, identityAuthority: keys.identityAuthority.address, splitSigner: keys.splitSigner.address, feeRecipient: keys.feeRecipient.address, network: NETWORK, bindingDelay }),
       setAllowedMint(addresses, { registrar: keys.registrar.address, payer: keys.authority.address, mint, allowed: true }),
     ], [keys.registrar]);
     return chain;

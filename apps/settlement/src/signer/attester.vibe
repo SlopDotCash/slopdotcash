@@ -29,7 +29,7 @@ export effect function attesterNetwork(env: AttesterEnv) {
   if (!isNetworkKey(network)) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "must name one registry network" })
   const stack = signerStack(env.SIGNER_STACK)
   if (stack === undefined || NETWORKS[network].testnet !== (stack === "TestStack")) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
-  if (signerStackName(env.SIGNER_STACK) === "prize" && NETWORKS[network].family !== "evm") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
+  if (signerStackName(env.SIGNER_STACK) === "prize" && NETWORKS[network].family !== "evm" && network !== "solana-mainnet") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
   return network
 }
 
@@ -115,6 +115,7 @@ effect function scopeRun(env: AttesterEnv, scope: SignerScope, network: NetworkK
     }
     return
   }
+  if (signerStackName(env.SIGNER_STACK) === "prize") return
   const config = try solanaConfig(env, scope)
   provide SolanaAttesterConfig = config {
     try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: (request) => offFamily(request.network), SolanaV3: attestSolanaMonth }), failures)
