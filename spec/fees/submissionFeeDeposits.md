@@ -235,7 +235,8 @@ unpaid (a deposit sent after the ask was taken back pays for nothing), and
 sets `refund_due` or `kept_due` only on an item a deposit paid and only once.
 The Worker marks an item paid only through a deposit that counts, and
 another deposit may have paid the item first. The 24-hour unknown-item grace
-is the Worker's clock read against the deposit's finalization time.
+is the Worker's clock read against the deposit's finalization time. A deposit
+that is already refunded, kept or reclaimed is never judged.
 
 ```quint
 pure def factsOf(d: FeeDeposit): DepositFacts = { kind: d.made.kind, keptToMatches: d.made.keptToMatches, itemKnown: d.asked,
@@ -257,7 +258,7 @@ pure def canEndGrace(d: FeeDeposit, by: Party): bool = by == Worker and d.row ==
 pure def endGrace(d: FeeDeposit, by: Party): FeeDeposit = { ...d, graceOver: true }
 pure def canJudge(d: FeeDeposit, by: Party): bool =
   val verdict = depositVerdict(factsOf(d))
-  by == Worker and d.row != NoRow and d.judgement == Unjudged and (verdict != UnknownItem or (d.row == FinalRow and d.graceOver))
+  by == Worker and d.row != NoRow and d.judgement == Unjudged and openState(d.state) and (verdict != UnknownItem or (d.row == FinalRow and d.graceOver))
 pure def judge(d: FeeDeposit, by: Party): FeeDeposit =
   val verdict = depositVerdict(factsOf(d))
   if (verdict == NoRefusal) { ...d, judgement: Accepted, reason: NoRefusal, paid: true }
