@@ -1555,6 +1555,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const publicList = try area.request(path, { method: "GET" })
     const missingList = try area.request("/api/v1/projects/no-such-project/wanted", { method: "GET" })
     const fourth = try area.request(path, { json: add("Fix the broken link in the docs"), as: steward })
+    const astralTitle = try area.request(path, { json: add("🚀".repeat(61)), as: steward })
+    const shortAstralTitle = try area.request(path, { json: add("🚀".repeat(4)), as: steward })
+    const astralDescription = try area.request(path, { json: add("Document the CLI flags", "🚀".repeat(2001)), as: steward })
     const removed = try area.request(`/api/v1/projects/${id}/remove`, { json: { expectedRevision: 1 }, as: steward })
     const afterRemoval = try area.request(path, { json: add("Write the migration guide"), as: steward })
     const finishedAfterRemoval = try area.request(path, { json: { action: "done", number: 2 }, as: steward })
@@ -1570,6 +1573,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       publicList: [publicList.status, field(publicList.body, "projectId"), items(publicList)],
       missingList: outcome(missingList),
       fourth: [fourth.status, field(fourth.body, "number")],
+      astral: [[astralTitle.status, field(astralTitle.body, "number")], outcome(shortAstralTitle), [astralDescription.status, field(astralDescription.body, "number")]],
       removed: [removed.status, outcome(afterRemoval), outcome(finishedAfterRemoval)],
       stored: stored.map((row) => [row.number, row.state, row.created_by, row.finished_by ?? null]),
     }, {
@@ -1582,8 +1586,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       publicList: [200, id, [[2, `member-${stewardId}/tool`, "Cover the parser with tests", "open"]]],
       missingList: [404, "not_found"],
       fourth: [201, 4],
+      astral: [[201, 5], [400, "invalid_item"], [201, 6]],
       removed: [200, [403, "owner_required"], [403, "owner_required"]],
-      stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null]],
+      stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null], [5, "open", String(stewardId), null], [6, "open", String(stewardId), null]],
     })
   })
 
