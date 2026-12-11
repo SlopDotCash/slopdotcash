@@ -1621,6 +1621,15 @@
           ]
         },
         {
+          "spec": "spec/contracts/solanaPrize.md",
+          "rules": [
+            "Story: Create and fund a prize",
+            "Story: Stage an award list on chain",
+            "Story: Award the prize only after the window closes",
+            "Story: Pay awards and release what is left"
+          ]
+        },
+        {
           "spec": "spec/settlement/prizeSigner.md",
           "rules": [
             "Story: Sign a ready prize award list once"
@@ -1739,6 +1748,12 @@
           "spec": "spec/contracts/evmPrize.md",
           "rules": [
             "Story: Deploy a prize factory that nobody can upgrade"
+          ]
+        },
+        {
+          "spec": "spec/contracts/solanaPrize.md",
+          "rules": [
+            "Story: Pin the program's keys"
           ]
         }
       ],

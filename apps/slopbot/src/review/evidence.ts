@@ -40,31 +40,104 @@ const changeTypes: ReadonlyMap<string, ChangeType> = new Map([
 
 const guideLabels = [changeTypesLabel, ...allFields.filter((field) => field !== "UiScreenshots").map((field) => fieldLabels[field])].map((label) => `${label}:`);
 
-function stripHtmlComments(line: string, inComment: boolean): { readonly text: string; readonly inComment: boolean } {
+interface ScanState {
+  readonly inComment: boolean;
+  readonly codeRun: number;
+}
+
+function tickRun(text: string, start: number): number {
+  let run = 0;
+  while (text[start + run] === "`") run += 1;
+  return run;
+}
+
+function closingTickEnd(text: string, from: number, run: number): number {
+  let cursor = from;
+  while (cursor < text.length) {
+    if (text[cursor] !== "`") {
+      cursor += 1;
+      continue;
+    }
+    const closing = tickRun(text, cursor);
+    if (closing === run) return cursor + closing;
+    cursor += closing;
+  }
+  return -1;
+}
+
+const paragraphBreak = /^(?:[ \t]*$| {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|>|<!--|([-*_])(?:[ \t]*\1){2,}[ \t]*$))/u;
+
+function fenceOpener(line: string): string | undefined {
+  const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (!delimiter?.[1]) return undefined;
+  if (delimiter[1].startsWith("`") && delimiter[2]?.includes("`")) return undefined;
+  return delimiter[1];
+}
+
+function paragraphEnds(lines: readonly string[]): number[] {
+  const ends: number[] = new Array<number>(lines.length);
+  let end = lines.length;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    ends[index] = end;
+    const line = lines[index] ?? "";
+    if (paragraphBreak.test(line) || fenceOpener(line) !== undefined) end = index;
+  }
+  return ends;
+}
+
+function stripHtmlComments(line: string, state: ScanState, lines: readonly string[], index: number, paragraphEnd: number): { readonly text: string; readonly state: ScanState } {
   let cursor = 0;
-  let open = inComment;
+  let open = state.inComment;
+  let codeRun = state.codeRun;
   let visible = "";
   while (cursor < line.length) {
     if (open) {
       const close = line.indexOf("-->", cursor);
-      if (close === -1) return { text: visible, inComment: true };
+      if (close === -1) return { text: visible, state: { inComment: true, codeRun: 0 } };
       cursor = close + 3;
       open = false;
       continue;
     }
+    if (codeRun > 0) {
+      const end = closingTickEnd(line, cursor, codeRun);
+      if (end === -1) return { text: visible, state: { inComment: false, codeRun } };
+      cursor = end;
+      codeRun = 0;
+      continue;
+    }
     const start = line.indexOf("<!--", cursor);
-    if (start === -1) return { text: visible + line.slice(cursor), inComment: false };
+    const tick = line.indexOf("`", cursor);
+    if (tick !== -1 && (start === -1 || tick < start)) {
+      const run = tickRun(line, tick);
+      const end = closingTickEnd(line, tick + run, run);
+      if (end !== -1) {
+        visible += line.slice(cursor, end);
+        cursor = end;
+        continue;
+      }
+      let closesLater = false;
+      for (let later = index + 1; later < paragraphEnd && !closesLater; later += 1) closesLater = closingTickEnd(lines[later] ?? "", 0, run) !== -1;
+      if (closesLater) {
+        return { text: visible + line.slice(cursor), state: { inComment: false, codeRun: run } };
+      }
+      visible += line.slice(cursor, tick + run);
+      cursor = tick + run;
+      continue;
+    }
+    if (start === -1) return { text: visible + line.slice(cursor), state: { inComment: false, codeRun: 0 } };
     visible += line.slice(cursor, start);
     cursor = start + 4;
     open = true;
   }
-  return { text: visible, inComment: open };
+  return { text: visible, state: { inComment: open, codeRun } };
 }
 
 function visibleLines(markdown: string): string[] {
   let fence: string | undefined;
-  let inComment = false;
-  return markdown.split(/\r?\n/u).map((rawLine) => {
+  let state: ScanState = { inComment: false, codeRun: 0 };
+  const rawLines = markdown.split(/\r?\n/u);
+  const ends = paragraphEnds(rawLines);
+  return rawLines.map((rawLine, index) => {
     const line = rawLine.trimEnd();
     if (fence !== undefined) {
       const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
@@ -72,18 +145,15 @@ function visibleLines(markdown: string): string[] {
       if (closing?.startsWith(fence) && delimiter?.[2]?.trim() === "") fence = undefined;
       return "";
     }
-    if (inComment) {
-      const stripped = stripHtmlComments(line, true);
-      inComment = stripped.inComment;
-      return stripped.text.trimEnd();
+    if (!state.inComment && state.codeRun === 0) {
+      const opener = fenceOpener(line);
+      if (opener !== undefined) {
+        fence = opener;
+        return "";
+      }
     }
-    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-    if (delimiter?.[1]) {
-      fence = delimiter[1];
-      return "";
-    }
-    const stripped = stripHtmlComments(line, false);
-    inComment = stripped.inComment;
+    const stripped = stripHtmlComments(line, state, rawLines, index, ends[index] ?? rawLines.length);
+    state = stripped.state;
     return stripped.text.trimEnd();
   });
 }
@@ -104,14 +174,15 @@ function evidenceValue(section: string[], label: string): string | undefined {
   return values.length === 1 ? values[0] : undefined;
 }
 
-const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
+const placeholderHosts = /^(?:(?:[\w-]+\.)*example\.(?:com|net|org)|(?:[\w-]+\.)*(?:example|invalid|localhost)|localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|(?:www\.)?(?:placeholder|dummy|fake)\.[a-z]+|foo\.bar|test\.com)$/iu;
 const placeholderPaths = /^\/(?:todo|tbd|placeholder|none|n\/?a|example|foo|bar|\.{2,})\/?$/iu;
 const placeholderPhrases = /^(?:will\s+(?:add|provide|update|upload)|coming\s+soon\b|to\s+be\s+(?:added|determined|provided|done)\b|see\s+(?:above|below|pr|description|diff)\b|placeholder\b|no\s+(?:changes?|evidence|logs?|tests?)\s+(?:needed|required|applicable)\b)/iu;
 
 function checkableLink(reference: string): boolean {
   const url = URL.parse(reference);
-  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && url.hostname.includes(".") &&
-    !placeholderHosts.test(url.hostname) && !placeholderPaths.test(url.pathname);
+  const host = url?.hostname.replace(/\.+$/u, "") ?? "";
+  return url !== null && url.pathname.length > 1 && url.username === "" && url.password === "" && host.includes(".") &&
+    !placeholderHosts.test(host) && !placeholderPaths.test(url.pathname);
 }
 
 function substantiveInlineText(value: string): boolean {

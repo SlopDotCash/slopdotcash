@@ -12,7 +12,7 @@ const backstopSeconds = 90 * 86_400;
 export const prizeText = {
   empty: "No prizes are open yet.",
   missing: "This prize does not exist.",
-  depositNote: "Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.",
+  depositNote: "Deposits are not refunded. Unused money goes back to the sponsor, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.",
   standings: "No merged work in this window yet.",
   standingsLive: "Live standings, not final. Amounts are set when the window closes and the data for it is complete.",
   standingsWaiting: "Standings update after the next data refresh.",
@@ -36,7 +36,7 @@ const refusals: Readonly<Record<string, string>> = {
   bad_entries: "the picks could not be read",
 };
 
-export const refusedText = (refusal: string) => `Slop refused these picks: ${refusals[refusal] ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
+export const refusedText = (refusal: string) => `Slop refused these picks: ${(Object.hasOwn(refusals, refusal) ? refusals[refusal] : undefined) ?? refusal.replaceAll("_", " ")}. Check them and submit again.`;
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
@@ -58,7 +58,7 @@ export function fundingText(pot: PrizePot): string | undefined {
   return `Not funded yet: ${amountOf(pot, pot.chain?.totalDeposited ?? "0")} of ${amountOf(pot, pot.statedAmount)}`;
 }
 
-export const splitCommitted = (pot: PrizePot) => pot.chain?.split !== undefined && pot.chain.split.chunks > 0 && pot.chain.split.committedChunks === pot.chain.split.chunks;
+export const splitCommitted = (pot: PrizePot) => pot.chain?.split !== undefined && pot.chain.split.chunks > 0 && pot.chain.split.committedChunks === 2 ** pot.chain.split.chunks - 1;
 
 export function splitText(pot: PrizePot): string | undefined {
   const split = pot.chain?.split;

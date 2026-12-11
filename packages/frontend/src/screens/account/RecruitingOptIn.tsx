@@ -24,7 +24,7 @@ function RecruitingForm({
   busy: boolean;
   error: string;
   notice: string;
-  onSave: (next: { optedIn: boolean; languages: ReadonlyArray<string>; projects: ReadonlyArray<string>; note: string }) => void;
+  onSave: (next: { optedIn: boolean; languages?: ReadonlyArray<string>; projects?: ReadonlyArray<string>; note?: string }) => void;
 }) {
   const [languages, setLanguages] = useState(() => state.languages.join(", "));
   const [projects, setProjects] = useState(() => state.projects.join(", "));
@@ -63,7 +63,7 @@ function RecruitingForm({
             variant="outline"
             size="sm"
             loading={busy}
-            onClick={() => onSave({ optedIn: false, languages: parseList(languages), projects: parseList(projects), note: note.trim() })}
+            onClick={() => onSave({ optedIn: false })}
           >
             Turn off
           </Button>
