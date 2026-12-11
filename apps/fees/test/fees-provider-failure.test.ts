@@ -45,4 +45,28 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
       httpStatus: 429,
     });
   });
+  it("keeps the EVM identity, balance and status methods fees itself calls, and still drops an unlisted method", () => {
+    for (const method of ["eth_chainId", "eth_getBalance", "eth_getTransactionByHash"]) {
+      expect(providerFailureOf({ _tag: "RpcUnavailable", method, message: "RPC HTTP failure: 401" }, "evm-rpc")).toEqual({
+        provider: "evm-rpc",
+        stage: "rpc-response",
+        method,
+        httpStatus: 401,
+      });
+    }
+    expect(providerFailureOf({ _tag: "RpcUnavailable", method: "eth_getLogs", message: "RPC HTTP failure: 401" }, "evm-rpc")).toEqual({
+      provider: "evm-rpc",
+      stage: "rpc-response",
+      httpStatus: 401,
+    });
+  });
+
+  it("keeps the Solana claim accrual slot read in provider-failure diagnostics", () => {
+    expect(providerFailureOf({ _tag: "RpcUnavailable", method: "getSlot", message: "RPC HTTP failure: 429" }, "solana-rpc")).toEqual({
+      provider: "solana-rpc",
+      stage: "rpc-response",
+      method: "getSlot",
+      httpStatus: 429,
+    });
+  });
 });
