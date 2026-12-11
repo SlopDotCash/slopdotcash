@@ -187,8 +187,7 @@ function converterHost(host: ConverterHost, by: ApiCall["by"], release: string):
   }
 }
 
-effect function seedConverter(host: ConverterHost, sha: string, database: string, solanaKey = false) {
-  const api = cloudflareApi({ accountId })
+effect function uploadConverter(api: CloudflareApi, sha: string, database: string, solanaKey: boolean) {
   const base = `https://cloudflare.test/client/v4/accounts/${accountId}/workers/scripts/slop-fee-converter`
   const metadata = JSON.stringify({
     annotations: { "workers/tag": sha, "workers/message": `slop.cash release ${sha}` },
@@ -207,6 +206,12 @@ effect function seedConverter(host: ConverterHost, sha: string, database: string
     form.append("metadata", metadata)
     return api.handler(new ApiRequest(`${base}/versions`, { method: "POST", headers: authorized, body: form }))
   })
+  return { base, authorized }
+}
+
+effect function seedConverter(host: ConverterHost, sha: string, database: string, solanaKey = false) {
+  const api = cloudflareApi({ accountId })
+  const { base, authorized } = try uploadConverter(api, sha, database, solanaKey)
   const pinned = api.state.versions["slop-fee-converter"]?.[0]?.id ?? ""
   const deployment = JSON.stringify({ versions: [{ version_id: pinned, percentage: 100 }], annotations: { "workers/message": `slop.cash release ${sha}` } })
   try promise(() => Promise.resolve(api.handler(new ApiRequest(`${base}/deployments`, { method: "POST", headers: { ...authorized, "content-type": "application/json" }, body: deployment }))))
@@ -650,6 +655,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const pushed = try rotate({ ...environment, GITHUB_EVENT_NAME: "push" }, robinhood, robinhood)
     const disabled = try rotate({ ...environment, SLOP_FEE_CONVERTER_RELEASE: "" }, robinhood, robinhood)
     const qualified = try rotate(environment, robinhood, robinhood)
+    host.api = cloudflareApi({ accountId })
+    try uploadConverter(host.api, head, feeDatabase, false)
+    const undeployed = try rotate(environment, robinhood, robinhood)
 
     const qualifyingPin = try seedConverter(host, head, feeDatabase)
     const pinnedEnvironment = { ...environment, SLOP_ROBINHOOD_RPC_EXPECTED_VERSION: qualifyingPin }
@@ -693,7 +701,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const solanaRefusedCandidate = host.api.state.versions["slop-fee-converter"]?.at(-1)
 
     const unwritten = { phase: "Refused", uploadAttempted: false }
-    try Effect.try(() => assert.deepStrictEqual({ wrongChain, headersOnly, insecure, reference, untrusted, pushed, disabled, contradicted, qualified, unpublished, notOnlyActive }, {
+    try Effect.try(() => assert.deepStrictEqual({ wrongChain, headersOnly, insecure, reference, untrusted, pushed, disabled, contradicted, qualified, undeployed, unpublished, notOnlyActive }, {
       wrongChain: { outcome: "The candidate failed the finalized Robinhood contract read.", rpc: ["candidate-rpc.test eth_chainId"], cloudflare: qualifyingReads(qualifyingPin), end: unwritten, writes: 0 },
       headersOnly: { outcome: "The candidate failed the finalized Robinhood contract read.", rpc: ["candidate-rpc.test eth_chainId", "candidate-rpc.test eth_getBlockByNumber", "candidate-rpc.test eth_call", "candidate-rpc.test eth_getBlockByNumber"], cloudflare: qualifyingReads(qualifyingPin), end: unwritten, writes: 0 },
       insecure: { outcome: "The candidate must use TLS and be independent of the public reference.", rpc: [], cloudflare: [], end: unwritten, writes: 0 },
@@ -703,6 +711,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       disabled: { outcome: "Use manual main rotation with the expected active version and the fee-converter release enabled.", rpc: [], cloudflare: [], end: unwritten, writes: 0 },
       contradicted: { outcome: "The independent Robinhood RPC did not verify the candidate block.", rpc: qualifiedRpc, cloudflare: qualifyingReads(qualifyingPin), end: unwritten, writes: 0 },
       qualified: { outcome: "Fee-converter version metadata is unavailable.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
+      undeployed: { outcome: "Fee-converter deployment or upload history is unavailable.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
       unpublished: { outcome: "First publish this main revision without a rotation input.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`, `GET ${worker}/versions/${unpublishedPin}`], end: unwritten, writes: 0 },
       notOnlyActive: { outcome: "The pinned fee-converter deployment or latest upload changed.", rpc: [], cloudflare: [`GET ${worker}/deployments`, `GET ${worker}/versions`], end: unwritten, writes: 0 },
     }))
