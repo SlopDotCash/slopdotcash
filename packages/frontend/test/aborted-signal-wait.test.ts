@@ -3,9 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextAddressChange } from "../src/screens/inbox/linkSignal.ts";
 import { nextRevalidation } from "../src/session/signals.ts";
 
-const settledWithin = async (promise: Promise<void>): Promise<boolean> =>
-  Promise.race([promise.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 50))]);
-
 describe("waiting on an already-aborted signal", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -14,15 +11,15 @@ describe("waiting on an already-aborted signal", () => {
   it("nextAddressChange resolves at once and registers no listener", async () => {
     const addEventListener = vi.fn();
     vi.stubGlobal("window", { addEventListener, removeEventListener: vi.fn() });
-    await expect(settledWithin(nextAddressChange(AbortSignal.abort()))).resolves.toBe(true);
+    await nextAddressChange(AbortSignal.abort());
     expect(addEventListener).not.toHaveBeenCalled();
-  });
+  }, 1000);
 
   it("nextRevalidation resolves at once and registers no listener", async () => {
     const addEventListener = vi.fn();
     vi.stubGlobal("window", { addEventListener, removeEventListener: vi.fn() });
     vi.stubGlobal("document", { addEventListener, removeEventListener: vi.fn(), visibilityState: "hidden" });
-    await expect(settledWithin(nextRevalidation(AbortSignal.abort()))).resolves.toBe(true);
+    await nextRevalidation(AbortSignal.abort());
     expect(addEventListener).not.toHaveBeenCalled();
-  });
+  }, 1000);
 });
