@@ -2919,6 +2919,8 @@ lemma PartRevAt(total: seq<int>, projects: seq<ProjectMonth>, other: seq<Project
   UncappedRev(total, projects, other, ca, cb);
   var p := projects[i];
   assert other[j] == p;
+  PartAt(total, projects, i);
+  PartAt(total, other, j);
   if settlement__money_positiveAmount(projectWeight(p)) && p.project !in ca {
     var rest := restAfterCaps(total, cap, ca);
     var w := projectWeight(p);
@@ -2926,9 +2928,23 @@ lemma PartRevAt(total: seq<int>, projects: seq<ProjectMonth>, other: seq<Project
     RestValid(total, cap, ca);
     WeightValid(total, projects, p);
     settlement__money_lawMultiplyValid_ensures(rest, w);
-    DivisorCongruence(settlement__money_multiplyAmounts(rest, w), totalWeight(uncappedOf(other, cb)), totalWeight(uncappedOf(projects, ca)));
-    assert projectParts(total, other)[j].amount == settlement__money_divideAmounts(settlement__money_multiplyAmounts(restAfterCaps(total, cap, cb), w), totalWeight(uncappedOf(other, cb))).quotient;
+    PartRevDivide(rest, w, totalWeight(uncappedOf(other, cb)), totalWeight(uncappedOf(projects, ca)));
   }
+}
+
+lemma PartRevDivide(rest: seq<int>, w: seq<int>, d1: seq<int>, d2: seq<int>)
+  requires settlement__money_validAmount(rest) && settlement__money_validAmount(w)
+  requires settlement__money_lawMultiplyValid(rest, w)
+  requires settlement__money_validAmount(d1) && settlement__money_validAmount(d2) && settlement__money_equalAmounts(d1, d2)
+  ensures settlement__money_divideAmounts(settlement__money_multiplyAmounts(rest, w), d1).quotient == settlement__money_divideAmounts(settlement__money_multiplyAmounts(rest, w), d2).quotient
+{
+  DivisorCongruence(settlement__money_multiplyAmounts(rest, w), d1, d2);
+}
+
+lemma PartAt(total: seq<int>, projects: seq<ProjectMonth>, i: int)
+  requires 0 <= i < |projects|
+  ensures projectParts(total, projects)[i].amount == (if !validMonth(total, projects) || !settlement__money_positiveAmount(projectWeight(projects[i])) then settlement__money_zero else if projects[i].project in cappedProjects(total, projects) then capOf(total) else settlement__money_divideAmounts(settlement__money_multiplyAmounts(restAfterCaps(total, capOf(total), cappedProjects(total, projects)), projectWeight(projects[i])), totalWeight(uncappedOf(projects, cappedProjects(total, projects)))).quotient)
+{
 }
 
 lemma PartInRev(total: seq<int>, projects: seq<ProjectMonth>, other: seq<ProjectMonth>, i: int)
@@ -2977,16 +2993,14 @@ lemma FlatLast(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, other: seq<seq<Entry
 {
   var o1 := other[..|other| - 1];
   var last := other[|other| - 1];
-  assert other == o1 + [last];
-  ProofLib.FoldLeftAppend(cat, [], o1, last);
-  var x := Std.Collections.Seq.FoldLeft(cat, [], o1);
-  calc {
-    Std.Collections.Seq.FoldLeft(cat, [], other);
-    { assert other == o1 + [last]; }
-    Std.Collections.Seq.FoldLeft(cat, [], o1 + [last]);
-    cat(x, last);
-    x + last;
+  var joined := o1 + [last];
+  assert |joined| == |other|;
+  forall i | 0 <= i < |other|
+    ensures joined[i] == other[i]
+  {
   }
+  assert joined == other;
+  ProofLib.FoldLeftAppend(cat, [], o1, last);
 }
 
 lemma FlatRevMultiset(cat: (seq<Entry>, seq<Entry>) -> seq<Entry>, per: seq<seq<Entry>>, other: seq<seq<Entry>>)
@@ -3966,6 +3980,61 @@ lemma RwStepMembers(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<
   RwFoldCat(lam, total, capped, names);
 }
 
+lemma RwStepIntSums(S: (int, int -> int) -> int, n: int, R: int, c: int, W: int, Wp: int, cnt: int, w: int -> int, inC: int -> bool, inA: int -> bool, isNew: int -> bool) returns (m: int, Sw: int, H: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n ==> w(i) >= 0
+  requires forall i :: 0 <= i < n && isNew(i) ==> w(i) > 0 && !inC(i) && R * w(i) > c * W
+  requires forall i :: 0 <= i < n ==> (inA(i) <==> inC(i) || isNew(i))
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires W == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0)
+  requires Wp == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0)
+  ensures m == S(n, (i: int) => if 0 <= i < n && isNew(i) then 1 else 0)
+  ensures S(n, (i: int) => if 0 <= i < n && inA(i) then 1 else 0) == cnt + m
+  ensures W == Wp + Sw && Sw >= 0 && m >= 0
+  ensures H == R * Sw + (-(c * W)) * m && H >= 0
+  ensures m > 0 ==> H > 0 && Sw > 0
+{
+  var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
+  var inP := (i: int) => if 0 <= i < n && inA(i) then 1 else 0;
+  var uB := (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0;
+  var uP := (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0;
+  var nn := (i: int) => if 0 <= i < n && isNew(i) then 1 else 0;
+  var nw := (i: int) => if 0 <= i < n && isNew(i) then w(i) else 0;
+  m := S(n, nn);
+  RwSumLin(S, n, inB, nn, inP, 1, 1);
+  RwSumLin(S, n, uP, nw, uB, 1, 1);
+  Sw := S(n, nw);
+  H := RwStepIntExcess(S, n, R, c, W, w, isNew, nn, nw);
+}
+
+lemma RwStepIntExcess(S: (int, int -> int) -> int, n: int, R: int, c: int, W: int, w: int -> int, isNew: int -> bool, nn: int -> int, nw: int -> int) returns (H: int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: 0 <= i < n && isNew(i) ==> w(i) > 0 && R * w(i) > c * W
+  requires forall i :: nn(i) == (if 0 <= i < n && isNew(i) then 1 else 0)
+  requires forall i :: nw(i) == (if 0 <= i < n && isNew(i) then w(i) else 0)
+  ensures H == R * S(n, nw) + (-(c * W)) * S(n, nn) && H >= 0 && S(n, nw) >= 0 && S(n, nn) >= 0
+  ensures S(n, nn) > 0 ==> H > 0 && S(n, nw) > 0
+{
+  var h := (i: int) => R * nw(i) + (-(c * W)) * nn(i);
+  RwSumLin(S, n, nw, nn, h, R, -(c * W));
+  H := S(n, h);
+  var zero := (i: int) => 0;
+  RwSumZero(S, n, zero);
+  forall i | 0 <= i < n
+    ensures zero(i) <= h(i) && zero(i) <= nw(i) && zero(i) <= nn(i)
+  {
+  }
+  RwSumLe(S, n, zero, h);
+  RwSumLe(S, n, zero, nw);
+  RwSumLe(S, n, zero, nn);
+  if S(n, nn) > 0 {
+    RwSumWitness(S, n, nn);
+    var k :| 0 <= k < n && nn(k) != 0;
+    RwSumLt(S, n, zero, h, k);
+    RwSumLt(S, n, zero, nw, k);
+  }
+}
+
 lemma RwStepInt(S: (int, int -> int) -> int, n: int, R: int, c: int, W: int, Wp: int, cnt: int, w: int -> int, inC: int -> bool, inA: int -> bool, isNew: int -> bool) returns (m: int)
   requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
   requires R >= 0 && c >= 0 && Wp >= 0
@@ -3983,37 +4052,9 @@ lemma RwStepInt(S: (int, int -> int) -> int, n: int, R: int, c: int, W: int, Wp:
   ensures Wp <= W
   ensures forall i :: 0 <= i < n && inA(i) ==> R * w(i) >= c * W
 {
-  var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
-  var inP := (i: int) => if 0 <= i < n && inA(i) then 1 else 0;
-  var uB := (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0;
-  var uP := (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0;
-  var nn := (i: int) => if 0 <= i < n && isNew(i) then 1 else 0;
-  var nw := (i: int) => if 0 <= i < n && isNew(i) then w(i) else 0;
-  m := S(n, nn);
-  RwSumLin(S, n, inB, nn, inP, 1, 1);
-  RwSumLin(S, n, uP, nw, uB, 1, 1);
-  var Sw := S(n, nw);
-  var h := (i: int) => R * nw(i) + (-(c * W)) * nn(i);
-  RwSumLin(S, n, nw, nn, h, R, -(c * W));
-  var zero := (i: int) => 0;
-  RwSumZero(S, n, zero);
-  forall i | 0 <= i < n
-    ensures zero(i) <= h(i) && zero(i) <= nw(i) && zero(i) <= nn(i)
-  {
-  }
-  RwSumLe(S, n, zero, h);
-  RwSumLe(S, n, zero, nw);
-  RwSumLe(S, n, zero, nn);
-  assert W == S(n, uB);
-  assert Wp == S(n, uP);
-  assert cnt == S(n, inB);
-  if m > 0 {
-    RwSumWitness(S, n, nn);
-    var k :| 0 <= k < n && nn(k) != 0;
-    RwSumLt(S, n, zero, h, k);
-    RwSumLt(S, n, zero, nw, k);
-  }
-  RwArithSum(R, c, W, Wp, Sw, m, S(n, h));
+  var Sw, H;
+  m, Sw, H := RwStepIntSums(S, n, R, c, W, Wp, cnt, w, inC, inA, isNew);
+  RwArithSum(R, c, W, Wp, Sw, m, H);
   forall i | 0 <= i < n && inA(i)
     ensures R * w(i) >= c * W
   {
@@ -4081,6 +4122,33 @@ lemma RwDistrib3(a: int, b: int, c: int)
 {
 }
 
+lemma RwExtIn(S: (int, int -> int) -> int, projects: seq<ProjectMonth>, C: seq<string>, inC: int -> bool)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: inC(i) == (0 <= i < |projects| && projects[i].project in C)
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in C then 1 else 0) == S(|projects|, (i: int) => if 0 <= i < |projects| && inC(i) then 1 else 0)
+{
+  RwSumExt(S, |projects|, (i: int) => if 0 <= i < |projects| && projects[i].project in C then 1 else 0, (i: int) => if 0 <= i < |projects| && inC(i) then 1 else 0);
+}
+
+lemma RwExtUnc(V: seq<int> -> int, S: (int, int -> int) -> int, projects: seq<ProjectMonth>, C: seq<string>, w: int -> int, inC: int -> bool)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: inC(i) == (0 <= i < |projects| && projects[i].project in C)
+  requires forall i :: w(i) == (if 0 <= i < |projects| then V(projectWeight(projects[i])) else 0)
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C then V(projectWeight(projects[i])) else 0) == S(|projects|, (i: int) => if 0 <= i < |projects| && w(i) > 0 && !inC(i) then w(i) else 0)
+{
+  RwSumExt(S, |projects|, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in C then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < |projects| && w(i) > 0 && !inC(i) then w(i) else 0);
+}
+
+lemma RwExtNew(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, isNew: int -> bool)
+  requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires forall i :: isNew(i) == (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))))
+  ensures S(|projects|, (i: int) => if 0 <= i < |projects| && isNew(i) then 1 else 0) == S(|projects|, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0)
+{
+  RwSumExt(S, |projects|, (i: int) => if 0 <= i < |projects| && isNew(i) then 1 else 0, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0);
+}
+
 lemma RwStepCountInt(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, after: seq<string>) returns (m: int)
   requires forall a: seq<int> :: V(a) == Std.Collections.Seq.FoldLeft((acc: (int, int), d: int) => (acc.0 + d * acc.1, 1000 * acc.1), (0, 1), a).0
   requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
@@ -4108,21 +4176,17 @@ lemma RwStepCountInt(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq
   RwUWSum(V, S, total, projects, after);
   hide *;
   var n := |projects|;
-  var c := V(capOf(total));
-  var R := V(restAfterCaps(total, capOf(total), capped));
-  var W := V(totalWeight(uncappedOf(projects, capped)));
-  var Wp := V(totalWeight(uncappedOf(projects, after)));
   var w := (i: int) => if 0 <= i < n then V(projectWeight(projects[i])) else 0;
   var inC := (i: int) => 0 <= i < n && projects[i].project in capped;
   var inA := (i: int) => 0 <= i < n && projects[i].project in after;
   var isNew := (i: int) => (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))));
-  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && projects[i].project in capped then 1 else 0, (i: int) => if 0 <= i < n && inC(i) then 1 else 0);
-  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0);
-  RwSumExt(S, n, (i: int) => if 0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in after then V(projectWeight(projects[i])) else 0, (i: int) => if 0 <= i < n && w(i) > 0 && !inA(i) then w(i) else 0);
-  m := RwStepInt(S, n, R, c, W, Wp, |capped|, w, inC, inA, isNew);
-  RwSumExt(S, n, (i: int) => if 0 <= i < n && isNew(i) then 1 else 0, (i: int) => if (0 <= i < |projects| && V(projectWeight(projects[i])) > 0 && projects[i].project !in capped && V(restAfterCaps(total, capOf(total), capped)) * V(projectWeight(projects[i])) > V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped)))) then 1 else 0);
-  RwSumExt(S, n, (i: int) => if 0 <= i < n && inA(i) then 1 else 0, (i: int) => if 0 <= i < |projects| && projects[i].project in after then 1 else 0);
-  RwStepShares(V, projects, after, R, c * W, w, inA);
+  RwExtIn(S, projects, capped, inC);
+  RwExtIn(S, projects, after, inA);
+  RwExtUnc(V, S, projects, capped, w, inC);
+  RwExtUnc(V, S, projects, after, w, inA);
+  RwExtNew(V, S, total, projects, capped, isNew);
+  m := RwStepInt(S, n, V(restAfterCaps(total, capOf(total), capped)), V(capOf(total)), V(totalWeight(uncappedOf(projects, capped))), V(totalWeight(uncappedOf(projects, after))), |capped|, w, inC, inA, isNew);
+  RwStepShares(V, projects, after, V(restAfterCaps(total, capOf(total), capped)), V(capOf(total)) * V(totalWeight(uncappedOf(projects, capped))), w, inA);
 }
 
 lemma RwStepCount(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, capped: seq<string>, after: seq<string>)
@@ -4416,45 +4480,116 @@ lemma RwNoDrop(S: (int, int -> int) -> int, n: int, T: int, c: int, R: int, W: i
     var fp := (i: int) => if 0 <= i < n && wp(i) > 0 then (if inCp(i) then c * Wp else Rp * wp(i)) else 0;
     RwShareSum(S, n, c, Rp, Wp, T, cntp, wp, inCp, fp);
     if W > 0 {
-      RwFirstBelow(c, R, W, Rp, Wp, w(0), wp(0), inC(0), before, after);
-      var f := (i: int) => if 0 <= i < n && w(i) > 0 then (if inC(i) then c * W else R * w(i)) else 0;
-      RwShareSum(S, n, c, R, W, T, cnt, w, inC, f);
-      var a := (i: int) => Wp * f(i) + 0 * f(i);
-      var ap := (i: int) => W * fp(i) + 0 * fp(i);
-      RwSumLin(S, n, f, f, a, Wp, 0);
-      RwSumLin(S, n, fp, fp, ap, W, 0);
-      forall i | 0 <= i < n
-        ensures ap(i) <= a(i)
-      {
-        if i == 0 {
-          assert a(i) == Wp * (if inC(0) then c * W else R * w(0));
-        } else if w(i) > 0 {
-          RwPointAbove(c, R, W, Rp, Wp, w(i), inC(i), inCp(i));
-        }
-      }
-      assert ap(0) < a(0);
-      RwSumLt(S, n, ap, a, 0);
-      RwSwap(Wp, W, T);
+      RwNoDropPos(S, n, T, c, R, W, cnt, Rp, Wp, cntp, w, wp, inC, inCp, before, after, fp);
     } else {
-      assert inC(0);
-      RwFloorLt(Rp * wp(0), Wp, c);
-      var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
-      var gg := (i: int) => (c * Wp) * inB(i) + 0 * inB(i);
-      RwSumLin(S, n, inB, inB, gg, c * Wp, 0);
-      RwMulLe(cnt * c, T, Wp);
-      RwRot(c, Wp, cnt);
-      assert c * Wp * cnt == (cnt * c) * Wp;
-      forall i | 0 <= i < n
-        ensures fp(i) <= gg(i)
-      {
-        if w(i) > 0 {
-          assert inC(i);
-        }
-      }
-      assert fp(0) < gg(0);
-      RwSumLt(S, n, fp, gg, 0);
+      RwNoDropZero(S, n, T, c, R, W, cnt, Rp, Wp, cntp, w, wp, inC, inCp, before, after, fp);
     }
   }
+}
+
+lemma RwNoDropPos(S: (int, int -> int) -> int, n: int, T: int, c: int, R: int, W: int, cnt: int, Rp: int, Wp: int, cntp: int, w: int -> int, wp: int -> int, inC: int -> bool, inCp: int -> bool, before: int, after: int, fp: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires n > 0 && c >= 0 && R >= 0 && Rp >= 0 && W >= 0 && Wp > 0
+  requires R + cnt * c == T && Rp + cntp * c == T
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires cntp == S(n, (i: int) => if 0 <= i < n && inCp(i) then 1 else 0)
+  requires W == S(n, (i: int) => if 0 <= i < n && w(i) > 0 && !inC(i) then w(i) else 0)
+  requires Wp == S(n, (i: int) => if 0 <= i < n && wp(i) > 0 && !inCp(i) then wp(i) else 0)
+  requires forall i :: 0 <= i < n ==> w(i) >= 0 && wp(i) >= 0 && (w(i) > 0 <==> wp(i) > 0)
+  requires forall i :: 0 < i < n ==> wp(i) == w(i)
+  requires wp(0) >= w(0) > 0 && !inCp(0)
+  requires forall i :: 0 <= i < n && inC(i) ==> w(i) > 0 && R * w(i) >= c * W
+  requires forall i :: 0 <= i < n && w(i) > 0 && !inC(i) ==> R * w(i) <= c * W && W > 0
+  requires forall i :: 0 <= i < n && inCp(i) ==> wp(i) > 0 && Rp * wp(i) >= c * Wp
+  requires forall i :: 0 <= i < n && wp(i) > 0 && !inCp(i) ==> Rp * wp(i) <= c * Wp
+  requires before == (if inC(0) then c else R * w(0) / W)
+  requires after == Rp * wp(0) / Wp
+  requires forall i :: fp(i) == (if 0 <= i < n && wp(i) > 0 then (if inCp(i) then c * Wp else Rp * wp(i)) else 0)
+  requires S(n, fp) == Wp * T
+  requires W > 0 && after < before
+  ensures false
+{
+  RwFirstBelow(c, R, W, Rp, Wp, w(0), wp(0), inC(0), before, after);
+  var f := (i: int) => if 0 <= i < n && w(i) > 0 then (if inC(i) then c * W else R * w(i)) else 0;
+  RwShareSum(S, n, c, R, W, T, cnt, w, inC, f);
+  var a := (i: int) => Wp * f(i) + 0 * f(i);
+  var ap := (i: int) => W * fp(i) + 0 * fp(i);
+  RwSumLin(S, n, f, f, a, Wp, 0);
+  RwSumLin(S, n, fp, fp, ap, W, 0);
+  RwNoDropPoints(n, c, R, W, Rp, Wp, w, wp, inC, inCp, f, fp, a, ap);
+  RwSumLt(S, n, ap, a, 0);
+  RwSwap(Wp, W, T);
+}
+
+lemma RwNoDropPoints(n: int, c: int, R: int, W: int, Rp: int, Wp: int, w: int -> int, wp: int -> int, inC: int -> bool, inCp: int -> bool, f: int -> int, fp: int -> int, a: int -> int, ap: int -> int)
+  requires n > 0 && c >= 0 && R >= 0 && Rp >= 0 && W > 0 && Wp > 0 && Rp * W < R * Wp
+  requires forall i :: 0 <= i < n ==> w(i) >= 0 && wp(i) >= 0 && (w(i) > 0 <==> wp(i) > 0)
+  requires forall i :: 0 < i < n ==> wp(i) == w(i)
+  requires wp(0) >= w(0) > 0 && !inCp(0)
+  requires forall i :: 0 <= i < n && inC(i) ==> w(i) > 0 && R * w(i) >= c * W
+  requires forall i :: 0 <= i < n && w(i) > 0 && !inC(i) ==> R * w(i) <= c * W
+  requires forall i :: 0 <= i < n && inCp(i) ==> wp(i) > 0 && Rp * wp(i) >= c * Wp
+  requires forall i :: 0 <= i < n && wp(i) > 0 && !inCp(i) ==> Rp * wp(i) <= c * Wp
+  requires forall i :: f(i) == (if 0 <= i < n && w(i) > 0 then (if inC(i) then c * W else R * w(i)) else 0)
+  requires forall i :: fp(i) == (if 0 <= i < n && wp(i) > 0 then (if inCp(i) then c * Wp else Rp * wp(i)) else 0)
+  requires forall i :: a(i) == Wp * f(i) + 0 * f(i)
+  requires forall i :: ap(i) == W * fp(i) + 0 * fp(i)
+  requires W * (Rp * wp(0)) < Wp * (if inC(0) then c * W else R * w(0))
+  ensures forall i :: 0 <= i < n ==> ap(i) <= a(i)
+  ensures ap(0) < a(0)
+{
+  forall i | 0 <= i < n
+    ensures ap(i) <= a(i)
+  {
+    if i == 0 {
+      assert a(i) == Wp * (if inC(0) then c * W else R * w(0));
+    } else if w(i) > 0 {
+      RwPointAbove(c, R, W, Rp, Wp, w(i), inC(i), inCp(i));
+    }
+  }
+}
+
+lemma RwNoDropZero(S: (int, int -> int) -> int, n: int, T: int, c: int, R: int, W: int, cnt: int, Rp: int, Wp: int, cntp: int, w: int -> int, wp: int -> int, inC: int -> bool, inCp: int -> bool, before: int, after: int, fp: int -> int)
+  requires forall n: int, f: int -> int :: S(n, f) == Std.Collections.Seq.FoldLeft((acc: int, i: int) => acc + f(i), 0, seq(if n < 0 then 0 else n, (i: int) => i))
+  requires n > 0 && c >= 0 && R >= 0 && Rp >= 0 && Wp > 0
+  requires R + cnt * c == T
+  requires cnt == S(n, (i: int) => if 0 <= i < n && inC(i) then 1 else 0)
+  requires forall i :: 0 <= i < n ==> (w(i) > 0 <==> wp(i) > 0)
+  requires w(0) > 0 && !inCp(0)
+  requires forall i :: 0 <= i < n && inC(i) ==> w(i) > 0
+  requires forall i :: 0 <= i < n && w(i) > 0 && !inC(i) ==> W > 0
+  requires forall i :: 0 <= i < n && wp(i) > 0 && !inCp(i) ==> Rp * wp(i) <= c * Wp
+  requires before == (if inC(0) then c else R * w(0) / W)
+  requires after == Rp * wp(0) / Wp
+  requires forall i :: fp(i) == (if 0 <= i < n && wp(i) > 0 then (if inCp(i) then c * Wp else Rp * wp(i)) else 0)
+  requires S(n, fp) == Wp * T
+  requires W == 0 && after < before
+  ensures false
+{
+  assert inC(0);
+  RwFloorLt(Rp * wp(0), Wp, c);
+  var inB := (i: int) => if 0 <= i < n && inC(i) then 1 else 0;
+  var gg := (i: int) => (c * Wp) * inB(i) + 0 * inB(i);
+  RwSumLin(S, n, inB, inB, gg, c * Wp, 0);
+  forall i | 0 <= i < n
+    ensures fp(i) <= gg(i)
+  {
+    if w(i) > 0 {
+      assert inC(i);
+    }
+  }
+  assert fp(0) < gg(0);
+  RwSumLt(S, n, fp, gg, 0);
+  RwZeroArith(c, Wp, cnt, T, R, S(n, gg));
+}
+
+lemma RwZeroArith(c: int, Wp: int, cnt: int, T: int, R: int, G: int)
+  requires c >= 0 && Wp > 0 && R >= 0 && R + cnt * c == T
+  requires G == (c * Wp) * cnt + 0 * cnt
+  ensures G <= Wp * T
+{
+  RwMulLe(cnt * c, T, Wp);
+  RwRot(c, Wp, cnt);
 }
 
 lemma RwMain(V: seq<int> -> int, S: (int, int -> int) -> int, total: seq<int>, projects: seq<ProjectMonth>, extra: seq<int>)
