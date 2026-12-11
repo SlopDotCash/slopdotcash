@@ -208,6 +208,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const run = runs.find((entry) => entry.id === wide.id)
       const [row] = try stored(wide.vault)
       const entries = try orDie(Effect.try(() => JSON.parse((row as { readonly entries: string }).entries))) as ReadonlyArray<{ readonly actorId: string; readonly gross: string }>
+      try scorePrizeSplits()
+      const wideView = try prizeStandingsOf(wide.id)
       const picks = try splitPot(1)
       try closeWindow(picks.windowEnd)
       const pickRuns = try scorePrizeSplits()
@@ -217,6 +219,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const afterMissed = try scorePrizeSplits()
       const missedView = try prizeStandingsOf(late.id)
       assert.deepStrictEqual([run?.outcome, run?.cut], ["written", 19])
+      assert.equal(wideView.view === "proposed" ? wideView.cut : undefined, 19)
       assert.equal(entries.length, 500)
       assert.ok(try orDie(Effect.try(() => entries.every((entry) => BigInt(entry.gross) > 0n && entry.actorId !== "1001"))))
       assert.equal(pickRuns.some((entry) => entry.id === picks.id), false)

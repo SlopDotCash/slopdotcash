@@ -109,10 +109,14 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "600 seconds" })((it) =
     world.pool.price = 80n
     try hours(world, day1 + 24 * hourMs, 7 * 24 - 1)
     const insideTheBand = try storedOf(world)
-    const weekly = try pass(world, millisOf("2026-12-09T00:07:00.000Z"))
+    world.pool.price = undefined
+    const unreadableWeekly = try pass(world, millisOf("2026-12-09T00:07:00.000Z"))
+    const keptWeekly = try storedOf(world)
+    world.pool.price = 80n
+    const weekly = try pass(world, millisOf("2026-12-09T01:07:00.000Z"))
     const last = try storedOf(world)
     try Effect.try(() => assert.deepStrictEqual(
-      { before, unset, first, again, afterFirst, insideTheBand: insideTheBand.rates, weekly, last: last.rates, unexpected: world.net.unexpected },
+      { before, unset, first, again, afterFirst, insideTheBand: insideTheBand.rates, unreadableWeekly, keptWeekly: keptWeekly.rates, weekly, last: last.rates, unexpected: world.net.unexpected },
       {
         before: { sampled: true, sample: "stored", rate: null },
         unset: { rates: [], samples: 23 },
@@ -120,8 +124,10 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "600 seconds" })((it) =
         again: { sampled: false, sample: "already_read", rate: null },
         afterFirst: { rates: [firstRate], samples: 24 },
         insideTheBand: [firstRate],
-        weekly: { sampled: true, sample: "stored", rate: { slopPerUsd: "80", effectiveAt: "2026-12-09T01:00:00.000Z", reason: "weekly" } },
-        last: [firstRate, { effective_at: "2026-12-09T01:00:00.000Z", slop_per_usd: "80", source: `${label}:weekly` }],
+        unreadableWeekly: { sampled: false, sample: "source_unavailable", rate: null },
+        keptWeekly: [firstRate],
+        weekly: { sampled: true, sample: "stored", rate: { slopPerUsd: "80", effectiveAt: "2026-12-09T02:00:00.000Z", reason: "weekly" } },
+        last: [firstRate, { effective_at: "2026-12-09T02:00:00.000Z", slop_per_usd: "80", source: `${label}:weekly` }],
         unexpected: [],
       },
     ))
