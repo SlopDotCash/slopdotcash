@@ -246,7 +246,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
     } else return null;
     if (oldRemaining < 0 || newRemaining < 0) return null;
   }
-  if (!hunks || oldRemaining || newRemaining) return null;
+  if (!hunks || oldRemaining || newRemaining || additions + deletions === 0) return null;
   return { path, additions, deletions };
 }
 

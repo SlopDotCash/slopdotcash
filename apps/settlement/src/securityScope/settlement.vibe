@@ -17,7 +17,7 @@ import { bountyFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../k
 import { NETWORKS, type NetworkKey, chainFamily, isChain, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import type { Alongside } from "../direct/journal.vibe"
 import { type ReviewedDeployment, reviewedPolicy } from "../vault/policy.vibe"
-import { awardAsset, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
+import { ReservationsUnreadable, awardAsset, outstandingReservations, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
 
 module limbs {
   import type { Json } from "@repo/ports/backend"
@@ -249,7 +249,12 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   const vaultGross = onTop ? sponsoredReservedBase(reserved) : reserved
   if (vaultGross > maxBaseUnitsForChain(reviewed.chain)) return try refuse("paymentTermsMismatch")
   const free = baseUnits(snapshot.free_balance)
-  if (free === undefined || free < vaultGross) return try refuse("paymentFundsUnavailable")
+  if (free === undefined) return try refuse("paymentFundsUnavailable")
+  const outstanding = outstandingReservations(program.projectId, terms, reviewed.network, snapshot, context.caseId) catch effect (error) => match (error) {
+    when ReservationsUnreadable: throw new RowMismatch({ text: "security_award_reservations", issue: error.reason });
+    default: throw error;
+  }
+  if (free - outstanding < vaultGross) return try refuse("paymentFundsUnavailable")
   const source = try randomToken(32)
   const obligationId = try obligationOf(reviewed, source)
   const revision = context.revision + 1

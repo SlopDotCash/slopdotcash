@@ -51,6 +51,7 @@ const importedReporter = "405"
 const secondImported = "406"
 const claimant = "407"
 const mismatched = "408"
+const revisingReporter = "410"
 const advisoryList = "GET /repos/slop-test/intake/security-advisories?"
 const registered = ["registered-a", "registered-b", "registered-c", "registered-d"]
 let keys = 0
@@ -168,7 +169,7 @@ effect function outcome<A, E, R>(program: A!E!R) {
 
 effect function submit(world: World, as: string, project: string, summary: string) {
   keys += 1
-  const answer = try promise(() => request(world, "/api/v1/security-submissions", { as, json: { projectId: project, idempotencyKey: `cases-journey-key-${keys}`.padEnd(20, "0"), origin: "slop", report: { summary, description: `${summary}, described with enough detail to reproduce it safely.`, severity: "high" } } }))
+  const answer = try promise(() => request(world, "/api/v1/security-submissions", { as, json: { projectId: project, idempotencyKey: `cases-journey-key-${String(keys).padStart(6, "0")}`, origin: "slop", report: { summary, description: `${summary}, described with enough detail to reproduce it safely.`, severity: "high" } } }))
   if (answer.status !== 201) return try die(new Error(`report not received: ${answer.status}`))
   return (answer.body as { readonly submission: { readonly caseId: string } }).submission.caseId
 }
@@ -451,6 +452,36 @@ effect function legacyReceipts(cases: Cases.Shape) {
   })
 }
 
+effect function analysedAt(world: World, caseId: string, version: number, advisoryDigest: string) {
+  const at = new Date().toISOString()
+  try promise(() => rows(world, "INSERT INTO security_case_analyses (case_id, attempt, state, prompt_revision, summary, advisory_digest, started_at, finished_at, report_version) SELECT ?1, COALESCE(MAX(attempt), 0) + 1, 'complete', 'test-v1', 'Fixture analysis of the saved version.', ?2, ?3, ?3, ?4 FROM security_case_analyses WHERE case_id = ?1", caseId, advisoryDigest, at, version))
+}
+
+effect function revisedAfterAnalysis(cases: Cases.Shape, summary: string) {
+  const { world } = cases
+  const caseId = try submit(world, revisingReporter, paid, summary)
+  try analysedAt(world, caseId, 1, "1".repeat(64))
+  try promise(() => rows(world, "UPDATE security_submission_intake SET review_decision='request-information', review_reason='Show the affected amount.', reviewed_at=?, reviewed_by=?, revision=revision+1 WHERE case_id=?", new Date().toISOString(), maintainer, caseId))
+  const [intake] = try promise(() => rows(world, "SELECT submission_id, revision FROM security_submission_intake WHERE case_id=?", caseId))
+  const answer = try promise(() => request(world, `/api/v1/security-submissions/${String(intake?.submission_id)}/report`, { as: revisingReporter, json: { expectedRevision: intake?.revision, report: { summary: `${summary}, revised`, description: `${summary}, revised with enough detail to reproduce it safely.`, severity: "high" } } }))
+  if (answer.status !== 200) return try die(new Error(`report not revised: ${answer.status}`))
+  return caseId
+}
+
+effect function currentVersionEvidence(cases: Cases.Shape) {
+  const { world } = cases
+  const analysed = try revisedAfterAnalysis(cases, "Liquidation skips the health factor check")
+  try analysedAt(world, analysed, 2, "2".repeat(64))
+  const unanalysed = try revisedAfterAnalysis(cases, "Bridge mints twice for one deposit")
+  const decidedAnalysed = stateOf(try act(maintainer, analysed, "decide", decision("health-factor-skip")))
+  const decidedUnanalysed = stateOf(try act(maintainer, unanalysed, "decide", decision("bridge-double-mint")))
+  const recorded = try promise(() => rows(world, "SELECT c.id, i.report_version, c.evidence_digest FROM security_cases c JOIN security_submission_intake i ON i.case_id = c.id WHERE c.id IN (?, ?) ORDER BY c.id = ? DESC", analysed, unanalysed, analysed))
+  try same({ decided: [decidedAnalysed.receipt, decidedUnanalysed.receipt], recorded }, {
+    decided: ["confirmed", "confirmed"],
+    recorded: [{ id: analysed, report_version: 2, evidence_digest: "2".repeat(64) }, { id: unanalysed, report_version: 2, evidence_digest: null }],
+  })
+}
+
 type WebHandler = (request: globalThis.Request, context: Context.Context<Execution>) => Promise<globalThis.Response>
 
 interface AuthorityReads {
@@ -543,6 +574,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const cases = try Cases
     provide shellOf(cases) {
       try independentDecisions(cases)
+    }
+  })
+
+  it.effect('A decision on a revised report records only the current version\'s complete analysis digest (spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable")', () => effect {
+    const cases = try Cases
+    provide shellOf(cases) {
+      try currentVersionEvidence(cases)
     }
   })
 

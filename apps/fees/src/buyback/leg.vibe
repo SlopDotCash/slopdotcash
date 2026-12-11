@@ -357,7 +357,7 @@ effect function evaluate(running: Running, settings: LegSettings) {
 effect function settleEvm(running: Running, record: SendRecord, tx: number) {
   const status = try attemptStatus(record.txs.map((attempt) => attempt as Hex))
   if (status.kind !== "Landed") {
-    if (status.kind === "Unlanded" && record.state === "unknown") {
+    if (status.kind === "Unlanded" && !status.latestSeen && !(status.seen.length === 0 && record.nonce !== null && status.latestNonce > (try big(String(record.nonce))))) {
       const again = try broadcastEvm(record.latestRaw as Hex)
       try Effect.logInfo("fee_send_rebroadcast", { network: running.leg.network, txId: record.txs[record.txs.length - 1] ?? record.tx, accepted: again.kind === "Accepted" })
     }

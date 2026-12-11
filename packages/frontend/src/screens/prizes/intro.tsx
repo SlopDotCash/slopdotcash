@@ -1,4 +1,4 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
 import { buttonVariants } from "@repo/ui";
 import { prizesOpen } from "./gate.ts";
 
@@ -61,7 +61,8 @@ export function PrizesExplainer() {
           listed on Slop Cash, so its maintainers have agreed to take part.
         </li>
         <li>
-          You fund the prize in USDC on Base or USDG on Robinhood Chain. The
+          You fund the prize in USDC on Base or USDG on Robinhood Chain, or in a
+          project token Slop has reviewed for that network. The
           prize is shown to contributors only once the full amount is in.
         </li>
         <li>
@@ -97,16 +98,23 @@ export function PrizesExplainer() {
       <p>
         Each prize is its own contract, and it cannot be upgraded. Once funded,
         the money stays in it until the awards are made or the payout deadline
-        passes. You cannot take it back during the window, so contributors can
-        see the prize is real before they start. Slop does not hold the money.
+        passes. For a split prize whose split has not been committed, leftover
+        money stays locked until 90 days after the window ends, even if the
+        payout deadline is sooner. You cannot take it back during the window,
+        so contributors can see the prize is real before they start. Slop does
+        not hold the money.
       </p>
 
       <h2>What it costs</h2>
       <p>
-        Setting up a prize is free. Slop keeps 2% of each award paid. Money
-        left over after the payout deadline goes back to you, less 2%. An award
-        a contributor never collects goes back to you, less 2%, a year after it
-        was made.
+        Each event pays one flat fee, set by its total prize amount. The 2%
+        the prize contract keeps from each award counts toward that fee. Your
+        first event is free. Ask us for the fee at{" "}
+        <a href="mailto:hello@slop.cash">hello@slop.cash</a>. Money
+        left over goes back to you, less 2%, after the payout deadline, or 90
+        days after the window ends for a split prize whose split has not been
+        committed. An award a contributor never collects goes back to you, less
+        2%, a year after it was made.
       </p>
 
       <h2>What Slop does not do</h2>

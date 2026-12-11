@@ -833,6 +833,7 @@ export const getPointsXProfile = {
 export const postPointsXStart = {
   ...withOriginForbiddenNoStoreAndPointsUnavailable,
   xNotConfigured: { status: 503, error: "x_not_configured", headers: jsonNoStoreV2 },
+  publicVisibilityRequired: { status: 409, error: "public_visibility_required", headers: jsonNoStoreV2 },
 } as const
 
 export const postPointsXVisibility = {

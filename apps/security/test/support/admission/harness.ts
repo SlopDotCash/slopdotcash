@@ -1,7 +1,7 @@
 // spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "A fresh clean scan of every repository lifts a flag-only pause"
 import { Effect, Redacted } from "effect";
 import { Response } from "miniflare";
-import type { D1Database, R2Bucket } from "@repo/platform/bindings";
+import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings";
 import { base64url, ed25519Sign, sha256Hex, webCrypto } from "@repo/platform/crypto";
 import { signatureHeaders, signedMessage } from "@repo/platform/signed";
 import { type StartedWorker, bundle, database, migrate, startWorker, storage } from "@repo/platform/testing";
@@ -61,6 +61,11 @@ export const configuredKeys = Buffer.from(bytesOf(serviceKey.publicKey)).toStrin
 
 function answer(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+}
+
+/** @throws {never} */
+export function fetcher(reply: (path: string) => unknown): Fetcher {
+  return { fetch: (sent: Request) => Promise.resolve(answer(reply(new URL(sent.url).pathname))) } as unknown as Fetcher;
 }
 
 async function boot(keys: string): Promise<World> {

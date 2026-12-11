@@ -34,6 +34,7 @@ export schema PrizeDraftBody {
   readonly repositories: ReadonlyArray<string>
   readonly network: "base-mainnet" | "robinhood-mainnet"
   readonly rule: "split" | "picks"
+  readonly token?: string
   readonly statedAmount: string
   readonly windowStart: number
   readonly windowEnd: number

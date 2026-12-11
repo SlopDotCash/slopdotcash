@@ -29,6 +29,7 @@ export interface ProjectEvent {
   readonly event: Action["event"]
   readonly by: number
   readonly revision?: Recorded
+  readonly basedOn?: number
   readonly alongside?: ReadonlyArray<Statement>
 }
 
@@ -43,6 +44,7 @@ export const ProjectEventsLive = Layer.effect(ProjectEvents, effect {
       send(action) catch effect (error) => {
         if (error._tag === "Rejected") throw new ProjectRefused({ reason: error._tag })
         if (error._tag === "NotAState") throw new RowMismatch({ text: "project composition", issue: `project ${action.projectId} does not decode` })
+        if (error._tag === "RevisionMismatch" && error.field === "revision" && action.basedOn !== undefined) throw new ProjectRefused({ reason: error._tag })
         if (error._tag === "RevisionMissing" || error._tag === "RevisionMismatch" || error._tag === "ApplicationMissing") return try die(error)
         throw error
       }
