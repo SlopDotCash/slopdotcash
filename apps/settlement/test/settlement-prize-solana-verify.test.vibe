@@ -6,7 +6,8 @@ import { outbound } from "@repo/platform/http"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
 import type { Instruction } from "../src/chain/solana/transactions.ts"
-import { NETWORKS, PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../gen/settlement__money.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
 import { DeploymentRefused, SolanaPrizePin } from "../src/vault/pins.vibe"
 import { PolicyInvalid, reviewedEntries } from "../src/vault/policy.vibe"
 import { type SolanaPrizeFacts, solanaPrizePin, verifySolanaPrize } from "../src/vault/solanaPrize.vibe"
@@ -127,7 +128,7 @@ effect function decodedPin(value: unknown) {
 }
 
 effect function policyVerdict(deployments: ReadonlyArray<unknown>) {
-  const policy = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "solana", feeBasisPoints: PAYOUT_FEE_BASIS_POINTS, withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS, feeMode: "deduct-from-gross", deployments }
+  const policy = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "solana", feeBasisPoints: payoutFeeBasisPoints, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", deployments }
   return reviewedEntries("prize-pot", policy, "ordinary") catch effect (error) => match (error) {
     when PolicyInvalid: error.message;
     default: throw error;
