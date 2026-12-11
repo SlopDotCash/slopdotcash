@@ -144,7 +144,9 @@ release that ends other than successful or cancelled, while nothing newer is
 served, has its failed jobs rerun once. A publishing release superseded
 again is dispatched again, at most three attempts in all; a failure that is
 not a supersession ends the follow-up. The release's freshness check
-publishes only data at least as new as what is live.
+publishes only data at least as new as what is live. A publishing release
+that GitHub does not list yet is read again every fifteen seconds, at most
+twenty times, before the follow-up fails.
 
 ```quint
 pure val maxPublishAttempts = 3
@@ -244,7 +246,8 @@ dispatch and its path `.github/workflows/deploy.yml`. A follow-up on any
 other run, or on one that has not completed, does nothing. Otherwise it reads
 only the run's job and step results: exactly one "Prepare checked browser
 bundle" job, whose single "Generate live contribution data" step decides
-`collected` (job and step succeeded) and `collectionFailed` (step failed);
+`collected` (job and step succeeded) and `collectionFailed` (the step failed,
+or the collection was lost after it finished);
 `published` is the success of the "Publish the release's data generation"
 step of the "Deploy trusted production bundle" job or, for a data-only run,
 of the "Publish collected data without a code release" job with its "Publish
@@ -273,6 +276,27 @@ pure def lawFreshOnlyAfterFailure(followed: FollowedRun, repository: str, releas
   followUpOf(followed, repository, release) == FreshCollection implies release.collectionFailed
 pure def lawPublishedReleaseNotRepublished(followed: FollowedRun, repository: str, release: ReleaseRead): bool =
   release.published implies followUpOf(followed, repository, release) != PublishCollection
+```
+
+### A collection its own release lost after it finished counts as failed
+
+Between 7 and 10 December 2026 three collections finished after six hours or
+more and a later step of the same "Prepare checked browser bundle" job then
+failed. The release kept nothing to publish, its follow-up found no failed
+collection, and the live data stood still for two days. So a collection whose
+"Generate live contribution data" step succeeded in a job that then failed
+counts as a failed collection everywhere one is counted or answered: its
+follow-up resumes it or starts afresh, and it is one of the day's failures.
+A cancelled job is not a failed one.
+
+```quint
+pure def collectionFailedBy(jobFailed: bool, stepSucceeded: bool, stepFailed: bool): bool =
+  stepFailed or (jobFailed and stepSucceeded)
+pure def lawLostCollectionIsCollectedAgain(followed: FollowedRun, repository: str, resumed: bool, checkpointSaved: bool): bool =
+  (trustedMainRelease(followed, repository) and followed.completed) implies
+    followUpOf(followed, repository, { collected: false, collectionFailed: collectionFailedBy(true, true, false),
+      resumed: resumed, published: false, checkpointSaved: checkpointSaved }) != NoFollowUp
+pure def lawKeptCollectionDidNotFail(stepSucceeded: bool): bool = not(collectionFailedBy(false, stepSucceeded, false))
 ```
 
 ### A dispatched collection defers the retained-copy check only once the month's closing data is imported
