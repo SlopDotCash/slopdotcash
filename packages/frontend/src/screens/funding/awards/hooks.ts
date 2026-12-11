@@ -91,7 +91,7 @@ function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number
       entry.generation += 1;
       const mine = entry.generation;
       publish(entry, { status: "running" });
-      void run(runtime, followAwards(account, githubId)).then((done) => {
+      void run(runtime, followAwards(account, githubId, () => entry.account === account && entry.generation === mine)).then((done) => {
         if (entry.account === account && entry.generation === mine) publish(entry, done.ok ? { status: "done", value: done.value } : { status: "failed", message: done.message });
       });
     }

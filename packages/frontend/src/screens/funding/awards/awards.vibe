@@ -145,22 +145,24 @@ function stopped(message: string) {
   return new AwardsStopped({ message })
 }
 
-effect function accept(view: MonthlyOwnerView, expectedActor?: string) {
+effect function accept(view: MonthlyOwnerView, expectedActor?: string, live?: () => boolean) {
   const { project, period, released, shown } = try AwardsDesk
   if (view.projectId !== project.id || view.period !== period) throw stopped(awardMessages.unverified)
+  if (live !== undefined && !live()) return view
   if (expectedActor !== undefined && (try SubscriptionRef.get(shown)).actor !== expectedActor) return view
   released.network = deploymentOf(view.deployment)?.network ?? ""
-  try SubscriptionRef.update(shown, (current) => (expectedActor !== undefined && current.actor !== expectedActor ? current : { ...current, view }))
+  try SubscriptionRef.update(shown, (current) => ((expectedActor !== undefined && current.actor !== expectedActor) || (live !== undefined && !live()) ? current : { ...current, view }))
   return view
 }
 
-export effect function followAwards(account: number, githubId: string) {
+export effect function followAwards(account: number, githubId: string, live?: () => boolean) {
   const { monthly, shown } = try AwardsDesk
   const actor = account === 0 ? "" : githubId
-  try SubscriptionRef.set(shown, { view: undefined, actor })
+  if (live !== undefined && !live()) return undefined
+  try SubscriptionRef.update(shown, (current) => (live !== undefined && !live() ? current : { view: undefined, actor }))
   try monthly.follow(account, githubId, false)
   if (account === 0) return undefined
-  return try accept((try monthly.readMonth()).view, actor)
+  return try accept((try monthly.readMonth()).view, actor, live)
 }
 
 export effect function refreshAwards() {
