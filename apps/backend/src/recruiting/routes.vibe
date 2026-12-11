@@ -164,7 +164,14 @@ effect function introductionHandler(actor: Actor) {
       projectId,
     },
     nowMs,
+    dailyIntroLimit,
   )
+  if (delivered === undefined) {
+    if ((try recentIntroCountForRequester(actor.githubId, nowMs)) >= dailyIntroLimit) {
+      throw refused(429, "rate_limited", "Too many introduction requests today. Try again tomorrow.")
+    }
+    throw refused(409, "introduction_already_sent", "You have already sent an introduction request to this contributor recently.")
+  }
   return json(delivered, 201, privateHeaders)
 }
 
