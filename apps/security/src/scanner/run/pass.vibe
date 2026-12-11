@@ -196,7 +196,7 @@ effect function scanAcquired(machine: Machine.Shape, assignment: Assignment, dir
   const queued: QueuedScan = { ...assignment, repository: inputs.repository }
   const compose = (specialist: ScannerEvidence | null) => effect {
     const completedAt = try isoNow()
-    return try orDie(Effect.try(() => composeScanResult({ queued, inspection, policyVersion: settings.policyVersion, runId, startedAt, completedAt, primary, specialist, execution: isolated.execution, executionEvidenceSha256s, sourceInventorySha256 })))
+    return try orDie(Effect.try(() => composeScanResult({ queued, inspection, policyVersion: settings.policyVersion, runId, startedAt, completedAt, primary, specialist, execution: isolated.execution, executionEvidenceSha256s, executionItemSha256s: isolated.executionItemSha256s, sourceInventorySha256 })))
   }
   const first = try compose(null)
   const { ambiguous } = first

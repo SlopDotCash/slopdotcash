@@ -9,9 +9,11 @@ function isJsonMediaType(value: string): boolean {
   const [mediaType, ...params] = value.split(";");
   if ((mediaType ?? "").trim().toLowerCase() !== "application/json") return false;
   for (const param of params) {
-    const [rawKey, rawValue] = param.split("=", 2);
-    if ((rawKey ?? "").trim().toLowerCase() === "charset") {
-      const charset = (rawValue ?? "").trim().replace(/^"|"$/gu, "").toLowerCase();
+    const equals = param.indexOf("=");
+    const rawKey = equals === -1 ? param : param.slice(0, equals);
+    if (rawKey.trim().toLowerCase() === "charset") {
+      const rawValue = equals === -1 ? "" : param.slice(equals + 1).trim();
+      const charset = (rawValue.length >= 2 && rawValue.startsWith("\"") && rawValue.endsWith("\"") ? rawValue.slice(1, -1) : rawValue).toLowerCase();
       if (charset !== "utf-8") return false;
     }
   }

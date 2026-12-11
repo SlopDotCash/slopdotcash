@@ -226,7 +226,7 @@ export function encodeHeaderValue(value: string): string {
   //@ ensures forall(k, 0 <= k && k < \result.length ==> isMailCode(\result.charCodeAt(k)))
   const clean = stripControls(value);
   const ascii = isAsciiText(clean);
-  if (ascii) return clean;
+  if (ascii && !clean.includes("=?")) return clean;
   let out = "";
   let start = 0;
   let size = 0;

@@ -297,27 +297,27 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     try batch([
       ...requested("vr-week1", 7, at(20_000)),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-week1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-week1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 1, ${at(20_000)})`,
     ])
     clock.set(t0 + 20_010_000)
-    const fifth = try claimed(try startRun(), "vr-week1")
-    try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [])
+    const ending = try claimed(try startRun(), "vr-week1")
+    try recordOutcome(ending.claim, { ...publishable, evidenceComplete: false }, [])
     const ended = try claimRequest(try startRun(), "vr-week1")
     try batch(requested("vr-week2", 7, at(20_020)))
     clock.set(t0 + 20_030_000)
     const settled = try claimed(try startRun(), "vr-week2")
     try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
     try same({ ended, rows: try processing("vr-week") }, { ended: undefined, rows: [
-      { delivery_id: "vr-week1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
-      { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 5, incomplete_since: null },
+      { delivery_id: "vr-week1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(20_000) },
+      { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 2, incomplete_since: null },
     ] })
   })
-  it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked four times ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
+  it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked once ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
     try batch([
       sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-sib-owner", 9, at(30_000)),
       ...requested("vr-sib-1", 9, at(20_000)),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 1, ${at(20_000)})`,
       ...requested("vr-try-1", 10, at(20_000)),
       sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, retries) VALUES ('vr-try-1', '', '', 'waiting', 'retry', ${at(20_000)}, ${at(20_000)}, 7)`,
       ...requested("vr-bad-1", 11, at(20_000)),
@@ -340,8 +340,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { delivery_id: "vr-try-1", reason: "threw:GitHubUnavailable", retries: 0 },
       ],
       rows: [
-        { delivery_id: "vr-sib-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
-        { delivery_id: "vr-sib-owner", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(30_010) },
+        { delivery_id: "vr-sib-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(20_000) },
+        { delivery_id: "vr-sib-owner", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(30_010) },
         { delivery_id: "vr-try-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: at(30_010) },
       ],
     })

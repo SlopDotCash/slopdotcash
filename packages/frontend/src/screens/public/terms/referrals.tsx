@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const referrals: TermsPage = {
   title: "Project referral program",
-  stamp: "Terms set 11 November 2026. Status updated 5 December 2026.",
+  stamp: "Terms set 11 November 2026. Terms updated 11 December 2026. Status updated 5 December 2026.",
   status: (
     <>
       <p>
@@ -112,6 +112,11 @@ export const referrals: TermsPage = {
       <ul>
         <li>
           Payouts in a project's own token or any other non-stablecoin asset.
+        </li>
+        <li>
+          Payouts from a treasury-funded pool: a vault that had received a
+          deposit from the Slop Cash treasury or operating wallet by the time
+          it paid. Payouts made before the first such deposit still count.
         </li>
         <li>Projects under a public hold.</li>
         <li>Accounts under a participation ban.</li>

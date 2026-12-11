@@ -81,7 +81,7 @@ effect function excludedOf(row: SplitPotRow) {
 effect function record(run: PrizeSplitRun) {
   const at = try isoNow()
   try (try D1).run(sql`INSERT INTO prize_split_runs (pot_id, outcome, round, recipients, cut, checked_at) VALUES (${run.id}, ${run.outcome}, ${run.round ?? null}, ${run.recipients ?? null}, ${run.cut ?? null}, ${at})
-    ON CONFLICT (pot_id) DO UPDATE SET outcome = excluded.outcome, round = excluded.round, recipients = excluded.recipients, cut = excluded.cut, checked_at = excluded.checked_at`)
+    ON CONFLICT (pot_id) DO UPDATE SET outcome = excluded.outcome, round = excluded.round, recipients = COALESCE(excluded.recipients, prize_split_runs.recipients), cut = COALESCE(excluded.cut, prize_split_runs.cut), checked_at = excluded.checked_at`)
   if (run.outcome !== "window_open") try Effect.logInfo("prize_split_step", { id: run.id, outcome: run.outcome, round: run.round ?? 0 })
   return run
 }

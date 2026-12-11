@@ -168,7 +168,10 @@ function upsertActive(account: MarketplaceAccount, plan: MarketplacePlan, effect
       effective_at = excluded.effective_at,
       next_billing_date = excluded.next_billing_date,
       updated_at = excluded.updated_at
-    WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at`
+    WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at
+       OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at
+           AND slopbot_marketplace_accounts.cancelled_at IS NULL
+           AND slopbot_marketplace_accounts.pending_plan_tier = excluded.plan_tier)`
 }
 
 function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: string) {
@@ -193,7 +196,8 @@ function updatePending(accountId: number, login: string, pendingPlan: Marketplac
   const tier = planToStored[pendingPlan]
   return sql`UPDATE slopbot_marketplace_accounts
     SET account_login = ${login}, pending_plan_tier = ${tier}, effective_at = ${effectiveAt}, updated_at = ${at}
-    WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}`
+    WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}
+      AND NOT (${tier} <> 'none' AND effective_at = ${effectiveAt} AND plan_tier = ${tier})`
 }
 
 function purchaseWrites(change: PurchaseChange, before: Subscription, at: string): ReadonlyArray<Statement> {

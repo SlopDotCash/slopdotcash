@@ -16,7 +16,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, evidenceMatchesRepository, findRepository } from "../evidence/types.vibe"
 import { validateEvidenceAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { formatValuePolicyFiles, producerRecognized } from "../inference/publish.vibe"
+import { formatValuePolicyFiles, producerAdmitted } from "../inference/publish.vibe"
 import { retainedCopyBindings } from "../retained/copy.vibe"
 import { retention } from "../retained/repair.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
@@ -71,11 +71,11 @@ schema RecordIdentity {
   readonly revisionReason: string | null
 }
 
-schema Producer {
-  readonly producerRevision: string
-  readonly assessedAt: string
-  readonly model: { provider: string; requested: string; reported: string }
-}
+const Producer = Schema.Struct({
+  producerRevision: Schema.String,
+  assessedAt: Schema.String,
+  model: Schema.Unknown,
+})
 
 const LatestFields = Schema.Struct({
   contextPaths: Schema.optionalKey(Schema.Unknown),
@@ -636,7 +636,7 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
     || latest.sourceDigest !== sourceDigest || latest.rubricVersion !== valueRubricVersion)
     return { ...common, status: "stale" as const }
   const producer = Schema.decodeUnknownEffect(Producer)(latestJson) catch effect () => { throw refused(producerInvalid) }
-  if (!shaPattern.test(producer.producerRevision) || !Number.isFinite(Date.parse(producer.assessedAt)) || !producerRecognized(producer.model)) throw refused(producerInvalid)
+  if (!shaPattern.test(producer.producerRevision) || !Number.isFinite(Date.parse(producer.assessedAt)) || !producerAdmitted(producer.model)) throw refused(producerInvalid)
   const assessment = validateEvidenceAssessment(latest.assessment, evidence)
   if (assessment === undefined) throw refused(assessmentInvalid)
   return { ...common, status: assessment.status, record: latestJson, assessment }
