@@ -335,6 +335,7 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
     const escalating = try composed({ findings: ["low"] }, null)
     const cleared = try composed({ findings: ["low", "info"] }, { findings: ["medium", "low"], partial: ["unsafe-execution"], gaps: [outsideGap("unsafe-execution")] })
     const critical = try composed({ findings: ["critical"] }, {})
+    const specialistBlocking = try composed({}, { findings: ["critical"] })
     const partial = try composed({ findings: ["low"] }, { partial: ["wallet-drainer"] })
     const outcomes = (scan: typeof cleared) => ({
       disposition: scan.result.disposition,
@@ -343,11 +344,12 @@ describe('Scan clearance (spec/security/admission.md, "The primary review decide
       blocking: resultProblems({ ...scan.result, disposition: "clean" }).length > 0,
     })
     assert.deepStrictEqual(
-      { escalates: escalating.needsSpecialist, cleared: outcomes(cleared), critical: outcomes(critical), partial: outcomes(partial) },
+      { escalates: escalating.needsSpecialist, cleared: outcomes(cleared), critical: outcomes(critical), specialistBlocking: outcomes(specialistBlocking), partial: outcomes(partial) },
       {
         escalates: true,
         cleared: { disposition: "clean", primary: "PrimaryEscalate", specialist: "SpecialistClean", blocking: false },
         critical: { disposition: "incomplete", primary: "PrimaryBlocking", specialist: "SpecialistClean", blocking: true },
+        specialistBlocking: { disposition: "incomplete", primary: "PrimaryClean", specialist: "SpecialistBlocking", blocking: true },
         partial: { disposition: "incomplete", primary: "PrimaryEscalate", specialist: "SpecialistClean", blocking: true },
       },
     )
