@@ -181,7 +181,7 @@ function Bundle({ bundle, notices, readAtMs, busy = false, onOpen, onMark, onAck
         sender={look.sender}
         subject={
           <>
-            {look.title} <span className="font-normal text-muted-foreground tabular-nums">({count})</span>
+            {look.title} <span className="font-medium text-muted-foreground tabular-nums">({count})</span>
           </>
         }
         preview={bundle.unread > 0 ? `${bundle.unread} unread` : `${count} notices`}
@@ -218,7 +218,7 @@ export type NoticesProps = Omit<InboxItemProps, "notice"> & {
 
 export function Notices({ page, readAtMs, busy = false, onOpen, onMark, onAcknowledge }: NoticesProps) {
   const [filter, setFilter] = useState<InboxFilter>("AllNotices");
-  const [openedHere, setOpenedHere] = useState<ReadonlySet<string>>(new Set());
+  const [openedHere, setOpenedHere] = useState<ReadonlySet<string>>(() => new Set());
   if (page.notifications.length === 0) return <EmptyState title="No notices yet" icon={<Inbox className="size-5" />} />;
   const byKey = new Map(page.notifications.map((notice) => [notice.eventKey, notice]));
   const sections = inboxSections(page.notifications.map((notice) => rowOf(notice, openedHere.has(notice.eventKey))), filter, localMinuteOf(readAtMs));
@@ -252,7 +252,7 @@ export function Notices({ page, readAtMs, busy = false, onOpen, onMark, onAcknow
         const heading = `inbox-${section.day}`;
         return (
           <section key={section.day} aria-labelledby={heading} className="flex flex-col">
-            <h2 id={heading} className="px-2 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <h2 id={heading} className="px-2 pb-1 text-xs font-semibold tracking-caps text-muted-foreground uppercase">
               {sectionNames[section.day]}
             </h2>
             <ol aria-label={`Notifications: ${sectionNames[section.day]}`} className="border-t border-border">
