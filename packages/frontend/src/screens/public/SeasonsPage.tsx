@@ -4,6 +4,7 @@ import { Alert, Button, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBo
 import { Trophy } from "lucide-react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
+import { noRankedContributorsText } from "../../../gen/frontend__projections.ts";
 import { publicStandings } from "../../projections/standings.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadSeasons, type SeasonTable } from "../../reads/seasons.vibe";
@@ -95,7 +96,7 @@ function SeasonSection({ table }: { table: SeasonTable }) {
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-foreground">Standings by accepted-work Points</h3>
         {members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No accepted-work Points recorded for opted-in projects in this season yet.</p>
+          <p className="text-sm text-muted-foreground">{table.members.length > 0 ? noRankedContributorsText : "No accepted-work Points recorded for opted-in projects in this season yet."}</p>
         ) : (
           <Table label={`${table.season.id}: contributors ranked by Points`}>
             <TableHeader>

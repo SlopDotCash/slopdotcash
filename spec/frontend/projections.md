@@ -361,7 +361,9 @@ each login to lower case when it makes a `LoginKey` and compares only keys;
 Quint has no case operations, so that fold is the shell's boundary and a
 journey test covers mixed-case logins. The remaining contributors keep their
 Points and are ranked among themselves, with equal totals at equal ranks, so
-an owner never moves anyone's rank. The public rankings are Home's top
+an owner never moves anyone's rank. Where only owners have Points, a season
+table or a project's month page says "No ranked contributors", never that no
+work or Points were recorded. The public rankings are Home's top
 contributors, a project's monthly contributor standings
 (`packages/frontend/src/screens/points/standings.ts` `standingRows`), the
 [project leaderboard of a month with no archived record](#a-month-with-no-archived-record-ranks-everyone-but-the-owner-accounts-and-says-when-a-share-is-not-listed)
@@ -382,6 +384,7 @@ type LoginKey = str
 type PublicCandidate = { actor: int, logins: List[LoginKey], points: int }
 pure val ownerLogins: Set[LoginKey] = Set("lalalune", "shawmakesmagic")
 pure val ownerAccountIds = Set(18633264)
+pure val noRankedContributorsText = "No ranked contributors"
 pure def ownerAccount(actor: int, logins: List[LoginKey]): bool =
   ownerAccountIds.contains(actor) or logins.foldl(false, (found, login) => found or ownerLogins.contains(login))
 pure def publiclyRanked(candidates: List[PublicCandidate]): List[PublicCandidate] =
@@ -424,7 +427,7 @@ no note.
 ```quint
 pure val unlistedShareText = "Some accounts with a share are not listed, so the shares shown do not add up to the whole."
 pure def unlistedShareNote(unlistedShares: int): str = if (unlistedShares > 0) unlistedShareText else ""
-pure def emptyLeaderboardText(contributors: int): str = if (contributors > 0) "No ranked contributors" else "No accepted work"
+pure def emptyLeaderboardText(contributors: int): str = if (contributors > 0) noRankedContributorsText else "No accepted work"
 pure def lawEveryShareListedNeedsNoNote(unlistedShares: int): bool = unlistedShares <= 0 implies unlistedShareNote(unlistedShares) == ""
 pure def lawAnUnlistedShareIsSaid(unlistedShares: int): bool = unlistedShares > 0 implies unlistedShareNote(unlistedShares) == unlistedShareText
 pure val unlistedSharesValues = Set(0, 1, 2)

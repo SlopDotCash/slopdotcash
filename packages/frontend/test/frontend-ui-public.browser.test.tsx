@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
-import { promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
+import { noRankedContributorsText, promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
@@ -832,6 +832,29 @@ describe("Read public standings without the owners' own", () => {
     await shown(allocation).toMatchObject({ visible: true });
     expect(/#\d+\s+lalalune\b/iu.test(await textOf(allocation))).toBe(true);
     await shown({ text: unlistedShareText, exact: true, within: allocation }).toMatchObject({ count: 0 });
+    await accessible();
+  });
+
+  // spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/seasons.md, "The season table ranks members by Points alone, and equal Points share a rank"
+  it("a season only an owner scored in ranks nobody", async () => {
+    await site.published("whole");
+    const manifestText = JSON.stringify({ slopbot: { seasons: true } });
+    const manifestSha256 = await Effect.runPromise(Effect.provide(sha256Hex(manifestText), webCrypto));
+    const revision = { projectId: "eliza", revision: 1, manifestSha256, createdAt: "2024-01-01T00:00:00.000Z" };
+    const season = (id: string, month: string) => ({ id, theme: id, fromMonth: month, throughMonth: month, projects: [{ projectId: "eliza", revision: 1 }] });
+    await site.serve("/seasons.json", 200, { schemaVersion: "1", seasons: [season("owner-only", "2024-09"), season("ranked", "2024-07"), season("unscored", "2024-02")] });
+    await site.serve("/api/v1/project-revisions", 200, { schemaVersion: "1", revisions: [revision] });
+    await site.serve("/api/v1/project-revisions/eliza/1", 200, { schemaVersion: "1", projectId: "eliza", revision: 1, manifestSha256, manifestText });
+    await site.serve("/data/leaderboard.json", 200, { generatedAt: "2026-10-01T00:00:00.000Z", window: { from: "2026-09-01T00:00:00.000Z", to: "2026-10-01T00:00:00.000Z" }, repositories: [] });
+    await site.open("/seasons");
+    const unscored = "No accepted-work Points recorded for opted-in projects in this season yet.";
+    for (const [id, ranksNobody, scoresNobody, links] of [["owner-only", true, false, 0], ["ranked", false, false, 1], ["unscored", false, true, 0]] as const) {
+      const table = named("region", id);
+      await shown(table).toMatchObject({ visible: true });
+      const text = await textOf(table);
+      expect([id, text.includes(noRankedContributorsText), text.includes(unscored), /lalalune/iu.test(text)]).toEqual([id, ranksNobody, scoresNobody, false]);
+      await shown(named("region", `${id}: contributors ranked by Points`, { within: table })).toMatchObject({ count: links });
+    }
     await accessible();
   });
 

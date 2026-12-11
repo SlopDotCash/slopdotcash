@@ -14969,7 +14969,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "630a147e60e180f1efdb96497704b1eb44500d2368bbc10d9c571ec023fc77dd",
+      "sha256": "10d0fe459c51f921100498c0f643ec9d6ed2afb0e32000747c1a54712b54352b",
       "module": "frontend__projections",
       "stories": [
         {
@@ -14990,19 +14990,19 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 431
+          "line": 436
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 632
+          "line": 637
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 695
+          "line": 700
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 807
+          "line": 812
         }
       ],
       "rules": [
@@ -15156,6 +15156,7 @@
             "PublicCandidate",
             "ownerLogins",
             "ownerAccountIds",
+            "noRankedContributorsText",
             "ownerAccount",
             "publiclyRanked",
             "publicTotals",
@@ -15173,7 +15174,7 @@
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts / A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed",
-          "line": 410,
+          "line": 413,
           "definitions": [
             "unlistedShareText",
             "unlistedShareNote",
@@ -15185,7 +15186,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 433,
+          "line": 438,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -15206,7 +15207,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 513,
+          "line": 518,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -15222,7 +15223,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 559,
+          "line": 564,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -15238,7 +15239,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 599,
+          "line": 604,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -15251,7 +15252,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 634,
+          "line": 639,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -15263,7 +15264,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 660,
+          "line": 665,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -15280,7 +15281,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 701,
+          "line": 706,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -15297,7 +15298,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 734,
+          "line": 739,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -15314,7 +15315,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 771,
+          "line": 776,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -15326,7 +15327,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 813,
+          "line": 818,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -15349,7 +15350,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 872,
+          "line": 877,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -15414,63 +15415,67 @@
         },
         {
           "target": "../points/seasons.md",
-          "line": 368
+          "line": 370
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 375
-        },
-        {
-          "target": "../slopbot/publicFeeds.md",
           "line": 377
         },
         {
+          "target": "../slopbot/publicFeeds.md",
+          "line": 379
+        },
+        {
+          "target": "../settlement/prizePots.md",
+          "line": 423
+        },
+        {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 462
+          "line": 467
         },
         {
           "target": "./vaultLocks.md",
-          "line": 468
+          "line": 473
         },
         {
           "target": "./presentation.md",
-          "line": 519
+          "line": 524
         },
         {
           "target": "./poolListing.md",
-          "line": 529
+          "line": 534
         },
         {
           "target": "./vaultLocks.md",
-          "line": 608
+          "line": 613
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 636
+          "line": 641
         },
         {
           "target": "./requests.md",
-          "line": 639
+          "line": 644
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 663
+          "line": 668
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 773
+          "line": 778
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 781
+          "line": 786
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 825
+          "line": 830
         },
         {
           "target": "../ui/status.md",
-          "line": 882
+          "line": 887
         }
       ]
     },
@@ -24957,7 +24962,7 @@
     },
     {
       "path": "spec/points/seasons.md",
-      "sha256": "2ea0f3464923483898c3d22480f6046c339dec3eee712dd7d2170e9d930bc4af",
+      "sha256": "130278c432cee93d4292faee62a4d73d6e73ad0bb36f68d266b1ad0b3e69d91f",
       "module": "points__seasons",
       "stories": [
         {
@@ -24970,11 +24975,11 @@
         },
         {
           "heading": "Story: Compare models and clients over a season",
-          "line": 196
+          "line": 198
         },
         {
           "heading": "Story: Split a shared season pool with a per-project cap",
-          "line": 274
+          "line": 276
         }
       ],
       "rules": [
@@ -25058,7 +25063,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients",
-          "line": 202,
+          "line": 204,
           "definitions": [
             "PullState",
             "SeasonPull",
@@ -25077,7 +25082,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table says whether the snapshot covers the whole season",
-          "line": 246,
+          "line": 248,
           "definitions": [
             "Coverage",
             "outcomeCoverage",
@@ -25092,7 +25097,7 @@
         },
         {
           "heading": "Story: Split a shared season pool with a per-project cap / Each project's share is capped in basis points and excess redistributes to uncapped projects by Points",
-          "line": 280,
+          "line": 282,
           "definitions": [
             "defaultSeasonCapBasisPoints",
             "ProjectPoints",
@@ -25155,7 +25160,7 @@
         },
         {
           "target": "../frontend/views.md",
-          "line": 205
+          "line": 207
         }
       ]
     },
