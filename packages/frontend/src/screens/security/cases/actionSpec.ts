@@ -289,7 +289,7 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
       return {
         title: "Public recognition",
         submit: "Save my choice",
-        fields: [{ name: "recognition", label: "Public name", kind: "select", options: [...choices].sort(([value]) => (value === record.recognition ? -1 : 1)) }],
+        fields: [{ name: "recognition", label: "Public name", kind: "select", options: currentFirst(choices, record.recognition) }],
       };
     }
     case "appeal":
