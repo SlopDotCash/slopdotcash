@@ -428,7 +428,7 @@ layer(Started)("settlement payout identity hold gate", (it) => {
       const evalResults = try Effect.all([evalAttempt, evalAttempt], { concurrency: "unbounded" })
       try same([...evalResults].sort(), ["Rejected", "ok:Held"])
     }
-  })
+      })
 
     it.effect("counts identity-hold reason characters, not UTF-16 units", () => effect {
       const world = try HoldWorld
@@ -439,13 +439,13 @@ layer(Started)("settlement payout identity hold gate", (it) => {
         { programme: "ordinary-monthly", thresholdMicro: null, reason: "🔐".repeat(600) },
         { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
       )
-      try same(accepted.status, 200)
-      const rejected = try world.call(
-        "POST",
-        "/api/v1/operator/identity-holds/thresholds",
-        { programme: "ordinary-monthly", thresholdMicro: null, reason: "🔐".repeat(1001) },
-        { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
-      )
-      try same(rejected.status, 400)
-    })
+    try same(accepted.status, 200)
+    const rejected = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "🔐".repeat(1001) },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
+    )
+    try same(rejected.status, 400)
+  })
 })
