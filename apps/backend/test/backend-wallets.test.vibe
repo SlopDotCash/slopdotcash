@@ -287,6 +287,12 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const afterOff = try area.request("/api/v1/project-session", { as: second })
     const whileOff = try walletSignIn(alpha)
     const turnOnWithGitHub = try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) SELECT ?, actor_id, ?, 'expired', '2020-01-01T00:00:00.000Z' FROM points_members WHERE github_id = '301'", "0".repeat(64), alpha.address)
+    try area.sql("CREATE TRIGGER turned_off_midway AFTER DELETE ON wallet_sessions WHEN OLD.challenge_id = 'expired' BEGIN INSERT INTO wallet_sign_in_off (actor_id, turned_off_at, turned_off_by) VALUES (OLD.actor_id, '2026-11-01T00:00:00.000Z', 'member'); END")
+    const midway = try walletSignIn(alpha)
+    const midwaySessions = try area.sql("SELECT token_hash FROM wallet_sessions")
+    try area.sql("DROP TRIGGER turned_off_midway")
+    try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
     const third = walletCookie((try walletSignIn(alpha)).answer, member)
     const admin = try signIn("7")
     const notAdmin = try points("wallet-sign-in/turn-off", { json: { githubId: "301" }, as: member })
@@ -314,6 +320,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       refused: [outcome(register), outcome(turnOnFromWallet)],
       signedOut: [signedOut.status, field(afterSignOut, "session")],
       turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
+      midway: [outcome(midway.answer), midway.answer.headers["set-cookie"] ?? null, midwaySessions],
       administrator: [outcome(notAdmin), adminOff.status, field(afterAdminOff, "session"), field(setting, "enabled")],
       team: outcome(team.answer),
       shared: outcome(shared.answer),
@@ -330,6 +337,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       refused: [[401, "not_signed_in"], [403, "github_session_required"]],
       signedOut: [200, null],
       turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
+      midway: [[403, "wallet_cannot_sign_in"], null, []],
       administrator: [[403, "administrator_required"], 200, null, false],
       team: [403, "wallet_cannot_sign_in"],
       shared: [403, "wallet_cannot_sign_in"],

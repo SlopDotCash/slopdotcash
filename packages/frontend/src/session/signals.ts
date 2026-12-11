@@ -3,6 +3,10 @@
 /** @throws {never} */
 export function nextRevalidation(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
     if (typeof window === "undefined" || typeof document === "undefined") return;
     const visible = () => {
       if (document.visibilityState === "visible") settle();

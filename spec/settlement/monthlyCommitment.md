@@ -208,7 +208,7 @@ pure def stale(c: Commitment): bool = c.attempts.length() == 0 or latestAttempt(
 pure def canSignEvm(c: Commitment, attemptId: int, root: str, by: str): bool =
   c.family == EvmV2 and c.phase == Authorized and c.view.admittedRoot == "" and by == c.view.authority
     and c.view.height > 0 and signingRefusal(c) == NoRefusal and stale(c) and root != "" and root != c.legacy.root
-    and attemptId > 0 and not(c.attempts.some(a => a.id == attemptId or a.root == root))
+    and attemptId > 0 and not(c.attempts.some(a => a.id == attemptId))
     and c.attempts.every(a => a.sourceSequence < c.view.sourceSequence)
 pure def canHoldRotated(c: Commitment): bool =
   c.family == EvmV2 and c.phase == Authorized and c.view.admittedRoot == "" and c.attempts.length() > 0 and not(stale(c))

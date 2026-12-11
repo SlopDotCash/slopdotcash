@@ -14,17 +14,19 @@ export interface DelegatedArgsSpec {
 }
 
 export function buildDelegatedArgs(spec: DelegatedArgsSpec): string[] {
-  const args = [...spec.positionals];
+  const [subcommand, ...rest] = spec.positionals;
+  const args: string[] = subcommand === undefined ? [] : [subcommand];
   for (const [flag, value] of spec.strings ?? []) {
-    if (value !== undefined) args.push(flag, value);
+    if (value !== undefined) args.push(`${flag}=${value}`);
   }
   for (const [flag, values] of spec.multiStrings ?? []) {
-    for (const value of values) args.push(flag, value);
+    for (const value of values) args.push(`${flag}=${value}`);
   }
   for (const [flag, enabled] of spec.booleans ?? []) {
     if (enabled) args.push(flag);
   }
   if (spec.json) args.push("--json");
+  if (rest.length > 0) args.push("--", ...rest);
   return args;
 }
 

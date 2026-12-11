@@ -251,15 +251,11 @@ export function mergedCommitCreditAuthor(commit: MergedCommit): CommitActor | nu
 /** @throws {never} */
 export function ownsNoImplementation(commits: MergedCommit[]): boolean {
   if (commits.length === 0) return false;
-  let ordinary = false;
   for (const commit of commits) {
     if (commit.parentCount < 0) return false;
-    if (commit.parentCount <= 1) {
-      if (commit.owned) return false;
-      ordinary = true;
-    }
+    if (commit.parentCount <= 1 && commit.owned) return false;
   }
-  return ordinary;
+  return true;
 }
 
 /** @throws {never} */
