@@ -6,12 +6,14 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { keccak256 } from "viem";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
+import { trimmedCharacters } from "../prizes/record.ts";
 
 export const SPLIT_REVIEW_SECONDS = 72n * 3600n;
 export const SPLIT_MARGIN_SECONDS = 24n * 3600n;
 export const BACKSTOP_SECONDS = 90n * 86400n;
 export const REASON_MIN = 20;
 export const REASON_MAX = 500;
+const reasonLengthOk = (length: number): boolean => length >= REASON_MIN && length <= REASON_MAX;
 
 export type PrizeRefusal =
   | "signer_not_split_signer"
@@ -103,7 +105,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePre
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
   if (row.kind === "picks") {
-    if (parsed.reasons.some((reason) => reason === undefined || reason.trim().length < REASON_MIN || reason.length > REASON_MAX)) return refused("reason_missing");
+    if (parsed.reasons.some((reason) => reason === undefined || !reasonLengthOk(trimmedCharacters(reason)))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
   return { kind: "entries", awards: parsed.awards, excluded };
