@@ -16,7 +16,8 @@ export interface DraftManifest {
 const unset = "Describe the project in one sentence.";
 
 function repositoryDescription(p: Proposal): string {
-  if (p.headline.length >= 12) return p.headline;
+  const headline = p.headline.trim();
+  if (headline.length >= 12) return headline;
   const goal = p.goal.trim().slice(0, 500).trim();
   return goal.length >= 12 ? goal : unset;
 }
@@ -65,7 +66,7 @@ function rewardOf(p: Proposal, now: string, actor: BountyActor | undefined) {
         unusedFunds: "not-applicable",
         fundingState: "external-opportunity",
         externalOpportunity: {
-          name: p.prizeName.trim() || p.name || "External prize",
+          name: p.prizeName.trim() || p.name.trim() || "External prize",
           advertisedAmountDisplay: p.prizeAmountDisplay.trim() || "External prize",
           url: p.prizeRulesUrl.trim() || "https://example.org/rules",
           deadlineAt,
@@ -118,17 +119,17 @@ export function draftManifest({ proposal: p, actor, valid, now }: { proposal: Pr
   const repository = p.repository || "owner/repository";
   const funding = fundingOf(p);
   const bounty = p.fundingMode === "bounty" && valid && actor !== undefined
-    ? privateBountyTerms({ name: p.name, repository, commit: p.sourceCommit, scope: p.goal, criteria: p.criteria, testing: p.requiredTests, funding, actor })
+    ? privateBountyTerms({ name: p.name.trim(), repository, commit: p.sourceCommit, scope: p.goal, criteria: p.criteria, testing: p.requiredTests, funding, actor })
     : undefined;
   const manifest = {
     schemaVersion: "1",
     id: slug,
     slug,
-    name: p.name || "New project",
+    name: p.name.trim() || "New project",
     eyebrow: p.fundingMode === "bounty" ? "Private security bounty" : p.fundingMode === "external-prize" ? "External prize" : "Open-source project",
-    headline: p.headline || unset,
+    headline: p.headline.trim() || unset,
     ...(p.image ? { image: p.image } : {}),
-    description: p.goal || "Describe the concrete open-source goal.",
+    description: p.goal.trim() || "Describe the concrete open-source goal.",
     listingTier: "community",
     status: "paused",
     steward: {

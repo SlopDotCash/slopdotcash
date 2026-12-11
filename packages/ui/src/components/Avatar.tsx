@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import * as AvatarPrimitive from "@radix-ui/react-avatar";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "../lib/cn.ts";
+import { initialOf } from "../lib/initial.ts";
 
 const avatarVariants = cva("inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted font-medium text-muted-foreground select-none", {
   variants: { size: { sm: "size-6 text-xs", md: "size-8 text-sm", lg: "size-16 text-xl" } },
@@ -23,7 +24,7 @@ export function Avatar({ name, src, size, decorative = true, className, ...props
   return (
     <AvatarPrimitive.Root {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": name })} className={cn(avatarVariants({ size }), className)} {...props}>
       {src ? <AvatarPrimitive.Image src={src} alt="" className="size-full object-cover" /> : null}
-      <AvatarPrimitive.Fallback>{name.slice(0, 1).toUpperCase()}</AvatarPrimitive.Fallback>
+      <AvatarPrimitive.Fallback>{initialOf(name).toUpperCase()}</AvatarPrimitive.Fallback>
     </AvatarPrimitive.Root>
   );
 }

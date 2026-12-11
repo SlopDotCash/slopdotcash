@@ -333,16 +333,25 @@ export effect function registerPrizeVaultFor(actor: { readonly githubId: string;
   const db = try D1
   const now = try nowSeconds()
   const storedAt = row.creation_tx === hash && row.creation_sent_at !== null ? row.creation_sent_at : now
-  try db.run(sql`UPDATE prize_pots SET creation_tx = ${hash}, creation_sent_at = ${storedAt}, status = 'sent' WHERE id = ${id} AND status != 'registered'`)
+  if (transactionHash !== undefined || row.status !== "sent" || row.creation_sent_at === null) {
+    try db.run(sql`UPDATE prize_pots SET creation_tx = ${hash}, creation_sent_at = ${storedAt}, status = 'sent' WHERE id = ${id} AND status != 'registered'`)
+  }
   const creation = try creationOf(row, factory, factories, hash, now - storedAt)
-  if (creation.kind === "pending") return { kind: "sent" as const }
   if (creation.kind === "mismatch" || creation.kind === "forgotten") {
-    try db.run(sql`UPDATE prize_pots SET creation_tx = NULL, creation_sent_at = NULL, status = 'draft' WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+    const cleared = try db.run(sql`UPDATE prize_pots SET creation_tx = NULL, creation_sent_at = NULL, status = 'draft' WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+    if (cleared === 0) {
+      const saved = try potById(id)
+      if (saved === undefined) return try die(new Error("prize pot disappeared during registration"))
+      if (saved.status === "sent") return { kind: "sent" as const }
+      if (saved.status === "registered") return { kind: "pot" as const, pot: try viewOf(saved, actor.githubId) }
+    }
     if (creation.kind === "forgotten") throw refusal(422, "transaction_unknown", "The network does not know this creation transaction. Enter the hash of the transaction that created the vault.")
     throw refusal(422, "vault_mismatch", "The created vault does not match this prize pot.")
   }
-  const registeredAt = new Date((try nowSeconds()) * 1000).toISOString()
-  try db.run(sql`UPDATE prize_pots SET vault = ${creation.vault}, owner = ${creation.owner}, deployment = ${JSON.stringify(creation.deployment)}, status = 'registered', registered_at = ${registeredAt} WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+  if (creation.kind === "matched") {
+    const registeredAt = new Date((try nowSeconds()) * 1000).toISOString()
+    try db.run(sql`UPDATE prize_pots SET vault = ${creation.vault}, owner = ${creation.owner}, deployment = ${JSON.stringify(creation.deployment)}, status = 'registered', registered_at = ${registeredAt} WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+  }
   const saved = try potById(id)
   if (saved === undefined) return try die(new Error("prize pot disappeared during registration"))
   if (saved.status === "sent") return { kind: "sent" as const }
