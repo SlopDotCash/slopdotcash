@@ -7,7 +7,7 @@ import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
 import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
-import { amountOf, inReview, prizeDecimals, prizeText, refusedText, withdrawable } from "./text.ts";
+import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
 
 export interface Wallet {
   readonly id: number;
@@ -88,16 +88,18 @@ function SignatureWait({ section, pot, actor, batch, followMs, wallet, busy, act
 }
 
 function PicksForm(props: Controls) {
-  const { pot, actor, busy, act, symbol } = props;
+  const { pot, actor, busy, act, reload, symbol } = props;
   const [rows, setRows] = useState<ReadonlyArray<Row>>(() => [emptyRow(0)]);
   const [problem, setProblem] = useState("");
   const [submitted, setSubmitted] = useState<{ readonly batch: number; readonly attempt: number }>();
-  const batch = (pot.chain?.picksBatches ?? 0) + 1;
+  const batches = pot.chain?.picksBatches;
+  const batch = batches === undefined ? undefined : batches + 1;
   const edit = (index: number, change: Partial<Row>) => setRows(rows.map((row, at) => (at === index ? { ...row, ...change } : row)));
   const submit = () => {
+    if (batch === undefined) return;
     const picks: PrizePick[] = [];
     for (const row of rows) {
-      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: prizeDecimals });
+      const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: decimalsOf(pot) });
       if (parsed.kind === "Refused") return setProblem("Enter each amount as a positive number.");
       picks.push({ login: row.login.trim(), amount: parsed.amount.toString(), reason: row.reason.trim() });
     }
@@ -123,10 +125,11 @@ function PicksForm(props: Controls) {
           </Field>
         </fieldset>
       ))}
+      {batch === undefined ? <Alert variant="destructive" action={<Button variant="secondary" onClick={reload}>Retry</Button>}>The chain could not be read.</Alert> : null}
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, emptyRow(Math.max(...rows.map((row) => row.key)) + 1)])}>Add a pick</Button>
-        <Button loading={busy} onClick={submit}>Submit picks</Button>
+        <Button loading={busy} disabled={batch === undefined} onClick={submit}>Submit picks</Button>
       </div>
     </section>
   );
@@ -142,7 +145,7 @@ export function PrizeSponsorControls(props: Controls) {
   return (
     <section aria-label="Sponsor" className="flex flex-col gap-3">
       <h2 className={heading}>Sponsor</h2>
-      {wallet === undefined ? <p className="text-sm text-muted-foreground">Connect the wallet that created this pot to act on it.</p> : null}
+      {wallet === undefined ? <p className="text-sm text-muted-foreground">Connect the wallet that created this prize to act on it.</p> : null}
       {pot.status === "draft" ? (
         now >= pot.windowEnd ? (
           <p><a className="text-primary underline underline-offset-4" href="/prizes/new">{prizeText.endedDraft}</a></p>

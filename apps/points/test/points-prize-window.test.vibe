@@ -1,0 +1,216 @@
+// spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { RegistryManifestsLive } from "@repo/backend/ports"
+import { ClosedMonth, type PointsWindow, WindowLedger } from "@repo/ports/points"
+import { type Journal, type Revision, type RevisionBody, revisionText } from "../src/kernels/records/canonical.ts"
+import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { ClosedMonthLive, PayloadRow, revisionOf } from "../src/rewardWeights/live.vibe"
+import { WindowLedgerLive, repositoryOfSource } from "../src/rewardWeights/window.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+service Bench { readonly db: D1Database }
+const Started = Layer.effect(Bench, effect {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "prize-window" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(worker, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file}: ${failed.error}`))
+  return { db: try promise(() => database(worker, "SLOP_DB")) }
+})
+
+const projectId = "widgets"
+const observed = "2026-12-10T00:00:00.000Z"
+const widgets = { id: "acme/widgets", githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: ["acme/legacy-widgets"] }
+const gadgets = { id: "acme/gadgets", githubUrl: "https://github.com/acme/gadgets", displayName: "Gadgets", description: "", integrationBranch: "main", aliases: [] }
+
+effect function merged(actor: number, login: string, sourceId: string, repository: string, occurredAt: string, provisional: boolean) {
+  const actorId = userNodeId(actor)
+  const category = "merged-pull-request"
+  const body = {
+    previous: null, recordedAt: "2026-12-05T00:00:00.000Z", sourceDigest: sourceId.padStart(64, "a"), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId, actorId, category, sourceId }), actor: { id: actorId, login }, projectId,
+      category, amount: 30, occurredAt, sourceId, sourceUrl: `https://github.com/${repository}/pull/${sourceId}`, workUnitId: sourceId, provisional },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
+effect function importBatch(journal: Journal) {
+  const { db } = try Bench
+  const digest = try batchDigest(journal)
+  provide d1(db) {
+    try (try D1).batch([
+      ...journal.revisions.map((row, sequence) => sql`INSERT INTO points_staging (batch_id, sequence, payload) VALUES (${digest}, ${sequence}, ${revisionText(row)})`),
+      sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${digest}, ${journal.generatedAt}, ${JSON.stringify(journal.coverage)}, ${journal.revisions.length})`,
+    ])
+  }
+}
+
+effect function weightsOf(window: PointsWindow) {
+  const { db } = try Bench
+  const clock = settableClock(Date.parse(observed))
+  provide Layer.provide(WindowLedgerLive, Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)), clock.layer {
+    return try (try WindowLedger).weights(window)
+  }
+}
+
+effect function november() {
+  const { db } = try Bench
+  const clock = settableClock(Date.parse(observed))
+  provide Layer.provide(ClosedMonthLive, Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)), clock.layer {
+    return try (try ClosedMonth).ledger({ projectId, period: "2026-11" })
+  }
+}
+
+const allRepositories = [{ projectId, fullName: "acme/widgets" }, { projectId, fullName: "acme/gadgets" }]
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A prize window is scored from the monthly rule over its listed repositories only (spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")`, () => effect {
+    const { db } = try Bench
+    const manifest = JSON.stringify({ id: projectId, status: "active", reward: {}, repositories: [widgets, gadgets] })
+    const digest = try sha256Hex(manifest)
+    provide d1(db) {
+      try (try D1).batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${digest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${digest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+      ])
+    }
+    const revisions = [
+      try merged(1201, "ada", "1", "acme/widgets", "2026-11-10T00:00:00.000Z", false),
+      try merged(1202, "carl", "2", "acme/gadgets", "2026-11-12T00:00:00.000Z", false),
+      try merged(1203, "dana", "3", "acme/legacy-widgets", "2026-11-15T00:00:00.000Z", false),
+      try merged(1201, "ada", "4", "acme/widgets", "2026-12-02T00:00:00.000Z", false),
+      try merged(1204, "eve", "5", "acme/widgets", "2026-12-03T00:00:00.000Z", true),
+    ]
+    const short = ["acme/widgets", "acme/gadgets"].map((repository) => ({ repository, from: "2026-11-01T00:00:00.000Z", to: "2026-12-04T00:00:00.000Z", digest: "c".repeat(64) }))
+    try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-05T00:00:00.000Z", coverage: short, revisions })
+    const window = { repositories: [{ projectId, fullName: "acme/widgets" }], from: "2026-11-01T00:00:00.000Z", until: "2026-12-05T00:00:00.000Z", complete: true }
+    assert.deepStrictEqual(try weightsOf(window), { kind: "wait", reason: "not_covered" })
+    assert.deepStrictEqual(try weightsOf({ ...window, until: "2026-12-06T00:00:00.000Z" }), { kind: "wait", reason: "batch_before_window_end" })
+    assert.deepStrictEqual(try weightsOf({ ...window, repositories: [{ projectId, fullName: "acme/unknown" }] }), { kind: "wait", reason: "unknown_repository" })
+    const full = ["acme/widgets", "acme/gadgets"].map((repository) => ({ repository, from: "2026-11-01T00:00:00.000Z", to: "2026-12-05T00:00:00.000Z", digest: "d".repeat(64) }))
+    try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-05T00:00:01.000Z", coverage: full, revisions })
+    const spanning = try weightsOf(window)
+    assert.equal(spanning.kind, "weights")
+    if (spanning.kind !== "weights") return
+    assert.deepStrictEqual(spanning.weights, [{ githubId: "1201", login: "ada", points: 60 }, { githubId: "1203", login: "dana", points: 30 }, { githubId: "1204", login: "eve", points: 30 }])
+    assert.deepStrictEqual(spanning.provisionalIds, ["1204"])
+    const month = try weightsOf({ repositories: allRepositories, from: "2026-11-01T00:00:00.000Z", until: "2026-12-01T00:00:00.000Z", complete: true })
+    const monthly = try november()
+    assert.equal(month.kind, "weights")
+    if (month.kind !== "weights") return
+    assert.deepStrictEqual(month.weights, [...monthly?.weights ?? []].sort((a, b) => Number(a.githubId) - Number(b.githubId)))
+    assert.deepStrictEqual(month.provisionalIds, [])
+    assert.equal(repositoryOfSource("https://github.com/Acme/Widgets/pull/7#pullrequestreview-1"), "acme/widgets")
+    assert.equal(repositoryOfSource("https://slop.cash/cycles/widgets/2026-11"), undefined)
+  })
+
+  it.effect(`provisionalIds follows per-project-month payout exclusions, keeps penalty-netted payable provisional work, and ignores non-accepted-work rows (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits")`, () => effect {
+    const { db } = try Bench
+    const alphaRepo = { id: "acme/alpha", githubUrl: "https://github.com/acme/alpha", displayName: "Alpha", description: "", integrationBranch: "main", aliases: [] }
+    const betaRepo = { id: "acme/beta", githubUrl: "https://github.com/acme/beta", displayName: "Beta", description: "", integrationBranch: "main", aliases: [] }
+    const alphaManifest = JSON.stringify({
+      id: "alpha",
+      status: "active",
+      reward: {
+        payoutExclusions: [
+          { actorId: "1301", relationship: "owner", fromCycle: "2026-12", untilCycle: null },
+          { actorId: "1302", relationship: "funded-employee", fromCycle: "2026-11", untilCycle: null },
+        ],
+      },
+      repositories: [alphaRepo],
+    })
+    const betaManifest = JSON.stringify({ id: "beta", status: "active", reward: {}, repositories: [betaRepo] })
+    const alphaDigest = try sha256Hex(alphaManifest)
+    const betaDigest = try sha256Hex(betaManifest)
+    const existing: Revision[] = []
+    provide d1(db) {
+      try (try D1).batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('alpha', 1, ${alphaManifest}, ${alphaDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('alpha', 'active', 1, ${alphaManifest}, ${alphaDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('beta', 1, ${betaManifest}, ${betaDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('beta', 'active', 1, ${betaManifest}, ${betaDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+      ])
+      const priorRows = try rows(PayloadRow, sql`SELECT payload FROM points_revisions ORDER BY rowid ASC`)
+      for (const row of priorRows) existing.push(try revisionOf(row.payload))
+    }
+    const revisionFor = (
+      project: string,
+      repository: string,
+      actor: number,
+      login: string,
+      category: string,
+      sourceId: string,
+      amount: number,
+      occurredAt: string,
+      provisional: boolean,
+    ) => effect {
+      const actorId = userNodeId(actor)
+      const isPenalty = category === "slopbot-penalty"
+      const body: RevisionBody = {
+        previous: null,
+        recordedAt: "2026-12-05T00:00:00.000Z",
+        sourceDigest: sourceId.padStart(64, "b"),
+        sourceRule: isPenalty ? "slopbot-penalties-v1" : "slop-score-v2",
+        award: {
+          key: try pointKey({ projectId: project, actorId, category, sourceId }),
+          actor: { id: actorId, login },
+          projectId: project,
+          category,
+          amount,
+          occurredAt,
+          sourceId,
+          sourceUrl: `https://github.com/${repository}/pull/${sourceId}`,
+          workUnitId: isPenalty ? `${sourceId}:penalty` : sourceId,
+          provisional,
+        },
+        ...(isPenalty
+          ? {
+              penalty: { category: "spam", debit: -amount, reversedAt: null, reversal: null },
+              decision: { sourceId, effectiveAt: occurredAt, reason: "Penalty debit", delta: amount },
+            }
+          : {}),
+      }
+      return { id: try pointRevisionId(body), ...body }
+    }
+    const revisions = [
+      ...existing,
+      try revisionFor("alpha", "acme/alpha", 1301, "fay", "merged-pull-request", "1001", 30, "2026-11-10T00:00:00.000Z", false),
+      try revisionFor("alpha", "acme/alpha", 1301, "fay", "merged-pull-request", "1002", 30, "2026-12-02T00:00:00.000Z", true),
+      try revisionFor("alpha", "acme/alpha", 1302, "gus", "merged-pull-request", "1003", 30, "2026-12-01T00:00:00.000Z", true),
+      try revisionFor("beta", "acme/beta", 1302, "gus", "merged-pull-request", "1004", 30, "2026-12-02T00:00:00.000Z", false),
+      try revisionFor("alpha", "acme/alpha", 1303, "hana", "merged-pull-request", "1005", 30, "2026-12-02T00:00:00.000Z", true),
+      try revisionFor("alpha", "acme/alpha", 1303, "hana", "slopbot-penalty", "1006", -30, "2026-12-03T00:00:00.000Z", false),
+      try revisionFor("beta", "acme/beta", 1304, "ivan", "merged-pull-request", "1007", 30, "2026-12-01T00:00:00.000Z", false),
+      try revisionFor("beta", "acme/beta", 1304, "ivan", "evidence", "1008", 10, "2026-12-02T00:00:00.000Z", true),
+    ]
+    const coverage = ["acme/widgets", "acme/gadgets", "acme/alpha", "acme/beta"].map((repository) => ({
+      repository,
+      from: "2026-11-01T00:00:00.000Z",
+      to: "2026-12-05T00:00:00.000Z",
+      digest: "e".repeat(64),
+    }))
+    try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-05T00:00:02.000Z", coverage, revisions })
+    const result = try weightsOf({
+      repositories: [
+        { projectId: "alpha", fullName: "acme/alpha" },
+        { projectId: "beta", fullName: "acme/beta" },
+      ],
+      from: "2026-11-01T00:00:00.000Z",
+      until: "2026-12-05T00:00:00.000Z",
+      complete: true,
+    })
+    assert.equal(result.kind, "weights")
+    if (result.kind !== "weights") return
+    assert.deepStrictEqual(result.weights, [
+      { githubId: "1301", login: "fay", points: 30 },
+      { githubId: "1302", login: "gus", points: 30 },
+      { githubId: "1304", login: "ivan", points: 30 },
+    ])
+    assert.deepStrictEqual(result.provisionalIds, ["1303"])
+  })
+})

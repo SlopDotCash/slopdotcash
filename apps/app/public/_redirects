@@ -30,6 +30,8 @@
 /recruiting/ / 200
 /deposit / 200
 /deposit/ / 200
+/seasons / 200
+/seasons/ / 200
 /referrals / 200
 /referrals/ / 200
 /buyback / 200
@@ -42,8 +44,8 @@
 /privacy/ / 200
 /secure-your-repo / 200
 /secure-your-repo/ / 200
-/prize-pots / 200
-/prize-pots/ / 200
+/prize-pots /prizes 301
+/prize-pots/ /prizes 301
 /prizes / 200
 /prizes/ / 200
 /prizes/new / 200

@@ -18,6 +18,8 @@
 //   design-system eslint, eslint-plugin-better-tailwindcss, typescript-eslint  loaded by name in vibestack/design/test/design.test.ts
 //   contracts forge, solana-test-validator  Foundry and Agave validator, installed beside Node, not from npm (packages/contracts/README.md)
 //   platform anvil, solana-test-validator   local chains spawned by packages/platform/src/testing/chains/{anvil,validator}.ts
+//   root, cli mkfifo                        POSIX tool the FIFO tests run with execFileSync (vibestack/emulate/test/registry-path-safety.test.ts,
+//                                           packages/cli/test/season-table-treasury-report-validation.test.ts), not from npm
 //   entry security src/sandbox/job.vibe     the scan container's program, named only as a string in vite.sandbox.config.ts
 //   entry contracts test/**                 the conformance driver, loaded by path by the traces stage; evm/ and solana/ are Foundry and Cargo projects
 import { existsSync, readFileSync } from "node:fs"
@@ -243,6 +245,7 @@ export default {
       ],
       "ignoreBinaries": [
         "boat",
+        "mkfifo",
         "ruff",
         "semgrep",
         "systemd-run",
@@ -339,6 +342,9 @@ export default {
       "project": [
         "src/**/*.{ts,vibe,vibex}",
         "test/**/*.{ts,vibe,vibex}"
+      ],
+      "ignoreBinaries": [
+        "mkfifo"
       ]
     },
     "apps/app": {

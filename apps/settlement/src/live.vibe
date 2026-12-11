@@ -24,6 +24,7 @@ import { reviewedCreationSources, vaultSetupRoutes } from "./owner/vaultSetup.vi
 import { PayeeAudienceLive } from "./payments/audience.vibe"
 import { PrizeChainLive } from "./prizes/chainView.vibe"
 import { PrizeFactoriesLive, prizePotRoutes } from "./prizes/pots.vibe"
+import { PrizeSplitRoutes, prizeStandingsRoutes } from "./prizes/split.vibe"
 import { prizeRoutes } from "./prizes/publication.vibe"
 import { BindingAttemptsLive } from "./payments/bindingAttempts.vibe"
 import { gatedMethods, publicRoutes } from "./public/routes.vibe"
@@ -86,6 +87,6 @@ export const otherMethodRoutes = [...new Set(writesAndPrivateReads.map((route) =
 export const settlement = area({
   name: "settlement",
   api: [...api, ...identityHoldApi, ...usdInvoiceApi],
-  routes: Layer.mergeAll(referralRoutes, ownerRoutes, monthlyCommitmentRoutes, ReconcileBindingRoutes, ReservedAwardFeedRoutes, publicRoutes, monthlyRoutes, vaultSetupRoutes, bountyFundingRoutes, reserveReleaseRoutes, reviewFundRoutes, identityHoldRoutes, usdInvoiceRoutes, prizeRoutes, prizePotRoutes, otherMethodRoutes),
+  routes: Layer.mergeAll(referralRoutes, ownerRoutes, monthlyCommitmentRoutes, ReconcileBindingRoutes, ReservedAwardFeedRoutes, publicRoutes, monthlyRoutes, vaultSetupRoutes, bountyFundingRoutes, reserveReleaseRoutes, reviewFundRoutes, identityHoldRoutes, usdInvoiceRoutes, prizeRoutes, prizePotRoutes, prizeStandingsRoutes, PrizeSplitRoutes, otherMethodRoutes),
   provides: Layer.mergeAll(DirectBountyLive, VaultTotalsLive, PoolMonthFundingLive, ContributorEarningsLive, MonthlyFactsLive, PayeeAudienceLive, BindingAttemptsLive, SecurityProgramFundsLive, reviewedCreationSources, PrizeFactoriesLive, PrizeChainLive),
 })

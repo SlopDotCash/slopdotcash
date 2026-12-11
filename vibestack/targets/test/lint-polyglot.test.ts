@@ -125,6 +125,41 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     expect(byRule("python/no-mock").map((i) => i.file)).toEqual(["tests/test_bad_mock.py"]);
   });
 
+  it("flags unittest.mock in pytest-style test files outside tests/ dirs", async () => {
+    const dir = makeProject("vs-lint-py-testfiles-", {
+      "test_root_mock.py": "from unittest.mock import MagicMock\n",
+      "src/test_nested_mock.py": "from unittest.mock import MagicMock\n",
+      "src/foo_test.py": "import unittest.mock\n",
+      "src/helper.py": "from unittest.mock import MagicMock\n",
+      "tests/test_allowed_mock.py": [
+        "# vibestack-allow: python/no-mock -- testing external socket failure",
+        "from unittest.mock import MagicMock",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.ok).toBe(false);
+    expect(result.issues.filter((i) => i.rule === "python/no-mock").map((i) => i.file).sort()).toEqual([
+      "src/foo_test.py",
+      "src/test_nested_mock.py",
+      "test_root_mock.py",
+    ]);
+  });
+
+  it("still flags authenticated() in src/*_test.rs, exempting only tests/", async () => {
+    const dir = makeProject("vs-lint-rs-testfiles-", {
+      "Cargo.toml": '[package]\nname = "demo-app"\nversion = "0.1.0"\n',
+      "src/foo_test.rs": "fn helper() { let _ = authenticated(Role::Admin); }\n",
+      "src/plain.rs": "fn helper() { let _ = authenticated(Role::Admin); }\n",
+      "tests/integration.rs": "fn helper() { let _ = authenticated(Role::Admin); }\n",
+    });
+    const rustRes = await lintPolyglotOwner(dir, "rust");
+    expect(rustRes.ok).toBe(false);
+    expect(rustRes.issues.filter((i) => i.rule === "machine/senders").map((i) => i.file).sort()).toEqual([
+      "src/foo_test.rs",
+      "src/plain.rs",
+    ]);
+  });
+
   it("passes cleanly on compliant Python owner", async () => {
     const dir = makeProject("vs-lint-py-ok-", {
       "gen/order_machine.py": "class Machine: pass\n",

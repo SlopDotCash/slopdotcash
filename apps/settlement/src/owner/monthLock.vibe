@@ -145,7 +145,7 @@ export effect function checkMonthLock(input: { readonly verified: VerifiedDeploy
   const message = try walletMessage(wallet, input.blockhash, instructions)
   const text = base64Encode(message.bytes)
   const request = try reviewed(capture, check.action === "lock" ? "LockMonthsPlan" : "ReleaseLapsedPledgePlan", lockFacts(capture, true), text)
-  return try completedCheck(request, text, input.transactionId, try checkWalletTransaction(wallet, message, input.transactionId, false))
+  return try completedCheck(request, text, input.transactionId, try checkWalletTransaction(wallet, message, input.transactionId))
 }
 
 export effect function lockedFunds(deployment: SolanaDeployment, gross: bigint) {

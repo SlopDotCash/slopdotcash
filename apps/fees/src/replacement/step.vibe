@@ -44,7 +44,7 @@ function withinUnit(target: bigint, units: number) {
   return ceiling !== undefined && ceiling > 0n && target > weiOfMegawei(ceiling - 1n) && target <= weiOfMegawei(ceiling)
 }
 
-function unusedTx(fee: Fee) {
+export function unusedTx(fee: Fee) {
   return Math.max(0, ...fee.rows.flatMap((row) => row.attempts.map((attempt) => attempt.tx)), ...fee.gas.map((entry) => entry.tx)) + 1
 }
 

@@ -285,6 +285,24 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: {},
       headers: { cookie: bystander.cookie },
     }))
+    try setProjectSteward("proj-beta", 2, sponsor.githubId, sponsor.login)
+    const targetBecameSponsorOwnedExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try setProjectSteward("proj-beta", 3, owner.githubId, owner.login)
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-beta",
+      "proj-owner/proj-beta",
+      nowIso,
+      nowIso,
+    )
+    const targetLeftRotationExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try area.sql("DELETE FROM repository_merge_activity WHERE project_id = ?", "proj-beta")
     const reallocExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
       json: {},
       headers: { cookie: admin.cookie },
@@ -340,6 +358,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: (fields(cancelledAns).intent as Body).status,
       ownerExecRefused,
       bystanderExecRefused,
+      targetBecameSponsorOwnedExecRefused,
+      targetLeftRotationExecRefused,
       sponsorBecameOwnerExecRefused,
       reallocExecStatus: reallocExecAns.status,
       refundExecStatus: refundExecAns.status,
@@ -382,6 +402,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: "cancelled",
       ownerExecRefused: [403, "sponsor_balance_protected"],
       bystanderExecRefused: [403, "sponsor_required"],
+      targetBecameSponsorOwnedExecRefused: [403, "sponsor_cannot_own_project"],
+      targetLeftRotationExecRefused: [422, "target_project_out_of_rotation"],
       sponsorBecameOwnerExecRefused: [403, "sponsor_balance_protected"],
       reallocExecStatus: 200,
       refundExecStatus: 200,

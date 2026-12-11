@@ -36,7 +36,7 @@ beforeAll(async () => {
   const artifact = async (name: string) => (JSON.parse(await readFile(`${build?.out}/PrizeVault.sol/${name}.json`, "utf8")) as { abi: Abi }).abi
   vaultAbi = await artifact("PrizeVault")
   factoryAbi = await artifact("PrizeFactory")
-  reviewed.push(baseFactory)
+  reviewed.unshift(baseFactory)
 }, 240_000)
 
 afterAll(async () => {
@@ -183,7 +183,7 @@ describe("A sponsor creates, funds, awards and releases a prize pot from a walle
     ]
     await other.dispose()
     expect({ refusals, asked }).toStrictEqual({ refusals: Array.from({ length: 3 }, () => ({ refused: prizeWalletMessages.notOwner })), asked: [] })
-    expect(prizeWalletMessages.notOwner).toBe("Connect the wallet that created this pot.")
+    expect(prizeWalletMessages.notOwner).toBe("Connect the wallet that created this prize.")
   }, 240_000)
 
   it('a pot naming a factory Slop has not reviewed is never sent to the wallet (spec/contracts/evmPrize.md, "The caller becomes the owner of a prize over an allowed token whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', async () => {
