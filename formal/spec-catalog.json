@@ -14408,7 +14408,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "826edd58af7691ca8c068da43ec637fd1b8ddc44757dd17585098d50c4ba9746",
+      "sha256": "baae3f06cf5ac2e98d436c89a7bd17ad36b84867a3af071b03c0e8c4a6b76cb1",
       "module": "frontend__projections",
       "stories": [
         {
@@ -14429,15 +14429,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 519
+          "line": 521
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 582
+          "line": 584
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 694
+          "line": 696
         }
       ],
       "rules": [
@@ -14602,7 +14602,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 400,
+          "line": 402,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -14618,7 +14618,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 446,
+          "line": 448,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -14634,7 +14634,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 486,
+          "line": 488,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -14647,7 +14647,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 521,
+          "line": 523,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -14659,7 +14659,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 547,
+          "line": 549,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -14676,7 +14676,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 588,
+          "line": 590,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -14693,7 +14693,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 621,
+          "line": 623,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -14710,7 +14710,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 658,
+          "line": 660,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -14722,7 +14722,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 700,
+          "line": 702,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -14745,7 +14745,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 759,
+          "line": 761,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -14798,51 +14798,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 349
+          "line": 351
         },
         {
           "target": "./vaultLocks.md",
-          "line": 355
+          "line": 357
         },
         {
           "target": "./presentation.md",
-          "line": 406
+          "line": 408
         },
         {
           "target": "./poolListing.md",
-          "line": 416
+          "line": 418
         },
         {
           "target": "./vaultLocks.md",
-          "line": 495
+          "line": 497
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 523
+          "line": 525
         },
         {
           "target": "./requests.md",
-          "line": 526
+          "line": 528
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 550
+          "line": 552
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 660
+          "line": 662
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 668
+          "line": 670
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 712
+          "line": 714
         },
         {
           "target": "../ui/status.md",
-          "line": 769
+          "line": 771
         }
       ]
     },
