@@ -6117,7 +6117,7 @@
     },
     {
       "path": "spec/contracts/solanaPrize.md",
-      "sha256": "f04da17a7bc18fcd1a7af308f6d86423ac67288723c537500dcaf4a4229406fc",
+      "sha256": "182e96716cdda91fb3cd07d253b249f81b107872606315e4997f424c0295422e",
       "module": "contracts__solanaPrize",
       "stories": [
         {
@@ -6529,6 +6529,9 @@
             "weight_bindWallet",
             "weight_pay",
             "weight_tick",
+            "eval_witness_sometimesPicksCommitted",
+            "eval_witness_sometimesSplitProposed",
+            "eval_witness_sometimesWithdrawn",
             "eval_witness_sometimesSplitCommitted",
             "eval_witness_sometimesAwardCommitted",
             "eval_witness_sometimesAwardCommittedLate",
