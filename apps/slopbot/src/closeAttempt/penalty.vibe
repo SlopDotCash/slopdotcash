@@ -66,7 +66,7 @@ function categoryOf(text: string): CategoryName | undefined {
   return categories.find((category) => category === text)
 }
 
-function confirmedReopen(itemNodeId: string, revision: string): Statement {
+export function confirmedReopen(itemNodeId: string, revision: string): Statement {
   return sql`SELECT 1 FROM slopbot_deliveries d WHERE d.reopen_confirmed_at IS NOT NULL
     AND json_extract(d.reopen_source, '$.itemNodeId') = ${itemNodeId} AND json_extract(d.reopen_source, '$.revision') = ${revision}`
 }
