@@ -330,6 +330,30 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(hdrs["x-custom"]).toBe(`endpoint https://eth-mainnet.g.alchemy.com/v2/${REDACTED}`);
   });
 
+  it("redacts and detects mnemonic, seed-phrase, recovery-phrase, and passphrase fields", () => {
+    const phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow";
+    const raw = {
+      mnemonic: phrase,
+      seedPhrase: phrase,
+      recovery_phrase: phrase,
+      wallet: { passphrase: "correct horse battery staple" },
+      label: "seeded-a",
+      seed: "seeded-a",
+    };
+    const scrubbed = redactPayload(raw);
+    expect(scrubbed.mnemonic).toBe(REDACTED);
+    expect(scrubbed.seedPhrase).toBe(REDACTED);
+    expect(scrubbed.recovery_phrase).toBe(REDACTED);
+    expect(scrubbed.wallet.passphrase).toBe(REDACTED);
+    expect(scrubbed.label).toBe("seeded-a");
+    expect(scrubbed.seed).toBe("seeded-a");
+    expect(findSecrets(raw).map((m) => m.path)).toEqual(
+      expect.arrayContaining(["$.mnemonic", "$.seedPhrase", "$.recovery_phrase", "$.wallet.passphrase"]),
+    );
+    expect(() => assertNoSecrets(scrubbed)).not.toThrow();
+    expect(() => assertNoSecrets(raw)).toThrow(SecretLeakError);
+  });
+
   it("scrubs Web3/polyglot secrets through captureExchange and verifyEmulatorParity", async () => {
     const srv = await createEmulatorServer<{ calls: number }>({
       createInitial: () => ({ calls: 0 }),

@@ -245,10 +245,17 @@ export function isSecretKeyName(key: string): boolean {
       word === "apikey" ||
       word === "apikeys" ||
       word === "privatekey" ||
-      word === "privatekeys"
+      word === "privatekeys" ||
+      word === "mnemonic" ||
+      word === "mnemonics" ||
+      word === "passphrase" ||
+      word === "passphrases"
     ) {
       return true;
     }
+  }
+  if (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup")) {
+    return true;
   }
   const last = words.at(-1);
   if (
