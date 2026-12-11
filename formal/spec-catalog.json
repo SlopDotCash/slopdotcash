@@ -40086,7 +40086,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "d455672bd2676e4e41e612ccc9c9124c321ed53a1fe97b80f3817381d98d9bc6",
+      "sha256": "feaf1f6a42183a637731010a8ec3fdb7e531fb5dc234c381ac4ad4ac65fca133",
       "module": "slopbot__jobQueue",
       "stories": [
         {
@@ -40152,7 +40152,7 @@
           ]
         },
         {
-          "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and has no recovery route until the owner decides one",
+          "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and the operator replays it from the dead-letter queue",
           "line": 141,
           "definitions": [
             "deadLettered",
@@ -41116,7 +41116,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "fec98d95391ebcd2f15d9b7f14682cae216d4b6180a11ecefedb39b43602f718",
+      "sha256": "76ea68d18307562371b56555e8e2de53f4dfdaf31f65a916c1a144dd12f8c5f8",
       "module": "slopbot__review",
       "stories": [
         {
@@ -41411,6 +41411,10 @@
         {
           "target": "./budgetBlocks.md",
           "line": 341
+        },
+        {
+          "target": "./jobQueue.md",
+          "line": 352
         },
         {
           "target": "./closure.md",
