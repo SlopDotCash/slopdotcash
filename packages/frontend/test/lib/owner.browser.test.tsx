@@ -46,7 +46,8 @@ import { sessionSlots } from "../../src/wallets/core/slots.ts";
 import { batchFlow } from "../../src/wallets/owner/batchedDeposit.vibe";
 import { batchAwardMessages, reviewEvmAwardBatch, sendEvmAwardBatch } from "../../src/wallets/owner/awardReservationBatch.vibe";
 import { deploymentOf, vaultMonthlyCap } from "../../src/wallets/owner/commitmentCalls.ts";
-import { type EvmVault, type VaultReview, checkTransfer, reviewTransfer, sendTransfer } from "../../src/wallets/owner/evmVault.vibe";
+import type { OwnerPlan } from "../../src/wallets/owner/ownerPlans.schema.ts";
+import { type EvmVault, type VaultReview, checkTransfer, evmVaultMessages, reviewTransfer, sendTransfer } from "../../src/wallets/owner/evmVault.vibe";
 import { ownerMonthlyPage } from "../../src/wallets/owner/ownerMonthly.vibe";
 import { type Answer, type OwnerVaultPage, type Saved, ownerVaultPage } from "../../src/wallets/owner/ownerVault.vibe";
 import { provisionalMessages, provisionalVault } from "../../src/wallets/owner/provisionalVault.vibe";
@@ -168,6 +169,7 @@ function fakeChain(options: {
   readonly awardBatch?: "complete" | "partial" | "malformed-status";
   readonly awardProxy?: boolean;
   readonly free?: bigint;
+  readonly withdrawal?: { readonly seconds: bigint; readonly fee: bigint };
 }) {
   const free = options.free ?? 10n ** 19n;
   const mined: Mined[] = [];
@@ -228,6 +230,7 @@ function fakeChain(options: {
     const logs = vault === undefined ? []
       : award !== undefined ? [{ address: vault.vault, topics: [EVENT_TOPICS.AwardCommitted, award[0], pad(quantity(award[1]) as Hex)], data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "bytes32" }], [award[2], ordinaryFeeBase(award[2]), award[3]]) }]
       : setting !== undefined ? [{ address: vault.vault, topics: [EVENT_TOPICS.MonthlyCommitmentSet], data: encodeAbiParameters([{ type: "uint128" }, { type: "bool" }], [setting[0], setting[1]]) }]
+      : options.withdrawal !== undefined && transaction.data.startsWith(selector("withdrawUnused")) ? [{ address: vault.vault, topics: [EVENT_TOPICS.UnusedWithdrawn, pad(owner as Hex)], data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "uint128" }], [BigInt(`0x${transaction.data.slice(10)}`), BigInt(`0x${transaction.data.slice(10)}`) - options.withdrawal.fee, options.withdrawal.fee]) }]
       : amount === 0n ? [] : [{ address: vault.vault, topics: [EVENT_TOPICS.Deposited, pad(owner as Hex)], data: encodeAbiParameters([{ type: "uint128" }], [amount]) }];
     const entry = { hash: hash((mined.length + 1).toString(16)), from: (transaction.from ?? options.wallet ?? owner).toLowerCase(), to: transaction.to, input: transaction.data, value: transaction.value ?? "0x0", block, transactionIndex, logs };
     mined.push(entry);
@@ -363,7 +366,7 @@ function fakeChain(options: {
         const block = params[0] === "latest" ? mined.at(-1)?.block ?? 9n : params[0] === "finalized" ? finalized : BigInt(String(params[0]));
         const transactions = mined.filter((entry) => entry.block === block).map((entry) =>
           options.lockBatch === "wrongMembership" && entry.input.startsWith(selector("deposit")) ? hash("f") : entry.hash);
-        return Promise.resolve({ number: quantity(block), hash: blockHash(block), timestamp: "0x6a540000", transactions });
+        return Promise.resolve({ number: quantity(block), hash: blockHash(block), timestamp: quantity(options.withdrawal?.seconds ?? 0x6a540000n), transactions });
       }
       if (method === "eth_getCode") {
         if (params[0] === factory) return Promise.resolve(options.factoryObservation?.code ?? runtimeCode);
@@ -519,6 +522,28 @@ describe("Owner vault registration", () => {
       return { refused, saved: sessionStorage.getItem(keys.transfer), phase: (yield* page.machine.get()).transfer.phase, prompts: chain.seen.filter((method) => method === "eth_sendTransaction").length };
     }));
     expect(result).toEqual({ refused: lockedFundsText, saved: null, phase: "Reviewed", prompts: 0 });
+  });
+
+  // spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"
+  it.each([
+    ["2%", "the last second of 2026", "OrdinaryPurpose", 1_798_761_599n, 2n, "finalized"],
+    ["10%", "the last second of 2026", "OrdinaryPurpose", 1_798_761_599n, 10n, evmVaultMessages.notRequest],
+    ["2%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 2n, evmVaultMessages.notRequest],
+    ["10%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 10n, "finalized"],
+    ["2%", "the first second of 2027", "BountyPurpose", 1_798_761_600n, 2n, "finalized"],
+    ["10%", "the first second of 2027", "BountyPurpose", 1_798_761_600n, 10n, evmVaultMessages.notRequest],
+  ] as const)("a withdrawal charged %s in %s from a vault of %s is checked against that month's fee", async (_rate, _second, purpose, seconds, hundredths, outcome) => {
+    const gross = 10n ** 18n;
+    const chain = fakeChain({ atomic: false, send: "mine", withdrawal: { seconds, fee: gross * hundredths / 100n } });
+    const checked = await started().runPromise(Effect.gen(function* () {
+      announce("6a8b0c1d-3e4f-4a5b-8c7d-9e0f1a2b3c4d", chain.provider);
+      const connection = yield* connected;
+      let plan: OwnerPlan | undefined;
+      const sent = yield* sendTransfer(connection, nativeVault, "withdraw", "send", "1", "finalized", (call) => Effect.sync(() => { plan = call; }));
+      chain.finalize();
+      return yield* Effect.match(checkTransfer(connection, { ...nativeVault, review: { ...review, purpose } }, "withdraw", "send", gross, plan, sent), { onFailure: (error) => error.message, onSuccess: (status) => status });
+    }));
+    expect(checked).toBe(outcome);
   });
 
   // spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"

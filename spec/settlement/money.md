@@ -159,8 +159,8 @@ up, so it is the smallest whole base unit at or above the gross times
 `payoutFeeBasisPoints`, 10,000 basis points over the divisor, 200. A rate
 whose divisor does not divide 10,000 exactly breaks
 `lawOrdinaryFeeIsThePayoutRate`. The owner's withdrawal of unused free funds
-is charged `withdrawalFeeBasisPoints`, a rate of its own, also 200. A
-withdrawal computes the ordinary fee, so
+through December 2026 is charged `withdrawalFeeBasisPoints`, a rate of its
+own, also 200. Such a withdrawal computes the ordinary fee, so
 `lawWithdrawalsChargeTheWithdrawalRate` holds only while the two rates are
 equal: a change to one rate cannot decide the other. A monthly pool without a
 vault records `unvaultedPoolFeeBasisPoints`, 100, and an external-prize share
@@ -173,10 +173,10 @@ registry checks and the frontend's proposal, projections and fee previews
 read these names and cite this rule. `historicalFeeDivisor`, 50, and its rate
 `historicalFeeBasisPoints`, 200, are the terms that every award, withdrawal
 and published payment recorded so far was charged and that the deployed
-escrow contracts compute. "The project pool fee follows the reward month"
-below names the rate of a later month. The legacy floor fee, the October 2026 import and
-the published receipt record read them, never the payout rate, so a change to
-the payout rate does not restate them.
+escrow contracts compute. The legacy floor fee and the October 2026 import
+read them, never the payout rate, so a change to the payout rate does not
+restate them. "The project pool fee follows the reward month" below names the
+rate of a later month, and a published receipt reads the rate of its month.
 
 ```quint
 pure val basisPointsScale = 10000
@@ -430,6 +430,8 @@ pure def lawPoolFeeRate(month: int): bool = poolFeeBasisPoints(month) * poolFeeD
   and poolFeeBasisPoints(month) == (if (month < poolFeeRaisedFrom) payoutFeeBasisPoints else 1000)
 pure def lawEarlierMonthsKeepTheOrdinaryFee(month: int, a: Amount): bool = month < poolFeeRaisedFrom implies
   poolFeeAmount(month, a) == ordinaryFeeAmount(a) and poolNetAmount(month, a) == ordinaryNetAmount(a)
+pure def lawLaterMonthsPayTheRaisedFee(month: int, a: Amount): bool = month >= poolFeeRaisedFrom implies
+  poolFeeAmount(month, a) == raisedFeeAmount(a) and poolNetAmount(month, a) == subtractAmounts(a, raisedFeeAmount(a))
 pure def lawPoolAmountsValid(month: int, a: Amount): bool =
   validAmount(a) implies validAmount(poolFeeAmount(month, a)) and validAmount(poolNetAmount(month, a))
 pure def lawPoolConservation(month: int, a: Amount): bool = validAmount(a) implies
@@ -443,7 +445,7 @@ pure def lawRaisedFeeRoundsUp(a: Amount): bool =
 ### The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise
 
 New fee computation always rounds up: every new obligation, withdrawal,
-frozen monthly award and attestation snapshot uses `ordinaryFeeAmount`.
+frozen monthly award and attestation snapshot uses `poolFeeAmount`.
 A vault deployed before fees rounded up holds awards and withdrawals whose
 fee is `floor(gross / 50)`; the deployed contract keeps them
 ([EVM escrow](../contracts/evmEscrow.md)), and historical v1 records retain

@@ -176,7 +176,8 @@ pure def deposit(e: Escrow, funds: Deposit, ev: ChainEvent): Escrow =
 
 The withdrawal fee is `ceil(gross / 50)`. An ordinary vault charges the
 [project pool fee](./money.md) of the UTC month of the withdrawal's block
-instead, so from January 2027 it is `ceil(gross / 10)`. It is charged once per withdrawal, so
+instead, so from `poolFeeRaisedAt`, the first second of 2027, it is
+`ceil(gross / 10)`. It is charged once per withdrawal, so
 splitting a withdrawal never lowers it. The fee accrues to the fee bucket and
 the owner receives `gross - fee`. Reserved principal, reserved fees and the
 monthly pool reserve are never withdrawable, and neither are free funds that
@@ -187,6 +188,10 @@ destination.
 
 ```quint
 pure def withdrawalFeeMonth(purpose: VaultPurpose, time: int): int = if (purpose == OrdinaryPurpose) C::utcPeriod(time) else 0
+pure val poolFeeRaisedAt = 1798761600
+pure def lawWithdrawalRateChangesOnlyInAnOrdinaryVaultFrom2027(purpose: VaultPurpose, time: int): bool =
+  M::poolFeeDivisor(withdrawalFeeMonth(purpose, time)) ==
+    (if (purpose == OrdinaryPurpose and time >= poolFeeRaisedAt) M::raisedFeeDivisor else M::ordinaryFeeDivisor)
 pure def canWithdraw(e: Escrow, gross: M::Amount, ev: ChainEvent, by: str): bool =
   later(e, ev) and by == e.owner and M::validAmount(gross) and positiveInRange(e, gross)
     and unpledgedCovers(e, gross) and M::compareAmounts(e.held, gross) >= 0
@@ -875,6 +880,8 @@ pure val cleanMint: MintFacts = { mintBytes: 300, mintAuthority: false, freezeAu
 pure val mintValues = Set(cleanMint, { ...cleanMint, mintExtensions: List("TransferHook") })
 pure val assetValues = Set(baseAsset, solanaAsset, { ...baseAsset, token: "" })
 pure val delayValues = Set(0, 3600)
+pure val purposeValues = Set(OrdinaryPurpose, BountyPurpose, SponsoredBountyPurpose)
+pure val timeValues = Set(0, 1798761599, 1798761600, 1801440000)
 pure val fundsValues = Set({ vault: "vault", network: Base, token: "usdc", amount: List(8) },
   { vault: "vault", network: Solana, token: "mint", amount: List(8) },
   { vault: "vault", network: Base, token: "other", amount: List(8) })

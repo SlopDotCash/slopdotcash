@@ -147,4 +147,11 @@ describe("receipt anchors", () => {
     expect(owner?.assetAddress).toBe(omitted.assetAddress);
     expect(new Set(published.map((item) => item.url)).size).toBe(published.length);
   });
+
+  it('shows the fee of the month each award was earned in (spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027")', () => {
+    const months = ["2026-12", "2027-01"];
+    const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
+    expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
+    expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
 });

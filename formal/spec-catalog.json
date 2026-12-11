@@ -30174,7 +30174,7 @@
     },
     {
       "path": "spec/settlement/escrow.md",
-      "sha256": "d9e18e4c10806253ef0b383d4a0448d4389c55a6256fb707b6b2b132bd1c83c5",
+      "sha256": "e825160de784dbf8d81e5524c53b0d4048e0492913180fa9963bad1bc264ae80",
       "module": "settlement__escrow",
       "stories": [
         {
@@ -30187,19 +30187,19 @@
         },
         {
           "heading": "Story: Commit awards without double reservation",
-          "line": 215
+          "line": 220
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period",
-          "line": 297
+          "line": 302
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects",
-          "line": 621
+          "line": 626
         },
         {
           "heading": "Story: Every base unit is accounted for",
-          "line": 676
+          "line": 681
         }
       ],
       "rules": [
@@ -30264,13 +30264,15 @@
           "line": 175,
           "definitions": [
             "withdrawalFeeMonth",
+            "poolFeeRaisedAt",
+            "lawWithdrawalRateChangesOnlyInAnOrdinaryVaultFrom2027",
             "canWithdraw",
             "withdraw"
           ]
         },
         {
           "heading": "Story: Deposit and withdraw only free funds / Anyone may move accrued fees only to the fixed fee recipient",
-          "line": 202,
+          "line": 207,
           "definitions": [
             "canClaimFees",
             "claimFees"
@@ -30278,7 +30280,7 @@
         },
         {
           "heading": "Story: Commit awards without double reservation / An owner award reserves gross from free funds once per source",
-          "line": 217,
+          "line": 222,
           "definitions": [
             "feeFor",
             "noSource",
@@ -30292,7 +30294,7 @@
         },
         {
           "heading": "Story: Commit awards without double reservation / A sponsored bounty award reserves the accepted award plus the security fee on top",
-          "line": 263,
+          "line": 268,
           "definitions": [
             "canCommitSponsoredAward",
             "commitSponsoredAward",
@@ -30301,7 +30303,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner turns monthly commitments on with a positive cap or off",
-          "line": 299,
+          "line": 304,
           "definitions": [
             "canSetMonthly",
             "setMonthly"
@@ -30309,7 +30311,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / The owner pledges free funds to coming months, raising but never lowering an open pledge",
-          "line": 312,
+          "line": 317,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -30327,7 +30329,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A pledge closes when its period is admitted or its window has closed",
-          "line": 360,
+          "line": 365,
           "definitions": [
             "closesAt",
             "closePledge",
@@ -30337,7 +30339,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Anyone may admit an attester-signed root once per period inside its window",
-          "line": 382,
+          "line": 387,
           "definitions": [
             "RootAuthorization",
             "validPeriod",
@@ -30358,7 +30360,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On EVM a legacy V1 root commits every leaf at once and counts an identical existing award once",
-          "line": 458,
+          "line": 463,
           "definitions": [
             "LegacyEntry",
             "LegacyCommitment",
@@ -30374,7 +30376,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / A proven leaf reclassifies pool gross into one award without debiting free funds",
-          "line": 503,
+          "line": 508,
           "definitions": [
             "LeafProof",
             "noMonth",
@@ -30387,7 +30389,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / On Solana an uncommittable leaf returns to free funds and a later hand commit strands it",
-          "line": 537,
+          "line": 542,
           "definitions": [
             "consumedFor",
             "leafReleasable",
@@ -30399,7 +30401,7 @@
         },
         {
           "heading": "Story: Reserve one attested monthly pool per period / Only an owner request co-signed by the current authority releases a month's whole reserve",
-          "line": 570,
+          "line": 575,
           "definitions": [
             "ReleaseAuthorization",
             "canReleaseReserve",
@@ -30413,7 +30415,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / Anyone may pay a matured award; net goes to the destination and the fee accrues",
-          "line": 623,
+          "line": 628,
           "definitions": [
             "PayableBinding",
             "noAward",
@@ -30427,7 +30429,7 @@
         },
         {
           "heading": "Story: Pay each award once to the binding the contract selects / An identity-authority rotation observed at the factory changes only who signs next",
-          "line": 662,
+          "line": 667,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority"
@@ -30435,7 +30437,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Gross buckets conserve every deposit and the fee buckets conserve every fee",
-          "line": 678,
+          "line": 683,
           "definitions": [
             "alwaysValidCounters",
             "alwaysGrossConserved",
@@ -30446,7 +30448,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Every award and withdrawal keeps its exact fee and immutable identity",
-          "line": 705,
+          "line": 710,
           "definitions": [
             "feeSplits",
             "validAward",
@@ -30461,7 +30463,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Identity, history and cumulative counters never go backwards",
-          "line": 747,
+          "line": 752,
           "definitions": [
             "stepIdentityFixed",
             "sameAwardTerms",
@@ -30484,7 +30486,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable",
-          "line": 809,
+          "line": 814,
           "definitions": [
             "sometimesDepositWhilePoolPending",
             "sometimesWithdrawWhilePoolPending",
@@ -30502,7 +30504,7 @@
         },
         {
           "heading": "Story: Every base unit is accounted for / Simulation samples reach the November 2026 window",
-          "line": 839,
+          "line": 844,
           "definitions": [
             "evValues",
             "solanaAsset",
@@ -30510,6 +30512,8 @@
             "mintValues",
             "assetValues",
             "delayValues",
+            "purposeValues",
+            "timeValues",
             "fundsValues",
             "grossValues",
             "capValues",
@@ -30593,23 +30597,23 @@
         },
         {
           "target": "./money.md",
-          "line": 219
+          "line": 224
         },
         {
           "target": "../contracts/ledger.md",
-          "line": 274
+          "line": 279
         },
         {
           "target": "./money.md",
-          "line": 277
+          "line": 282
         },
         {
           "target": "./reserveRelease.md",
-          "line": 580
+          "line": 585
         },
         {
           "target": "./bindingAuthority.md",
-          "line": 667
+          "line": 672
         }
       ]
     },
@@ -31814,7 +31818,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "3ce24eccca3e7973baa26c61350267de7ebba62ac74719c79a5e9fade2775a98",
+      "sha256": "e446f9b3017213dddd4cc72ef0de16a3f2cd82dad73a6f73e9d830cdbd9d545a",
       "module": "settlement__money",
       "stories": [
         {
@@ -32041,6 +32045,7 @@
             "poolNetAmount",
             "lawPoolFeeRate",
             "lawEarlierMonthsKeepTheOrdinaryFee",
+            "lawLaterMonthsPayTheRaisedFee",
             "lawPoolAmountsValid",
             "lawPoolConservation",
             "lawRaisedFeeRoundsUp"
@@ -32048,7 +32053,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 443,
+          "line": 445,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -32057,7 +32062,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 476,
+          "line": 478,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -32068,7 +32073,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 495,
+          "line": 497,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -32092,11 +32097,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 449
+          "line": 451
         },
         {
           "target": "./payment.md",
-          "line": 460
+          "line": 462
         }
       ]
     },
