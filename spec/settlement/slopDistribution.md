@@ -86,7 +86,7 @@ pure def canSetMode(p: Program, mode: FR::Mode, by: str): bool = by == "owner" a
 pure def setMode(p: Program, mode: FR::Mode, by: str): Program =
   { ...p, mode: mode, activations: if (mode == FR::Live) p.activations + 1 else p.activations }
 pure def canRecordBinding(p: Program, binding: DF::Binding, by: str): bool =
-  by == "owner" and not(p.bound) and p.mode != FR::Live and DF::validBinding(binding)
+  by == "owner" and not(p.bound) and not(p.watcherOperating) and p.mode != FR::Live and DF::validBinding(binding)
 pure def recordBinding(p: Program, binding: DF::Binding, by: str): Program = { ...p, binding: binding, bound: true }
 pure def canRecordActivation(p: Program, by: str): bool = by == "owner" and p.mode == FR::DryRun and p.bound
   and p.watcherOperating and not(p.activated)
@@ -193,7 +193,8 @@ pure def observeFinalized(p: Program, block: int, by: str): Program = { ...p, fi
 pure def canBuildTree(p: Program, id: int, wallets: List[WalletEvidence], digest: str, by: str): bool =
   val pins = pinsFrom(p.pins, wallets, p.finalizedBlock)
   val entries = treeEntries(p.filings, pins)
-  by == "worker" and p.mode != FR::Off and p.filings.effective.length() > 0 and id > 0 and p.trees.every(t => t.id < id)
+  by == "worker" and p.mode != FR::Off and (p.mode == FR::Live implies p.activations > 0)
+    and p.filings.effective.length() > 0 and id > 0 and p.trees.every(t => t.id < id)
     and digest != "" and wallets.every(w => wallets.select(o => o.actor == w.actor).length() == 1)
     and pinsUnique(pins) and entries.every(e => entryPinned(pins, e) and e.wallet != "")
     and M::compareAmounts(A::entriesTotal(entries), p.filings.placedTotal) <= 0
@@ -208,7 +209,7 @@ pure def buildTree(p: Program, id: int, wallets: List[WalletEvidence], digest: s
 pure def alwaysPinsOnlyOnceLive(p: Program): bool = p.pins.length() > 0 implies p.activations > 0
 pure def alwaysPinsUnique(p: Program): bool = pinsUnique(p.pins)
 pure def alwaysLiveTreesPinned(p: Program): bool = p.trees.every(t => t.live implies t.entries.every(e => entryPinned(p.pins, e)))
-pure def alwaysTreeTotals(p: Program): bool = p.trees.every(t => M::equalAmounts(t.total, A::entriesTotal(t.entries)))
+pure def alwaysTreeTotals(p: Program): bool = p.trees.every(t => t.total == A::entriesTotal(t.entries))
 pure def stepPinsRetained(before: Program, after: Program): bool = before.pins.every(pin => after.pins.includes(pin))
 pure def stepTreesRetained(before: Program, after: Program): bool = before.trees.every(t => after.trees.includes(t))
 pure def sometimesDryRunTree(p: Program): bool = p.trees.some(t => not(t.live) and t.entries.length() > 0)
@@ -251,6 +252,7 @@ pure def canPrepare(p: Program, chain: D::Distributor, merkleRoot: str, rootVeri
   val tree = postable(p, chain)
   val pub = p.publication
   by == "worker" and p.mode == FR::Live and p.activated and tree.id > 0 and tree.live
+    and p.trees.some(t => t.live and t.id == tree.id and M::equalAmounts(t.total, tree.total))
     and pub.phase == RP::Idle and not(pub.postingPaused)
     and RF::mayPostOn(asReferral(p), network) and RF::alwaysActivationReady(asReferral(p))
     and network == p.binding.network and (pub.token == "" or network == pub.network)
