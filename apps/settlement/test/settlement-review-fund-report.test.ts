@@ -24,16 +24,20 @@ const fund: ReviewFundMetadataPayload = {
 };
 const period = "2027-01";
 
-const receipt = (sequence: number, deciderGithubId: string): ReviewFundReceiptPayload => {
+const receipt = (
+  sequence: number,
+  deciderGithubId: string,
+  logins: { readonly authorLogin?: string; readonly deciderLogin?: string } = {},
+): ReviewFundReceiptPayload => {
   const entry: ReviewFundReceiptPayload = {
     sequence,
     repository: "acme/demo",
     pullNumber: sequence,
     outcome: "merged",
     decidedAt: "2027-01-05T10:00:00.000Z",
-    authorLogin: `ext${String(sequence)}`,
+    authorLogin: logins.authorLogin ?? `ext${String(sequence)}`,
     deciderGithubId,
-    deciderLogin: "alice",
+    deciderLogin: logins.deciderLogin ?? "alice",
     status: "paid",
     amountBase: "25000000",
     receiptSha256: "0".repeat(64),
@@ -95,6 +99,25 @@ describe("review fund giving report verification", () => {
       'Receipt #3 deciderGithubId "0101" is not a canonical GitHub id',
       'Payout githubUserId "0101" is not a canonical GitHub id',
     ]);
+  });
+
+  it('refuses a padded decider login that hides an own-PR decision (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const padded = verifyGivingReport(
+      report(
+        [
+          receipt(1, "101", { authorLogin: "alice", deciderLogin: "alice " }),
+          receipt(2, "101"),
+          receipt(3, "102"),
+        ],
+        [
+          ["101", 2, "50000000"],
+          ["102", 1, "25000000"],
+        ],
+      ),
+    );
+    assert.strictEqual(padded.ok, false);
+    assert.strictEqual(padded.checks.noOwnPr, false);
+    assert.deepStrictEqual(padded.violations, ['Receipt #1 deciderLogin "alice " is not a canonical GitHub login']);
   });
 
   it('keeps a canonical report at the cap verified (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {

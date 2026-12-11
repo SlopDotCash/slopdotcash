@@ -12,8 +12,10 @@ const maxReceiptPages = 1000;
 const slugPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u;
+const githubLoginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u;
 
 const canonicalGithubId = (id: string): boolean => githubIdPattern.test(id) && Number.isSafeInteger(Number(id));
+const canonicalGithubLogin = (login: string): boolean => githubLoginPattern.test(login);
 
 const ReviewFundReceiptStatusSchema = Schema.Literals(["paid", "stopped_at_maintainer_cap", "stopped_at_fund_budget", "excluded"]);
 const ReviewFundPayoutRailStateSchema = Schema.Literals(["pending-reservation", "reserved", "paid"]);
@@ -322,6 +324,12 @@ export function verifyDecisionReceipt(
   if (!canonicalGithubId(payload.receipt.deciderGithubId)) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} deciderGithubId "${payload.receipt.deciderGithubId}" is not a canonical GitHub id`);
   }
+  if (!canonicalGithubLogin(payload.receipt.authorLogin)) {
+    violations.push(`Receipt #${String(payload.receipt.sequence)} authorLogin "${payload.receipt.authorLogin}" is not a canonical GitHub login`);
+  }
+  if (!canonicalGithubLogin(payload.receipt.deciderLogin)) {
+    violations.push(`Receipt #${String(payload.receipt.sequence)} deciderLogin "${payload.receipt.deciderLogin}" is not a canonical GitHub login`);
+  }
   if (payload.receipt.authorLogin.toLowerCase() === payload.receipt.deciderLogin.toLowerCase()) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} is a self-decision by ${payload.receipt.deciderLogin}`);
   }
@@ -432,6 +440,15 @@ export function verifyGivingReport(
       violations.push(`Receipt #${String(receipt.sequence)} deciderGithubId "${receipt.deciderGithubId}" is not a canonical GitHub id`);
     }
 
+    if (!canonicalGithubLogin(receipt.authorLogin)) {
+      noOwnPr = false;
+      violations.push(`Receipt #${String(receipt.sequence)} authorLogin "${receipt.authorLogin}" is not a canonical GitHub login`);
+    }
+    if (!canonicalGithubLogin(receipt.deciderLogin)) {
+      noOwnPr = false;
+      violations.push(`Receipt #${String(receipt.sequence)} deciderLogin "${receipt.deciderLogin}" is not a canonical GitHub login`);
+    }
+
     if (receipt.authorLogin.toLowerCase() === receipt.deciderLogin.toLowerCase()) {
       noOwnPr = false;
       violations.push(`Own-PR receipt #${String(receipt.sequence)} for ${receipt.deciderLogin}`);
@@ -515,6 +532,10 @@ export function verifyGivingReport(
     if (!canonicalGithubId(payout.githubUserId)) {
       payoutsOk = false;
       violations.push(`Payout githubUserId "${payout.githubUserId}" is not a canonical GitHub id`);
+    }
+    if (!canonicalGithubLogin(payout.githubLogin)) {
+      payoutsOk = false;
+      violations.push(`Payout githubLogin "${payout.githubLogin}" is not a canonical GitHub login`);
     }
     if (seenPayoutActors.has(payout.githubUserId)) {
       payoutsOk = false;
