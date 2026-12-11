@@ -113,13 +113,19 @@ function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>
   return next;
 }
 
+function segmentStars(pattern: string): string {
+  return pattern.replace(/\*+/gu, (run: string, at: number) =>
+    run.length > 1 && (at === 0 || pattern[at - 1] === "/") && (at + run.length === pattern.length || pattern[at + run.length] === "/") ? "**" : "*");
+}
+
 /** @throws {never} */
 export function ownerPatternMatches(pattern: string, path: string): boolean {
   const dirOnly = pattern.endsWith("/");
   const trimmed = dirOnly ? pattern.slice(0, -1) : pattern;
   if (trimmed === "") return false;
-  const steps = globSteps(trimmed);
-  const floating = !trimmed.includes("/");
+  const glob = segmentStars(trimmed);
+  const steps = globSteps(glob);
+  const floating = !glob.includes("/");
   let states = steps.map(() => false).concat(false);
   for (let at = 0; ; at += 1) {
     states[0] ||= at === 0 || (floating && path[at - 1] === "/");

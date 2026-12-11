@@ -313,16 +313,16 @@ effect function deadlinePassed(adapter: Adapter, send: OpenSend) {
 }
 
 effect function unlandedOf(adapter: Adapter, send: OpenSend, found: Unlanded) {
+  const nonce = wideNumber(send.nonce)
+  if (found.finalizedNonce > nonce || found.latestNonce > nonce) return { kind: "pending", mined: true } satisfies SendStatus
+  const expired = try expiredAt(adapter, send)
+  if (expired !== undefined) return { kind: "expired", finalizedTime: expired } satisfies SendStatus
   if (found.latestSeen) return { kind: "pending", mined: false } satisfies SendStatus
   if (found.seen.length > 0) {
     if (try deadlinePassed(adapter, send)) return { kind: "pending", mined: false } satisfies SendStatus
     try recordedClaim(adapter, send)
     return { kind: "unseen" } satisfies SendStatus
   }
-  const nonce = wideNumber(send.nonce)
-  if (found.finalizedNonce > nonce || found.latestNonce > nonce) return { kind: "pending", mined: true } satisfies SendStatus
-  const expired = try expiredAt(adapter, send)
-  if (expired !== undefined) return { kind: "expired", finalizedTime: expired } satisfies SendStatus
   if (try deadlinePassed(adapter, send)) return { kind: "pending", mined: false } satisfies SendStatus
   try recordedClaim(adapter, send)
   if (send.attempts[send.attempts.length - 1]?.rawTx === undefined) return { kind: "pending", mined: true } satisfies SendStatus
@@ -378,7 +378,7 @@ effect function currentBaseFee() {
   }
 }
 
-effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number) {
+effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: number, admitted: (networkFee: NetworkFeeObservation) => boolean) {
   const attempts = journaledBytes(send)
   if (attempts === undefined) return wait("the journaled bytes are not a replaceable EVM send")
   const original = parsedType2(attempts[0])
@@ -403,15 +403,17 @@ effect function replacementOf(adapter: Adapter, send: OpenSend, observedAt: numb
   const { maxFeePerGas, maxPriorityFeePerGas } = step.fees
   if (recorded.kind === "EvmClaimFees") try verifyEvmClaim(adapter.options.vaults, recorded.vault)
   const intent: FeeIntent = { kind: "EvmReplacement", network: adapter.network, recorded, attempts, maxFeePerGas, maxPriorityFeePerGas, valueMicro: wideNumber(send.valueMicro), preparation: [] }
-  const signed = try Effect.mapError(adapter.wallet.sign(intent, () => Effect.void), (error) => new SendRefused({ operation: "replacement", detail: error.issue }))
+  const observed = (pricedFeeMicro: bigint) => ({ maxFeeNeeded, observedAt, pricedFeeMicro: safeNumber(pricedFeeMicro) ?? -1 }) satisfies NetworkFeeObservation
+  const signed = try Effect.mapError(adapter.wallet.sign(intent, (ready) => effect {
+    if (ready.family !== "evm" || !admitted(observed(ready.pricedFeeMicro))) throw new SendRefused({ operation: "replacement", detail: "the journal refuses the replacement" })
+  }), (error) => error._tag === "SendRefused" ? error : new SendRefused({ operation: "replacement", detail: error.issue }))
   if (signed.family !== "evm") throw new SendRefused({ operation: "replacement", detail: "an EVM replacement was not signed as an EVM send" })
-  const networkFee = { maxFeeNeeded, observedAt, pricedFeeMicro: safeNumber(signed.prepared.pricedFeeMicro) ?? -1 } satisfies NetworkFeeObservation
   return {
     kind: "signed",
     txId: signed.txId,
     rawTx: signed.rawTx,
     intentHash: signed.prepared.unsigned.intentHash,
-    networkFee,
+    networkFee: observed(signed.prepared.pricedFeeMicro),
     maxFeePerGas: maxFeePerGas.toString(),
     maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),
   } satisfies Replacement
@@ -431,7 +433,7 @@ export function evmConversionChain(options: EvmConversionOptions) {
       sign: (intent, reserved) => signOf(adapter, intent, reserved),
       broadcast: (rawTx) => provided(broadcastOf(rawTx), services),
       status: (send) => provided(Effect.mapError(statusOf(adapter, send), (error) => unavailable("status", error)), services),
-      replacement: (send, observedAt) => provided(Effect.mapError(replacementOf(adapter, send, observedAt), (error) => chainError("replacement", error)), services),
+      replacement: (send, observedAt, admitted) => provided(Effect.mapError(replacementOf(adapter, send, observedAt, admitted), (error) => chainError("replacement", error)), services),
     }
     return shape
   })

@@ -112,7 +112,7 @@ export const sendRecruitingIntroduction = route({
   method: "POST",
   path: "/api/v1/recruiting/introductions",
   access: "sessionWrite",
-  limitKib: 4,
+  limitKib: 8,
   request: RecruitingIntroBody,
   answer: RecruitingIntroAnswer,
   rejected: "invalid_request",

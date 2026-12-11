@@ -281,6 +281,24 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: {},
       headers: { cookie: bystander.cookie },
     }))
+    try setProjectSteward("proj-beta", 2, sponsor.githubId, sponsor.login)
+    const targetBecameSponsorOwnedExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try setProjectSteward("proj-beta", 3, owner.githubId, owner.login)
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-beta",
+      "proj-owner/proj-beta",
+      nowIso,
+      nowIso,
+    )
+    const targetLeftRotationExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try area.sql("DELETE FROM repository_merge_activity WHERE project_id = ?", "proj-beta")
     const reallocExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
       json: {},
       headers: { cookie: admin.cookie },
@@ -336,6 +354,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: (fields(cancelledAns).intent as Body).status,
       ownerExecRefused,
       bystanderExecRefused,
+      targetBecameSponsorOwnedExecRefused,
+      targetLeftRotationExecRefused,
       sponsorBecameOwnerExecRefused,
       reallocExecStatus: reallocExecAns.status,
       refundExecStatus: refundExecAns.status,
@@ -378,6 +398,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       cancelledStatus: "cancelled",
       ownerExecRefused: [403, "sponsor_balance_protected"],
       bystanderExecRefused: [403, "sponsor_required"],
+      targetBecameSponsorOwnedExecRefused: [403, "sponsor_cannot_own_project"],
+      targetLeftRotationExecRefused: [422, "target_project_out_of_rotation"],
       sponsorBecameOwnerExecRefused: [403, "sponsor_balance_protected"],
       reallocExecStatus: 200,
       refundExecStatus: 200,
@@ -402,5 +424,39 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
         "refund_executed",
       ],
     })
+  })
+
+  it.effect(`sponsorTextCountsCharactersNotUtf16Units: a 61-character sponsor name and 251-character deposit note of non-BMP characters are accepted, a 1-character name is refused (${storySetup})`, () => effect {
+    const area = try Area
+    const owner = try member("111", "emoji-owner")
+    const sponsor = try member("222", "emoji-sponsor")
+    try seedProject("proj-emoji", owner.githubId, owner.login)
+    const payload = {
+      id: "emoji-alpha-q1",
+      projectId: "proj-emoji",
+      sponsorName: "🚀".repeat(61),
+      startMonth: "2026-12",
+      months: 3,
+      monthlyBudgetMinor: "5000000000",
+      asset: "USDC",
+      network: "base",
+      rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+      rulesSha256: sampleRulesSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+    }
+    const shortNameRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, id: "emoji-short-q1", sponsorName: "🚀" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
+    const deposited = try area.request("/api/v1/sponsor-programmes/emoji-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", note: "🚀".repeat(251) },
+      headers: { cookie: sponsor.cookie },
+    })
+    try same(
+      { shortNameRefused, createdStatus: created.status, depositedStatus: deposited.status },
+      { shortNameRefused: [400, "invalid_request"], createdStatus: 201, depositedStatus: 201 },
+    )
   })
 })

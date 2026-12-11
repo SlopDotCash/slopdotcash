@@ -1,6 +1,7 @@
 // spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
+import { D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
 import { type Actor, Refused, body, handleRaw, json, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { type Binding, type ChallengeOutcome, type Deployment, type Event, type EvmConsentSignature, Rejected, canSolanaAdmitAttempt, challengeOutcome, consentLifetime, deploymentFor, enabled, expirySlack, nowSeconds, offeredExpiry, settlementService, solanaAdmitAttempt, solanaDeploymentReady, solanaReady, submissionWindow } from "../../gen/backend__bindingConsent.effect.vibe"
@@ -240,6 +241,16 @@ effect function admittedPayment(scope: Scope<Readiness, D1Error | RowMismatch, D
   return payment
 }
 
+effect function noteSent(obligationId: string, transactionId: string | undefined) {
+  const db = try D1
+  const at = try isoNow()
+  const statement = transactionId === undefined || transactionId === ""
+    ? sql`DELETE FROM payment_solana_bind_submissions WHERE obligation_id = ${obligationId}`
+    : sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES (${obligationId}, ${transactionId}, ${at})
+      ON CONFLICT(obligation_id) DO UPDATE SET transaction_id = excluded.transaction_id, recorded_at = excluded.recorded_at`
+  db.run(statement) catch () => undefined
+}
+
 effect function solanaBind(actor: Actor, step: SolanaStep) {
   const rows = solanaRowsOf(step)
   const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
@@ -283,10 +294,12 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
     when AttesterUnavailable: throw refused(rows.paymentsUnavailable);
     default: throw error;
   }
+  if (caseId === undefined) try noteSent(obligationId, step === "complete" || answer.transaction === undefined ? answer.transactionId : undefined)
   if (step === "complete") return paid({ transactionId: answer.transactionId })
   return paid({
     transactionId: answer.transactionId,
     ...(answer.transaction === undefined ? {} : { transaction: answer.transaction }),
+    ...(answer.attesterSignature === undefined ? {} : { attesterSignature: answer.attesterSignature }),
     ...(bindingContext === undefined ? {} : { bindingContext: { vault: ready.vault, ...bindingContext, githubUserId: by, destination: ready.destination, claimDigest: ready.claimDigest } }),
   })
 }

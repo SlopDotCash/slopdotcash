@@ -12,6 +12,7 @@ const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
 const vaultedId = 9005
+const prizeOwnerId = 9006
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -52,6 +53,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: prizeOwnerId, nodeId: `R_${prizeOwnerId}`, owner: `member-${stewardId}`, name: "prize-owner", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -339,6 +341,63 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       linked: [200, { presentation: ["links"], executable: [], financial: [] }, withLinks, field(after.manifest, "terms")],
       invalidX: [422, "invalid_manifest"],
       cleared: [200, baseLinks],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect(`Owner revisions ignore prize vaults when checking funded status and matching historical escrow deployments (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")`, () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const id = "prize-owner-pool"
+    const baseUsdc = { network: "base", kind: "stablecoin", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6, chainId: "8453", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" }
+    const baseManifest = manifest(try listed(id, "prize-owner", prizeOwnerId), {
+      rewardAsset: baseUsdc,
+      escrow: { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] },
+    })
+    const initial = { ...baseManifest, reward: { ...(baseManifest.reward as Record<string, unknown>), chain: "base", feeBasisPoints: 200 } }
+    const created = try area.request("/api/v1/projects", { json: { manifest: initial }, as: steward })
+    const rev1 = try stored(id)
+    const prizeDeployment = { network: "base-mainnet", vault: "0x00000000000000000000000000000000000000aa", kind: "prize", prizeId: `0x${"11".repeat(32)}` }
+    const withPrizeText = JSON.stringify({ ...rev1.manifest, escrow: { ...(rev1.manifest.escrow as Record<string, unknown>), deployments: [prizeDeployment] } })
+    const withPrizeSha = try sha256Hex(withPrizeText)
+    const stamp = "2026-11-02T00:00:00.000Z"
+    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, 2, ?, ?, 'Owner registered a finalized vault verified against the reviewed factory and project policy.', ?, ?, ?)", id, withPrizeText, withPrizeSha, String(stewardId), `member-${stewardId}`, stamp)
+    try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (?, 2, 'VaultRegistered')", id)
+    try area.sql("UPDATE projects SET revision = 2, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", withPrizeText, withPrizeSha, stamp, id)
+    const withPrize = try stored(id)
+    const slopToken = { network: "base", kind: "token", address: "0x0000000000000000000000000000000000000099", symbol: "SLOP", decimals: 18, chainId: "8453", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" }
+    const assetChanged = try revise(steward, id, {
+      manifest: { ...withPrize.manifest, rewardAsset: slopToken },
+      monthlyAmount: "100",
+      expectedRevision: 2,
+    })
+    const rev3 = try stored(id)
+    const bothDeployments = [prizeDeployment, { network: "base-mainnet", vault: "0x0000000000000000000000000000000000000001" }]
+    const withBothText = JSON.stringify({ ...rev3.manifest, escrow: { ...(rev3.manifest.escrow as Record<string, unknown>), deployments: bothDeployments } })
+    const withBothSha = try sha256Hex(withBothText)
+    const nextRev = rev3.revision + 1
+    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, ?, ?, ?, 'Owner registered a finalized vault verified against the reviewed factory and project policy.', ?, ?, ?)", id, nextRev, withBothText, withBothSha, String(stewardId), `member-${stewardId}`, stamp)
+    try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (?, ?, 'VaultRegistered')", id, nextRev)
+    try area.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", nextRev, withBothText, withBothSha, stamp, id)
+    const withBoth = try stored(id)
+    const headline = "Headline updated beside prize and monthly escrow."
+    const edited = try revise(steward, id, {
+      manifest: { ...withBoth.manifest, headline },
+      expectedRevision: withBoth.revision,
+    })
+    const final = try stored(id)
+    try same({
+      created: created.status,
+      assetChanged: [assetChanged.status, field(assetChanged.body, "error") ?? null, rev3.revision, field(rev3.manifest, "rewardAsset") !== undefined && (field(rev3.manifest, "rewardAsset") as Record<string, unknown>).symbol],
+      edited: [edited.status, field(edited.body, "error") ?? null, final.revision, final.manifest.headline],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: 201,
+      assetChanged: [200, null, 3, "SLOP"],
+      edited: [200, null, 5, headline],
       unexpected: [],
       outboundErrors: [],
     })

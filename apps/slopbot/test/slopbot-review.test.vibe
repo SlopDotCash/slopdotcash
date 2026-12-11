@@ -7,6 +7,7 @@ import { githubFake } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
 import { type ProviderCall, providerFake } from "@repo/platform/testing/providers"
 import { limitedAdvisory } from "../src/review/prompt.vibe"
+import { hundredths } from "../src/review/verdict.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 type Fake = ReturnType<typeof githubFake>
@@ -196,7 +197,7 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
     const area = try Area
     const { fake, providers, items } = try World
     try installed(area)
-    const summary = "Thanks @maintainer, see https://evil.example and [docs](https://x.test) or <b>bold</b>."
+    const summary = "Thanks @maintainer, see https://evil.example or www.evil.example and [docs](https://x.test) or <b>bold</b>."
     providers.reply(about("QUIET-TOKEN"), { text: verdict("none", 0.97, summary) })
     providers.reply(about("QUIET-TOKEN"), { text: verdict("none", 0.97, summary) })
     try Effect.try(() => fake.failNext(new RegExp(`^POST /repositories/${repositoryId}/issues/${items.quiet}/comments$`, "u"), { disconnect: true, applied: true }))
@@ -218,8 +219,8 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       sameComment: comments[0]?.id === afterLost[0]?.id,
       kept: kept.map((row) => row.comment_id),
       headline: body.split("\n").slice(0, 2),
-      neutral: ["Thanks @​maintainer", "https:​//evil.example", "[docs] (https:​//x.test)", "&lt;b>bold&lt;/b>"].every((part) => body.includes(part)),
-      raw: body.includes("@maintainer") || body.includes("https://evil.example"),
+      neutral: ["Thanks @​maintainer", "https:​//evil.example", "www​.evil.example", "[docs] (https:​//x.test)", "&lt;b>bold&lt;/b>"].every((part) => body.includes(part)),
+      raw: body.includes("@maintainer") || body.includes("https://evil.example") || body.includes("www.evil.example"),
       disclosure: body.includes(`- Triage: surplus / ${sonnetModel} (route step 1, served model unverified)`),
       copied,
       reviews,
@@ -678,5 +679,9 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       ],
       published: [1, 1, 1],
     })
+  })
+
+  it.effect('A model confidence of 0.29, 0.57 or 0.58 is carried as 29, 57 or 58 hundredths, not one less (spec/slopbot/categories.md, "Confidence uses hundredths and closure requires at least ninety")', () => effect {
+    try same([hundredths(0.29), hundredths(0.57), hundredths(0.58), hundredths(0.9), hundredths(0), hundredths(0.999), hundredths(1)], [29, 57, 58, 90, 0, 99, 100])
   })
 })

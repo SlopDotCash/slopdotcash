@@ -2,7 +2,7 @@
 import { fromAmount, parseBaseUnits, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { isChain } from "@repo/settlement/kernels/networks";
-import { Alert, cn, DataState, NetworkMark, sectionTitle, Skeleton } from "@repo/ui";
+import { Alert, Checklist, cn, DataState, NetworkMark, sectionTitle, Skeleton } from "@repo/ui";
 import { Hourglass } from "lucide-react";
 import { useState } from "react";
 import { type Coverage, fundersView, lessThanOneMonthText, monthsCovered, type PoolFacts, publicFunding } from "../../../../gen/frontend__projections.ts";
@@ -12,7 +12,7 @@ import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
-import { CHAIN_NAMES, formatRewardMinor, type RewardAmountAsset } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
@@ -38,7 +38,7 @@ export type EscrowFundingProps = {
 
 export type PublicListing = {
   active: boolean;
-  rewardAsset?: RewardAmountAsset;
+  rewardAsset?: NamedRewardAsset;
   networkPays: (network: string) => boolean;
 };
 
@@ -76,17 +76,17 @@ function PublicFunders({ projectId, revision }: { projectId: string; revision: n
   return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
-function FundingTotals({ runtime, projectId }: { runtime: TotalsRuntime; projectId: string }) {
+function FundingTotals({ runtime, projectId, asset }: { runtime: TotalsRuntime; projectId: string; asset?: NamedRewardAsset }) {
   const read = useRead(runtime);
   const totals = useTotals(runtime, projectId);
   const status = read.state?.status ?? "Loading";
-  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} />);
+  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} asset={asset} />);
   const empty = !rows?.length;
   if (status === "Loading" && empty) return <Skeleton shape="metrics" label="Loading vault totals" />;
   const pending = (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Hourglass aria-hidden="true" className="size-4" />
-      Pending
+      Pending: the vault exists and its balance shows here within a few minutes.
     </p>
   );
   if (status === "Empty" || (status === "Current" && empty)) return pending;
@@ -142,6 +142,30 @@ function DeploymentFunding({ project, deployment, period, now, account, githubId
   );
 }
 
+function networkFee(chain: string | undefined): string {
+  return chain === "solana" ? "about 0.01 SOL" : "a little ETH";
+}
+
+function VaultSteps({ chain, created, deposited }: { chain: string | undefined; created: boolean; deposited: boolean }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-border p-4">
+      <Checklist
+        aria-label="Set up your vault"
+        items={[
+          { id: "create", label: "1. Create the vault", status: created ? "SetupReady" : "SetupMissing", value: created ? undefined : `The owner wallet needs ${networkFee(chain)} for the network fee.` },
+          { id: "deposit", label: "2. Deposit", status: deposited ? "SetupReady" : "SetupMissing", value: "Use Review deposit below. Tokens sent straight to the vault address are not counted." },
+        ]}
+      />
+      <p className="text-sm text-muted-foreground">
+        Auto-pay is set when you create the vault, so there is nothing to save.{" "}
+        <a className="text-primary underline underline-offset-4" href="/how-it-works#fund-your-project">
+          How funding works
+        </a>
+      </p>
+    </div>
+  );
+}
+
 export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
   const deployments = deploymentsOf(project);
   const totals = totalsRuntime(project.id);
@@ -171,11 +195,14 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
   const fundable =
     listing === undefined || shownTotals === undefined ? [] : deployments.filter((deployment) => publicFunding(listing.active, snapshotOf(snapshots, deployment) !== undefined, "NoSavedRequest") !== "OfferNothing");
   const chain = project.escrow?.chain;
+  const funded = snapshots.some((snapshot) => BigInt(snapshot.totalDeposited) > 0n);
+  const guided = listing === undefined && account > 0 && project.reward.kind === "monthly-pool" && !funded;
   return (
     <section className="flex flex-col gap-4" aria-label="Project escrow">
       <h2 className={cn(sectionTitle, "flex items-center gap-3")}>
         Project vault {chain && isChain(chain) ? <NetworkMark network={CHAIN_NAMES[chain]} showName={false} /> : null}
       </h2>
+      {guided ? <VaultSteps chain={chain} created={deployments.length > 0} deposited={funded} /> : null}
       {deployments.length === 0 && account > 0 && onVaultRegistered !== undefined ? (
         <OwnerVaultSetup
           project={project}
@@ -194,7 +221,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
       ) : (
         <>
           {registrationNotice ? <Alert variant="info">{registrationNotice}</Alert> : null}
-          <FundingTotals runtime={totals} projectId={project.id} />
+          <FundingTotals runtime={totals} projectId={project.id} asset={listing?.rewardAsset} />
           {listing !== undefined && covered !== undefined ? (
             <p className="text-sm text-muted-foreground">
               {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month

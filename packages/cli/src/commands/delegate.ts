@@ -14,17 +14,19 @@ export interface DelegatedArgsSpec {
 }
 
 export function buildDelegatedArgs(spec: DelegatedArgsSpec): string[] {
-  const args = [...spec.positionals];
+  const [subcommand, ...rest] = spec.positionals;
+  const args: string[] = subcommand === undefined ? [] : [subcommand];
   for (const [flag, value] of spec.strings ?? []) {
-    if (value !== undefined) args.push(flag, value);
+    if (value !== undefined) args.push(`${flag}=${value}`);
   }
   for (const [flag, values] of spec.multiStrings ?? []) {
-    for (const value of values) args.push(flag, value);
+    for (const value of values) args.push(`${flag}=${value}`);
   }
   for (const [flag, enabled] of spec.booleans ?? []) {
     if (enabled) args.push(flag);
   }
   if (spec.json) args.push("--json");
+  if (rest.length > 0) args.push("--", ...rest);
   return args;
 }
 
@@ -56,7 +58,8 @@ export async function runDelegatedTool(
     },
   });
   const outText = outChunks.join("");
-  const errText = errChunks.join("").trim();
+  const rawErr = errChunks.join("");
+  const errText = rawErr.trim();
   const parsed = ctx.json ? parseJsonOrUndefined(outText) : undefined;
   const trimmedOut = outText.replace(/\n$/, "");
   if (exitCode !== 0) {
@@ -68,9 +71,12 @@ export async function runDelegatedTool(
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
     return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
   }
+  if (errText.length > 0) {
+    ctx.io.writeErr(rawErr.endsWith("\n") ? rawErr : `${rawErr}\n`);
+  }
   return {
     ok: true,
     data: parsed ?? { exitCode, output: trimmedOut },
-    lines: trimmedOut.length > 0 ? trimmedOut.split("\n") : [],
+    ...(outText.length > 0 ? { lines: trimmedOut.split("\n") } : {}),
   };
 }

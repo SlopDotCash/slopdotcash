@@ -10,11 +10,13 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { type RowState, type SignedSend, lockMs } from "../gen/fees__conversion.ts"
 import type { Mode, Network, Runtime, WorkerConfig } from "../gen/fees__runtime.ts"
 import { apply, initial } from "../gen/fees__runtime.effect.vibe"
-import { solanaVaultDeployments } from "../src/claims/deployments.vibe"
+import { DeploymentRefused, VaultDeployments, solanaVaultDeployments } from "../src/claims/deployments.vibe"
 import { ChainUnavailable, ConversionChain, FeeCapTooLow, type OpenSend, type QuoteRead, type SendStatus } from "../src/conversion/chain.vibe"
+import { evmConversionChain } from "../src/conversion/chainEvm.vibe"
 import { solanaConversionChain } from "../src/conversion/chainSolana.vibe"
 import { type Claims, runNetwork } from "../src/conversion/run.vibe"
 import { triggerAt } from "../src/conversion/trigger.vibe"
+import { feeChain } from "../src/evm/client.vibe"
 import { ExpiryOperators } from "../src/expiry/operators.vibe"
 import type { Instance } from "../src/journal/codec.vibe"
 import { type JupiterSettings, quoteRead } from "../src/jupiter/quote.vibe"
@@ -28,6 +30,7 @@ import type { TokenFact } from "../src/runtime/reviewed.vibe"
 import { solanaFeeWallet } from "../src/signer/solana.vibe"
 import { feeSolana } from "../src/solana/client.vibe"
 import { wrappedSol } from "../src/solana/wire.vibe"
+import { FeeWallet, SignRefused } from "../src/wallet/service.vibe"
 import { factsFor, generationInstance, generationNames, journalDatabase } from "./support/journal.ts"
 import { logged, same } from "./support/checks.vibe"
 import { signedIn } from "../src/sender.auth.vibe"
@@ -155,6 +158,50 @@ effect function run(world: World, trigger: "Receipts" | "Recovery", claims?: Cla
   return try Effect.provide(runNetwork({ network: world.network, base: world.base, trigger, tokens: world.tokens, income: world.income }, claims), Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer, chainStand(world.stand, world.base), Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] })))
 }
 
+const baseRpcUrl = "https://base-rpc.invalid/"
+
+function mempoolRpc(wallet: string, finalizedTimestamp: number): Handler {
+  return async (request) => {
+    const { method, params } = JSON.parse(await request.text()) as { readonly method: string; readonly params: ReadonlyArray<unknown> }
+    const answered = (result: unknown) => Response.json({ jsonrpc: "2.0", id: 1, result })
+    switch (method) {
+      case "eth_chainId": return answered(`0x${(definitions.Base.chainId ?? 0).toString(16)}`)
+      case "eth_getBlockByNumber": return params[0] === "finalized"
+        ? answered({ number: "0x64", hash: `0x${"cd".repeat(32)}`, parentHash: `0x${"ab".repeat(32)}`, timestamp: `0x${finalizedTimestamp.toString(16)}`, transactions: [], baseFeePerGas: "0x1" })
+        : answered(null)
+      case "eth_getTransactionReceipt": return answered(null)
+      case "eth_getTransactionByHash": return answered({ hash: String(params[0]).toLowerCase(), from: wallet.toLowerCase(), to: null, nonce: "0x0", input: "0x", value: "0x0", gas: "0x493e0", blockNumber: null, blockHash: null, transactionIndex: null })
+      case "eth_getTransactionCount": return answered("0x0")
+      case "eth_call": return answered(`0x${"0".repeat(64)}`)
+      default: return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32601, message: `unexpected ${method}` } })
+    }
+  }
+}
+
+effect function runEvm(world: World, finalizedTimestamp: number, trigger: "Receipts" | "Recovery") {
+  const wallet = world.base.held.wallets[0] ?? ""
+  const chain = feeChain({ network: "Base", wallet, urls: Redacted.make([baseRpcUrl]), timeoutMs: 10_000 })
+  const net = internet({ quotes: () => new Response("null", { status: 404 }), rpc: { [baseRpcUrl]: mempoolRpc(wallet, finalizedTimestamp) } })
+  const feeWallet = Layer.succeed(FeeWallet, {
+    network: "Base",
+    address: wallet,
+    sign: () => effect { throw new SignRefused({ step: "sign", issue: "signing is unused in this journey" }) },
+  })
+  const deployments = Layer.succeed(VaultDeployments, {
+    evm: () => effect { throw new DeploymentRefused({ message: "vault deployments are unused in this journey" }) },
+    solana: () => effect { throw new DeploymentRefused({ message: "vault deployments are unused in this journey" }) },
+  })
+  const conversion = Layer.provideMerge(
+    evmConversionChain({ epoch: world.base.epoch, limits: nativeLimits, maxSlippageBps: 100, kyber: kyberSettings, vaults: [] }),
+    Layer.mergeAll(chain, feeWallet, deployments),
+  )
+  const program = Effect.provide(
+    runNetwork({ network: world.network, base: world.base, trigger, tokens: world.tokens, income: world.income }),
+    Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer, conversion, Layer.succeed(ExpiryOperators, { genesis: solanaGenesis, providers: [] })),
+  )
+  return try fetched(asFetch(net.handler), program)
+}
+
 schema Recorded { token: string; state: string; mode: string; amount_in: string; reason: string | null }
 
 effect function recorded(world: World) {
@@ -248,7 +295,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect(`J2 and J20: Off starts nothing, Robinhood keeps what it received and claims nothing without its buyback, a held lease is refused and an inexact balance is never converted (spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
+  it.effect(`J2 and J20: Off starts nothing, Robinhood keeps what it received and claims nothing without its buyback, a held lease is refused and an oversized balance is observed truncated instead of refused (spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
     const claimed: Array<Mode> = []
     const claims: Claims = (_session, mode) => effect {
       claimed.push(mode)
@@ -278,7 +325,27 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       robinhood: ["notConverted", [], []],
       claimed: [],
       lease: ["ran", ["locked"]],
-      refused: ["ran", none, [], []],
+      refused: ["ran", none, ["quote A 9007000000000000", "quote A 1960000000"], []],
+    })
+  })
+
+  it.effect(`A balance above the safe integer is observed truncated to its scale and converts instead of throwing BalanceUnrepresentable (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")`, () => effect {
+    const huge = try opened(113, "DryRun")
+    huge.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    huge.stand.balances = new Map([[tokenA, 1000000000000000001n]])
+    huge.stand.quote = (_token, amount) => found(amount, amount / 2000n)
+    const converted = try run(huge, "Recovery")
+    const justOver = try opened(114, "DryRun")
+    justOver.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    justOver.stand.balances = new Map([[tokenA, 9007199254740992n]])
+    justOver.stand.quote = (_token, amount) => found(amount, amount / 2000n)
+    const convertedOver = try run(justOver, "Recovery")
+    try same({
+      huge: [converted.status, converted.records, huge.stand.calls, try recorded(huge)],
+      over: [convertedOver.status, convertedOver.records, justOver.stand.calls, try recorded(justOver)],
+    }, {
+      huge: ["ran", { ...none, Quoted: 1 }, ["quote A 1000000000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
+      over: ["ran", { ...none, Quoted: 1 }, ["quote A 9007000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
     })
   })
 
@@ -316,6 +383,34 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       calls: ["quote A 4000000000", "reserve 0", "sign", "broadcast 0", "quote B 4000000000", "status 1", "status 1", "broadcast 0", "status 1"],
       expiry: [{ ...none, Submitted: 1, DustPending: 1 }, 1, 1, 0, ["A failed live", "B pending live"], ["30000000000000"]],
       expiryCalls: ["status 1", "status 1"],
+    })
+  })
+
+  it.effect(`A mempool-visible EVM send past its finalized router deadline expires through the real conversion chain, and a visible send before its deadline stays pending (spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it")`, () => effect {
+    const expired = try opened(115, "Live")
+    expired.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    const sent = try run(expired, "Recovery")
+    const afterSent = try states(expired)
+    const pastFinalized = Math.ceil((deadline + expired.base.epoch) / 1000) + 60
+    const expiredRun = try runEvm(expired, pastFinalized, "Receipts")
+    const expiredRows = try recorded(expired)
+    const kept = try opened(116, "Live")
+    kept.tokens = [{ address: tokenB, asset: "ProjectToken" }]
+    const keptSent = try run(kept, "Recovery")
+    const keptAfterSent = try states(kept)
+    const beforeFinalized = Math.ceil((deadline + kept.base.epoch) / 1000) - 60
+    const keptRun = try runEvm(kept, beforeFinalized, "Receipts")
+    const keptRows = try recorded(kept)
+    try same({
+      sent: [sent.status, sent.records, afterSent],
+      expired: [expiredRun.status, expiredRun.reconciled, expiredRun.records, expiredRows],
+      keptSent: [keptSent.status, keptSent.records, keptAfterSent],
+      kept: [keptRun.status, keptRun.reconciled, keptRun.records, keptRows],
+    }, {
+      sent: ["ran", { ...none, Submitted: 1 }, ["A submitted live"]],
+      expired: ["ran", 1, none, ["A failed live 1960000000 router deadline passed before inclusion"]],
+      keptSent: ["ran", { ...none, Submitted: 1 }, ["B submitted live"]],
+      kept: ["ran", 0, none, ["B submitted live 1960000000 -"]],
     })
   })
 

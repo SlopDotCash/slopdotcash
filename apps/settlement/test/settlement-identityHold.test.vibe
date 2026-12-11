@@ -1,4 +1,4 @@
-// spec/settlement/payoutIdentityHold.md, "Story: Configure thresholds, payer entities and private verification status"; spec/settlement/payoutIdentityHold.md, "Story: Gate payouts above an active threshold until verified"
+// spec/settlement/payoutIdentityHold.md, "Story: Configure thresholds, payer entities and private verification status"; spec/settlement/payoutIdentityHold.md, "Story: Gate payouts above an active threshold until verified"; spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "A payout above an active threshold waits in Held until cleared, and terminal decisions never change"
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
@@ -29,6 +29,7 @@ const context: ExecutionContext = { waitUntil: () => undefined }
 const OPERATOR_ID = "9001"
 const MEMBER_ID = "9002"
 const PAYEE_ID = "4242"
+const PAYEE_RACE_ID = "4243"
 
 interface HttpAnswer {
   readonly status: number
@@ -48,6 +49,14 @@ schema RawVerificationRow {
   readonly status: string
   readonly tax_form_kind: string
   readonly evidence_ref_sha256: string
+}
+
+schema RawHoldStatusRow {
+  readonly status: string
+}
+
+schema RawVerificationEventRow {
+  readonly event_type: string
 }
 
 const Started = Layer.effect(HoldWorld, effect {
@@ -301,5 +310,123 @@ layer(Started)("settlement payout identity hold gate", (it) => {
     try same(operatorDisable.status, 200)
     try same(operatorDisable.cache, "private, no-store")
     try same((operatorDisable.body as { readonly thresholdMicro: number | null }).thresholdMicro, null)
+  })
+
+  it.effect("rejects losing concurrent hold release, cancel, revocation, and duplicate evaluation transitions without duplicate audit events", () => effect {
+    const world = try HoldWorld
+    try world.setTime("2026-12-06T02:00:00.000Z")
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    provide world.base {
+      try setProgrammeThreshold({
+        programme: "sponsor-programme",
+        thresholdMicro: 500_000_000,
+        reason: "Concurrent transition guard test",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T02:00:01.000Z",
+      })
+      const h201 = try evaluatePayoutHold({
+        obligationId: 201,
+        githubUserId: PAYEE_RACE_ID,
+        programme: "sponsor-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T02:00:02.000Z",
+        caller: "settlement",
+      })
+      try same(h201.status, "Held")
+      const h202 = try evaluatePayoutHold({
+        obligationId: 202,
+        githubUserId: PAYEE_RACE_ID,
+        programme: "sponsor-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T02:00:03.000Z",
+        caller: "settlement",
+      })
+      try same(h202.status, "Held")
+      const h203 = try evaluatePayoutHold({
+        obligationId: 203,
+        githubUserId: PAYEE_RACE_ID,
+        programme: "sponsor-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T02:00:04.000Z",
+        caller: "settlement",
+      })
+      try same(h203.status, "Held")
+
+      try setProgrammePayerEntity({
+        programme: "sponsor-programme",
+        payer: "project-sponsor",
+        reason: "Project sponsor payer entity",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T02:01:00.000Z",
+      })
+      try recordIdentityVerification({
+        githubUserId: PAYEE_RACE_ID,
+        formKind: "W8BEN",
+        evidenceRef: "vendor-kyc-race-ref",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T02:01:05.000Z",
+      })
+    }
+
+    try world.setTime("2026-12-06T02:02:00.000Z")
+    const [rel201, can201] = try Effect.all([
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/201/release", {}, opHeaders),
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/201/cancel", {}, opHeaders),
+    ], { concurrency: "unbounded" })
+    try same([rel201.status, can201.status].sort((a, b) => a - b), [200, 409])
+
+    provide world.base {
+      const row201 = try rows(RawHoldStatusRow, sql`SELECT status FROM payout_identity_holds WHERE obligation_id = 201`)
+      try same(row201[0]?.status, rel201.status === 200 ? "released" : "cancelled")
+    }
+
+    const [rel202a, rel202b] = try Effect.all([
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/202/release", {}, opHeaders),
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/202/release", {}, opHeaders),
+    ], { concurrency: "unbounded" })
+    try same([rel202a.status, rel202b.status].sort((a, b) => a - b), [200, 409])
+
+    provide world.base {
+      const row202 = try rows(RawHoldStatusRow, sql`SELECT status FROM payout_identity_holds WHERE obligation_id = 202`)
+      try same(row202[0]?.status, "released")
+    }
+
+    const [can203a, can203b] = try Effect.all([
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/203/cancel", {}, opHeaders),
+      world.call("POST", "/api/v1/operator/identity-holds/payouts/203/cancel", {}, opHeaders),
+    ], { concurrency: "unbounded" })
+    try same([can203a.status, can203b.status].sort((a, b) => a - b), [200, 409])
+
+    provide world.base {
+      const row203 = try rows(RawHoldStatusRow, sql`SELECT status FROM payout_identity_holds WHERE obligation_id = 203`)
+      try same(row203[0]?.status, "cancelled")
+    }
+
+    try world.setTime("2026-12-06T02:03:00.000Z")
+    const [revA, revB] = try Effect.all([
+      world.call("POST", `/api/v1/operator/identity-holds/verifications/${PAYEE_RACE_ID}/revoke`, {}, opHeaders),
+      world.call("POST", `/api/v1/operator/identity-holds/verifications/${PAYEE_RACE_ID}/revoke`, {}, opHeaders),
+    ], { concurrency: "unbounded" })
+    try same([revA.status, revB.status].sort((a, b) => a - b), [200, 409])
+
+    provide world.base {
+      const events = try rows(RawVerificationEventRow, sql`SELECT event_type FROM payout_identity_verification_events WHERE github_user_id = ${PAYEE_RACE_ID} ORDER BY id ASC`)
+      try same(events.map((row) => row.event_type), ["verified", "revoked"])
+
+      const evalAttempt = effect {
+        const saved = evaluatePayoutHold({
+          obligationId: 204,
+          githubUserId: PAYEE_RACE_ID,
+          programme: "sponsor-programme",
+          amountMicro: 600_000_000,
+          nowIso: "2026-12-06T02:05:00.000Z",
+          caller: "settlement",
+        }) catch effect (error) => error._tag
+        return typeof saved === "string" ? saved : `ok:${saved.status}`
+      }
+      const evalResults = try Effect.all([evalAttempt, evalAttempt], { concurrency: "unbounded" })
+      try same([...evalResults].sort(), ["Rejected", "ok:Held"])
+    }
   })
 })
