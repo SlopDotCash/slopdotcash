@@ -366,7 +366,7 @@ Release-bundle deploys additionally read `SLOP_RELEASE_BUNDLE`,
 | Service | Required `expectedSecrets` |
 | --- | --- |
 | `app/pages` (`apps/app`) | `OPERATOR_GITHUB_IDS`, `TRACE_AUTH_SECRET` |
-| `backend/identity` (`apps/backend`) | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_INTAKE_STATUS_TOKEN`, `IDENTITY_ASSERTION_KEY`, `IDENTITY_STATE_KEY` |
+| `backend/identity` (`apps/backend`) | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `IDENTITY_ASSERTION_KEY`, `IDENTITY_STATE_KEY` |
 | `fees/feeConverter` (`apps/fees`) | `FEE_WALLET_KEY_BASE`, `FEE_WALLET_KEY_ETHEREUM`, `FEE_WALLET_KEY_ROBINHOOD`, `FEE_WALLET_KEY_SOLANA`, `RPC_URL_BASE`, `RPC_URL_ETHEREUM`, `RPC_URL_ROBINHOOD`, `RPC_URL_SOLANA`, `SOLANA_RECOVERY_RPC_URL` |
 | `operations/notify` (`apps/operations`) | `ADMIN_EMAILS` |
 | `settlement/attester` (`apps/settlement`) | `PAYMENT_RPC_URLS`, `SIGNER_PRIVATE_KEY`, `SOLANA_SIGNER_SEED`, `TEST_SIGNER_PRIVATE_KEY`, `TEST_SOLANA_SIGNER_SEED` |
@@ -376,3 +376,5 @@ Release-bundle deploys additionally read `SLOP_RELEASE_BUNDLE`,
 Services with optional-only secrets (`fees/submissionFee`,
 `settlement/referralAccrual`) and optional per-service integrations are
 declared under `optionalSecrets` in each reviewed `apps/*/wrangler/*.jsonc`.
+`operations/notify` reads the optional `GITHUB_INTAKE_STATUS_TOKEN`;
+`backend/identity` allows its unused copy until an operator deletes it.

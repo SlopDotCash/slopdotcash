@@ -1,5 +1,10 @@
 import { assert, layer } from "@effect/vitest"
-import { type FlagProject, type World, commit, complete, flagWorld, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template } from "./support/admission/harness.ts"
+import { RegistryLive, RegistryManifestsLive } from "@repo/backend/ports"
+import { d1 } from "@repo/platform/d1"
+import { type ProjectView, Registry } from "@repo/ports/backend"
+import { queueRepositories } from "../src/admission/queue.vibe"
+import { type FlagProject, type World, commit, complete, configuredKeys, fetcher, flagWorld, pending, project, read, rows, signed, signingKeySha256, started, strangerKey, template } from "./support/admission/harness.ts"
+import { type Env, enforcement } from "./support/admission/worker.vibe"
 
 service Admission { readonly world: World }
 
@@ -313,5 +318,49 @@ layer(StartedPinned, { excludeTestServices: true, timeout: "180 seconds" })((it)
       paused: [pinOutage.id, pinUnretained.id],
       replayed: [200, pinned.map((fixture) => [fixture.id, true]).sort()],
     }))
+  })
+})
+
+const staleQueue: FlagProject = { id: "stale-queue", repositories: [{ path: "slop-test/stale-queue", githubId: 7101 }], scans: [{ repository: "slop-test/stale-queue", state: "clean" }] }
+
+service Stale { readonly world: World }
+
+const StartedStale = Layer.effect(Stale, effect {
+  return { world: (try acquireRelease(promise(() => flagWorld([staleQueue])), (running) => promise(() => running.world.mf.dispose()))).world }
+})
+
+function queueServices(world: World) {
+  const env: Env = {
+    SLOP_DB: world.db,
+    VETTING_EVIDENCE: world.evidence,
+    SANDBOX: fetcher(() => ({})),
+    GITHUB: fetcher(() => ({ commit: { sha: commit } })),
+    ASSETS: fetcher(() => ({ templateSha256: template })),
+    VETTING_RESULT_PUBLIC_KEYS: configuredKeys,
+    ADMIN_GITHUB_IDS: "801",
+    PROJECT_MODERATOR_GITHUB_IDS: "801",
+  }
+  return Layer.merge(enforcement(env), Layer.provide(Layer.merge(RegistryLive, RegistryManifestsLive), d1(world.db)))
+}
+
+layer(StartedStale, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('Queueing against a superseded revision records no assessment (spec/security/admission.md, "An assessment is bound to its queued revision, commit and template")', () => effect {
+    const { world } = try Stale
+    const requester = { githubId: "801", githubLogin: "member-801" }
+    const plans = [{ repositoryPath: "slop-test/stale-queue", reason: "Investigate the superseded revision", origin: "AdminInvestigation" as const, by: 801 }]
+    const queued = (view: ProjectView | undefined) => view === undefined ? Effect.succeed([]) : queueRepositories(view, requester, plans)
+    provide queueServices(world) {
+      const before = try (try Registry).project(staleQueue.id)
+      try promise(() => world.db.batch([
+        world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) SELECT id,2,manifest,manifest_sha256,'Moved during the pin fetch','900','steward',? FROM projects WHERE id = ?").bind(new Date().toISOString(), staleQueue.id),
+        world.db.prepare("INSERT INTO project_revision_kinds(project_id,revision,kind) VALUES(?,2,'OwnerUpdate')").bind(staleQueue.id),
+        world.db.prepare("UPDATE projects SET revision = 2 WHERE id = ?").bind(staleQueue.id),
+      ]))
+      const stale = try queued(before)
+      const pendingAfterStale = try promise(() => rows(world, "SELECT revision FROM vetting_assessments WHERE project_id = ? AND state = 'pending'", staleQueue.id))
+      const current = try queued(try (try Registry).project(staleQueue.id))
+      const observed = { viewed: before?.revision, stale, pendingAfterStale, current: current.map((row) => [row.revision, row.state, row.commitSha]) }
+      try Effect.try(() => assert.deepStrictEqual(observed, { viewed: 1, stale: [], pendingAfterStale: [], current: [[2, "pending", commit]] }))
+    }
   })
 })

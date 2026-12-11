@@ -21,7 +21,6 @@ import {
 } from "../client/sponsors.vibe"
 import { storedProject } from "../projects/owner/records.vibe"
 import { parseNonNegativeMinor, parsePositiveMinor } from "./amounts.ts"
-import { characterCount } from "./text.ts"
 import {
   applyDeposit,
   applyMonthlyPayout,
@@ -94,8 +93,7 @@ effect function createHandler(actor: Actor) {
     throw refused(403, "sponsor_cannot_own_project", "A sponsor programme must fund a project the sponsor does not own.")
   }
   const sponsorName = input.sponsorName.trim()
-  const sponsorNameCharacters = try Effect.try(() => characterCount(sponsorName))
-  if (sponsorNameCharacters < 2 || sponsorNameCharacters > 120) throw badRequest("sponsorName must be 2 to 120 characters.")
+  if ([...sponsorName].length < 2 || [...sponsorName].length > 120) throw badRequest("sponsorName must be 2 to 120 characters.")
   const sponsorWebsite = input.sponsorWebsite === undefined || input.sponsorWebsite === null || input.sponsorWebsite.trim() === ""
     ? null
     : input.sponsorWebsite.trim()
@@ -169,7 +167,7 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
-  if ((try Effect.try(() => characterCount(note))) > 500) throw badRequest("note must be at most 500 characters.")
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
   const result = try applyDeposit(row, { programmeId: row.id, amountMinor: amount, month, txHash, note }, nowMs)
   if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")
   return json(result, 201, privateHeaders)
@@ -193,7 +191,7 @@ effect function payoutHandler(programmeId: string, actor: Actor) {
   const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
-  if ((try Effect.try(() => characterCount(note))) > 500) throw badRequest("note must be at most 500 characters.")
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
   const pending = try pendingIntentOf(row.id)
   const pendingMinor = pending === undefined ? 0n : parseNonNegativeMinor(pending.amount_minor)
   const unreserved = availableMinorOf(row) - pendingMinor
@@ -241,7 +239,7 @@ effect function createIntentHandler(programmeId: string, actor: Actor) {
     throw badRequest("targetProjectId must be omitted for refund intents.")
   }
   const note = (input.note ?? "").trim()
-  if ((try Effect.try(() => characterCount(note))) > 500) throw badRequest("note must be at most 500 characters.")
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
   const result = insertIntent(
     row,
     { programmeId: row.id, kind: input.kind, amountMinor: amount, targetProjectId, note, createdBy: actor.githubId },

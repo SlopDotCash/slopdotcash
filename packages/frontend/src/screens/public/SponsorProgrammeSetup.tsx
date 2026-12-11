@@ -15,7 +15,7 @@ import {
   submitSponsorProgramme,
 } from "../../reads/sponsorProgrammes.vibe";
 import { defaultStartMonth, parseStableDisplayToMinor } from "./sponsorProgrammeAmounts.ts";
-import { capInsertedCharacters } from "./sponsorText.ts";
+import { parseProgrammeMonths } from "./sponsorProgrammeMonths.ts";
 
 const link = "text-primary underline underline-offset-4";
 const networks: ReadonlyArray<{ readonly value: SponsorNetwork; readonly label: string }> = [
@@ -85,8 +85,8 @@ function SponsorProgrammeSetupForm({
       setValidationError("Choose or enter an active registered project you do not own.");
       return;
     }
-    const parsedMonths = Number.parseInt(months, 10);
-    if (!Number.isSafeInteger(parsedMonths) || parsedMonths < 1 || parsedMonths > 36) {
+    const parsedMonths = parseProgrammeMonths(months);
+    if (parsedMonths === undefined) {
       setValidationError("Duration must be between 1 and 36 months.");
       return;
     }
@@ -177,7 +177,7 @@ function SponsorProgrammeSetupForm({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Sponsor name">
-              <Input value={sponsorName} placeholder="Acme Foundation" required minLength={2} onChange={(event) => setSponsorName(capInsertedCharacters(sponsorName, event.target.value, 120))} />
+              <Input value={sponsorName} placeholder="Acme Foundation" required minLength={2} maxLength={120} onChange={(event) => setSponsorName(event.target.value)} />
             </Field>
             <Field label="Sponsor website (optional)">
               <Input value={sponsorWebsite} type="url" placeholder="https://acme.example" onChange={(event) => setSponsorWebsite(event.target.value)} />

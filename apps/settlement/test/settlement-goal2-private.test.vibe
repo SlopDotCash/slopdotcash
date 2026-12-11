@@ -100,19 +100,21 @@ function solanaBountyManifest(projectId: string, feeMode: "deduct-from-gross" | 
   }
 }
 
-effect function seedCase(db: D1Database, input: { readonly caseId: string; readonly projectId: string; readonly gross: string; readonly direct: boolean; readonly feeMode?: "deduct-from-gross" | "charged-on-top"; readonly freeBalance?: string; readonly split?: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number } }) {
+effect function seedCase(db: D1Database, input: { readonly caseId: string; readonly projectId: string; readonly gross: string; readonly direct: boolean; readonly feeMode?: "deduct-from-gross" | "charged-on-top"; readonly freeBalance?: string; readonly split?: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }; readonly projectSeeded?: boolean }) {
   const now = try isoNow()
   const manifest = bountyManifest(input.projectId, input.feeMode ?? "deduct-from-gross")
   const terms = JSON.stringify({ currency: "USDC", decimals: 6, network: "base", ...(input.split === undefined ? {} : { split: input.split }) })
   const free = input.freeBalance ?? "10000000"
   try promise(() => db.batch([
-    db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(input.projectId, manifest, "a".repeat(64), now),
-    db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(input.projectId, manifest, "a".repeat(64), now, now),
+    ...(input.projectSeeded === true ? [] : [
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(input.projectId, manifest, "a".repeat(64), now),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(input.projectId, manifest, "a".repeat(64), now, now),
+      db.prepare("INSERT INTO security_vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at) VALUES (?, 'base-mainnet', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?)").bind(input.projectId, vault, usdc, free, free, now, now),
+    ]),
     db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, ?, 'owner/repo', ?, 'reporter', 'verified', ?, ?, '7', 1, ?, 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)").bind(input.caseId, input.projectId, reporterId, now, now, terms, now, now, `root-${input.caseId}`),
     input.direct
       ? db.prepare("INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at) VALUES (?, ?, ?, ?, ?, ?)").bind(input.caseId, input.projectId, `root-${input.caseId}`, terms, input.gross, now)
       : db.prepare("INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at) VALUES (?, ?, ?, 1, ?, 'USDC', ?)").bind(input.caseId, input.projectId, `root-${input.caseId}`, input.gross, now),
-    db.prepare("INSERT INTO security_vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at) VALUES (?, 'base-mainnet', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?)").bind(input.projectId, vault, usdc, free, free, now, now),
   ]))
 }
 
@@ -209,6 +211,33 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "120 seconds" })((it)
           { case_revision: 4, kind: "consent-payment", detail: JSON.stringify({ network: "base-mainnet", publicChainVisibilityAccepted: true }) },
           { case_revision: 5, kind: "prepare-payment", detail: JSON.stringify({ network: "base-mainnet", publicChainVisibilityAccepted: true }) },
         ],
+      })
+    }
+  })
+
+  it.effect('Preparing a vault award subtracts open reservations of other cases from the fresh free balance (spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/settlement/privateAward.md, "A vault-backed award reserves its bounty vault in the same step")', () => effect {
+    const { db } = try Ledger
+    const seeded = [
+      { projectId: "shared-funds-short", freeBalance: "100", cases: ["sc_shared_short_a", "sc_shared_short_b"] },
+      { projectId: "shared-funds-covered", freeBalance: "120", cases: ["sc_shared_covered_a", "sc_shared_covered_b"] },
+    ]
+    for (const { projectId, freeBalance, cases } of seeded) {
+      for (const [index, caseId] of cases.entries()) {
+        try seedCase(db, { caseId, projectId, gross: "60", direct: false, freeBalance, projectSeeded: index > 0 })
+        awards.set(caseId, approved(caseId, projectId, { gross: "60", direct: false, split: "StandardSplit", asset: usdc }))
+      }
+    }
+    provide Layer.provide(DirectPaymentsLive, Layer.mergeAll(d1(db), rails)) {
+      const payments = try DirectPayments
+      const prepared: Record<string, string> = {}
+      for (const caseId of seeded.flatMap((project) => project.cases)) {
+        try payments.act("consent-payment", { caseId, revision: 3, reporterGithubId: reporterId, actorGithubId: reporterId }, body("consent-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 4, "consent-payment", reporterId, "reporter"))
+        prepared[caseId] = try reasonOf(payments.act("prepare-payment", { caseId, revision: 4, reporterGithubId: reporterId, actorGithubId: payerId }, body("prepare-payment", { network: "base-mainnet", confirmation: true }), try event(caseId, 5, "prepare-payment", payerId, "financial")))
+      }
+      const settled = try rowsOf(db, "SELECT case_id, gross_base FROM security_settlements WHERE case_id LIKE 'sc_shared_%' ORDER BY case_id")
+      try same({ prepared, settled }, {
+        prepared: { sc_shared_short_a: "paymentFundsUnavailable", sc_shared_short_b: "paymentFundsUnavailable", sc_shared_covered_a: "accepted", sc_shared_covered_b: "accepted" },
+        settled: [{ case_id: "sc_shared_covered_a", gross_base: "60" }, { case_id: "sc_shared_covered_b", gross_base: "60" }],
       })
     }
   })
