@@ -1105,8 +1105,8 @@ pub mod slop_prize {
     }
 }
 
-/// Counts one owner cancel of an actor's binding, unless an identity authority rotation is
-/// pending; refused once `MAX_CANCELS_BETWEEN_PAYMENTS` have been counted since the last payment.
+/// Refuses while the program is frozen, until `FROZEN_LONG_STOP` has passed since
+/// `committed_at`; a program that is not frozen always passes.
 fn unfrozen_or_long_stopped(config: &Config, committed_at: i64) -> Result<()> {
     if config.frozen {
         require!(
@@ -1117,6 +1117,8 @@ fn unfrozen_or_long_stopped(config: &Config, committed_at: i64) -> Result<()> {
     Ok(())
 }
 
+/// Counts one owner cancel of an actor's binding, unless an identity authority rotation is
+/// pending; refused once `MAX_CANCELS_BETWEEN_PAYMENTS` have been counted since the last payment.
 fn count_cancel(config: &Config, binding: &mut Binding) -> Result<()> {
     if config.pending_identity_authority != Pubkey::default() {
         return Ok(());
