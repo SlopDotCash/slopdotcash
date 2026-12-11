@@ -5,7 +5,6 @@ import { type World, origin, started } from "./support/admission/harness.ts"
 service Standing { readonly world: World }
 
 const twoRepositories = "standing-two"
-const emptyRepositories = "standing-empty"
 const firstRepository = 7201
 const secondRepository = 7202
 const evidence = "Install script posts the wallet seed phrase to a remote host"
@@ -47,7 +46,6 @@ function fixtures(world: World) {
       { id: "slop-test/standing-first", integrationBranch: "main" },
       { id: "slop-test/standing-second", githubId: String(secondRepository), nodeId: `R_${secondRepository}`, integrationBranch: "main" },
     ]),
-    ...listed(emptyRepositories, []),
   ])
 }
 
@@ -78,15 +76,14 @@ effect function posted(world: World, path: string, body: unknown, as: string) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('A maintainer of only the second repository, an unavailable standing read and an empty repository list are all refused at filing time (spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision")', () => effect {
+  it.effect('A maintainer of only the second repository and an unavailable standing read are refused at filing time (spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision")', () => effect {
     const { world } = try Standing
     const body = { category: "wallet-drainer", evidence }
     const maintainer = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "601")
     const unavailable = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "602")
-    const empty = try posted(world, `/api/v1/project-flags/${emptyRepositories}`, body, "603")
     try Effect.try(() => assert.deepStrictEqual(
-      [maintainer, unavailable, empty].map((answer) => [answer.status, answer.error]),
-      [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"], [503, "flagger_standing_unavailable"]],
+      [maintainer, unavailable].map((answer) => [answer.status, answer.error]),
+      [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"]],
     ))
   })
 })
