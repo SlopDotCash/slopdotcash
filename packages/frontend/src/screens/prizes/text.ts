@@ -1,9 +1,12 @@
 // spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"
 import type { PrizePot } from "@repo/settlement/client";
+import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
+import { prizeTokenOf } from "@repo/settlement/kernels/prizeTokens";
 import { formatAssetAmount, networkLabel } from "../../kernels/assetText.ts";
 import { formatDate } from "../projects/summary.ts";
 
-export const prizeDecimals = 6;
+export const decimalsOf = (pot: Pick<PrizePot, "network" | "token">) => prizeTokenOf(pot.network, pot.token)?.decimals ?? 6;
+export const symbolOf = (pot: Pick<PrizePot, "network" | "token">) => prizeTokenOf(pot.network, pot.token)?.symbol ?? "tokens";
 const backstopSeconds = 90 * 86_400;
 
 export const prizeText = {
@@ -37,7 +40,10 @@ export const refusedText = (refusal: string) => `Slop refused these picks: ${ref
 
 export const dateOf = (seconds: number) => formatDate(new Date(seconds * 1000).toISOString());
 
-export const amountOf = (pot: PrizePot, minor: string | bigint) => formatAssetAmount(BigInt(minor), { network: pot.network, assetAddress: pot.token, assetDecimals: prizeDecimals });
+export const amountOf = (pot: PrizePot, minor: string | bigint) => {
+  const token = prizeTokenOf(pot.network, pot.token);
+  return token === undefined || token.stablecoin ? formatAssetAmount(BigInt(minor), { network: pot.network, assetAddress: pot.token, assetDecimals: decimalsOf(pot) }) : `${formatBaseUnits({ value: BigInt(minor), decimals: token.decimals })} ${token.symbol}`;
+};
 
 export const ruleText = (pot: PrizePot) => (pot.rule === "split" ? "Split by merged work" : "Sponsor picks winners");
 
