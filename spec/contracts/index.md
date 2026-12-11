@@ -10,5 +10,6 @@ the referral distributor is [its own contract model](../settlement/referralDistr
 - [Escrow ledger shared by both chains](./ledger.md)
 - [EVM project escrow](./evmEscrow.md)
 - [EVM prize vaults](./evmPrize.md)
+- [EVM human-check deposits](./humanCheckDeposits.md)
 - [Solana project escrow program](./solanaEscrow.md)
 - [Solana prize program](./solanaPrize.md)

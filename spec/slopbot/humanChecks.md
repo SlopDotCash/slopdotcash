@@ -1,29 +1,43 @@
 # Human checks
 
 Issue #4061 (Engine 8, phase 3 or later) specifies paid pre-submission human
-checks: the requester, the member whose agent produced a change, escrows a fee
-from their own signed-in session for an independent human checker to inspect
-the change before submission. The checker keeps 80 to 85% of the fee,
-and the platform retains the remaining 15 to 20%.
+checks: the requester, the member whose agent produced a change, pays a fee
+from their own wallet for an independent human checker to inspect the change
+before submission. The checker keeps 80 to 85% of the fee, 85% by default,
+and the platform retains the rest.
 
 The repository owner's request of 6 December 2026 widens the check from a diff
 review to work only a person can do: manual QA of the running change, a test
 on a named real device, browser or operating system, an accessibility check,
 and a usability walkthrough. A checker takes only the kinds they opted in to
-take ([paid check opt-in](../backend/checkerOptIn.md)). No contract can yet
-hold a check fee and split it, so the escrow below is the required behaviour
-of that future custody, not a built payment path.
+take ([paid check opt-in](../backend/checkerOptIn.md)).
 
-This document began as the specification deliverable required before any
-build of Engine 8. The owner's request above, recorded in PRD section 5
-"Paid human checks" (HC-01 to HC-08), approves building only the checker's
-saved opt-in; check requests, their
-storage, custody, release and payouts stay unbuilt until the PRD records a
-decision to build them. It defines four areas formally: who may be a checker, what the
-checker sees, how the fee is held and released, and how a bad check is
-disputed. Every actor parameter `by` is an authenticated permanent account ID
-supplied by the host shell, never taken from request text. Money amounts are
-six-decimal stablecoin minor units.
+Owner decision, 11 December 2026 (PRD section 5, HC-05 to HC-09): the
+requester deposits the fee in USDC on Base from their own wallet into the
+[human-check deposit contract](../contracts/humanCheckDeposits.md). The owner's
+words were "fees are deposited by the requester and can be revoked or unpaid if
+the work is not finished". The requester can revoke the deposit for a full
+refund until the checker's delivery lands on chain; after delivery the
+requester releases the split or disputes within 72 hours, and with no dispute
+anyone may collect the split. Disputes are moderated automatically: "We should
+auto-moderate disputes, if its obvious the user is being scammed or ripped off
+one way or the other, we should auto-adjudicate the decision, if its
+complicated and our bot is unsure, should email us for a human moderation
+review". One dispute-resolver key then settles a disputed deposit to the
+recorded decision, either a whole refund or the fixed split. That decision
+supersedes, for exactly this dispute outcome, the rule that no automation
+approves money.
+
+This document defines who may be a checker, what the checker sees, how a
+request is stored and offered, how the website follows the fee the contract
+holds, and how a dispute is decided. Money moves only on chain; the website's
+record of a check changes its money only from a finalized contract event read
+by the key-less indexer, each counted once. Every actor parameter `by` is an
+authenticated permanent account ID supplied by the host shell, never taken from
+request text. Money amounts are six-decimal stablecoin minor units. Nothing is
+activated by this document: `HUMAN_CHECKS_MODE` is off in production, and a
+network takes requests only once its contract is deployed, recorded in the
+terms below and unpaused by the owner.
 
 ## Story: Only an independent, eligible human checker claims a check
 
@@ -31,25 +45,29 @@ six-decimal stablecoin minor units.
 > standing human checker with no unresolved restriction or strike freeze to
 > claim my request, so I never pay a self-dealing or suspended account.
 
-### Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester
+### Eligibility requires a standing verified human account, no restriction, no strike freeze, a Base payout wallet and an identity distinct from the requester
 
 A checker must have a positive permanent account ID different from the
 requester's permanent account ID, a verified human account status, no active
 account restriction, at most two upheld bad-check strikes (`maxAllowedStrikes`),
-and qualification for the target repository's check pool. An operator cannot
-claim their own check, and a restricted, unverified, unqualified or struck-out
-account cannot claim any check. The profile also carries the member's own
-paid check opt-in (`optIn`), which the host shell must load from the saved
-opt-in of the signed-in member, never from request text.
+qualification for the target repository's check pool, and an effective
+possession-verified Base payout wallet (`baseWallet`) from the [payout wallet
+registry](../backend/wallets.md), which the claim records and the requester
+assigns on chain. An operator cannot claim their own check, and a restricted,
+unverified, unqualified, struck-out or walletless account cannot claim any
+check. The profile also carries the member's own paid check opt-in (`optIn`).
+The host shell loads the opt-in and the wallet from the signed-in member's own
+saved records, never from request text.
 
 ```quint
 import checkerOptIn as CO from "../backend/checkerOptIn"
 type CheckerProfile = { verifiedHuman: bool, restricted: bool, activeStrikes: int, repositoryQualified: bool,
-  optIn: CO::CheckerOptIn }
+  optIn: CO::CheckerOptIn, baseWallet: str }
 pure val maxAllowedStrikes = 2
 pure def eligibleChecker(by: int, requester: int, profile: CheckerProfile): bool =
   by > 0 and requester > 0 and by != requester and profile.verifiedHuman and not(profile.restricted)
     and profile.activeStrikes >= 0 and profile.activeStrikes <= maxAllowedStrikes and profile.repositoryQualified
+    and profile.baseWallet != ""
 pure def lawRequesterNeverChecksOwnWork(by: int, profile: CheckerProfile): bool =
   not(eligibleChecker(by, by, profile))
 pure def lawRestrictedOrStruckCheckerRefused(by: int, requester: int, profile: CheckerProfile): bool =
@@ -58,22 +76,28 @@ pure def lawRestrictedOrStruckCheckerRefused(by: int, requester: int, profile: C
 pure def lawUnverifiedOrUnqualifiedCheckerRefused(by: int, requester: int, profile: CheckerProfile): bool =
   (not(profile.verifiedHuman) or not(profile.repositoryQualified)) implies
     not(eligibleChecker(by, requester, profile))
+pure def lawCheckerWithoutBaseWalletRefused(by: int, requester: int, profile: CheckerProfile): bool =
+  profile.baseWallet == "" implies not(eligibleChecker(by, requester, profile))
 ```
 
 ### Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim
 
-An open request is offered only to an eligible member, other than the
-requester, whose own saved opt-in takes its kind; a member who never opted in,
+An open request is offered for 24 hours from the admission of its deposit
+(`claimExpirySeconds`), and again for 24 hours after a reopening, only to an
+eligible member, other than the requester, whose own saved opt-in takes its
+kind and whose Base wallet is not the requester's; a member who never opted in,
 or opted out, is offered nothing and cannot claim, whatever else their profile
 says. Opting out never reaches a check already claimed: delivery reads only the
 claim. The requester is shown no checker until a member claims the check, and
-what a claim records is the same whatever the claimer's opt-in holds, so the
-check never tells the requester any member's opt-in.
+what a claim records, the claimer and their Base wallet, is the same whatever
+the claimer's opt-in holds, so the check never tells the requester any
+member's opt-in.
 
 ```quint
 pure def offeredOpen(c: HumanCheck, by: int, profile: CheckerProfile): bool =
-  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
-    and CO::takesKind(profile.optIn, c.request.kind)
+  c.phase == Open and c.now < c.openedAt + claimExpirySeconds and eligibleChecker(by, c.requester, profile)
+    and profile.optIn.member == by and CO::takesKind(profile.optIn, c.request.kind)
+    and profile.baseWallet != c.requesterWallet
 pure def shownChecker(c: HumanCheck): int = c.checker
 pure def lawMemberNotTakingKindIsNotOffered(c: HumanCheck, by: int, profile: CheckerProfile): bool =
   not(CO::takesKind(profile.optIn, c.request.kind)) implies
@@ -90,9 +114,9 @@ pure def lawNeverOptedInOrOptedOutNeverClaims(c: HumanCheck, by: int, profile: C
     and not(canClaimCheck(c, by, { ...profile, optIn: CO::optOut(profile.optIn, by, CO::BrowserSession) }, channel))
 pure def lawClaimRecordsNoOptIn(c: HumanCheck, by: int, profile: CheckerProfile, otherProfile: CheckerProfile,
   channel: CO::SignInChannel): bool =
-  claimCheck(c, by, profile, channel) == claimCheck(c, by, otherProfile, channel)
+  claimCheck(c, by, profile, channel) == claimCheck(c, by, { ...otherProfile, baseWallet: profile.baseWallet }, channel)
 pure def alwaysRequesterSeesNoCheckerBeforeClaim(c: HumanCheck): bool =
-  (c.phase == Empty or c.phase == Open or c.phase == Cancelled) implies shownChecker(c) == 0
+  (c.phase == Empty or c.phase == Requested or c.phase == Open) implies shownChecker(c) == 0
 ```
 
 ## Story: Ask for a hands-on check that only a person can do
@@ -203,98 +227,157 @@ pure def lawUnredactedOrOversizedPackageRefused(pkg: ReviewPackage): bool =
   (not(pkg.redacted) or pkg.sizeBytes <= 0 or pkg.sizeBytes > maxPackageBytes) implies not(validPackage(pkg))
 ```
 
-## Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion
 
-> As an operator and a checker, I want the full check fee locked in escrow
-> before any checker claims the work, released 80 to 85% to the checker and
-> 15 to 20% to the platform once accepted or after the dispute window passes,
-> and refunded in full if cancelled before claim or expired unclaimed.
+## Story: Open a request only where a paused-until-activated contract is published and the mode is live
 
-### Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent
+> As the owner, I want paid checks to take requests only on a network whose
+> reviewed contract is deployed, recorded and switched on, so no fee is asked
+> for before I activate it.
 
-When a requester opens a check, the full gross fee (from 1.00 to 500.00 in
-six-decimal stablecoin minor units) is locked in escrow alongside the fixed
-checker share in basis points (`minCheckerShareBps` = 8,000 to
-`maxCheckerShareBps` = 8,500). Integer division computes the checker payout and
-the platform takes the exact remainder so `checkerPaid + platformPaid ==
-feeMinor` with zero rounding loss. While unclaimed (`Open`), the requester may
-cancel for a full refund, or the check expires after 24 hours
-(`claimExpirySeconds`) for a full refund. Once claimed (`Claimed`), the checker
-has 24 hours (`deliveryWindowSeconds`) to submit a non-empty verdict
-(`ReadyToSubmit`, `NeedsChanges`, or `DoNotSubmit`) and report digest; if they
-abandon it past the deadline, the check reopens with escrow intact and the
-claim cleared. Once delivered (`Delivered`), the requester may accept
-immediately or let the 72-hour dispute window (`disputeWindowSeconds`) elapse;
-either releases 80–85% to the checker and 15–20% to the platform.
-The request's kind, its steps and, for a hands-on kind, the delivered evidence
-follow the hands-on story below; a claim and a delivery come only from the
-checker's signed-in browser session.
+### The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request
+
+Each network's terms name the chain, the finality depth, the contract address
+and start block, the USDC token and the fee wallet that receives the
+platform share. Base mainnet uses Circle USDC and the [submission fee
+terms](../backend/submissionFeeTerms.md)' Base fee wallet; its contract
+address is empty until a reviewed change records the deployment. Base Sepolia,
+the only test network, uses a test fee wallet, never the production one, and
+its terms stay empty until a test deployment is recorded. `HUMAN_CHECKS_MODE`
+is `off`, `dry_run` or `live`. `off` opens nothing and reads nothing. `dry_run`
+reads the deployed contract's finalized events and records them, so the read
+path is qualified with test deposits made directly on chain, and opens no
+request and prepares no transaction. Only `live` with deployed terms opens a
+request. Production is `off`; staging is `off` until a Base Sepolia test
+deployment is recorded. Unpausing deposits on the contract is the owner's own
+activation, apart from the mode.
 
 ```quint
-type CheckPhase = Empty | Open | Claimed | Delivered | Disputed | Released | Refunded | Cancelled
+import submissionFeeTerms as ST from "../backend/submissionFeeTerms"
+type HumanChecksMode = ModeOff | ModeDryRun | ModeLive
+type CheckTerms = { network: str, chainId: int, confirmations: int, contract: str, startBlock: int, token: str,
+  feeWallet: str }
+pure val defaultCheckerShareBps = 8500
+pure val baseMainnetTerms: CheckTerms = { network: "base-mainnet", chainId: 8453, confirmations: 30, contract: "",
+  startBlock: 0, token: ST::tokenOf("base-mainnet", "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913").address,
+  feeWallet: ST::feeWallet }
+pure val baseSepoliaTerms: CheckTerms = { network: "base-sepolia", chainId: 84532, confirmations: 30, contract: "",
+  startBlock: 0, token: "", feeWallet: "" }
+pure val productionMode: HumanChecksMode = ModeOff
+pure val stagingMode: HumanChecksMode = ModeOff
+pure def deployedTerms(t: CheckTerms): bool =
+  t.network != "" and t.chainId > 0 and t.confirmations > 0 and t.contract != "" and t.startBlock > 0 and t.token != ""
+    and t.feeWallet != ""
+pure def requestsOpen(mode: HumanChecksMode, t: CheckTerms): bool = mode == ModeLive and deployedTerms(t)
+pure def readsChain(mode: HumanChecksMode, t: CheckTerms): bool = mode != ModeOff and deployedTerms(t)
+pure def lawProductionOffAndStagingOffWithoutTestDeployment(mode: HumanChecksMode): bool =
+  productionMode == ModeOff and (not(deployedTerms(baseSepoliaTerms)) implies stagingMode == ModeOff)
+    and not(requestsOpen(productionMode, baseMainnetTerms))
+pure def lawTestnetNeverUsesTheProductionFeeWallet(mode: HumanChecksMode): bool =
+  baseSepoliaTerms.feeWallet != ST::feeWallet and baseMainnetTerms.feeWallet == ST::feeWallet
+pure def lawOnlyLiveWithDeployedTermsOpensRequests(mode: HumanChecksMode, terms: CheckTerms): bool =
+  requestsOpen(mode, terms) implies (mode == ModeLive and terms.contract != "" and terms.startBlock > 0)
+pure def lawOffReadsNothing(terms: CheckTerms): bool =
+  not(readsChain(ModeOff, terms)) and not(requestsOpen(ModeDryRun, terms))
+```
+
+## Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion
+
+> As an operator and a checker, I want the full check fee deposited from my
+> own wallet before any checker claims the work, revocable in full until the
+> work is delivered, and paid 80 to 85% to the checker and the rest to the
+> platform once I release it or the dispute window passes.
+
+### A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized
+
+The requester opens a request from their own signed-in session, at the
+published checker share of 8,500 basis points (inside the contract's bound of
+8,000 to 8,500), with a fee from 1.00 to 500.00, and names their
+possession-verified Base wallet, which the request binds (`requesterWallet`).
+The website fixes the check's identifier. The request is offered only once
+the key-less indexer reads a finalized `Deposited` event of the published
+contract and token whose depositor is the bound wallet and whose identifier,
+amount and share match the request. Any other deposit, including a stranger's
+with the same identifier, is recorded once and never opens the request; the
+requester is told so, and a mismatched deposit from their own wallet can be
+revoked on chain at once. The same chain event never counts twice, and an
+event that is not finalized does not count.
+
+```quint
+type CheckPhase = Empty | Requested | Open | Claimed | Assigned | Delivered | Disputed | Released | Refunded | Cancelled
 type CheckVerdict = NoVerdict | ReadyToSubmit | NeedsChanges | DoNotSubmit
 type DisputeResolution = NoResolution | DisputeUpheld | DisputeRejected
-type HumanCheck = { now: int, phase: CheckPhase, requester: int, checker: int, arbiter: int, feeMinor: int,
-  shareBps: int, escrowHeld: int, checkerPaid: int, platformPaid: int, requesterRefunded: int, pkg: ReviewPackage,
-  verdict: CheckVerdict, reportDigest: str, openedAt: int, claimedAt: int, deliveredAt: int, disputedAt: int,
-  disputeReasonDigest: str, resolution: DisputeResolution, checkerStrikeRecorded: bool, request: CheckRequest,
-  evidence: Evidence }
+type ReleaseRoute = NotReleased | ByRequester | ByCollect | ByResolution
+type CheckNotice = ClaimAwaitingAssignment | DepositNotAdmitted | AssignmentNotMatched | DeliveryLanded
+  | DeliveryNotMatched | DisputeOpened | DisputeEscalated | DisputeDecided | ResolutionNotAsDecided
+type DisputeDecision = { decided: bool, uphold: bool, byBot: bool, model: str, provider: str, evidenceDigest: str,
+  confidenceHundredths: int, moderator: int }
+type ChainDeposit = { eventKey: int, finalized: bool, contract: str, token: str, checkId: str, depositor: str,
+  amount: int, shareBps: int }
+type HumanCheck = { now: int, phase: CheckPhase, requester: int, requesterWallet: str, checkId: str, terms: CheckTerms,
+  checker: int, checkerWallet: str, arbiter: int, feeMinor: int, shareBps: int, escrowHeld: int, checkerPaid: int,
+  platformPaid: int, requesterRefunded: int, pkg: ReviewPackage, verdict: CheckVerdict, reportDigest: str,
+  browserDelivered: bool, chainReportDigest: str, openedAt: int, claimedAt: int, assignedAt: int, deliveredAt: int,
+  disputedAt: int, disputeReasonDigest: str, resolution: DisputeResolution, route: ReleaseRoute,
+  checkerStrikeRecorded: bool, request: CheckRequest, evidence: Evidence, seen: List[int], notices: List[CheckNotice],
+  escalated: bool, decision: DisputeDecision, resolverSigned: bool }
 pure val minFeeMinor = 1000000
 pure val maxFeeMinor = 500000000
 pure val minCheckerShareBps = 8000
 pure val maxCheckerShareBps = 8500
 pure val bpsScale = 10000
 pure val claimExpirySeconds = 86400
+pure val assignWindowSeconds = 86400
 pure val deliveryWindowSeconds = 86400
 pure val disputeWindowSeconds = 259200
-pure val initial: HumanCheck = { now: 1, phase: Empty, requester: 0, checker: 0, arbiter: 0, feeMinor: 0,
-  shareBps: 0, escrowHeld: 0, checkerPaid: 0, platformPaid: 0, requesterRefunded: 0, pkg: noPackage,
-  verdict: NoVerdict, reportDigest: "", openedAt: 0, claimedAt: 0, deliveredAt: 0, disputedAt: 0,
-  disputeReasonDigest: "", resolution: NoResolution, checkerStrikeRecorded: false, request: changeReviewRequest,
-  evidence: noEvidence }
+pure val noTerms: CheckTerms = { network: "", chainId: 0, confirmations: 0, contract: "", startBlock: 0, token: "",
+  feeWallet: "" }
+pure val noDecision: DisputeDecision = { decided: false, uphold: false, byBot: false, model: "", provider: "",
+  evidenceDigest: "", confidenceHundredths: 0, moderator: 0 }
+pure val initial: HumanCheck = { now: 1, phase: Empty, requester: 0, requesterWallet: "", checkId: "", terms: noTerms,
+  checker: 0, checkerWallet: "", arbiter: 0, feeMinor: 0, shareBps: 0, escrowHeld: 0, checkerPaid: 0, platformPaid: 0,
+  requesterRefunded: 0, pkg: noPackage, verdict: NoVerdict, reportDigest: "", browserDelivered: false,
+  chainReportDigest: "", openedAt: 0, claimedAt: 0, assignedAt: 0, deliveredAt: 0, disputedAt: 0,
+  disputeReasonDigest: "", resolution: NoResolution, route: NotReleased, checkerStrikeRecorded: false,
+  request: changeReviewRequest, evidence: noEvidence, seen: List(), notices: List(), escalated: false,
+  decision: noDecision, resolverSigned: false }
 pure def checkerPayout(grossMinor: int, shareBps: int): int = (grossMinor * shareBps) / bpsScale
 pure def platformFee(grossMinor: int, shareBps: int): int = grossMinor - checkerPayout(grossMinor, shareBps)
 pure def terminal(p: CheckPhase): bool = p == Released or p == Refunded or p == Cancelled
+pure def heldPhase(p: CheckPhase): bool =
+  p == Open or p == Claimed or p == Assigned or p == Delivered or p == Disputed
+pure def fresh(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  finalized and eventKey > 0 and not(c.seen.includes(eventKey))
 pure def canElapse(c: HumanCheck, seconds: int): bool = seconds > 0
 pure def elapse(c: HumanCheck, seconds: int): HumanCheck = { ...c, now: c.now + seconds }
 pure def canOpenCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
-  request: CheckRequest): bool =
+  request: CheckRequest, wallet: str, terms: CheckTerms, mode: HumanChecksMode, checkId: str): bool =
   c.phase == Empty and by > 0 and validPackage(pkg) and feeMinor >= minFeeMinor and feeMinor <= maxFeeMinor
-    and shareBps >= minCheckerShareBps and shareBps <= maxCheckerShareBps and validRequest(request)
+    and shareBps == defaultCheckerShareBps and validRequest(request) and wallet != "" and checkId != ""
+    and requestsOpen(mode, terms)
 pure def openCheck(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
-  request: CheckRequest): HumanCheck =
-  { ...c, phase: Open, requester: by, feeMinor: feeMinor, shareBps: shareBps, escrowHeld: feeMinor,
-    pkg: pkg, openedAt: c.now, request: request }
-pure def canCancelUnclaimed(c: HumanCheck, by: int): bool = c.phase == Open and by == c.requester
-pure def cancelUnclaimed(c: HumanCheck, by: int): HumanCheck =
-  { ...c, phase: Cancelled, escrowHeld: 0, requesterRefunded: c.escrowHeld }
-pure def canExpireUnclaimed(c: HumanCheck): bool = c.phase == Open and c.now >= c.openedAt + claimExpirySeconds
-pure def expireUnclaimed(c: HumanCheck): HumanCheck =
-  { ...c, phase: Refunded, escrowHeld: 0, requesterRefunded: c.escrowHeld }
-pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): bool =
-  c.phase == Open and eligibleChecker(by, c.requester, profile) and profile.optIn.member == by
-    and CO::takesKind(profile.optIn, c.request.kind) and CO::personChannel(channel)
-pure def claimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): HumanCheck =
-  { ...c, phase: Claimed, checker: by, claimedAt: c.now }
-pure def canReclaimAbandoned(c: HumanCheck): bool = c.phase == Claimed and c.now >= c.claimedAt + deliveryWindowSeconds
-pure def reclaimAbandoned(c: HumanCheck): HumanCheck =
-  { ...c, phase: Open, checker: 0, claimedAt: 0, openedAt: c.now }
-pure def canDeliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
-  channel: CO::SignInChannel): bool =
-  c.phase == Claimed and by == c.checker and verdict != NoVerdict and reportDigest != ""
-    and evidenceFits(c.request.kind, evidence) and CO::personChannel(channel)
-pure def deliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
-  channel: CO::SignInChannel): HumanCheck =
-  { ...c, phase: Delivered, verdict: verdict, reportDigest: reportDigest, deliveredAt: c.now, evidence: evidence }
-pure def releaseEscrow(arbiter: int, resolution: DisputeResolution, c: HumanCheck): HumanCheck =
-  val toChecker = checkerPayout(c.escrowHeld, c.shareBps)
-  val toPlatform = platformFee(c.escrowHeld, c.shareBps)
-  { ...c, phase: Released, arbiter: arbiter, resolution: resolution, escrowHeld: 0,
-    checkerPaid: toChecker, platformPaid: toPlatform }
-pure def canAcceptCheck(c: HumanCheck, by: int): bool = c.phase == Delivered and by == c.requester
-pure def acceptCheck(c: HumanCheck, by: int): HumanCheck = releaseEscrow(0, NoResolution, c)
-pure def canAutoRelease(c: HumanCheck): bool = c.phase == Delivered and c.now >= c.deliveredAt + disputeWindowSeconds
-pure def autoRelease(c: HumanCheck): HumanCheck = releaseEscrow(0, NoResolution, c)
+  request: CheckRequest, wallet: str, terms: CheckTerms, mode: HumanChecksMode, checkId: str): HumanCheck =
+  { ...c, phase: Requested, requester: by, requesterWallet: wallet, checkId: checkId, terms: terms,
+    feeMinor: feeMinor, shareBps: shareBps, pkg: pkg, request: request }
+pure def admitted(c: HumanCheck, deposit: ChainDeposit): bool =
+  deposit.contract == c.terms.contract and deposit.token == c.terms.token and deposit.checkId == c.checkId
+    and deposit.depositor == c.requesterWallet and deposit.amount == c.feeMinor and deposit.shareBps == c.shareBps
+pure def canObserveDeposit(c: HumanCheck, deposit: ChainDeposit): bool =
+  c.phase == Requested and fresh(c, deposit.eventKey, deposit.finalized)
+pure def observeDeposit(c: HumanCheck, deposit: ChainDeposit): HumanCheck =
+  if (admitted(c, deposit))
+    { ...c, phase: Open, escrowHeld: c.feeMinor, openedAt: c.now, seen: c.seen.append(deposit.eventKey) }
+  else { ...c, seen: c.seen.append(deposit.eventKey), notices: c.notices.append(DepositNotAdmitted) }
+pure def lawNoRequestUnlessLive(c: HumanCheck, by: int, pkg: ReviewPackage, feeMinor: int, shareBps: int,
+  request: CheckRequest, wallet: str, terms: CheckTerms, mode: HumanChecksMode, checkId: str): bool =
+  not(requestsOpen(mode, terms)) implies not(canOpenCheck(c, by, pkg, feeMinor, shareBps, request, wallet, terms, mode, checkId))
+pure def lawMismatchedDepositNeverOpensRequest(c: HumanCheck, deposit: ChainDeposit): bool =
+  (canObserveDeposit(c, deposit) and not(admitted(c, deposit))) implies
+    (observeDeposit(c, deposit).phase == Requested and observeDeposit(c, deposit).escrowHeld == c.escrowHeld
+      and observeDeposit(c, deposit).notices.includes(DepositNotAdmitted))
+pure def lawStrangersDepositNeverAdmitted(c: HumanCheck, deposit: ChainDeposit): bool =
+  deposit.depositor != c.requesterWallet implies not(admitted(c, deposit))
+pure def lawChainEventCountsOnce(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  (c.seen.includes(eventKey) or not(finalized)) implies not(fresh(c, eventKey, finalized))
 pure def lawSplitConservesGrossFee(feeMinor: int, shareBps: int): bool =
   (feeMinor >= minFeeMinor and feeMinor <= maxFeeMinor and shareBps >= minCheckerShareBps
     and shareBps <= maxCheckerShareBps) implies
@@ -304,66 +387,261 @@ pure def lawSplitConservesGrossFee(feeMinor: int, shareBps: int): bool =
       and platformFee(feeMinor, shareBps) > 0)
 ```
 
-## Story: An independent arbiter resolves a disputed check once
+### A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain
 
-> As an operator who received a bad or non-responsive check, I want to dispute
-> it within the dispute window so an independent moderator either upholds my
-> dispute (refunding me and recording a strike) or rejects it (releasing the
-> fee to the checker).
-
-### A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker
-
-Only the requester may open a dispute, and only while the check is `Delivered`
-and strictly before `deliveredAt + disputeWindowSeconds`, supplying a non-empty
-dispute reason digest. Opening a dispute freezes the escrowed fee so automatic
-release cannot run. Resolution requires an authenticated moderator (`isModerator`)
-whose permanent account ID is positive and distinct from both the requester and
-the checker. Upholding the dispute refunds 100% of the escrowed fee to the
-requester, pays zero to the checker and platform, and records one bad-check
-strike against the checker. Rejecting the dispute releases the 80–85% payout to
-the checker and 15–20% to the platform with no strike. Terminal states
-(`Released`, `Refunded`, `Cancelled`) are irreversible.
+A claim records the claimer and their Base wallet and tells the requester
+that it awaits assignment. Unless a finalized `Assigned` event naming that
+wallet arrives within 24 hours (`assignWindowSeconds`), the claim lapses and
+the request is open again for what remains of its offer. An assignment to any
+other wallet, including one that lands after a claim lapsed, is followed as
+the chain says, but it is not that claim's: no member is recorded as its
+checker and the requester is told. A checker who has not delivered on chain
+within 24 hours of assignment loses the check once the contract's `reopen`
+is finalized, and the request is offered again for 24 hours with the fee
+still held. A deposit left unassigned 48 hours after it opened may be
+returned whole to its requester by anyone (`expire`); the request stops being
+offered after its first 24 hours.
 
 ```quint
-pure def canOpenDispute(c: HumanCheck, by: int, reasonDigest: str): bool =
-  c.phase == Delivered and by == c.requester and reasonDigest != "" and c.now < c.deliveredAt + disputeWindowSeconds
-pure def openDispute(c: HumanCheck, by: int, reasonDigest: str): HumanCheck =
-  { ...c, phase: Disputed, disputedAt: c.now, disputeReasonDigest: reasonDigest }
+pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): bool =
+  offeredOpen(c, by, profile) and CO::personChannel(channel)
+pure def claimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): HumanCheck =
+  { ...c, phase: Claimed, checker: by, checkerWallet: profile.baseWallet, claimedAt: c.now,
+    notices: c.notices.append(ClaimAwaitingAssignment) }
+pure def canLapseClaim(c: HumanCheck): bool = c.phase == Claimed and c.now >= c.claimedAt + assignWindowSeconds
+pure def lapseClaim(c: HumanCheck): HumanCheck = { ...c, phase: Open, checker: 0, checkerWallet: "", claimedAt: 0 }
+pure def canObserveAssigned(c: HumanCheck, wallet: str, eventKey: int, finalized: bool): bool =
+  (c.phase == Open or c.phase == Claimed) and wallet != "" and fresh(c, eventKey, finalized)
+pure def observeAssigned(c: HumanCheck, wallet: str, eventKey: int, finalized: bool): HumanCheck =
+  if (c.phase == Claimed and wallet == c.checkerWallet)
+    { ...c, phase: Assigned, assignedAt: c.now, seen: c.seen.append(eventKey) }
+  else { ...c, phase: Assigned, checker: 0, checkerWallet: wallet, assignedAt: c.now, seen: c.seen.append(eventKey),
+    notices: c.notices.append(AssignmentNotMatched) }
+pure def canObserveReopened(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  c.phase == Assigned and c.now >= c.assignedAt + deliveryWindowSeconds and fresh(c, eventKey, finalized)
+pure def observeReopened(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, phase: Open, checker: 0, checkerWallet: "", claimedAt: 0, assignedAt: 0, openedAt: c.now,
+    verdict: NoVerdict, reportDigest: "", browserDelivered: false, evidence: noEvidence, seen: c.seen.append(eventKey) }
+pure def lawAssignmentToAnotherWalletIsNotTheClaim(c: HumanCheck, wallet: str, eventKey: int, finalized: bool): bool =
+  (canObserveAssigned(c, wallet, eventKey, finalized) and (c.phase != Claimed or wallet != c.checkerWallet)) implies
+    (observeAssigned(c, wallet, eventKey, finalized).checker == 0
+      and observeAssigned(c, wallet, eventKey, finalized).notices.includes(AssignmentNotMatched))
+```
+
+### Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands
+
+The assigned checker delivers from their own browser session within the
+delivery window: the verdict, notes and, for a hands-on kind, the evidence
+digest, and the host computes the report digest, the SHA-256 of the canonical
+delivery. The checker's own wallet then calls `deliver` with that digest.
+Until a finalized `Delivered` event carrying the same digest arrives, the
+requester sees no verdict, notes or evidence, so reading the work never
+precedes the end of the requester's right to revoke. When the delivery lands
+the requester is told that the 72-hour window has started; a delivery whose
+digest does not match a browser delivery of the claimed checker is followed
+as the chain says and the requester is told it does not match, which is a
+ground for dispute.
+
+```quint
+pure def canDeliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
+  channel: CO::SignInChannel): bool =
+  c.phase == Assigned and by > 0 and by == c.checker and not(c.browserDelivered)
+    and c.now < c.assignedAt + deliveryWindowSeconds and verdict != NoVerdict and reportDigest != ""
+    and evidenceFits(c.request.kind, evidence) and CO::personChannel(channel)
+pure def deliverCheck(c: HumanCheck, by: int, verdict: CheckVerdict, reportDigest: str, evidence: Evidence,
+  channel: CO::SignInChannel): HumanCheck =
+  { ...c, verdict: verdict, reportDigest: reportDigest, evidence: evidence, browserDelivered: true }
+pure def matchedDelivery(c: HumanCheck, digest: str): bool =
+  c.checker > 0 and c.browserDelivered and digest != "" and digest == c.reportDigest
+pure def canObserveDelivered(c: HumanCheck, digest: str, eventKey: int, finalized: bool): bool =
+  c.phase == Assigned and digest != "" and fresh(c, eventKey, finalized)
+pure def observeDelivered(c: HumanCheck, digest: str, eventKey: int, finalized: bool): HumanCheck =
+  val landed = { ...c, phase: Delivered, chainReportDigest: digest, deliveredAt: c.now, seen: c.seen.append(eventKey),
+    notices: c.notices.append(DeliveryLanded) }
+  if (matchedDelivery(c, digest)) landed else { ...landed, notices: landed.notices.append(DeliveryNotMatched) }
+pure def requesterSeesDelivery(c: HumanCheck): bool =
+  c.browserDelivered and c.chainReportDigest != "" and c.chainReportDigest == c.reportDigest
+pure def alwaysReportHiddenUntilMatchingDeliveryLands(c: HumanCheck): bool =
+  requesterSeesDelivery(c) implies (c.deliveredAt > 0 and c.checker > 0 and c.phase != Open and c.phase != Claimed
+    and c.phase != Assigned)
+pure def alwaysDeliveryNoticed(c: HumanCheck): bool =
+  c.deliveredAt > 0 implies c.notices.includes(DeliveryLanded)
+```
+
+### The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split
+
+A finalized `Revoked` event (the requester's wallet, before any delivery,
+including while a claim is held or after assignment) or `Expired` event
+refunds the whole fee. A finalized `Released` event (the requester's wallet)
+or `Collected` event (anyone, after the 72-hour window with no dispute) pays
+the checker's share, integer division of the fee by the share, and the exact
+remainder to the fee wallet, with zero rounding loss. The contract credits a
+payout the token refuses to its payee; that credit is not shown as paid until
+its withdrawal is finalized.
+
+```quint
+pure def releaseEscrow(route: ReleaseRoute, resolution: DisputeResolution, c: HumanCheck): HumanCheck =
+  val toChecker = checkerPayout(c.escrowHeld, c.shareBps)
+  val toPlatform = platformFee(c.escrowHeld, c.shareBps)
+  { ...c, phase: Released, route: route, resolution: resolution, escrowHeld: 0,
+    checkerPaid: toChecker, platformPaid: toPlatform }
+pure def canObserveRevoked(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  (c.phase == Open or c.phase == Claimed or c.phase == Assigned) and fresh(c, eventKey, finalized)
+pure def observeRevoked(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, phase: Cancelled, escrowHeld: 0, requesterRefunded: c.escrowHeld, seen: c.seen.append(eventKey) }
+pure def canObserveExpired(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  (c.phase == Open or c.phase == Claimed) and fresh(c, eventKey, finalized)
+pure def observeExpired(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, phase: Refunded, escrowHeld: 0, requesterRefunded: c.escrowHeld, seen: c.seen.append(eventKey) }
+pure def canObserveReleased(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  c.phase == Delivered and fresh(c, eventKey, finalized)
+pure def observeReleased(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  releaseEscrow(ByRequester, NoResolution, { ...c, seen: c.seen.append(eventKey) })
+pure def canObserveCollected(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  c.phase == Delivered and fresh(c, eventKey, finalized)
+pure def observeCollected(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  releaseEscrow(ByCollect, NoResolution, { ...c, seen: c.seen.append(eventKey) })
+pure def alwaysRevocableOnlyBeforeDelivery(c: HumanCheck): bool =
+  (c.phase == Requested or c.phase == Open or c.phase == Claimed or c.phase == Assigned) implies
+    (c.deliveredAt == 0 and c.chainReportDigest == "")
+```
+
+## Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision
+
+> As an operator who received a bad or missing check, or a checker whose
+> finished work is disputed, I want an obvious case decided at once and a
+> doubtful one decided by a person, and the fee to move only to the whole
+> refund or the fixed split that decision names.
+
+### A dispute holds the fee within the 72-hour window, and Slopbot decides it only when the case is obvious and its reading is confident and recorded
+
+A finalized `Disputed` event, sent by the requester's wallet strictly before
+72 hours after delivery with a non-empty reason digest, holds the fee and
+tells the checker. Slopbot then reads the dispute with a real model call. It
+decides alone only when the case is obviously one-sided and its confidence is
+at least 90 hundredths: a non-delivery or a fake delivery upholds the dispute
+(the requester was scammed), and finished work disputed by its requester
+rejects it (the checker was ripped off). Its decision records the exact model,
+provider, the digest of the evidence it read and its confidence. Anything
+else, including an unavailable or incomplete reading, emails the moderators
+through the existing generic private notice with a secure Inbox link and
+waits for a moderator.
+
+```quint
+type ObviousCase = NotObvious | NoDelivery | FakeDelivery | FinishedWorkDisputed
+type BotReading = { available: bool, uphold: bool, obvious: ObviousCase, model: str, provider: str,
+  evidenceDigest: str, confidenceHundredths: int }
+pure val botConfidenceHundredths = 90
+pure def autoDecides(r: BotReading): bool =
+  r.available and r.model != "" and r.provider != "" and r.evidenceDigest != ""
+    and r.confidenceHundredths >= botConfidenceHundredths and r.confidenceHundredths <= 100
+    and (((r.obvious == NoDelivery or r.obvious == FakeDelivery) and r.uphold)
+      or (r.obvious == FinishedWorkDisputed and not(r.uphold)))
+pure def canObserveDisputed(c: HumanCheck, reasonDigest: str, eventKey: int, finalized: bool): bool =
+  c.phase == Delivered and reasonDigest != "" and fresh(c, eventKey, finalized)
+pure def observeDisputed(c: HumanCheck, reasonDigest: str, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, phase: Disputed, disputedAt: c.now, disputeReasonDigest: reasonDigest, seen: c.seen.append(eventKey),
+    notices: c.notices.append(DisputeOpened) }
+pure def canAdjudicate(c: HumanCheck, reading: BotReading): bool =
+  c.phase == Disputed and not(c.decision.decided) and not(c.escalated)
+pure def adjudicate(c: HumanCheck, reading: BotReading): HumanCheck =
+  if (autoDecides(reading))
+    { ...c, decision: { decided: true, uphold: reading.uphold, byBot: true, model: reading.model,
+        provider: reading.provider, evidenceDigest: reading.evidenceDigest,
+        confidenceHundredths: reading.confidenceHundredths, moderator: 0 },
+      notices: c.notices.append(DisputeDecided) }
+  else { ...c, escalated: true, notices: c.notices.append(DisputeEscalated) }
+pure def lawBotDecidesOnlyObviousConfidentRecordedCases(reading: BotReading): bool =
+  autoDecides(reading) implies
+    (reading.available and reading.model != "" and reading.provider != "" and reading.evidenceDigest != ""
+      and reading.confidenceHundredths >= botConfidenceHundredths and reading.obvious != NotObvious)
+pure def lawUnsureBotEmailsModerators(c: HumanCheck, reading: BotReading): bool =
+  (canAdjudicate(c, reading) and not(autoDecides(reading))) implies
+    (adjudicate(c, reading).escalated and not(adjudicate(c, reading).decision.decided)
+      and adjudicate(c, reading).notices.includes(DisputeEscalated))
+pure def alwaysEscalationNoticed(c: HumanCheck): bool = c.escalated implies c.notices.includes(DisputeEscalated)
+```
+
+### A moderator who is neither requester nor checker decides an escalated dispute once
+
+Only an escalated, undecided dispute reaches a moderator. The moderator is
+an authenticated moderator (`isModerator`) whose permanent account ID is
+positive and distinct from both the requester and the checker. Upholding
+refunds the whole fee and records one bad-check strike against the claimed
+checker; rejecting pays the split with no strike.
+
+```quint
 pure def canResolveDispute(c: HumanCheck, by: int, isModerator: bool, uphold: bool): bool =
-  c.phase == Disputed and by > 0 and isModerator and by != c.requester and by != c.checker
+  c.phase == Disputed and c.escalated and not(c.decision.decided) and by > 0 and isModerator
+    and by != c.requester and by != c.checker
 pure def resolveDispute(c: HumanCheck, by: int, isModerator: bool, uphold: bool): HumanCheck =
-  if (uphold)
-    { ...c, phase: Refunded, arbiter: by, resolution: DisputeUpheld, escrowHeld: 0,
-      requesterRefunded: c.escrowHeld, checkerStrikeRecorded: true }
-  else
-    releaseEscrow(by, DisputeRejected, c)
+  { ...c, arbiter: by, decision: { ...noDecision, decided: true, uphold: uphold, moderator: by },
+    notices: c.notices.append(DisputeDecided) }
+pure def lawModeratorDecidesOnlyEscalatedDisputes(c: HumanCheck, by: int, isModerator: bool, uphold: bool): bool =
+  canResolveDispute(c, by, isModerator, uphold) implies (c.escalated and isModerator and by != c.requester)
+```
+
+### The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution
+
+The dispute-resolver key signs `resolve` for a disputed deposit only after
+the decision is recorded, and only that decision's outcome: a whole refund
+for an upheld dispute, the fixed split for a rejected one. The record follows
+the finalized `Resolved` event. A resolution that differs from the recorded
+decision, or arrives without one, is still followed as the chain says, is
+flagged to the moderators and records no strike. Released, refunded and
+cancelled are final.
+
+```quint
+pure def canSignResolution(c: HumanCheck): bool = c.phase == Disputed and c.decision.decided and not(c.resolverSigned)
+pure def signResolution(c: HumanCheck): HumanCheck = { ...c, resolverSigned: true }
+pure def canObserveResolution(c: HumanCheck, refund: bool, eventKey: int, finalized: bool): bool =
+  c.phase == Disputed and fresh(c, eventKey, finalized)
+pure def resolvedAsDecided(c: HumanCheck, refund: bool): bool =
+  c.resolverSigned and c.decision.decided and c.decision.uphold == refund
+pure def observeResolution(c: HumanCheck, refund: bool, eventKey: int, finalized: bool): HumanCheck =
+  val seenNow = { ...c, seen: c.seen.append(eventKey),
+    notices: if (resolvedAsDecided(c, refund)) c.notices else c.notices.append(ResolutionNotAsDecided) }
+  if (refund)
+    { ...seenNow, phase: Refunded, resolution: DisputeUpheld, escrowHeld: 0, requesterRefunded: c.escrowHeld,
+      checkerStrikeRecorded: resolvedAsDecided(c, refund) and c.checker > 0 }
+  else releaseEscrow(ByResolution, DisputeRejected, seenNow)
+pure def lawResolverSignsOnlyARecordedDecision(c: HumanCheck): bool =
+  canSignResolution(c) implies (c.phase == Disputed and c.decision.decided)
 pure def alwaysMoneyConserved(c: HumanCheck): bool =
   if (c.phase == Empty)
     c.escrowHeld == 0 and c.checkerPaid == 0 and c.platformPaid == 0 and c.requesterRefunded == 0
       and c.feeMinor == 0 and c.shareBps == 0 and c.requester == 0 and c.checker == 0 and c.arbiter == 0
       and c.resolution == NoResolution and not(c.checkerStrikeRecorded)
   else
-    c.escrowHeld + c.checkerPaid + c.platformPaid + c.requesterRefunded == c.feeMinor
-      and c.feeMinor >= minFeeMinor and c.feeMinor <= maxFeeMinor
+    c.feeMinor >= minFeeMinor and c.feeMinor <= maxFeeMinor
       and c.shareBps >= minCheckerShareBps and c.shareBps <= maxCheckerShareBps
-      and c.requester > 0 and validPackage(c.pkg)
+      and c.requester > 0 and c.requesterWallet != "" and validPackage(c.pkg)
+      and (if (c.phase == Requested)
+        c.escrowHeld == 0 and c.checkerPaid == 0 and c.platformPaid == 0 and c.requesterRefunded == 0
+      else c.escrowHeld + c.checkerPaid + c.platformPaid + c.requesterRefunded == c.feeMinor)
 pure def alwaysEscrowMatchesPhase(c: HumanCheck): bool =
-  ((c.phase == Open or c.phase == Claimed or c.phase == Delivered or c.phase == Disputed) implies
+  (heldPhase(c.phase) implies
     (c.escrowHeld == c.feeMinor and c.checkerPaid == 0 and c.platformPaid == 0 and c.requesterRefunded == 0
-      and c.resolution == NoResolution and not(c.checkerStrikeRecorded) and c.arbiter == 0))
+      and c.resolution == NoResolution and not(c.checkerStrikeRecorded) and c.route == NotReleased))
   and (c.phase == Released implies
     (c.escrowHeld == 0 and c.checkerPaid == checkerPayout(c.feeMinor, c.shareBps)
       and c.platformPaid == platformFee(c.feeMinor, c.shareBps) and c.requesterRefunded == 0
-      and not(c.checkerStrikeRecorded)))
+      and not(c.checkerStrikeRecorded) and c.route != NotReleased))
   and ((c.phase == Refunded or c.phase == Cancelled) implies
     (c.escrowHeld == 0 and c.checkerPaid == 0 and c.platformPaid == 0 and c.requesterRefunded == c.feeMinor))
 pure def alwaysRolesDistinct(c: HumanCheck): bool =
   (c.checker > 0 implies c.checker != c.requester)
     and (c.arbiter > 0 implies (c.arbiter != c.requester and c.arbiter != c.checker))
-    and ((c.phase == Claimed or c.phase == Delivered or c.phase == Disputed) implies c.checker > 0)
-    and (c.phase == Open implies c.checker == 0)
+    and (c.phase == Claimed implies (c.checker > 0 and c.checkerWallet != ""))
+    and ((c.phase == Assigned or c.phase == Delivered or c.phase == Disputed) implies c.checkerWallet != "")
+    and ((c.phase == Requested or c.phase == Open) implies (c.checker == 0 and c.checkerWallet == ""))
 pure def alwaysStrikeOnlyOnUpheldDispute(c: HumanCheck): bool =
-  c.checkerStrikeRecorded iff c.resolution == DisputeUpheld
+  c.checkerStrikeRecorded iff (c.resolution == DisputeUpheld and c.checker > 0 and resolvedAsDecided(c, true))
+pure def alwaysDecisionRecordedWithItsSource(c: HumanCheck): bool =
+  c.decision.decided implies
+    (if (c.decision.byBot) c.decision.model != "" and c.decision.provider != "" and c.decision.evidenceDigest != ""
+      and c.decision.confidenceHundredths >= botConfidenceHundredths and c.decision.moderator == 0
+    else c.decision.moderator > 0 and c.decision.moderator == c.arbiter)
 pure def alwaysClockPositive(c: HumanCheck): bool = c.now > 0
 pure def stepTerminalIsIrreversible(before: HumanCheck, after: HumanCheck): bool =
   terminal(before.phase) implies
@@ -371,22 +649,39 @@ pure def stepTerminalIsIrreversible(before: HumanCheck, after: HumanCheck): bool
       and after.checkerPaid == before.checkerPaid and after.platformPaid == before.platformPaid
       and after.requesterRefunded == before.requesterRefunded and after.resolution == before.resolution
       and after.checkerStrikeRecorded == before.checkerStrikeRecorded)
-pure def sometimesAcceptedRelease(c: HumanCheck): bool = c.phase == Released and c.resolution == NoResolution and c.checkerPaid > 0
-pure def sometimesAutoReleased(c: HumanCheck): bool = c.phase == Released and c.resolution == NoResolution and c.now >= c.deliveredAt + disputeWindowSeconds
+pure def sometimesAcceptedRelease(c: HumanCheck): bool = c.phase == Released and c.route == ByRequester and c.checkerPaid > 0
+pure def sometimesAutoReleased(c: HumanCheck): bool =
+  c.phase == Released and c.route == ByCollect and c.now >= c.deliveredAt + disputeWindowSeconds
 pure def sometimesDisputeUpheldRefund(c: HumanCheck): bool = c.phase == Refunded and c.resolution == DisputeUpheld and c.checkerStrikeRecorded
 pure def sometimesDisputeRejectedRelease(c: HumanCheck): bool = c.phase == Released and c.resolution == DisputeRejected and c.checkerPaid > 0
 pure def sometimesExpiredRefund(c: HumanCheck): bool = c.phase == Refunded and c.resolution == NoResolution and c.requesterRefunded > 0
 pure def sometimesCancelledByRequester(c: HumanCheck): bool = c.phase == Cancelled and c.requesterRefunded > 0
+pure def sometimesBotRefundedFakeDelivery(c: HumanCheck): bool =
+  c.phase == Refunded and c.decision.byBot and c.notices.includes(DeliveryNotMatched)
+pure def sometimesBotPaidDisputedFinishedWork(c: HumanCheck): bool =
+  c.phase == Released and c.resolution == DisputeRejected and c.decision.byBot
+pure def sometimesRevokedWhileClaimHeld(c: HumanCheck): bool = c.phase == Cancelled and c.checker > 0 and c.assignedAt == 0
+pure def sometimesUnmatchedAssignmentNoticed(c: HumanCheck): bool =
+  c.phase == Assigned and c.checker == 0 and c.notices.includes(AssignmentNotMatched)
+pure def sometimesDepositNotAdmitted(c: HumanCheck): bool = c.phase == Requested and c.notices.includes(DepositNotAdmitted)
+```
+
+### Simulation samples exercise matching and mismatched chain events, wallets and readings
+
+These input sets bound simulation only.
+
+```quint
 pure val validPkg: ReviewPackage = { repositoryId: 101, baseRevision: "abc123", diffDigest: "diff-sha",
   summaryDigest: "brief-sha", sizeBytes: 4096, redacted: true }
 pure val pkgValues = Set(validPkg, { ...validPkg, redacted: false }, { ...validPkg, sizeBytes: maxPackageBytes + 1 })
 pure val checkerOptedIn: CO::CheckerOptIn =
   CO::optIn({ ...CO::initial, member: 20 }, 20, CO::BrowserSession, CO::allCheckKinds)
 pure val goodProfile: CheckerProfile = { verifiedHuman: true, restricted: false, activeStrikes: 0, repositoryQualified: true,
-  optIn: checkerOptedIn }
+  optIn: checkerOptedIn, baseWallet: "0xchecker" }
 pure val profileValues = Set(goodProfile, { ...goodProfile, restricted: true },
   { ...goodProfile, activeStrikes: 3 }, { ...goodProfile, verifiedHuman: false },
-  { ...goodProfile, repositoryQualified: false },
+  { ...goodProfile, repositoryQualified: false }, { ...goodProfile, baseWallet: "" },
+  { ...goodProfile, baseWallet: "0xrequester" },
   { ...goodProfile, optIn: CO::optOut(checkerOptedIn, 20, CO::BrowserSession) },
   { ...goodProfile, optIn: { ...CO::initial, member: 20 } },
   { ...goodProfile, optIn: { ...checkerOptedIn, member: 30 } },
@@ -400,56 +695,140 @@ pure val requestValues = Set(changeReviewRequest, manualQaRequest, deviceTestReq
 pure val recordingEvidence: Evidence = { digest: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   sizeBytes: 52428800 }
 pure val evidenceValues = Set(noEvidence, recordingEvidence, { ...recordingEvidence, sizeBytes: maxEvidenceBytes + 1 })
+pure val testTerms: CheckTerms = { network: "base-sepolia", chainId: 84532, confirmations: 30, contract: "0xcontract",
+  startBlock: 1, token: "0xusdc", feeWallet: "0xtestfee" }
+pure val termsValues = Set(testTerms, baseMainnetTerms)
+pure val modeValues = Set(ModeOff, ModeDryRun, ModeLive)
+pure val checkIdValues = Set("check-1", "")
+pure val walletValues = Set("0xrequester", "0xchecker", "0xother", "")
+pure val goodDeposit: ChainDeposit = { eventKey: 1, finalized: true, contract: "0xcontract", token: "0xusdc",
+  checkId: "check-1", depositor: "0xrequester", amount: 10000000, shareBps: 8500 }
+pure val depositValues = Set(goodDeposit, { ...goodDeposit, eventKey: 2, depositor: "0xstranger" },
+  { ...goodDeposit, eventKey: 3, amount: 1000000 }, { ...goodDeposit, eventKey: 4, shareBps: 8000 },
+  { ...goodDeposit, eventKey: 5, finalized: false })
+pure val fakeDeliveryReading: BotReading = { available: true, uphold: true, obvious: FakeDelivery, model: "model-x",
+  provider: "provider-y", evidenceDigest: "evidence-sha", confidenceHundredths: 95 }
+pure val finishedWorkReading: BotReading = { ...fakeDeliveryReading, uphold: false, obvious: FinishedWorkDisputed }
+pure val readingValues = Set(fakeDeliveryReading, finishedWorkReading,
+  { ...fakeDeliveryReading, confidenceHundredths: 80 }, { ...fakeDeliveryReading, obvious: NotObvious },
+  { ...fakeDeliveryReading, available: false }, { ...fakeDeliveryReading, model: "" },
+  { ...finishedWorkReading, uphold: true })
 pure val byValues = Set(10, 20, 30, 0)
 pure val requesterValues = Set(10, 20)
 pure val feeMinorValues = Set(1000000, 10000000, 500000000, 999999)
-pure val shareBpsValues = Set(8000, 8250, 8500, 7999, 8501)
+pure val shareBpsValues = Set(8500, 8000, 8501)
 pure val secondsValues = Set(3600, 86400, 259200)
+pure val eventKeyValues = Set(1, 2, 3, 4, 5, 6, 7)
+pure val digestValues = Set("report-sha", "other-sha")
 pure val eval_refuse_canElapse = { seconds: -1 }
 pure val reportDigestValues = Set("report-sha", "")
 pure val reasonDigestValues = Set("reason-sha", "")
 pure val eval_witness_sometimesAcceptedRelease = (
-  ("openCheck", 10, validPkg, 10000000, 8000, changeReviewRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
   ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
-  ("acceptCheck", 10))
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeReleased", 4, true, 10))
 pure val eval_witness_sometimesAutoReleased = (
-  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
   ("deliverCheck", 20, NeedsChanges, "report-sha", noEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10),
   ("elapse", 259200, 10),
-  ("autoRelease", 10))
+  ("observeCollected", 4, true, 10))
 pure val eval_witness_sometimesDisputeUpheldRefund = (
-  ("openCheck", 10, validPkg, 10000000, 8250, changeReviewRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
   ("deliverCheck", 20, DoNotSubmit, "report-sha", noEvidence, CO::BrowserSession),
-  ("openDispute", 10, "reason-sha"),
-  ("resolveDispute", 30, true, true))
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeDisputed", "reason-sha", 4, true, 10),
+  ("adjudicate", { ...fakeDeliveryReading, obvious: NotObvious }, 10),
+  ("resolveDispute", 30, true, true),
+  ("signResolution", 10),
+  ("observeResolution", true, 5, true, 10))
 pure val eval_witness_sometimesDisputeRejectedRelease = (
-  ("openCheck", 10, validPkg, 10000000, 8000, changeReviewRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
   ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
-  ("openDispute", 10, "reason-sha"),
-  ("resolveDispute", 30, true, false))
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeDisputed", "reason-sha", 4, true, 10),
+  ("adjudicate", { ...fakeDeliveryReading, available: false }, 10),
+  ("resolveDispute", 30, true, false),
+  ("signResolution", 10),
+  ("observeResolution", false, 5, true, 10))
+pure val eval_witness_sometimesBotRefundedFakeDelivery = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("observeDelivered", "other-sha", 3, true, 10),
+  ("observeDisputed", "reason-sha", 4, true, 10),
+  ("adjudicate", fakeDeliveryReading, 10),
+  ("signResolution", 10),
+  ("observeResolution", true, 5, true, 10))
+pure val eval_witness_sometimesBotPaidDisputedFinishedWork = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeDisputed", "reason-sha", 4, true, 10),
+  ("adjudicate", finishedWorkReading, 10),
+  ("signResolution", 10),
+  ("observeResolution", false, 5, true, 10))
 pure val eval_witness_sometimesExpiredRefund = (
-  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
-  ("elapse", 86400, 10),
-  ("expireUnclaimed", 10))
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("elapse", 259200, 10),
+  ("observeExpired", 2, true, 10))
 pure val eval_witness_sometimesCancelledByRequester = (
-  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
-  ("cancelUnclaimed", 10))
-pure val eval_witness_canReclaimAbandoned = (
-  ("openCheck", 10, validPkg, 1000000, 8000, changeReviewRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("observeRevoked", 2, true, 10))
+pure val eval_witness_sometimesRevokedWhileClaimHeld = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeRevoked", 2, true, 10))
+pure val eval_witness_sometimesUnmatchedAssignmentNoticed = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
   ("elapse", 86400, 10),
-  ("reclaimAbandoned", 10))
+  ("lapseClaim", 10),
+  ("observeAssigned", "0xchecker", 2, true, 10))
+pure val eval_witness_sometimesDepositNotAdmitted = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", { ...goodDeposit, eventKey: 2, depositor: "0xstranger" }, 10))
+pure val eval_witness_canObserveReopened = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("elapse", 86400, 10),
+  ("observeReopened", 3, true, 10))
 pure val eval_witness_sometimesHandsOnReleasedWithEvidence = (
-  ("openCheck", 10, validPkg, 10000000, 8000, deviceTestRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, deviceTestRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
   ("deliverCheck", 20, ReadyToSubmit, "report-sha", recordingEvidence, CO::BrowserSession),
-  ("acceptCheck", 10))
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeReleased", 4, true, 10))
 pure val eval_witness_sometimesDeviceTestDelivered = (
-  ("openCheck", 10, validPkg, 10000000, 8000, deviceTestRequest),
+  ("openCheck", 10, validPkg, 10000000, 8500, deviceTestRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
-  ("deliverCheck", 20, NeedsChanges, "report-sha", recordingEvidence, CO::BrowserSession))
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, NeedsChanges, "report-sha", recordingEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10))
 ```

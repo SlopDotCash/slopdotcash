@@ -1,9 +1,13 @@
 # Signer boundaries and binding transaction journal
 
-PRD sections 3, 6 and 11 restrict application-service signers. Slop AGENTS
-allows exactly three kinds of application-service key: the escrow identity
-attester, one fee-wallet hot key per fee wallet, and the referral
-root-posting key. Slop operates no payment key or payment relayer in
+PRD sections 3, 6 and 11 restrict application-service signers. The Slop agent policy
+(`docs/slop-agent-policy-source.md`) names every kind of application-service
+key: the escrow identity attester, one fee-wallet hot key per fee wallet, the
+referral root-posting key, the submission-fee resolver keys of the EVM
+`SubmissionDeposits` contracts and of the Solana deposit program (operator
+decisions of 18 and 25 November 2026, PRD section 6; their sends are
+[submission-fee sends](../fees/submissionFeeSends.md)), and the human-check
+dispute-resolver key (owner decision, 11 December 2026). Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
 `inactive_attester` and `fee_nonce_reuse`. Development anchors are
@@ -221,24 +225,34 @@ wallet. Under the repository owner's request of 6 December 2026 no service
 key signs a SLOP burn: the [purchase pool](../fees/buybackPool.md) keeps the
 burn share for contributors, and a burn the fee wallet signed earlier keeps
 only its same-nonce fee replacement, with unchanged content. The referral
-poster posts roots. Payments, withdrawals, deposits, release
-submission and upgrades belong to the owner or to anyone the contract
-permits, never to a Slop service key.
+poster posts roots. The dispute resolver (owner decision, 11 December 2026)
+only settles a disputed [human-check deposit](../contracts/humanCheckDeposits.md)
+to one of its two fixed outcomes, a whole refund to the requester or the fixed
+split to the assigned checker and the contract's immutable fee wallet, and
+only after a recorded decision ([human checks](../slopbot/humanChecks.md)); it
+names no amount or recipient, touches no other deposit and withdraws nothing,
+so it is not a payment power. For exactly this outcome the owner's decision
+supersedes the rule that no automation approves money: Slopbot's recorded
+decision of an obvious dispute is signed without a person. Payments,
+withdrawals, deposits, release submission and upgrades belong to the owner or
+to anyone the contract permits, never to a Slop service key.
 
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
   | FeeReplacement | BuybackBridge | BuybackPurchase | BuybackBurn | ReferralRoot | Pay | Withdraw | Deposit
-  | ReleaseSubmission | Upgrade | ManualAward
-type Signer = IdentityAttester | FeeWallet | ReferralPoster | ProjectOwner | Anyone
+  | ReleaseSubmission | Upgrade | ManualAward | DisputeResolution
+type Signer = IdentityAttester | FeeWallet | ReferralPoster | DisputeResolver | ProjectOwner | Anyone
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
     or operation == BuybackBridge or operation == BuybackPurchase
   else if (signer == ReferralPoster) operation == ReferralRoot
+  else if (signer == DisputeResolver) operation == DisputeResolution
   else if (signer == ProjectOwner) operation == Withdraw or operation == ReleaseSubmission or operation == Upgrade
     or operation == ManualAward or operation == Deposit or operation == Pay or operation == MonthlyRoot
   else operation == Deposit or operation == Pay or operation == MonthlyRoot or operation == FeeClaim
-pure def serviceSigner(signer: Signer): bool = signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster
+pure def serviceSigner(signer: Signer): bool =
+  signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster or signer == DisputeResolver
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
@@ -246,9 +260,14 @@ pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): boo
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
 pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
-pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, ProjectOwner, Anyone)
+pure def lawOnlyTheDisputeResolverResolvesChecks(signer: Signer): bool =
+  permittedOperation(signer, DisputeResolution) implies signer == DisputeResolver
+pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
+  permittedOperation(DisputeResolver, operation) iff operation == DisputeResolution
+pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
-  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward)
+  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
+  DisputeResolution)
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap

@@ -23,8 +23,11 @@ alias only.
 - Slop never infers copyright ownership, legal capacity, assignment, wallet
   control, or payment authority.
 - Slop never holds keys, signs transactions, broadcasts payments, or claims
-  success before public evidence proves it, except for the three narrowly scoped
-  kinds of key below. No other application-service exception exists.
+  success before public evidence proves it, except for the narrowly scoped
+  kinds of key below: the escrow identity attester key, the fee-wallet hot
+  keys, the referral root-posting key, the submission-fee resolver keys and
+  the human-check dispute-resolver key. No other application-service
+  exception exists.
   - The escrow identity attester key (PAY-05, approved by the repository owner
     on 14 October 2026). It only attests the authenticated GitHub actor for a
     destination binding that the destination wallet also signs, and it submits
@@ -128,6 +131,29 @@ alias only.
     0.0002 ETH per transaction and 0.002 ETH per UTC day (owner decision,
     25 October 2026). Pause above either ceiling; retain uncertain attempts.
     These limits do not authorize funding or activation.
+  - The submission-fee resolver keys (PRD section 6, "Submission fee
+    deposits", operator decisions of 18 and 25 November 2026): one EVM key
+    for the `SubmissionDeposits` contracts on Base and Robinhood Chain and a
+    separate ed25519 key for the Solana deposit program. Each marks an open,
+    finalized deposit "refund" to its payer or "kept" to the destination fixed
+    when the deposit was made. It cannot send a deposit anywhere else and holds
+    no tokens.
+  - The human-check dispute-resolver key (PRD sections 5 and 6, HC-07 and
+    HC-09; owner decision, 11 December 2026). The owner decided that check
+    fees are deposited by the requester from their own wallet into the
+    `HumanCheckDeposits` contract on Base, in the owner's words "fees are deposited by the requester and can be revoked or unpaid if the work is not finished", and that disputes are moderated
+    automatically: "We should auto-moderate disputes, if its obvious the user is being scammed or ripped off one way or the other, we should auto-adjudicate the decision, if its complicated and our bot is unsure, should email us for a human moderation review". The key can only settle a deposit in the
+    Disputed state to one of two fixed outcomes: the whole fee to its
+    requester, or the fixed split to its assigned checker and the contract's
+    immutable fee wallet. It cannot choose an amount or recipient, touch a
+    deposit in any other state, or withdraw. It signs only after a recorded
+    decision: Slopbot's, with its exact model, provider, evidence digest and
+    confidence, for an obviously one-sided case, or a human moderator's after
+    Slopbot escalated the dispute by the generic private email notice with a
+    secure Inbox link. It is held apart from every other key, and the contract
+    owner can replace it. The contract is deployed with deposits paused;
+    unpausing is the owner's activation, and `HUMAN_CHECKS_MODE` is `off` in
+    production.
 - The owner may authorize an agent to use necessary existing credentials
   privately and execute reviewed setup, testnet or mainnet plans (owner
   decision, 25 October 2026; PRD section 11). Stay within the authorized
@@ -478,7 +504,12 @@ Slopbot may assign scores, apply the published penalty table, label uncertain
 findings after the maintainer window, close under PRD section 5, and triage
 appeals and disputes. No LLM or automation may ban a person, decide an
 escalated dispute, approve a bounty award, or move money outside the contract's
-automatic monthly distribution.
+automatic monthly distribution. Owner decision, 11 December 2026 (PRD section 5,
+HC-07): Slopbot may decide an obviously one-sided paid human-check dispute
+with a real, recorded model call, and the human-check dispute-resolver key
+then settles that deposit to the decided whole refund or fixed split. This
+supersedes the preceding sentence for exactly that outcome. A doubtful
+human-check dispute is escalated, and a human moderator decides it.
 
 ## Participation points
 
