@@ -221,7 +221,7 @@ export function splitMarkdownBlocks(text: string): { at: number; block: string }
   return blocks;
 }
 
-function fenceBody(block: string): string | null {
+export function fenceBody(block: string): string | null {
   const lines = block.split("\n");
   const opening = /^ {0,3}(`{3,}|~{3,})/.exec(lines[0])?.[1];
   if (!opening) return null;
