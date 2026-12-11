@@ -25014,7 +25014,7 @@
     },
     {
       "path": "spec/security/continuity.md",
-      "sha256": "977c2e9cd9ff41b10cccd1f11d7606035ad52f7a0e500ee2e8785d06a8df3bcd",
+      "sha256": "c46f427c29f5a81777751641b17f234f2da8c188e1618fe7c672cbf892633e85",
       "module": "security__continuity",
       "stories": [
         {
@@ -25066,7 +25066,7 @@
         },
         {
           "heading": "Story: Keep every private case and obligation through account and role changes / The award settles through the same composed steps",
-          "line": 136,
+          "line": 141,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -25089,7 +25089,7 @@
         },
         {
           "heading": "Story: Keep every private case and obligation through account and role changes / Simulation samples",
-          "line": 179,
+          "line": 184,
           "definitions": [
             "sampleAccount",
             "consentedEmail",

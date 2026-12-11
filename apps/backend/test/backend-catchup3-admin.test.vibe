@@ -261,6 +261,30 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
+  it.effect('A revision that changes the steward or technical approvers removes every active triager, and an unrelated revision keeps them (spec/security/continuity.md, "A transfer or role loss replaces the roles and keeps every commitment"; spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision")', () => effect {
+    const area = try Area
+    const admin = try member(administrator)
+    try project("triager-target", [{ status: "paused", tier: "community", kind: "Created" }], "3105")
+    const caseColumns = "INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at) VALUES (?, 'triager-target', 'owner/triager-target', '9', 'reporter-9', 'claimed', 'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 3, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')"
+    try area.sql(caseColumns, "sc_triagertarget01")
+    try area.sql("INSERT INTO security_case_members (case_id, github_id, github_login, role, added_by_github_id, added_at) VALUES ('sc_triagertarget01', '703', 'triager-703', 'triager', '701', '2026-11-02T00:00:00.000Z')")
+    const base = manifest("triager-target", "paused", "community", "3105")
+    const renamed = try exception(admin, "triager-target", 1, { ...base, name: "Renamed target" })
+    const kept = try area.sql("SELECT github_id, revoked_at IS NULL AS active FROM security_case_members WHERE case_id = 'sc_triagertarget01'")
+    const transferred = try exception(admin, "triager-target", 2, { ...base, name: "Renamed target", steward: { ...base.steward, github: { ...(base.steward as { github: Record<string, unknown> }).github, actorId: responsible, nodeId: `U_${responsible}`, login: "responsible-41", profileUrl: "https://github.com/responsible-41" } }, terms: { ...(base.terms as Record<string, unknown>), revision: "draft-2" } })
+    const members = try area.sql("SELECT github_id, revoked_at IS NULL AS active, revoked_by_github_id FROM security_case_members WHERE case_id = 'sc_triagertarget01'")
+    const events = try area.sql("SELECT case_revision, kind, actor_github_id, json_extract(detail, '$.revokedTriagers') AS revoked FROM security_case_events WHERE case_id = 'sc_triagertarget01'")
+    const revision = try area.sql("SELECT revision FROM security_cases WHERE id = 'sc_triagertarget01'")
+    try same({ renamed: outcome(renamed), kept, transferred: outcome(transferred), members, events, revision }, {
+      renamed: [200, null],
+      kept: [{ github_id: "703", active: 1 }],
+      transferred: [200, null],
+      members: [{ github_id: "703", active: 0, revoked_by_github_id: administrator }],
+      events: [{ case_revision: 4, kind: "authority-change", actor_github_id: administrator, revoked: '["703"]' }],
+      revision: [{ revision: 4 }],
+    })
+  })
+
   it.effect(`An independent moderator decides an account appeal and a re-ban closes it (spec/backend/access.md, "Story: Ban an account from new participation while preserving funded awards and appeals"; spec/backend/access.md, "One moderator decision reinstates selected accounts, each on its own appeal or the project's open request"; spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"; spec/backend/access.md, "A moderator bans each responsible account the investigation identified")`, () => effect {
     const area = try Area
     const a = try member(moderatorA)
