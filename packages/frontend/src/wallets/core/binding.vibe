@@ -89,7 +89,7 @@ const unavailable = "Payout consent is unavailable. Your award stays reserved. R
 const walletChanged = "Wallet changed. Reload."
 const unverifiedEvm = "The payout consent could not be verified."
 const mismatchedEvm = "Consent mismatch. Refresh."
-const alreadyPending = "Already pending. Reload."
+const alreadyPending = "Already authorized. Your payout is pending. Reload to see it."
 const mismatchedSolana = "Binding mismatch. Refresh."
 const unverifiedSolana = "The prepared binding could not be verified."
 const differsSolana = "The prepared transaction differs from the reviewed destination binding."
@@ -216,6 +216,7 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
       expectedVersion: typed.message.expectedVersion,
       claimDigest: typed.message.claimDigest,
       expiresAt: typed.message.expiresAt,
+      domainName: typed.domain.name,
     }
     const expected = terms === undefined ? undefined : expectedEvmBinding(terms)
     try edit((current) => ({ ...current, expected, expectedVersion: typed.message.expectedVersion, expiresAt: typed.message.expiresAt }))
@@ -235,7 +236,8 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
     const context: SolanaBindingContext | undefined = answer.bindingContext
     const named = context !== undefined && context.vault === review.payment.vault && context.githubUserId === review.actorId && context.destination === review.payment.claimAddress
     const message = named ? expectedSolanaMessage(bytes, context) : undefined
-    const attested = message !== undefined && sameText(message, preparedMessage(bytes)) && (try verifyMessageSignature(attesterKey(bytes), preparedMessage(bytes), attesterSignature(bytes)))
+    const attestation = answer.attesterSignature === undefined ? attesterSignature(bytes) : base64Decode(answer.attesterSignature)
+    const attested = message !== undefined && attestation !== undefined && sameText(message, preparedMessage(bytes)) && (try verifyMessageSignature(attesterKey(bytes), preparedMessage(bytes), attestation))
     try edit((current) => ({ ...current, prepared: bytes }))
     const rebuilt = attested && message !== undefined ? base64Encode(joined(bytes.slice(0, 129), message)) : ""
     const next = try tell({ type: "prepareReply", request: state.request, message: base64Encode(bytes), rebuilt, intent: state.request }, server)

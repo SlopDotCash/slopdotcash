@@ -2,9 +2,10 @@
 import { type Address, base58Encode, isAddress, isBlockhash } from "@repo/platform/chain/solana";
 import { bytes32, evmAddress } from "@repo/settlement/chain/evm/abi";
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks";
+import { PRIZE_DOMAIN_NAME } from "@repo/settlement/chain/evm/prizeTypedData";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
-import { bindWallet } from "@repo/settlement/chain/solana/instructions";
+import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { destinationAt, payloadLength, preparedBindingShape, signaturesEnd } from "./solanaWire.ts";
 
@@ -16,6 +17,7 @@ export interface EvmBindingTerms {
   readonly expectedVersion: string;
   readonly claimDigest: string;
   readonly expiresAt: string;
+  readonly domainName: string;
 }
 
 export interface SolanaBindingContext {
@@ -57,7 +59,7 @@ function parsedEvmTerms(terms: EvmBindingTerms) {
   const expectedVersion = whole(terms.expectedVersion);
   const expiresAt = whole(terms.expiresAt);
   if (vault === undefined || destination === undefined || claimDigest === undefined || actor === undefined || expectedVersion === undefined || expiresAt === undefined) return undefined;
-  return { domain: { chainId: terms.chainId, vault }, input: { actor, destination, expectedVersion, claimDigest, expiresAt } };
+  return { domain: { chainId: terms.chainId, vault, kind: terms.domainName === PRIZE_DOMAIN_NAME ? "prize" as const : "escrow" as const }, input: { actor, destination, expectedVersion, claimDigest, expiresAt } };
 }
 
 /** @throws {never} */
@@ -134,6 +136,6 @@ export function expectedSolanaMessage(prepared: Uint8Array, context: SolanaBindi
     expiresAt,
   });
   if (built.kind !== "built") return undefined;
-  const compiled = compileLegacy({ payer, blockhash, instructions: [built.value] });
+  const compiled = compileLegacy({ payer, blockhash, instructions: bindingInstructions(built.value) });
   return compiled.kind === "compiled" ? compiled.bytes : undefined;
 }

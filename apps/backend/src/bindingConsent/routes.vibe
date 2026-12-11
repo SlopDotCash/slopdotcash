@@ -1,6 +1,7 @@
 // spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
+import { D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
 import { type Actor, Refused, body, handleRaw, json, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { type Binding, type ChallengeOutcome, type Deployment, type Event, type EvmConsentSignature, Rejected, canSolanaAdmitAttempt, challengeOutcome, consentLifetime, deploymentFor, enabled, expirySlack, nowSeconds, offeredExpiry, settlementService, solanaAdmitAttempt, solanaDeploymentReady, solanaReady, submissionWindow } from "../../gen/backend__bindingConsent.effect.vibe"
@@ -9,7 +10,7 @@ import { ConsentFields, SolanaBindFields, bindAuthorize, bindChallenge, solanaBi
 import { postPaymentsWalletsBindAuthorize, postPaymentsWalletsBindChallenge, postPaymentsWalletsSolanaBindComplete, postPaymentsWalletsSolanaBindPrepare } from "../client/refusals.vibe"
 import { type Loaded as Partition, claimAt, freshContext, positionOf } from "../wallets/store.vibe"
 import { AttesterRefused, AttesterUnavailable, attest } from "./attester.vibe"
-import { BindingVersions, type PaymentDeployment, PaymentDeployments, SolanaAttesters, deploymentModel } from "./deployments.vibe"
+import { BindingVersions, type PaymentDeployment, PaymentDeployments, SolanaAttesters, type VaultKind, deploymentModel } from "./deployments.vibe"
 import { type Readiness, caseOf, ledgerFingerprint, ledgerOf, modelObligation, readinessOf } from "./ledger.vibe"
 import { type BindingTerms, bindingTypedData, consentSignature, isUint64Decimal, walletSlotSigner, wellFormedSignature } from "./signatures.vibe"
 import { type Facts, type Loaded, type Scope, type Step, loadBinding, noFacts, nothingOutside, sendBinding } from "./store.vibe"
@@ -86,9 +87,9 @@ function consentRequest(fields: ConsentFields, authorizing: boolean): ConsentReq
   return { claimId, network, vault: vault.toLowerCase(), versionText: String(version), version, expiresText: expiresAt, expiresAt: safeNumber(expiresAt) ?? Number.MAX_SAFE_INTEGER, signature }
 }
 
-function evmChainFor(deployments: ReadonlyArray<PaymentDeployment>, network: string, vault: string): WalletChain {
+function evmDeploymentOf(deployments: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
   const matched = deployments.filter((deployment) => deployment.family === "evm" && deployment.network === network && deployment.vault === vault)
-  return matched.length === 1 ? matched[0]?.chain ?? "Base" : "Base"
+  return matched.length === 1 ? matched[0] : undefined
 }
 
 function consentScope(actor: string, chain: WalletChain, deployments: ReadonlyArray<Deployment>, now: number): Scope<undefined, never, never> {
@@ -104,9 +105,10 @@ function consentScope(actor: string, chain: WalletChain, deployments: ReadonlyAr
 
 effect function consentProjection(actor: Actor, request: ConsentRequest, rows: ConsentRows) {
   const served = (try PaymentDeployments).served() catch effect () => { throw refused(rows.paymentDeploymentsUnavailable) }
-  const scope = consentScope(actor.githubId, evmChainFor(served, request.network, request.vault), served.map(deploymentModel), try Clock.currentTimeMillis)
+  const matched = evmDeploymentOf(served, request.network, request.vault)
+  const scope = consentScope(actor.githubId, matched?.chain ?? "Base", served.map(deploymentModel), try Clock.currentTimeMillis)
   const loaded = try loadBinding(scope)
-  return { scope, loaded, claim: positionOf(loaded.evm, request.claimId) }
+  return { scope, loaded, claim: positionOf(loaded.evm, request.claimId), kind: matched?.kind ?? "escrow" }
 }
 
 const outcomeRefusals: Record<Exclude<ChallengeOutcome, "ChallengeOffered">, (rows: ConsentRows) => Row> = {
@@ -119,8 +121,8 @@ effect function offered(outcome: ChallengeOutcome, rows: ConsentRows) {
   if (outcome !== "ChallengeOffered") throw refused(outcomeRefusals[outcome](rows))
 }
 
-function termsOf(actorId: string, chainId: number, vault: string, wallet: { readonly wallet_address: string; readonly record_sha256: string }, expectedVersion: string, expiresAt: string): BindingTerms {
-  return { chainId: String(chainId), vault, actorId, destination: wallet.wallet_address.toLowerCase(), expectedVersion, claimDigest: `0x${wallet.record_sha256.toLowerCase()}`, expiresAt }
+function termsOf(kind: VaultKind, actorId: string, chainId: number, vault: string, wallet: { readonly wallet_address: string; readonly record_sha256: string }, expectedVersion: string, expiresAt: string): BindingTerms {
+  return { chainId: String(chainId), vault, actorId, destination: wallet.wallet_address.toLowerCase(), expectedVersion, claimDigest: `0x${wallet.record_sha256.toLowerCase()}`, expiresAt, kind }
 }
 
 effect function walletOf(evm: Partition, claim: number) {
@@ -133,14 +135,14 @@ effect function challenge(actor: Actor) {
   const rows = postPaymentsWalletsBindChallenge
   const request = consentRequest(try fieldsOf(ConsentFields, rows), false)
   if (request === undefined) throw refused(rows.invalidRequestS400)
-  const { loaded, claim } = try consentProjection(actor, request, rows)
+  const { loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
   try offered(challengeOutcome(state, claim, request.network, request.vault, 0), rows)
   const deployment = deploymentFor(state, request.network, request.vault)
   const version = request.version ?? ((try BindingVersions).read(deployment, actor.githubId) catch effect () => { throw refused(rows.paymentsUnavailable) })
   try offered(challengeOutcome(state, claim, request.network, request.vault, version ?? -1), rows)
   const wallet = try walletOf(loaded.evm, claim)
-  const typedData = bindingTypedData(termsOf(actor.githubId, deployment.chainId, request.vault, wallet, String(version ?? 0), String(offeredExpiry(state))))
+  const typedData = bindingTypedData(termsOf(kind, actor.githubId, deployment.chainId, request.vault, wallet, String(version ?? 0), String(offeredExpiry(state))))
   return paid({ claimId: wallet.id, typedData })
 }
 
@@ -157,12 +159,12 @@ effect function authorize(actor: Actor) {
   const rows = postPaymentsWalletsBindAuthorize
   const request = consentRequest(try fieldsOf(ConsentFields, rows), true)
   if (request === undefined || request.version === undefined || request.versionText === undefined) throw refused(rows.invalidRequestS400)
-  const { scope, loaded, claim } = try consentProjection(actor, request, rows)
+  const { scope, loaded, claim, kind } = try consentProjection(actor, request, rows)
   const state = loaded.state
   try offered(challengeOutcome(state, claim, request.network, request.vault, request.version), rows)
   const deployment = deploymentFor(state, request.network, request.vault)
   const wallet = try walletOf(loaded.evm, claim)
-  const signed = try consentSignature(termsOf(actor.githubId, deployment.chainId, request.vault, wallet, request.versionText, request.expiresText), request.signature, wallet.wallet_address)
+  const signed = try consentSignature(termsOf(kind, actor.githubId, deployment.chainId, request.vault, wallet, request.versionText, request.expiresText), request.signature, wallet.wallet_address)
   const signature: EvmConsentSignature = {
     recoveredSigner: signed.recoveredSigner,
     claim,
@@ -239,6 +241,16 @@ effect function admittedPayment(scope: Scope<Readiness, D1Error | RowMismatch, D
   return payment
 }
 
+effect function noteSent(obligationId: string, transactionId: string | undefined) {
+  const db = try D1
+  const at = try isoNow()
+  const statement = transactionId === undefined || transactionId === ""
+    ? sql`DELETE FROM payment_solana_bind_submissions WHERE obligation_id = ${obligationId}`
+    : sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES (${obligationId}, ${transactionId}, ${at})
+      ON CONFLICT(obligation_id) DO UPDATE SET transaction_id = excluded.transaction_id, recorded_at = excluded.recorded_at`
+  db.run(statement) catch () => undefined
+}
+
 effect function solanaBind(actor: Actor, step: SolanaStep) {
   const rows = solanaRowsOf(step)
   const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
@@ -282,10 +294,12 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
     when AttesterUnavailable: throw refused(rows.paymentsUnavailable);
     default: throw error;
   }
+  if (caseId === undefined) try noteSent(obligationId, step === "complete" || answer.transaction === undefined ? answer.transactionId : undefined)
   if (step === "complete") return paid({ transactionId: answer.transactionId })
   return paid({
     transactionId: answer.transactionId,
     ...(answer.transaction === undefined ? {} : { transaction: answer.transaction }),
+    ...(answer.attesterSignature === undefined ? {} : { attesterSignature: answer.attesterSignature }),
     ...(bindingContext === undefined ? {} : { bindingContext: { vault: ready.vault, ...bindingContext, githubUserId: by, destination: ready.destination, claimDigest: ready.claimDigest } }),
   })
 }

@@ -4,16 +4,24 @@ import type { TermsPage } from "./terms.ts";
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
+  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026. Status updated 11 December 2026.",
   status: (
     <>
       <p>
         <strong>
-          Status: open for entries until Friday 11 December 2026. Nothing is
+          Status: entries are closed and the proposal is filed. Nothing is
           funded or approved.
         </strong>{" "}
-        Holders vote on Tuesday 15 December 2026, from 17:00 UTC, for 24 hours.
-        The proposal will state each repo and its amount.
+        Four projects are on the ballot: SPAWN Backrooms, gocode, fly.ai and
+        Kickback. Holders vote on Tuesday 15 December 2026, from 17:00 UTC,
+        for 24 hours, on whether the treasury sponsors each project's pool at
+        250 USDG a month, at 500 USDG a month, or not at all, for January to
+        March 2027.
+      </p>
+      <p>
+        Kickback has not yet merged a pull request from an outside contributor
+        and is on the ballot as an exception; its pool would pay only for
+        outside work that is merged.
       </p>
       <p>
         The link to the market will be on this page when it opens.
@@ -145,6 +153,28 @@ export const sponsoredPools: TermsPage = {
         </li>
         <li>
           Withdrawing sponsored funds from the vault ends the sponsorship.
+        </li>
+      </ul>
+
+      <h2>What we ask of a funded project</h2>
+      <p>
+        These are expectations, not conditions of payment. Nothing is taken
+        back from a pool if one is missed, but a project that stops reviewing
+        outside work is unlikely to be sponsored again.
+      </p>
+      <ul>
+        <li>
+          Announce the pool once when it goes live. We draft a post, you edit
+          it and post it from your project's account if you want to. Nobody is
+          paid to post.
+        </li>
+        <li>
+          Label a few issues <code>slop-wanted</code> so contributors know
+          what you want built.
+        </li>
+        <li>
+          Merge or close outside pull requests within about two weeks. You
+          still decide what is accepted.
         </li>
       </ul>
 

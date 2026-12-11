@@ -75,8 +75,9 @@ Private routes have fixed titles and canonical paths: Account (`/account`),
 Log in (`/login`), Your payouts (`/earnings`), Inbox, Admin, Private vetting
 evidence and Security cases (`/security`). Fixed public pages are How it works,
 Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`), Add a project
-(`/projects/new`) and Requested repos (`/requested`) (development
-`src/lib/site-routes.ts` at `f3f2725e0`). The
+(`/projects/new`), Requested repos (`/requested`) (development
+`src/lib/site-routes.ts` at `f3f2725e0`), Prizes (`/prizes`) and Start a
+prize (`/prizes/new`). The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development
@@ -84,8 +85,11 @@ report, and are never indexed and have no canonical (development
 request or the case ([pay pages](./feePages.md)). A project page is titled with the project name (with
 "security bounty" when its program is bounty-only), a manage page "Manage
 <project>", a security program "<project> security bounty", a cycle "<project>
-<cycle> cycle" and a profile with the login, each at its canonical slug or
-path. An unknown route, an unknown project, a missing cycle, and any page
+<cycle> cycle", a profile with the login and a prize "<title> · Prize"
+(`/prizes/<id>`), each at its canonical slug or path. A prize pot is
+indexed, with its canonical, only once it is registered: a draft or sent pot,
+which only its sponsor can open, keeps its title and is `noindex` with no
+canonical. An unknown route, an unknown project, a missing cycle, and any page
 while a not-found view is mounted, are `noindex` with no canonical. The head
 is rendered as hoisted React elements, without an effect hook. The production Pages Function also rewrites the
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
@@ -112,6 +116,7 @@ pure def pageOf(kind: A::RouteKind): N::Page =
   else if (kind == A::SecurityProgram) N::SecurityProgram else if (kind == A::Profile) N::Profile
   else if (kind == A::Fee) N::SubmissionFee else if (kind == A::FeeReport) N::ReportDeposit
   else if (kind == A::Requested) N::RequestedRepos
+  else if (kind == A::Prizes) N::PrizePots else if (kind == A::Prize) N::PrizePot else if (kind == A::PrizeNew) N::StartPrizePot
   else N::Gone
 pure def privateTitle(kind: A::RouteKind): str =
   if (kind == A::Account) "Account" else if (kind == A::Login) "Log in" else if (kind == A::Earnings) "Your payouts"
@@ -123,6 +128,7 @@ pure def staticTitle(kind: A::RouteKind): str =
   else if (kind == A::Sponsors) "Fund a project" else if (kind == A::CycleArchive) "Cycle archive"
   else if (kind == A::Points) "Contributors" else if (kind == A::NewProject) "Add a project"
   else if (kind == A::Requested) "Requested repos"
+  else if (kind == A::Prizes) "Prizes" else if (kind == A::PrizeNew) "Start a prize"
   else ""
 pure def payTitle(kind: A::RouteKind): str =
   if (kind == A::Fee) "Submission fee" else if (kind == A::FeeReport) "Report deposit" else ""
@@ -136,9 +142,10 @@ pure def canonicalPath(kind: A::RouteKind): str =
   else if (kind == A::SecurityProgram) "/projects/:project/security" else if (kind == A::Cycle) "/cycles/:project/:cycle"
   else if (kind == A::Profile) "/contributors/:login"
   else if (kind == A::Requested) "/requested"
+  else if (kind == A::Prizes) "/prizes" else if (kind == A::PrizeNew) "/prizes/new" else if (kind == A::Prize) "/prizes/:prize"
   else ""
 pure def recordKind(kind: A::RouteKind): bool =
-  kind == A::Project or kind == A::ManageProject or kind == A::SecurityProgram or kind == A::Cycle or kind == A::Profile
+  kind == A::Project or kind == A::ManageProject or kind == A::SecurityProgram or kind == A::Cycle or kind == A::Profile or kind == A::Prize
 pure val notFoundHead: RouteHead = { titleName: "Page not found", canonical: "", indexed: false }
 pure def routeHead(route: A::Route, recordFound: bool, recordName: str): RouteHead =
   val kind = route.kind
@@ -147,6 +154,13 @@ pure def routeHead(route: A::Route, recordFound: bool, recordName: str): RouteHe
   else if (payTitle(kind) != "") { titleName: payTitle(kind), canonical: "", indexed: false }
   else if (recordKind(kind) and recordFound and recordName != "") { titleName: recordName, canonical: canonicalPath(kind), indexed: true }
   else notFoundHead
+pure def prizePotHead(route: A::Route, registered: bool, recordName: str): RouteHead =
+  val found = routeHead(route, recordName != "", recordName)
+  if (registered or not(found.indexed)) found else { titleName: found.titleName, canonical: "", indexed: false }
+pure def lawUnregisteredPotIsNotIndexed(route: A::Route, recordName: str): bool =
+  route.kind == A::Prize implies (not(prizePotHead(route, false, recordName).indexed) and prizePotHead(route, false, recordName).canonical == "")
+pure def lawRegisteredPotKeepsItsHead(route: A::Route, recordName: str): bool =
+  route.kind == A::Prize implies prizePotHead(route, true, recordName) == routeHead(route, recordName != "", recordName)
 pure def lawOnlyTheUnknownRouteIsGone(kind: A::RouteKind): bool = (pageOf(kind) == N::Gone) iff (kind == A::Unknown)
 pure def lawPrivateHeadNamesNoRecord(route: A::Route, recordName: str, otherName: str): bool =
   privateTitle(route.kind) != "" implies routeHead(route, true, recordName) == routeHead(route, true, otherName)
@@ -159,7 +173,8 @@ pure def lawPayPagesAreNeverIndexed(route: A::Route, recordFound: bool, recordNa
     (not(routeHead(route, recordFound, recordName).indexed) and routeHead(route, recordFound, recordName).titleName == payTitle(route.kind))
 pure val routeValues = Set(A::page(A::Account), A::page(A::Home), A::page(A::Unknown), A::page(A::Requested), { ...A::page(A::Project), projectId: "eliza" },
   { ...A::page(A::Profile), login: "alice" }, { ...A::page(A::Cycle), projectId: "eliza", cycleId: "2026-11" },
-  { ...A::page(A::Fee), owner: "octocat", repo: "slop", number: "7" }, { ...A::page(A::FeeReport), caseId: "sc_abcdefgh" })
+  { ...A::page(A::Fee), owner: "octocat", repo: "slop", number: "7" }, { ...A::page(A::FeeReport), caseId: "sc_abcdefgh" },
+  A::page(A::Prizes), A::page(A::PrizeNew), { ...A::page(A::Prize), prizeId: "pz_1" })
 pure val recordNameValues = Set("", "eliza", "alice")
 pure val otherNameValues = Set("", "bob")
 ```

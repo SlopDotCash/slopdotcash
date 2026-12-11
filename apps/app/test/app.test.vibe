@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
+import { documentHead } from "../src/head.ts"
 import { documents } from "../src/worker/document.vibe"
 import { pageRequest, shellAssets, shellSource } from "./support/served.ts"
 
@@ -11,7 +12,7 @@ effect function load(path: string, search: string, hash: string) {
   }
 }
 
-const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "" }
+const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" }
 
 it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by its address")', () => effect {
   // spec/app/index.md, "Each address names exactly one route kind, and an address that names none is unknown"
@@ -28,12 +29,19 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
   const deposit = try load("/fee/report/sc_abcdefgh", "", "")
   const reportWithoutCase = try load("/fee/report", "", "")
   const feeWithoutNumber = try load("/fee/octocat/slop", "", "")
+  const prizes = try load("/prizes/", "", "")
+  const prizeNew = try load("/prizes/new", "", "")
+  const prize = try load("/prizes/pz_1", "", "")
+  const prizeTerms = try load("/prize-pots", "", "")
+  const prizeTooDeep = try load("/prizes/pz_1/x", "", "")
   try Effect.try(() => assert.deepStrictEqual(
-    [profile.route, fromX.route.kind, undecodable.route.kind, wallet.route.kind, securitySettings.route, otherSection.route.kind, fee.route, deposit.route, reportWithoutCase.route.kind, feeWithoutNumber.route.kind],
+    [profile.route, fromX.route.kind, undecodable.route.kind, wallet.route.kind, securitySettings.route, otherSection.route.kind, fee.route, deposit.route, reportWithoutCase.route.kind, feeWithoutNumber.route.kind,
+      prizes.route.kind, prizeNew.route.kind, prize.route, prizeTerms.route.kind, prizeTooDeep.route.kind],
     [{ ...bare, kind: "Profile", login: "a/b c" }, "Account", "Unknown", "Account",
       { ...bare, kind: "SecurityProgram", projectId: "slop" }, "ManageProject",
       { ...bare, kind: "Fee", owner: "octocat", repo: "slop", number: "7" },
-      { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown"],
+      { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown",
+      "Prizes", "PrizeNew", { ...bare, kind: "Prize", prizeId: "pz_1" }, "Unknown", "Unknown"],
   ))
 })
 
@@ -60,4 +68,20 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       home === source, unknown === source],
     [0, 1, 1, 1, true, 1, true, true, true],
   ))
+  const prizeHeads = try Effect.try(() => [
+    documentHead({ ...bare, kind: "Prizes" }, undefined),
+    documentHead({ ...bare, kind: "PrizeNew" }, undefined),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_x" }, undefined, null),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_1" }, undefined, { title: "Parser prize", status: "registered" }),
+    documentHead({ ...bare, kind: "Prize", prizeId: "pz_2" }, undefined, { title: "Draft prize", status: "draft" }),
+  ])
+  try Effect.try(() => assert.deepStrictEqual(prizeHeads, [
+    { title: "Prizes · Slop", canonical: "https://slop.cash/prizes" },
+    { title: "Start a prize · Slop", canonical: "https://slop.cash/prizes/new" },
+    undefined,
+    { title: "Page not found · Slop", canonical: undefined },
+    { title: "Parser prize · Prize · Slop", canonical: "https://slop.cash/prizes/pz_1" },
+    { title: "Draft prize · Prize · Slop", canonical: undefined },
+  ]))
 })

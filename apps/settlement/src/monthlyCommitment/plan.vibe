@@ -96,7 +96,7 @@ schema PublishedEntries { readonly plan: { readonly entries: ReadonlyArray<{ rea
 effect function rawDeployment(projectId: string, text: string, network: string) {
   const parsed = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new ManifestInvalid({ projectId, issue: "not JSON" }) })
   const escrow = typeof parsed === "object" && parsed !== null ? (parsed as { readonly escrow?: { readonly deployments?: ReadonlyArray<unknown> } }).escrow : undefined
-  return escrow?.deployments?.find((entry) => typeof entry === "object" && entry !== null && (entry as { readonly network?: unknown }).network === network)
+  return escrow?.deployments?.find((entry) => typeof entry === "object" && entry !== null && (entry as { readonly network?: unknown }).network === network && (entry as { readonly kind?: unknown }).kind !== "prize")
 }
 
 effect function windowOf(period: Period) {

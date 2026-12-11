@@ -67,9 +67,9 @@ function Explained({ id, title, children, aside }: { id?: string; title: string;
   );
 }
 
-function Answer({ question, children }: { question: string; children: ReactNode }) {
+function Answer({ question, id, children }: { question: string; id?: string; children: ReactNode }) {
   return (
-    <article className="grid-cols-[minmax(180px,0.85fr)_minmax(0,1.5fr)] gap-x-10 border-t border-border py-7 max-md:py-6 md:grid">
+    <article id={id} className="scroll-mt-24 grid-cols-[minmax(180px,0.85fr)_minmax(0,1.5fr)] gap-x-10 border-t border-border py-7 max-md:py-6 max-md:scroll-mt-20 md:grid">
       <h3 className="text-xl leading-snug font-bold tracking-tight max-md:mb-3">{question}</h3>
       <div className="leading-prose text-muted-foreground [&_p]:max-w-[65ch]">{children}</div>
     </article>
@@ -280,6 +280,17 @@ export function HowItWorksPage() {
                   Payouts
                 </a>
                 . Until both are done a funded award stays reserved; it never lapses for a missing wallet.
+              </p>
+            </Answer>
+            <Answer id="fund-your-project" question="How do I fund my project?">
+              <p>On your project&apos;s manage page, under Project vault:</p>
+              <ol className="mt-3 list-decimal space-y-2 pl-5">
+                <li>Connect the wallet that will own the vault and create it. On Solana that wallet needs about 0.01 SOL for the network fee; on Base, Ethereum or Robinhood Chain, a little ETH.</li>
+                <li>Deposit with Review deposit in the Fund or withdraw box. Tokens sent straight to the vault address are not counted.</li>
+                <li>Leave auto-pay as you chose it when you created the vault. The Check or change button beside it only changes it; there is nothing to save.</li>
+              </ol>
+              <p className="mt-3">
+                &ldquo;Pending&rdquo; under Project vault means the vault exists and its balance has not been read yet. &ldquo;Awaiting verification&rdquo; means a transaction was sent: do not send it again. Most clear within 20 minutes, sooner on Solana, and you can leave the page meanwhile. Reloading the page disconnects your wallet; connect it again to check a waiting transaction.
               </p>
             </Answer>
             <Answer question="What does projected mean? Is the pool funded?">

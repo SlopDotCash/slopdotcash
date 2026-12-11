@@ -13,6 +13,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
+import { type ReadTally, conditionalReads, noReads } from "../reads/conditional.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
 import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
@@ -279,7 +280,7 @@ function needsJoint(sources: ReadonlyArray<WorkUnitSource>, grouped: boolean) {
   return sources.length > 1 || grouped || sources.some(({ evidence }) => !singleRouteAllowed(evidence))
 }
 
-effect function gather(request: ValueRequest, claim: Claim) {
+effect function gather(request: ValueRequest, claim: Claim, reads: Ref.Ref<ReadTally>) {
   const job: ValueRequest = { ...request, ...(try atCurrentPath(request)) }
   const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const config = try InferenceConfig
@@ -291,7 +292,7 @@ effect function gather(request: ValueRequest, claim: Claim) {
   const repository = registered === undefined ? undefined : findRepository(registered.repositories, `${job.owner}/${job.repo}`)
   if (registered === undefined || repository === undefined) return { gathered: { ...start, repositoryMatches: false }, sources: [] } satisfies Gathering
   const scoped = (try GitHubApp).asInstallation(String(job.installationId))
-  provide scoped {
+  provide Layer.provide(scoped, conditionalReads(job.installationId, reads)) {
     const identity = try absentOn404((try GitHub).json(`/repos/${repository.id}`, RepositoryIdentity))
     if (identity === undefined || identity.private || identity.id !== job.repositoryId) return { gathered: { ...start, repositoryMatches: false }, sources: [] } satisfies Gathering
     try assertListed([{ repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }])
@@ -324,8 +325,8 @@ effect function gather(request: ValueRequest, claim: Claim) {
   }
 }
 
-effect function consumeClaimed(job: ValueRequest, claim: Claim) {
-  const gathering: Gathering = gather(job, claim) catch effect (error) => {
+effect function consumeClaimed(job: ValueRequest, claim: Claim, reads: Ref.Ref<ReadTally>) {
+  const gathering: Gathering = gather(job, claim, reads) catch effect (error) => {
     try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: failureOf(error).failure, detail: failureOf(error).detail }))
     const paused = pauseForRefusal(job.installationId, error) catch effect () => false
     if (paused) try Effect.logWarning(JSON.stringify({ event: "value_installation_paused", installation: job.installationId }))
@@ -344,13 +345,15 @@ export effect function consumeValueRequest(job: ValueRequest, run: Run) {
     const abandoned = try abandonUnfinished(job.deliveryId)
     return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
   }
-  return { outcome: try consumeClaimed(job, claimed.claim), run: claimed.run } as const
+  return { outcome: try consumeClaimed(job, claimed.claim, try Ref.make(noReads)), run: claimed.run } as const
 }
 
 export effect function consumeValueJob(job: ValueJob) {
   const { claimToken, ...request } = job
-  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken })
-  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome }))
+  const reads = try Ref.make(noReads)
+  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken }, reads)
+  const { revalidated, full } = try Ref.get(reads)
+  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome, revalidated, full }))
   return outcome
 }
 

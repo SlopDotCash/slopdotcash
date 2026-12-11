@@ -265,6 +265,55 @@ pure def lawPauseIsBounded(now: int, resetAt: int): bool =
   pauseUntil(now, resetAt) >= now + pauseFloorSeconds and pauseUntil(now, resetAt) <= now + pauseCeilSeconds
 ```
 
+### A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged
+
+Every REST read a value job sends to GitHub for its installation carries the
+validators of the answer last stored for the same installation, path and
+accept type. The date GitHub gave is used only for answers whose content is
+fixed by a commit or a merged pull request (a commit, a git object, a
+comparison of two commits, a pull request with its files and commits, and a
+file read at a commit); every other answer is asked by its tag, because its
+date need not move when it changes. GitHub does
+not count an "unchanged" answer against the installation's hourly allowance.
+When GitHub answers "unchanged" to the date, or to a tag equal to the stored
+one, the job reads the stored answer. Any other "unchanged" answer is asked
+again without validators, so a tag from an earlier token is never trusted. A
+full answer that carries a validator and is at most 1 MiB replaces the
+stored one; a larger answer or one without a validator is read and not
+stored. Every other answer, refusals and rate limits included, reaches the
+job as GitHub sent it. Nothing stored is read without GitHub's confirmation
+in the same read, and a store that cannot be read or written leaves the read
+as it is today. A stored answer is deleted fourteen days after it was
+stored. Reads of the token, the allowance, the app itself and the
+installation's repository list are never stored, and a job stops using the
+store after 400 store operations. Operator
+decision, 10 December 2026: on 9 to 10 December the SlopDotCash installation
+spent about 190,000 GitHub requests in a day while 112 of its pull requests
+were assessed, because every request, retry and group member read the same
+unchanged evidence again; GitHub answered "unchanged" to these reads without
+counting them.
+
+```quint
+pure val storedLimitBytes = 1048576
+pure val keptDays = 14
+pure def storable(status: int, bytes: int, validated: bool): bool =
+  status == 200 and validated and bytes <= storedLimitBytes
+pure def servesStored(status: int, byDate: bool, sameTag: bool): bool =
+  status == 304 and (byDate or sameTag)
+pure def lawStoredOnlyOnConfirmation(status: int, byDate: bool, sameTag: bool): bool =
+  servesStored(status, byDate, sameTag) implies status == 304
+pure def lawForeignTagIsAskedAgain(byDate: bool, sameTag: bool): bool =
+  (not(byDate) and not(sameTag)) implies not(servesStored(304, byDate, sameTag))
+pure def lawLargeAnswersAreNotStored(bytes: int, validated: bool): bool =
+  bytes > storedLimitBytes implies not(storable(200, bytes, validated))
+pure def lawUnvalidatedAnswersAreNotStored(bytes: int): bool =
+  not(storable(200, bytes, false))
+pure def asksByDate(contentPinned: bool, hasDate: bool): bool =
+  contentPinned and hasDate
+pure def lawUnpinnedAnswersAreAskedByTag(hasDate: bool): bool =
+  not(asksByDate(false, hasDate))
+```
+
 ## Story: Decide one fixed outcome from current evidence
 
 ### The outcome follows the consumer's checks in order
@@ -362,15 +411,15 @@ A final outcome completes the request with no retry time. A parked request
 waits with no retry time. A blocked outcome counts one attempt for the pull
 request, starting from the highest attempt count any of its requests
 carries: the claimed delivery and every delivery it settles carry the new
-count. It waits one hour doubled per earlier attempt, and from the fifth
-blocked attempt on it waits one week, so a source that keeps failing the
+count. It waits one hour doubled per earlier attempt, and its second
+blocked attempt as an incomplete source ends it, so a source that keeps failing the
 same way stops taking claims from the rest of the queue (operator decision,
 3 December 2026). A transient retry does not count as an attempt; it counts
 one retry for the pull request, from the highest retry count any of its
 requests carries, and waits one hour doubled per earlier retry, two, four
 and eight hours, then one day from the fifth retry on. Any other outcome
 sets the retry count back to none. A pull request does not wait for good:
-its fifth blocked attempt as an incomplete source, and its eighth transient
+its second blocked attempt as an incomplete source, and its eighth transient
 retry in a row, end the request with the final exhausted-attempts outcome
 instead of another wait. It keeps the provisional credit an unassessed pull
 request has, stays in the maintainer's Inbox through its source gap, keeps
@@ -380,7 +429,7 @@ due after a rule change. A wait for authority or for the budget never ends
 this way. Operator decision, 6 December 2026: on 6 December 5,310 pull
 requests waited as incomplete sources and 6,741 as retries, about four in
 ten claims went to a pull request that had failed the same way before, and
-a source blocked five times came back every week for good. Operator decision, 4 December 2026: on
+a source blocked five times came back every week for good. Operator decision, 11 December 2026: the limit was lowered from five blocked attempts to two, because on 11 December about eight in ten claims went to a pull request that was blocked again for the same reason (a group too large, a member whose evidence cannot be read, a carrier too large), each tried five times, while 11,169 requests had never been started. Operator decision, 4 December 2026: on
 4 December 17,102 requests waited as transient retries, 16,713 of them due,
 and a retry that waited only one hour came back every hour and took half of
 every run; elizaOS/eliza published 1 to 9 pull requests an hour.
@@ -406,7 +455,7 @@ pure def retryWait(retries: int): int =
   else if (retries == 3) 28800 else daySeconds
 pure def counted(attempts: int, code: Outcome): int = attempts + (if (blocked(code)) 1 else 0)
 pure def countedRetries(retries: int, code: Outcome): int = if (code == Retry) retries + 1 else 0
-pure val blockedLimit = 5
+pure val blockedLimit = 2
 pure val retryLimit = 8
 pure def ended(code: Outcome, attempts: int, retries: int): Outcome =
   if (code == SourceIncomplete and counted(attempts, code) >= blockedLimit) AttemptsExhausted

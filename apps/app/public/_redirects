@@ -38,8 +38,14 @@
 /privacy/ / 200
 /secure-your-repo / 200
 /secure-your-repo/ / 200
-/prize-pots / 200
-/prize-pots/ / 200
+/prize-pots /prizes 301
+/prize-pots/ /prizes 301
+/prizes / 200
+/prizes/ / 200
+/prizes/new / 200
+/prizes/new/ / 200
+/prizes/:prize / 200
+/prizes/:prize/ / 200
 /sloperator / 200
 /sloperator/ / 200
 /x-sec /secure-your-repo 302

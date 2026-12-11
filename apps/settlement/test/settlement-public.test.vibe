@@ -220,6 +220,16 @@ const seed = [
     VALUES ('s2', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("2")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
   sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
     VALUES ('s3', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("3")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s4', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("4")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s5', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("5")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s4', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s5', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a4', 's4', 'claim-103-solana', '2026-11-17T11:50:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a5', 's5', 'claim-103-solana', '2026-11-17T11:00:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s4', 'sig-bind-4', '2026-11-17T11:50:00.000Z')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s5', 'sig-bind-5', '2026-11-17T11:40:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s1', 'submitted', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s2', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s3', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
@@ -386,7 +396,7 @@ const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet
 ] }] }
 
 layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Public payment reads serve only stored records, never reach a chain during an RPC outage, and link a paid award to its month under either 2% rounding of the same gross (spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "A paid row is published only with its finalized payment event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")`, () => effect {
+  it.effect(`Public payment reads serve only stored records, never reach a chain during an RPC outage, and link a paid award to its month under either 2% rounding of the same gross (spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "A paid row is published only with its finalized payment event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")`, () => effect {
     const site = try Public
     const reads = {
       all: try site.read("production", "/api/v1/payments/vault-payments"),
@@ -473,7 +483,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([accountMonths(linkedAccounts.floor.body), accountMonths(linkedAccounts.mismatch.body)], [[["m5", "2026-11"]], [["m6", null]]])
     const solanaAccount = try site.read("production", "/api/v1/payments/me", { "x-test-github-id": "103" })
     const solanaPayments = (solanaAccount.body as { readonly payments: ReadonlyArray<{ readonly id: string; readonly bindingStatus?: string; readonly deliveryState: string }> }).payments
-    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"]])
+    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"], ["s4", "pending", "ready"], ["s5", null, "ready"]])
     const shown = reads.vault.body as { snapshots: ReadonlyArray<{ network: string; freeBalance: string | null }>; staleAfterMs: number; servedAt: string }
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
     const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")
@@ -496,6 +506,13 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7] }],
       ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }],
     ])
+    const prizeOnly = JSON.stringify({ id: "eliza", reward: { kind: "monthly-pool", monthlyCapMinor: "5000000" }, escrow: { deployments: [{ network: "base-mainnet", vault: "0x00000000000000000000000000000000000e5c01" }, { network: "base-mainnet", vault, kind: "prize" }] } })
+    const prizeFunding = effect {
+      provide Layer.provide(PoolMonthFundingLive, Layer.mergeAll(d1(site.reads), Layer.succeed(DeploymentTier, { tier: "production" }))), settableClock(now).layer {
+        return try (try PoolMonthFunding).facts([registered("eliza", prizeOnly)])
+      }
+    }
+    try same([...(try prizeFunding)], [["eliza", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }]])
     const otherPublicReads = [
       ["PUT", "/api/v1/payments/received"],
       ["POST", "/api/v1/payments/vault-payments"],

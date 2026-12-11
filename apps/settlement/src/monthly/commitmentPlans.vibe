@@ -58,7 +58,7 @@ effect function rawDeployment(manifestText: string, network: string) {
   const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
   const escrow = typeof parsed === "object" && parsed !== null && "escrow" in parsed ? parsed.escrow : undefined
   const deployments = typeof escrow === "object" && escrow !== null && "deployments" in escrow && Array.isArray(escrow.deployments) ? escrow.deployments as ReadonlyArray<unknown> : []
-  return deployments.find((entry) => typeof entry === "object" && entry !== null && "network" in entry && entry.network === network) ?? null
+  return deployments.find((entry) => typeof entry === "object" && entry !== null && "network" in entry && entry.network === network && !("kind" in entry && entry.kind === "prize")) ?? null
 }
 
 effect function prepareCommitment(projectId: string, periodText: string, actor: Actor, expected: CommitmentReview) {
@@ -249,7 +249,7 @@ effect function solanaCheck(projectId: string, periodText: string, actor: Actor,
       when ReviewRejected: throw refused(facts.steward ? planRows.projectChanged : authorityRefusals.ownerRequired);
       default: throw error;
     }
-    const checked = try checkWalletTransaction(step.wallet, message, step.transactionId, false)
+    const checked = try checkWalletTransaction(step.wallet, message, step.transactionId)
     if (checked.status === "finalized") {
       const event = verifyFinalized(payment, { kind: "reserved", transactionId: step.transactionId, eventIndex: 0, obligationId: awardId(verified.project, step.source) }, step.sourceDigest) catch effect (error) => match (error) {
         when EvidenceRefused: throw walletRefused("The finalized commitment differs from the approved award.");
