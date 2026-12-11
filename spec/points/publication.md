@@ -93,7 +93,7 @@ pure def sometimesStale(p: Publication): bool = p.phase == Staged and p.prepared
 
 ### The published Points name the newest instant their collected work reaches
 
-Owner request, 6 December 2026. `collectedThrough` is the newest coverage
+`collectedThrough` is the newest coverage
 end of the published journal: the cutoff of the newest collection whose
 Points it holds, and no coverage means none. A journal's `generatedAt` is
 the time it was built, which a republish of an older collection or a
@@ -101,7 +101,9 @@ profiles-only refresh moves forward; `collectedThrough` moves only when a
 newer collection's coverage is published. The Points summary
 (`/data/points-summary.json`) carries it as an exact canonical UTC time, or
 `null` without coverage, and the frontend's read of the published journal
-exposes it beside `generatedAt`.
+exposes it beside `generatedAt`. The contributor standings show it as
+"Counts work through" that minute in UTC, and show nothing when there is
+none.
 
 ```quint
 pure def collectedThrough(coverageEnds: List[int]): int =
@@ -114,6 +116,23 @@ pure def lawNewerCollectionMovesCollectedThrough(coverageEnds: List[int], end: i
   end > collectedThrough(coverageEnds) implies collectedThrough(coverageEnds.append(end)) == end
 pure val coverageEndsValues = Set(List(), List(3, 1, 2), List(5))
 pure val endValues = Set(1, 6)
+```
+
+### Points whose work ends more than 36 hours ago are stale
+
+A collection reaches the site about twelve hours after the instant its work
+ends, and the next one starts after that, so current Points are up to a day
+old in ordinary operation. Points with no known end, or whose end is more
+than 36 hours ago, are stale. This one age is the limit wherever stale
+Points are reported or hidden.
+
+```quint
+pure val pointsStaleMillis = 129600000
+pure def pointsStale(known: bool, ageMillis: int): bool = not(known) or ageMillis > pointsStaleMillis
+pure def lawUnknownPointsAreStale(ageMillis: int): bool = pointsStale(false, ageMillis)
+pure def lawPointsStaleOnlyPastTheLimit(ageMillis: int): bool =
+  pointsStale(true, ageMillis) == (ageMillis > pointsStaleMillis)
+pure val ageMillisValues = Set(0, 129600000, 129600001)
 ```
 
 ### Directed witnesses exercise the exact-prefix and publication race guards

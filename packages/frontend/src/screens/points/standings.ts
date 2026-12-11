@@ -28,6 +28,7 @@ export interface JournalRow {
 
 export interface JournalRows {
   readonly generatedAt: string;
+  readonly collectedThrough?: string | null;
   readonly revisions: ReadonlyArray<JournalRow>;
 }
 
@@ -39,6 +40,7 @@ export interface MemberHistory {
 export interface StandingHistory {
   readonly members: ReadonlyArray<MemberHistory>;
   readonly entries: ReadonlyArray<StandingEntry>;
+  readonly collectedThrough: string | null;
 }
 
 export interface StandingRow {
@@ -175,7 +177,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     actor: named.get(id)?.award.actor ?? rows.find((row) => row.award.actor.id === id)?.award.actor ?? { id, login: "" },
     awards: [...(awards.get(id) ?? [])].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)),
   }));
-  return { members, entries: [...entries.values()] };
+  return { members, entries: [...entries.values()], collectedThrough: journal.collectedThrough ?? null };
 }
 
 /** @throws {RangeError} */

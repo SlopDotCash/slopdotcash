@@ -3,7 +3,7 @@ import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { releaseCoverage, writeOutputs } from "../release/coverage/options.vibe"
 import { pullRequestScope } from "../release/coverage/scope.vibe"
-import { DailyCollectionFailed, dailyAccess, followUpDaily, startDaily, startHourly } from "../release/daily/controller.vibe"
+import { DailyCollectionFailed, dailyAccess, followUpDaily, startDaily, startNext } from "../release/daily/controller.vibe"
 import { bundleSite, createPagesManifest, verifyPagesManifest } from "../release/manifest/pages.vibe"
 import { type EnvironmentName, createReleaseManifest, verifyBundle } from "../release/manifest/release.vibe"
 import { collect, snapshotRegistry } from "../release/run/collect.vibe"
@@ -27,7 +27,7 @@ const usage = [
   "release verify-bundle <bundle>",
   "release publish production|staging <bundle> <receipts> [root]",
   "release daily start",
-  "release daily hourly",
+  "release daily next",
   "release daily follow-up <run id>",
 ].join(" | ")
 
@@ -60,7 +60,7 @@ effect function daily(command: string, follow: string | undefined) {
   if (!repositoryName.test(repository)) throw new DailyCollectionFailed({ message: "GITHUB_REPOSITORY is required" })
   provide dailyAccess({ repository, fallback: try githubToken(), app: try dispatchApp() }) {
     if (command === "start") try startDaily(repository)
-    else if (command === "hourly") try startHourly(repository)
+    else if (command === "next") try startNext(repository)
     else try followUpDaily(repository, Number(follow))
   }
 }
@@ -122,7 +122,7 @@ export effect function release(args: ReadonlyArray<string>) {
     try Console.log(describeRecordBuild(result))
     return
   }
-  if (command === "daily" && (((first === "start" || first === "hourly") && second === undefined) || (first === "follow-up" && runId.test(second ?? ""))) && third === undefined) {
+  if (command === "daily" && (((first === "start" || first === "next") && second === undefined) || (first === "follow-up" && runId.test(second ?? ""))) && third === undefined) {
     try daily(first, second)
     return
   }

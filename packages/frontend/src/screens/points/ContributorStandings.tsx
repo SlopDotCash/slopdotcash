@@ -1,5 +1,6 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/requests.md, "Only the current request may publish its validated result"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/requests.md, "Only the current request may publish its validated result"
 import { cn, DataState, Leaderboard, type LeaderboardRow, Pagination, sectionTitle, Skeleton } from "@repo/ui";
+import { formatDateTime } from "../../app/format.ts";
 import type { Shown } from "../home/listing.ts";
 import { pageRows, usePages } from "./pages.ts";
 import { matching, type Period, type StandingHistory, type StandingRow, standingRows } from "./standings.ts";
@@ -34,6 +35,11 @@ function Rows({ history, period, query, page, onPage, compact, nowMs }: Required
   const [pages, send] = usePages(page, history === undefined ? undefined : rows.length, size, onPage);
   return (
     <>
+      {history?.collectedThrough ? (
+        <p className="text-sm text-muted-foreground">
+          Counts work through <time dateTime={history.collectedThrough}>{formatDateTime(history.collectedThrough)}</time>
+        </p>
+      ) : null}
       <Leaderboard label="Contributor standings table" rows={pageRows(rows, pages, size).map((row) => leaderboardRow(row, compact))} />
       {rows.length === 0 ? <p className="text-muted-foreground">No results</p> : null}
       <Pagination state={pages} onSend={send} label="Contributor standings pages" />

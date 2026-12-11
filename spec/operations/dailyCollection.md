@@ -27,14 +27,15 @@ scheduler no longer starts this workflow on time; GitHub's own late schedule
 stays as a second daily refresh, and slop-oncall starts a collection here
 when the site's data is over 30 hours old. Do not restore an on-time start:
 two daily collections at once share one GitHub allowance and slow both.
-Owner request, 6 December 2026: contributors saw Points stand still for days,
-so between daily ticks an hourly tick starts the next collection as soon as
-none runs, and an hourly run fails once the live data is a day old.
+Between daily ticks, `next` starts another collection once none runs
+(below), because contributors saw Points stand still for days. It stays out
+of the slop-data-runner's hours, 06:00 to 14:00 UTC, so it does not start a
+second collection beside that one.
 
 ## Story: Keep published contribution data fresh without a person watching it
 
 > As the operator, I want contribution data to refresh every day, and
-> within hours of the last refresh, a superseded collection to still reach
+> again once a refresh ends, a superseded collection to still reach
 > the site and a failed one to resume or start again, without anyone
 > watching the runs.
 
@@ -53,15 +54,15 @@ superseded collection collect nothing and are counted by the next rule.
 ```quint
 type DailyCollection = { tick: int, collecting: bool, collectedAt: int, live: int, peak: int, pendingPublish: bool,
   attempts: int, pendingResume: bool, resumedThisChain: bool, chainResumes: int, dispatches: int, published: int,
-  pendingFresh: bool, failedToday: int, freshToday: int, freshStarts: int, hour: int, hourlyStarts: int }
+  pendingFresh: bool, failedToday: int, freshToday: int, freshStarts: int, nextStarts: int }
 pure val initial: DailyCollection = { tick: 0, collecting: false, collectedAt: 0, live: 0, peak: 0, pendingPublish: false,
   attempts: 0, pendingResume: false, resumedThisChain: false, chainResumes: 0, dispatches: 0, published: 0,
-  pendingFresh: false, failedToday: 0, freshToday: 0, freshStarts: 0, hour: 0, hourlyStarts: 0 }
+  pendingFresh: false, failedToday: 0, freshToday: 0, freshStarts: 0, nextStarts: 0 }
 pure val startQuietMinutes = 30
 pure val startPollMinutes = 2
 pure def canDailyTick(d: DailyCollection): bool = d.tick >= 0
 pure def dailyTick(d: DailyCollection): DailyCollection =
-  val day = { ...d, tick: d.tick + 1, pendingFresh: false, failedToday: 0, freshToday: 0, hour: 0 }
+  val day = { ...d, tick: d.tick + 1, pendingFresh: false, failedToday: 0, freshToday: 0 }
   if (d.collecting) day
   else { ...day, collecting: true, resumedThisChain: false, chainResumes: 0, dispatches: d.dispatches + 1 }
 pure def canFinishPublished(d: DailyCollection): bool = d.collecting
@@ -76,48 +77,53 @@ pure def alwaysDailyCollectionBounded(d: DailyCollection): bool =
     and (d.pendingResume implies not(d.resumedThisChain))
     and d.freshStarts >= 0 and d.freshStarts <= maxFreshStartsPerDay * d.tick
     and (d.tick > 0 implies d.freshStarts <= maxFreshStartsPerDay * (d.tick - 1) + d.freshToday)
-    and d.dispatches >= 0 and d.dispatches <= 2 * (d.tick + d.hourlyStarts + d.freshStarts)
-    and d.hour >= 0 and d.hour < hoursPerDay and d.hourlyStarts >= 0
+    and d.dispatches >= 0 and d.dispatches <= 2 * (d.tick + d.nextStarts + d.freshStarts)
+    and d.nextStarts >= 0
     and (d.tick == 0 implies d.dispatches == 0 and not(d.collecting) and not(d.pendingResume) and not(d.resumedThisChain)
-      and not(d.pendingFresh) and d.freshStarts == 0 and d.hour == 0 and d.hourlyStarts == 0)
-    and (d.tick > 0 implies d.hourlyStarts <= (hoursPerDay - 1) * (d.tick - 1) + d.hour)
-    and (d.tick > 0 implies d.dispatches + (if (d.resumedThisChain) 0 else 1) <= 2 * (d.tick + d.hourlyStarts + d.freshStarts))
+      and not(d.pendingFresh) and d.freshStarts == 0 and d.nextStarts == 0)
+    and (d.tick > 0 implies d.dispatches + (if (d.resumedThisChain) 0 else 1) <= 2 * (d.tick + d.nextStarts + d.freshStarts))
     and d.published >= 0
 pure def sometimesTickSkippedWhileCollecting(d: DailyCollection): bool = d.collecting and d.tick == 2 and d.dispatches == 1
 ```
 
-### An hourly tick starts the next collection as soon as none runs, until a third collection fails that UTC day
+### The next collection starts after each main release or hourly tick that finds none running
 
-Between daily ticks, `hourly` runs at 27 minutes past each hour. It reads
-once, without waiting, whether a collection runs or a follow-up is still
-answering a finished release (publishing, resuming or starting afresh), and
-how many trusted main releases' collection steps failed on the current UTC
-day. It dispatches one fresh collection, with the daily tick's inputs, only
-when nothing runs, no follow-up is answering and at most two collections
-failed that day; otherwise it skips the hour. A third failure ends the day's
-automatic starts, hourly ones included, until the next daily tick. Each
-hourly start begins a new resume chain, so the dispatches never exceed twice
-the days, hourly starts and fresh starts together, and a day has at most 23
-hourly starts.
+A collection takes most of a day to reach the site, and GitHub drops most of
+this repository's scheduled runs, so a daily start alone leaves the site a
+day or more behind. `next` runs when a main release's follow-up has ended,
+whatever it decided, and at 27 minutes past each hour as a backstop. It
+shares the daily start's one-at-a-time lane. It reads once, without waiting:
+whether a collection runs, whether another follow-up is still answering a
+finished release, and how many collections failed on the current UTC day. It
+dispatches one fresh collection, with the daily tick's inputs, only when
+nothing runs, no follow-up is answering, at most two collections failed that
+day and the time is outside 06:00 to 14:00 UTC. In those hours the
+slop-data-runner collection may be running, which this workflow cannot see.
+Each of these starts begins a new resume chain, so the dispatches never
+exceed twice the days, next starts and fresh starts together. The workflow
+runs `main`'s controller, so while `main` does not carry `next` it says so
+and starts nothing.
 
 ```quint
-pure val hoursPerDay = 24
-pure def hourlyStartAllowed(failedToday: int): bool = failedToday >= 0 and failedToday <= maxFreshStartsPerDay
-pure def canHourlyTick(d: DailyCollection): bool = d.tick > 0 and d.hour + 1 < hoursPerDay
-pure def hourlyTick(d: DailyCollection): DailyCollection =
-  val hour = { ...d, hour: d.hour + 1 }
-  if (d.collecting or d.pendingPublish or d.pendingResume or d.pendingFresh or not(hourlyStartAllowed(d.failedToday))) hour
-  else { ...hour, collecting: true, resumedThisChain: false, chainResumes: 0, dispatches: d.dispatches + 1,
-    hourlyStarts: d.hourlyStarts + 1 }
-pure def stepHourlyStartOnlyWhenIdle(before: DailyCollection, after: DailyCollection): bool =
-  after.hourlyStarts > before.hourlyStarts implies
+pure val outsideFromHour = 6
+pure val outsideUntilHour = 14
+pure def outsideCollecting(utcHour: int): bool = utcHour >= outsideFromHour and utcHour < outsideUntilHour
+pure def nextStartAllowed(failedToday: int, utcHour: int): bool =
+  failedToday >= 0 and failedToday <= maxFreshStartsPerDay and not(outsideCollecting(utcHour))
+pure def canNextTick(d: DailyCollection, utcHour: int): bool = d.tick > 0 and utcHour >= 0 and utcHour < 24
+pure def nextTick(d: DailyCollection, utcHour: int): DailyCollection =
+  if (d.collecting or d.pendingPublish or d.pendingResume or d.pendingFresh or not(nextStartAllowed(d.failedToday, utcHour))) d
+  else { ...d, collecting: true, resumedThisChain: false, chainResumes: 0, dispatches: d.dispatches + 1,
+    nextStarts: d.nextStarts + 1 }
+pure def stepNextStartOnlyWhenIdle(before: DailyCollection, after: DailyCollection): bool =
+  after.nextStarts > before.nextStarts implies
     (not(before.collecting) and not(before.pendingPublish) and not(before.pendingResume) and not(before.pendingFresh)
-      and hourlyStartAllowed(before.failedToday))
-pure def lawThirdFailureStopsHourlyStarts(failedToday: int): bool =
-  failedToday > maxFreshStartsPerDay implies not(hourlyStartAllowed(failedToday))
-pure def sometimesHourlyStartAfterPublish(d: DailyCollection): bool = d.hourlyStarts == 1 and d.collecting and d.published == 1
-pure def sometimesHourStoppedAfterThirdFailure(d: DailyCollection): bool =
-  d.hour > 0 and d.failedToday == 3 and not(d.collecting) and not(d.pendingFresh) and not(d.pendingResume)
+      and before.failedToday >= 0 and before.failedToday <= maxFreshStartsPerDay)
+pure def lawThirdFailureStopsNextStarts(failedToday: int, utcHour: int): bool =
+  failedToday > maxFreshStartsPerDay implies not(nextStartAllowed(failedToday, utcHour))
+pure def lawNoNextStartBesideTheOutsideCollection(failedToday: int, utcHour: int): bool =
+  outsideCollecting(utcHour) implies not(nextStartAllowed(failedToday, utcHour))
+pure def sometimesNextStartAfterPublish(d: DailyCollection): bool = d.nextStarts == 1 and d.collecting and d.published == 1
 ```
 
 ### A superseded collection is published by a retained-data release at most three times and never replaces newer data
@@ -209,9 +215,14 @@ contribution data" step failed, and that is not resumed (it saved no
 unexpired checkpoint, or it was itself a resume), is followed by one fresh
 collection on the current `main`, with no resume input. Only a failure
 counts: a cancelled collection is never started again. The controller counts
-the trusted main releases whose collection step failed and finished on the
-UTC day this one's collection step finished, this one included, however late
-its follow-up runs. A fresh start is dispatched only while that count is at
+the failed collections of the UTC day this one's collection step finished,
+this one included, however late its follow-up runs. A failed collection is a
+trusted main release that set out to collect and whose "Prepare checked
+browser bundle" job did not succeed, at whatever step, unless it was
+cancelled; it counts on the day its collection step finished, or its job
+when that step never ran. A release set out to collect when its collection
+step ran or its "Restore the previous trusted collection memo" job was not
+skipped. A fresh start is dispatched only while that count is at
 most two, so at most two automatic fresh starts follow the failures of a UTC
 day; the daily tick of the next day starts its own. A fresh
 start begins a new chain, which may itself be resumed once. When another
@@ -285,9 +296,8 @@ more and a later step of the same "Prepare checked browser bundle" job then
 failed. The release kept nothing to publish, its follow-up found no failed
 collection, and the live data stood still for two days. So a collection whose
 "Generate live contribution data" step succeeded in a job that then failed
-counts as a failed collection everywhere one is counted or answered: its
-follow-up resumes it or starts afresh, and it is one of the day's failures.
-A cancelled job is not a failed one.
+counts as a failed collection: its follow-up resumes it or starts afresh. A
+cancelled job is not a failed one.
 
 ```quint
 pure def collectionFailedBy(jobFailed: bool, stepSucceeded: bool, stepFailed: bool): bool =
@@ -296,6 +306,11 @@ pure def lawLostCollectionIsCollectedAgain(followed: FollowedRun, repository: st
   (trustedMainRelease(followed, repository) and followed.completed) implies
     followUpOf(followed, repository, { collected: false, collectionFailed: collectionFailedBy(true, true, false),
       resumed: resumed, published: false, checkpointSaved: checkpointSaved }) != NoFollowUp
+pure def countedFailure(setOutToCollect: bool, prepareSucceeded: bool, prepareCancelled: bool): bool =
+  setOutToCollect and not(prepareSucceeded) and not(prepareCancelled)
+pure def lawFailedCollectionIsCounted(jobFailed: bool, stepSucceeded: bool, stepFailed: bool): bool =
+  (jobFailed and collectionFailedBy(jobFailed, stepSucceeded, stepFailed)) implies
+    countedFailure(stepSucceeded or stepFailed, false, false)
 pure def lawKeptCollectionDidNotFail(stepSucceeded: bool): bool = not(collectionFailedBy(false, stepSucceeded, false))
 ```
 
@@ -352,20 +367,16 @@ pure def lawFreshLiveDataPasses(liveAgeMillis: int): bool =
   (liveAgeMillis >= 0 and liveAgeMillis <= staleLiveMillis) implies not(liveDataStale(true, liveAgeMillis))
 ```
 
-### Live data older than 24 hours fails an hourly run
+### Points that are stale fail a next run
 
-After dispatching or skipping, `hourly` reads the same window end and fails
-the run when it is unreadable or more than 24 hours old, so Points that stop
-updating show as a failed run within the hour after their first day.
+After dispatching or skipping, `next` reads the same window end and fails
+the run when it is unreadable or [stale](../points/publication.md#points-whose-work-ends-more-than-36-hours-ago-are-stale),
+so Points that stop updating show as a failed run.
 
 ```quint
-pure val staleHourlyMillis = 86400000
-pure def hourlyDataStale(liveReadable: bool, liveAgeMillis: int): bool = not(liveReadable) or liveAgeMillis > staleHourlyMillis
-pure def lawUnreadableLiveDataFailsHourly(liveAgeMillis: int): bool = hourlyDataStale(false, liveAgeMillis)
-pure def lawDayOldLiveDataFailsHourly(liveAgeMillis: int): bool =
-  liveAgeMillis > staleHourlyMillis implies hourlyDataStale(true, liveAgeMillis)
-pure def lawRecentLiveDataPassesHourly(liveAgeMillis: int): bool =
-  (liveAgeMillis >= 0 and liveAgeMillis <= staleHourlyMillis) implies not(hourlyDataStale(true, liveAgeMillis))
+import publication as P from "../points/publication"
+pure def nextDataStale(liveReadable: bool, liveAgeMillis: int): bool = P::pointsStale(liveReadable, liveAgeMillis)
+pure def lawUnreadableLiveDataFailsNext(liveAgeMillis: int): bool = nextDataStale(false, liveAgeMillis)
 ```
 
 ### Simulation samples cover trusted and untrusted runs and the stale boundary
@@ -386,9 +397,10 @@ pure val releaseValues = Set(
   { collected: false, collectionFailed: true, resumed: true, published: false, checkpointSaved: true },
   { collected: false, collectionFailed: true, resumed: false, published: false, checkpointSaved: false },
   { collected: false, collectionFailed: false, resumed: false, published: false, checkpointSaved: false })
-pure val liveAgeMillisValues = Set(-1, 0, 86400000, 86400001, 172800000, 172800001)
+pure val liveAgeMillisValues = Set(-1, 0, 129600000, 129600001, 172800000, 172800001)
 pure val millisToNextMonthValues = Set(1, 172800000, 172800001, 2678400000)
 pure val weekdayValues = Set(0, 1, 6)
+pure val utcHourValues = Set(0, 5, 6, 13, 14, 23)
 pure val failedTodayValues = Set(0, 1, 2, 3)
 pure val liveValues = Set(0, 1, 2)
 pure val dataValues = Set(0, 1, 3)

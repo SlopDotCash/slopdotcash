@@ -1,10 +1,8 @@
 // spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"
-import type { CensusOutcome } from "@repo/ports/points"
+import { type CensusOutcome, attributionSourceChanged } from "@repo/ports/points"
 import { tryReferenceDiscussion, validateHistoricalDiscussion } from "@repo/points/collect"
 import { collectReferenceEvidence } from "../evidence/collect.vibe"
 import { EvidenceRefused, type Pull } from "../evidence/types.vibe"
-
-export const attributionSourceChanged = "Attribution source changed after the outcome census"
 
 export interface DiscoveryTarget {
   readonly outcome: CensusOutcome

@@ -233,6 +233,23 @@ pure val monthFromValues = Set(1793491200)
 pure val monthUntilValues = Set(1796083200)
 ```
 
+### A pull request held because its source changed keeps its month open
+
+A pull request held because it changed after the census
+([reference discussion](./referenceDiscussion.md)) earns nothing in the
+collection that held it, as one held at assembly does, and anyone can cause
+it with a comment. So the snapshot lists it in `assemblyHolds` with the same
+times, with every pull request of a joint value record or a held work unit
+that names it, and the month it counts in waits for a collection that reads
+it. A hold for any other limitation is not listed.
+
+```quint
+pure def holdKeepsMonthOpen(assemblyRefused: bool, sourceChanged: bool): bool = assemblyRefused or sourceChanged
+pure def lawChangedSourceKeepsMonthOpen(assemblyRefused: bool): bool = holdKeepsMonthOpen(assemblyRefused, true)
+pure def lawOtherHoldsNeverKeepMonthOpen(sourceChanged: bool): bool =
+  holdKeepsMonthOpen(false, sourceChanged) implies sourceChanged
+```
+
 ### Simulation samples include duplicates and every exclusion
 
 ```quint

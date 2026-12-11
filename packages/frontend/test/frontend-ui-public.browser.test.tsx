@@ -725,6 +725,17 @@ describe("Read a contributor's profile over the published", () => {
     await site.restore();
   });
 
+  // spec/points/publication.md, "The published Points name the newest instant their collected work reaches"
+  it("a project's standings say what their work counts through", async () => {
+    const { primary } = await publishPoints();
+    await site.allow(`^404 GET /api/v1/projects/${primary.projectId}/wanted$`);
+    await site.open(`/projects/${encodeURIComponent(primary.projectId)}`);
+    const { collectedThrough } = (await site.fetch("GET", "/data/points-summary.json")).body as { readonly collectedThrough: string };
+    await shown({ text: formatDateTime(collectedThrough), exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Counts work through" }).toMatchObject({ visible: true });
+    await accessible();
+  });
+
   // spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"
   it("a Points journal that cannot load keeps the", async () => {
     const { leader } = await publishPoints();

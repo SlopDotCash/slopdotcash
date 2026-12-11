@@ -1,4 +1,4 @@
-// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/operations/dailyCollection.md, "An hourly tick starts the next collection as soon as none runs, until a third collection fails that UTC day"; spec/operations/dailyCollection.md, "Live data older than 24 hours fails an hourly run"
+// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/operations/dailyCollection.md, "The next collection starts after each main release or hourly tick that finds none running"; spec/operations/dailyCollection.md, "Points that are stale fail a next run"
 import { boundedBytes } from "@repo/platform/browser"
 import { type GitHubFailure, GitHub, defaultTimeoutMs, githubApi, githubWith } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
@@ -7,14 +7,16 @@ import {
   type ReleaseRead,
   canPublish,
   collectionFailedBy,
+  countedFailure,
   deferRetained,
   followUpOf,
   freshStartAllowed,
-  hourlyDataStale,
-  hourlyStartAllowed,
   initial,
   liveDataStale,
   machineOver,
+  nextDataStale,
+  nextStartAllowed,
+  outsideCollecting,
   resumePollMinutes,
   resumeQuietMinutes,
   servedNewer,
@@ -40,7 +42,7 @@ schema WorkflowRun {
 }
 schema RunList { readonly workflow_runs: ReadonlyArray<WorkflowRun> }
 schema JobStep { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at?: string | null; readonly completed_at?: string | null }
-schema RunJob { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly steps?: ReadonlyArray<JobStep> | null }
+schema RunJob { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly completed_at?: string | null; readonly steps?: ReadonlyArray<JobStep> | null }
 schema RunJobs { readonly jobs: ReadonlyArray<RunJob> }
 schema RunArtifact { readonly name: string; readonly expired: boolean }
 schema RunArtifacts { readonly artifacts: ReadonlyArray<RunArtifact> }
@@ -64,6 +66,7 @@ const followUpJob = "Publish or resume a main collection"
 const monthlyWorkflow = "monthly-rewards.yml"
 const prepareJob = "Prepare checked browser bundle"
 const collectStep = "Generate live contribution data"
+const memoJob = "Restore the previous trusted collection memo"
 const restoreJob = "Restore trusted production discussion reads"
 const deployJob = "Deploy trusted production bundle"
 const publishedStep = "Publish the release's data generation"
@@ -98,6 +101,8 @@ type Inputs = Readonly<Record<string, string>>
 interface Release {
   readonly collected: boolean
   readonly collectionFailed: boolean
+  readonly countedFailure: boolean
+  readonly endedAt: string | undefined
   readonly resumed: boolean
   readonly published: boolean
   readonly collectStartedAt: string | undefined
@@ -118,9 +123,13 @@ function releaseOf(jobs: ReadonlyArray<RunJob>): Release {
   const prepare = jobs.filter((job) => job.name === prepareJob)
   const job = prepare.length === 1 ? prepare[0] : undefined
   const collect = stepNamed(job, collectStep)
+  const ran = collect?.conclusion === "success" || collect?.conclusion === "failure"
+  const memo = jobs.find((candidate) => candidate.name === memoJob)
   return {
     collected: job?.conclusion === "success" && collect?.conclusion === "success",
     collectionFailed: collectionFailedBy(job?.conclusion === "failure", collect?.conclusion === "success", collect?.conclusion === "failure"),
+    countedFailure: job !== undefined && countedFailure(ran || (memo !== undefined && memo.conclusion !== "skipped"), job.conclusion === "success", job.conclusion === "cancelled"),
+    endedAt: (ran ? collect.completed_at : job?.completed_at) ?? undefined,
     resumed: jobs.find((candidate) => candidate.name === restoreJob)?.conclusion === "success",
     published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success"
       || jobs.find((candidate) => candidate.name === dataJob && stepNamed(candidate, dataStep)?.conclusion === "success")?.conclusion === "success",
@@ -361,33 +370,38 @@ export effect function startDaily(repository: string) {
 }
 
 effect function followUpAnswering(repository: string) {
-  for (const run of try runsOf(repository, dailyWorkflow, "status=in_progress&per_page=30")) {
-    if (run.event !== "workflow_run" && run.event !== "workflow_dispatch") continue
-    const job = (try jobsOf(repository, run.id)).find((candidate) => candidate.name === followUpJob)
-    if (job !== undefined && job.status !== "completed") return `follow-up ${run.id}`
+  for (const status of runningStatuses) {
+    for (const run of try runsOf(repository, dailyWorkflow, `status=${status}&per_page=100`)) {
+      if (run.event !== "workflow_run" && run.event !== "workflow_dispatch") continue
+      const job = (try jobsOf(repository, run.id)).find((candidate) => candidate.name === followUpJob)
+      if (job?.status !== "completed") return `follow-up ${run.id}`
+    }
   }
   return undefined
 }
 
-export effect function startHourly(repository: string) {
+export effect function startNext(repository: string) {
   const daily = try dailyMachine()
   const now = try Clock.currentTimeMillis
+  const utcHour = new Date(now).getUTCHours()
   const failures = try failedOnDay(repository, now, 0)
   const busy = (try collectionRunning(repository)) ?? (try followUpAnswering(repository))
   if (busy !== undefined) {
-    try Console.log(`Skipped this hour's collection: ${busy} is running.`)
-  } else if (!hourlyStartAllowed(failures)) {
-    try Console.log(`::warning::Skipped this hour's collection: ${failures} collections failed this UTC day; the next daily collection tries again.`)
+    try Console.log(`No next collection started: ${busy} is running.`)
+  } else if (!nextStartAllowed(failures, utcHour)) {
+    try Console.log(outsideCollecting(utcHour)
+      ? "No next collection started: the slop-data-runner may be collecting until 14:00 UTC."
+      : `::warning::No next collection started: ${failures} collections failed this UTC day; the next daily collection tries again.`)
   } else {
     try daily.send({ type: "dailyTick" })
     try daily.send({ type: "finishPublished" })
-    try daily.send({ type: "hourlyTick" })
+    try daily.send({ type: "nextTick", utcHour })
     const id = try dispatch(repository, { ...fast, ...(try deferral()) })
-    try Console.log(`Dispatched this hour's collection release ${id}.`)
+    try Console.log(`Dispatched the next collection release ${id}.`)
   }
   const live = try liveCollectedAt()
-  if (hourlyDataStale(live !== undefined, live === undefined ? 0 : now - live)) {
-    const message = `Live contribution data is ${live === undefined ? "unreadable" : `from ${new Date(live).toISOString()}`}; it should be under 24 hours old.`
+  if (nextDataStale(live !== undefined, live === undefined ? 0 : now - live)) {
+    const message = `Live contribution data is ${live === undefined ? "unreadable" : `from ${new Date(live).toISOString()}`}; it should be under 36 hours old.`
     try Console.log(`::error::${message}`)
     throw failed(message)
   }
@@ -460,8 +474,8 @@ effect function failedOnDay(repository: string, at: number, except: number) {
   for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=completed&created=${since}..${until}&per_page=100`)) {
     if (run.id === except || run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
     const release = releaseOf(try jobsOf(repository, run.id))
-    const finished = Date.parse(release.collectionFinishedAt ?? "")
-    if (release.collectionFailed && finished >= dayStart && finished < dayEnd) failed += 1
+    const finished = Date.parse(release.endedAt ?? "")
+    if (release.countedFailure && finished >= dayStart && finished < dayEnd) failed += 1
   }
   return failed
 }

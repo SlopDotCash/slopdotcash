@@ -15,9 +15,10 @@ the pull request read must still be the one the outcome census saw: the same
 node ID, number, URL, head SHA, merge time and update time. Otherwise the
 source is held for this collection with the limitation "Attribution source
 changed after the outcome census": it keeps its earlier Points, is read
-again by the next collection, and the run goes on (owner request, 6 December
-2026: a comment on a merged pull request during a collection of several
-hours ended the whole run). The check runs before a counted discussion read
+again by the next collection, and the run goes on, because a comment on one
+merged pull request had ended a whole collection of several hours. The month
+it counts in stays open until a collection reads it
+([the window](./window.md#a-pull-request-held-because-its-source-changed-keeps-its-month-open)). The check runs before a counted discussion read
 and again on the discovered pull request. A counted discussion answer, when the head is known, replaces only
 the REST reads of issue comments and review comments; reviews are still
 read, and the comment and review-comment counts must still equal GitHub's

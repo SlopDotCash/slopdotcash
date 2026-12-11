@@ -12,8 +12,17 @@ export const meta: ComponentMeta<ContributorStandingsProps> = {
     Loading: { history: loading() },
     Failed: { history: failed() },
     Stale: { history: stale(history) },
+    NotCollected: { history: current({ ...history, collectedThrough: null }) },
   },
   play: {
+    // spec/points/publication.md, "The published Points name the newest instant their collected work reaches"
+    Compact: async () => {
+      await expect(screen.getByText("Nov 16, 2026, 14:19 UTC")).toBeTruthy();
+    },
+    // spec/points/publication.md, "The published Points name the newest instant their collected work reaches"
+    NotCollected: async () => {
+      await expect(screen.queryByText(/Counts work through/u)).toBeNull();
+    },
     // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
     Default: async () => {
       await expect(screen.getAllByRole("row")).toHaveLength(3);
