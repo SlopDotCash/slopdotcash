@@ -260,4 +260,25 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     const outNotices = try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications ORDER BY event_key`)
     try Effect.try(() => assert.deepStrictEqual(outNotices, [warnDelta, outGamma, previewGamma]))
   })
+
+  it.effect('refreshMergeActivity preserves reward.cycleCaps for security-only backlog notice exemptions (spec/backend/backlogRule.md, "No recent read decides nothing, and nothing leaves rotation before 1 December 2026"; spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation")', () => effect {
+    const db = try D1
+    const steward = { github: { actorId: "1", login: "member-1", nodeId: "MDQ6VXNlcjE=", profileUrl: "https://github.com/member-1", type: "User" } }
+    try project("cap-exempt", "active", [`${owner}/cap-exempt`], "monthly", {
+      steward,
+      securityBounty: { rewardMode: "monthly-and-bounty" },
+      reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "0" }] },
+    })
+    try project("cap-judged", "active", [`${owner}/cap-judged`], "monthly", {
+      steward,
+      securityBounty: { rewardMode: "monthly-and-bounty" },
+      reward: { kind: "monthly-pool", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "500000000" }] },
+    })
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, last_merged_at, open_outside, waiting_outside) VALUES ('cap-exempt', 'slop-test/cap-exempt', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z', NULL, '2026-11-20T00:00:00.000Z', 55, 52), ('cap-judged', 'slop-test/cap-judged', '2026-12-02T12:00:00.000Z', '2026-12-02T12:00:00.000Z', NULL, '2026-11-20T00:00:00.000Z', 55, 52)`)
+    try refreshed(0)
+    const capNotices = try rows(Notice, sql`SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE subject IN ('cap-exempt', 'cap-judged') ORDER BY event_key`)
+    try Effect.try(() => assert.deepStrictEqual(capNotices.map((row) => ({ event_key: row.event_key, subject: row.subject })), [
+      { event_key: "backlog-rule:cap-judged:out:backlog:2026-11-20T00:00:00.000Z", subject: "cap-judged" },
+    ]))
+  })
 })

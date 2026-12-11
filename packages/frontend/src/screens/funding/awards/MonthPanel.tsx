@@ -98,7 +98,7 @@ function AllocationEditor({
   const parsed = parsedGross(value, decimals);
   const cut = draft !== undefined && isCut(parsed, row.proposedGrossBase);
   const reason = draft?.reason ?? "";
-  const reasonLength = cut ? reason.trim().length : 0;
+  const reasonLength = cut ? Array.from(reason.trim()).length : 0;
   const open = editorOpen(state);
   const allowed = canEditDraft(state, cut, reasonLength, state.owner) && canSave(editDraft(state, cut, reasonLength, state.owner), state.owner);
   const save = () => {
@@ -148,7 +148,7 @@ function AllocationEditor({
               : `This is below the proposed amount. Write ${cutReasonMin} to ${cutReasonMax} characters. The month cannot lock until 24 hours after you save.`
           }
         >
-          <Textarea required rows={2} minLength={cutReasonMin} maxLength={cutReasonMax} disabled={busy || !open} value={reason} onChange={(event) => onDraft({ ...draft, reason: event.target.value })} />
+          <Textarea required rows={2} disabled={busy || !open} value={reason} onChange={(event) => onDraft({ ...draft, reason: event.target.value })} />
         </Field>
       ) : null}
     </div>
