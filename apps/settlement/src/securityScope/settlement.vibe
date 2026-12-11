@@ -2,7 +2,7 @@
 import type { Address } from "@repo/platform/chain/solanaWire"
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { randomToken } from "@repo/platform/crypto"
-import { ConstraintViolation, D1, RowMismatch, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { ConstraintViolation, D1, RowMismatch, type Statement, first, sql } from "@repo/platform/d1"
 import { Conflict } from "@repo/platform/stored"
 import type { Json } from "@repo/ports/backend"
 import type { ApprovedAward, AwardAssetTerms } from "@repo/ports/security"
@@ -16,8 +16,7 @@ import { bountyFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../k
 import { NETWORKS, type NetworkKey, chainFamily, isChain, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import type { Alongside } from "../direct/journal.vibe"
 import { type ReviewedDeployment, reviewedPolicy } from "../vault/policy.vibe"
-import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
-import { awardAsset, sameAssetAddress, sameAwardAsset, snapshotMaxAgeMillis } from "./programFunds.vibe"
+import { ReservationsUnreadable, awardAsset, outstandingReservations, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
 
 module limbs {
   import type { Json } from "@repo/ports/backend"
@@ -60,19 +59,6 @@ schema ProgramRow {
 }
 
 schema Present { readonly ok: number }
-
-schema OtherReservationRow {
-  readonly gross_minor: string
-  readonly terms: string
-}
-
-schema ReservedTerms {
-  readonly currency: string
-  readonly decimals: number
-  readonly network?: string | null
-  readonly asset?: TermsAsset
-  readonly split?: { readonly researcherBasisPoints?: number; readonly slopBasisPoints?: number }
-}
 
 schema SnapshotRow {
   readonly asset_address: string
@@ -240,19 +226,9 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   if (vaultGross > maxBaseUnitsForChain(reviewed.chain)) return try refuse("paymentTermsMismatch")
   const free = baseUnits(snapshot.free_balance)
   if (free === undefined) return try refuse("paymentFundsUnavailable")
-  // The approval-time funds read subtracts open reservations; prepare must
-  // do the same for other cases, or a free balance that dropped after
-  // approval lets every approved case prepare against the same funds.
-  const others = try rows(OtherReservationRow, sql`SELECT r.gross_minor, c.terms FROM security_award_reservations r JOIN security_cases c ON c.id = r.case_id WHERE r.project_id = ${program.projectId} AND r.case_id != ${context.caseId} AND NOT EXISTS (SELECT 1 FROM security_settlements s JOIN security_payment_obligations o ON o.id = s.obligation_id WHERE s.case_id = r.case_id AND o.created_at <= ${snapshot.observed_at})`)
-  let outstanding = 0n
-  for (const row of others) {
-    const otherTerms = Schema.decodeUnknownEffect(Schema.fromJsonString(ReservedTerms))(row.terms) catch effect () => { throw new RowMismatch({ text: "security_award_reservations", issue: "Award reservation terms are malformed" }) }
-    const gross = baseUnits(row.gross_minor)
-    if (gross === undefined) throw new RowMismatch({ text: "security_award_reservations", issue: "Award reservation amount is not exact base units" })
-    if (sameAwardAsset({ currency: otherTerms.currency, decimals: otherTerms.decimals, network: otherTerms.network ?? null, ...otherTerms.asset === undefined ? {} : { asset: otherTerms.asset } }, terms, reviewed.network, snapshot.asset_address)) {
-      const otherOnTop = otherTerms.split?.researcherBasisPoints === 10000 && otherTerms.split?.slopBasisPoints === securityFeeOnTopBasisPoints
-      outstanding = outstanding + (otherOnTop && gross > 0n ? sponsoredReservedBase(gross) : gross)
-    }
+  const outstanding = outstandingReservations(program.projectId, terms, reviewed.network, snapshot, context.caseId) catch effect (error) => match (error) {
+    when ReservationsUnreadable: throw new RowMismatch({ text: "security_award_reservations", issue: error.reason });
+    default: throw error;
   }
   if (free - outstanding < vaultGross) return try refuse("paymentFundsUnavailable")
   const source = try randomToken(32)
