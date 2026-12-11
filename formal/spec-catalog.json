@@ -34987,7 +34987,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "241fea34c7f769ddd1682e29a0e0e34ebad2882f254723831d908e3099c01c39",
+      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35000,19 +35000,19 @@
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 238
+          "line": 242
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 266
+          "line": 270
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 349
+          "line": 353
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 464
+          "line": 468
         }
       ],
       "rules": [
@@ -35093,7 +35093,7 @@
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 243,
+          "line": 247,
           "definitions": [
             "listLimit",
             "funded",
@@ -35102,14 +35102,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 271,
+          "line": 275,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 284,
+          "line": 288,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -35120,7 +35120,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 333,
+          "line": 337,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -35128,7 +35128,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 361,
+          "line": 365,
           "definitions": [
             "counted",
             "windowWeight",
@@ -35137,7 +35137,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 382,
+          "line": 386,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -35148,7 +35148,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 400,
+          "line": 404,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -35164,14 +35164,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 451,
+          "line": 455,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 470,
+          "line": 474,
           "definitions": [
             "StandingsView",
             "standingsView"

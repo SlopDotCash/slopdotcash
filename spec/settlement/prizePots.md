@@ -229,6 +229,10 @@ and none from an origin that answers 404 for that read; wallet binding consent s
 registered prize vault as a prize deployment; and a keeper given the site
 origin serves every registered pot on its network, each still verified against
 the reviewed factory before use.
+On every prize network the prize attester's run, before its bindings, records
+each finalized committed award of a registered pot whose deployment verifies,
+frozen or not, as a reserved payout of that pot the contributor can authorize,
+and marks it paid once the chain records its payment.
 
 ```quint
 pure def servedPrize(status: PotStatus, hasDeployment: bool): bool =
