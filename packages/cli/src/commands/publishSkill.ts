@@ -230,6 +230,7 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   const block = content.slice(openLength, blockEnd);
   const top = new Map<string, string>();
   const metadata = new Map<string, string>();
+  const seenKeys = new Set<string>();
   let inMetadata = false;
 
   for (const rawLine of block.split(/\r?\n/u)) {
@@ -242,6 +243,7 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
       const key = rawLine.slice(0, sep).trim();
       const parsed = parseScalar(rawLine.slice(sep + 1));
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
+      if (metadata.has(key)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${key}.` };
       metadata.set(key, parsed);
       continue;
     }
@@ -255,6 +257,8 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
         message: `Unexpected key in SKILL.md frontmatter: ${key}. Allowed properties are: ${[...ALLOWED_FRONTMATTER_KEYS].sort().join(", ")}.`,
       };
     }
+    if (seenKeys.has(key)) return { ok: false, message: `Duplicate key in SKILL.md frontmatter: ${key}.` };
+    seenKeys.add(key);
     const rest = rawLine.slice(sep + 1);
     if (key === "metadata") {
       if (rest.trim() !== "" && !/^\s+#/u.test(rest)) return { ok: false, message: "Frontmatter metadata must be a YAML mapping." };
