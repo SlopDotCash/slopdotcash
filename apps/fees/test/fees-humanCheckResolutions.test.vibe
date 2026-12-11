@@ -1,0 +1,174 @@
+// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"
+import { assert, layer } from "@effect/vitest"
+import { FetchHttpClient } from "effect/http"
+import { type Abi, encodeCall, keccak } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { type Anvil, anvil, artifact, deploy, forgeBuild } from "@repo/platform/testing/chains"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { type HumanCheckResolverVars, resolutionPass } from "../src/humanChecks/resolve.vibe"
+
+const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pathname
+const fee = 20_000_000n
+const at = "2026-12-11T00:00:00.000Z"
+
+interface Bench {
+  readonly chain: Anvil
+  readonly abi: Abi
+  readonly tokenAbi: Abi
+  readonly deposits: `0x${string}`
+  readonly token: `0x${string}`
+  readonly resolverKey: string
+  readonly requester: `0x${string}`
+  readonly checker: `0x${string}`
+  readonly feeWallet: `0x${string}`
+}
+
+class Chain extends Context.Service<Chain, Bench>()("test/HumanCheckResolutionChain") {}
+
+effect function send(chain: Anvil, from: `0x${string}`, to: `0x${string}`, data: `0x${string}`) {
+  const receipt = try promise(() => chain.transact({ from, to, data, gas: 1_000_000n }))
+  if (receipt.status !== "success") return try die(new Error(`${data.slice(0, 10)} reverted`))
+  return receipt
+}
+
+const ChainStarted = Layer.effect(Chain, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 31337, finalityDepth: 2 })), (started) => promise(() => started.close()))
+  const built = try acquireRelease(promise(() => forgeBuild(contracts, ["src/HumanCheckDeposits.sol", "test/HumanCheckToken.sol"])), (output) => promise(() => output.close()))
+  const [ownerAccount, resolverAccount, feeAccount, requesterAccount, checkerAccount] = chain.accounts
+  if (ownerAccount === undefined || resolverAccount === undefined || feeAccount === undefined || requesterAccount === undefined || checkerAccount === undefined)
+    return try die(new Error("anvil has fewer than five accounts"))
+  const owner = ownerAccount.address
+  const token = try promise(() => deploy(chain, `${built.out}/HumanCheckToken.sol/HumanCheckToken.json`, [], owner))
+  const depositsPath = `${built.out}/HumanCheckDeposits.sol/HumanCheckDeposits.json`
+  const deposits = try promise(() => deploy(chain, depositsPath, [token, feeAccount.address, owner, resolverAccount.address], owner))
+  const tokenAbi = (try promise(() => artifact(`${built.out}/HumanCheckToken.sol/HumanCheckToken.json`))).abi
+  const abi = (try promise(() => artifact(depositsPath))).abi
+  try send(chain, owner, token, try encodeCall(tokenAbi, "mint", [requesterAccount.address, 10n * fee]))
+  try send(chain, requesterAccount.address, token, try encodeCall(tokenAbi, "approve", [deposits, 10n * fee]))
+  try send(chain, owner, deposits, try encodeCall(abi, "setDepositsPaused", [false]))
+  return { chain, abi, tokenAbi, deposits, token, resolverKey: resolverAccount.privateKey, requester: requesterAccount.address, checker: checkerAccount.address, feeWallet: feeAccount.address }
+})
+
+const DirectDb = Layer.effect(D1, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SUBMISSION_FEE_DB: "human-check-resolutions" } })), (running) => promise(() => running.dispose()))
+  const applied = try promise(() => migrate(mf, "SUBMISSION_FEE_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SUBMISSION_FEE_DB"))
+  return try Layer.build(d1(db)).pipe(Effect.map((context) => Context.get(context, D1)))
+})
+
+const Services = Layer.mergeAll(ChainStarted, DirectDb, webCrypto, FetchHttpClient.layer)
+
+let sequence = 0
+
+effect function balanceOf(bench: Bench, who: `0x${string}`) {
+  const data = try encodeCall(bench.tokenAbi, "balanceOf", [who])
+  const answer = try promise(() => bench.chain.rpc("eth_call", [{ to: bench.token, data }, "latest"]))
+  return try orDie(Effect.try(() => BigInt(String(answer))))
+}
+
+function word(seed: number) {
+  return `0x${seed.toString(16).padStart(64, "0")}` as `0x${string}`
+}
+
+effect function onChain(bench: Bench, disputeIt: boolean) {
+  sequence += 1
+  const checkId = word(0xc0de00 + sequence)
+  const depositId = keccak(`0x${"0".repeat(24)}${bench.requester.slice(2).toLowerCase()}${checkId.slice(2)}` as `0x${string}`).toLowerCase() as `0x${string}`
+  try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "deposit", [checkId, fee, 8500]))
+  try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "assignChecker", [depositId, bench.checker]))
+  try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "deliver", [depositId, word(0xdd)]))
+  if (disputeIt) try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "dispute", [depositId, word(0xee)]))
+  return { checkId, depositId }
+}
+
+effect function recorded(bench: Bench, ids: { readonly checkId: string; readonly depositId: string }, uphold: boolean, contract?: string) {
+  const db = try D1
+  const target = contract ?? bench.deposits.toLowerCase()
+  try db.batch([
+    sql`INSERT INTO human_checks (check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
+        fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
+      VALUES (${ids.checkId}, ${ids.depositId}, '501', ${bench.requester.toLowerCase()}, 'anvil', 31337, ${target}, ${bench.token.toLowerCase()},
+        ${bench.feeWallet.toLowerCase()}, 'ChangeReview', ${Number(fee)}, 8500, 7001, ${at}, 'Disputed', '502', '{}', 1, ${at})`,
+    sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, model, provider, evidence_digest,
+        confidence_hundredths, moderator_github_id, decided_at)
+      VALUES (${ids.checkId}, ${ids.depositId}, 'anvil', 31337, ${target}, ${uphold ? 1 : 0}, 0, '', '', '', 0, '18633264', ${at})`,
+  ])
+}
+
+function vars(bench: Bench, mode: string, key?: string): HumanCheckResolverVars {
+  return {
+    SLOP_ENVIRONMENT: "local",
+    HUMAN_CHECKS_MODE: mode,
+    HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase() }),
+    HUMAN_CHECKS_RPC_URL: bench.chain.url,
+    ...(key === undefined ? {} : { HUMAN_CHECK_RESOLVER_KEY: key }),
+  }
+}
+
+schema SendRow { readonly refund: number; readonly status: string }
+
+effect function sendsOf(checkId: string) {
+  return try rows(SendRow, sql`SELECT refund, status FROM human_check_resolver_sends WHERE check_id = ${checkId} ORDER BY id`)
+}
+
+layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect("Off reads nothing and dry run signs nothing, and live needs a well-formed key", () => effect {
+    const bench = try Chain
+    const ids = try onChain(bench, true)
+    try recorded(bench, ids, false)
+    const off = try resolutionPass(vars(bench, "off"))
+    const dry = try resolutionPass(vars(bench, "dry_run", bench.resolverKey))
+    const keyless = Effect.as(resolutionPass(vars(bench, "live")), "ran") catch effect (error) => { return error._tag }
+    assert.deepStrictEqual(
+      { off: off.status, dry: [dry.status, dry.wouldSign, dry.signed], keyless, sends: try sendsOf(ids.checkId) },
+      { off: "off", dry: ["ran", 1, 0], keyless: "HumanCheckResolverRefused", sends: [] },
+    )
+  })
+
+  it.effect("Live signs only the recorded outcome of a disputed deposit, records it before broadcast and settles it once from the finalized receipt", () => effect {
+    const bench = try Chain
+    const refunded = try onChain(bench, true)
+    try recorded(bench, refunded, true)
+    const undisputed = try onChain(bench, false)
+    try recorded(bench, undisputed, false)
+    const requesterBefore = try balanceOf(bench, bench.requester)
+    const first = try resolutionPass(vars(bench, "live", bench.resolverKey))
+    const afterSign = try sendsOf(refunded.checkId)
+    try promise(() => bench.chain.mine(3))
+    const second = try resolutionPass(vars(bench, "live", bench.resolverKey))
+    const requesterAfter = try balanceOf(bench, bench.requester)
+    assert.deepStrictEqual(
+      {
+        firstRefused: first.refused,
+        afterSign,
+        secondSigned: second.signed,
+        settled: try sendsOf(refunded.checkId),
+        undisputed: try sendsOf(undisputed.checkId),
+        refunded: requesterAfter - requesterBefore,
+      },
+      {
+        firstRefused: 1,
+        afterSign: [{ refund: 1, status: "signed" }],
+        secondSigned: 0,
+        settled: [{ refund: 1, status: "finalized" }],
+        undisputed: [],
+        refunded: fee,
+      },
+    )
+  })
+
+  it.effect("The database refuses a send that differs from the recorded decision", () => effect {
+    const bench = try Chain
+    const ids = try onChain(bench, true)
+    try recorded(bench, ids, false)
+    const refusedInsert = Effect.as((try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver,
+        evm_nonce, tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
+      VALUES (${ids.checkId}, ${ids.depositId}, 'anvil', 31337, ${bench.deposits.toLowerCase()}, 1, ${bench.checker.toLowerCase()}, 0,
+        ${word(1)}, '0x02', '1', ${at}, 'signed', ${at})`), "inserted") catch effect (error) => { return error._tag }
+    assert.strictEqual(refusedInsert, "ConstraintViolation")
+  })
+})

@@ -41,6 +41,7 @@ interface Bench {
   readonly requester: `0x${string}`
   readonly checker: `0x${string}`
   readonly stranger: `0x${string}`
+  readonly resolver: `0x${string}`
   readonly startBlock: number
 }
 
@@ -78,7 +79,7 @@ const ChainStarted = Layer.effect(Chain, effect {
     try send(chain, who, token, try encodeCall(tokenAbi, "approve", [deposits, 10n * fee]))
   }
   try send(chain, owner, deposits, try encodeCall(abi, "setDepositsPaused", [false]))
-  return { chain, abi, tokenAbi, deposits, token, owner, feeWallet, requester, checker, stranger, startBlock }
+  return { chain, abi, tokenAbi, deposits, token, owner, feeWallet, requester, checker, stranger, resolver, startBlock }
 })
 
 effect function send(chain: Anvil, from: `0x${string}`, to: `0x${string}`, data: `0x${string}`) {
@@ -367,9 +368,17 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const byModerator = try call(moderatorId, "POST", `/api/v1/human-checks/${check.checkId}/decision`, { uphold: false })
     const twice = try call(moderatorId, "POST", `/api/v1/human-checks/${check.checkId}/decision`, { uphold: true })
     const decisions = try rows(DecisionRow, sql`SELECT uphold, by_bot, moderator_github_id, model FROM human_check_decisions WHERE check_id = ${check.checkId}`)
+    const resolved = try send(bench.chain, bench.resolver, bench.deposits, try encodeCall(bench.abi, "resolve", [check.depositId, false]))
+    try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver, evm_nonce, tx_id, raw_tx,
+        maximum_native_wei, signed_at, status, status_at)
+      VALUES (${check.checkId}, ${check.depositId}, 'anvil', ${bench.chain.chainId}, ${bench.deposits.toLowerCase()}, 0, ${bench.resolver.toLowerCase()}, 0,
+        ${resolved.transactionHash.toLowerCase()}, '0x02', '1', '2026-12-11T00:00:00.000Z', 'signed', '2026-12-11T00:00:00.000Z')`)
+    try scanned(bench)
+    const settled = try call(checkerId, "GET", `/api/v1/human-checks/${check.checkId}`)
     assert.deepStrictEqual(
-      { report, again, notices, readings: readings.map((row) => [row.available, row.model, row.provider]), byRequester: byRequester.status, byModerator: [byModerator.status, (byModerator.body.decision as { uphold?: boolean } | null)?.uphold], twice: twice.status, decisions },
+      { settled: settled.body.phase, report, again, notices, readings: readings.map((row) => [row.available, row.model, row.provider]), byRequester: byRequester.status, byModerator: [byModerator.status, (byModerator.body.decision as { uphold?: boolean } | null)?.uphold], twice: twice.status, decisions },
       {
+        settled: "Released",
         report: { decided: 0, escalated: 1, skipped: 0 },
         again: { decided: 0, escalated: 0, skipped: 0 },
         notices: [{ recipient_github_id: moderatorId, kind: "human_check_dispute_review", action_path: `/api/v1/human-checks/${check.checkId}` }],

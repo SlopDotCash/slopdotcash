@@ -1,0 +1,255 @@
+// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+import { type Address, EvmRpc, type Hex, evmRpc } from "@repo/platform/chain/evm"
+import { isoAt } from "@repo/platform/clock"
+import { ConfigInvalid, tierOf } from "@repo/platform/config"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import {
+  type DepositRecord,
+  type PublishedDeposits,
+  type RecordedDecision,
+  type ResolutionIntent,
+  productionDeposits,
+  resolutionMaySign,
+  resolverSigns,
+  stagingDeposits,
+} from "../../gen/fees__humanCheckResolutions.effect.vibe"
+import type { Mode } from "../../gen/fees__runtime.effect.vibe"
+import { gasLimitFor, productionCeilings, withinNativeCeilings } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import { wholeBig } from "../evm/abi.ts"
+import { transactionId } from "../submissionFee/abi.ts"
+import { type HumanCheckResolverKey, depositRecordOf, depositsCalldata, humanCheckResolverKey, resolveCalldata } from "./abi.ts"
+
+export interface HumanCheckResolverVars {
+  readonly SLOP_ENVIRONMENT?: string
+  readonly HUMAN_CHECKS_MODE?: string
+  readonly HUMAN_CHECKS_TERMS?: string
+  readonly HUMAN_CHECKS_RPC_URL?: string
+  readonly HUMAN_CHECK_RESOLVER_KEY?: string
+}
+
+export error HumanCheckResolverRefused { issue: string }
+
+export interface ResolutionRun {
+  readonly status: "off" | "ran"
+  readonly mode: Mode
+  readonly reconciled: number
+  readonly wouldSign: number
+  readonly signed: number
+  readonly refused: number
+}
+
+schema LocalDeposits {
+  readonly chainId: number
+  readonly contract: string
+}
+
+schema DecidedRow {
+  readonly check_id: string
+  readonly deposit_id: string
+  readonly network: string
+  readonly chain_id: number
+  readonly contract: string
+  readonly uphold: number
+  readonly by_bot: number
+  readonly model: string
+  readonly provider: string
+  readonly evidence_digest: string
+  readonly confidence_hundredths: number
+  readonly moderator_github_id: string | null
+}
+
+schema OpenSend {
+  readonly id: number
+  readonly check_id: string
+  readonly resolver: string
+  readonly evm_nonce: number
+  readonly tx_id: string
+  readonly raw_tx: string
+  readonly contract: string
+}
+
+schema Spent { readonly spent: number }
+
+const address = /^0x[0-9a-f]{40}$/u
+const perRun = 10
+
+function refused(issue: string) {
+  return new HumanCheckResolverRefused({ issue })
+}
+
+export effect function resolverMode(text: string | undefined): Mode!ConfigInvalid {
+  const value = (text ?? "off").trim()
+  if (value === "off" || value === "") return "Off"
+  if (value === "dry_run") return "DryRun"
+  if (value === "live") return "Live"
+  throw new ConfigInvalid({ name: "HUMAN_CHECKS_MODE", issue: "not off, dry_run or live" })
+}
+
+effect function localDeposits(text: string | undefined) {
+  if (text === undefined || text.trim() === "") return { chainId: 0, contract: "" } satisfies PublishedDeposits
+  const parsed: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "not JSON" }) })
+  const terms = Schema.decodeUnknownEffect(LocalDeposits)(parsed) catch effect () => { throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "does not match its schema" }) }
+  if (!address.test(terms.contract) || !Number.isSafeInteger(terms.chainId) || terms.chainId <= 0)
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "needs a positive chain id and a lowercase contract address" })
+  return { chainId: terms.chainId, contract: terms.contract } satisfies PublishedDeposits
+}
+
+export effect function publishedDeposits(vars: HumanCheckResolverVars) {
+  const tier = try tierOf(vars.SLOP_ENVIRONMENT)
+  if (tier !== "local" && (vars.HUMAN_CHECKS_TERMS ?? "").trim() !== "")
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "only a local environment names its own terms" })
+  if (tier === "production") return productionDeposits
+  if (tier === "staging") return stagingDeposits
+  return try localDeposits(vars.HUMAN_CHECKS_TERMS)
+}
+
+function decisionOf(row: DecidedRow): RecordedDecision {
+  return {
+    depositId: row.deposit_id,
+    chainId: row.chain_id,
+    contract: row.contract,
+    uphold: row.uphold === 1,
+    byBot: row.by_bot === 1,
+    model: row.model,
+    provider: row.provider,
+    evidenceDigest: row.evidence_digest,
+    confidenceHundredths: row.confidence_hundredths,
+    moderator: row.moderator_github_id === null ? 0 : Number(row.moderator_github_id),
+  }
+}
+
+effect function recordOnChain(depositId: string, contract: string) {
+  const data = depositsCalldata(depositId)
+  if (data === undefined) throw refused("A decided deposit id is malformed")
+  const answer = try (try EvmRpc).call({ to: contract as Address, data, block: "latest" })
+  const record = depositRecordOf(answer)
+  if (record === undefined) throw refused("The deposits answer is not a deposit record")
+  return record
+}
+
+effect function spentToday(nowMs: number) {
+  const day = (try isoAt(nowMs)).slice(0, 10)
+  const row = try first(Spent, sql`SELECT coalesce(sum(CAST(maximum_native_wei AS INTEGER)), 0) AS spent FROM human_check_resolver_sends
+    WHERE substr(signed_at, 1, 10) = ${day} AND status IN ('signed', 'finalized')`)
+  return row?.spent ?? 0
+}
+
+effect function feesPerGas() {
+  const evm = try EvmRpc
+  const base = (try evm.head("latest")).baseFeePerGas
+  if (base === undefined) throw refused("The base fee is unavailable")
+  const priority = evm.maxPriorityFee() catch effect () => {
+    const price = try evm.gasPrice()
+    return price > base ? price - base : 0n
+  }
+  return { maxFeePerGas: (base * 12n) / 10n + priority, maxPriorityFeePerGas: priority }
+}
+
+effect function signAndRecord(row: DecidedRow, intent: ResolutionIntent, key: HumanCheckResolverKey) {
+  const evm = try EvmRpc
+  const data = resolveCalldata(intent)
+  if (data === undefined) throw refused("The resolution intent is malformed")
+  try evm.call({ to: intent.contract as Address, data, block: "latest", from: key.address })
+  const nonce = Number(try evm.nonce(key.address, "pending"))
+  const estimate = Number(try evm.estimateGas({ to: intent.contract as Address, data, from: key.address }))
+  const fees = try feesPerGas()
+  const gas = gasLimitFor(estimate)
+  const nowMs = try Clock.currentTimeMillis
+  const gasLimit = wholeBig(gas)
+  if (gasLimit === undefined || !Number.isSafeInteger(nonce)) throw refused("The gas limit or nonce is out of range")
+  const maximumBig = gasLimit * fees.maxFeePerGas
+  const maximum = maximumBig > 9007199254740991n ? Number.MAX_SAFE_INTEGER : Number(maximumBig)
+  if (!withinNativeCeilings(maximum, try spentToday(nowMs), productionCeilings)) return "over_budget" as const
+  const raw = try Effect.tryPromise({
+    try: () => key.sign({ intent, nonce, gas: gasLimit, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas }),
+    catch: () => refused("The resolver key could not sign"),
+  })
+  if (raw === undefined) throw refused("The resolver key refused the intent")
+  const txId = transactionId(raw)
+  const at = try isoAt(nowMs)
+  try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver, evm_nonce,
+      tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
+    VALUES (${row.check_id}, ${row.deposit_id}, ${row.network}, ${row.chain_id}, ${row.contract}, ${intent.refund ? 1 : 0}, ${key.address},
+      ${nonce}, ${txId}, ${raw}, ${maximumBig.toString()}, ${at}, 'signed', ${at})`)
+  try broadcast(raw)
+  return "signed" as const
+}
+
+effect function broadcast(raw: Hex) {
+  const hash = (try EvmRpc).sendRaw(raw) catch effect (error) => {
+    if (error._tag === "RpcRefused" && /already known|nonce too low/iu.test(error.message)) return undefined
+    throw error
+  }
+  if (hash !== undefined && hash.toLowerCase() !== transactionId(raw).toLowerCase()) throw refused("The broadcast hash differs from the recorded bytes")
+}
+
+function settleSend(id: number, status: "finalized" | "failed", at: string) {
+  return sql`UPDATE human_check_resolver_sends SET status = ${status}, status_at = ${at} WHERE id = ${id} AND status = 'signed'`
+}
+
+effect function reconcile(send: OpenSend, live: boolean) {
+  const evm = try EvmRpc
+  const at = try isoAt(try Clock.currentTimeMillis)
+  const receipt = try evm.receipt(send.tx_id as Hex)
+  const finalized = (try evm.head("finalized")).number
+  if (receipt !== undefined) {
+    if (receipt.blockNumber > finalized) return
+    if (receipt.from.toLowerCase() !== send.resolver || receipt.to?.toLowerCase() !== send.contract) throw refused("A resolution receipt names other parties")
+    try (try D1).run(settleSend(send.id, receipt.status === "success" ? "finalized" : "failed", at))
+    return
+  }
+  if ((try evm.transaction(send.tx_id as Hex)) !== undefined) return
+  if ((try evm.nonce(send.resolver as Address, "finalized")) > (wholeBig(send.evm_nonce) ?? 0n)) {
+    try (try D1).run(settleSend(send.id, "failed", at))
+    return
+  }
+  if (live) try broadcast(send.raw_tx as Hex)
+}
+
+export effect function resolutionPass(vars: HumanCheckResolverVars) {
+  const mode = try resolverMode(vars.HUMAN_CHECKS_MODE)
+  const published = try publishedDeposits(vars)
+  const idle: ResolutionRun = { status: "off", mode, reconciled: 0, wouldSign: 0, signed: 0, refused: 0 }
+  if (mode === "Off" || published.contract === "") return idle
+  const url = (vars.HUMAN_CHECKS_RPC_URL ?? "").trim()
+  if (url === "") throw refused("The resolver needs HUMAN_CHECKS_RPC_URL")
+  const secret = (vars.HUMAN_CHECK_RESOLVER_KEY ?? "").trim()
+  const key = mode === "Live" && secret !== "" ? humanCheckResolverKey(secret) : undefined
+  if (mode === "Live" && key === undefined) throw refused("Live resolution needs a well-formed HUMAN_CHECK_RESOLVER_KEY")
+  const signs = resolverSigns(mode, published, key !== undefined)
+  const chainId = wholeBig(published.chainId)
+  if (chainId === undefined) throw refused("The published chain id is out of range")
+  provide evmRpc({ urls: Redacted.make([url, url]), chainId }) {
+    if (Number(try (try EvmRpc).chainId()) !== published.chainId) throw refused("The chain identity differs from the published deposits")
+    const counts = { reconciled: 0, wouldSign: 0, signed: 0, refused: 0 }
+    for (const send of try rows(OpenSend, sql`SELECT id, check_id, resolver, evm_nonce, tx_id, raw_tx, contract FROM human_check_resolver_sends
+        WHERE status = 'signed' AND contract = ${published.contract} ORDER BY id LIMIT ${perRun}`)) {
+      try reconcile(send, signs)
+      counts.reconciled += 1
+    }
+    const decided = try rows(DecidedRow, sql`SELECT d.check_id, d.deposit_id, d.network, d.chain_id, d.contract, d.uphold, d.by_bot, d.model,
+        d.provider, d.evidence_digest, d.confidence_hundredths, d.moderator_github_id
+      FROM human_check_decisions d JOIN human_checks c ON c.check_id = d.check_id
+      WHERE c.phase = 'Disputed' AND d.contract = ${published.contract} AND d.chain_id = ${published.chainId}
+        AND NOT EXISTS (SELECT 1 FROM human_check_resolver_sends s WHERE s.check_id = d.check_id AND s.status IN ('signed', 'finalized'))
+      ORDER BY d.decided_at, d.check_id LIMIT ${perRun}`)
+    for (const row of decided) {
+      const decision = decisionOf(row)
+      const intent: ResolutionIntent = { chainId: published.chainId, contract: published.contract, depositId: row.deposit_id, refund: decision.uphold }
+      const record: DepositRecord = try recordOnChain(row.deposit_id, published.contract)
+      if (!resolutionMaySign(intent, decision, published, record)) {
+        counts.refused += 1
+        continue
+      }
+      if (!signs || key === undefined) {
+        counts.wouldSign += 1
+        try Console.log(JSON.stringify({ event: "human_check_resolution_dry_run", checkId: row.check_id, depositId: row.deposit_id, refund: intent.refund }))
+        continue
+      }
+      const outcome = try signAndRecord(row, intent, key)
+      if (outcome === "signed") counts.signed += 1
+      else counts.refused += 1
+    }
+    return { status: "ran", mode, ...counts } satisfies ResolutionRun
+  }
+}

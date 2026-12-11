@@ -9,18 +9,19 @@ import { ReportDepositsLive } from "@repo/security/live"
 import { SubmissionFeeItemsLive } from "@repo/slopbot/live"
 import { submissionFeeAnyAny } from "../client/refusals.vibe"
 import { feeNetworks } from "../../gen/backend__submissionFeeTerms.ts"
+import { type HumanCheckResolverVars, resolutionPass } from "../humanChecks/resolve.vibe"
 import { SubmissionFeeSignersLive } from "../signer/resolver.vibe"
 import { type DepositRun, type SubmissionFeeWorkerEnv, depositPass, ratePassOf } from "../submissionFee/run.vibe"
 import { message } from "../submissionFee/steps.vibe"
 
-export interface Env extends SubmissionFeeWorkerEnv {
+export interface Env extends SubmissionFeeWorkerEnv, HumanCheckResolverVars {
   readonly SUBMISSION_FEE_DB: D1Database
 }
 
 const depositCron = "*/5 * * * *"
 const rateCron = "7 * * * *"
 
-service SubmissionFeeWorkerEnvironment { readonly env: SubmissionFeeWorkerEnv }
+service SubmissionFeeWorkerEnvironment { readonly env: SubmissionFeeWorkerEnv & HumanCheckResolverVars }
 
 error SubmissionFeeScheduleUnknown { cron: string; message: string }
 error SubmissionFeeRunFailed { cron: string; message: string }
@@ -34,7 +35,13 @@ effect function scheduledRun(cron: string) {
   if (cron === depositCron) {
     const result = try depositPass(env, feeNetworks)
     try Console.log(JSON.stringify({ event: "submission_fee_run", cron, result }))
+    const resolutions = resolutionPass(env) catch effect (error) => {
+      try Console.error(JSON.stringify({ event: "human_check_resolution_error", error: message(error) }))
+      return undefined
+    }
+    try Console.log(JSON.stringify({ event: "human_check_resolution_run", result: resolutions ?? null }))
     if (failedNetworks(result)) throw new SubmissionFeeRunFailed({ cron, message: "submission_fee_operation_failed" })
+    if (resolutions === undefined) throw new SubmissionFeeRunFailed({ cron, message: "human_check_resolution_failed" })
     return
   }
   if (cron === rateCron) {
