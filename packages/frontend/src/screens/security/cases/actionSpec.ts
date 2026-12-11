@@ -181,6 +181,11 @@ function decideSpec(record: SecurityCase): ActionSpec {
 }
 
 /** @throws {never} */
+function currentFirst(options: ReadonlyArray<readonly [string, string]>, current: string | undefined): ReadonlyArray<readonly [string, string]> {
+  return [...options.filter(([value]) => value === current), ...options.filter(([value]) => value !== current)];
+}
+
+/** @throws {never} */
 export function actionSpec(action: string, record: SecurityCase): ActionSpec | null {
   switch (action) {
     case "verify-link":
@@ -217,14 +222,17 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
             name: "remediationState",
             label: "Remediation state",
             kind: "select",
-            options: [
-              ["investigating", "Investigating"],
-              ["fixing", "Fixing"],
-              ["retest", "Retest"],
-              ["resolved", "Resolved"],
-              ["mitigation-verified", "Mitigated"],
-              ["reopened", "Reopened"],
-            ],
+            options: currentFirst(
+              [
+                ["investigating", "Investigating"],
+                ["fixing", "Fixing"],
+                ["retest", "Retest"],
+                ["resolved", "Resolved"],
+                ["mitigation-verified", "Mitigated"],
+                ["reopened", "Reopened"],
+              ],
+              record.remediationState,
+            ),
           },
           { name: "patchDigest", label: "Patch SHA-256", kind: "text", when: { field: "remediationState", values: ["retest", "resolved", "mitigation-verified"] } },
           { name: "evidenceReference", label: "Evidence ref", kind: "text", optional: true, requiredWhen: { field: "remediationState", values: ["resolved", "mitigation-verified"] } },
@@ -240,11 +248,14 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
             name: "disclosureState",
             label: "Disclosure state",
             kind: "select",
-            options: [
-              ["embargoed", "Embargoed"],
-              ["redaction-approved", "Redaction approved"],
-              ["disclosed", "Disclosed"],
-            ],
+            options: currentFirst(
+              [
+                ["embargoed", "Embargoed"],
+                ["redaction-approved", "Redaction approved"],
+                ["disclosed", "Disclosed"],
+              ],
+              record.disclosureState,
+            ),
           },
           { name: "evidenceReference", label: "Approval ref", kind: "text" },
           { name: "redactedContentDigest", label: "Redacted SHA-256", kind: "text", optional: true, requiredWhen: { field: "disclosureState", values: ["redaction-approved", "disclosed"] } },
