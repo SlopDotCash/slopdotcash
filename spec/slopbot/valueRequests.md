@@ -790,11 +790,18 @@ checks its own secret: in constant time, and a secret shorter than 32
 characters counts as unset. Without it the request gets the API's ordinary
 not-found answer. With it a method other than `GET` or `HEAD` answers 405
 `method_not_allowed`; a read answers
-`{ schema: "slop-value-queue-v1", generatedAt, rows }`, one row per
-repository (owner and name as received), state, outcome and reason with its
-count of requests, its count of distinct pull requests and how many of its
-requests are due now, with `Cache-Control: no-store`. A request never claimed counts
-as `unread`. The answer names no pull request, delivery, installation or
+`{ schema: "slop-value-queue-v1", generatedAt, totals, rows }`, with
+`Cache-Control: no-store`. `totals` counts all requests, how many are due now,
+how many are completed and how many ended as `attempts-exhausted`, read from
+the processing table and a count of requests without joining them, so the
+routine check every half hour stays cheap. `rows` is empty unless the request
+asks for `?rows=1`; then it holds one row per repository (owner and name as
+received), state, outcome and reason with its count of requests, its count of
+distinct pull requests and how many of its requests are due now. That join
+reads every request, so it is for an operator looking by hand, never a
+scheduled check. A request never claimed counts as `unread` and as due.
+Operator decision, 11 December 2026: the half-hourly alert's full join was
+the heaviest read on the database. The answer names no pull request, delivery, installation or
 model text, and the read writes nothing. Operator decision, 4 December 2026.
 
 ```quint
