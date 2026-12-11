@@ -176,7 +176,7 @@ export function InlineMarkdown({ text, file = "", className }: { text: string; f
   return <span className={className}>{inline(text, file)}</span>;
 }
 
-function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
+export function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
   const lines = text.trim().split("\n");
   const blocks: { at: number; block: string }[] = [];
   let current: string[] = [];
@@ -194,7 +194,7 @@ function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
     const line = lines[i];
     if (fenceChar) {
       current.push(line);
-      const close = new RegExp(`^\\s*${fenceChar}{${fenceLen},}\\s*$`);
+      const close = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}\\s*$`);
       if (close.test(line)) {
         fenceChar = "";
         fenceLen = 0;
@@ -205,7 +205,7 @@ function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
       flush();
       continue;
     }
-    const open = /^\s*(`{3,}|~{3,})/.exec(line);
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
     if (open) {
       if (current.length) flush();
       startLine = i;
