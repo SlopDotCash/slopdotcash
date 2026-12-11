@@ -1,0 +1,142 @@
+import { assert, layer } from "@effect/vitest"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, solanaRpc } from "@repo/platform/chain/solana"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { outbound } from "@repo/platform/http"
+import { NETWORKS, PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import type { Instruction } from "../src/chain/solana/transactions.ts"
+import { PolicyInvalid, reviewedEntries } from "../src/vault/policy.vibe"
+import { DeploymentRefused } from "../src/signer/evm.vibe"
+import { SolanaPrizePin } from "../src/vault/pins.vibe"
+import { verifySolanaPrize } from "../src/vault/solanaPrize.vibe"
+import { type PrizeChain, accountData, createPrize, deposit, freeze, prizeChain, proposeRotation, removeUpgradeAuthority, word } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+service Bench {
+  readonly chain: PrizeChain
+  readonly pin: SolanaPrizePin
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly terms: { readonly windowStart: bigint; readonly windowEnd: bigint; readonly payoutDeadline: bigint }
+}
+
+const DAY = 86_400n
+const AMOUNT = 1_000_000n
+const VERIFY = '(spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")'
+
+effect function send(chain: PrizeChain, payer: Keypair, instructions: () => ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []) {
+  const built = try Effect.try(instructions)
+  try promise(() => submit(chain, payer, built, keys))
+}
+
+effect function fresh() {
+  return (try Effect.try(() => keypair())).address
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try prizeChain()
+  const { addresses, keys, mint } = chain
+  const owner = keys.sponsor.address
+  const time = (try promise(() => finalizedTime(chain))).time
+  const now = try Effect.try(() => BigInt(time))
+  const terms = { windowStart: now - 10n, windowEnd: now + DAY, payoutDeadline: now + 16n * DAY }
+  const prizeId = word("5e".repeat(32))
+  const prize = addresses.prize(owner, prizeId)
+  try send(chain, keys.sponsor, () => [
+    createPrize(addresses, { ...terms, owner, mint, prizeId, rule: "split", statedAmount: AMOUNT }),
+    deposit(addresses, { depositor: owner, prize, mint, source: chain.sponsorTokens, amount: AMOUNT }),
+  ])
+  const programData = try promise(() => accountData(chain, addresses.programData()))
+  if (programData === undefined) return try die(new Error("No program data"))
+  const networkDomain = chain.config.network.slice(2)
+  const review = {
+    network: "solana-mainnet",
+    sourceCommit: "0".repeat(40),
+    programId: chain.programId,
+    codeSha256: try sha256Hex(programData.slice(45)),
+    registrar: keys.registrar.address,
+    identityAuthority: keys.identityAuthority.address,
+    splitSigner: keys.splitSigner.address,
+    feeRecipient: keys.feeRecipient.address,
+    networkDomain,
+    bindingDelaySeconds: chain.config.bindingDelay,
+  } satisfies ReviewedSolanaPrizeProgram
+  const pin = {
+    chain: "solana", kind: "prize", network: "solana-mainnet", programId: chain.programId, prize, owner, prizeId, mint, networkDomain,
+    genesisHash: NETWORKS["solana-mainnet"].genesisHash, splitSigner: keys.splitSigner.address,
+  } satisfies SolanaPrizePin
+  return { chain, pin, review, terms }
+})
+
+effect function verdict(pin: SolanaPrizePin, reviews: ReadonlyArray<ReviewedSolanaPrizeProgram>, token: "test" | "network" = "test") {
+  const { chain } = try Bench
+  provide solanaRpc({ urls: Redacted.make([chain.validator.url]), genesis: chain.validator.genesis }) {
+    const checked = token === "test" ? verifySolanaPrize(pin, reviews, (_network, mint) => mint === chain.mint) : verifySolanaPrize(pin, reviews)
+    return checked catch effect (error) => match (error) {
+      when DeploymentRefused: error.reason;
+      default: throw error;
+    }
+  }
+}
+
+effect function policyVerdict(deployments: ReadonlyArray<unknown>) {
+  const policy = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "solana", feeBasisPoints: PAYOUT_FEE_BASIS_POINTS, withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS, feeMode: "deduct-from-gross", deployments }
+  return reviewedEntries("prize-pot", policy, "ordinary") catch effect (error) => match (error) {
+    when PolicyInvalid: error.message;
+    default: throw error;
+  }
+}
+
+layer(Layer.provideMerge(Started, Layer.merge(webCrypto, outbound)), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect(`a program that still has an upgrade authority is refused (spec/contracts/solanaPrize.md, "The program's upgrade authority writes the Config once, with four distinct keys, a non-zero network and a binding delay of at most 14 days"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")`, () => effect {
+    const { pin, review } = try Bench
+    assert.strictEqual(try verdict(pin, [review]), "Solana prize program: Upgrade authority mismatch")
+  })
+
+  it.effect(`with no reviewed program every Solana prize pin is refused ${VERIFY}`, () => effect {
+    const { pin, review } = try Bench
+    assert.strictEqual(try verdict(pin, []), "Solana prize program is not reviewed")
+    assert.strictEqual(try verdict(pin, [{ ...review, programId: try fresh() }]), "Solana prize program is not reviewed")
+    assert.strictEqual(try verdict({ ...pin, genesisHash: NETWORKS["solana-devnet"].genesisHash }, [review]), "Only Solana mainnet prizes are supported")
+  })
+
+  it.effect(`a pinned prize the program derives is verified, and a project record holds it only in the prize pin shape ${VERIFY}`, () => effect {
+    const { chain, pin, review, terms } = try Bench
+    try send(chain, chain.keys.authority, () => [removeUpgradeAuthority(chain.addresses, { authority: chain.keys.authority.address })])
+    assert.deepStrictEqual(try verdict(pin, [review]), {
+      ...terms, rule: "split", mint: chain.mint, owner: chain.keys.sponsor.address, identityAuthority: chain.keys.identityAuthority.address,
+      splitSigner: chain.keys.splitSigner.address, free: AMOUNT, picksBatches: 0, frozen: false, rotationPending: false,
+    })
+    assert.strictEqual(try verdict(pin, [review], "network"), "Prize mint is not a prize token for the network")
+    assert.deepStrictEqual(try policyVerdict([pin]), [])
+    assert.strictEqual(try policyVerdict([{ ...pin, vault: pin.prize }]), "Invalid escrow policy fields")
+    assert.strictEqual(try policyVerdict([{ ...pin, prizeId: `0x${pin.prizeId.slice(2).toUpperCase()}` }]), "Invalid prize deployment")
+  })
+
+  it.effect(`a pin for another owner's address is refused ${VERIFY}`, () => effect {
+    const { chain, pin, review } = try Bench
+    const other = chain.keys.authority.address
+    assert.strictEqual(try verdict({ ...pin, owner: other }, [review]), "Prize address is not the program's prize for this owner and ID")
+    const derived = try Effect.try(() => chain.addresses.prize(other, pin.prizeId as Bytes32))
+    assert.strictEqual(try verdict({ ...pin, owner: other, prize: derived }, [review]), "Prize account differs from the pin")
+  })
+
+  it.effect(`a Config whose fee recipient differs from the review is refused ${VERIFY}`, () => effect {
+    const { pin, review } = try Bench
+    assert.strictEqual(try verdict(pin, [{ ...review, feeRecipient: try fresh() }]), "Solana prize Config differs from the review")
+    assert.strictEqual(try verdict(pin, [{ ...review, bindingDelaySeconds: 0n }]), "Solana prize Config differs from the review")
+    assert.strictEqual(try verdict(pin, [{ ...review, codeSha256: "0".repeat(64) }]), "Solana prize program bytes differ from the review")
+  })
+
+  it.effect(`a frozen program reports frozen and a pending rotation reports rotationPending (spec/contracts/solanaPrize.md, "The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending"; spec/contracts/solanaPrize.md, "The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct")`, () => effect {
+    const { chain, pin, review } = try Bench
+    const { addresses, keys } = chain
+    const next: Address = try fresh()
+    try send(chain, keys.authority, () => [proposeRotation(addresses, { registrar: keys.registrar.address, role: "identity_authority", next })], [keys.registrar])
+    const pending = try verdict(pin, [review])
+    assert.deepStrictEqual(typeof pending === "string" ? pending : { frozen: pending.frozen, rotationPending: pending.rotationPending, identityAuthority: pending.identityAuthority }, { frozen: false, rotationPending: true, identityAuthority: keys.identityAuthority.address })
+    try send(chain, keys.authority, () => [freeze(addresses, { registrar: keys.registrar.address })], [keys.registrar])
+    const frozen = try verdict(pin, [review])
+    assert.deepStrictEqual(typeof frozen === "string" ? frozen : { frozen: frozen.frozen, rotationPending: frozen.rotationPending }, { frozen: true, rotationPending: true })
+  })
+})
