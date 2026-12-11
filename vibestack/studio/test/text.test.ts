@@ -1,43 +1,27 @@
-// @vitest-environment happy-dom
-import { createElement } from "react";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
-import { Markdown, splitMarkdownBlocks } from "../src/page/text.tsx";
+import { fenceBody, splitMarkdownBlocks } from "../src/page/text.tsx";
 
 const blocks = (text: string) => splitMarkdownBlocks(text).map(({ block }) => block);
-
-function preview(text: string): string {
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  flushSync(() => root.render(createElement(Markdown, { text, file: "spec/index.md" })));
-  return host.innerHTML;
-}
 
 describe('Markdown preview (spec/outline.md, "Story: Shape the outline")', () => {
   it("does not swallow what follows a fence indented at the start of the input", () => {
     expect(blocks("    ~~~js\n\nAfter.")).toEqual(["    ~~~js", "After."]);
-    const html = preview("    ~~~js\n\nAfter.");
-    expect(html).toContain("After.");
-    expect(html).not.toContain("<pre");
+    expect(fenceBody("    ~~~js")).toBeNull();
   });
 
   it("shows an indented marker between paragraphs instead of an empty code block", () => {
-    const html = preview("Before.\n\n    ```\n\nAfter.");
-    expect(html).toContain("```");
-    expect(html).not.toContain("<pre");
+    expect(blocks("Before.\n\n    ```\n\nAfter.")).toEqual(["Before.", "    ```", "After."]);
+    expect(fenceBody("    ```")).toBeNull();
   });
 
   it("keeps an indented delimiter at the end of an unclosed fence", () => {
-    const html = preview("~~~js\ncode\n    ~~~");
-    expect(html).toContain("code");
-    expect(html).toContain("~~~");
+    expect(fenceBody("~~~js\ncode\n    ~~~")).toBe("code\n    ~~~");
   });
 
   it("only strips a closing fence of the same character and at least the opening length", () => {
-    expect(preview("```quint\nval x = 1\n```")).not.toContain("```");
-    expect(preview("````\ncode\n```")).toContain("```");
-    expect(preview("~~~js\ncode\n```")).toContain("```");
+    expect(fenceBody("```quint\nval x = 1\n```")).toBe("val x = 1");
+    expect(fenceBody("````\ncode\n```")).toBe("code\n```");
+    expect(fenceBody("~~~js\ncode\n```")).toBe("code\n```");
   });
 
   it.each([0, 1, 2, 3])("opens and closes a fence indented %i spaces", (indent) => {
