@@ -58,7 +58,7 @@ const attester: Handler = async (request) => {
     completions += 1
     return completions === 1 ? jsonAnswer({ transactionId: "binding-transaction-1" }) : jsonAnswer({ error: "execution_pending_or_rejected" }, 409)
   }
-  return jsonAnswer({ transactionId: "binding-transaction-1", transaction: prepared.transaction })
+  return jsonAnswer(completions > 0 ? { transactionId: "binding-transaction-1" } : { transactionId: "binding-transaction-1", transaction: prepared.transaction })
 }
 
 const net = internet({ rpc: { [rpcOrigin]: rpcFor("0x14a34"), [mainnetOrigin]: rpcFor("0x2105") } })
@@ -303,9 +303,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const malformed = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: "not base64!" })
     const prepare = try pay(member, "solana-bind/prepare", { obligationId: obligation })
     const unsigned = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: prepared.transaction })
+    const beforeSent = try area.sql("SELECT transaction_id FROM payment_solana_bind_submissions WHERE obligation_id = ?", obligation)
     const signed = try bindingTransaction(true)
     const completed = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: signed })
+    const completedSent = try area.sql("SELECT transaction_id FROM payment_solana_bind_submissions WHERE obligation_id = ?", obligation)
     const again = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: signed })
+    try area.sql("DELETE FROM payment_solana_bind_submissions WHERE obligation_id = ?", obligation)
+    const repeated = try pay(member, "solana-bind/prepare", { obligationId: obligation })
+    const repeatedSent = try area.sql("SELECT transaction_id FROM payment_solana_bind_submissions WHERE obligation_id = ?", obligation)
     const payment = { obligationId: obligation, network: "solana-devnet", vault: solanaVault, githubUserId: "302", claimId: wallet.claimId, claimDigest, destination: solanaWallet.address, idempotencyKey: "binding-attempt-1" }
 
     try same({
@@ -313,16 +318,19 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       refused: [outcome(notReady), outcome(foreign), outcome(malformed), outcome(unsigned), outcome(again)],
       prepare: [prepare.status, prepare.body],
       completed: [completed.status, completed.body],
+      sent: [beforeSent, completedSent, [repeated.status, repeated.body], repeatedSent],
       attested: attested.map((call) => [call.path, call.key, call.body]),
     }, {
       wallet: [200, null],
       refused: [[409, "binding_not_ready"], [409, "binding_not_ready"], [400, "invalid_request"], [409, "binding_pending_or_rejected"], [409, "binding_pending_or_rejected"]],
       prepare: [200, { transactionId: "binding-transaction-1", transaction: prepared.transaction, bindingContext: { vault: solanaVault, programId, projectPda, networkDomain, githubUserId: "302", destination: solanaWallet.address, claimDigest } }],
       completed: [200, { transactionId: "binding-transaction-1" }],
+      sent: [[], [{ transaction_id: "binding-transaction-1" }], [200, { transactionId: "binding-transaction-1", bindingContext: { vault: solanaVault, programId, projectPda, networkDomain, githubUserId: "302", destination: solanaWallet.address, claimDigest } }], [{ transaction_id: "binding-transaction-1" }]],
       attested: [
         ["/v1/pay", "binding-attempt-1", payment],
         ["/v1/complete-bind", "binding-attempt-1", { ...payment, transaction: signed }],
         ["/v1/complete-bind", "binding-attempt-1", { ...payment, transaction: signed }],
+        ["/v1/pay", "binding-attempt-1", payment],
       ],
     })
   })

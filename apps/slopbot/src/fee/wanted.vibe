@@ -6,7 +6,7 @@ import { RegistryManifests } from "@repo/ports/backend"
 import { wantedLabelName } from "../../gen/backend__mergeActivity.effect.vibe"
 import { type ClosingIssue, type LabelEvent, type NamedItem, type WantedLink, invitedOf, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { requireScope } from "../publish/scope.vibe"
-import { type FeeTarget, parsedManifest, recordOf, scopedOf } from "./gate.vibe"
+import { type FeeTarget, parsedManifest, recordOf, requireGateOnlyScope, scopedOf } from "./gate.vibe"
 import { type PullRef, secondsOf } from "./store.vibe"
 
 export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!, $before: String) {
@@ -173,8 +173,9 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   return { invited, keepMarkedAt: keepMarkAt(labelEventsOf(nodes, keepFeeLabel)) } satisfies WantedFacts
 }
 
-effect function createdKeepLabel(target: FeeTarget) {
-  try requireScope(scopedOf(target), "contributor")
+effect function createdKeepLabel(target: FeeTarget, gateOnly: boolean) {
+  if (gateOnly) try requireGateOnlyScope(target.pull)
+  else try requireScope(scopedOf(target), "contributor")
   const github = try GitHub
   const labels = `/repositories/${target.pull.repositoryId}/labels`
   const found: number = github.status(`${labels}/${encodeURIComponent(keepFeeLabel)}`) catch effect (error) => {
@@ -185,6 +186,6 @@ effect function createdKeepLabel(target: FeeTarget) {
   try github.send("POST", labels, { name: keepFeeLabel, color: keepLabelColor, description: keepLabelDescription })
 }
 
-export effect function ensureKeepLabel(target: FeeTarget) {
-  const _attempted = createdKeepLabel(target) catch () => undefined
+export effect function ensureKeepLabel(target: FeeTarget, gateOnly: boolean) {
+  const _attempted = createdKeepLabel(target, gateOnly) catch () => undefined
 }

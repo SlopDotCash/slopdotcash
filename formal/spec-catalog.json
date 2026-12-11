@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "79515b01bed3eaed86bda49dd7be6337bb181f43749ce53e917af3af70b529a3",
+      "sha256": "ba13f8890c07a32c8937997eb984f57d093bc898f2b072fcf4aa715ba45b9842",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 305,
+          "line": 313,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 354,
+          "line": 362,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 412,
+          "line": 420,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 311
+          "line": 319
         }
       ]
     },
@@ -14876,7 +14876,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "baae3f06cf5ac2e98d436c89a7bd17ad36b84867a3af071b03c0e8c4a6b76cb1",
+      "sha256": "d61703a7bb32b73c389caa78918beec48861c526c1539b1113f7e253b98836f9",
       "module": "frontend__projections",
       "stories": [
         {
@@ -14897,15 +14897,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 521
+          "line": 525
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 584
+          "line": 588
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 696
+          "line": 700
         }
       ],
       "rules": [
@@ -15070,7 +15070,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 402,
+          "line": 406,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -15086,7 +15086,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 448,
+          "line": 452,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -15102,7 +15102,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 488,
+          "line": 492,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -15115,7 +15115,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 523,
+          "line": 527,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -15127,7 +15127,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 549,
+          "line": 553,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -15144,7 +15144,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 590,
+          "line": 594,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -15161,7 +15161,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 623,
+          "line": 627,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -15178,7 +15178,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 660,
+          "line": 664,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -15190,7 +15190,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 702,
+          "line": 706,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -15213,7 +15213,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 761,
+          "line": 765,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -15266,51 +15266,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 351
+          "line": 355
         },
         {
           "target": "./vaultLocks.md",
-          "line": 357
+          "line": 361
         },
         {
           "target": "./presentation.md",
-          "line": 408
+          "line": 412
         },
         {
           "target": "./poolListing.md",
-          "line": 418
+          "line": 422
         },
         {
           "target": "./vaultLocks.md",
-          "line": 497
+          "line": 501
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 525
+          "line": 529
         },
         {
           "target": "./requests.md",
-          "line": 528
+          "line": 532
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 552
+          "line": 556
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 662
+          "line": 666
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 670
+          "line": 674
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 714
+          "line": 718
         },
         {
           "target": "../ui/status.md",
-          "line": 771
+          "line": 775
         }
       ]
     },
@@ -29542,7 +29542,7 @@
     },
     {
       "path": "spec/settlement/bindingAuthority.md",
-      "sha256": "3a7e2939e68042a18d04796447022dc5ffbe9bfa4245062e856e7d9dd6e996ad",
+      "sha256": "67c397b08f5ac6fc3d82ecf50433bc34396c5c30f62fd2f9594f4c88f7241f2a",
       "module": "settlement__bindingAuthority",
       "stories": [
         {
@@ -29555,11 +29555,11 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation",
-          "line": 191
+          "line": 194
         },
         {
           "heading": "Story: State the guarantees and the accepted risk",
-          "line": 234
+          "line": 237
         }
       ],
       "rules": [
@@ -29635,7 +29635,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation / The registrar on EVM, or the project owner on Solana, proposes and may cancel one rotation at a time",
-          "line": 193,
+          "line": 196,
           "definitions": [
             "rotationProposer",
             "excludedAuthority",
@@ -29647,7 +29647,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority without the attester's cooperation / Solana needs the rotation authority's confirmation; anyone executes after the delay",
-          "line": 218,
+          "line": 221,
           "definitions": [
             "canConfirmRotation",
             "confirmRotation",
@@ -29657,7 +29657,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / Versions only grow, history is retained and the cancellation budget is bounded",
-          "line": 236,
+          "line": 239,
           "definitions": [
             "alwaysActorsUnique",
             "alwaysCancelBudget",
@@ -29675,7 +29675,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / With the owner-decision zero delay no cancellation window is ever open",
-          "line": 298,
+          "line": 301,
           "definitions": [
             "alwaysZeroDelayLeavesNoVeto",
             "sometimesCancelledWithDelay",
@@ -29689,7 +29689,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / Simulation samples",
-          "line": 324,
+          "line": 327,
           "definitions": [
             "byValues",
             "namedValues",
@@ -32701,7 +32701,7 @@
     },
     {
       "path": "spec/settlement/monthlyCommitment.md",
-      "sha256": "d6d1583cbfb52a5501aec96938ed8428d65b1ccc0d9fe4b4d92203e1017ee7a6",
+      "sha256": "0fbb7feb8908523e940fd25dc384f2498b658e70556a110590015b7a5521db91",
       "module": "settlement__monthlyCommitment",
       "stories": [
         {
@@ -42706,7 +42706,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "022f5084c5bad8c6937d1d3a6ba38d89149ee9229ac42b4c75ed28d5be8cec22",
+      "sha256": "467fa5a66f22f7aa4580e6c70a8b1db717b1d7c4f6a18394fa6239640ae50ea5",
       "module": "slopbot__valueRequests",
       "stories": [
         {
