@@ -51,6 +51,10 @@ export schema EventRow {
   readonly attempt: number | null
 }
 
+export schema ReferenceRow {
+  readonly evidence_reference: string
+}
+
 export schema ConsentRow {
   readonly github_id: string
   readonly enabled: number | null
@@ -207,13 +211,15 @@ export interface Loaded {
   readonly notices: ReadonlyArray<NoticeRow>
   readonly events: ReadonlyArray<EventRow>
   readonly consents: ReadonlyArray<ConsentRow>
+  readonly references: ReadonlyArray<ReferenceRow>
 }
 
-export effect function loaded([notices, events, consents]: ReadonlyArray<Rows>) {
+export effect function loaded([notices, events, consents, references]: ReadonlyArray<Rows>) {
   return {
     notices: try decoded(NoticeRow, notices ?? [], "notices"),
     events: try decoded(EventRow, events ?? [], "notice delivery events"),
     consents: try decoded(ConsentRow, consents ?? [], "notice email consent"),
+    references: try decoded(ReferenceRow, references ?? [], "notice evidence references"),
   } satisfies Loaded
 }
 
@@ -227,6 +233,7 @@ export effect function projected(rows: Loaded, release: Release, now: number) {
   for (const event of rows.events) {
     if (event.evidence_reference !== null) interned(references, event.evidence_reference)
   }
+  for (const row of rows.references) interned(references, row.evidence_reference)
   const eventsOf = (delivery: Delivery | undefined) => delivery === undefined ? [] : rows.events.filter((event) => event.channel === delivery.channel && event.delivery_id === delivery.id)
   const positionOf = (outboxId: string | null) => outboxId === null ? 0 : rows.notices.findIndex((row) => row.channel === "security" && row.outbox_id === outboxId) + 1
   const keys: string[] = []

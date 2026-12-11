@@ -50,7 +50,7 @@ effect function factsOf(submissionId: string) {
   return try first(Facts, sql`SELECT s.project_id, s.created_at, i.case_id FROM security_submissions s JOIN security_submission_intake i ON i.submission_id = s.id JOIN security_cases c ON c.id = i.case_id WHERE s.id = ${submissionId}`)
 }
 
-effect function earlierEvidence(submissionId: string, facts: Facts, digest: string) {
+effect function earlierEvidence(submissionId: string, facts: Facts, digest: string, version: number) {
   const caseMatch = try first(Matched, sql`SELECT 1 AS matched FROM security_cases
     WHERE project_id = ${facts.project_id}
       AND (receipt_evidence_digest = ${digest} OR evidence_digest = ${digest})
@@ -65,8 +65,8 @@ effect function earlierEvidence(submissionId: string, facts: Facts, digest: stri
       JOIN security_submissions s ON s.id = r.submission_id
     WHERE s.project_id = ${facts.project_id}
       AND r.content_sha256 = ${digest}
-      AND s.state NOT IN ('failed', 'abandoned', 'draft')
-      AND (s.created_at, s.rowid) < (${facts.created_at}, (SELECT rowid FROM security_submissions WHERE id = ${submissionId}))
+      AND s.state NOT IN ('failed', 'abandoned')
+      AND (r.created_at, r.rowid) < (SELECT created_at, rowid FROM security_intake_reports WHERE submission_id = ${submissionId} AND version = ${version})
       AND s.id <> ${submissionId}
       AND NOT ${depositHeldOn("s.case_id")}
     LIMIT 1`)
@@ -76,7 +76,7 @@ effect function earlierEvidence(submissionId: string, facts: Facts, digest: stri
 export effect function observe(submissionId: string, facts: Facts, claim: { readonly screening: Screening; readonly token: Claim }, budgetMs: number, receipt: { readonly exclusions: Input["exclusions"]; readonly scope: ReceiptScope }) {
   const { exclusions, scope } = receipt
   const route = (try privateRouteReady()) ? "Surplus" as const : "Absent" as const
-  if (try earlierEvidence(submissionId, facts, claim.screening.digest)) {
+  if (try earlierEvidence(submissionId, facts, claim.screening.digest, claim.screening.version)) {
     return { input: { exactVersionLoaded: false, duplicateEvidence: true, route, exclusions }, observation: { tag: "DuplicateEvidence" } } satisfies Observed
   }
   const report = try exactReport(submissionId, claim.screening.version)
