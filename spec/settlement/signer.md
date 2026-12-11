@@ -1,9 +1,11 @@
 # Signer boundaries and binding transaction journal
 
 PRD sections 3, 6 and 11 restrict application-service signers. Slop AGENTS
-allows exactly three kinds of application-service key: the escrow identity
-attester, one fee-wallet hot key per fee wallet, and the referral
-root-posting key. Slop operates no payment key or payment relayer in
+names each kind of application-service key: the escrow identity attester,
+one fee-wallet hot key per fee wallet, the root-posting keys (the referral
+poster and, under the owner decision of 11 December 2026, the separate SLOP
+distribution poster) and the submission-fee resolvers, whose limits
+[the resolver sends](../fees/submissionFeeSends.md) state. Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
 `inactive_attester` and `fee_nonce_reuse`. Development anchors are
@@ -225,30 +227,59 @@ poster posts roots. Payments, withdrawals, deposits, release
 submission and upgrades belong to the owner or to anyone the contract
 permits, never to a Slop service key.
 
+Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
+Chain fee-wallet key may also transfer SLOP, and only SLOP, to the pinned
+[contributor distributor](./slopDistribution.md) in exactly the amount the
+next filed root needs ([distributor funding](../fees/distributionFunding.md)),
+and a new distribution root-posting key, separate from the referral poster,
+the fee-wallet key, the attester and the distributor owner, posts that
+distributor's roots and nothing else. Both stay in dry run until the owner's
+explicit activation change. Funding a contract whose only purpose is to pay
+members is a movement of funds toward a payment, so `DistributionFunding`
+is money movement: `lawServiceKeysNeverMoveFunds` names this one approved
+exception instead of reclassifying it, and every other service-key fund
+movement stays refused. Together the two keys can direct funded SLOP to the
+accounts a posted root names; the off-chain filing bounds and the
+contract's growth cap limit what a stolen pair can take, and the owner's
+void before the first claim and pause are detection, not prevention.
+
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
   | FeeReplacement | BuybackBridge | BuybackPurchase | BuybackBurn | ReferralRoot | Pay | Withdraw | Deposit
-  | ReleaseSubmission | Upgrade | ManualAward
-type Signer = IdentityAttester | FeeWallet | ReferralPoster | ProjectOwner | Anyone
+  | ReleaseSubmission | Upgrade | ManualAward | DistributionFunding | DistributionRoot
+type Signer = IdentityAttester | FeeWallet | ReferralPoster | DistributionPoster | ProjectOwner | Anyone
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
-    or operation == BuybackBridge or operation == BuybackPurchase
+    or operation == BuybackBridge or operation == BuybackPurchase or operation == DistributionFunding
   else if (signer == ReferralPoster) operation == ReferralRoot
+  else if (signer == DistributionPoster) operation == DistributionRoot
   else if (signer == ProjectOwner) operation == Withdraw or operation == ReleaseSubmission or operation == Upgrade
     or operation == ManualAward or operation == Deposit or operation == Pay or operation == MonthlyRoot
   else operation == Deposit or operation == Pay or operation == MonthlyRoot or operation == FeeClaim
 pure def serviceSigner(signer: Signer): bool = signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster
+  or signer == DistributionPoster
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
+    or operation == DistributionFunding
+pure def approvedFundMovement(signer: Signer, operation: Operation): bool = signer == FeeWallet and operation == DistributionFunding
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
-  (serviceSigner(signer) and moneyMovement(operation)) implies not(permittedOperation(signer, operation))
+  (serviceSigner(signer) and moneyMovement(operation) and not(approvedFundMovement(signer, operation)))
+    implies not(permittedOperation(signer, operation))
+pure def lawOnlyFeeWalletFundsDistributor(signer: Signer): bool =
+  (serviceSigner(signer) and permittedOperation(signer, DistributionFunding)) implies signer == FeeWallet
+pure def lawDistributionPosterOnlyPostsRoots(operation: Operation): bool =
+  permittedOperation(DistributionPoster, operation) implies operation == DistributionRoot
+pure def lawRootPostersStaySeparate(signer: Signer): bool =
+  (permittedOperation(signer, ReferralRoot) implies signer == ReferralPoster)
+    and (permittedOperation(signer, DistributionRoot) implies signer == DistributionPoster)
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
 pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
-pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, ProjectOwner, Anyone)
+pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DistributionPoster, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
-  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward)
+  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
+  DistributionFunding, DistributionRoot)
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap

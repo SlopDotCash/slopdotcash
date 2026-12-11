@@ -9,7 +9,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "0009323529a32c1a47e3490e2230a262a80328e759c8530fe5a2c2f99b68ef1a",
+    "sha256": "14c85f175d1a3b4edfa29bcbc2ec7f0cc2c48243fde59b449c58369daa5d4836",
     "matchingMainCommit": null
   },
   "legacyModels": {
@@ -64,6 +64,11 @@
       "date": "2026-12-06",
       "source": "Owner request (SLOP contributor distribution)",
       "decision": "The quarter of acquired SLOP that the 5 December 2026 decision burned is instead the monthly contributor share: projects weighted by the stablecoin their vault reserved or paid that month, at most 20% of the month's amount per project (owner-adjustable), excess shared again and the rest carried, a quarter of each project's part to maintainers by outside pull requests decided (to contributors when none) and the rest by that month's accepted-work Points, excluded accounts nothing, no effect on Points or pool payments. Filings only: under the decision the fee wallet signs no burn and no distribution transfer until a distributor contract and a new signer power are approved; the deployed Worker keeps its release's burn until a reviewed release implements the decision. The cap value, token-pool weight, first month, treatment of SLOP acquired before it and of income received before 5 December 2026, and any earlier pause of the deployed burn remain owner decisions (PRD section 9). PRD section 6, \"SLOP contributor distribution\"."
+    },
+    {
+      "date": "2026-12-11",
+      "source": "Owner decision (SLOP contributor distribution keys and first month)",
+      "decision": "\"Approve both, dry_run\": the Robinhood Chain fee-wallet key may transfer SLOP only to a pinned second ReferralDistributor instance in exactly the amount the next filed root needs, and a new separate distribution root-posting key, capped like the referral poster, posts its roots; both stay dry_run until the owner's explicit activation change. First distributed month December 2026, including the unburned quarter acquired since 12 November 2026 (backlog included). Service-key burns stop via develop, then a promotion PR to main. Burn attribution beyond the quarter, the 20% cap, #4040's counsel gate and treasury rule 7 stay open. PRD section 6, BUY-13 to BUY-18, signer table and section 9."
     }
   ],
   "initialRequirements": {

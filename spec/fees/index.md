@@ -10,6 +10,8 @@ PRD sections 6 and 11 govern fee-only services and SLOP buyback. No fee operatio
 - [Buyback bridge leg of one source network](./buyback.md)
 - [Buyback purchase pool and contributor share](./buybackPool.md)
 - [Contributor distribution of acquired SLOP](./buybackDistribution.md)
+- [Stored distribution filings and the distributor binding](./distributionFilings.md)
+- [Funding the contributor distributor](./distributionFunding.md)
 - [Buyback finalized RPC observation](./buybackRpc.md)
 - [Received-fee flow composition](./composition.md)
 - [Buyback sends and arrivals bound to the fee journals](./buybackBinding.md)
