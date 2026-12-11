@@ -120,7 +120,7 @@ function maskNonCode(text: string): string {
       out += char;
       stack.push({ kind: "template", keep: SPECIFIER_BEFORE.test(tail) });
       index += 1;
-    } else if (char === "/" && (!/[\w$\])}"'`]/u.test(tail.slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else)$/u.test(tail))) {
+    } else if (char === "/" && !/(?:\+\+|--|[0-9]\s*\.)$/u.test(tail) && (!/[\w$\])}"'`]/u.test(tail.slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else|throw|instanceof)$/u.test(tail))) {
       let stop = index + 1;
       let inClass = false;
       while (stop < text.length && text[stop] !== "\n") {
