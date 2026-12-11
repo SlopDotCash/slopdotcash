@@ -9,4 +9,6 @@ export const malformedStandingDepositInputsHashToNothing = vectors<readonly [str
   [["18446744073709551616", 1], ""],
   [["42", -1], ""],
   [["42", 1.5], ""],
+  [["0", 1], ""],
+  [["42", 0], ""],
 ], ([githubId, round]) => standingDepositItem(githubId, round));

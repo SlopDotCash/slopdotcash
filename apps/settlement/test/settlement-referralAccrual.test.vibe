@@ -32,6 +32,7 @@ service Ledgers {
   readonly outcomes: D1Database
   readonly wallets: D1Database
   readonly modes: D1Database
+  readonly sponsored: D1Database
 }
 
 interface World {
@@ -39,7 +40,7 @@ interface World {
   readonly banned: Set<string>
 }
 
-const bindings = ["FILING", "OUTCOMES", "WALLETS", "MODES"] as const
+const bindings = ["FILING", "OUTCOMES", "WALLETS", "MODES", "SPONSORED"] as const
 
 effect function migrated(mf: ReturnType<typeof startWorker>, binding: string) {
   const applied = try promise(() => migrate(mf, binding, migrationsDir))
@@ -55,6 +56,7 @@ const Started = Layer.effect(Ledgers, effect {
     outcomes: try migrated(mf, "OUTCOMES"),
     wallets: try migrated(mf, "WALLETS"),
     modes: try migrated(mf, "MODES"),
+    sponsored: try migrated(mf, "SPONSORED"),
   }
 })
 
@@ -109,13 +111,14 @@ interface Paid {
   readonly paidAt: string
   readonly asset?: string
   readonly decimals?: number
+  readonly vault?: string
 }
 
 effect function pay(db: D1Database, payout: Paid) {
   const transaction = `tx-${payout.obligation}`
   try promise(() => db.batch([
     db.prepare("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, '1', 'base-mainnet', 'base', ?, ?, ?, ?, '0', ?, 'paid', ?, ?)")
-      .bind(payout.obligation, payout.project, `0x${"5".repeat(40)}`, payout.asset ?? usdc, payout.decimals ?? 6, payout.gross, payout.obligation.padEnd(64, "0").slice(0, 64), payout.paidAt, transaction),
+      .bind(payout.obligation, payout.project, payout.vault ?? `0x${"5".repeat(40)}`, payout.asset ?? usdc, payout.decimals ?? 6, payout.gross, payout.obligation.padEnd(64, "0").slice(0, 64), payout.paidAt, transaction),
     db.prepare("INSERT INTO payment_events (network, transaction_id, event_index, block_id, kind, obligation_id, evidence_json, observed_at) VALUES ('base-mainnet', ?, 0, '0xblock', 'paid', ?, '{}', ?)")
       .bind(transaction, payout.obligation, payout.paidAt),
   ]))
@@ -262,6 +265,33 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       november: [{ tree_total_base: "0", leaf_count: 0, merkle_root: null }],
     })
+  })
+
+  it.effect(`A payout from a vault the Slop Cash S.P. treasury funded earns no referral credit (spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order")`, () => effect {
+    const { sponsored: db } = try Ledgers
+    const facts = world()
+    facts.attributions.push(attribution("s1", "901"), attribution("s2", "902"), attribution("s3", "903"))
+    const sponsored = `0x${"a".repeat(40)}`
+    const ownFunded = `0x${"b".repeat(40)}`
+    const laterSponsored = `0x${"c".repeat(40)}`
+    const deposit = (project: string, vault: string, depositor: string, at: string, tx: string) => db.prepare("INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at) VALUES (?, 'base-mainnet', 'base', ?, ?, 0, ?, '1000000', '1', ?, ?)").bind(project, vault, `0x${tx.repeat(64)}`, depositor, at, at)
+    try promise(() => db.batch([
+      deposit("s1", sponsored, "0xbca4736f59d03f07cfac9415a5936fecb06b2ea7", "2026-10-30T00:00:00.000Z", "1"),
+      deposit("s2", ownFunded, `0x${"d".repeat(40)}`, "2026-10-30T00:00:00.000Z", "2"),
+      deposit("s3", laterSponsored, "0xbca4736f59d03f07cfac9415a5936fecb06b2ea7", "2026-11-25T00:00:00.000Z", "3"),
+    ]))
+    try pay(db, { obligation: "obl-s1", project: "s1", gross: "1000000", paidAt: "2026-11-05T00:00:00.000Z", vault: sponsored.toUpperCase().replace("0X", "0x") })
+    try pay(db, { obligation: "obl-s2", project: "s2", gross: "1000000", paidAt: "2026-11-06T00:00:00.000Z", vault: ownFunded })
+    try pay(db, { obligation: "obl-s3-before", project: "s3", gross: "1000000", paidAt: "2026-11-07T00:00:00.000Z", vault: laterSponsored })
+    try pay(db, { obligation: "obl-s3-after", project: "s3", gross: "1000000", paidAt: "2026-11-26T00:00:00.000Z", vault: laterSponsored })
+    try run(db, settableClock(at("2026-12-02T00:00:00.000Z")), facts)
+    const reason = "treasury-funded pool: the paying vault received a deposit from the Slop Cash S.P. treasury"
+    try same(try rowsOf(db, "SELECT obligation_id, outcome, accrued_base, reason FROM referral_accruals ORDER BY rowid"), [
+      { obligation_id: "obl-s1", outcome: "held", accrued_base: "0", reason },
+      { obligation_id: "obl-s2", outcome: "accrued", accrued_base: "3000000000000000000", reason: null },
+      { obligation_id: "obl-s3-before", outcome: "accrued", accrued_base: "3000000000000000000", reason: null },
+      { obligation_id: "obl-s3-after", outcome: "held", accrued_base: "0", reason },
+    ])
   })
 
   it.effect('A late wallet enters a later tree, a shared wallet keeps the earlier account, an unauthorized wallet is never pinned or a leaf, and pins never move (spec/settlement/referralPublication.md, "The next immutable filed tree supplies every root entry"; spec/settlement/referralAccrual.md, "Filed records, first-use wallet pins and exact roots commit atomically")', () => effect {
