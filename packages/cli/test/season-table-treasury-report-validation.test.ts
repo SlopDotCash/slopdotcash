@@ -565,4 +565,35 @@ describe("season-table and treasury-report positional and local file path valida
       await srv.close();
     }
   });
+
+  test("trims surrounding whitespace from --season and --month like the sibling id and month flags", async () => {
+    const seasonFixtures = buildMinimalSeasonFixtures();
+    const treasuryFixtures = buildMinimalTreasuryFixtures();
+    const srv = await startCountingServer({ ...seasonFixtures.routes, ...treasuryFixtures.routes });
+    try {
+      const seasonRec = createRecorder();
+      const seasonCode = await runCli({
+        argv: ["season-table", "--season", " season-0 ", "--url", srv.baseUrl, "--json"],
+        commands,
+        rootDir: process.cwd(),
+        cwd: process.cwd(),
+        io: seasonRec.io,
+      });
+      expect(seasonCode).toBe(0);
+      expect((JSON.parse(seasonRec.out()) as { readonly ok: boolean }).ok).toBe(true);
+
+      const treasuryRec = createRecorder();
+      const treasuryCode = await runCli({
+        argv: ["treasury-report", "--month", " 2027-02 ", "--url", srv.baseUrl, "--json"],
+        commands,
+        rootDir: process.cwd(),
+        cwd: process.cwd(),
+        io: treasuryRec.io,
+      });
+      expect(treasuryCode).toBe(0);
+      expect((JSON.parse(treasuryRec.out()) as { readonly ok: boolean }).ok).toBe(true);
+    } finally {
+      await srv.close();
+    }
+  });
 });
