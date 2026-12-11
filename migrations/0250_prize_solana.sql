@@ -1,5 +1,5 @@
 -- spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token".
-CREATE TABLE prize_award_lists_0247_copy AS SELECT * FROM prize_award_lists;
+CREATE TABLE prize_award_lists_0250_copy AS SELECT * FROM prize_award_lists;
 DROP INDEX prize_award_lists_ready;
 DROP TABLE prize_award_lists;
 CREATE TABLE prize_award_lists (
@@ -21,10 +21,10 @@ CREATE TABLE prize_award_lists (
  UNIQUE (network, vault, kind, sequence)
 ) STRICT;
 INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, refusal, attestation, signer, signed_at, created_at)
-SELECT id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, refusal, attestation, signer, signed_at, created_at FROM prize_award_lists_0247_copy;
-DROP TABLE prize_award_lists_0247_copy;
+SELECT id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, refusal, attestation, signer, signed_at, created_at FROM prize_award_lists_0250_copy;
+DROP TABLE prize_award_lists_0250_copy;
 CREATE INDEX prize_award_lists_ready ON prize_award_lists (network, status, created_at);
-CREATE TABLE prize_pots_0247_copy AS SELECT * FROM prize_pots;
+CREATE TABLE prize_pots_0250_copy AS SELECT * FROM prize_pots;
 DROP TABLE prize_pots;
 CREATE TABLE prize_pots (
  id TEXT PRIMARY KEY,
@@ -54,5 +54,5 @@ CREATE TABLE prize_pots (
  creation_sent_at INTEGER
 ) STRICT;
 INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at, creation_sent_at)
-SELECT id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at, creation_sent_at FROM prize_pots_0247_copy;
-DROP TABLE prize_pots_0247_copy;
+SELECT id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at, creation_sent_at FROM prize_pots_0250_copy;
+DROP TABLE prize_pots_0250_copy;
