@@ -3,6 +3,13 @@ import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { keccak256 } from "viem";
 
 export const STANDING_DEPOSIT_SLOP_DECIMALS = 18;
+// BigInt alone accepts non-canonical text as a different amount: BigInt("") === 0n and BigInt("0x10") === 16n.
+// A recorded amount is only formatted when it is a canonical base-unit count; otherwise the raw text is kept.
+const CANONICAL_AMOUNT = /^(?:0|[1-9][0-9]*)$/u;
+function recordedAmount(amount: string): bigint {
+  if (!CANONICAL_AMOUNT.test(amount)) throw new RangeError("not a canonical base-unit amount");
+  return BigInt(amount);
+}
 
 /** @throws {never} */
 export function standingDepositItem(githubId: string, round: number): string {
@@ -25,7 +32,7 @@ export function standingDepositItem(githubId: string, round: number): string {
 /** @throws {never} */
 export function formatSlopAmount(amount: string, decimals = STANDING_DEPOSIT_SLOP_DECIMALS): string {
   try {
-    return `${formatBaseUnits({ value: BigInt(amount), decimals })} SLOP`;
+    return `${formatBaseUnits({ value: recordedAmount(amount), decimals })} SLOP`;
   } catch {
     return `${amount} SLOP`;
   }
@@ -34,7 +41,7 @@ export function formatSlopAmount(amount: string, decimals = STANDING_DEPOSIT_SLO
 /** @throws {never} */
 export function formatTokenUnits(amount: string, decimals: number): string {
   try {
-    return formatBaseUnits({ value: BigInt(amount), decimals });
+    return formatBaseUnits({ value: recordedAmount(amount), decimals });
   } catch {
     return amount;
   }
