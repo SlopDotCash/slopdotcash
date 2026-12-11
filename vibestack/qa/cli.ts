@@ -927,15 +927,14 @@ export async function runQaCommand(
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  for (const [name, value] of [
-    ["--base", flags.base],
-    ["--story", flags.story],
-    ["--status", flags.status],
-    ["--evidence", flags.evidence],
-    ["--note", flags.note],
-    ["--branch", flags.branch],
+  for (const [name, value, freeText] of [
+    ["--base", flags.base, false],
+    ["--story", flags.story, true],
+    ["--status", flags.status, false],
+    ["--evidence", flags.evidence, true],
+    ["--branch", flags.branch, false],
   ] as const) {
-    if (value !== undefined && value.trim().startsWith("-")) {
+    if (value !== undefined && (freeText ? /^\s*--\w/.test(value) : value.trim().startsWith("-"))) {
       return fail(`${name} must not start with "-"`);
     }
   }
