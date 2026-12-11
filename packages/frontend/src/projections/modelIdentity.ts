@@ -36,7 +36,7 @@ export function exactModelKey(identifier: string): string | null {
   const model = identifier.slice(separator + 1).trim();
   if (provider === "" || model === "" || isUnavailableModelIdentifier(model)) return null;
   const identity = modelIdentityKey(provider, model);
-  return identity.model === "" ? null : identity.key;
+  return identity.model === "" || isUnavailableModelIdentifier(identity.model) ? null : identity.key;
 }
 
 /** @throws {never} */
