@@ -90,12 +90,55 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
-function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
+const dnsLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
+const nonPublicSuffix = /(?:^|\.)(?:localhost|local|internal|home\.arpa)$/u;
+
+function publicIpv4(hostname: string): boolean | undefined {
+  const parts = hostname.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/u.test(part) || Number(part) > 255)) return undefined;
+  const [a, b, c] = parts.map(Number) as [number, number, number, number];
+  return !(
+    a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && c === 2) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    (a === 198 && b === 51 && c === 100) ||
+    (a === 203 && b === 0 && c === 113)
+  );
+}
+
+function publicHost(hostname: string): boolean {
+  if (hostname.startsWith("[")) {
+    const address = hostname.slice(1, -1);
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(address);
+    if (mapped !== null) {
+      const high = Number.parseInt(mapped[1] ?? "", 16);
+      const low = Number.parseInt(mapped[2] ?? "", 16);
+      return publicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`) === true;
+    }
+    const first = Number.parseInt(address.split(":")[0] || "0", 16);
+    return address !== "::" && address !== "::1" &&
+      !(first >= 0xfe80 && first <= 0xfebf) &&
+      !(first >= 0xfc00 && first <= 0xfdff) &&
+      !(first >= 0xff00) &&
+      !address.startsWith("2001:db8:");
+  }
+  const ipv4 = publicIpv4(hostname);
+  if (ipv4 !== undefined) return ipv4;
+  const labels = hostname.split(".");
+  return hostname.length <= 253 && labels.length >= 2 && !nonPublicSuffix.test(hostname) &&
+    labels.every((label) => dnsLabel.test(label)) && !/^\d+$/u.test(labels.at(-1) ?? "");
+}
+
+function url(value: unknown, field: string, expectedOrigin?: string, historical = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!historical && !publicHost(hostname))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 

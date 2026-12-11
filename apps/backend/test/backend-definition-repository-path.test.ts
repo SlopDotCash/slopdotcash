@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,41 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('refuses malformed and non-public manifest link hosts, but keeps historical manifests readable (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const p = projectWithAlias(undefined);
+  const withWebsite = (website: string) => ({ ...p, steward: { ...p.steward, website } });
+  for (const website of [
+    "https://exa_mple.org/",
+    "https://-example.org/",
+    "https://example-.org/",
+    `https://${"a".repeat(64)}.org/`,
+    "https://localhost/",
+    "https://intranet/",
+    "https://videos.local/",
+    "https://videos.internal/",
+    "https://videos.home.arpa/",
+    "https://127.0.0.1/",
+    "https://10.0.0.1/",
+    "https://100.64.0.1/",
+    "https://169.254.1.1/",
+    "https://172.16.0.1/",
+    "https://192.168.1.1/",
+    "https://192.0.2.1/",
+    "https://198.18.0.1/",
+    "https://224.0.0.1/",
+    "https://[::1]/",
+    "https://[fd00::1]/",
+    "https://[fe80::1]/",
+    "https://[2001:db8::1]/",
+    "https://[::ffff:127.0.0.1]/",
+  ]) {
+    expect(definitionProblem(withWebsite(website), {}), website).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+  }
+  for (const website of ["https://example.org/", "https://100.128.0.1/", "https://172.32.0.1/", "https://198.20.0.1/", "https://[2606:4700:4700::1111]/", "https://xn--mnchen-3ya.de/"]) {
+    expect(definitionProblem(withWebsite(website), {}), website).toBeUndefined();
+  }
+  expect(historicalDefinitionProblem(withWebsite("https://exa_mple.org/"), {})).toBeUndefined();
+  expect(historicalDefinitionProblem(withWebsite("https://localhost/"), {})).toBeUndefined();
 });
