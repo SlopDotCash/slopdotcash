@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
+// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/settlement/vaultSnapshots.md, "The first finalized read of each UTC month is recorded once per vault and never changes"
 import type { Amount } from "../../gen/settlement__money.ts";
 import { mainnet, mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.ts";
 import { toAmount } from "./amounts.ts";
@@ -79,7 +79,13 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
   const period = periodContaining(nowSeconds);
   const prior = shiftPeriod(period, -1);
   const recorded = new Set(pool.deployments.filter((deployment) => pays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
-  const paying = vaults.filter((vault) => recorded.has(vaultKey(vault.network, vault.vault)));
+  const seen = new Set<string>();
+  const paying = vaults.filter((vault) => {
+    const key = vaultKey(vault.network, vault.vault);
+    if (!recorded.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   const pledging = paying.filter(pledgeSupported);
   const counted = paying.filter((vault) => vault.freeBalance !== null && !pledgeSupported(vault));
   const earlier = (vault: FactsVault) => (vault.monthStarts ?? []).some((start) => start.period < period);
