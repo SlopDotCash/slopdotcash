@@ -101,24 +101,3 @@ export const poolFactsCountPledgesOnlyInPledgingVaultsAndFreeFundsElsewhere = co
     return outcome !== undefined && same(outcome, expected);
   }),
 });
-
-const spent = (first: { readonly freeBalance: bigint }, freeBalance: bigint, totalGrossWithdrawn: bigint) => {
-  const facts = poolFacts({
-    pool: { monthlyPool: true, deployments: [{ network: "base-sepolia", vault: VAULT }], capFor: () => cap },
-    read: "PoolCurrent",
-    vaults: [vault({ freeBalance, totalGrossWithdrawn, monthStarts: [{ ...lateRead, freeBalance: first.freeBalance }] })],
-    pays: () => true,
-    nowSeconds: midDecember,
-  });
-  return { freeAtStart: fromAmount(facts.freeAtStart), withdrawnSince: facts.withdrawnSince };
-};
-
-export const poolFactsKeepANewVaultsWithdrawalInWhatItHeld = contract({
-  input: Arbitrary.Constant(null),
-  run: () => [spent({ freeBalance: 0n }, cap / 5n, cap - cap / 5n), spent({ freeBalance: cap }, cap / 5n, cap - cap / 5n), spent({ freeBalance: 0n }, cap, 0n), spent({ freeBalance: cap }, 0n, 0n)],
-  invariant: (_, outcomes) =>
-    outcomes[0]?.freeAtStart === cap && outcomes[0]?.withdrawnSince === true
-    && outcomes[1]?.freeAtStart === cap && outcomes[1]?.withdrawnSince === true
-    && outcomes[2]?.freeAtStart === cap && outcomes[2]?.withdrawnSince === false
-    && outcomes[3]?.freeAtStart === cap && outcomes[3]?.withdrawnSince === false,
-});

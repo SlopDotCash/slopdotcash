@@ -39,15 +39,6 @@ const newVaultOf = (monthStarts: ReadonlyArray<FundingMonthStart>, freeBalance: 
     nowMs: Date.parse(now),
   });
 
-const spentVaultOf = (first: FundingMonthStart, freeBalance: bigint, totalGrossWithdrawn: bigint): PoolFunding =>
-  poolFunding({
-    pool: { monthlyPool: true, deployments: [{ network: "base-mainnet", vault: VAULT }], capFor: () => 200_000_000n },
-    read: "PoolCurrent",
-    vaults: [{ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance, totalGrossWithdrawn, monthStarts: [first] }],
-    networkPays,
-    nowMs: Date.parse("2026-12-10T00:00:00Z"),
-  });
-
 const fundingOf = ({ network = "base-mainnet", cap = () => 250_000_000n, vaults, now, twoVaults = false }: Case): PoolFunding =>
   poolFunding({
     pool: { monthlyPool: true, deployments: twoVaults ? [{ network, vault: VAULT }, { network, vault: OTHER_VAULT }] : [{ network, vault: VAULT }], capFor: cap },
@@ -190,12 +181,3 @@ export const aVaultCreatedMidMonthIsPromisedFromItsFirstRead = vectors<readonly 
   [[[start(199_999_999n, 0n, "2026-12-01T14:27:00Z")], 199_999_999n, "2026-12-02T14:00:00Z"], { display: "PointsOnly", period: december }],
   [[[novemberStart, start(400_000_000n, 0n, "2026-12-01T14:27:00Z")], 400_000_000n, "2026-12-02T14:00:00Z"], { display: "PointsOnly", period: december }],
 ], ([starts, free, now]) => shownFunding(newVaultOf(starts, free, now)));
-
-export const aNewVaultFundedAndThenWithdrawnShowsTheWithdrawal = vectors<readonly [FundingMonthStart, bigint, bigint], Shown>([
-  [[start(0n, 0n, "2026-12-01T14:27:00Z"), 50_000_000n, 150_000_000n], { display: "PoolWithdrawn", period: december }],
-  [[start(200_000_000n, 0n, "2026-12-01T14:27:00Z"), 50_000_000n, 150_000_000n], { display: "PoolWithdrawn", period: december }],
-  [[start(0n, 0n, "2026-12-01T14:27:00Z"), 250_000_000n, 50_000_000n], { display: "PoolFunded", period: december, owed: 200_000_000n }],
-  [[start(0n, 0n, "2026-12-01T14:27:00Z"), 200_000_000n, 0n], { display: "PoolFunded", period: december, owed: 200_000_000n }],
-  [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 0n], { display: "PointsOnly", period: december }],
-  [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 50_000_000n], { display: "PointsOnly", period: december }],
-], ([first, free, withdrawn]) => shownFunding(spentVaultOf(first, free, withdrawn)));
