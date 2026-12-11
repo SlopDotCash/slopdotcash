@@ -371,8 +371,12 @@ export function actionFields(action: string, spec: ActionSpec, values: FieldValu
       const minor = decimalToMinor(String(value), field.decimals);
       if (minor === undefined) return { ok: false, message: `Enter the ${field.label.toLowerCase()} as a number.` };
       fields[field.name] = minor;
-    } else if ((field.kind === "text" || field.kind === "textarea") && field.optional && String(value).trim() === "") continue;
-    else fields[field.name] = value;
+    } else if (field.kind === "text" || field.kind === "textarea") {
+      const blank = typeof value !== "string" || value.trim() === "";
+      const required = !field.optional || (field.requiredWhen !== undefined && field.requiredWhen.values.includes(String(values[field.requiredWhen.field])));
+      if (blank && required) return { ok: false, message: `Enter the ${field.label.toLowerCase()}.` };
+      if (!blank) fields[field.name] = value;
+    } else fields[field.name] = value;
   }
   return { ok: true, fields };
 }

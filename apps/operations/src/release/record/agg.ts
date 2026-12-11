@@ -83,7 +83,7 @@ const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
 
 function modelKey(provider: unknown, model: unknown): string {
   const p0 = asString(provider).trim().toLowerCase();
-  const p = PROVIDER_ALIASES[p0] ?? p0;
+  const p = Object.hasOwn(PROVIDER_ALIASES, p0) ? PROVIDER_ALIASES[p0] : p0;
   let m = asString(model).trim().toLowerCase();
   for (const pre of [
     p,

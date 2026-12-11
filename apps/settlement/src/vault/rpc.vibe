@@ -16,7 +16,7 @@ effect function objectVar(name: string, text: string | undefined, fallback: stri
 }
 
 export effect function paymentRpcOf(urlsText: string | undefined, genesisText: string | undefined) {
-  const listed = try objectVar("PAYMENT_RPC_URLS", urlsText, "")
+  const listed = try objectVar("PAYMENT_RPC_URLS", urlsText, "{}")
   const pinned = try objectVar("PAYMENT_SOLANA_GENESIS", genesisText, "{}")
   const urls: Partial<Record<NetworkKey, Redacted.Redacted<ReadonlyArray<string>>>> = {}
   for (const [network, url] of Object.entries(listed)) {

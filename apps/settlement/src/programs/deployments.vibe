@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.effect.vibe"
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
@@ -82,6 +82,7 @@ export effect function paymentDeployments(snapshot: unknown, options: Pick<Optio
     for (const value of Array.isArray(deployments) ? deployments : []) {
       const deployment = fieldsOf(value)
       if (deployment === undefined) throw refused(`${id}: deployment is not an object`)
+      if (deployment.kind === "prize") continue
       if (options.network !== undefined && deployment.network !== options.network) continue
       if (typeof deployment.network !== "string" || !isNetworkKey(deployment.network) || NETWORKS[deployment.network].testnet !== options.testnet) continue
       if (projectIds.has(id)) throw refused("Select one explicit network per test database; do not combine project liabilities across test clusters")

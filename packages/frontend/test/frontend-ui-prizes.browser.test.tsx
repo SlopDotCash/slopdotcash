@@ -157,12 +157,14 @@ afterAll(() => {
   environment.IS_REACT_ACT_ENVIRONMENT = previous;
 });
 
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
 describe("List funded prize pots", () => {
   it("an empty list sits under the explainer, and funded prizes show their terms", async () => {
     await render(blank, fakeBackend({ pots: [] }), (runtime) => <PrizesPage runtime={runtime} route={blank} />);
     await expect.element(text("No prizes are open yet.")).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Why prizes run through Slop", level: 2 })).toBeVisible();
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("For a split prize whose split has not been committed, leftover money stays locked until 90 days after the window ends, even if the payout deadline is sooner.");
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("Money left over goes back to you, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.");
     expect(linkHref("See open prizes")).toBe("#open-prizes");
     for (const entry of opened.splice(0)) {
       await act(() => Promise.resolve(entry.root.unmount()));
@@ -198,7 +200,7 @@ describe("Create and fund a prize pot", () => {
     await expect.element(text("project paused")).toBeVisible();
     await expect.element(text("Live standings, not final. Amounts are set when the window closes and the data for it is complete.")).toBeVisible();
     await expect.element(text("No merged work in this window yet.")).toBeVisible();
-    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.")).toBeVisible();
+    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.")).toBeVisible();
     expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
@@ -404,6 +406,25 @@ describe("Create a prize pot", () => {
       excludedLogins: ["lin", "octo-bot"],
     });
     expect(typeof sent.requestKey).toBe("string");
+  });
+
+  it("a network with a reviewed project token offers it, and the amount is sent in that token's decimals", async () => {
+    const created: string[] = [];
+    const newRoute: Route = { ...blank, kind: "PrizeNew" };
+    const backend = fakeBackend({ account: sponsor, pots: [] });
+    await render(newRoute, backend, (runtime) => <NewPrize runtime={runtime} open={["robinhood-mainnet"]} onCreated={(id) => created.push(id)} />);
+    await expect.element(page.getByRole("textbox", { name: "Amount (USDG)", exact: true })).toBeVisible();
+    await userEvent.click(page.getByRole("radio", { name: "SLOP (project token)", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
+    await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (SLOP)", exact: true }), "250.5");
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
+    await userEvent.click(button("Create the prize"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    expect(backend.posted.at(-1)?.body).toMatchObject({ network: "robinhood-mainnet", token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", statedAmount: "250500000000000000000" });
   });
 
   it("the prizes page starts a prize only while a network is open", async () => {

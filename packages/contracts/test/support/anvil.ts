@@ -181,15 +181,17 @@ export async function launch(): Promise<Fixture> {
   };
 }
 
-export async function submit(fixture: Fixture, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number): Promise<TransactionReceipt> {
-  await fixture.chain.rpc("evm_setNextBlockTimestamp", [toHex(at)]);
-  const hash = await fixture.chain.rpc("eth_sendTransaction", [{ from, ...(call.to === undefined ? {} : { to: call.to }), data: call.data, value: toHex(call.value ?? 0n), gas: toHex(gasLimit) }]);
+type Connection = Pick<Fixture, "chain" | "client">;
+
+export async function submit({ chain, client }: Connection, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number | bigint): Promise<TransactionReceipt> {
+  await chain.rpc("evm_setNextBlockTimestamp", [toHex(at)]);
+  const hash = await chain.rpc("eth_sendTransaction", [{ from, ...(call.to === undefined ? {} : { to: call.to }), data: call.data, value: toHex(call.value ?? 0n), gas: toHex(gasLimit) }]);
   if (typeof hash !== "string" || !isHex(hash)) throw new Error("eth_sendTransaction answered no hash");
-  return fixture.client.waitForTransactionReceipt({ hash, pollingInterval: 50 });
+  return client.waitForTransactionReceipt({ hash, pollingInterval: 50 });
 }
 
-export const send = async (fixture: Fixture, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number) =>
-  (await submit(fixture, from, call, at)).status === "success";
+export const send = async (node: Connection, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number | bigint) =>
+  (await submit(node, from, call, at)).status === "success";
 
 export async function withoutFunds(fixture: Fixture, holder: Address, run: () => Promise<boolean>): Promise<boolean> {
   const balance = await fixture.client.getBalance({ address: holder });

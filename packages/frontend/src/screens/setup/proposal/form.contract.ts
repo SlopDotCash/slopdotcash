@@ -121,6 +121,15 @@ export const setupNamesTheFieldToFix = vectors<Proposal, Readonly<Record<string,
   (proposal) => ({ ...proposalErrors(proposal) }),
 );
 
+export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal, string>(
+  [
+    [filled, filled.headline],
+    [{ ...filled, headline: "Fast engine" }, filled.goal],
+    [{ ...filled, headline: " Fast engine " }, " Fast engine "],
+  ],
+  (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
+);
+
 export const branchesWaitForTheLookupOfTheSameRepository = vectors<readonly [string, boolean], string | undefined>(
   [
     [["main", true], undefined],
@@ -130,6 +139,15 @@ export const branchesWaitForTheLookupOfTheSameRepository = vectors<readonly [str
   ([branch, loaded]) => setupErrors({ ...filled, integrationBranch: branch }, loaded ? { state: "done", facts } : { state: "loading" }).integrationBranch,
 );
 
+export const aBranchNamedLikeAnObjectMemberHasNoCommitUntilLookedUp = vectors<string, string>(
+  [
+    ["main", facts.branchCommits.main ?? ""],
+    ["constructor", ""],
+    ["toString", ""],
+  ],
+  (branch) =>
+    withField(restoredWizard(saved(filled), ""), "integrationBranch", branch, facts).proposal.sourceCommit,
+);
 export const eachVisitKeepsItsOwnLinkReferrer = vectors<readonly [string | null, string], string | null>(
   [
     [["hubot", "?ref=octocat"], "octocat"],
@@ -214,6 +232,8 @@ export const externalPrizeProposalValidatesWindowRulesAndPledge = vectors<Propos
     [{ ...externalPrizeProposal, prizeStartAt: "2026-11-17T12:00" }, { prizeStartAt: "Event start must be in the future." }],
     [{ ...externalPrizeProposal, prizeDeadlineAt: "2026-12-01T00:00" }, { prizeDeadlineAt: "Deadline must be after the event start." }],
     [{ ...externalPrizeProposal, prizeRulesSha256: "not-hex" }, { prizeRulesSha256: "Enter a 64-character SHA-256." }],
+    [{ ...externalPrizeProposal, prizeRulesUrl: "https:example.org/hackathon-rules" }, { prizeRulesUrl: "Enter an https URL." }],
+    [{ ...externalPrizeProposal, prizeRulesUrl: "https:///example.org/hackathon-rules" }, { prizeRulesUrl: "Enter an https URL." }],
     [{ ...externalPrizeProposal, prizeFounderPledge: "0" }, { prizeFounderPledge: "Enter a percentage from 0.01 to 100." }],
   ],
   (proposal) => ({ ...proposalErrors(proposal, Date.parse(now)) }),
@@ -245,5 +265,45 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
       organizer: terms.externalPrize?.organizer,
       rulesSha256: terms.externalPrize?.rulesSha256,
     };
+  },
+);
+
+const legalTermsProposal: Proposal = {
+  ...filled,
+  copyrightModel: "sponsor-owned",
+  legalHolder: "Acme Holdings",
+  inboundMode: "cla",
+  inboundTermsUrl: `https://github.com/${filled.repository}/blob/${filled.sourceCommit}/CLA.md`,
+  inboundCommit: filled.sourceCommit,
+  inboundDigest: "a".repeat(64),
+  inboundVersion: "v1",
+  inboundAcceptance: "Signed CLA",
+  assignmentAssignee: "Acme Holdings",
+  assignmentUrl: "https://example.org/assignment",
+  assignmentDigest: "b".repeat(64),
+  assignmentVersion: "v1",
+  assignmentSignedAt: "2026-11-01T00:00:00.000Z",
+};
+
+export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, unknown, unknown, unknown, unknown, unknown]>(
+  [
+    [legalTermsProposal, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [
+      { ...legalTermsProposal, legalHolder: `${"h".repeat(240)} `, inboundVersion: `${"v".repeat(80)} `, inboundAcceptance: `${"a".repeat(240)} `, assignmentAssignee: `${"a".repeat(240)} `, assignmentVersion: `${"v".repeat(80)} ` },
+      ["h".repeat(240), legalTermsProposal.inboundTermsUrl, "v".repeat(80), "a".repeat(240), "a".repeat(240), "https://example.org/assignment", "v".repeat(80)],
+    ],
+    [{ ...legalTermsProposal, legalHolder: " Acme Holdings " }, ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"]],
+    [
+      { ...legalTermsProposal, inboundTermsUrl: ` ${legalTermsProposal.inboundTermsUrl}`, assignmentUrl: " https://example.org/assignment " },
+      ["Acme Holdings", legalTermsProposal.inboundTermsUrl, "v1", "Signed CLA", "Acme Holdings", "https://example.org/assignment", "v1"],
+    ],
+  ],
+  (proposal) => {
+    const terms = draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.terms as {
+      copyright: { claimedLegalHolder: unknown };
+      inbound: { termsUrl: unknown; version: unknown; acceptance: unknown };
+      assignment: { assignee: unknown; instrumentUrl: unknown; version: unknown } | null;
+    };
+    return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
   },
 );
