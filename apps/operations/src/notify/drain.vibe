@@ -1,0 +1,23 @@
+// spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import type { Channel } from "../notifications/rows.vibe"
+import { announceBlogPosts } from "./admin.vibe"
+import { NotifySettings } from "./config.vibe"
+import { dispatchChannel } from "./send.vibe"
+
+export error PilotMisconfigured { channel: Channel }
+
+export error DispatchFailed { channel: Channel }
+
+export error BlogNoticesFailed
+
+export effect function drain() {
+  const settings = try NotifySettings
+  const security = try exit(dispatchChannel("security"))
+  const activity = try exit(dispatchChannel("activity"))
+  const blog = try exit(announceBlogPosts())
+  if (settings.security.kind === "misconfigured") throw new PilotMisconfigured({ channel: "security" })
+  if (settings.activity.kind === "misconfigured") throw new PilotMisconfigured({ channel: "activity" })
+  if (Exit.isFailure(security)) throw new DispatchFailed({ channel: "security" })
+  if (Exit.isFailure(activity)) throw new DispatchFailed({ channel: "activity" })
+  if (Exit.isFailure(blog)) throw new BlogNoticesFailed()
+}

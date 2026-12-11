@@ -21,6 +21,9 @@ export type ExtraRoute =
 export interface ExtraHead {
   readonly title: string;
   readonly canonical: string | undefined;
+  readonly description?: string;
+  readonly feed?: string;
+  readonly titledByPage?: boolean;
 }
 
 const termsTitles: Readonly<Record<TermsPageName, string>> = {
@@ -114,9 +117,9 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
 function blogHead(target: BlogTarget): ExtraHead {
   switch (target.view) {
     case "BlogIndex":
-      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog` };
+      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog`, description: "Guides, explainers and news from Slop.", feed: `${SITE_ORIGIN}/blog/feed.xml` };
     case "BlogPost":
-      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog/${encodeURIComponent(target.slug)}` };
+      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog/${encodeURIComponent(target.slug)}`, titledByPage: true };
     case "BlogManage":
       return { title: "Manage blog · Slop", canonical: undefined };
     case "BlogEditor":

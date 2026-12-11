@@ -1,4 +1,4 @@
--- spec/backend/blog.md, "Story: Write, publish and edit a post"; spec/backend/blog.md, "Story: Upload a video or image to R2 and attach it"
+-- spec/backend/blog.md, "Story: Write, publish and edit a post"; spec/backend/blog.md, "Story: Schedule a post and hear when it is live"; spec/backend/blog.md, "Story: Upload a video or image to R2 and attach it"
 CREATE TABLE blog_media (
   id TEXT PRIMARY KEY CHECK (length(id) = 32 AND id NOT GLOB '*[^0-9a-f]*'),
   kind TEXT NOT NULL CHECK (kind IN ('video', 'image')),
@@ -52,8 +52,15 @@ CREATE TABLE blog_posts (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   published_at TEXT,
+  notice_state TEXT NOT NULL DEFAULT 'none' CHECK (notice_state IN ('none', 'claimed', 'sent', 'failed')),
+  notice_at TEXT,
+  notice_sent INTEGER CHECK (notice_sent IS NULL OR notice_sent >= 0),
   CHECK (status = 'draft' OR ever_published = 1),
-  CHECK ((ever_published = 1) = (published_at IS NOT NULL)),
+  CHECK (status != 'published' OR published_at IS NOT NULL),
+  CHECK (published_at IS NULL OR ever_published = 1),
+  CHECK ((notice_state = 'none') = (notice_at IS NULL)),
+  CHECK ((notice_state IN ('sent', 'failed')) = (notice_sent IS NOT NULL)),
+  CHECK (notice_state = 'none' OR published_at IS NOT NULL),
   CHECK (status != 'published' OR (length(title) > 0 AND length(summary) > 0 AND block_count > 0))
 ) STRICT;
 
@@ -70,6 +77,7 @@ CREATE TABLE blog_post_revisions (
   body_json TEXT NOT NULL,
   cover_media_id TEXT,
   video_media_id TEXT,
+  published_at TEXT,
   edited_by TEXT NOT NULL,
   edited_at TEXT NOT NULL,
   PRIMARY KEY (post_id, revision)
@@ -91,6 +99,17 @@ CREATE TRIGGER blog_posts_no_delete
 BEFORE DELETE ON blog_posts
 BEGIN
   SELECT RAISE(ABORT, 'blog posts are withdrawn, never deleted');
+END;
+
+CREATE TRIGGER blog_posts_notice_never_goes_back
+BEFORE UPDATE OF notice_state ON blog_posts
+WHEN NOT (
+  NEW.notice_state = OLD.notice_state
+  OR (OLD.notice_state = 'none' AND NEW.notice_state = 'claimed')
+  OR (OLD.notice_state = 'claimed' AND NEW.notice_state IN ('sent', 'failed'))
+)
+BEGIN
+  SELECT RAISE(ABORT, 'a post is announced once');
 END;
 
 CREATE TRIGGER blog_posts_published_slug_fixed

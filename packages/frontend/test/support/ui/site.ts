@@ -976,6 +976,8 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await locate(pageOf(session), op.target).first().scrollIntoViewIfNeeded();
       await pageOf(session).evaluate(() => document.fonts.ready.then(() => undefined));
       return null;
+    case "title":
+      return pageOf(session).title();
     case "back":
       await pageOf(session).goBack({ waitUntil: "load" });
       return null;

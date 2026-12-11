@@ -2,38 +2,37 @@
 import type { BlogPostAction, BlogPostFields } from "@repo/backend/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { BrowserSession } from "../../session/browserSession.vibe"
-import { BlogSection, type BlogScreen, type MediaUse, blogSection } from "./flow.vibe"
+import { BlogSection, type BlogScreen, type MediaUse, type Publishing, blogSection } from "./flow.vibe"
 import { type BlogTarget, blogTargetKey } from "./target.ts"
 
-function blogMount(target: BlogTarget) {
+effect function opened() {
+  const blog = try BlogSection
+  const browser = try BrowserSession
+  const services = try Effect.context<HttpClient.HttpClient>()
+  const scope = try Scope.Scope
+  const { target } = try blog.view()
   const signedInOnly = target.view === "BlogManage" || target.view === "BlogEditor"
-  return Layer.effectDiscard(effect {
-    const blog = try BlogSection
-    const browser = try BrowserSession
-    const services = try Effect.context<HttpClient.HttpClient>()
-    const scope = try Scope.Scope
-    let running: Fiber.Fiber<void> | undefined = undefined
+  let running: Fiber.Fiber<void> | undefined = undefined
 
-    effect function open(actorId: number) {
-      try blog.mount()
-      if (signedInOnly && actorId === 0) return
-      try blog.load()
-    }
+  effect function open(actorId: number) {
+    try blog.mount()
+    if (signedInOnly && actorId === 0) return
+    try blog.load()
+  }
 
-    effect function follow(actorId: number) {
-      const previous = running
-      running = undefined
-      if (previous !== undefined) try Fiber.interrupt(previous)
-      running = fork.in(scope) Effect.provideContext(open(actorId), services)
-    }
+  effect function follow(actorId: number) {
+    const previous = running
+    running = undefined
+    if (previous !== undefined) try Fiber.interrupt(previous)
+    running = fork.in(scope) Effect.provideContext(open(actorId), services)
+  }
 
-    try browser.onAccountChange((actorId) => follow(actorId))
-    try follow((try browser.lifetime()).actorId)
-  })
+  try browser.onAccountChange((actorId) => follow(actorId))
+  try follow((try browser.lifetime()).actorId)
 }
 
 function makeBlogRuntime(page: PageRuntime, target: BlogTarget) {
-  return ManagedRuntime.make(Layer.provideMerge(Layer.provideMerge(blogMount(target), blogSection(target)), Layer.effectContext(page.contextEffect)))
+  return ManagedRuntime.make(Layer.provideMerge(blogSection(target), Layer.effectContext(page.contextEffect)))
 }
 
 export type BlogRuntime = ReturnType<typeof makeBlogRuntime>
@@ -52,15 +51,22 @@ export function blogRuntime(page: PageRuntime, target: BlogTarget): BlogRuntime 
 }
 
 export effect function watchBlog(show: (view: BlogScreen) => void!!) {
-  try Stream.runForEach((try BlogSection).changes, show)
+  try scoped(effect {
+    try opened()
+    try Stream.runForEach((try BlogSection).changes, show)
+  })
+}
+
+export effect function announceBlog(done: string) {
+  try (try BlogSection).announce(done)
 }
 
 export effect function retryBlog() {
   try (try BlogSection).retry()
 }
 
-export effect function saveBlog(fields: BlogPostFields, then: BlogPostAction | undefined) {
-  return try (try BlogSection).save(fields, then)
+export effect function saveBlog(fields: BlogPostFields, publishing: Publishing | undefined) {
+  return try (try BlogSection).save(fields, publishing)
 }
 
 export effect function actOnBlog(action: BlogPostAction) {

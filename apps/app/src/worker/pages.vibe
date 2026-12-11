@@ -19,7 +19,7 @@ import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { DirectPaymentsLive, DirectRoutesLive, type MonthlyReleaseBindings, type PaymentNetworkVars, type RecoveryBindings, type ReservedAwardFeedVars, bindingRecovery, evmDirectRails, monthlyReleases, paymentNetworks, paymentRpc, reservedAwardFeedAccess, reviewedGenesis, settlement, solanaDirectRails, sweepSavedVaultCreations } from "@repo/settlement/live"
 import { type HistoricalValueBinding, ReportingReadinessLive, historicalValueImport, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
-import { blogHeadsOf, documents } from "./document.vibe"
+import { blogReadsOf, documents } from "./document.vibe"
 import { workerCaches } from "./edgeCaches.ts"
 
 export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, PublicDataVars, MonthlyReleaseBindings {
@@ -210,7 +210,7 @@ const served = new WeakMap<PagesEnv, Served>()
 function servedOf(env: PagesEnv) {
   const found = served.get(env)
   if (found !== undefined) return found
-  const made = { ...env, DOCUMENTS: documents(env.ASSETS, env.SLOP_ENVIRONMENT, env.PUBLIC_DATA, blogHeadsOf(env.SLOP_DB)) }
+  const made = { ...env, DOCUMENTS: documents(env.ASSETS, env.SLOP_ENVIRONMENT, env.PUBLIC_DATA, blogReadsOf(env.SLOP_DB)) }
   served.set(env, made)
   return made
 }

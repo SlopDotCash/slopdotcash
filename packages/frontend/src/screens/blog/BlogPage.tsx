@@ -1,8 +1,8 @@
 // spec/frontend/blog.md, "Story: Read the blog"; spec/frontend/blog.md, "Story: Publish and edit posts"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
-import type { BlogMedia, BlogPostAction, BlogPostFields } from "@repo/backend/client";
+import type { BlogMedia, BlogPostFields } from "@repo/backend/client";
 import { PageHeader } from "@repo/ui";
 import { Lock, PenLine } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { initial } from "../../../gen/frontend__blog.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -13,29 +13,35 @@ import { writeClipboard } from "../../platform/navigatorClipboard.ts";
 import { useView } from "../account/useView.ts";
 import { BlogEditor, BlogManageView } from "./BlogManage.tsx";
 import { BlogIndexView, BlogPostView } from "./BlogViews.tsx";
-import type { BlogScreen, MediaUse } from "./flow.vibe";
+import type { BlogScreen, MediaUse, Publishing } from "./flow.vibe";
 import type { BlogTarget } from "./target.ts";
-import { actOnBlog, blogRuntime, retryBlog, saveBlog, uploadBlogMedia, watchBlog } from "./runtime.vibe";
+import { actOnBlog, announceBlog, blogRuntime, retryBlog, saveBlog, uploadBlogMedia, watchBlog } from "./runtime.vibe";
 
 function Section({ runtime, target }: { runtime: PageRuntime; target: BlogTarget }) {
+  const session = useSession(runtime)?.view;
+  const admin = session?.status === "signedIn" && session.session.admin;
   const section = blogRuntime(runtime, target);
-  const view: BlogScreen = useView(section, watchBlog) ?? { target, page: initial, posts: undefined, post: undefined, done: undefined, problem: undefined };
+  const live = useView(section, watchBlog);
+  const [before] = useState(live?.page.lifetime);
+  const view: BlogScreen = live === undefined || live.page.lifetime === before ? { target, page: initial, posts: undefined, post: undefined, done: undefined, problem: undefined } : live;
   const onRetry = () => void section.runPromiseExit(retryBlog());
   switch (target.view) {
     case "BlogIndex":
-      return <BlogIndexView view={view} onRetry={onRetry} />;
+      return <BlogIndexView view={view} manage={admin} onRetry={onRetry} />;
     case "BlogPost":
       return <BlogPostView view={view} onRetry={onRetry} onCopy={writeClipboard} />;
     case "BlogManage":
       return <BlogManageView view={view} onRetry={onRetry} />;
     case "BlogEditor": {
-      const onSave = (fields: BlogPostFields, then: BlogPostAction | undefined) => {
-        void section.runPromise(saveBlog(fields, then)).then((id) => {
-          if (target.id === undefined && id !== undefined) navigateWithin(`/blog/manage/${id}`);
+      const onSave = (fields: BlogPostFields, publishing: Publishing | undefined) => {
+        void section.runPromise(saveBlog(fields, publishing)).then(async (saved) => {
+          if (target.id !== undefined || saved === undefined) return;
+          await blogRuntime(runtime, { view: "BlogEditor", id: saved.id }).runPromise(announceBlog(saved.done));
+          navigateWithin(`/blog/manage/${saved.id}`);
         });
       };
       const onUpload = (file: File, use: MediaUse): Promise<BlogMedia | undefined> => section.runPromise(uploadBlogMedia(file, use));
-      return <BlogEditor key={view.post?.id ?? "new"} view={view} onSave={onSave} onAct={(action) => void section.runPromiseExit(actOnBlog(action))} onUpload={onUpload} onRetry={onRetry} />;
+      return <BlogEditor key={target.id === undefined ? "new" : (view.post?.id ?? "loading")} view={view} onSave={onSave} onAct={(action) => void section.runPromiseExit(actOnBlog(action))} onUpload={onUpload} onRetry={onRetry} />;
     }
     default: {
       const _exhaustive: never = target;

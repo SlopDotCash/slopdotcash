@@ -1,8 +1,10 @@
-// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
-import { D1, type Statement, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
-import type { Post } from "../../gen/backend__blog.effect.vibe"
-import { initial } from "../../gen/backend__blog.effect.vibe"
-import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, type BlogPost, type BlogPostFields, BlogPostStatus, type BlogPostSummary } from "../client/blog.vibe"
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
+import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
+import type { BlogNoticePost } from "@repo/ports/backend"
+import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
+import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
+import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, BlogNotice, type BlogPost, type BlogPostFields, type BlogPostStatus, type BlogPostSummary } from "../client/blog.vibe"
 import { titled } from "./body.ts"
 
 schema PostRow {
@@ -15,12 +17,14 @@ schema PostRow {
   readonly block_count: number
   readonly cover_media_id: string | null
   readonly video_media_id: string | null
-  readonly status: BlogPostStatus
+  readonly status: "draft" | "published" | "withdrawn"
   readonly ever_published: number
   readonly revision: number
   readonly created_at: string
   readonly updated_at: string
   readonly published_at: string | null
+  readonly notice_state: BlogNotice
+  readonly notice_sent: number | null
 }
 
 schema MediaRow {
@@ -47,8 +51,10 @@ schema CountRow { readonly parts: number }
 
 const Body = Schema.Array(BlogBlock)
 
+const notices: Readonly<Record<BlogNotice, NoticeState>> = { none: "NotAnnounced", claimed: "NoticeClaimed", sent: "NoticeSent", failed: "NoticeFailed" }
 
-const postColumns = sql`id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_at, updated_at, published_at`
+const postColumns = sql`id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_at, updated_at, published_at, notice_state, notice_sent`
+const live = (now: string) => sql`status = 'published' AND published_at <= ${now}`
 const mediaColumns = sql`id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, status, post_id, created_at`
 
 export function mediaUrl(id: string): string {
@@ -60,10 +66,7 @@ function mediaOf(row: MediaRow): BlogMedia {
 }
 
 effect function mediaById(ids: ReadonlyArray<string>) {
-  const wanted = [...new Set(ids)]
-  const [head, ...rest] = wanted
-  if (head === undefined) return new Map<string, BlogMedia>()
-  const found = try rows(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE status = 'stored' AND id IN ${list([head, ...rest])}`)
+  const found = try allChunked(MediaRow, [...new Set(ids)], (chunk) => sql`SELECT ${mediaColumns} FROM blog_media WHERE status = 'stored' AND id IN ${list(chunk)}`)
   return new Map(found.map((row) => [row.id, mediaOf(row)]))
 }
 
@@ -71,7 +74,15 @@ function attached(row: PostRow): ReadonlyArray<string> {
   return [row.cover_media_id, row.video_media_id].filter((id): id is string => id !== null)
 }
 
-function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>): BlogPostSummary {
+function statusOf(row: PostRow, now: number): BlogPostStatus {
+  return scheduled(modelOf(row, undefined, 0, now)) ? "scheduled" : row.status
+}
+
+function noticeOf(row: PostRow): Pick<BlogPost, "notice" | "noticeSent"> {
+  return row.notice_sent === null ? { notice: row.notice_state } : { notice: row.notice_state, noticeSent: row.notice_sent }
+}
+
+function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>, now: number): BlogPostSummary {
   return {
     id: row.id,
     slug: row.slug,
@@ -80,7 +91,7 @@ function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>): BlogPos
     authorName: row.author_name,
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
-    status: row.status,
+    status: statusOf(row, now),
     cover: row.cover_media_id === null ? null : media.get(row.cover_media_id) ?? null,
     video: row.video_media_id === null ? null : media.get(row.video_media_id) ?? null,
   }
@@ -90,7 +101,7 @@ effect function postOf(row: PostRow) {
   const body = try decodedJson(Body, row.body_json, `blog post ${row.id}`)
   const media = try mediaById(attached(row))
   const post: BlogPost = {
-    ...summaryOf(row, media),
+    ...summaryOf(row, media, try Clock.currentTimeMillis),
     body,
     everPublished: row.ever_published === 1,
     revision: row.revision,
@@ -98,21 +109,22 @@ effect function postOf(row: PostRow) {
   return post
 }
 
-effect function summaries(found: ReadonlyArray<PostRow>) {
-  const media = try mediaById(found.flatMap(attached))
-  return found.map((row) => summaryOf(row, media))
-}
-
 export effect function publishedPosts() {
-  return try summaries(try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id ASC LIMIT 200`))
+  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE ${live(try isoNow())} ORDER BY published_at DESC, id ASC LIMIT 200`)
+  const media = try mediaById(found.flatMap(attached))
+  const now = try Clock.currentTimeMillis
+  return found.map((row) => summaryOf(row, media, now))
 }
 
 export effect function everyPost() {
-  return try summaries(try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts ORDER BY updated_at DESC, id ASC LIMIT 500`))
+  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts ORDER BY updated_at DESC, id ASC LIMIT 500`)
+  const media = try mediaById(found.flatMap(attached))
+  const now = try Clock.currentTimeMillis
+  return found.map((row) => ({ ...summaryOf(row, media, now), ...noticeOf(row) }))
 }
 
 export effect function publishedRow(slug: string) {
-  return try first(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE slug = ${slug} AND status = 'published'`)
+  return try first(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE slug = ${slug} AND ${live(try isoNow())}`)
 }
 
 export effect function publishedPost(slug: string) {
@@ -126,7 +138,7 @@ export effect function postRow(id: string) {
 
 export effect function storedPost(id: string) {
   const row = try postRow(id)
-  return row === undefined ? undefined : try postOf(row)
+  return row === undefined ? undefined : { ...try postOf(row), ...noticeOf(row) }
 }
 
 export effect function storedMedia(id: string) {
@@ -154,7 +166,7 @@ export effect function storedMediaOfKind(ids: ReadonlyArray<string>, kind: BlogM
   return ids.every((id) => found.get(id)?.kind === kind)
 }
 
-export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, uploadedParts: number): Post {
+export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, uploadedParts: number, now: number): Post {
   if (row === undefined) return initial
   return {
     status: row.status === "draft" ? "Draft" : row.status === "published" ? "Published" : "Withdrawn",
@@ -169,12 +181,15 @@ export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, 
     uploadKind: upload?.kind === "image" ? "ImageMedia" : "VideoMedia",
     declaredParts: upload === undefined || upload.status === "abandoned" ? 0 : upload.part_count,
     storedParts: upload === undefined || upload.status === "abandoned" ? 0 : uploadedParts,
+    now,
+    liveAt: row.published_at === null ? 0 : millisOf(row.published_at),
+    notice: notices[row.notice_state],
   }
 }
 
 function revisionOf(id: string, revision: number, editedBy: string, at: string): Statement {
-  return sql`INSERT INTO blog_post_revisions (post_id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, edited_by, edited_at)
-    SELECT id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, ${editedBy}, ${at}
+  return sql`INSERT INTO blog_post_revisions (post_id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, published_at, edited_by, edited_at)
+    SELECT id, slug, revision, status, title, summary, author_name, body_json, cover_media_id, video_media_id, published_at, ${editedBy}, ${at}
     FROM blog_posts WHERE id = ${id} AND revision = ${revision}`
 }
 
@@ -198,14 +213,15 @@ export effect function updatePost(row: PostRow, fields: BlogPostFields, editedBy
     WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
 }
 
-export effect function publishPost(row: PostRow, editedBy: string, at: string) {
-  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'published', ever_published = 1, published_at = COALESCE(published_at, ${at}),
+export effect function publishPost(row: PostRow, editedBy: string, at: string, liveAt: string) {
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'published', ever_published = 1, published_at = ${liveAt},
       revision = revision + 1, updated_at = ${at}
-    WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
+    WHERE id = ${row.id} AND revision = ${row.revision} AND (notice_state = 'none' OR published_at = ${liveAt})`, editedBy, at)
 }
 
 export effect function withdrawPost(row: PostRow, editedBy: string, at: string) {
-  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'withdrawn', revision = revision + 1, updated_at = ${at}
+  return try revised(row.id, row.revision, sql`UPDATE blog_posts SET status = 'withdrawn', published_at = CASE WHEN published_at > ${at} AND notice_state = 'none' THEN NULL ELSE published_at END,
+      revision = revision + 1, updated_at = ${at}
     WHERE id = ${row.id} AND revision = ${row.revision}`, editedBy, at)
 }
 
@@ -249,4 +265,29 @@ export effect function markStored(mediaId: string, at: string) {
 
 export function mediaAnswer(row: MediaRow): BlogMedia {
   return mediaOf(row)
+}
+
+schema NoticePostRow {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly summary: string
+  readonly published_at: string
+}
+
+export effect function unannouncedPosts() {
+  const found = try rows(NoticePostRow, sql`SELECT id, slug, title, summary, published_at FROM blog_posts WHERE ${live(try isoNow())} AND notice_state = 'none' ORDER BY published_at ASC, id ASC LIMIT ${maxNoticesPerRun}`)
+  return found.map((row): BlogNoticePost => ({ id: row.id, slug: row.slug, title: row.title, summary: row.summary, liveAt: row.published_at }))
+}
+
+export effect function claimNotice(id: string) {
+  const row = try postRow(id)
+  const now = try Clock.currentTimeMillis
+  if (row === undefined || !canClaimNotice(modelOf(row, undefined, 0, now), true)) return false
+  const at = try isoAt(now)
+  return (try (try D1).run(sql`UPDATE blog_posts SET notice_state = 'claimed', notice_at = ${at} WHERE id = ${id} AND ${live(at)} AND notice_state = 'none'`)) === 1
+}
+
+export effect function settleNotice(id: string, everySent: boolean, sent: number) {
+  return (try (try D1).run(sql`UPDATE blog_posts SET notice_state = ${everySent ? "sent" : "failed"}, notice_sent = ${sent} WHERE id = ${id} AND notice_state = 'claimed'`)) === 1
 }

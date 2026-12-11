@@ -1,9 +1,8 @@
-// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { type ShareCard, playerWidth, shareCardOf } from "../../gen/backend__blog.effect.vibe"
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import { type ShareCard, maxFeedPosts, playerWidth, shareCardOf } from "../../gen/backend__blog.effect.vibe"
 import { validSlug } from "./body.ts"
-import { publishedPost } from "./store.vibe"
-
-const siteOrigin = "https://slop.cash"
+import { feedXml, lastChanged, playerAddress, postAddress, postingJson, siteImage, siteOrigin, sitemapXml } from "./feed.ts"
+import { publishedPost, publishedPosts } from "./store.vibe"
 
 export interface BlogImage {
   readonly url: string
@@ -19,19 +18,21 @@ export interface BlogPostHead {
   readonly image: BlogImage
   readonly video: (BlogImage & { readonly contentType: string; readonly player: string }) | undefined
   readonly oembed: string
+  readonly publishedAt: string
+  readonly modifiedAt: string
+  readonly posting: string
 }
-
-const siteImage: BlogImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 }
 
 export effect function blogPostHead(slug: string) {
   if (!validSlug(slug)) return undefined
   const post = try publishedPost(slug)
-  if (post === undefined) return undefined
-  const address = `${siteOrigin}/blog/${slug}`
+  if (post === undefined || post.publishedAt === null) return undefined
+  const { publishedAt } = post
+  const address = postAddress(slug)
   const image = post.cover === null ? siteImage : { url: `${siteOrigin}${post.cover.url}`, width: post.cover.width, height: post.cover.height }
   const video = post.video === null
     ? undefined
-    : { url: `${siteOrigin}${post.video.url}`, width: playerWidth, height: (playerWidth * 9) / 16, contentType: post.video.contentType, player: `${siteOrigin}/api/v1/blog/posts/${slug}/player` }
+    : { url: `${siteOrigin}${post.video.url}`, width: playerWidth, height: (playerWidth * 9) / 16, contentType: post.video.contentType, player: playerAddress(slug) }
   const head: BlogPostHead = {
     address,
     title: post.title,
@@ -40,6 +41,17 @@ export effect function blogPostHead(slug: string) {
     image,
     video,
     oembed: `${siteOrigin}/api/v1/oembed?${new URLSearchParams({ url: address, format: "json" }).toString()}`,
+    publishedAt,
+    modifiedAt: lastChanged(post),
+    posting: postingJson({ ...post, publishedAt }),
   }
   return head
+}
+
+export effect function blogSitemap() {
+  return sitemapXml(try publishedPosts())
+}
+
+export effect function blogFeed() {
+  return feedXml(try publishedPosts(), maxFeedPosts)
 }

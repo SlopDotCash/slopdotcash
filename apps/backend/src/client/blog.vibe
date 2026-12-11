@@ -1,4 +1,5 @@
 // spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { embedKindOf, maxBlocks, maxImageParts, maxVideoParts, partMebibytes, shareCardOf, shareCarriesText } from "../../gen/backend__blog.effect.vibe"
 import { NoFields } from "./accounts.vibe"
@@ -9,7 +10,8 @@ export const blogPartBytes = partMebibytes * 1024 * 1024
 export const blogPage = "/blog"
 export const blogManagePage = "/blog/manage"
 
-export schema BlogPostStatus = "draft" | "published" | "withdrawn"
+export schema BlogPostStatus = "draft" | "scheduled" | "published" | "withdrawn"
+export schema BlogNotice = "none" | "claimed" | "sent" | "failed"
 export schema BlogMediaKind = "video" | "image"
 export schema BlogMediaType = "video/mp4" | "video/webm" | "image/png" | "image/jpeg" | "image/webp"
 
@@ -44,6 +46,8 @@ export schema BlogPostSummary {
   readonly status: BlogPostStatus
   readonly cover: BlogMedia | null
   readonly video: BlogMedia | null
+  readonly notice?: BlogNotice
+  readonly noticeSent?: number
 }
 
 export schema BlogPost {
@@ -60,6 +64,8 @@ export schema BlogPost {
   readonly updatedAt: string
   readonly cover: BlogMedia | null
   readonly video: BlogMedia | null
+  readonly notice?: BlogNotice
+  readonly noticeSent?: number
 }
 
 export schema BlogPostList {
@@ -89,6 +95,7 @@ export schema BlogPostAction = "publish" | "withdraw" | "detachVideo"
 export schema BlogPostActionBody {
   readonly action: BlogPostAction
   readonly revision: number
+  readonly publishAt: string | null
 }
 
 export schema AttachBlogVideoBody {

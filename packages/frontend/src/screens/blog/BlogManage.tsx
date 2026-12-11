@@ -1,15 +1,16 @@
-// spec/frontend/blog.md, "Story: Publish and edit posts"; spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"; spec/frontend/blog.md, "An upload sends its parts in order, shows its progress, and one runs at a time"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"
-import type { BlogBlock, BlogMedia, BlogPost, BlogPostAction, BlogPostFields, BlogPostStatus } from "@repo/backend/client";
-import { Alert, Button, Field, FileField, Input, Progress, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea } from "@repo/ui";
+// spec/backend/blog.md, "Story: Schedule a post and hear when it is live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"; spec/frontend/blog.md, "Story: Publish and edit posts"; spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"; spec/frontend/blog.md, "An upload sends its parts in order, shows its progress, and one runs at a time"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"
+import type { BlogBlock, BlogMedia, BlogPost, BlogPostAction, BlogPostFields, BlogPostStatus, BlogPostSummary } from "@repo/backend/client";
+import { Alert, Button, cn, Field, FileField, Input, Progress, Select, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Textarea } from "@repo/ui";
 import { ArrowDown, ArrowUp, Bold, Code, Italic, Link2, Plus, Trash2, Upload } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
-import { openWithin } from "../admin/parts.tsx";
-import { formatPostDate } from "./BlogBody.tsx";
+import { type MouseEvent, type ReactNode, useRef, useState } from "react";
+import { useNow } from "../../app/hooks.ts";
+import { LoadFailure, openWithin } from "../admin/parts.tsx";
+import { formatPostDate, formatPostMoment } from "./BlogBody.tsx";
 import { PostArticle, Unavailable } from "./BlogViews.tsx";
-import type { BlogScreen, MediaUse } from "./flow.vibe";
+import type { BlogScreen, MediaUse, Publishing } from "./flow.vibe";
 
 const link = "font-medium text-primary underline-offset-4 hover:underline";
-const statusLabel: Readonly<Record<BlogPostStatus, string>> = { draft: "Draft", published: "Published", withdrawn: "Withdrawn" };
+const statusLabel: Readonly<Record<BlogPostStatus, string>> = { draft: "Draft", scheduled: "Scheduled", published: "Published", withdrawn: "Withdrawn" };
 const mediaAccept = { video: "video/mp4,video/webm", image: "image/png,image/jpeg,image/webp" } as const;
 
 type BlockKind = "paragraph" | "heading2" | "heading3" | "bulleted" | "numbered" | "quote" | "code" | "image" | "video" | "xpost";
@@ -97,6 +98,38 @@ export function ManageFrame({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-6">{children}</div>;
 }
 
+function noticeText({ notice, noticeSent = 0 }: Pick<BlogPostSummary, "notice" | "noticeSent">): string | undefined {
+  if (notice === "sent") return `Emailed ${noticeSent}`;
+  return notice === "failed" ? "Email failed" : undefined;
+}
+
+function PostState({ post }: { post: Pick<BlogPostSummary, "status" | "publishedAt" | "notice" | "noticeSent"> }) {
+  const notice = noticeText(post);
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-2">
+      <span>{statusLabel[post.status]}</span>
+      {post.status === "scheduled" && post.publishedAt !== null ? (
+        <time dateTime={post.publishedAt} className="text-sm text-muted-foreground">
+          {formatPostMoment(post.publishedAt)}
+        </time>
+      ) : null}
+      {notice === undefined ? null : <span className="text-sm text-muted-foreground">{notice}</span>}
+    </span>
+  );
+}
+
+const lastPublishDate = "9999-12-31T23:59";
+
+function instantOf(local: string): string | null {
+  const date = new Date(local);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function localInputOf(iso: string): string {
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
 export function BlogManageView({ view, onRetry }: { view: BlogScreen; onRetry: () => void }) {
   const posts = view.posts;
   const actions = (
@@ -107,7 +140,7 @@ export function BlogManageView({ view, onRetry }: { view: BlogScreen; onRetry: (
     </Button>
   );
   let content: ReactNode;
-  if (view.page.read === "ReadFailed") content = view.problem === undefined ? <Unavailable what="The posts" onRetry={onRetry} /> : <Alert variant="destructive">{view.problem}</Alert>;
+  if (view.page.read === "ReadFailed") content = <LoadFailure message={view.problem ?? "The posts could not load."} onRetry={onRetry} retryLabel="Try again" />;
   else if (posts === undefined) content = <Skeleton shape="table" label="Loading posts" />;
   else if (posts.length === 0) content = <p className="text-muted-foreground">No posts yet.</p>;
   else
@@ -125,7 +158,9 @@ export function BlogManageView({ view, onRetry }: { view: BlogScreen; onRetry: (
           {posts.map((post) => (
             <TableRow key={post.id}>
               <TableCell className="font-semibold">{post.title === "" ? "Untitled" : post.title}</TableCell>
-              <TableCell>{statusLabel[post.status]}</TableCell>
+              <TableCell>
+                <PostState post={post} />
+              </TableCell>
               <TableCell>{formatPostDate(post.updatedAt)}</TableCell>
               <TableCell className="flex gap-3">
                 <a href={`/blog/manage/${post.id}`} onClick={openWithin(`/blog/manage/${post.id}`)} className={link}>
@@ -152,17 +187,55 @@ export function BlogManageView({ view, onRetry }: { view: BlogScreen; onRetry: (
 
 export type EditorProps = {
   view: BlogScreen;
-  onSave: (fields: BlogPostFields, then: BlogPostAction | undefined) => void;
+  onSave: (fields: BlogPostFields, publishing: Publishing | undefined) => void;
   onAct: (action: BlogPostAction) => void;
   onUpload: (file: File, use: MediaUse) => Promise<BlogMedia | undefined>;
   onRetry: () => void;
 };
 
-const emptyFields: BlogPostFields = { slug: "", title: "", summary: "", authorName: "Slop", body: [{ kind: "paragraph", text: "" }], coverMediaId: null };
+interface EditedBlock {
+  readonly key: string;
+  readonly block: BlogBlock;
+}
 
-function fieldsOf(post: BlogPost | undefined): BlogPostFields {
-  if (post === undefined) return emptyFields;
-  return { slug: post.slug, title: post.title, summary: post.summary, authorName: post.authorName, body: post.body, coverMediaId: post.cover?.id ?? null };
+type Edited = Omit<BlogPostFields, "body"> & { readonly body: ReadonlyArray<EditedBlock> };
+
+function editedBlock(block: BlogBlock): EditedBlock {
+  return { key: crypto.randomUUID(), block };
+}
+
+const blankBlock: BlogBlock = { kind: "paragraph", text: "" };
+
+function editedOf(post: BlogPost | undefined): Edited {
+  const body = post === undefined || post.body.length === 0 ? [blankBlock] : post.body;
+  return { slug: post?.slug ?? "", title: post?.title ?? "", summary: post?.summary ?? "", authorName: post?.authorName ?? "Slop", body: body.map(editedBlock), coverMediaId: post?.cover?.id ?? null };
+}
+
+function writtenBlock(block: BlogBlock): BlogBlock | undefined {
+  switch (block.kind) {
+    case "list": {
+      const items = block.items.filter((item) => item.trim() !== "");
+      return items.length === 0 ? undefined : { ...block, items };
+    }
+    case "image":
+      return block.mediaId === "" && block.alt.trim() === "" && block.caption.trim() === "" ? undefined : block;
+    case "video":
+      return block.mediaId === "" && block.caption.trim() === "" ? undefined : block;
+    case "xpost":
+      return block.url.trim() === "" && block.author.trim() === "" && block.text.trim() === "" ? undefined : block;
+    case "quote":
+      return block.text.trim() === "" && block.cite.trim() === "" ? undefined : block;
+    default:
+      return block.text.trim() === "" ? undefined : block;
+  }
+}
+
+function fieldsOf(edited: Edited): BlogPostFields {
+  return { ...edited, body: edited.body.flatMap(({ block }) => writtenBlock(block) ?? []) };
+}
+
+function withMedia(block: BlogBlock, kind: "image" | "video", mediaId: string): BlogBlock {
+  return block.kind === kind ? { ...block, mediaId } : block;
 }
 
 function MediaButton({ label, accept, disabled, onFile }: { label: string; accept: string; disabled: boolean; onFile: (file: File) => void }) {
@@ -188,9 +261,11 @@ function wrapSelection(element: HTMLTextAreaElement, before: string, after: stri
 
 export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorProps) {
   const post = view.post;
-  const [fields, setFields] = useState<BlogPostFields>(() => fieldsOf(post));
+  const [fields, setFields] = useState<Edited>(() => editedOf(post));
   const [cover, setCover] = useState<BlogMedia | null>(post?.cover ?? null);
-  const focusedRef = useRef<{ index: number; element: HTMLTextAreaElement } | undefined>(undefined);
+  const [publishDate, setPublishDate] = useState(() => (post?.status === "scheduled" && post.publishedAt !== null ? localInputOf(post.publishedAt) : ""));
+  const now = useNow();
+  const focusedRef = useRef<{ key: string; element: HTMLTextAreaElement } | undefined>(undefined);
   const page = view.page;
   const busy = page.writing || page.uploading;
   const canUpload = post !== undefined && !busy;
@@ -198,56 +273,78 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
   if (page.read === "ReadFailed") return <Unavailable what="The post" onRetry={onRetry} />;
   if (page.read === "ReadLoading" && post === undefined) return <Skeleton shape="form" label="Loading post" />;
 
-  const set = (change: Partial<BlogPostFields>) => setFields((current) => ({ ...current, ...change }));
-  const setBlock = (index: number, block: BlogBlock) => set({ body: fields.body.map((each, at) => (at === index ? block : each)) });
-  const move = (index: number, by: number) => {
-    const target = index + by;
-    if (target < 0 || target >= fields.body.length) return;
-    const body = [...fields.body];
-    const [moved] = body.splice(index, 1);
-    if (moved !== undefined) body.splice(target, 0, moved);
-    set({ body });
-  };
+  const set = (change: Partial<Omit<Edited, "body">>) => setFields((current) => ({ ...current, ...change }));
+  const setBody = (change: (body: ReadonlyArray<EditedBlock>) => ReadonlyArray<EditedBlock>) => setFields((current) => ({ ...current, body: change(current.body) }));
+  const editBlock = (key: string, change: (block: BlogBlock) => BlogBlock) => setBody((body) => body.map((each) => (each.key === key ? { key, block: change(each.block) } : each)));
+  const putBlock = (key: string, block: BlogBlock) => editBlock(key, () => block);
+  const move = (index: number, by: number) =>
+    setBody((current) => {
+      const target = index + by;
+      if (target < 0 || target >= current.length) return current;
+      const body = [...current];
+      const [moved] = body.splice(index, 1);
+      if (moved !== undefined) body.splice(target, 0, moved);
+      return body;
+    });
   const format = (before: string, after: string) => {
     const at = focusedRef.current;
-    const block = at === undefined ? undefined : fields.body[at.index];
-    if (at === undefined || block === undefined) return;
-    setBlock(at.index, withText(block, wrapSelection(at.element, before, after)));
+    if (at === undefined) return;
+    const text = wrapSelection(at.element, before, after);
+    editBlock(at.key, (block) => withText(block, text));
   };
   const upload = (file: File, use: MediaUse, then: (media: BlogMedia) => void) => {
     void onUpload(file, use).then((media) => {
       if (media !== undefined) then(media);
     });
   };
+  const publish = (event: MouseEvent<HTMLButtonElement>, date: string) => {
+    if (event.currentTarget.form?.reportValidity() === false) return;
+    onSave(fieldsOf(fields), { publishAt: instantOf(date) });
+  };
   const status = post?.status ?? "draft";
+  const scheduled = status === "scheduled";
+  const published = scheduled || status === "published";
+  const wasLive = post !== undefined && post.publishedAt !== null && !scheduled;
+  const storedDate = scheduled && post?.publishedAt != null ? localInputOf(post.publishedAt) : "";
+  const update = () => {
+    if (scheduled && publishDate === "") setPublishDate(storedDate);
+    onSave(fieldsOf(fields), scheduled && publishDate !== "" && publishDate !== storedDate ? { publishAt: instantOf(publishDate) } : undefined);
+  };
+  const unscheduled = publishDate === "" ? "Leave empty to publish now. Your local time." : "Not scheduled until you press Schedule. Your local time.";
+  const dateHint = scheduled ? "Your local time." : unscheduled;
   const preview: BlogPost = {
     id: post?.id ?? "",
     slug: fields.slug,
     title: fields.title,
     summary: fields.summary,
     authorName: fields.authorName,
-    body: fields.body,
+    body: fieldsOf(fields).body.filter((block) => !("mediaId" in block) || block.mediaId !== ""),
     status,
     everPublished: post?.everPublished ?? false,
     revision: post?.revision ?? 0,
-    publishedAt: post?.publishedAt ?? null,
-    updatedAt: post?.updatedAt ?? new Date(0).toISOString(),
+    publishedAt: wasLive ? post.publishedAt : instantOf(publishDate),
+    updatedAt: post?.updatedAt ?? new Date(now).toISOString(),
     cover,
     video: post?.video ?? null,
   };
 
   return (
-    <div className="grid gap-8 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
+      <a href="/blog/manage" onClick={openWithin("/blog/manage")} className={cn(link, "justify-self-start xl:col-span-2")}>
+        All posts
+      </a>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          onSave(fields, undefined);
+          update();
         }}
       >
-        <p className="text-sm text-muted-foreground">Status: {statusLabel[status]}</p>
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          Status: <PostState post={post ?? { status, publishedAt: null }} />
+        </p>
         <Field label="Title">
-          <Input value={fields.title} maxLength={200} onChange={(event) => set({ title: event.target.value })} />
+          <Input value={fields.title} maxLength={160} onChange={(event) => set({ title: event.target.value })} />
         </Field>
         <Field label="Slug" hint={post?.everPublished === true ? "Fixed once published." : "3 to 80 lowercase letters, digits and hyphens."}>
           <Input value={fields.slug} maxLength={80} disabled={post?.everPublished === true} spellCheck={false} autoCapitalize="none" onChange={(event) => set({ slug: event.target.value })} />
@@ -296,10 +393,10 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           </Button>
         </div>
         <ol className="flex flex-col gap-4">
-          {fields.body.map((block, index) => (
-            <li key={index} className="flex flex-col gap-2 rounded-xl border border-border p-3">
+          {fields.body.map(({ key, block }, index) => (
+            <li key={key} className="flex flex-col gap-2 rounded-xl border border-border p-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Select aria-label={`Block ${index + 1} kind`} value={kindOf(block)} onChange={(event) => setBlock(index, blockOf(event.target.value as BlockKind, textOf(block)))}>
+                <Select aria-label={`Block ${index + 1} kind`} value={kindOf(block)} onChange={(event) => putBlock(key, blockOf(event.target.value as BlockKind, textOf(block)))}>
                   {blockKinds.map((each) => (
                     <option key={each.kind} value={each.kind}>
                       {each.label}
@@ -312,56 +409,71 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
                 <Button variant="ghost" size="sm" aria-label="Move down" disabled={index === fields.body.length - 1} onClick={() => move(index, 1)}>
                   <ArrowDown aria-hidden className="size-4" />
                 </Button>
-                <Button variant="ghost" size="sm" aria-label="Remove" disabled={fields.body.length === 1} onClick={() => set({ body: fields.body.filter((_, at) => at !== index) })}>
+                <Button variant="ghost" size="sm" aria-label="Remove" disabled={fields.body.length === 1} onClick={() => setBody((body) => body.filter((each) => each.key !== key))}>
                   <Trash2 aria-hidden className="size-4" />
                 </Button>
               </div>
               {block.kind === "image" ? (
                 <div className="flex flex-wrap items-center gap-2">
-                  <MediaButton label="Upload image" accept={mediaAccept.image} disabled={!canUpload} onFile={(file) => upload(file, "image", (media) => setBlock(index, { ...block, mediaId: media.id }))} />
-                  <Input aria-label="Alt text" placeholder="Alt text" value={block.alt} onChange={(event) => setBlock(index, { ...block, alt: event.target.value })} />
+                  <MediaButton label="Upload image" accept={mediaAccept.image} disabled={!canUpload} onFile={(file) => upload(file, "image", (media) => editBlock(key, (edited) => withMedia(edited, "image", media.id)))} />
+                  <Input aria-label="Alt text" placeholder="Alt text" value={block.alt} onChange={(event) => putBlock(key, { ...block, alt: event.target.value })} />
                 </div>
               ) : null}
               {block.kind === "video" ? (
-                <MediaButton label="Upload clip" accept={mediaAccept.video} disabled={!canUpload} onFile={(file) => upload(file, "clip", (media) => setBlock(index, { ...block, mediaId: media.id }))} />
+                <MediaButton label="Upload clip" accept={mediaAccept.video} disabled={!canUpload} onFile={(file) => upload(file, "clip", (media) => editBlock(key, (edited) => withMedia(edited, "video", media.id)))} />
               ) : null}
               {block.kind === "xpost" ? (
                 <div className="flex flex-col gap-2">
-                  <Input aria-label="Post URL" placeholder="https://x.com/…/status/…" value={block.url} onChange={(event) => setBlock(index, { ...block, url: event.target.value })} />
-                  <Input aria-label="Author" placeholder="@handle" value={block.author} onChange={(event) => setBlock(index, { ...block, author: event.target.value })} />
+                  <Input aria-label="Post URL" placeholder="https://x.com/…/status/…" value={block.url} onChange={(event) => putBlock(key, { ...block, url: event.target.value })} />
+                  <Input aria-label="Author" placeholder="@handle" value={block.author} onChange={(event) => putBlock(key, { ...block, author: event.target.value })} />
                 </div>
               ) : null}
-              {block.kind === "quote" ? <Input aria-label="Source" placeholder="Source" value={block.cite} onChange={(event) => setBlock(index, { ...block, cite: event.target.value })} /> : null}
-              {block.kind === "code" ? <Input aria-label="Language" placeholder="Language" value={block.language} onChange={(event) => setBlock(index, { ...block, language: event.target.value })} /> : null}
+              {block.kind === "quote" ? <Input aria-label="Source" placeholder="Source" value={block.cite} onChange={(event) => putBlock(key, { ...block, cite: event.target.value })} /> : null}
+              {block.kind === "code" ? <Input aria-label="Language" placeholder="Language" value={block.language} onChange={(event) => putBlock(key, { ...block, language: event.target.value })} /> : null}
               <Textarea
                 aria-label={`Block ${index + 1} text`}
                 rows={block.kind === "code" || block.kind === "list" ? 6 : 3}
                 value={textOf(block)}
                 className={block.kind === "code" ? "font-mono" : undefined}
                 onFocus={(event) => {
-                  focusedRef.current = { index, element: event.currentTarget };
+                  focusedRef.current = { key, element: event.currentTarget };
                 }}
-                onChange={(event) => setBlock(index, withText(block, event.target.value))}
+                onChange={(event) => putBlock(key, withText(block, event.target.value))}
               />
             </li>
           ))}
         </ol>
-        <Button variant="outline" onClick={() => set({ body: [...fields.body, { kind: "paragraph", text: "" }] })}>
+        <Button variant="outline" onClick={() => setBody((body) => [...body, editedBlock(blankBlock)])}>
           <Plus aria-hidden className="size-4" /> Add block
         </Button>
+        {wasLive ? null : (
+          <Field label="Publish date" hint={dateHint}>
+            <Input type="datetime-local" max={lastPublishDate} value={publishDate} onChange={(event) => setPublishDate(event.target.value)} />
+          </Field>
+        )}
         {view.problem === undefined ? null : <Alert variant="destructive">{view.problem}</Alert>}
         {view.done === undefined ? null : <Alert variant="ok">{view.done}</Alert>}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" variant={status === "published" ? "primary" : "outline"} loading={page.writing} disabled={busy}>
-            {status === "published" ? "Update" : "Save draft"}
+          <Button type="submit" variant={published ? "primary" : "outline"} loading={page.writing} disabled={busy}>
+            {published ? "Update" : "Save draft"}
           </Button>
-          {status === "published" ? (
+          {scheduled ? (
+            <>
+              <Button variant="outline" disabled={busy || publishDate === ""} onClick={(event) => publish(event, publishDate)}>
+                Change date
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={(event) => publish(event, "")}>
+                Publish now
+              </Button>
+            </>
+          ) : null}
+          {published ? (
             <Button variant="outline" disabled={busy} onClick={() => onAct("withdraw")}>
               Withdraw
             </Button>
           ) : (
-            <Button disabled={busy} onClick={() => onSave(fields, "publish")}>
-              Publish
+            <Button disabled={busy} onClick={(event) => publish(event, wasLive ? "" : publishDate)}>
+              {wasLive || publishDate === "" ? "Publish" : "Schedule"}
             </Button>
           )}
         </div>

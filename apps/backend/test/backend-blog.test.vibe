@@ -13,7 +13,7 @@ const Backend = areaLayer({
   entry: "backendRoutes",
   d1: { SLOP_DB: "slop-private" },
   r2: ["BLOG_MEDIA"],
-  vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: "unused-read-token" },
+  vars: { ADMIN_GITHUB_IDS: "7,202660855", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: "unused-read-token" },
   services: { ASSETS: () => new Response("Not found", { status: 404 }) },
 })
 
@@ -58,6 +58,11 @@ function bytes(size: number, seed: number) {
   return made
 }
 
+function slugs(answer: Answer) {
+  const found = field(answer, "posts")
+  return Array.isArray(found) ? found.map((each: { readonly slug?: unknown }) => each.slug) : found
+}
+
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
   it.effect(`An administrator drafts, renames, publishes and edits a post while readers see only what is published, and its address is fixed once published (spec/backend/blog.md, "Story: Write, publish and edit a post"; spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published")`, () => effect {
     const area = try Area
@@ -80,12 +85,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     const renamed = try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", body), revision: 1 }, as: admin })
     try same([renamed.status, post(renamed).slug, post(renamed).revision], [200, "agents-explained", 2])
-    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 1 }, as: admin })), [409, "stale_revision"])
-    const published = try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 2 }, as: admin })
+    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 1, publishAt: null }, as: admin })), [409, "stale_revision"])
+    const published = try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 2, publishAt: null }, as: admin })
     try same([published.status, post(published).status, post(published).everPublished, post(published).revision], [200, "published", true, 3])
 
-    const listed = field(try area.request(publicPosts, {}), "posts")
-    try same(Array.isArray(listed) ? listed.map((each: { readonly slug?: unknown }) => each.slug) : listed, ["agents-explained"])
+    try same(slugs(try area.request(publicPosts, {})), ["agents-explained"])
     const read = try area.request(`${publicPosts}/agents-explained`, {})
     try same([read.status, post(read).title, (post(read).body as ReadonlyArray<unknown>).length], [200, "How Slop works", 2])
 
@@ -97,9 +101,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same([edited.status, post(edited).status, post(edited).revision], [200, "published", 4])
     try same((post(try area.request(`${publicPosts}/agents-explained`, {})).body as ReadonlyArray<unknown>).length, 3)
 
-    const withdrawn = try area.request(`${managePosts}/${id}/actions`, { json: { action: "withdraw", revision: 4 }, as: admin })
+    const withdrawn = try area.request(`${managePosts}/${id}/actions`, { json: { action: "withdraw", revision: 4, publishAt: null }, as: admin })
     try same([withdrawn.status, post(withdrawn).status, code(try area.request(`${publicPosts}/agents-explained`, {}))], [200, "withdrawn", [404, "not_found"]])
-    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 5 }, as: admin }))[0], 200)
+    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 5, publishAt: null }, as: admin }))[0], 200)
 
     const revisions = try area.sql("SELECT revision, slug, status FROM blog_post_revisions WHERE post_id = ? ORDER BY revision", id)
     try same(revisions, [
@@ -114,12 +118,87 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same(Exit.isFailure(try erased), true)
   })
 
+  it.effect(`Any administrator schedules a post that only administrators see until its time comes, moves or clears the date, and a post that has been live keeps its first date (spec/backend/blog.md, "Story: Schedule a post and hear when it is live"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again")`, () => effect {
+    const area = try Area
+    const author = try member("7")
+    const admin = try member("202660855")
+    const reader = try member("41")
+    const day = 86_400_000
+    const start = try Clock.currentTimeMillis
+    const ahead = (days: number) => new Date(start + days * day).toISOString()
+    const created = try area.request(managePosts, { json: { post: fields("scheduled-post", body), revision: 0 }, as: author })
+    const id = String(post(created).id)
+    const at = `${managePosts}/${id}`
+    const act = (action: string, revision: number, publishAt: string | null = null, as: Session = admin) => area.request(`${at}/actions`, { json: { action, revision, publishAt }, as })
+    const publicly = () => effect {
+      const oembed = try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://slop.cash/blog/scheduled-post")}`, {})
+      const listed = slugs(try area.request(publicPosts, {}))
+      return [Array.isArray(listed) && listed.includes("scheduled-post"), (try area.request(`${publicPosts}/scheduled-post`, {})).status, (try area.request(`${publicPosts}/scheduled-post/player`, {})).status, oembed.status]
+    }
+    const hidden = [false, 404, 404, 404]
+
+    try same([
+      code(try act("publish", 1, ahead(2), reader)),
+      code(try area.request(at, { method: "PUT", json: { post: fields("scheduled-post", body), revision: 1 }, as: reader })),
+      code(try act("publish", 1, "tomorrow")),
+      code(try act("publish", 1, "2027-02-30T09:00:00.000Z")),
+      code(try act("publish", 1, ahead(2).slice(0, 10))),
+      code(try act("publish", 1, ahead(800))),
+    ], [[403, "admin_required"], [403, "admin_required"], [400, "invalid_publish_date"], [400, "invalid_publish_date"], [400, "invalid_publish_date"], [400, "invalid_publish_date"]])
+
+    const media = "e".repeat(32)
+    try area.sql("INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at) VALUES (?, 'video', 'video/mp4', 4096, 1920, 1080, 1, 'blog/scheduled', 'u', NULL, 'stored', ?, '7', ?, ?)", media, id, ahead(0), ahead(0))
+    try same((try area.request(`${at}/video`, { json: { mediaId: media, revision: 1 }, as: admin })).status, 200)
+
+    const scheduled = try act("publish", 2, ahead(2))
+    try same([scheduled.status, post(scheduled).status, post(scheduled).publishedAt, post(scheduled).notice, try publicly()], [200, "scheduled", ahead(2), "none", hidden])
+    const moved = try act("publish", 3, ahead(4))
+    try same([post(moved).status, post(moved).publishedAt, code(try area.request(at, { method: "PUT", json: { post: fields("another-address", body), revision: 4 }, as: admin }))], ["scheduled", ahead(4), [409, "slug_fixed"]])
+    const edited = try area.request(at, { method: "PUT", json: { post: fields("scheduled-post", body, { title: "Edited while scheduled" }), revision: 4 }, as: author })
+    const listed = field(try area.request(managePosts, { method: "GET", as: author }), "posts") as ReadonlyArray<{ readonly id: string; readonly status: string; readonly publishedAt: string; readonly notice: string }>
+    try same([post(edited).status, listed.filter((each) => each.id === id).map((each) => [each.status, each.publishedAt, each.notice]), try publicly()], ["scheduled", [["scheduled", ahead(4), "none"]], hidden])
+    const cleared = try act("withdraw", 5)
+    try same([post(cleared).status, post(cleared).publishedAt, post(cleared).everPublished], ["withdrawn", null, true])
+    try same([post(try act("publish", 6, ahead(6))).status, try publicly()], ["scheduled", hidden])
+
+    try area.sql("UPDATE blog_posts SET notice_state = 'claimed', notice_at = ? WHERE id = ?", ahead(6), id)
+    try same([code(try act("publish", 7, ahead(9))), post(try area.request(at, { method: "GET", as: admin })).publishedAt], [[409, "stale_revision"], ahead(6)])
+
+    const live = ahead(-1)
+    try area.sql("UPDATE blog_posts SET published_at = ? WHERE id = ?", live, id)
+    const read = post(try area.request(`${publicPosts}/scheduled-post`, {}))
+    try same([try publicly(), read.status, read.publishedAt, read.title, "notice" in read, JSON.stringify((try area.request(publicPosts, {})).body).includes("notice")], [[true, 200, 200, 200], "published", live, "Edited while scheduled", false, false])
+    try same([code(try act("publish", 7)), code(try act("publish", 7, ahead(9)))], [[400, "not_publishable"], [400, "invalid_publish_date"]])
+    try area.sql("UPDATE blog_posts SET notice_state = 'claimed', notice_at = ? WHERE id = ?", live, id)
+    try area.sql("UPDATE blog_posts SET notice_state = 'sent', notice_sent = 2 WHERE id = ?", id)
+    const withdrawn = try act("withdraw", 7)
+    try same([post(withdrawn).status, post(withdrawn).publishedAt, post(withdrawn).notice, post(withdrawn).noticeSent, try publicly()], ["withdrawn", live, "sent", 2, hidden])
+    try same(code(try act("publish", 8, ahead(9))), [400, "invalid_publish_date"])
+    const back = try act("publish", 8)
+    try same([post(back).status, post(back).publishedAt, post(back).notice, try publicly()], ["published", live, "sent", [true, 200, 200, 200]])
+    try same(Exit.isFailure(try exit(area.sql("UPDATE blog_posts SET notice_state = 'none', notice_at = NULL, notice_sent = NULL WHERE id = ?", id))), true)
+
+    const dates = try area.sql("SELECT revision, status, published_at FROM blog_post_revisions WHERE post_id = ? ORDER BY revision", id)
+    try same(dates.map((each) => [each.revision, each.status, each.published_at]), [
+      [1, "draft", null],
+      [2, "draft", null],
+      [3, "published", ahead(2)],
+      [4, "published", ahead(4)],
+      [5, "published", ahead(4)],
+      [6, "withdrawn", null],
+      [7, "published", ahead(6)],
+      [8, "withdrawn", live],
+      [9, "published", live],
+    ])
+    try same((try act("withdraw", 9)).status, 200)
+  })
+
   it.effect(`An administrator uploads a video to R2 in parts, attaches it, and readers, X and oEmbed consumers get the video instead of the text (spec/backend/blog.md, "Story: Upload a video or image to R2 and attach it"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "Story: Share a post on X and embed it elsewhere"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for")`, () => effect {
     const area = try Area
     const admin = try member("7")
     const created = try area.request(managePosts, { json: { post: fields("video-post", body), revision: 0 }, as: admin })
     const id = String(post(created).id)
-    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 1 }, as: admin }))[0], 200)
+    try same(code(try area.request(`${managePosts}/${id}/actions`, { json: { action: "publish", revision: 1, publishAt: null }, as: admin }))[0], 200)
 
     const size = 8 * mebibyte + 4096
     const video = bytes(size, 3)
@@ -167,7 +246,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same(field(try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://slop.cash/blog/agents-explained")}`, {}), "type"), "link")
     try same((try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://evil.test/blog/video-post")}`, {})).status, 404)
 
-    const detached = try area.request(`${managePosts}/${id}/actions`, { json: { action: "detachVideo", revision: 3 }, as: admin })
+    const detached = try area.request(`${managePosts}/${id}/actions`, { json: { action: "detachVideo", revision: 3, publishAt: null }, as: admin })
     try same([detached.status, post(detached).video, (try area.request("/api/v1/blog/posts/video-post/player", {})).status], [200, null, 404])
   })
 })

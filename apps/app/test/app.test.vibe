@@ -5,8 +5,9 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
-import { blogHeadsOf, documents } from "../src/worker/document.vibe"
-import { pageRequest, shellAssets, shellSource } from "./support/served.ts"
+import { blogReadsOf, documents } from "../src/worker/document.vibe"
+import pagesWorker, { type PagesEnv } from "../src/worker/pages.vibe"
+import { pageRequest, postings, publicFile, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
 
 effect function load(path: string, search: string, hash: string) {
   provide routes {
@@ -21,6 +22,8 @@ const Started = Layer.effect(Blog, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "app-blog-heads" } })), (started) => promise(() => started.dispose()))
   const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const caches = try promise(() => mf.getCaches())
+  try sync(() => stubCaches(caches))
   return { db: try promise(() => database(mf, "SLOP_DB")) }
 })
 
@@ -28,7 +31,7 @@ const bare = { projectId: "", cycleId: "", login: "", owner: "", repo: "", numbe
 
 effect function servedShell(path: string, environment: string) {
   const { db } = try Blog
-  const response = try Effect.promise(() => documents(shellAssets(), environment, undefined, blogHeadsOf(db)).fetch(pageRequest(path)))
+  const response = try Effect.promise(() => documents(shellAssets(), environment, undefined, blogReadsOf(db)).fetch(pageRequest(path)))
   return try Effect.promise(() => response.text())
 }
 
@@ -40,17 +43,37 @@ function methodLine(response: Response) {
   return `${response.status} ${response.headers.get("allow") ?? ""} ${response.headers.get("content-type") ?? ""}`
 }
 
+const unsafeBody = "Read **the rules** and [the code](https://slop.cash/how-it-works). </script><script>alert(1)</script> $' $&"
+
 effect function seedBlog() {
   const { db } = try Blog
   const run = (statement: string, ...values: ReadonlyArray<string | number | null>) => promise(() => db.prepare(statement).bind(...values).run())
   const media = "INSERT INTO blog_media (id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, capability_sha256, status, post_id, created_by, created_at, stored_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'u', NULL, 'stored', ?, 'actor-7', ?, ?)"
-  const post = "INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'Slop', ?, 1, ?, ?, 'published', 1, 2, 'actor-7', ?, ?, ?)"
+  const post = "INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'Slop', ?, 1, ?, ?, ?, ?, 2, 'actor-7', ?, ?, ?)"
   const at = "2026-12-06T09:00:00.000Z"
+  const later = "2026-12-07T10:30:00.000Z"
   const body = JSON.stringify([{ kind: "paragraph", text: "Hello." }])
+  const unsafe = JSON.stringify([{ kind: "paragraph", text: unsafeBody }, { kind: "list", ordered: false, items: ["Find work", "Ship `it`"] }])
   try run(media, "c".repeat(32), "image", "image/png", 2048, 1600, 900, "blog/cover", "a".repeat(32), at, at)
   try run(media, "d".repeat(32), "video", "video/mp4", 4096, 1920, 1080, "blog/video", "a".repeat(32), at, at)
-  try run(post, "a".repeat(32), "how-slop-works", 'How "Slop" works', "Points for accepted work & more.", body, "c".repeat(32), "d".repeat(32), at, at, at)
-  try run(post, "b".repeat(32), "plain-post", "A plain post", "No video here.", body, null, null, at, at, at)
+  try run(post, "a".repeat(32), "how-slop-works", 'How "Slop" works', "Points for accepted work & more.", body, "c".repeat(32), "d".repeat(32), "published", 1, at, later, later)
+  try run(post, "b".repeat(32), "plain-post", "A plain post", "No video here.", unsafe, null, null, "published", 1, at, later, at)
+  try run(post, "c".repeat(32), "scheduled-post", "A scheduled post", "Not yet.", body, null, "d".repeat(32), "published", 1, at, at, "2099-01-01T00:00:00.000Z")
+  try run(post, "d".repeat(32), "draft-post", "A draft", "Not yet.", body, null, null, "draft", 0, at, at, null)
+  try run(post, "e".repeat(32), "withdrawn-post", "A withdrawn post", "No longer.", body, null, null, "withdrawn", 1, at, at, at)
+}
+
+effect function blogFile(path: string, environment: string, init?: RequestInit) {
+  const { db } = try Blog
+  const response = try Effect.promise(() => documents(shellAssets(), environment, undefined, blogReadsOf(db)).fetch(pageRequest(path, init)))
+  return { response, text: try Effect.promise(() => response.text()) }
+}
+
+effect function oembedOf(address: string) {
+  const { db } = try Blog
+  const env = { SLOP_DB: db, ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", ASSETS: shellAssets() } as unknown as PagesEnv
+  const response = try Effect.promise(() => pagesWorker.fetch(pageRequest(`/api/v1/oembed?${new URLSearchParams({ url: address, format: "json" }).toString()}`), env, { waitUntil: () => undefined }))
+  return { status: response.status, body: try Effect.promise(() => response.json()) as unknown }
 }
 
 layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
@@ -127,7 +150,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
 })
 
 it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {
-  const site = documents(shellAssets(), "production", undefined, blogHeadsOf((try Blog).db))
+  const site = documents(shellAssets(), "production", undefined, blogReadsOf((try Blog).db))
   const posted = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "POST", body: "x" })))
   const options = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "OPTIONS" })))
   const read = try Effect.promise(() => site.fetch(pageRequest("/data/points.json")))
@@ -168,7 +191,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
     [video.includes("<title>How &quot;Slop&quot; works · Slop</title>"), count(video, 'content="How &quot;Slop&quot; works"'), count(video, 'content="Points for accepted work &amp; more."'),
       video.includes('<meta name="twitter:card" content="player" />'), video.includes('<meta name="twitter:player" content="https://slop.cash/api/v1/blog/posts/how-slop-works/player" />'),
       video.includes('<meta name="twitter:player:width" content="1280" />'), video.includes('<meta name="twitter:player:height" content="720" />'),
-      video.includes('<meta property="og:video" content="https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd" />'), video.includes('<meta property="og:type" content="video.other" />'),
+      video.includes('<meta property="og:video" content="https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd" />'), video.includes('<meta property="og:type" content="article" />'),
       count(video, 'content="https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc"'), video.includes('<meta property="og:image:width" content="1600" />'),
       count(video, 'href="https://slop.cash/blog/how-slop-works"'), video.includes(discovery),
       plain.includes('<meta name="twitter:card" content="summary_large_image" />'), plain.includes("twitter:player"), plain.includes('<meta property="og:type" content="article" />'),
@@ -182,5 +205,84 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       false, true,
       true, 1],
   ))
+  const scheduled = try servedShell("/blog/scheduled-post", "local")
+  const withdrawnPost = try servedShell("/blog/withdrawn-post", "local")
+  const noindex = '<meta name="robots" content="noindex" />'
+  try Effect.try(() => assert.deepStrictEqual(
+    [missing, scheduled, withdrawnPost, plain, index].map((html) => [count(html, noindex), count(html, 'rel="canonical"')]),
+    [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1]],
+  ))
+  const revalidated = { headers: { "if-none-match": '"shell"' } }
+  const post = try blogFile("/blog/plain-post", "local", revalidated)
+  const posts = try blogFile("/blog", "local", revalidated)
+  const postHead = try blogFile("/blog/plain-post", "local", { ...revalidated, method: "HEAD" })
+  try Effect.try(() => assert.deepStrictEqual(
+    [post.response.status, post.response.headers.get("etag"), post.text.includes("<title>A plain post · Slop</title>"), posts.response.status, posts.response.headers.get("etag"), postHead.response.status, postHead.response.headers.get("etag")],
+    [200, null, true, 304, '"shell"', 200, null],
+  ))
+  const source = try Effect.try(() => shellSource())
+  const [plainPosting] = try Effect.try(() => postings(plain))
+  const [videoPosting] = try Effect.try(() => postings(video))
+  const slop = { "@type": "Organization", name: "Slop", url: "https://slop.cash" }
+  const publisher = { ...slop, logo: { "@type": "ImageObject", url: "https://slop.cash/slop-mark-512.png", width: 512, height: 512 } }
+  const at = "2026-12-06T09:00:00.000Z"
+  const later = "2026-12-07T10:30:00.000Z"
+  try Effect.try(() => assert.deepStrictEqual(
+    [plain.includes(`<meta property="article:published_time" content="${at}" />`), plain.includes(`<meta property="article:modified_time" content="${later}" />`),
+      count(plain, "</script>") - count(source, "</script>"), count(plain, "</html>"), plainPosting, videoPosting,
+      scheduled.includes("<title>Blog · Slop</title>"), scheduled.includes("A scheduled post"), scheduled.includes("ld+json"), count(index, "ld+json"),
+      count(index, 'content="Guides, explainers and news from Slop."'), count(index, '<link rel="alternate" type="application/rss+xml" href="https://slop.cash/blog/feed.xml" title="Slop blog" />'), manage.includes("rss+xml")],
+    [true, true, 1, 1,
+      { "@context": "https://schema.org", "@type": "BlogPosting", headline: "A plain post", description: "No video here.", datePublished: at, dateModified: later, author: slop, publisher,
+        image: "https://slop.cash/og-slop-cash.png", mainEntityOfPage: { "@type": "WebPage", "@id": "https://slop.cash/blog/plain-post" },
+        articleBody: "Read the rules and the code. </script><script>alert(1)</script> $' $&\n\nFind work\nShip it" },
+      { "@context": "https://schema.org", "@type": "BlogPosting", headline: 'How "Slop" works', description: "Points for accepted work & more.", datePublished: later, dateModified: later, author: slop, publisher,
+        image: "https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc", mainEntityOfPage: { "@type": "WebPage", "@id": "https://slop.cash/blog/how-slop-works" }, articleBody: "Hello.",
+        video: { "@type": "VideoObject", name: 'How "Slop" works', description: "Points for accepted work & more.", thumbnailUrl: "https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc", uploadDate: later,
+          contentUrl: "https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd", embedUrl: "https://slop.cash/api/v1/blog/posts/how-slop-works/player", width: 1920, height: 1080 } },
+      true, false, false, 0,
+      3, 1, false],
+  ))
+
+  // spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/frontend/blog.md, "Story: Read the blog"
+  const sitemap = try blogFile("/blog/sitemap.xml", "production")
+  const feed = try blogFile("/blog/feed.xml", "production")
+  const listed = try Effect.try(() => xmlOf(sitemap.text))
+  const channel = try Effect.try(() => xmlOf(feed.text))
+  const broken = try Effect.try(() => xmlOf("<?xml version='1.0'?><urlset><url></urlset>"))
+  const head = try blogFile("/blog/sitemap.xml", "production", { method: "HEAD" })
+  const posted = try blogFile("/blog/feed.xml", "production", { method: "POST", body: "x" })
+  const staging = try blogFile("/blog/sitemap.xml", "staging")
+  const robots = try Effect.try(() => publicFile("robots.txt"))
+  try Effect.try(() => assert.deepStrictEqual(
+    [[sitemap.response.status, sitemap.response.headers.get("content-type"), sitemap.response.headers.get("cache-control"), listed.wellFormed, broken.wellFormed],
+      ...listed.texts("loc", "lastmod", "video:thumbnail_loc", "video:title", "video:description", "video:content_loc", "video:player_loc", "video:publication_date"),
+      [feed.response.status, feed.response.headers.get("content-type"), feed.response.headers.get("cache-control"), channel.wellFormed],
+      ...channel.texts("title", "guid", "pubDate", "description"), channel.enclosures,
+      [head.response.status, head.text, posted.response.status, posted.response.headers.get("allow"), staging.response.status],
+      robots.split("\n").filter((line) => line.startsWith("Sitemap:"))],
+    [[200, "application/xml; charset=utf-8", "public, max-age=300", true, false],
+      ["https://slop.cash/blog", "https://slop.cash/blog/how-slop-works", "https://slop.cash/blog/plain-post"], [later, later, later],
+      ["https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc"], ['How "Slop" works'], ["Points for accepted work & more."], ["https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd"],
+      ["https://slop.cash/api/v1/blog/posts/how-slop-works/player"], [later],
+      [200, "application/rss+xml; charset=utf-8", "public, max-age=300", true],
+      ["Slop blog", 'How "Slop" works', "A plain post"], ["https://slop.cash/blog/how-slop-works", "https://slop.cash/blog/plain-post"],
+      ["Mon, 07 Dec 2026 10:30:00 GMT", "Sun, 06 Dec 2026 09:00:00 GMT"], ["Guides, explainers and news from Slop.", "Points for accepted work &amp; more.", "No video here."],
+      [["https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd", "4096", "video/mp4"]],
+      [200, "", 405, "GET, HEAD", 404],
+      ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
+  ))
+
+  // spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+  const videoEmbed = try oembedOf("https://slop.cash/blog/how-slop-works")
+  const linkEmbed = try oembedOf("https://slop.cash/blog/plain-post")
+  const scheduledEmbed = try oembedOf("https://slop.cash/blog/scheduled-post")
+  const provider = { version: "1.0", author_name: "Slop", author_url: "https://slop.cash/blog", provider_name: "Slop", provider_url: "https://slop.cash", cache_age: 300 }
+  try Effect.try(() => assert.deepStrictEqual([videoEmbed, linkEmbed, scheduledEmbed.status], [
+    { status: 200, body: { ...provider, type: "video", title: 'How "Slop" works', thumbnail_url: "https://slop.cash/api/v1/blog/media/cccccccccccccccccccccccccccccccc", thumbnail_width: 1600, thumbnail_height: 900, width: 1280, height: 720,
+      html: '<iframe src="https://slop.cash/api/v1/blog/posts/how-slop-works/player" width="1280" height="720" title="How &quot;Slop&quot; works" frameborder="0" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>' } },
+    { status: 200, body: { ...provider, type: "link", title: "A plain post", thumbnail_url: "https://slop.cash/og-slop-cash.png", thumbnail_width: 1200, thumbnail_height: 630 } },
+    404,
+  ]))
 })
 })

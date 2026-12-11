@@ -21,7 +21,7 @@ import {
   saveBlogPost,
 } from "@repo/backend/client"
 import { exchanged } from "@repo/platform/browser"
-import { type BlogPage, type Event, Machine, machine } from "../../../gen/frontend__blog.effect.vibe"
+import { type BlogPage, type Event, Machine, machine, maxParts } from "../../../gen/frontend__blog.effect.vibe"
 import { type CallFailure, call } from "../../platform/api.vibe"
 import { mediaSizeOf } from "./mediaSize.ts"
 import type { BlogTarget } from "./target.ts"
@@ -29,6 +29,15 @@ import type { BlogTarget } from "./target.ts"
 export type { BlogTarget } from "./target.ts"
 
 export type MediaUse = "video" | "clip" | "cover" | "image"
+
+export interface Publishing {
+  readonly publishAt: string | null
+}
+
+export interface Saved {
+  readonly id: string
+  readonly done: string
+}
 
 export interface BlogScreen {
   readonly target: BlogTarget
@@ -45,8 +54,9 @@ const partLimitBytes = 4096
 const partDeadlineMs = 120_000
 
 export const blogMessages = {
-  unsaved: "The post could not be saved. Try again.",
+  unsaved: "The post could not be saved. Retry.",
   uploadFailed: "The upload did not finish. Try again.",
+  tooLarge: "A video can be at most 512 MiB, and an image at most 8 MiB.",
   unsupported: "Choose an MP4 or WebM video, or a PNG, JPEG or WebP image.",
 } as const
 
@@ -63,10 +73,10 @@ function failureMessage(failure: CallFailure, fallback: string): string {
   }
 }
 
-function doneText(action: BlogPostAction | undefined): string {
+function doneText(action: BlogPostAction | undefined, post: BlogPost): string {
   switch (action) {
-    case undefined: return "Saved."
-    case "publish": return "Published."
+    case undefined: return post.status === "scheduled" || post.status === "published" ? "Updated." : "Saved."
+    case "publish": return post.status === "scheduled" ? "Scheduled." : "Published."
     case "withdraw": return "Withdrawn."
     case "detachVideo": return "Video removed."
     default: {
@@ -110,8 +120,9 @@ export service BlogSection {
   view(): BlogScreen!!
   mount(): BlogScreen!!
   load(): BlogScreen!!HttpClient.HttpClient
+  announce(done: string): void!!
   retry(): BlogScreen!!HttpClient.HttpClient
-  save(fields: BlogPostFields, then: BlogPostAction | undefined): (string | undefined)!!HttpClient.HttpClient
+  save(fields: BlogPostFields, publishing: Publishing | undefined): (Saved | undefined)!!HttpClient.HttpClient
   act(action: BlogPostAction): BlogScreen!!HttpClient.HttpClient
   upload(file: File, use: MediaUse): (BlogMedia | undefined)!!HttpClient.HttpClient
 }
@@ -124,6 +135,7 @@ export function blogSection(target: BlogTarget) {
   return Layer.provideMerge(Layer.effect(BlogSection, effect {
     const page = try Machine
     const shown = try SubscriptionRef.make(opened(target, try page.get()))
+    let announced: string | undefined = undefined
 
     effect function publish(change: Partial<BlogScreen>) {
       const next: BlogScreen = { ...(try SubscriptionRef.get(shown)), ...change }
@@ -156,7 +168,7 @@ export function blogSection(target: BlogTarget) {
         }
         case "BlogEditor": {
           const id = target.id
-          if (id === undefined) return { ok: true, found: true, change: { post: undefined } }
+          if (id === undefined) return { ok: true, found: true, change: {} }
           const answer = call(getBlogDraft, { params: { id } }, { limitBytes: readLimitBytes }) catch (failure) => ({ failure })
           if (!("failure" in answer)) return { ok: true, found: true, change: { post: answer.post } }
           const missing = answer.failure._tag === "Refused" && answer.failure.status === 404
@@ -173,7 +185,9 @@ export function blogSection(target: BlogTarget) {
       const before = try page.get()
       if (!before.loading) return try SubscriptionRef.get(shown)
       const got = try read()
-      const answered = try step({ type: "readAnswered", ok: got.ok, found: got.found, read: before.reading, life: before.lifetime }, got.change)
+      const change: Partial<BlogScreen> = got.change
+      const answered = try step({ type: "readAnswered", ok: got.ok, found: got.found, read: before.reading, life: before.lifetime }, announced === undefined ? change : { ...change, done: announced })
+      if (answered.accepted) announced = undefined
       return answered.view
     }
 
@@ -188,13 +202,13 @@ export function blogSection(target: BlogTarget) {
       return mounted.view
     }
 
-    effect function written(work: { readonly post: BlogPost } | { readonly failure: CallFailure }, life: number, done: string) {
-      const settled = try step({ type: "writeAnswered", ok: "post" in work, life }, "post" in work ? { done, post: work.post } : { problem: failureMessage(work.failure, blogMessages.unsaved) })
+    effect function written(work: { readonly post: BlogPost } | { readonly failure: CallFailure }, life: number, action: BlogPostAction | undefined, saved: BlogPost | undefined) {
+      const settled = try step({ type: "writeAnswered", ok: "post" in work, life }, "post" in work ? { done: doneText(action, work.post), post: work.post } : { post: saved, problem: failureMessage(work.failure, blogMessages.unsaved) })
       if (!settled.accepted || !("post" in work)) return settled.view
       return try load()
     }
 
-    effect function save(fields: BlogPostFields, then: BlogPostAction | undefined) {
+    effect function save(fields: BlogPostFields, publishing: Publishing | undefined) {
       const started = try step({ type: "save" }, { done: undefined, problem: undefined })
       if (!started.accepted) return undefined
       const life = started.view.page.lifetime
@@ -203,14 +217,15 @@ export function blogSection(target: BlogTarget) {
         ? call(createBlogPost, { body: { post: fields, revision: 0 } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
         : call(saveBlogPost, { params: { id: current.id }, body: { post: fields, revision: current.revision } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
       if ("failure" in savedPost) {
-        try written(savedPost, life, "")
+        try written(savedPost, life, undefined, current)
         return undefined
       }
-      const after = then === undefined
+      const after = publishing === undefined
         ? savedPost
-        : call(actOnBlogPost, { params: { id: savedPost.post.id }, body: { action: then, revision: savedPost.post.revision } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
-      try written(after, life, doneText(then))
-      return savedPost.post.id
+        : call(actOnBlogPost, { params: { id: savedPost.post.id }, body: { action: "publish", revision: savedPost.post.revision, publishAt: publishing.publishAt } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
+      const action = publishing === undefined ? undefined : "publish"
+      try written(after, life, action, savedPost.post)
+      return "post" in after ? { id: after.post.id, done: doneText(action, after.post) } satisfies Saved : undefined
     }
 
     effect function act(action: BlogPostAction) {
@@ -218,8 +233,8 @@ export function blogSection(target: BlogTarget) {
       const current = started.view.post
       if (!started.accepted || current === undefined) return started.view
       const life = started.view.page.lifetime
-      const answer = call(actOnBlogPost, { params: { id: current.id }, body: { action, revision: current.revision } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
-      return try written(answer, life, doneText(action))
+      const answer = call(actOnBlogPost, { params: { id: current.id }, body: { action, revision: current.revision, publishAt: null } }, { limitBytes: writeLimitBytes }) catch (failure) => ({ failure })
+      return try written(answer, life, action, current)
     }
 
     effect function stored(file: File, use: MediaUse, current: BlogPost, life: number) {
@@ -238,7 +253,7 @@ export function blogSection(target: BlogTarget) {
       if (use !== "video") return { media: completed.media, post: current }
       const detached = current.video === null
         ? current
-        : (call(actOnBlogPost, { params: { id: current.id }, body: { action: "detachVideo", revision: current.revision } }, { limitBytes: writeLimitBytes }) catch effect (failure) => { throw new MediaRefused({ message: failureMessage(failure, blogMessages.uploadFailed) }) }).post
+        : (call(actOnBlogPost, { params: { id: current.id }, body: { action: "detachVideo", revision: current.revision, publishAt: null } }, { limitBytes: writeLimitBytes }) catch effect (failure) => { throw new MediaRefused({ message: failureMessage(failure, blogMessages.uploadFailed) }) }).post
       const attached = call(attachBlogVideo, { params: { id: current.id }, body: { mediaId: completed.media.id, revision: detached.revision } }, { limitBytes: writeLimitBytes }) catch effect (failure) => { throw new MediaRefused({ message: failureMessage(failure, blogMessages.uploadFailed) }) }
       return { media: completed.media, post: attached.post }
     }
@@ -248,6 +263,10 @@ export function blogSection(target: BlogTarget) {
       const current = before.post
       if (current === undefined) return undefined
       const parts = Math.max(1, Math.ceil(file.size / blogPartBytes))
+      if (parts > maxParts) {
+        try publish({ done: undefined, problem: blogMessages.tooLarge })
+        return undefined
+      }
       const started = try step({ type: "startUpload", parts }, { done: undefined, problem: undefined })
       if (!started.accepted) return undefined
       const life = started.view.page.lifetime
@@ -265,6 +284,7 @@ export function blogSection(target: BlogTarget) {
       view: () => SubscriptionRef.get(shown),
       mount,
       load,
+      announce: (done) => sync(() => { announced = done }),
       retry,
       save,
       act,

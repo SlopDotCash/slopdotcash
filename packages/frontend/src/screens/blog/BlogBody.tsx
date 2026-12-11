@@ -27,6 +27,12 @@ export function formatPostDate(iso: string | null): string {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
+export function formatPostMoment(iso: string | null): string {
+  if (iso === null) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+}
+
 export function Inline({ text }: { text: string }) {
   const parts: ReactNode[] = [];
   let last = 0;

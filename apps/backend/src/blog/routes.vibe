@@ -1,5 +1,5 @@
-// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
-import { isoAt } from "@repo/platform/clock"
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomToken, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
 import { type Actor, Refused, bytesBody, handle, handleRaw, json } from "@repo/platform/http"
@@ -19,17 +19,21 @@ import {
   canReserve,
   canStorePart,
   canWithdraw,
+  datable,
   embedFits,
   embedHeight,
   embedKindOf,
   embedWidth,
   initial,
+  liveTime,
   maxBlocks,
+  readable,
   writer,
 } from "../../gen/backend__blog.effect.vibe"
 import {
   type BlogMediaKind,
   type BlogMediaType,
+  type BlogPostAction,
   type BlogPostFields,
   type OembedAnswer,
   actOnBlogPost,
@@ -49,6 +53,7 @@ import {
   uploadBlogPart,
 } from "../client/blog.vibe"
 import { escapedHtml, expectedPartBytes, fieldsProblem, mediaIdPattern, parsedRange, partsFor, referencedMedia, titled, validSlug } from "./body.ts"
+import { siteImage, siteOrigin } from "./feed.ts"
 import { BlogMedia } from "./media.vibe"
 import {
   abandonUploads,
@@ -77,8 +82,6 @@ import {
   withdrawPost,
 } from "./store.vibe"
 
-export const siteOrigin = "https://slop.cash"
-const siteImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 }
 const capabilityPattern = /^[0-9a-f]{64}$/u
 const maxRangeBytes = 8 * 1024 * 1024
 const privateHeaders = { "cache-control": cacheControl(createBlogPost.cache) }
@@ -142,23 +145,33 @@ effect function saved(id: string, fields: BlogPostFields, revision: number, acto
   const row = try requiredRow(id)
   if (row.revision !== revision) throw stale()
   try checkedMedia(fields)
-  const model = modelOf(row, undefined, 0)
+  const model = modelOf(row, undefined, 0, try Clock.currentTimeMillis)
   if (fields.slug !== row.slug && !canRename(model, fields.slug, by)) throw refused(409, "slug_fixed", "A post keeps its address once it has been published.")
   if (!canEdit(model, titled(fields), fields.body.length, by)) throw refused(400, "invalid_post", "A published post needs a title, a summary and at least one block.")
   if (!(try updatePost(row, fields, actor.githubId, try isoAt(try Clock.currentTimeMillis)))) throw stale()
   return { post: try storedPost(id) ?? try Effect.die("saved post vanished") }
 }
 
-effect function acted(id: string, action: "publish" | "withdraw" | "detachVideo", revision: number, actor: Actor) {
+effect function publishInstant(publishAt: string | null) {
+  if (publishAt === null) return 0
+  const at = millisOf(publishAt)
+  return Number.isFinite(at) && (try isoAt(at)) === publishAt ? at : undefined
+}
+
+effect function acted(id: string, action: BlogPostAction, revision: number, publishAt: string | null, actor: Actor) {
   const by = try writerOf(actor)
   const row = try requiredRow(id)
   if (row.revision !== revision) throw stale()
-  const model = modelOf(row, undefined, 0)
-  const at = try isoAt(try Clock.currentTimeMillis)
+  const now = try Clock.currentTimeMillis
+  const model = modelOf(row, undefined, 0, now)
+  const at = try isoAt(now)
   let done: boolean
   if (action === "publish") {
-    if (!canPublish(model, by)) throw refused(400, "not_publishable", "Publishing needs a title, a summary and at least one block.")
-    done = try publishPost(row, actor.githubId, at)
+    const asked = try publishInstant(publishAt)
+    if (asked === undefined || !datable(model, asked)) throw refused(400, "invalid_publish_date", "The publish date must be an exact time at most two years ahead, and a post that has been live keeps its date.")
+    if (readable(model)) throw refused(400, "not_publishable", "This post is already live.")
+    if (!canPublish(model, asked, by)) throw refused(400, "not_publishable", "Publishing needs a title, a summary and at least one block.")
+    done = try publishPost(row, actor.githubId, at, try isoAt(liveTime(model, asked)))
   } else if (action === "withdraw") {
     if (!canWithdraw(model, by)) throw refused(409, "not_published", "Only a published post can be withdrawn.")
     done = try withdrawPost(row, actor.githubId, at)
@@ -176,7 +189,7 @@ effect function videoAttached(id: string, mediaId: string, revision: number, act
   if (row.revision !== revision) throw stale()
   const media = mediaIdPattern.test(mediaId) ? try storedMedia(mediaId) : undefined
   if (media === undefined || media.post_id !== row.id) throw refused(404, "media_not_found", "This video was not uploaded for this post.")
-  const model = modelOf(row, media, media.part_count)
+  const model = modelOf(row, media, media.part_count, try Clock.currentTimeMillis)
   if (!canAttachVideo(model, by)) throw refused(409, "video_not_attachable", row.video_media_id === null ? "Only a stored video can be attached." : "Detach the current video first.")
   if (!(try setVideo(row, media.id, actor.githubId, try isoAt(try Clock.currentTimeMillis)))) throw stale()
   return { post: try storedPost(id) ?? try Effect.die("attached post vanished") }
@@ -190,11 +203,12 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   if (![width, height].every((side) => Number.isSafeInteger(side) && side >= 1 && side <= 10000)) throw refused(400, "invalid_media", "The file's dimensions are not readable.")
   const parts = partsFor(sizeBytes, blogPartBytes)
   const open = try openUpload(row.id)
+  const now = try Clock.currentTimeMillis
   if (open !== undefined) {
-    if (!canAbandonUpload(modelOf(row, open, 0), by)) throw refused(409, "upload_in_progress", "Another upload is in progress.")
+    if (!canAbandonUpload(modelOf(row, open, 0, now), by)) throw refused(409, "upload_in_progress", "Another upload is in progress.")
     try abandonUploads(row.id)
   }
-  if (!canReserve(modelOf(row, undefined, 0), kindOf[kind], parts, by)) {
+  if (!canReserve(modelOf(row, undefined, 0, now), kindOf[kind], parts, by)) {
     throw refused(413, "media_too_large", kind === "video" ? "A video can be at most 512 MiB." : "An image can be at most 8 MiB.")
   }
   const id = try randomToken(16)
@@ -202,7 +216,7 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   const objectKey = `blog/${row.id}/${id}`
   const media = try BlogMedia
   const uploadId = media.begin(objectKey, contentType) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.") }
-  try insertReservation({ id, kind, contentType, sizeBytes, width, height, parts, objectKey, uploadId, capabilitySha256: try sha256Hex(capability), postId: row.id }, actor.githubId, try isoAt(try Clock.currentTimeMillis))
+  try insertReservation({ id, kind, contentType, sizeBytes, width, height, parts, objectKey, uploadId, capabilitySha256: try sha256Hex(capability), postId: row.id }, actor.githubId, try isoAt(now))
   return {
     media: { id, kind, contentType, sizeBytes, width, height, url: mediaUrl(id) },
     uploadPath: `/api/v1/blog-uploads/${capability}`,
@@ -217,7 +231,7 @@ effect function partStored(capability: string, partText: string) {
   const partNumber = /^[1-9]\d{0,1}$/u.test(partText) ? Number(partText) : 0
   if (partNumber < 1 || partNumber > media.part_count) throw refused(400, "invalid_part", "The part number is out of range.", { "cache-control": "no-store" })
   const uploaded = try storedPartCount(media.id)
-  if (!canStorePart({ ...modelOf(undefined, undefined, 0), status: "Draft", upload: "Uploading", uploadKind: kindOf[media.kind], declaredParts: media.part_count, storedParts: Math.min(uploaded, media.part_count - 1) }, "Administrator")) {
+  if (!canStorePart({ ...initial, status: "Draft", upload: "Uploading", uploadKind: kindOf[media.kind], declaredParts: media.part_count, storedParts: Math.min(uploaded, media.part_count - 1) }, "Administrator")) {
     throw refused(409, "upload_complete", "Every part is already stored.", { "cache-control": "no-store" })
   }
   const bytes = try bytesBody(blogPartBytes, [media.content_type])
@@ -240,7 +254,7 @@ effect function completed(mediaId: string, actor: Actor) {
   if (media === undefined || media.status !== "uploading") throw refused(404, "upload_not_found", "This upload is not open.")
   const parts = try storedParts(media.id)
   const row = try requiredRow(media.post_id)
-  if (!canComplete(modelOf(row, media, parts.length), by)) throw refused(409, "upload_incomplete", `${parts.length} of ${media.part_count} parts are stored.`)
+  if (!canComplete(modelOf(row, media, parts.length, try Clock.currentTimeMillis), by)) throw refused(409, "upload_incomplete", `${parts.length} of ${media.part_count} parts are stored.`)
   const objects = try BlogMedia
   const size = objects.finish(media.object_key, media.upload_id, parts.map((part) => ({ partNumber: part.part_number, etag: part.etag }))) catch effect () => {
     throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.")
@@ -377,7 +391,7 @@ export const BlogRoutes = Layer.mergeAll(
   })),
   handle(createBlogPost, (input) => guarded(created(input.body.post, input.actor))),
   handle(saveBlogPost, (input) => guarded(saved(input.params.id ?? "", input.body.post, input.body.revision, input.actor))),
-  handle(actOnBlogPost, (input) => guarded(acted(input.params.id ?? "", input.body.action, input.body.revision, input.actor))),
+  handle(actOnBlogPost, (input) => guarded(acted(input.params.id ?? "", input.body.action, input.body.revision, input.body.publishAt, input.actor))),
   handle(attachBlogVideo, (input) => guarded(videoAttached(input.params.id ?? "", input.body.mediaId, input.body.revision, input.actor))),
   handle(reserveBlogMedia, (input) => guarded(reserved(input.body.postId, input.body.kind, input.body.contentType, input.body.sizeBytes, input.body.width, input.body.height, input.actor))),
   handle(completeBlogMedia, (input) => guarded(completed(input.params.id ?? "", input.actor))),

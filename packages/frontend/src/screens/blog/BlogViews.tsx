@@ -1,27 +1,17 @@
 // spec/frontend/blog.md, "Story: Read the blog"; spec/frontend/blog.md, "A page read keeps a ready page on screen, settles only with its latest read, and a failed one offers Try again"; spec/backend/blog.md, "Story: Share a post on X and embed it elsewhere"
 import type { BlogPost, BlogPostSummary } from "@repo/backend/client";
-import { Alert, Button, CopyButton, PageHeader, Skeleton } from "@repo/ui";
-import { Newspaper, Share2, Video } from "lucide-react";
+import { Button, CopyButton, PageHeader, Skeleton } from "@repo/ui";
+import { Newspaper, PenLine, Share2, Video } from "lucide-react";
 import type { ReactNode } from "react";
-import { openWithin } from "../admin/parts.tsx";
+import { NotFoundHead } from "../../app/notFoundHead.ts";
+import { LoadFailure, openWithin } from "../admin/parts.tsx";
 import { BlogBody, formatPostDate, postUrlOf, shareHrefOf, VideoPlayer } from "./BlogBody.tsx";
 import type { BlogScreen } from "./flow.vibe";
 
 const link = "font-medium text-primary underline-offset-4 hover:underline";
 
 export function Unavailable({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return (
-    <Alert
-      variant="destructive"
-      action={
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      }
-    >
-      {what} could not be loaded.
-    </Alert>
-  );
+  return <LoadFailure message={`${what} could not load.`} onRetry={onRetry} retryLabel="Try again" />;
 }
 
 function Byline({ post }: { post: Pick<BlogPostSummary, "publishedAt" | "updatedAt" | "authorName"> }) {
@@ -63,7 +53,7 @@ function PostCard({ post }: { post: BlogPostSummary }) {
   );
 }
 
-export function BlogIndexView({ view, onRetry }: { view: BlogScreen; onRetry: () => void }) {
+export function BlogIndexView({ view, manage, onRetry }: { view: BlogScreen; manage: boolean; onRetry: () => void }) {
   const posts = view.posts;
   let content: ReactNode;
   if (view.page.read === "ReadFailed") content = <Unavailable what="The blog" onRetry={onRetry} />;
@@ -80,6 +70,13 @@ export function BlogIndexView({ view, onRetry }: { view: BlogScreen; onRetry: ()
   return (
     <>
       <PageHeader icon={<Newspaper aria-hidden />} title="Blog" lead="Guides, explainers and news from Slop." />
+      {manage ? (
+        <Button asChild variant="outline" className="self-start">
+          <a href="/blog/manage" onClick={openWithin("/blog/manage")}>
+            <PenLine aria-hidden className="size-4" /> Manage blog
+          </a>
+        </Button>
+      ) : null}
       {content}
     </>
   );
@@ -128,6 +125,8 @@ export function BlogPostView({ view, onRetry, onCopy }: { view: BlogScreen; onRe
   if (view.page.read === "ReadMissing")
     return (
       <div className="flex flex-col items-start gap-4">
+        <title>Blog · Slop</title>
+        <NotFoundHead />
         <p role="alert">This post does not exist or is not published.</p>
         {back}
       </div>
@@ -137,6 +136,7 @@ export function BlogPostView({ view, onRetry, onCopy }: { view: BlogScreen; onRe
   if (post === undefined) return <Skeleton shape="lines" count={8} label="Loading post" />;
   return (
     <div className="mx-auto flex w-full max-w-[72ch] flex-col gap-6">
+      <title>{`${post.title} · Slop`}</title>
       <nav aria-label="Breadcrumb" className="text-sm">
         {back}
       </nav>

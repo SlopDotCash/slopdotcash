@@ -27,7 +27,7 @@ import { TangledLinkRoutes } from "./tangled/routes.vibe"
 import { WalletsLive } from "./wallets/live.vibe"
 import { WalletRoutes } from "./wallets/routes.vibe"
 
-export { type BlogPostHead, blogPostHead } from "./blog/head.vibe"
+export { type BlogPostHead, blogFeed, blogPostHead, blogSitemap } from "./blog/head.vibe"
 export { slopbotAccess } from "./authority/live.vibe"
 export { backlogNotices, sendBacklogNotices } from "./projects/backlogNotices.vibe"
 export { refreshMergeActivity } from "./projects/mergeActivity/job.vibe"
