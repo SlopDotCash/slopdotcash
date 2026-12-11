@@ -193,6 +193,28 @@ describe("project CLI", () => {
     expect(helpAmbiguous.out()).toBe("");
     expect(helpAmbiguous.err()).toContain("ambiguous");
 
+    const repeatedHelp = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "-hh", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: repeatedHelp.io,
+    })).toBe(0);
+    expect(repeatedHelp.out()).toContain("Usage: pnpm cli echo");
+    expect(repeatedHelp.out()).not.toContain("hello");
+
+    const combinedHelp = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "-uh", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: combinedHelp.io,
+    })).toBe(0);
+    expect(combinedHelp.out()).toContain("Usage: pnpm cli echo");
+    expect(combinedHelp.out()).not.toContain("HELLO");
+
     const jsonLiteral = createRecorder();
     expect(await runCli({
       argv: ["echo", "--prefix=--json", "hello"],
@@ -385,6 +407,14 @@ describe("project CLI", () => {
     }
 
     for (const [argv, message] of [
+      [
+        ["deploy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
+      [
+        ["deploy", "--destroy", "production", "--json"],
+        'Unexpected positional argument "production". Pass --stage <name> instead.',
+      ],
       [["deploy", "--url", "https://example.invalid", "--json"], "--url only takes effect with --verify."],
       [["deploy", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
       [["deploy", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
@@ -415,6 +445,27 @@ describe("project CLI", () => {
       });
     }
 
+    for (const [argv, message] of [
+      [
+        ["verify-live", "https://example.invalid", "--json"],
+        'Unexpected positional argument "https://example.invalid". Pass --url <origin> instead.',
+      ],
+      [
+        ["verify-live", "--stage", "staging", "https://example.invalid", "--json"],
+        'Unexpected positional argument "https://example.invalid". Pass --url <origin> instead.',
+      ],
+    ] as const) {
+      const recorder = createRecorder();
+      expect(
+        await runCli({ argv: [...argv], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+      ).toBe(2);
+      expect(parseJson(recorder.out())).toEqual({
+        ok: false,
+        command: "verify-live",
+        error: message,
+      });
+    }
+
     const missingUrl = createRecorder();
     expect(
       await runCli({
@@ -425,6 +476,18 @@ describe("project CLI", () => {
         io: missingUrl.io,
       }),
     ).toBe(2);
+
+    const manifestDirectory = createRecorder();
+    expect(
+      await runCli({
+        argv: ["verify-live", "--url", "https://example.invalid", "--manifest", templateRoot, "--json"],
+        commands,
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: manifestDirectory.io,
+      }),
+    ).toBe(1);
+    expect(manifestDirectory.out()).toContain("Manifest path is not a file");
 
     for (const [flag, message] of [
       ["--stage=", "--stage must not be empty."],
@@ -1040,6 +1103,37 @@ describe("project CLI", () => {
     }
   });
 
+  test("emulate refuses extra positional arguments instead of silently discarding them", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-emulate-positional-"));
+    try {
+      fs.mkdirSync(path.join(tmpRoot, "emulators"));
+      fs.writeFileSync(path.join(tmpRoot, "emulators", "manifest.json"), '{"version":1,"entries":[]}\n');
+      for (const [argv, message] of [
+        [["emulate", "audit", "extra", "--json"], 'Unexpected positional argument "extra".'],
+        [["emulate", "status", "extra", "--json"], 'Unexpected positional argument "extra".'],
+        [["emulate", "capture", "extra", "--json"], 'Unexpected positional argument "extra".'],
+        [["emulate", "verify", "extra", "--json"], 'Unexpected positional argument "extra".'],
+        [["emulate", "start", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+        [["emulate", "stop", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+        [["emulate", "ps", "svc-a", "svc-b", "--json"], 'Unexpected positional argument "svc-b".'],
+        [
+          ["emulate", "start", "--service", "svc-a", "svc-b", "--json"],
+          'Unexpected positional argument "svc-b".',
+        ],
+        [
+          ["emulate", "start", "--service", "svc-a", "svc-b", "svc-c", "--json"],
+          'Unexpected positional argument "svc-b".',
+        ],
+      ] as const) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: "emulate", error: message });
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
   test("publish-skill validates, packages, dry-runs, and publishes global skills to registries offline", async () => {
     const validated = createRecorder();
     expect(
@@ -1403,7 +1497,7 @@ describe("project CLI", () => {
 
   test('review-fund inspects and cryptographically verifies public giving reports and receipts (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', async () => {
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
-    const { ordinaryFeeBase } = await import("@repo/settlement/kernels/fees");
+    const { poolFeeBase } = await import("@repo/settlement/kernels/fees");
     const fund = {
       fundId: "pilot-fund",
       projectId: "demo",
@@ -1443,7 +1537,7 @@ describe("project CLI", () => {
       payouts: [],
     };
     const reportSha256 = kernel.computeReportSha256(baseReport);
-    const aliceFee = ordinaryFeeBase(50000000n);
+    const aliceFee = poolFeeBase(50000000n, 202701);
     const payouts = [{
       githubUserId: "101",
       githubLogin: "alice",

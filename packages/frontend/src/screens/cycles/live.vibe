@@ -1,7 +1,11 @@
-// spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"
+// spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"
+import { eventStanding } from "@repo/points/client"
+import { call } from "../../platform/api.vibe"
 import type { RegistryBoot } from "../../reads/registry.vibe"
 import { Unreadable } from "../../reads/resource.vibe"
 import { type RepositoryRegistryOf, loadRead, loadWork, projectMessages, projectReads } from "../projects/reads.vibe"
+
+export const eventStandingLimitBytes = 4 * 1024 * 1024
 
 export effect function loadLiveCycle(boot: RegistryBoot, registryOf: RepositoryRegistryOf, force: boolean) {
   const work = try loadWork(boot, registryOf, force)
@@ -10,4 +14,11 @@ export effect function loadLiveCycle(boot: RegistryBoot, registryOf: RepositoryR
   const index = cycles.read.value()
   if (index === undefined || (state.status !== "Current" && state.status !== "Empty")) throw cycles.read.failure() ?? new Unreadable({ message: projectMessages.cyclesInvalid })
   return { work, index }
+}
+
+export effect function loadEventStanding(projectId: string) {
+  const read = call(eventStanding, { params: { project: projectId } }, { limitBytes: eventStandingLimitBytes }) catch (failure) => ({ failure })
+  if (!("failure" in read)) return read
+  if (read.failure._tag === "Refused" && read.failure.status === 404) return null
+  throw read.failure
 }

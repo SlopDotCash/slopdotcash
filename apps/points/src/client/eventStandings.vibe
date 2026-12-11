@@ -1,0 +1,29 @@
+// spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema EventContributor {
+  readonly githubId: string
+  readonly login: string
+  readonly points: number
+}
+
+export schema EventStanding {
+  readonly projectId: string
+  readonly startsAt: string
+  readonly deadlineAt: string
+  readonly storedAt: string
+  readonly contributors: ReadonlyArray<EventContributor>
+}
+
+export const eventStanding = route({
+  method: "GET",
+  path: "/api/v1/event-standings/:project",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: EventStanding,
+  rejected: "not_found",
+  cache: { browserSeconds: 0, edgeSeconds: 300 },
+})
+
+export const api: ReadonlyArray<AnyRoute> = [eventStanding]

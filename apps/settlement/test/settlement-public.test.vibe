@@ -203,6 +203,7 @@ const seed = [
   monthStart("eliza", "base-mainnet", vault, "2026-11", "7000000"),
   monthStart("eliza", "base-mainnet", vault, "2026-09", "1000000"),
   snapshot("pledged", "base-mainnet", pledgedVault, usdc, "4000000"),
+  monthStart("pledged", "base-mainnet", pledgedVault, "2026-08", "2000000"),
   sql`UPDATE vault_snapshots SET open_pledged_gross = '3000000' WHERE project_id = 'pledged'`,
   pledge("pledged", pledgedVault, "2026-08", "5", 0),
   pledge("pledged", pledgedVault, "2026-09", "1000000", 1),
@@ -223,6 +224,16 @@ const seed = [
     VALUES ('s2', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("2")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
   sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
     VALUES ('s3', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("3")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s4', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("4")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s5', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("5")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s4', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s5', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a4', 's4', 'claim-103-solana', '2026-11-17T11:50:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a5', 's5', 'claim-103-solana', '2026-11-17T11:00:00.000Z', NULL, 'prepared')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s4', 'sig-bind-4', '2026-11-17T11:50:00.000Z')`,
+  sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES ('s5', 'sig-bind-5', '2026-11-17T11:40:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s1', 'submitted', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s2', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
   sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s3', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
@@ -395,7 +406,7 @@ const elizaVault = { network: "base-mainnet", vault, freeBalance: "7000000", tot
   { period: "2026-11", freeBalance: "7000000", totalGrossWithdrawn: "0", blockTime: "2026-11-01T00:10:00.000Z" },
 ], openPledgedGross: null, pledges: [] }
 const demoVault = { network: "base-sepolia", vault: testVault, freeBalance: "5000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [], openPledgedGross: null, pledges: [] }
-const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet", vault: pledgedVault, freeBalance: "4000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [], openPledgedGross: "3000000", pledges: [
+const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet", vault: pledgedVault, freeBalance: "4000000", totalGrossWithdrawn: "0", blockTime: "2026-11-17T11:55:00.000Z", observedAt: "2026-11-17T11:56:00.000Z", monthStarts: [{ period: "2026-08", freeBalance: "2000000", totalGrossWithdrawn: "0", blockTime: "2026-08-01T00:10:00.000Z" }], openPledgedGross: "3000000", pledges: [
   { period: "2026-09", amount: "1000000", open: true },
   { period: "2026-10", amount: "2000000", open: false },
   { period: "2026-11", amount: "2000000", open: true },
@@ -489,7 +500,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([accountMonths(linkedAccounts.floor.body), accountMonths(linkedAccounts.mismatch.body)], [[["m5", "2026-11"]], [["m6", null]]])
     const solanaAccount = try site.read("production", "/api/v1/payments/me", { "x-test-github-id": "103" })
     const solanaPayments = (solanaAccount.body as { readonly payments: ReadonlyArray<{ readonly id: string; readonly bindingStatus?: string; readonly deliveryState: string }> }).payments
-    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"]])
+    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"], ["s4", "pending", "ready"], ["s5", null, "ready"]])
     const shown = reads.vault.body as { snapshots: ReadonlyArray<{ network: string; freeBalance: string | null }>; staleAfterMs: number; servedAt: string }
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
     const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")

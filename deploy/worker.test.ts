@@ -145,6 +145,14 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       expect(() => verifyReleaseManifest(tmpDir, "0".repeat(64), "staging")).toThrow(
         /Release manifest SHA-256 mismatch/u,
       );
+      fs.writeFileSync(
+        path.join(tmpDir, "release-manifest.json"),
+        JSON.stringify({ sourceSha: "a".repeat(40) }),
+        "utf8",
+      );
+      expect(() => verifyReleaseManifest(tmpDir, undefined, "staging")).toThrow(
+        /Release manifest environment mismatch/u,
+      );
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -160,7 +168,8 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(routes).toContain("/api/v1/*");
     expect(routes).toContain("/");
     expect(routes).toContain("/secure-your-repo/");
-    expect(routes).toContain("/sloperator/");
+    expect(routes).not.toContain("/sloperator");
+    expect(routes).not.toContain("/sloperator/");
     expect(routes).toContain("/how-it-works/");
     expect(routes).toContain("/security/");
     expect(routes).toContain("/requested/");

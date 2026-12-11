@@ -8,7 +8,8 @@ upgrade custody is [the EVM escrow's](../contracts/evmEscrow.md); executing an
 upgrade plan is the [qualification ledger's](./escrowQualification.md). This
 machine is the read-only verifier that qualifies an already executed upgrade
 plan on a public test network: it reads the chain and the stored plan and
-writes one new report, and it holds no key.
+writes one new report, and it holds no key. The live vaults have their own
+story below, under the same read-only request rule.
 
 The evidence fields are the verdicts of the verifier's own reads, at the
 preservation block (the latest finalized block of the plan's successful
@@ -40,14 +41,16 @@ and factory re-initialization must all revert. The original plan bytes and
 the verifier's own source must be unchanged when it finishes. Anything else
 refuses the verification and writes no report.
 
-The verifier sends only reads (chain ID, blocks, receipts, storage, code,
-logs and calls); any other request is refused before it reaches the network
-and fails the verification, and nothing it does can persist a transaction.
+The verifier sends only reads (chain ID, blocks, receipts, transactions,
+storage, code, logs and calls, and on Solana the genesis hash, accounts, program
+accounts, a recent blockhash and simulations); any other request is refused
+before it reaches the network and fails the verification, and nothing it does
+can persist a transaction.
 The report is a new file, never an overwrite.
 
 ```quint
-type RpcMethod = ChainIdRead | BlockRead | ReceiptRead | StorageRead | CodeRead | LogsRead | CallRead
-  | SendRawTransaction | SendTransaction | SignTransaction
+type RpcMethod = ChainIdRead | BlockRead | ReceiptRead | TransactionRead | StorageRead | CodeRead | LogsRead | CallRead
+  | GenesisRead | AccountRead | ProgramAccountsRead | BlockhashRead | SimulationRead | SendRawTransaction | SendTransaction | SignTransaction
 type LaterActivity = NoLaterActivity | ExactLaterPayments | UnqualifiedActivity
 type UpgradeEvidence = { exactPlanBytes: bool, planIdentity: bool, testNetwork: bool, stepsFinalized: bool,
   reviewedImplementations: bool, factoryPreserved: bool, rolesPreserved: bool, inventoryComplete: bool,
@@ -57,7 +60,9 @@ type VerifyPhase = Verifying | Verified | VerificationRefused
 type UpgradeVerification = { phase: VerifyPhase, forwarded: List[RpcMethod], refusedRequests: int, reports: int }
 pure val initial: UpgradeVerification = { phase: Verifying, forwarded: List(), refusedRequests: 0, reports: 0 }
 pure def readOnly(method: RpcMethod): bool = method == ChainIdRead or method == BlockRead or method == ReceiptRead
-  or method == StorageRead or method == CodeRead or method == LogsRead or method == CallRead
+  or method == StorageRead or method == CodeRead or method == LogsRead or method == CallRead or method == TransactionRead
+  or method == GenesisRead or method == AccountRead or method == ProgramAccountsRead or method == BlockhashRead
+  or method == SimulationRead
 pure def upgradePreserved(evidence: UpgradeEvidence): bool = evidence.exactPlanBytes and evidence.planIdentity
   and evidence.testNetwork and evidence.stepsFinalized and evidence.reviewedImplementations
   and evidence.factoryPreserved and evidence.rolesPreserved and evidence.inventoryComplete
@@ -92,4 +97,81 @@ pure val evidenceValues = Set(passingEvidence).union(Set({ ...passingEvidence, l
   .union(Set({ ...passingEvidence, laterActivity: NoLaterActivity })).union(Set({ ...passingEvidence, planUnchanged: false }))
   .union(Set({ ...passingEvidence, laterPaymentsReconciled: false }))
 pure val weight_request = 6
+```
+
+## Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards
+
+### A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed
+
+The operator supplies two files. The target names one network, the reviewed
+code every vault must run and the earlier code a vault may still run. Nothing
+in it names a fee or a month lock, so any reviewed upgrade uses the same
+program. The funding record is the public list of live vaults
+(`/api/v1/pool-funding`), so a project registered late is not missed.
+
+All EVM reads are at one finalized block. A vault's proxy must be the reviewed
+proxy code, recorded by the reviewed factory, whose upgrade authority is the
+reviewed one. The target implementation must already be deployed with the
+reviewed digest, and a vault that runs neither it nor a named earlier
+implementation refuses the plan. The factory comes first, so that no vault
+created later needs an upgrade, then each vault; a step is offered only after
+the same call from the authority succeeds as a read. A vault that already runs
+the target needs no signature.
+
+On Solana the program comes first, from a buffer that holds the reviewed code
+under the upgrade authority, then one layout migration for each project account
+of an earlier size. A month account of another size, or an expired month that
+still holds funds, refuses the plan until it is reviewed: the new program could
+not read or release it. A Solana step expires with its recent blockhash, so the
+plan is made again before each signing.
+
+One refusal refuses the whole plan. The plan holds no signature, and the
+program holds no key.
+
+```quint
+type UpgradeReading = { identity: bool, authority: bool, targetCode: bool, knownCode: bool, onTarget: bool, stepSucceeds: bool }
+type UpgradeNeed = AlreadyUpgraded | OwnerSigns | PlanRefused
+pure def upgradeNeed(r: UpgradeReading): UpgradeNeed =
+  if (not(r.identity and r.authority and r.targetCode)) PlanRefused
+  else if (r.onTarget) AlreadyUpgraded
+  else if (r.knownCode and r.stepSucceeds) OwnerSigns
+  else PlanRefused
+pure val rValues = tuples(Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false), Set(true, false)).map(
+  ((identity, authority, targetCode, knownCode, onTarget, stepSucceeds)) =>
+    { identity: identity, authority: authority, targetCode: targetCode, knownCode: knownCode, onTarget: onTarget, stepSucceeds: stepSucceeds })
+pure def lawOnlyConfirmedStepIsOffered(r: UpgradeReading): bool =
+  upgradeNeed(r) == OwnerSigns implies (r.identity and r.authority and r.targetCode and r.knownCode and r.stepSucceeds)
+pure def lawUpgradedVaultNeedsNoSignature(r: UpgradeReading): bool = r.onTarget implies upgradeNeed(r) != OwnerSigns
+```
+
+### A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable
+
+Verification reads the plan and the current funding record, and refuses a live
+vault the plan does not cover. A vault that still runs the code the plan
+recorded waits for its signature. A vault that runs any other code is refused.
+
+On EVM the planned step is the vault's only upgrade to the target since the
+plan, sent by the upgrade authority to that vault with the planned data and no
+value, in a finalized block; the first 32 storage words differ between that
+block and the one before it only where the step writes. The factory is verified
+the same way, where the step writes the selected implementation. On Solana the
+program must hold exactly the reviewed code, and each project must have the
+target size and keep its owner, authority, fee recipient and mint bytes.
+
+The report is written once, when every vault of the plan is verified.
+
+```quint
+type RunningCode = PlannedCode | TargetCode | OtherCode
+type UpgradeCheck = { code: RunningCode, planned: bool, exactStep: bool, preserved: bool, pledgesReadable: bool }
+type VaultVerdict = AwaitingSignature | VaultVerified | VaultRefused
+pure def vaultVerdict(c: UpgradeCheck): VaultVerdict =
+  if (c.code == PlannedCode and c.planned) AwaitingSignature
+  else if (c.code == TargetCode and (not(c.planned) or (c.exactStep and c.preserved)) and c.pledgesReadable) VaultVerified
+  else VaultRefused
+pure val cValues = tuples(Set(PlannedCode, TargetCode, OtherCode), Set(true, false), Set(true, false), Set(true, false), Set(true, false)).map(
+  ((code, planned, exactStep, preserved, pledgesReadable)) =>
+    { code: code, planned: planned, exactStep: exactStep, preserved: preserved, pledgesReadable: pledgesReadable })
+pure def lawVerifiedVaultRunsTheTarget(c: UpgradeCheck): bool = vaultVerdict(c) == VaultVerified implies c.code == TargetCode
+pure def lawPlannedStepIsExact(c: UpgradeCheck): bool =
+  (vaultVerdict(c) == VaultVerified and c.planned) implies (c.exactStep and c.preserved)
 ```

@@ -344,6 +344,35 @@ effect function outcomes(screened: Screened.Shape) {
   })
 }
 
+effect function revisedDuplicate(screened: Screened.Shape) {
+  const { world, fake } = screened
+  const reportP = reportOf("Staking rewards accrue during the unbonding window", "Rewards keep accruing after unbonding starts, so an exiting staker is paid twice.")
+  const reportQ = reportOf("Unbonding stakers keep earning rewards they already claimed", "The reward index is not frozen at unbonding, so the attached test pays an exiting staker twice.")
+  const p = try submit(world, "41030", "screening-case-p-0001", reportP)
+  const revised = try promise(() => request(world, `/api/v1/security-submissions/${p.id}/report`, { as: "41030", json: { expectedRevision: 3, report: reportQ } }))
+  try promise(() => receiptScreened(world, p.id))
+  const callsBeforeCopy = fake.calls.length
+  const q = try submit(world, "41031", "screening-case-q-0001", reportQ)
+  try screen(screened, "41031", q.id, 3)
+  const copyCalls = fake.calls.length - callsBeforeCopy
+  fake.reply(screeningOf(reportQ.summary), decided("legitimate", "Concrete unbonding reward path."))
+  fake.reply(analysisOf(reportQ.summary), assessed("Unbonding stakers keep earning rewards."))
+  try screen(screened, "41030", p.id, 6)
+  try same({
+    revised: revised.status,
+    p: try intakeOf(world, p.id),
+    q: try intakeOf(world, q.id),
+    copyCalls,
+    unanswered: fake.unanswered.length,
+  }, {
+    revised: 200,
+    p: intake(2, "legitimate", "Concrete security evidence merits private human review.", 9, { routed: 1 }),
+    q: intake(1, "needs-information", duplicateReason, 3, { provider: null, model: null }),
+    copyCalls: 0,
+    unanswered: 0,
+  })
+}
+
 effect function lateResults(screened: Screened.Shape) {
   const { world, fake, clock } = screened
   const reportK = reportOf("Lost screening claim on a price feed", "A price feed fallback returns zero when the primary feed reverts.")
@@ -549,7 +578,9 @@ effect function exclusionsSent(screened: Screened.Shape) {
 
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Screen the exact saved version privately: legitimate, needs-information, spam, overlap, duplicate evidence and every unavailable answer (spec/security/screening.md, "Story: Screen the exact saved version privately before owner routing"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/journey.md, "Screening, human routing review and owner notification use the live records")', () => effect {
-    try outcomes(try Screened)
+    const screened = try Screened
+    try outcomes(screened)
+    try revisedDuplicate(screened)
   })
 
   it.effect('An expired claim is recovered after 15 minutes, and a late result never replaces human review or a newly saved version (spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/screening.md, "A late result cannot replace human review or a newly saved version"; spec/security/journey.md, "A reporter revision needs the forwarding draft, the open case and admission, and advances every version together")', () => effect {

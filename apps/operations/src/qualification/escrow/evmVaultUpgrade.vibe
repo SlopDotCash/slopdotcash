@@ -1,0 +1,128 @@
+// spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable"
+import { type Abi, EvmRpc, type Hex, decodeResult, encodeCall, keccak, scanPage } from "@repo/platform/chain/evm"
+import { sha256Hex, utf8 } from "@repo/platform/crypto"
+import { upgradeNeed } from "../../../gen/operations__upgradeVerification.effect.vibe"
+import { factoryAbi, implementationSlot, units, vaultAbi } from "./contracts.ts"
+import { hexBytes } from "./envelope.ts"
+import { type EvmUpgradeTarget, type LiveVault, type UpgradeStep, type VaultRead, type VaultRow, VaultUpgradeRefused } from "./liveVaults.vibe"
+import { sameAddress } from "./plan.vibe"
+import { type Registry, type ReviewedEvm, reviewedEvmOf } from "./registry.ts"
+
+const upgradeAbi = [
+  { type: "function", name: "upgradeToAndCall", stateMutability: "payable", inputs: [{ name: "implementation", type: "address" }, { name: "data", type: "bytes" }], outputs: [] },
+  { type: "function", name: "setVaultImplementation", stateMutability: "nonpayable", inputs: [{ name: "implementation", type: "address" }], outputs: [] },
+  { type: "function", name: "vaultImplementation", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "address" }] },
+  { type: "function", name: "vaultKey", stateMutability: "pure", inputs: [{ name: "owner", type: "address" }, { name: "projectId", type: "bytes32" }, { name: "token", type: "address" }, { name: "purpose", type: "uint8" }], outputs: [{ name: "", type: "bytes32" }] },
+  { type: "function", name: "vaults", stateMutability: "view", inputs: [{ name: "key", type: "bytes32" }], outputs: [{ name: "", type: "address" }] },
+  { type: "function", name: "projectId", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "bytes32" }] },
+  { type: "function", name: "purpose", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint8" }] },
+  { type: "function", name: "openPledgedGross", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint128" }] },
+] as const satisfies Abi
+
+const factoryKey = "factory"
+const vaultUpgraded = keccak(utf8("Upgraded(address)"))
+const templateSelected = keccak(utf8("VaultImplementationSet(address)"))
+const templateSlot = 2
+const storageWords = Array.from({ length: 32 }, (_, index) => index)
+const scanBlocks = 2000n
+
+function wordOf(hex: string) {
+  return `0x${hex.slice(2).toLowerCase().padStart(64, "0")}` as Hex
+}
+
+effect function read(at: string, abi: Abi, name: string, block: bigint, args: ReadonlyArray<unknown> = []) {
+  const answer = try (try EvmRpc).call({ to: at as Hex, data: try encodeCall(abi, name, args), block })
+  return try decodeResult(abi, name, answer)
+}
+
+effect function implementationOf(at: string, block: bigint) {
+  return `0x${(try (try EvmRpc).storageAt(at as Hex, implementationSlot, block)).slice(-40)}`
+}
+
+effect function codeSha(at: string, block: bigint) {
+  const bytes = hexBytes(try (try EvmRpc).code(at as Hex, block))
+  return bytes === undefined || bytes.length === 0 ? "" : try sha256Hex(bytes)
+}
+
+effect function answers(call: { readonly to: string; readonly data: Hex; readonly from?: string }, block: bigint) {
+  const rpc = try EvmRpc
+  return effect {
+    const answer = try rpc.call({ to: call.to as Hex, data: call.data, block, ...(call.from === undefined ? {} : { from: call.from as Hex }) })
+    return answer as string | undefined
+  } catch effect (error) => {
+    if (error._tag === "RpcRefused") return undefined
+    throw error
+  }
+}
+
+effect function recorded(reviewed: ReviewedEvm, vault: string, block: bigint) {
+  if ((try codeSha(vault, block)) !== reviewed.proxyCodeSha256) return false
+  const key = try read(reviewed.factory, upgradeAbi, "vaultKey", block, [
+    try read(vault, vaultAbi, "owner", block), try read(vault, upgradeAbi, "projectId", block), try read(vault, vaultAbi, "token", block), try read(vault, upgradeAbi, "purpose", block),
+  ])
+  return sameAddress("evm", String(try read(reviewed.factory, upgradeAbi, "vaults", block, [key])), vault)
+}
+
+export effect function readEvmVaults(target: EvmUpgradeTarget, live: ReadonlyArray<LiveVault>, registry: Registry) {
+  const reviewed = reviewedEvmOf(registry, target.network)
+  if (reviewed === undefined) throw new VaultUpgradeRefused({ message: `${target.network} has no reviewed deployment` })
+  const { authority: signer, proxyCodeSha256 } = reviewed
+  const block = (try (try EvmRpc).head("finalized")).number
+  const wanted = target.vaultImplementation.toLowerCase()
+  const wantedFactory = target.factoryImplementation.toLowerCase()
+  const known = (implementation: string, earlier: ReadonlyArray<string>) => earlier.some((entry) => sameAddress("evm", entry, implementation))
+  const authority = sameAddress("evm", String(try read(reviewed.factory, factoryAbi, "upgradeAuthority", block)), reviewed.authority)
+  const targetCode = (try codeSha(wanted, block)) === target.vaultImplementationCodeSha256 && (try codeSha(wantedFactory, block)) === target.factoryImplementationCodeSha256
+  effect function row(key: string, contract: string, running: string, data: Hex, confirmed: { readonly identity: boolean; readonly knownCode: boolean; readonly onTarget: boolean }) {
+    const { onTarget } = confirmed
+    const pledges = key === factoryKey ? undefined : try answers({ to: contract, data: try encodeCall(upgradeAbi, "openPledgedGross", []) }, block)
+    const stepSucceeds = !onTarget && (try answers({ to: contract, data, from: signer }, block)) !== undefined
+    const step: UpgradeStep = { key, signer, to: contract, value: "0", data }
+    return {
+      key, contract, running, kept: "", onTarget, step,
+      pledgesReadable: key === factoryKey || /^0x[0-9a-f]{64}$/u.test(pledges ?? ""),
+      need: upgradeNeed({ ...confirmed, authority, targetCode, stepSucceeds }),
+    } satisfies VaultRow
+  }
+  const template = String(try read(reviewed.factory, upgradeAbi, "vaultImplementation", block)).toLowerCase()
+  const factoryCode = try implementationOf(reviewed.factory, block)
+  const select = try encodeCall(upgradeAbi, "setVaultImplementation", [wanted])
+  const rows: VaultRow[] = [try row(factoryKey, reviewed.factory, `${factoryCode} ${template}`, factoryCode === wantedFactory ? select : try encodeCall(upgradeAbi, "upgradeToAndCall", [wantedFactory, select]), {
+    identity: (try codeSha(reviewed.factory, block)) === proxyCodeSha256,
+    knownCode: known(factoryCode, [reviewed.factoryImplementation, wantedFactory]) && known(template, [...target.from, wanted]),
+    onTarget: factoryCode === wantedFactory && template === wanted,
+  })]
+  const upgrade = try encodeCall(upgradeAbi, "upgradeToAndCall", [wanted, "0x"])
+  for (const { projectId, vault } of live) {
+    const running = try implementationOf(vault, block)
+    rows.push(try row(projectId, vault.toLowerCase(), running, upgrade, { identity: try recorded(reviewed, vault, block), knownCode: known(running, target.from), onTarget: running === wanted }))
+  }
+  return { block: Number(block), rows } satisfies VaultRead
+}
+
+export effect function evmStepExecuted(step: UpgradeStep, target: EvmUpgradeTarget, planBlock: number, finalizedBlock: number) {
+  const rpc = try EvmRpc
+  const isFactory = step.key === factoryKey
+  const topics = [isFactory ? templateSelected : vaultUpgraded, wordOf(target.vaultImplementation)]
+  const found: Array<{ readonly transactionHash: Hex; readonly blockNumber: bigint }> = []
+  const head = units(finalizedBlock)
+  let cursor = units(planBlock)
+  while (cursor < head) {
+    const page = try scanPage({ address: step.to as Hex, topics, cursor, pageBlocks: scanBlocks, finalizedHead: head })
+    if (page === "caughtUp") break
+    found.push(...page.logs)
+    cursor = page.to
+  }
+  const log = found[0]
+  if (log === undefined || found.length !== 1) return { exactStep: false, preserved: false }
+  const receipt = try rpc.finalizedReceipt(log.transactionHash)
+  const sent = try rpc.transaction(log.transactionHash)
+  const exactStep = receipt?.status === "success" && sent?.to !== undefined && sameAddress("evm", sent.to, step.to)
+    && sameAddress("evm", sent.from, step.signer) && sent.input === step.data && sent.value === 0n
+  for (const index of storageWords) {
+    const slot = wordOf(`0x${index.toString(16)}`)
+    if (isFactory && index === templateSlot) continue
+    if ((try rpc.storageAt(step.to as Hex, slot, log.blockNumber - 1n)) !== (try rpc.storageAt(step.to as Hex, slot, log.blockNumber))) return { exactStep, preserved: false }
+  }
+  return { exactStep, preserved: true }
+}

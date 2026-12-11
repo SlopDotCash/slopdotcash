@@ -1,4 +1,4 @@
-// spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
@@ -7,8 +7,8 @@ import { type Bytes32, type Hex, awardId, bytes32, escrowGetter, evmAddress } fr
 import { commitAwardCalldata, payCalldata } from "../chain/evm/actions.ts"
 import { readSignedType2 } from "../chain/evm/transactions.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { ordinaryFeeBase } from "../kernels/fees.ts"
-import { parsePeriod } from "../kernels/calendar.ts"
+import { poolFeeBase } from "../kernels/fees.ts"
+import { feeMonthOf, parsePeriod } from "../kernels/calendar.ts"
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import { awardSource } from "../monthly/store.vibe"
 import { registryProjectDigest } from "../owner/ownerInstructions.ts"
@@ -104,18 +104,18 @@ export interface Reconciled {
   readonly replayVerified: boolean
 }
 
-function amountsValid(event: PacketEvent) {
+function amountsValid(event: PacketEvent, month: number) {
   const gross = parseBaseUnits(event.grossBase, unbounded)
   const fee = parseBaseUnits(event.feeBase, unbounded)
   const net = parseBaseUnits(event.netBase, unbounded)
-  return gross !== undefined && fee !== undefined && net !== undefined && gross !== 0n && fee === ordinaryFeeBase(gross) && net + fee === gross
+  return gross !== undefined && fee !== undefined && net !== undefined && gross !== 0n && fee === poolFeeBase(gross, month) && net + fee === gross
 }
 
-function reviewedEventOf(event: PacketEvent): ReviewedEvent | undefined {
+function reviewedEventOf(event: PacketEvent, month: number): ReviewedEvent | undefined {
   const transactionId = bytes32(event.transactionId)
   const obligationId = bytes32(event.obligationId)
   const valid = transactionHash.test(event.transactionId) && transactionHash.test(event.obligationId) && rawBytes.test(event.rawTransaction)
-    && Number.isSafeInteger(event.eventIndex) && event.eventIndex >= 0 && decimalId.test(event.githubUserId) && sha.test(event.sourceDigest) && amountsValid(event)
+    && Number.isSafeInteger(event.eventIndex) && event.eventIndex >= 0 && decimalId.test(event.githubUserId) && sha.test(event.sourceDigest) && amountsValid(event, month)
   if (!valid || transactionId === undefined || obligationId === undefined) return undefined
   const facts: AwardFacts = {
     transactionId,
@@ -146,10 +146,11 @@ export effect function readReconciliationPacket(text: string, expected: string) 
     || !sha.test(packet.manifestSha256) || !sha.test(packet.snapshotSha256) || packet.events.length < 1 || packet.events.length > 20
     || new Set(packet.events.map(obligationOf)).size !== packet.events.length)
     throw refused("Invalid reviewed reconciliation packet")
+  const month = feeMonthOf(packet.period)
   const events: ReviewedEvent[] = []
   for (const listed of packet.events) {
     const decoded = Schema.decodeUnknownEffect(PacketEvent)(listed) catch () => undefined
-    const event = decoded === undefined ? undefined : reviewedEventOf(decoded)
+    const event = decoded === undefined ? undefined : reviewedEventOf(decoded, month)
     if (event === undefined) throw refused("Invalid reviewed payment reference")
     events.push(event)
   }

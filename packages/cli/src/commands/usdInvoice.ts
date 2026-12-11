@@ -1,3 +1,4 @@
+import net from "node:net";
 import { defineCommand, type CommandResult } from "../runner.ts";
 import { readJson } from "./publicRead.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
@@ -92,9 +93,43 @@ function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true;
   }
 }
 
-function resolveCookie(flagCookie: string | undefined): string | undefined {
+function isLoopbackOrigin(origin: string): boolean {
+  const rawHost = new URL(origin).hostname.toLowerCase();
+  const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
+  if (host === "localhost" || host === "localhost.") return true;
+  if (net.isIPv4(host)) return host.startsWith("127.");
+  return host === "::1" || host.startsWith("::ffff:7f");
+}
+
+function hasInvalidHeaderByte(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if ((code < 0x20 && code !== 0x09) || code === 0x7f || code > 0xff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+type CookieResolution =
+  | { readonly ok: true; readonly cookie: string }
+  | { readonly ok: false; readonly message: string };
+
+function resolveCookie(flagCookie: string | undefined): CookieResolution {
   const value = (flagCookie ?? process.env.SLOP_OPERATOR_COOKIE ?? "").trim();
-  return value.length > 0 ? value : undefined;
+  if (value.length === 0) {
+    return {
+      ok: false,
+      message: "Pass --cookie <session-cookie> or set SLOP_OPERATOR_COOKIE for operator USD invoice commands.",
+    };
+  }
+  if (hasInvalidHeaderByte(value)) {
+    return {
+      ok: false,
+      message: "Invalid operator session cookie (contains control or non-ASCII characters).",
+    };
+  }
+  return { ok: true, cookie: value };
 }
 
 function formatUsdCents(cents: number): string {
@@ -170,10 +205,19 @@ async function callOperatorApi(options: {
   }
   const response = await fetch(target, {
     method: options.method,
+    redirect: "manual",
     headers,
     ...(serialized !== undefined ? { body: serialized } : {}),
     signal: AbortSignal.timeout(30_000),
   });
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    return {
+      ok: false,
+      status: response.status,
+      payload: { error: "Unexpected HTTP redirect refused." },
+    };
+  }
   const text = await readBoundedText(response, options.pathname);
   let payload: unknown = null;
   if (text.trim().length > 0) {
@@ -339,6 +383,13 @@ export const usdInvoiceCommand = defineCommand({
   },
   run: async ({ flags, positionals }) => {
     const action = positionals[0];
+    if (positionals.length > 1) {
+      return {
+        ok: false,
+        message: `Unexpected positional argument "${positionals[1] ?? ""}".`,
+        exitCode: 2,
+      };
+    }
     if (!isAction(action)) {
       return {
         ok: false,
@@ -357,14 +408,23 @@ export const usdInvoiceCommand = defineCommand({
       return runAttributions(origin, flags.project);
     }
 
-    const cookie = resolveCookie(flags.cookie);
-    if (cookie === undefined) {
+    if (origin.startsWith("http://") && !isLoopbackOrigin(origin)) {
       return {
         ok: false,
-        message: "Pass --cookie <session-cookie> or set SLOP_OPERATOR_COOKIE for operator USD invoice commands.",
+        message: `Refusing insecure HTTP origin "${origin}" for operator USD invoice commands. Use https:// (http:// is allowed only for loopback).`,
         exitCode: 2,
       };
     }
+
+    const resolvedCookie = resolveCookie(flags.cookie);
+    if (!resolvedCookie.ok) {
+      return {
+        ok: false,
+        message: resolvedCookie.message,
+        exitCode: 2,
+      };
+    }
+    const cookie = resolvedCookie.cookie;
 
     switch (action) {
       case "list": {

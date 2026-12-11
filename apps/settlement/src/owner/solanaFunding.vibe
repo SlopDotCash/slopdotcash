@@ -1,12 +1,14 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/contracts/solanaEscrow.md, "The owner withdraws free funds to its own account less the 2% fee"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/contracts/solanaEscrow.md, "The owner withdraws free funds to its own account less the 2% fee"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+import { nowSeconds } from "@repo/platform/clock"
 import { type Address, type Blockhash, type FetchedTransaction, SolanaRpc, base64Encode, decodeTokenAccount } from "@repo/platform/chain/solana"
 import { type U64, U64_MAX, u64 } from "../chain/solana/bytes.ts"
 import { tokenAccountAddress } from "../chain/solana/pda.ts"
 import { type Instruction, compileLegacy, unsignedTransaction } from "../chain/solana/transactions.ts"
 import { parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { normalizedNativeDelta } from "../kernels/budget.ts"
-import { ordinaryFeeBase } from "../kernels/fees.ts"
-import { ordinaryFeeEvidenceMatches } from "../../gen/settlement__money.effect.vibe"
+import { feeMonthAt } from "../kernels/calendar.ts"
+import { poolFeeBase } from "../kernels/fees.ts"
+import { ordinaryFeeEvidenceMatches, poolFeeRaisedFrom } from "../../gen/settlement__money.effect.vibe"
 import type { OwnerRequest, PlanKind, ReviewFacts } from "../../gen/settlement__ownerTransactions.effect.vibe"
 import { type FundingOperation, fundingInstructions } from "./ownerInstructions.ts"
 import { type VerifiedDeployment, finalizedFunds } from "./solanaDeployment.vibe"
@@ -43,8 +45,15 @@ function refused(message: string) {
   return new WalletActionRefused({ message })
 }
 
-effect function withdrawalFeeAccepted(gross: bigint, fee: bigint) {
+function withdrawalMonth(verified: VerifiedDeployment, seconds: number) {
+  return verified.scope === "ordinary" ? feeMonthAt(seconds) : 0
+}
+
+effect function withdrawalFeeAccepted(verified: VerifiedDeployment, fetched: FetchedTransaction, gross: bigint, fee: bigint) {
   if (fee < 0n || fee > gross) return false
+  if (verified.scope === "ordinary" && fetched.blockTime === undefined) throw refused("Finalized block time is unavailable.")
+  const month = withdrawalMonth(verified, fetched.blockTime ?? 0)
+  if (month >= poolFeeRaisedFrom) return fee === poolFeeBase(gross, month)
   const amounts = Effect.try(() => [toAmount(gross), toAmount(fee)] as const) catch () => undefined
   return amounts !== undefined && ordinaryFeeEvidenceMatches(amounts[0], amounts[1], true)
 }
@@ -116,7 +125,7 @@ export effect function reviewFunding(verified: VerifiedDeployment, intent: Fundi
   }
   const message = try fundingMessage(verified, intent, prepared.blockhash)
   try reviewed(capture, planKind(intent.operation), facts, base64Encode(message.bytes))
-  const fee = intent.operation === "withdraw" ? ordinaryFeeBase(intent.gross) : 0n
+  const fee = intent.operation === "withdraw" ? poolFeeBase(intent.gross, withdrawalMonth(verified, try nowSeconds())) : 0n
   return {
     operation: intent.operation,
     wallet: intent.wallet,
@@ -162,7 +171,7 @@ effect function verifiedMovements(verified: VerifiedDeployment, intent: FundingI
       return
     }
     const net = walletDelta ?? -1n
-    const accepted = try withdrawalFeeAccepted(gross, gross - net)
+    const accepted = try withdrawalFeeAccepted(verified, fetched, gross, gross - net)
     if (net < 0n || vaultDelta !== -net || !accepted) throw refused("Finalized SOL movements do not match this withdrawal.")
     return
   }
@@ -173,8 +182,8 @@ effect function verifiedMovements(verified: VerifiedDeployment, intent: FundingI
   const walletTokens = tokenAccountAddress(intent.wallet, asset.mint, asset.tokenProgram)
   const fee = intent.operation === "withdraw" ? gross - moved(ownerTokens) : 0n
   if (intent.operation === "withdraw") {
-    const accepted = try withdrawalFeeAccepted(gross, fee)
-    if (!accepted) throw refused("The withdrawal fee is not 2% of the amount.")
+    const accepted = try withdrawalFeeAccepted(verified, fetched, gross, fee)
+    if (!accepted) throw refused("The withdrawal fee does not match the amount.")
   }
   const expected: ReadonlyArray<readonly [Address, bigint]> = intent.operation === "deposit"
     ? [[vault, gross], [walletTokens, -gross]]
@@ -186,7 +195,7 @@ export effect function checkFunding(verified: VerifiedDeployment, intent: Fundin
   const message = try fundingMessage(verified, intent, blockhash)
   const text = base64Encode(message.bytes)
   const request = try reviewed(capture, planKind(intent.operation), facts, text)
-  const checked = try checkWalletTransaction(intent.wallet, message, transactionId, intent.operation === "deposit")
+  const checked = try checkWalletTransaction(intent.wallet, message, transactionId)
   if (checked.status === "finalized") try verifiedMovements(verified, intent, checked.fetched, checked.accountKeys)
   return try completedCheck(request, text, transactionId, checked)
 }

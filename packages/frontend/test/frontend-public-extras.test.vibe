@@ -1,4 +1,4 @@
-// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
 import { assert, describe, it } from "@effect/vitest"
 import { type Handler } from "@repo/platform/testing"
 import { asFetch } from "@repo/platform/testing/quotes"
@@ -25,6 +25,16 @@ const onSite = Layer.effect(HttpClient.HttpClient, effect {
 
 function provideFetch(handler: Handler) {
   return Layer.provide(onSite, Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handler))))
+}
+
+const listed = {
+  runId: "run-1",
+  githubUserId: "42",
+  projectId: "alpha",
+  repository: "org/alpha",
+  pullRequestNodeId: "PR_1",
+  markRecordedAt: "2026-12-05T00:00:00.000Z",
+  openedRecordedAt: "2026-12-05T00:05:00.000Z",
 }
 
 describe("public extra routes and heads", () => {
@@ -71,20 +81,21 @@ describe("public extra reads", () => {
     assert.isTrue(Exit.isFailure(exit))
   }, provideFetch(() => jsonResponse({ error: "unavailable" }, 503))))
 
-  it.effect("loadProvingGround lists opted-in projects, repositories, deduplicated evaluation counts, and review-fund payment terms", () => Effect.provide(effect {
+  it.effect("loadProvingGround lists opted-in projects, repositories, deduplicated evaluation counts, merge decisions, and review-fund payment terms", () => Effect.provide(effect {
     const view = try loadProvingGround()
     assert.strictEqual(view.feedAvailable, true)
     assert.strictEqual(view.feedTruncated, false)
-    assert.strictEqual(view.totalEvaluationPullRequests, 2)
-    assert.strictEqual(view.totalEvaluationRuns, 1)
+    assert.strictEqual(view.totalEvaluationPullRequests, 4)
+    assert.strictEqual(view.totalEvaluationRuns, 2)
     assert.deepStrictEqual(view.optedInProjects, [
       {
         id: "alpha",
         slug: "alpha",
         name: "Alpha",
         repositories: ["org/alpha", "org/alpha-sdk"],
-        evaluationPullRequests: 2,
-        evaluationRuns: 1,
+        evaluationPullRequests: 4,
+        evaluationRuns: 2,
+        results: { merged: 1, rejected: 1, open: 2 },
         paymentTerms: {
           kind: "published",
           funds: [
@@ -109,6 +120,7 @@ describe("public extra reads", () => {
         repositories: ["org/delta"],
         evaluationPullRequests: 0,
         evaluationRuns: 0,
+        results: { merged: 0, rejected: 0, open: 0 },
         paymentTerms: { kind: "unavailable" },
       },
       {
@@ -118,6 +130,7 @@ describe("public extra reads", () => {
         repositories: ["org/gamma"],
         evaluationPullRequests: 0,
         evaluationRuns: 0,
+        results: { merged: 0, rejected: 0, open: 0 },
         paymentTerms: { kind: "none" },
       },
     ])
@@ -137,33 +150,11 @@ describe("public extra reads", () => {
     if (pathname === "/api/v1/evaluation-pull-requests") {
       return jsonResponse({
         evaluations: [
-          {
-            runId: "run-1",
-            githubUserId: "42",
-            projectId: "alpha",
-            repository: "org/alpha",
-            pullRequestNodeId: "PR_1",
-            markRecordedAt: "2026-12-05T00:00:00.000Z",
-            openedRecordedAt: "2026-12-05T00:05:00.000Z",
-          },
-          {
-            runId: "run-1",
-            githubUserId: "42",
-            projectId: "alpha",
-            repository: "org/alpha",
-            pullRequestNodeId: "PR_1",
-            markRecordedAt: "2026-12-05T00:00:00.000Z",
-            openedRecordedAt: "2026-12-05T00:06:00.000Z",
-          },
-          {
-            runId: "run-1",
-            githubUserId: "42",
-            projectId: "alpha",
-            repository: "org/alpha",
-            pullRequestNodeId: "PR_2",
-            markRecordedAt: "2026-12-05T01:00:00.000Z",
-            openedRecordedAt: "2026-12-05T01:05:00.000Z",
-          },
+          { ...listed, outcome: null },
+          { ...listed, runId: "run-2", openedRecordedAt: "2026-12-05T00:06:00.000Z", outcome: { outcome: "merged", at: "2026-12-06T00:00:00.000Z", mergeCommitSha: "a".repeat(40) } },
+          { ...listed, pullRequestNodeId: "PR_2", outcome: { outcome: "closed", at: "2026-12-06T00:00:00.000Z", mergeCommitSha: null } },
+          { ...listed, pullRequestNodeId: "PR_3", outcome: null },
+          { ...listed, pullRequestNodeId: "PR_4", outcome: null },
         ],
         nextCursor: null,
       })
@@ -213,6 +204,7 @@ describe("public extra reads", () => {
     assert.strictEqual(view.feedTruncated, false)
     assert.strictEqual(view.optedInProjects.length, 1)
     assert.deepStrictEqual(view.optedInProjects[0]?.paymentTerms, { kind: "none" })
+    assert.strictEqual(view.optedInProjects[0]?.results, null)
   }, provideFetch((request) => {
     const { pathname } = new URL(request.url)
     if (pathname === "/api/v1/projects") {
@@ -223,6 +215,23 @@ describe("public extra reads", () => {
     }
     if (pathname === "/api/v1/evaluation-pull-requests") return jsonResponse({ error: "unavailable" }, 503)
     if (pathname === "/api/v1/payments/projects/alpha/review-funds") return jsonResponse({ schemaVersion: "1", projectId: "alpha", funds: [] })
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadProvingGround leaves a project's results unavailable when the feed answers without outcomes", () => Effect.provide(effect {
+    const view = try loadProvingGround()
+    assert.strictEqual(view.feedAvailable, true)
+    assert.strictEqual(view.optedInProjects[0]?.evaluationPullRequests, 1)
+    assert.strictEqual(view.optedInProjects[0]?.results, null)
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/projects") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projects: [{ id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }], slopbot: { evaluationRuns: true } }],
+      })
+    }
+    if (pathname === "/api/v1/evaluation-pull-requests") return jsonResponse({ evaluations: [listed], nextCursor: null })
     return jsonResponse({ error: "not_found" }, 404)
   })))
 
@@ -303,10 +312,10 @@ describe("public extra reads", () => {
       noticePresentation({
         kind: "project_revision",
         eventKey: "recruiting-intro:intro-1",
-        subject: "Acme",
+        subject: "@acme-hiring · Acme",
         actionPath: "/account#recruiting",
       }),
-      { title: "Recruiting introduction from Acme", action: "Manage recruiting settings" },
+      { title: "Recruiting introduction from @acme-hiring · Acme", action: "Manage recruiting settings" },
     )
   }, provideFetch((request) => {
     const url = new URL(request.url)

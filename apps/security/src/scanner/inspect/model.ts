@@ -97,3 +97,11 @@ export interface RepositoryInspection {
   readonly media: ReadonlyArray<MediaRecord>;
   readonly riskSignals: ReadonlyArray<string>;
 }
+
+/** @throws {never} */
+export function sanitizeResultText(value: string, max: number, fallback: string): string {
+  const printable = value.replace(/\p{Cc}/gu, " ").trimStart();
+  const truncated = printable.slice(0, max);
+  const clean = (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
+  return clean.length > 0 ? clean : fallback;
+}

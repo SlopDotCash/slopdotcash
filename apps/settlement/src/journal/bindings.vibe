@@ -49,13 +49,13 @@ export function withAttempt(record: BindingRecord, transactionId: string) {
 }
 
 export function authorityOf(record: BindingRecord, address: string) {
-  return record.authorities.indexOf(address.toLowerCase()) + 1
+  return record.authorities.lastIndexOf(address.toLowerCase()) + 1
 }
 
 export function withAuthority(record: BindingRecord, address: string) {
-  const known = authorityOf(record, address)
-  if (known > 0) return { record, authority: known }
-  const authorities = [...record.authorities, address.toLowerCase()]
+  const lowered = address.toLowerCase()
+  if (record.authorities[record.authorities.length - 1] === lowered) return { record, authority: record.authorities.length }
+  const authorities = [...record.authorities, lowered]
   return { record: { ...record, authorities }, authority: authorities.length }
 }
 

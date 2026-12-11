@@ -140,5 +140,5 @@ export service ConversionChain {
   sign(intent: SendIntent, reserved: Reservable): Signed!(ChainUnavailable | SendRefused)
   broadcast(rawTx: string): void!(ChainUnavailable | SendRefused | FeeCapTooLow)
   status(send: OpenSend): SendStatus!ChainUnavailable
-  replacement(send: OpenSend, observedAt: number): Replacement!(ChainUnavailable | SendRefused)
+  replacement(send: OpenSend, observedAt: number, admitted: (networkFee: NetworkFeeObservation) => boolean): Replacement!(ChainUnavailable | SendRefused)
 }

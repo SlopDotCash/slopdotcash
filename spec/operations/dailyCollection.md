@@ -37,8 +37,8 @@ two daily collections at once share one GitHub allowance and slow both.
 ### A daily tick starts one fresh collection only when none runs
 
 A collection runs while the monthly close on `main` has not completed, or a
-trusted main release has not completed its "Prepare checked browser bundle"
-job. `start` waits up to 30 minutes, polling every 2, for no collection to
+trusted main release that may collect (below) has not completed its "Prepare
+checked browser bundle" job. `start` waits up to 30 minutes, polling every 2, for no collection to
 run, then dispatches one fresh collection; otherwise it skips the day. A day
 that dispatches starts a new resume chain. Every chain, whether a daily tick
 or a fresh start after a failure (below) began it, is dispatched once and
@@ -80,6 +80,23 @@ pure def alwaysDailyCollectionBounded(d: DailyCollection): bool =
 pure def sometimesTickSkippedWhileCollecting(d: DailyCollection): bool = d.collecting and d.tick == 2 and d.dispatches == 1
 ```
 
+### A release that publishes retained data is not a running collection
+
+A release that publishes retained or already collected data collects
+nothing, yet its "Prepare checked browser bundle" job can take two hours; on
+11 December 2026 one made the daily start skip its day. A trusted main
+release whose "Restore the previous trusted collection memo" job was skipped
+is such a release, so it is never the running collection that a start, a
+resume or a fresh start waits for. A release whose memo job is missing or
+has not ended counts as one that may collect.
+
+```quint
+pure def releaseCollecting(prepareCompleted: bool, memoSkipped: bool): bool = not(prepareCompleted) and not(memoSkipped)
+pure def lawPublishingReleaseIsNotCollecting(prepareCompleted: bool): bool = not(releaseCollecting(prepareCompleted, true))
+pure def lawUndecidedReleaseMayCollect(memoSkipped: bool): bool =
+  releaseCollecting(false, memoSkipped) == not(memoSkipped)
+```
+
 ### A superseded collection is published by a retained-data release at most three times and never replaces newer data
 
 A main release whose own fresh collection succeeded but which did not publish
@@ -104,7 +121,9 @@ release that ends other than successful or cancelled, while nothing newer is
 served, has its failed jobs rerun once. A publishing release superseded
 again is dispatched again, at most three attempts in all; a failure that is
 not a supersession ends the follow-up. The release's freshness check
-publishes only data at least as new as what is live.
+publishes only data at least as new as what is live. A publishing release
+that GitHub does not list yet is read again every fifteen seconds, at most
+twenty times, before the follow-up fails.
 
 ```quint
 pure val maxPublishAttempts = 3
@@ -167,8 +186,8 @@ contribution data" step failed, and that is not resumed (it saved no
 unexpired checkpoint, or it was itself a resume), is followed by one fresh
 collection on the current `main`, with no resume input. Only a failure
 counts: a cancelled collection is never started again. The controller counts
-the trusted main releases whose collection step failed and finished on the
-UTC day this one's collection step finished, this one included, however late
+the trusted main releases whose collection failed (its step, or a later step
+of its job) and finished on the UTC day this one's collection step finished, this one included, however late
 its follow-up runs. A fresh start is dispatched only while that count is at
 most two, so at most two automatic fresh starts follow the failures of a UTC
 day; the daily tick of the next day starts its own. A fresh
@@ -204,7 +223,8 @@ dispatch and its path `.github/workflows/deploy.yml`. A follow-up on any
 other run, or on one that has not completed, does nothing. Otherwise it reads
 only the run's job and step results: exactly one "Prepare checked browser
 bundle" job, whose single "Generate live contribution data" step decides
-`collected` (job and step succeeded) and `collectionFailed` (step failed);
+`collected` (job and step succeeded) and `collectionFailed` (the step failed,
+or the collection was lost after it finished);
 `published` is the success of the "Publish the release's data generation"
 step of the "Deploy trusted production bundle" job or, for a data-only run,
 of the "Publish collected data without a code release" job with its "Publish
@@ -233,6 +253,27 @@ pure def lawFreshOnlyAfterFailure(followed: FollowedRun, repository: str, releas
   followUpOf(followed, repository, release) == FreshCollection implies release.collectionFailed
 pure def lawPublishedReleaseNotRepublished(followed: FollowedRun, repository: str, release: ReleaseRead): bool =
   release.published implies followUpOf(followed, repository, release) != PublishCollection
+```
+
+### A collection its own release lost after it finished counts as failed
+
+Between 7 and 10 December 2026 three collections finished after six hours or
+more and a later step of the same "Prepare checked browser bundle" job then
+failed. The release kept nothing to publish, its follow-up found no failed
+collection, and the live data stood still for two days. So a collection whose
+"Generate live contribution data" step succeeded in a job that then failed
+counts as a failed collection everywhere one is counted or answered: its
+follow-up resumes it or starts afresh, and it is one of the day's failures.
+A cancelled job is not a failed one.
+
+```quint
+pure def collectionFailedBy(jobFailed: bool, stepSucceeded: bool, stepFailed: bool): bool =
+  stepFailed or (jobFailed and stepSucceeded)
+pure def lawLostCollectionIsCollectedAgain(followed: FollowedRun, repository: str, resumed: bool, checkpointSaved: bool): bool =
+  (trustedMainRelease(followed, repository) and followed.completed) implies
+    followUpOf(followed, repository, { collected: false, collectionFailed: collectionFailedBy(true, true, false),
+      resumed: resumed, published: false, checkpointSaved: checkpointSaved }) != NoFollowUp
+pure def lawKeptCollectionDidNotFail(stepSucceeded: bool): bool = not(collectionFailedBy(false, stepSucceeded, false))
 ```
 
 ### A dispatched collection defers the retained-copy check only once the month's closing data is imported

@@ -148,6 +148,9 @@ describe("Keep mail consent tied to the signed-in account", () => {
     await site.click(named("switch", "Activity"));
     await shown(named("switch", "Activity")).toMatchObject({ checked: false });
     await expect.poll(() => site.sql("SELECT enabled FROM notification_email_preferences WHERE github_id = ?", String(users.mae.id))).toEqual([{ enabled: 0 }]);
+
+    await site.open("/inbox#verify-email=zz");
+    await shown({ text: "This email link is invalid.", exact: true }).toMatchObject({ visible: true });
   });
 });
 

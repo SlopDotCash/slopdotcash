@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "Each fee rate is named once"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { type Chain, EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { payoutFeeBasisPoints, unvaultedPoolFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts";
@@ -17,6 +17,7 @@ const zeroAmount = /^0(?:\.0+)?$/u;
 const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
 const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
+const repositoryBare = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+)\/$/u;
 
 export const emptyProposal = Object.freeze({
   name: "",
@@ -104,7 +105,7 @@ export function validRepositoryPath(value: string): boolean {
 /** @throws {never} */
 export function normalizeRepositoryInput(value: string): string {
   const trimmed = value.trim();
-  const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed);
+  const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
   return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
 }
 
@@ -136,7 +137,7 @@ function parsedUrl(value: string): URL | undefined {
 
 /** @throws {never} */
 export function safeProposalHttpsUrl(value: string): boolean {
-  if (value.length === 0 || value.length > 500) return false;
+  if (value.length === 0 || value.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(value)) return false;
   const parsed = parsedUrl(value);
   return parsed !== undefined && parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password && !parsed.hash;
 }
@@ -154,6 +155,7 @@ type ParsedAmount = { readonly minor: bigint } | { readonly error: string };
 function parseAssetAmount(value: string, decimals: number): ParsedAmount {
   const match = assetAmount.exec(value);
   if (!match) return { error: "amount must be a plain decimal number" };
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > unknownTokenDecimals) return { error: "token decimals are invalid" };
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return { error: `amount has more decimal places than the asset's ${decimals}` };
   return { minor: BigInt(match[1] ?? "0") * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0") };
@@ -179,15 +181,16 @@ function invalid(value: string, token: PoolToken | undefined, error: string): Mo
 
 /** @throws {never} */
 export function monthlyPoolValue(value: string, token?: PoolToken): MonthlyPoolValue {
-  const parsed = parseAssetAmount(value, token?.decimals ?? (token ? unknownTokenDecimals : stablecoinDecimals));
-  if ("error" in parsed) return invalid(value, token, parsed.error);
-  if (parsed.minor === 0n) return invalid(value, token, "Enter a positive amount.");
+  const amount = value.trim();
+  const parsed = parseAssetAmount(amount, token?.decimals ?? (token ? unknownTokenDecimals : stablecoinDecimals));
+  if ("error" in parsed) return invalid(amount, token, parsed.error);
+  if (parsed.minor === 0n) return invalid(amount, token, "Enter a positive amount.");
   if (token === undefined) {
     const display = monthlyCapDisplay(parsed.minor);
-    return display === undefined ? invalid(value, token, "") : { display, minor: parsed.minor.toString(), valid: true };
+    return display === undefined ? invalid(amount, token, "") : { display, minor: parsed.minor.toString(), valid: true };
   }
-  if (token.decimals === undefined) return { display: `${value} ${token.symbol}`, minor: "0", valid: true };
-  if (parsed.minor > maxBaseUnits) return invalid(value, token, "monthly amount is too large");
+  if (token.decimals === undefined) return { display: `${formatBaseUnits({ value: parsed.minor, decimals: unknownTokenDecimals })} ${token.symbol}`, minor: "0", valid: true };
+  if (parsed.minor > maxBaseUnits) return invalid(amount, token, "monthly amount is too large");
   return { display: `${formatBaseUnits({ value: parsed.minor, decimals: token.decimals })} ${token.symbol}`, minor: parsed.minor.toString(), valid: true };
 }
 

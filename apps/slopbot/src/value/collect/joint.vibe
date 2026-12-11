@@ -1,4 +1,4 @@
-// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/slopbot/valueHistory.md, "The requested source selects one live record in the complete captured lineage"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/slopbot/valueHistory.md, "The requested source selects one live record in the complete captured lineage"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { sha256Hex } from "@repo/platform/crypto"
 import { validMergeRecipe } from "@repo/platform/git/evidence"
 import type { JointPage } from "@repo/points/collect"
@@ -11,11 +11,11 @@ import { validContextSelections } from "../evidence/context.vibe"
 import { type Actor, EvidenceRefused, type RegisteredRepository } from "../evidence/types.vibe"
 import type { JournalRow } from "../history/read.vibe"
 import { type CurrentEvidence, type HistoryRead, observationOf, openHistory, pageEvent, rowEvent, sourceKey } from "../history/store.vibe"
-import { type WorkUnitAssessment, validateWorkUnitAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { admittedProducers, isSubscriptionProvenance, producerName, subscriptionProducer } from "../inference/publish.vibe"
+import { type WorkUnitAssessment, valueRubricVersion } from "../inference/assessment.vibe"
+import { admittedProducers, identifies, producerIdentityName, recordedAssessment, recordedEvidence } from "../inference/publish.vibe"
 import { metadataCompatibleEvidence } from "../retained/repair.vibe"
 import { prepareWorkUnitEvidence } from "../workUnits/prepare.vibe"
-import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../workUnits/record.vibe"
+import { type WorkUnitRecord, workUnitRecordVersion, workUnitSourceBindings } from "../workUnits/record.vibe"
 import type { WorkUnitClaim, WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { rebindHistoricalStandaloneReview } from "./closedReview.vibe"
 
@@ -62,8 +62,6 @@ const RecordShape = Schema.Struct({
   revisionReason: Schema.NullOr(Schema.String),
   model: Schema.Unknown,
 })
-
-const Model = Schema.Struct({ provider: Schema.String, requested: Schema.String, reported: Schema.String })
 
 export interface JointTarget {
   readonly projectId: string
@@ -204,12 +202,6 @@ export effect function readWorkUnitHistory<E, R>(load: (after: number, through: 
   return { read, throughSequence: state.through, current: row === undefined || record === undefined ? undefined : { row, record } } satisfies JointHistory
 }
 
-function valueProducer(model: unknown) {
-  if (isSubscriptionProvenance(model)) return subscriptionProducer
-  const decoded = Option.getOrUndefined(Schema.decodeUnknownOption(Model)(model))
-  return decoded !== undefined && typeof model === "object" && model !== null && Object.keys(model).sort().join() === "provider,reported,requested" ? producerName(decoded) : ""
-}
-
 function settled(common: DecisionCommon, status: "missing" | "incomplete" | "stale"): JointDecision {
   return { ...common, status }
 }
@@ -225,7 +217,8 @@ export effect function consumeWorkUnitHistory(history: JointHistory, sources: Re
   if (current === undefined) return settled(common, "missing")
   const { record } = current
   const prepared = try prepareWorkUnitEvidence(sources, repositories)
-  const evidence = prepared.limitations.length > 0 ? prepared : try metadataCompatibleEvidence(record, prepared, sources, repositories)
+  const compatible = prepared.limitations.length > 0 ? prepared : try metadataCompatibleEvidence(record, prepared, sources, repositories)
+  const evidence = try recordedEvidence(compatible, record, repositories)
   const legacy: string[] = []
   const verifiedLegacy: string[] = []
   let legacyRefusal: string | undefined
@@ -240,9 +233,9 @@ export effect function consumeWorkUnitHistory(history: JointHistory, sources: Re
     if (value !== null && value !== undefined) legacy.push(value)
   }
   const bindings = workUnitSourceBindings(evidence, repositories) catch () => undefined
-  const producer = valueProducer(record.model)
-  const assessment = validateWorkUnitAssessment({ units: record.units.map(({ claimIds, assessment: unit }) => ({ claimIds, assessment: unit })) }, evidence)
-  const identified = assessment !== undefined && assessment.units.every((unit, index) => workUnitIdentity(unit) === record.units[index]?.workUnitId)
+  const producer = producerIdentityName(record.model)
+  const assessment = recordedAssessment(record, evidence)
+  const identified = identifies(record, assessment)
   const observed = evidence.sources.map(({ evidence: source }) => sourceKey(source.repositoryNodeId, source.pull.node_id))
   const observation: CurrentEvidence = {
     sourceDigest: evidence.sourceDigest,

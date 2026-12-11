@@ -1,0 +1,132 @@
+// spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"; spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable"; spec/operations/upgradeVerification.md, "An EVM upgrade verification passes only when every preserved slot, award and later payment reconciles, and it never signs"
+import { evmRpc } from "@repo/platform/chain/evm"
+import { JsonRpcSchedule, RpcMalformed, boundedMessage } from "@repo/platform/chain/rpc"
+import { solanaRpc } from "@repo/platform/chain/solana"
+import { type VaultVerdict, readOnly, vaultVerdict } from "../../../gen/operations__upgradeVerification.effect.vibe"
+import { chainIdOf } from "./contracts.ts"
+import type { Access } from "./escrow.vibe"
+import { evmStepExecuted, readEvmVaults } from "./evmVaultUpgrade.vibe"
+import { type EvmUpgradeTarget, type LiveVault, PoolFunding, UpgradePlan, type UpgradeStep, UpgradeTarget, VaultUpgradeRefused } from "./liveVaults.vibe"
+import { networks } from "./plan.vibe"
+import { readSolanaVaults } from "./solanaVaultUpgrade.vibe"
+import { classifyRpcMethod, writeExclusiveReport } from "./upgradeVerification.vibe"
+
+type Target = typeof UpgradeTarget.Type
+
+interface CheckedVault {
+  readonly key: string
+  readonly contract: string
+  readonly running: string
+  readonly verdict: VaultVerdict
+}
+
+const unproven = { exactStep: false, preserved: false }
+
+const usage = "usage: qualify upgrade plan <target.json> <pool-funding.json> <plan.json> | qualify upgrade verify <plan.json> <pool-funding.json> <report.json>"
+
+const publicNetwork: Readonly<Record<Target["network"], string>> = { Base: "base-mainnet", Robinhood: "robinhood-mainnet", Ethereum: "ethereum", Solana: "solana-mainnet" }
+
+const reads: JsonRpcSchedule = {
+  run: (request, exchange) => {
+    const method = classifyRpcMethod(request.method)
+    return method !== undefined && readOnly(method) ? exchange : Effect.fail(new RpcMalformed({ method: request.method, issue: "only reads reach the network" }))
+  },
+}
+
+export effect function onlyReads<A, E, R>(program: A!E!R) {
+  provide JsonRpcSchedule = reads {
+    return try program
+  }
+}
+
+effect function readJson<A, E>(path: string, decode: (value: unknown) => A!E) {
+  const fs = try FileSystem.FileSystem
+  const text = fs.readFileString(path) catch effect () => { throw new VaultUpgradeRefused({ message: `${path} is unreadable` }) }
+  const value = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new VaultUpgradeRefused({ message: `${path} is not JSON` }) })
+  return decode(value) catch effect () => { throw new VaultUpgradeRefused({ message: `${path} is not the expected record` }) }
+}
+
+effect function writeNew(path: string, value: unknown) {
+  writeExclusiveReport(path, value) catch effect () => { throw new VaultUpgradeRefused({ message: `${path} already exists or cannot be written` }) }
+}
+
+effect function liveVaults(path: string, target: Target) {
+  const funding = try readJson(path, Schema.decodeUnknownEffect(PoolFunding))
+  const network = publicNetwork[target.network]
+  const live = funding.projects.flatMap(({ projectId, vaults }) => vaults.filter((entry) => entry.network === network).map(({ vault }) => ({ projectId, vault })))
+  if (live.length === 0) throw new VaultUpgradeRefused({ message: `${path} lists no ${network} vault` })
+  return live
+}
+
+effect function readVaults(access: Access, target: Target, live: ReadonlyArray<LiveVault>) {
+  const { identity } = networks[target.network]
+  if (target.network === "Solana") {
+    provide solanaRpc({ urls: access.urls, genesis: identity }) {
+      return try readSolanaVaults(target, live, access.registry)
+    }
+  }
+  provide evmRpc({ urls: access.urls, chainId: chainIdOf(identity) }) {
+    return try readEvmVaults(target, live, access.registry)
+  }
+}
+
+effect function stepExecuted(access: Access, target: EvmUpgradeTarget, step: UpgradeStep, planBlock: number, block: number) {
+  provide evmRpc({ urls: access.urls, chainId: chainIdOf(networks[target.network].identity) }) {
+    return try evmStepExecuted(step, target, planBlock, block)
+  }
+}
+
+effect function confirmed<A, E, R>(program: A!E!R) {
+  return onlyReads(program) catch effect (error) => {
+    throw error instanceof VaultUpgradeRefused ? error : new VaultUpgradeRefused({ message: error instanceof RpcMalformed ? `${error.method}: ${error.issue}` : boundedMessage(error) })
+  }
+}
+
+effect function planUpgrade(access: Access, targetPath: string, fundingPath: string, planPath: string) {
+  const target = try readJson(targetPath, Schema.decodeUnknownEffect(UpgradeTarget, { onExcessProperty: "error" }))
+  const live = try liveVaults(fundingPath, target)
+  const { block, rows } = try confirmed(readVaults(access, target, live))
+  const refused = rows.filter((row) => row.need === "PlanRefused")
+  if (refused.length > 0) throw new VaultUpgradeRefused({ message: `no confirmed upgrade for ${refused.map((row) => `${row.key} (${row.contract}, running ${row.running})`).join(", ")}` })
+  const signs = rows.filter((row) => row.need === "OwnerSigns")
+  const plan: typeof UpgradePlan.Type = {
+    schema: "slop-vault-upgrade-plan:v1",
+    target,
+    block,
+    vaults: rows.map((row) => ({ key: row.key, contract: row.contract, running: row.running, kept: row.kept, planned: row.need === "OwnerSigns" })),
+    steps: signs.flatMap((row) => row.step === undefined ? [] : [row.step]),
+  }
+  try writeNew(planPath, plan)
+  try Console.log(JSON.stringify({ plan: planPath, upgraded: rows.filter((row) => row.need === "AlreadyUpgraded").map((row) => row.key), toSign: plan.steps.map((step) => step.key) }))
+}
+
+effect function verifyUpgrade(access: Access, planPath: string, fundingPath: string, reportPath: string) {
+  const plan = try readJson(planPath, Schema.decodeUnknownEffect(UpgradePlan, { onExcessProperty: "error" }))
+  const { target } = plan
+  const live = try liveVaults(fundingPath, target)
+  const { block, rows } = try confirmed(readVaults(access, target, live))
+  const vaults: CheckedVault[] = plan.vaults.filter((vault) => !rows.some((row) => row.contract === vault.contract)).map(({ key, contract, running }) => ({ key, contract, running, verdict: "VaultRefused" }))
+  for (const row of rows) {
+    const { key, contract, running, onTarget, pledgesReadable } = row
+    const before = plan.vaults.find((vault) => vault.contract === contract)
+    const step = plan.steps.find((entry) => entry.to === contract)
+    const planned = before?.planned === true
+    const code = before === undefined ? "OtherCode" : onTarget ? "TargetCode" : running === before.running ? "PlannedCode" : "OtherCode"
+    const evidence = !onTarget || !planned ? unproven
+      : target.network === "Solana" ? { exactStep: true, preserved: row.kept === before.kept }
+      : step === undefined ? unproven : try confirmed(stepExecuted(access, target, step, plan.block, block))
+    vaults.push({ key, contract, running, verdict: vaultVerdict({ code, planned, ...evidence, pledgesReadable }) })
+  }
+  const open = vaults.filter((vault) => vault.verdict !== "VaultVerified")
+  if (open.length > 0) throw new VaultUpgradeRefused({ message: `not verified: ${open.map((vault) => `${vault.key} ${vault.verdict}`).join(", ")}` })
+  try writeNew(reportPath, { schema: "slop-vault-upgrade-report:v1", target, planBlock: plan.block, block, vaults })
+  try Console.log(JSON.stringify({ report: reportPath, verified: vaults.map((vault) => vault.key) }))
+}
+
+export effect function upgrade(args: ReadonlyArray<string>, access: Access) {
+  const [command, input = "", funding = "", output = "", ...extra] = args
+  if (output === "" || extra.length > 0) throw new VaultUpgradeRefused({ message: usage })
+  if (command === "plan") return try planUpgrade(access, input, funding, output)
+  if (command === "verify") return try verifyUpgrade(access, input, funding, output)
+  throw new VaultUpgradeRefused({ message: usage })
+}

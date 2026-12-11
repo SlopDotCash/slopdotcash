@@ -19,7 +19,7 @@ const TCP_PROBE_MS = 250;
 const HTTP_PROBE_MS = 2000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_CHARS = 16_384;
-const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:]+\]|[0-9A-Fa-f:]+)$/u;
+const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*)$/u;
 const VALID_IOS_TARGET = /^(?:booted|[0-9A-Fa-f-]{36})$/u;
 const VALID_ANDROID_TARGET = /^[A-Za-z0-9._:-]+$/u;
 
@@ -93,10 +93,42 @@ function acceptsTcp(host: string, port: number): Promise<boolean> {
   });
 }
 
+function unbracketHost(host: string): string {
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
+function urlHost(host: string): string {
+  const bare = unbracketHost(host);
+  return bare.includes(":") ? `[${bare}]` : bare;
+}
+
+function canonicalIpv6Bracketed(bare: string): string | undefined {
+  if (!net.isIPv6(bare)) return undefined;
+  try {
+    return new URL(`http://[${bare}]/`).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+function isWildcardHost(host: string): boolean {
+  const bare = unbracketHost(host);
+  return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
+}
+
+function isLoopbackHost(host: string): boolean {
+  const bare = unbracketHost(host).toLowerCase();
+  if (bare === "localhost" || bare === "localhost.") return true;
+  if (net.isIPv4(bare)) return bare.startsWith("127.");
+  const ipv6 = canonicalIpv6Bracketed(bare);
+  return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
+}
+
 async function probeAppDir(baseUrl: string): Promise<string | undefined> {
   const parsed = new URL(baseUrl);
+  const host = unbracketHost(parsed.hostname);
   const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
-  if (!(await acceptsTcp(parsed.hostname, port))) return undefined;
+  if (!(await acceptsTcp(host, port))) return undefined;
   const target = new URL(APP_DIR_PATH, baseUrl);
   return new Promise((resolve) => {
     const onResponse = (response: http.IncomingMessage) => {
@@ -302,7 +334,10 @@ function parsePort(raw: string | undefined): number | undefined {
 }
 
 function validateHost(raw: string): string | undefined {
-  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw)) {
+  const bare = unbracketHost(raw);
+  const bracketMismatch = raw.startsWith("[") !== raw.endsWith("]");
+  const invalidIpv6 = (raw.startsWith("[") || raw.endsWith("]") || raw.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
+  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6) {
     return `Invalid host "${raw}". Provide a valid hostname or IP address without a leading "-".`;
   }
   return undefined;
@@ -333,7 +368,7 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   const realRoot = fs.realpathSync(rootDir);
   const realAbs = fs.realpathSync(abs);
   const relative = path.relative(realRoot, realAbs);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return { ok: false, message: `App path "${rel}" must stay inside the workspace root.`, exitCode: 1 };
   }
   if (!fs.existsSync(path.join(realAbs, "package.json"))) {
@@ -370,10 +405,13 @@ function formatLines(summary: DeviceSummary): readonly string[] {
 }
 
 export async function runDeviceWith(
-  { flags }: { readonly flags: DeviceFlags },
+  { flags, positionals }: { readonly flags: DeviceFlags; readonly positionals?: readonly string[] },
   ctx: CliContext,
   ops: DeviceOps = defaultDeviceOps,
 ): Promise<CommandResult> {
+  if (positionals !== undefined && positionals.length > 0) {
+    return { ok: false, message: `Unexpected positional argument "${positionals[0] ?? ""}". Pass --app <dir> instead.`, exitCode: 2 };
+  }
   if (flags.https && (flags.ios || flags.android)) {
     return { ok: false, message: "--https cannot be combined with --ios or --android.", exitCode: 2 };
   }
@@ -407,8 +445,11 @@ export async function runDeviceWith(
   const protocol: "http" | "https" = flags.https ? "https" : "http";
   const addresses = ops.lanAddresses();
   const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
-  const isLoopback = requestedHost === "127.0.0.1" || requestedHost === "localhost" || requestedHost === "::1";
-  const probeUrl = `${protocol}://127.0.0.1:${String(port)}/`;
+  const bindHost = unbracketHost(requestedHost);
+  const isLoopback = isLoopbackHost(bindHost);
+  const isWildcard = isWildcardHost(bindHost);
+  const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
+  const probeUrl = `${protocol}://${localHost}:${String(port)}/`;
   const existingDir = await ops.probeAppDir(probeUrl);
   const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
 
@@ -418,7 +459,7 @@ export async function runDeviceWith(
     const started = await ops.startServer({
       rootDir: ctx.rootDir,
       appDir: app.abs,
-      host: requestedHost,
+      host: bindHost,
       port,
       https: flags.https,
     });
@@ -434,8 +475,12 @@ export async function runDeviceWith(
     return data === undefined ? { ok: false, message, exitCode } : { ok: false, message, exitCode, data };
   };
 
-  const localUrl = `${protocol}://127.0.0.1:${String(activePort)}/`;
-  const networkUrls = isLoopback ? [] : addresses.map((addr) => `${protocol}://${addr}:${String(activePort)}/`);
+  const localUrl = `${protocol}://${localHost}:${String(activePort)}/`;
+  const networkUrls = isLoopback
+    ? []
+    : isWildcard
+      ? addresses.map((addr) => `${protocol}://${addr}:${String(activePort)}/`)
+      : [`${protocol}://${localHost}:${String(activePort)}/`];
 
   const adbReversed: string[] = [];
   let openedOn: "ios" | "android" | undefined;
@@ -494,7 +539,7 @@ export async function runDeviceWith(
   const summary: DeviceSummary = {
     app: app.rel,
     protocol,
-    host: requestedHost,
+    host: bindHost,
     port: activePort,
     localUrl,
     networkUrls,

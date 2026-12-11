@@ -10,7 +10,7 @@ import { type CaseContext, type DirectRefusal, DirectRefused, type RecoveryRefus
 import { type DirectBounty, Rejected, authorizedWallets } from "../../gen/settlement__directBounty.effect.vibe"
 import { fullRailAdmission, validSplit } from "../../gen/settlement__payment.effect.vibe"
 import type { ConsentDetail, ConsentPaymentBody, DirectIntent, PaymentAsset, PaymentWallet, PrepareDetail, PreparePaymentBody, VerifyDetail, VerifyPaymentBody } from "../client/direct.vibe"
-import { createTokenAccount, meta } from "../chain/solana/instructions.ts"
+import { createTokenAccount, meta, withComputeBudget } from "../chain/solana/instructions.ts"
 import { isTokenProgram, tokenAccountAddress } from "../chain/solana/pda.ts"
 import { REVIEWED_SOLANA_PROGRAMS } from "../chain/solana/programs.ts"
 import { type Instruction, compileLegacy, signedBy } from "../chain/solana/transactions.ts"
@@ -266,8 +266,8 @@ effect function heldTokens(account: { readonly owner: Address; readonly data: Ui
   return decoded.value.amount
 }
 
-effect function compiledMessage(plan: TransferPlan, blockhash: Blockhash) {
-  const compiled = compileLegacy({ payer: plan.payer, blockhash, instructions: plan.instructions })
+effect function compiledMessage(plan: TransferPlan, blockhash: Blockhash, instructions: ReadonlyArray<Instruction>) {
+  const compiled = compileLegacy({ payer: plan.payer, blockhash, instructions })
   if (compiled.kind === "refused") return try invalid("The direct award does not fit one Solana transaction")
   return compiled.bytes
 }
@@ -283,7 +283,7 @@ export effect function prepareSolanaPlan(rail: SolanaDirectRail, input: SolanaDi
     if (!exactCount(blockhashSlot) || !exactCount(latest.value.lastValidBlockHeight) || !isBlockhash(latest.value.blockhash)) return try invalid("Solana returned an inexact integer")
     const anchor = try solana.block(blockhashSlot, "finalized")
     if (anchor?.blockhash !== latest.value.blockhash) return try invalid("The payment blockhash has no canonical slot anchor")
-    const message = try compiledMessage(plan, latest.value.blockhash)
+    const message = try compiledMessage(plan, latest.value.blockhash, withComputeBudget(plan.instructions))
     const fee = try solana.feeForMessage(message, "finalized")
     if (fee === undefined) return try invalid("Solana returned an inexact integer")
     const reserve = try solana.rentExemption(0, "finalized")
@@ -390,9 +390,10 @@ export effect function verifySolanaDirect(rail: SolanaDirectRail, input: SolanaV
     const issued = input.allowedMessages?.find((text) => sameBytes(actual, (base64Decode(text) ?? new Uint8Array()).slice(65)))
     if (input.allowedMessages !== undefined && issued === undefined) return try invalid("The transaction is not a retained issued payment request")
     const keys = transaction.message.accountKeys
-    const expected = try compiledMessage(plan, transaction.message.recentBlockhash)
+    const budgeted = try compiledMessage(plan, transaction.message.recentBlockhash, withComputeBudget(plan.instructions))
+    const unbudgeted = try compiledMessage(plan, transaction.message.recentBlockhash, plan.instructions)
     const signature = transaction.signatures[0] ?? new Uint8Array()
-    if (!sameBytes(actual, expected) || !signedBy(actual, signature, plan.payer)) return try invalid("The signed direct transfer differs from the award")
+    if ((!sameBytes(actual, budgeted) && !sameBytes(actual, unbudgeted)) || !signedBy(actual, signature, plan.payer)) return try invalid("The signed direct transfer differs from the award")
     if (fetched.meta.preBalances.length !== keys.length || fetched.meta.postBalances.length !== keys.length) return try invalid("Finalized SOL balances are unavailable.")
     const lamports = try expectedLamports(plan, keys, fetched.meta, input.asset.decimals)
     for (const [index, key] of keys.entries()) {

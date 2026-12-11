@@ -236,6 +236,7 @@ const release = branchChoices[0];
 export const theFeeAmountIsAtMostTwoPlacesInsideItsRange = vectors<string, unknown>(
   [
     ["", { kind: "amount", minor: "2000000" }],
+    ["$", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
     ["$2.50", { kind: "amount", minor: "2500000" }],
     ["10", { kind: "amount", minor: "10000000" }],
     ["0.99", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
@@ -266,6 +267,18 @@ export const aSavedFractionalShareKeepsAnUnrelatedEditPublishable = vectors<read
     const base = { ...configured, reward: { ...configured.reward, maintainerShare: share } };
     const review = edited({ headline }, base);
     return [(review?.next.reward as { maintainerShare?: unknown } | undefined)?.maintainerShare, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
+  },
+);
+
+export const aSavedSubCentFeeKeepsAnUnrelatedEditPublishable = vectors<readonly [string, string], readonly [unknown, ReadonlyArray<string>, unknown]>(
+  [
+    [["1000001", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "1000001" } }, [], "A faster engine for building open things."]],
+    [["9999999", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "9999999" } }, [], "A faster engine for building open things."]],
+  ],
+  ([minor, headline]) => {
+    const base = { ...configured, slopbot: { ...configured.slopbot, submissionFee: { enabled: true, amountMinor: minor } } };
+    const review = edited({ headline }, base);
+    return [review?.next.slopbot, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
   },
 );
 

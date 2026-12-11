@@ -1,4 +1,4 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, type Statement, first, rows, sql } from "@repo/platform/d1"
@@ -6,8 +6,8 @@ import type { DecisionRecord } from "../../gen/settlement__maintainerShare.ts"
 import type { Exclusion } from "../../gen/settlement__payoutExclusions.ts"
 import { type Event, type FundTerms, type ReceiptStatus, type ReviewFundMonth, activeTerms, clock, initial, machineOver, operator, validTerms, workflow } from "../../gen/settlement__reviewFund.effect.vibe"
 import { fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
-import { type Period, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
-import { ordinaryFeeBase } from "../kernels/fees.ts"
+import { type Period, feeMonthOf, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
+import { poolFeeBase } from "../kernels/fees.ts"
 import { EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET, type Chain, isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { type CountedRepository, type MaintainerDecision, MaintainerDecisions } from "../monthly/maintainerDecisions.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -279,6 +279,14 @@ effect function parsedTerms(chain: string, feeText: string, capText: string, bud
   return { fee, cap, budget, terms }
 }
 
+effect function openMonthBefore(effective: Period) {
+  const nowSec = try nowSeconds()
+  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
+  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
+  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Review fund terms take effect no earlier than the next UTC month")
+  return currentPeriod
+}
+
 export effect function createReviewFund(input: CreateReviewFundInput) {
   if (!slugPattern.test(input.fundId)) throw refuse("invalid_fund_id", "Review fund id must be lowercase letters, digits and hyphens")
   if (!slugPattern.test(input.projectId)) throw refuse("invalid_project_id", "Project id is invalid")
@@ -294,6 +302,7 @@ export effect function createReviewFund(input: CreateReviewFundInput) {
   if (!actorPattern.test(input.actorId)) throw refuse("invalid_actor", "Operator actor id is invalid")
   const effective = parsePeriod(input.effectiveFromPeriod)
   if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
+  try openMonthBefore(effective)
   const checked = try parsedTerms(chain, input.feePerDecisionBase, input.maintainerCapBase, input.monthlyBudgetBase)
   const priorPeriod = try orDie(Effect.try(() => shiftPeriod(effective, -1)))
   const machine = try fundMonth({ ...initial, period: priorPeriod })
@@ -340,10 +349,7 @@ export effect function updateReviewFundTerms(input: UpdateReviewFundTermsInput) 
   if (effective === undefined) throw refuse("invalid_period", "Effective period must be YYYY-MM")
   const fund = try first(FundRow, sql`SELECT id, project_id, sponsor_name, network, chain, vault, asset_address, asset_decimals, created_at FROM review_funds WHERE id = ${input.fundId}`)
   if (fund === undefined) throw refuse("fund_not_found", "Review fund not found")
-  const nowSec = try nowSeconds()
-  const currentPeriod = try orDie(Effect.try(() => periodContaining(nowSec)))
-  const earliestAllowed = try orDie(Effect.try(() => shiftPeriod(currentPeriod, 1)))
-  if (effective < earliestAllowed) throw refuse("retroactive_terms", "Term changes take effect no earlier than the next UTC month")
+  const currentPeriod = try openMonthBefore(effective)
   const latestSettled = try first(LatestPeriodRow, sql`SELECT max(period) AS period FROM review_fund_months WHERE fund_id = ${input.fundId}`)
   const effectiveText = formatPeriod(effective)
   if (latestSettled?.period !== null && latestSettled?.period !== undefined && effectiveText <= latestSettled.period) {
@@ -523,7 +529,7 @@ export effect function settleReviewFundMonth(input: SettleReviewFundInput) {
   const payouts: ReviewFundPayoutView[] = []
   for (const payout of [...settled.payouts].sort((left, right) => left.actor - right.actor)) {
     const gross = fromAmount(payout.amount)
-    const fee = ordinaryFeeBase(gross)
+    const fee = poolFeeBase(gross, feeMonthOf(periodText))
     const net = gross - fee
     const githubUserId = String(payout.actor)
     const githubLogin = newestLogin(ordered, payout.actor)

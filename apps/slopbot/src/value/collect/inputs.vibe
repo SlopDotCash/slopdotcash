@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
@@ -9,20 +9,18 @@ import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionM
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
-import { absentOn404, loadPolicy } from "../../context/load.vibe"
+import { absentOn404 } from "../../context/load.vibe"
 import { type CommitPages, publicationCommitPages } from "../../import/commitPages.vibe"
 import { Acceptance } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
-import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, evidenceMatchesRepository, findRepository } from "../evidence/types.vibe"
-import { validateEvidenceAssessment, valueRubricVersion } from "../inference/assessment.vibe"
-import { formatValuePolicyFiles, producerRecognized } from "../inference/publish.vibe"
+import { EvidenceRefused, type RegisteredRepository, type RelatedPullRequest, findRepository } from "../evidence/types.vibe"
+import { ValueRefused, loadValuePolicy, recordedReading } from "../inference/publish.vibe"
 import { retainedCopyBindings } from "../retained/copy.vibe"
-import { retention } from "../retained/repair.vibe"
+import { metadataCompatibleDigest, retention } from "../retained/repair.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
-import { sourceDigestOf } from "../workUnits/prepare.vibe"
-import type { WorkUnitSource } from "../workUnits/types.vibe"
+import type { Policy, WorkUnitSource } from "../workUnits/types.vibe"
 import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
 import { type AttributionObservation, type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
 import { referenceDiscovery } from "./discussion.vibe"
@@ -71,12 +69,6 @@ schema RecordIdentity {
   readonly revisionReason: string | null
 }
 
-schema Producer {
-  readonly producerRevision: string
-  readonly assessedAt: string
-  readonly model: { provider: string; requested: string; reported: string }
-}
-
 const LatestFields = Schema.Struct({
   contextPaths: Schema.optionalKey(Schema.Unknown),
   assessment: Schema.optionalKey(Schema.Unknown),
@@ -86,12 +78,14 @@ const LatestFields = Schema.Struct({
   policySha: Schema.optionalKey(Schema.Unknown),
   sourceDigest: Schema.optionalKey(Schema.Unknown),
   rubricVersion: Schema.optionalKey(Schema.Unknown),
+  producerRevision: Schema.optionalKey(Schema.Unknown),
+  assessedAt: Schema.optionalKey(Schema.Unknown),
+  model: Schema.optionalKey(Schema.Unknown),
 })
 
 const actorQuery = "query($ids:[ID!]!){nodes(ids:$ids){__typename ... on User{id login avatarUrl url} ... on Bot{id login avatarUrl url}} rateLimit{cost limit remaining resetAt}}"
 const valueRecordVersion = "slop-value-record:v1"
 const digestPattern = /^[a-f0-9]{64}$/u
-const shaPattern = /^[a-f0-9]{40}$/u
 const actorBatch = 100
 const historyBytesInvalid = "Value history has invalid bytes or sequence"
 const historyIdentityInvalid = "Value history identity or predecessor is invalid"
@@ -189,9 +183,13 @@ effect function registered(run: Run, repositoryId: string) {
   return { repository, identity: live, history }
 }
 
-effect function policyAt(repositoryId: number, sha: string) {
-  const { files } = try loadPolicy(repositoryId, sha)
-  return { sha, text: formatValuePolicyFiles(files) ?? "" }
+effect function policyAt(repositoryId: number, sha: string, contribution: RegisteredRepository["contribution"]) {
+  const missing: Policy = { sha, text: "" }
+  const policy: Policy = loadValuePolicy(repositoryId, sha, contribution) catch effect (error) => match (error) {
+    when ValueRefused: missing;
+    default: throw error;
+  }
+  return policy
 }
 
 effect function hydrated(run: Run, repository: RegisteredRepository, identity: PublicRepository, raw: WorkUnitSource, contextPaths: ReadonlyArray<ContextSelection>, recipe: MergeRecipe | undefined, negotiatedDiff = false) {
@@ -218,7 +216,7 @@ effect function rawSource(run: Run, repository: RegisteredRepository, identity: 
   const mark = recorder?.mark() ?? 0
   const evidence = try provideService(collectEvidence({ repository: repository.id, number, policy: repository }), GitHub, try run.pages.wrap)
   if (changedAfterCensus(evidence, id, identity, run.census.get(id))) throw refused("Value source changed after the outcome census")
-  const collected = { evidence, policy: try policyAt(identity.id, evidence.pull.base.sha) } satisfies WorkUnitSource
+  const collected = { evidence, policy: try policyAt(identity.id, evidence.pull.base.sha, repository.contribution) } satisfies WorkUnitSource
   run.sources.set(id, collected)
   if (recorder !== undefined) run.observed.set(id, recorder.since(mark))
   return collected
@@ -226,7 +224,7 @@ effect function rawSource(run: Run, repository: RegisteredRepository, identity: 
 
 export effect function sourceWithExactDiffDigest(source: WorkUnitSource, evidence: WorkUnitSource["evidence"], expectedDigest: string, joint = false) {
   const deferred = joint && (nativeMergeDeferralOnly(evidence) || noChangePromotionDeferralOnly(evidence))
-  if ((!deferred && evidence.limitations.length > 0) || (try sourceDigestOf(evidence, source.policy)) !== expectedDigest) return undefined
+  if ((!deferred && evidence.limitations.length > 0) || (try metadataCompatibleDigest(evidence, source.policy, expectedDigest)) !== expectedDigest) return undefined
   return { ...source, evidence } satisfies WorkUnitSource
 }
 
@@ -624,20 +622,10 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
       evidence = try collectContext(ordinary.evidence, contextPaths)
     }
   }
-  const { policy } = source
-  if (evidence.limitations.length > 0 || policy.text.trim() === "") return { ...common, status: "incomplete" as const }
-  let sourceDigest = try sourceDigestOf(evidence, policy)
-  if (latest.sourceDigest !== sourceDigest && evidence.repairBodyEdit !== undefined) {
-    const { repairBodyEdit: _repairBodyEdit, ...historical } = evidence
-    if ((try sourceDigestOf(historical, policy)) === latest.sourceDigest) sourceDigest = latest.sourceDigest
-  }
-  if (!evidenceMatchesRepository(evidence, repository) || evidence.pull.state !== "closed" || latest.headSha !== evidence.pull.head.sha || latest.mergeSha !== evidence.pull.merge_commit_sha
-    || latest.occurredAt !== (evidence.pull.merged_at ?? evidence.pull.closed_at) || latest.policySha !== policy.sha || policy.sha !== evidence.pull.base.sha
-    || latest.sourceDigest !== sourceDigest || latest.rubricVersion !== valueRubricVersion)
-    return { ...common, status: "stale" as const }
-  const producer = Schema.decodeUnknownEffect(Producer)(latestJson) catch effect () => { throw refused(producerInvalid) }
-  if (!shaPattern.test(producer.producerRevision) || !Number.isFinite(Date.parse(producer.assessedAt)) || !producerRecognized(producer.model)) throw refused(producerInvalid)
-  const assessment = validateEvidenceAssessment(latest.assessment, evidence)
+  const read = try recordedReading(evidence, source.policy, repository, latest)
+  if (typeof read === "string") return { ...common, status: read }
+  if (!read.produced) throw refused(producerInvalid)
+  const { assessment } = read
   if (assessment === undefined) throw refused(assessmentInvalid)
   return { ...common, status: assessment.status, record: latestJson, assessment }
 }

@@ -44,16 +44,15 @@ export effect function recordOutcome(outcome: PullRequestOutcome) {
 }
 
 export effect function shownOutcomes(runs: ReadonlyArray<OpenedRun>) {
-  const opened = runs.filter((run) => run.node !== null)
-  const found = try allChunked(OutcomeRow, opened.map((run) => run.runId), (ids) => sql`SELECT run_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha
+  const runIds = new Set(runs.flatMap((run) => run.node === null ? [] : [run.runId]))
+  const found = try allChunked(OutcomeRow, [...runIds], (ids) => sql`SELECT run_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha
     FROM trace_pull_request_outcomes WHERE run_id IN ${list(ids)} ORDER BY recorded_at, rowid`)
   const byRun = Map.groupBy(found, (row) => row.run_id)
-  const shown = new Map<string, PullRequestOutcomeShown>()
-  for (const run of opened) {
+  const shown: Array<PullRequestOutcomeShown | null> = []
+  for (const run of runs) {
     const picked = shownOutcome((byRun.get(run.runId) ?? []).filter((row) => row.pull_request_node_id === run.node)
       .map((row) => pullOutcomeOf(row.pull_request_node_id, row.outcome, row.occurred_at, row.merge_commit_sha)))
-    if (picked.kind === "OutcomeReopened") continue
-    shown.set(run.runId, { outcome: picked.kind === "OutcomeMerged" ? "merged" : "closed", at: try isoAt(picked.occurredAt * 1000), mergeCommitSha: picked.mergeCommit === "" ? null : picked.mergeCommit })
+    shown.push(picked.kind === "OutcomeReopened" ? null : { outcome: picked.kind === "OutcomeMerged" ? "merged" : "closed", at: try isoAt(picked.occurredAt * 1000), mergeCommitSha: picked.mergeCommit === "" ? null : picked.mergeCommit })
   }
   return shown
 }

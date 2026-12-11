@@ -58,7 +58,6 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Terms:sponsored-pools", path: "/sponsored-pools", auth: "public" },
   { kind: "Terms:privacy", path: "/privacy", auth: "public" },
   { kind: "Terms:secure-your-repo", path: "/secure-your-repo", auth: "public" },
-  { kind: "Terms:sloperator", path: "/sloperator", auth: "public" },
 ];
 
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [

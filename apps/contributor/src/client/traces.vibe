@@ -141,7 +141,7 @@ export schema TraceQualificationsAnswer {
   readonly nextCursor: string | null
 }
 
-export { evaluationTiming } from "../../gen/contributor__evaluationRun.effect.vibe"
+export { countResult, evaluationResult, evaluationTiming, joinedResult, noResults, type EvaluationResult, type ResultCounts } from "../../gen/contributor__evaluationRun.effect.vibe"
 
 export schema EvaluationPullRequest {
   readonly runId: string
@@ -151,6 +151,7 @@ export schema EvaluationPullRequest {
   readonly pullRequestNodeId: string
   readonly markRecordedAt: string
   readonly openedRecordedAt: string
+  readonly outcome?: PullRequestOutcomeShown | null
 }
 
 export schema EvaluationPullRequestsAnswer {

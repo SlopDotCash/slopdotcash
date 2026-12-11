@@ -16,7 +16,7 @@ import { noticePorts } from "@repo/operations/live"
 import { Request as WorkerRequest } from "miniflare"
 import { Authority, type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { ReportingReadiness } from "@repo/ports/slopbot"
-import { analysisPrompt, screeningPrompt } from "../src/analysis/prompts.ts"
+import { analysisPrompt, jsonValue, screeningPrompt } from "../src/analysis/prompts.ts"
 import { privateRoute } from "../src/analysis/route.vibe"
 import { caseRoutes } from "../src/cases/routes.vibe"
 import { markPaid } from "../src/deposit/port.vibe"
@@ -469,9 +469,12 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const imported = try promise(() => sent(deposits, deposits.live, "/api/v1/security-cases", maintainer, { mode: "import", projectId: "intake-fixture" }))
     try settled(deposits)
     const [importedCase] = try promise(() => rows(world, "SELECT id, submission_state AS state, received_at_source AS source FROM security_cases WHERE reporter_github_id=?", importedReporter))
+    const importedCall = fake.calls.filter((call) => call.system === analysisPrompt && said(call).includes("Permit signature replays on another chain")).at(-1)
+    const earlierLinked = ((jsonValue(importedCall === undefined ? "{}" : said(importedCall)) as { readonly earlierReports?: ReadonlyArray<{ readonly id: string; readonly summary: string | null }> }).earlierReports ?? []).find((entry) => entry.id === linkedCase)
+    const [linkedVersion] = try promise(() => rows(world, "SELECT report_version AS version FROM security_case_analyses WHERE case_id=? AND state='complete' ORDER BY attempt DESC LIMIT 1", linkedCase))
     try same(
-      { imported: [imported.status, imported.body], importedCase: [importedCase?.state, importedCase?.source], deposit: try depositRow(world, String(importedCase?.id ?? "")), offeredOncePaid: fake.calls.filter((call) => call.system === analysisPrompt && said(call).includes(saved.caseId)).length },
-      { imported: [200, { state: "ok", received: 1 }], importedCase: ["verified", "github-verified"], deposit: null, offeredOncePaid: 1 },
+      { imported: [imported.status, imported.body], importedCase: [importedCase?.state, importedCase?.source], deposit: try depositRow(world, String(importedCase?.id ?? "")), offeredOncePaid: fake.calls.filter((call) => call.system === analysisPrompt && said(call).includes(saved.caseId)).length, linkedVersion: linkedVersion?.version, earlierLinkedSummary: earlierLinked?.summary },
+      { imported: [200, { state: "ok", received: 1 }], importedCase: ["verified", "github-verified"], deposit: null, offeredOncePaid: 1, linkedVersion: 1, earlierLinkedSummary: "withdraw() ignores the pause." },
     )
 
     const unreadable = try claim(deposits, deposits.live, "53011")

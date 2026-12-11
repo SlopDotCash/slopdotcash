@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
+// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { millisOf } from "@repo/platform/clock"
 import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
@@ -14,6 +14,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { allowancesOf, pauseForRefusal, pausedInstallations } from "../requests/allowance.vibe"
+import { type ReadTally, conditionalReads, noReads } from "../reads/conditional.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
 import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, releaseUnqueuedClaim, startRequest, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
@@ -29,7 +30,7 @@ import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { Rejected as RequestRejected, apiStart, installationShare, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
-import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, mergedAssessmentLocked, admittedProducers, producerName, producerRecognized, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
+import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, admittedProducers, producerIdentityName, publishValueAssessment, registeredProject, recordedEvidence, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
@@ -227,9 +228,6 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
-  if (decision.status === "stale" && evidence.pull.merged_at !== null && (try mergedAssessmentLocked(evidence, policy, repository))) {
-    return { ...base, alreadyCurrent: true } satisfies Gathered
-  }
   const sourceDigest = try sourceDigestOf(evidence, policy)
   const vibestack = try loadVibestackContext(evidence.repositoryDatabaseId, evidence.pull.base.sha, vibestackFilesOf(evidence.files))
   const call = try singleValueCall(evidence, policy, vibestack)
@@ -258,7 +256,7 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
 const JointRecord = Schema.Struct({
   producerRevision: Schema.String,
   assessedAt: Schema.String,
-  model: Schema.Struct({ provider: Schema.String, requested: Schema.String, reported: Schema.String }),
+  model: Schema.Unknown,
   units: Schema.Array(Schema.Struct({ claimIds: Schema.Array(Schema.String), assessment: Schema.Unknown })),
 })
 
@@ -300,7 +298,7 @@ effect function jointCurrent(joint: WorkUnitEvidence, repositories: ReadonlyArra
     const parsed = Effect.try(() => JSON.parse(optimistic.record?.record_json ?? "") as unknown) catch () => undefined
     const record = Schema.decodeUnknownEffect(JointRecord)(parsed) catch () => undefined
     const assessment = record === undefined ? undefined : validateWorkUnitAssessment({ units: record.units.map((unit) => ({ claimIds: unit.claimIds, assessment: unit.assessment })) }, joint)
-    const producer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) ? producerName(record.model) : ""
+    const producer = record !== undefined && /^[a-f0-9]{40}$/u.test(record.producerRevision) && Number.isFinite(millisOf(record.assessedAt)) ? producerIdentityName(record.model) : ""
     const decided = try decideCurrent(read, {
       ...current,
       producer,
@@ -337,55 +335,20 @@ effect function logSourceIncomplete(job: ValueRequest, stage: SourceIncompleteSt
   }))
 }
 
-schema LockedJointSource {
-  readonly repositoryNodeId: string
-  readonly pullRequestNodeId: string
-  readonly headSha: string
-  readonly mergeSha: string | null
-  readonly occurredAt: string
-  readonly policySha: string
-}
+const isRecordedGroup = Schema.is(Schema.Struct({
+  sourceDigest: Schema.String,
+  rubricVersion: Schema.String,
+  model: Schema.Unknown,
+  sources: Schema.Array(Schema.Struct({ pullRequestNodeId: Schema.String, sourceDigest: Schema.String })),
+  claims: Schema.Array(Schema.Unknown),
+  units: Schema.Array(Schema.Struct({ workUnitId: Schema.String, claimIds: Schema.Array(Schema.String), assessment: Schema.Unknown })),
+}))
 
-schema LockedJointRecord {
-  readonly schemaVersion: "slop-work-unit-record:v1"
-  readonly projectId: string
-  readonly rubricVersion: string
-  readonly producerRevision: string
-  readonly assessedAt: string
-  readonly model: { readonly provider: string; readonly requested: string; readonly reported: string }
-  readonly sources: ReadonlyArray<LockedJointSource>
-  readonly units: ReadonlyArray<{ readonly assessment: { readonly status?: string } }>
-}
-
-export effect function jointMergedAssessmentLocked(prepared: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
-  if (prepared.sources.length === 0 || prepared.sources.some(({ evidence }) => evidence.pull.merged_at === null)) return false
-  let sharedDigest: string | undefined = undefined
-  let sharedJson = ""
-  for (const { evidence } of prepared.sources) {
-    if (findRepository(repositories, evidence.repository) === undefined) return false
-    const stored = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
-    if (stored === undefined) return false
-    if (sharedDigest === undefined) {
-      sharedDigest = stored.record_digest
-      sharedJson = stored.record_json
-    } else if (sharedDigest !== stored.record_digest) return false
-  }
-  if (sharedDigest === undefined) return false
-  const parsed = Effect.try(() => JSON.parse(sharedJson) as unknown) catch () => undefined
-  const record = Schema.decodeUnknownEffect(LockedJointRecord)(parsed) catch () => undefined
-  if (record === undefined) return false
-  if (record.projectId !== prepared.projectId || record.rubricVersion !== valueRubricVersion) return false
-  if (!/^[a-f0-9]{40}$/u.test(record.producerRevision) || !Number.isFinite(millisOf(record.assessedAt)) || !producerRecognized(record.model)) return false
-  if (record.units.length === 0 || !record.units.every((unit) => unit.assessment.status === "assessed")) return false
-  if (record.sources.length !== prepared.sources.length) return false
-  const bySource = new Map<string, LockedJointSource>(record.sources.map((entry) => [sourceKey(entry.repositoryNodeId, entry.pullRequestNodeId), entry] as const))
-  for (const { evidence, policy } of prepared.sources) {
-    const entry = bySource.get(sourceKey(evidence.repositoryNodeId, evidence.pull.node_id))
-    if (entry === undefined || evidence.pull.state !== "closed") return false
-    if (entry.headSha !== evidence.pull.head.sha || entry.mergeSha !== evidence.pull.merge_commit_sha ||
-      entry.occurredAt !== evidence.pull.merged_at || entry.policySha !== policy.sha || policy.sha !== evidence.pull.base.sha) return false
-  }
-  return true
+effect function recordedJoint(prepared: WorkUnitEvidence, repositories: ReadonlyArray<RegisteredRepository>) {
+  const [first] = prepared.sources
+  const stored = first === undefined ? undefined : try currentWorkUnitRecord(first.evidence.repositoryNodeId, first.evidence.pull.node_id)
+  const record = Effect.try(() => JSON.parse(stored?.record_json ?? "null") as unknown) catch () => undefined
+  return isRecordedGroup(record) ? try recordedEvidence(prepared, record, repositories) : prepared
 }
 
 const maxJointSpecBytes = 64 * 1024
@@ -441,8 +404,7 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
     return { ...base, groupComplete: false } satisfies Gathered
   }
   const predecessors = try expectedPredecessors(prepared.sources.map(({ evidence }) => [evidence.repositoryNodeId, evidence.pull.node_id] as const))
-  if (try jointCurrent(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
-  if (try jointMergedAssessmentLocked(prepared, registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
+  if (try jointCurrent(try recordedJoint(prepared, registered.repositories), registered.repositories)) return { ...base, alreadyCurrent: true } satisfies Gathered
   const jointVibestack = try loadJointVibestackContext(prepared.sources)
   const call = try jointValueCall(prepared, jointVibestack)
   const digests = new Map(prepared.sourceDigests.map((entry) => [entry.pullRequestNodeId, entry.digest]))
@@ -490,7 +452,7 @@ function needsJoint(sources: ReadonlyArray<WorkUnitSource>, grouped: boolean) {
   return sources.length > 1 || grouped || sources.some(({ evidence }) => !singleRouteAllowed(evidence))
 }
 
-effect function gather(request: ValueRequest, claim: Claim) {
+effect function gather(request: ValueRequest, claim: Claim, reads: Ref.Ref<ReadTally>) {
   const job: ValueRequest = { ...request, ...(try atCurrentPath(request)) }
   const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const config = try InferenceConfig
@@ -502,7 +464,7 @@ effect function gather(request: ValueRequest, claim: Claim) {
   const repository = registered === undefined ? undefined : findRepository(registered.repositories, `${job.owner}/${job.repo}`)
   if (registered === undefined || repository === undefined) return { gathered: { ...start, repositoryMatches: false }, sources: [] } satisfies Gathering
   const scoped = (try GitHubApp).asInstallation(String(job.installationId))
-  provide scoped {
+  provide Layer.provide(scoped, conditionalReads(job.installationId, reads)) {
     const identity = try absentOn404((try GitHub).json(`/repos/${repository.id}`, RepositoryIdentity))
     if (identity === undefined || identity.private || identity.id !== job.repositoryId) return { gathered: { ...start, repositoryMatches: false }, sources: [] } satisfies Gathering
     try assertListed([{ repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }])
@@ -540,8 +502,8 @@ effect function gather(request: ValueRequest, claim: Claim) {
   }
 }
 
-effect function consumeClaimed(job: ValueRequest, claim: Claim) {
-  const gathering: Gathering = gather(job, claim) catch effect (error) => {
+effect function consumeClaimed(job: ValueRequest, claim: Claim, reads: Ref.Ref<ReadTally>) {
+  const gathering: Gathering = gather(job, claim, reads) catch effect (error) => {
     try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: failureOf(error).failure, detail: failureOf(error).detail }))
     const paused = pauseForRefusal(job.installationId, error) catch effect () => false
     if (paused) try Effect.logWarning(JSON.stringify({ event: "value_installation_paused", installation: job.installationId }))
@@ -560,13 +522,15 @@ export effect function consumeValueRequest(job: ValueRequest, run: Run) {
     const abandoned = try abandonUnfinished(job.deliveryId)
     return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
   }
-  return { outcome: try consumeClaimed(job, claimed.claim), run: claimed.run } as const
+  return { outcome: try consumeClaimed(job, claimed.claim, try Ref.make(noReads)), run: claimed.run } as const
 }
 
 export effect function consumeValueJob(job: ValueJob) {
   const { claimToken, ...request } = job
-  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken })
-  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome }))
+  const reads = try Ref.make(noReads)
+  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken }, reads)
+  const { revalidated, full } = try Ref.get(reads)
+  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome, revalidated, full }))
   return outcome
 }
 

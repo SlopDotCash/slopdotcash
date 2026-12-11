@@ -54,8 +54,10 @@
   "expectedSecrets": [
     "GITHUB_APP_CLIENT_ID",
     "GITHUB_APP_CLIENT_SECRET",
-    "GITHUB_INTAKE_STATUS_TOKEN",
     "IDENTITY_STATE_KEY",
     "IDENTITY_ASSERTION_KEY"
+  ],
+  "optionalSecrets": [
+    "GITHUB_INTAKE_STATUS_TOKEN"
   ]
 }

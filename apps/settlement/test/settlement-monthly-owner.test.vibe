@@ -13,9 +13,11 @@ import { noticePorts } from "@repo/operations/live"
 import { otherMethodRoutes } from "../src/live.vibe"
 import { coordinateMonthlyPayments } from "../src/monthly/coordinator.vibe"
 import { monthlyRoutes } from "../src/monthly/routes.vibe"
-import { monthlyFacts } from "../src/monthly/store.vibe"
+import { monthlyFacts, readMonth } from "../src/monthly/store.vibe"
+import { parsePeriod } from "../src/kernels/calendar.ts"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { admitted } from "../src/owner/vaultSetup.vibe"
+import { withUnavailableDraftRead } from "./support/monthlyOwnerDb.ts"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -238,6 +240,15 @@ effect function coordinate(env: Env) {
   }
 }
 
+effect function replayedReasonLengths(env: Env, projectId: string) {
+  const period = parsePeriod("2026-11")
+  if (period === undefined) return try die(new Error("2026-11 is a calendar month"))
+  provide services(env) {
+    const month = try readMonth({ projectId, period })
+    return month.state.cuts.map((entry) => entry.reasonLength)
+  }
+}
+
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
@@ -360,6 +371,24 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     const { env } = try Journey
     clock.set(Date.parse("2026-12-02T12:00:00.000Z"))
     try proposed(env, "foxtrot")
+    try proposed(env, "zulu")
+    const emoji = "\u{1F600}"
+    const tenEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: emoji.repeat(10) } })
+    const twentyEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: `  ${emoji.repeat(20)}  ` } })
+    const threeHundredEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "350000000", expectedSequence: 1, reason: emoji.repeat(300) } })
+    const emojiList = try ask(env, "/zulu/monthly/2026-11/cuts")
+    const replayed = try replayedReasonLengths(env, "zulu")
+    try same({
+      tenEmoji: errorOf(tenEmoji), twentyEmoji: twentyEmoji.status, threeHundredEmoji: threeHundredEmoji.status,
+      emojiReasons: field(emojiList.body, "cuts"), replayed,
+    }, {
+      tenEmoji: [400, "cut_reason_required"], twentyEmoji: 200, threeHundredEmoji: 200,
+      emojiReasons: [
+        { githubUserId: "101", login: "user101", proposedGrossBase: "500000000", grossBase: "450000000", reason: emoji.repeat(20), cutAt: "2026-12-02T12:00:00.000Z" },
+        { githubUserId: "102", login: "user102", proposedGrossBase: "400000000", grossBase: "350000000", reason: emoji.repeat(300), cutAt: "2026-12-02T12:00:00.000Z" },
+      ],
+      replayed: [20, 300],
+    })
     const short = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "too short" } })
     const cut = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "  Half of the reviewed work was reverted upstream.  " } })
     const publicList = try ask(env, "/foxtrot/monthly/2026-11/cuts")
@@ -509,6 +538,13 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       atCutoff: { hotel: "frozen", india: "frozen", juliet: "frozen", kilo: "automatic-off", lima: "automatic-off", mike: "automatic-off", november: "frozen", romeo: "automatic-off" },
       romeoAfterNotice: ["automatic-off"],
       earlyOn: [409, "cut_notice_window"], settingsAfterEarlyOn: 1, lateOn: [200, { automatic: true }], settingsAfterLateOn: 2, triggers: 4,
+    })
+    const unavailableDraft: Env = { SLOP_DB: withUnavailableDraftRead(env.SLOP_DB) }
+    const missingDraft = try ask(unavailableDraft, "/romeo/monthly/2026-11", { as: steward })
+    const optOut = try ask(unavailableDraft, "/romeo/monthly-settings", { as: steward, json: { automatic: false } })
+    const settingsAfterOptOut = try count(env, settingsRows)
+    try same({ draft: missingDraft.status, optOut: [optOut.status, optOut.body], settingsAdded: settingsAfterOptOut - settingsAfterLateOn }, {
+      draft: 503, optOut: [200, { automatic: false }], settingsAdded: 1,
     })
   })
 

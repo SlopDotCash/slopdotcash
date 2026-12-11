@@ -1,5 +1,6 @@
-// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "A cut needs a 20 to 500 character public reason, and a save names the sequence it read"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/money.md, "Each fee rate is named once"
-import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
+// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "A cut needs a 20 to 500 character public reason, and a save names the sequence it read"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+import { feeMonthOf } from "@repo/settlement/kernels/calendar";
+import { poolFeeBase } from "@repo/settlement/kernels/fees";
 import type { MonthlyAllocation, MonthlyOwnerView, MonthlyRun } from "@repo/settlement/client";
 import { Button, Field, Input, Label, ListItem, Metric, MetricGrid, Status, Switch, Textarea } from "@repo/ui";
 import { ArrowRight, Check } from "lucide-react";
@@ -98,7 +99,7 @@ function AllocationEditor({
   const parsed = parsedGross(value, decimals);
   const cut = draft !== undefined && isCut(parsed, row.proposedGrossBase);
   const reason = draft?.reason ?? "";
-  const reasonLength = cut ? reason.trim().length : 0;
+  const reasonLength = cut ? Array.from(reason.trim()).length : 0;
   const open = editorOpen(state);
   const allowed = canEditDraft(state, cut, reasonLength, state.owner) && canSave(editDraft(state, cut, reasonLength, state.owner), state.owner);
   const save = () => {
@@ -148,7 +149,7 @@ function AllocationEditor({
               : `This is below the proposed amount. Write ${cutReasonMin} to ${cutReasonMax} characters. The month cannot lock until 24 hours after you save.`
           }
         >
-          <Textarea required rows={2} minLength={cutReasonMin} maxLength={cutReasonMax} disabled={busy || !open} value={reason} onChange={(event) => onDraft({ ...draft, reason: event.target.value })} />
+          <Textarea required rows={2} disabled={busy || !open} value={reason} onChange={(event) => onDraft({ ...draft, reason: event.target.value })} />
         </Field>
       ) : null}
     </div>
@@ -186,7 +187,7 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
       ) : (
         <ul aria-label="Allocations" className="flex flex-col divide-y divide-border">
           {proposal.allocations.map((row) => {
-            const fee = ordinaryFeeBase(BigInt(row.grossBase));
+            const fee = poolFeeBase(BigInt(row.grossBase), feeMonthOf(view.period));
             return (
               <ListItem
                 key={row.githubUserId}

@@ -17,6 +17,7 @@
       "migrations_dir": "../../../migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "SLOPBOT_READS", "bucket_name": "slop-staging-github-reads" }],
   "services": [
     { "binding": "VALUE_MERGE_VERIFIER", "service": "slop-vetting-sandbox-staging", "entrypoint": "MergeVerifier" }
   ],

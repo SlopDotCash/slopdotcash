@@ -4,7 +4,7 @@ import { webCrypto } from "@repo/platform/crypto"
 import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
 import { type OpenReference, collectOpen, identities } from "../src/census/collect.vibe"
-import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer } from "../src/census/projects.vibe"
+import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer, valueRepositories } from "../src/census/projects.vibe"
 import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, reconcileReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
 import { keptRepositories } from "../src/ingestion/discussions.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -104,7 +104,7 @@ it.live('Census with a count change mid-pass retries once then completes; a seco
   }
 })
 
-it.live('Paused, retired, quarantined and unregistered legacy projects are never collected, while a registered legacy id is collected (spec/points/census.md, "Collection starts only for a collected project and never moves its window back")', () => effect {
+it.live(`Paused, retired, quarantined and unregistered legacy projects are never collected, a registered legacy id is collected, and a value source is named by its current path with its project's contribution rules (spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const eliza = {
@@ -148,6 +148,10 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
       census: { ...census, lowerDay: bounds.lowerDay - 1, publishedLower: bounds.lowerDay },
       hydrate: hydration(world),
     }), githubLayer(world)) catch (error) => error._tag
+  const contribution = { approvedScope: "Core fixes" }
+  const moved = registered.flatMap((entry) => entry.projectId === "eliza"
+    ? [{ ...entry, project: { ...entry.project, contribution, repositories: entry.project.repositories.map((item) => ({ ...item, githubUrl: "https://github.com/elizaOS/moved" })) } }]
+    : entry.projectId === "widgets" ? [entry] : [])
   const unknownRestriction = registeredProjects(try registryAnswer({ ...registrySnapshot, restrictions: [{ projectId: "missing", state: "quarantined" }] })) catch (error) => error._tag
   const extraKey = registryAnswer({ ...registrySnapshot, revisions: [] }) catch (error) => error._tag
   const target = (projectId: string, id: string, description: string, role: "primary" | "member") => {
@@ -166,6 +170,7 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
     views: registered.map((project) => [project.projectId, project.view]),
     targets,
     kept,
+    valueSources: try valueRepositories(moved),
     refusals,
     unregisteredLegacy,
     movedBack,
@@ -197,6 +202,10 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
       ],
       unkept: ["ada/unrecorded", "ada/claimed"],
     },
+    valueSources: [
+      { id: repository, projectId: "widgets", integrationBranch: "main", expectedNodeId: null, aliases: [] },
+      { id: "elizaOS/moved", projectId: "eliza", integrationBranch: "main", expectedNodeId: "R_eliza", aliases: ["elizaOS/eliza"], contribution },
+    ],
     refusals: [["paused-gadgets", "NotCollected"], ["delisted", "NotCollected"], ["held", "NotCollected"]],
     unregisteredLegacy: "NotCollected",
     movedBack: "CensusWindowBack",

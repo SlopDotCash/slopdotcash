@@ -1,5 +1,6 @@
 // spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"
 import { MergeResolution } from "@repo/platform/git/evidence"
+import type { ProjectContribution } from "@repo/ports/backend"
 import { AcceptedPatchReplay } from "../proofs/acceptedReplay.vibe"
 import { FileChange } from "../proofs/changes.vibe"
 import { namesRepository, recordMatchesRegistration, sourceMatchesPolicy } from "./policy.ts"
@@ -207,6 +208,7 @@ export interface RegisteredRepository {
   readonly integrationBranch: string
   readonly expectedNodeId: string | null
   readonly aliases: ReadonlyArray<string>
+  readonly contribution?: ProjectContribution
 }
 
 function registeredNames(repository: RegisteredRepository) {

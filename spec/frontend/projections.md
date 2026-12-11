@@ -267,10 +267,16 @@ no prize standing. Work accepted at or after the deadline, and a penalty
 recorded then, change nobody's prize standing. The journal still records
 their Points as for any project, and they count against the contributor's
 monthly caps, so the caps and the Points an opportunity could still earn are
-those of the whole month. The standing is shown only while the collected
-snapshot holds the event from its start; once the rolling collection no
-longer reaches the start, the event shows as not collected, never as a
-partial standing.
+those of the whole month.
+
+From the deadline on, the cycle pages of the event show its stored standing
+([rolling ledger](../points/window.md)), labelled "Final standing", once
+Slop has one: its contributors' Points and their parts of the pledged pool,
+which no later collection changes. A read of it that fails shows as failed
+and never as another standing. Until it is stored, and during the event, the
+standing is shown only while the collected snapshot holds the event from its
+start; without either, the event shows as not collected, never as a partial
+standing.
 
 The founder named by the pledge keeps the Points of their own work and earns
 no share of the pool from it: their standing weight is zero and they are
@@ -279,10 +285,22 @@ pledged share of the prize: the pledge's basis points of the million parts
 of the prize, from which Slop's fee is deducted as from any contributor
 award, and the rest split by weight. A prize without a recorded deadline or
 pledge keeps its earlier standing, the whole prize less the fee, per month.
-Nothing here pays or funds anything: the share stays provisional, "External
-prize · not paid by Slop".
+Nothing here pays or funds the outside prize: the share stays provisional,
+"External prize · not paid by Slop". A funded contributor pool of the event
+([prize pots](../settlement/prizePots.md)) is paid by Slop, and the project
+and cycle pages show it apart from that share.
 
 ```quint
+type PrizeStandingShown = CollectedStanding | StoredStanding | StandingUnread | NotCollected
+pure def prizeStandingShown(now: int, deadline: int, read: bool, stored: bool, collected: bool): PrizeStandingShown =
+  if (now >= deadline and not(read)) StandingUnread
+  else if (now >= deadline and stored) StoredStanding
+  else if (collected) CollectedStanding
+  else NotCollected
+pure def lawAStoredStandingOutlivesTheCollection(now: int, deadline: int, collected: bool): bool =
+  now >= deadline implies prizeStandingShown(now, deadline, true, true, collected) == StoredStanding
+pure def lawNoStoredStandingIsShownDuringTheEvent(now: int, deadline: int, stored: bool, collected: bool): bool =
+  now < deadline implies prizeStandingShown(now, deadline, true, stored, collected) != StoredStanding
 type PrizeEntry = { contributor: str, acceptedAt: int, repositoryCountsFrom: int, points: int }
 type PrizeLimits = { startsAt: int, deadline: int, founder: str }
 pure val prizeParts = 1000000
@@ -333,11 +351,17 @@ Owed now is this month's amount plus last month's until last month's cutoff
 72 hours into this month. From December 2026 a month is promised only if it
 was funded on the 1st: the vaults' first finalized read of the month, within
 an hour of 00:00 UTC, held this month's amount plus last month's. A vault
-with no month start before this month was not there on the 1st, so its first
-read of the month counts whenever it came, and last month's amount is owed
-only when some counted vault has a month start before this month (operator
-decision, 2 December 2026: a pool whose vault is created mid-month is
-promised from its first read). It then
+with no month start before this month was not there on the 1st, so once its
+first read of the month exists it counts by what it holds now plus what was
+withdrawn from it since that read (never less than that read held; the
+reads keep no peak balance, so money withdrawn and deposited again counts each
+time, and such a vault can show Withdrawn instead of points only, both of which
+leave the pool unlisted), and last
+month's amount is owed only when some counted vault has a month start before
+this month (operator decisions, 2 December 2026: a pool whose vault is
+created mid-month is promised once it is funded; 11 December 2026: a deposit
+made after the vault's first read counts, since that read can come before the
+deposit). It then
 stays Funded while the current free balance covers what is owed, and becomes
 Withdrawn when a withdrawal during the month left it short. Everything else,
 and any read that is loading, stale or failed, shows no vault-backed amount

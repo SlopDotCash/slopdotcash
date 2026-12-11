@@ -21,7 +21,8 @@ function ExclusionList({ id, title, lines }: { id: string; title: string; lines:
 }
 
 export function ProgramExclusions({ scope }: ProgramExclusionsProps) {
-  const owner = programExclusions(scope);
+  const defaults = new Set(SECURITY_DEFAULT_EXCLUSIONS.map((line) => line.toLowerCase()));
+  const owner = programExclusions(scope).filter((line) => !defaults.has(line.toLowerCase()));
   return (
     <>
       <ExclusionList id="security-exclusions" title="Does not qualify" lines={SECURITY_DEFAULT_EXCLUSIONS} />

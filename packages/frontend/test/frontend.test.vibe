@@ -59,7 +59,7 @@ import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/p
 import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
 import { summarizeModelOutcomes, summarizeMonthlyOutcomeRates } from "../src/projections/statistics.ts"
-import { allocateByWeight, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
+import { allocateByWeight, eventStandingRows, projectActivityCollected, projectCycleHasOpened, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
 import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
@@ -2373,11 +2373,17 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
+      const netsOf = (month: string, next: string) => Effect.try(() => {
+        const shifted = { ...JSON.parse(JSON.stringify(read.snapshot).replaceAll("2026-10-", `${month}-`).replaceAll("2026-11-", `${next}-`)), paymentReviewBasis: undefined }
+        const shown = projectCycleView({ snapshot: shifted, registry, project: terms, cycleId: month })
+        return shown.kind === "monthly-pool" ? shown.leaders.map((entry) => [entry.actor.login, entry.simulatedMinor]) : []
+      })
+      const monthNets = [try netsOf("2026-12", "2027-01"), try netsOf("2027-01", "2027-02")]
       const publication = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const prizeEvent = (rewardStartAt: string, deadlineAt: string): ProjectTerms => ({ ...terms, rewardStartAt, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt, founderGithubId: "1002", pledgeBasisPoints: 5000 } } })
       const prizeTerms = prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-20T12:00:00.000Z")
@@ -2429,6 +2435,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         ledger: view.ledger.map((event) => event.id),
         leaders: view.kind === "monthly-pool" ? view.leaders.map((entry) => [entry.actor.login, entry.rank, entry.points, entry.penaltyPoints, entry.weight, entry.simulatedMinor, entry.projectedMinor, entry.categoryPoints["merged-pull-request"], entry.capUsage.substantiveReviews]) : [],
         reward: view.reward,
+        monthNets,
         reviewers: reviewers.map((entry) => [entry.actor.login, entry.rank, entry.reviewPoints, entry.reviewEventCount]),
         global: global.map((entry) => [entry.actor.login, entry.actor.avatarUrl, entry.rank, entry.points, entry.paidMinor, entry.projects, entry.cycles]),
         profile: profile?.global.map((entry) => [entry.actor.login, entry.rank, entry.points]),
@@ -2438,6 +2445,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         sharedPool,
         prize: prizeView.kind === "external-prize-share" ? { cycle: prizeView.cycle, ledger: prizeView.ledger.length, leaders: prizeView.leaders.map((entry) => [entry.actor.login, entry.points, entry.penaltyPoints, entry.weight, entry.payoutExclusion, entry.projectedSharePartsPerMillion]), reward: prizeView.reward } : undefined,
         prizeOneStanding: [standingOf(prizeSeptember), standingOf(prizeCurrent)].map((shown) => JSON.stringify(shown, (_, value) => typeof value === "bigint" ? String(value) : value) === JSON.stringify(standingOf(prizeView), (_, value) => typeof value === "bigint" ? String(value) : value)),
+        prizeFinalStanding: try Effect.try(() => [prizeTerms, terms].map((project) => eventStandingRows(project, [{ githubId: "1001", login: "alice", points: 60 }, { githubId: "1002", login: "bob", points: 30 }, { githubId: "1003", login: "dan", points: 30 }]).map((row) => [row.login, row.rank, row.points, row.earns, row.sharePartsPerMillion]))),
         prizeOutsideTheEvent: outsideTheEvent,
         prizeStartBeforeTheCollection: startBeforeTheCollection,
         prizeAppendedRepository: [appendedLedger(extendedSeptember), appendedLedger(extendedOctober)],
@@ -2452,6 +2460,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", 2, 270, 0, 0n, 0n, 0n, 0, { used: 3, cap: 10 }],
         ],
         reward: { kind: "monthly-pool", currency: "USDC", chain: "base", capMinor: 1_000_000n, projectedPrincipalMinor: 0n, platformFeeMinor: 0n, status: "simulation" },
+        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 547_826n], ["bob", 352_173n]]],
         reviewers: [["bob", 1, 270, 3]],
         global: [
           ["alice", alice.avatarUrl, 1, 420, 0n, 1, 1],
@@ -2473,6 +2482,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           reward: { kind: "external-prize-share", opportunityName: "External opportunity", advertisedAmountDisplay: "Undisclosed", totalSharePartsPerMillion: 450_000n, platformSharePartsPerMillion: 50_000, status: "provisional-share-only" },
         },
         prizeOneStanding: [true, true],
+        prizeFinalStanding: [[["alice", 1, 60, true, 300_000n], ["bob", 2, 30, false, 0n], ["dan", 2, 30, true, 150_000n]], []],
         prizeOutsideTheEvent: false,
         prizeStartBeforeTheCollection: false,
         prizeAppendedRepository: [["PR_8:merged:alice"], ["PR_8:merged:alice"]],
@@ -2801,7 +2811,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const owner = "9300000201"
       const ownerToken = try member(owner)
       const otherToken = try member("9300000202")
-      const shape = (panel: { readonly state: { readonly status: string; readonly value?: { readonly enabled: boolean; readonly securityEnabled: boolean; readonly availability: string; readonly email?: string; readonly pending: { readonly email: string; readonly state: string } | null }; readonly actor?: string; readonly message?: string }; readonly busy: boolean; readonly editing: boolean; readonly problem: string | undefined }) => {
+      const shape = (panel: { readonly state: { readonly status: string; readonly value?: { readonly enabled: boolean; readonly securityEnabled: boolean; readonly availability: string; readonly email?: string; readonly pending: { readonly email: string; readonly state: string } | null }; readonly actor?: string; readonly message?: string }; readonly busy: boolean; readonly editing: boolean; readonly cancelled: boolean; readonly problem: string | undefined }) => {
         const state = panel.state
         const value = state.value
         return {
@@ -2811,6 +2821,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           value: value === undefined ? undefined : [value.availability, value.email, value.enabled, value.securityEnabled, value.pending?.email, value.pending?.state],
           busy: panel.busy,
           editing: panel.editing,
+          cancelled: panel.cancelled,
           problem: panel.problem,
         }
       }
@@ -2826,13 +2837,21 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         const consentPostsBefore = requestsOf(world, "POST /api/v1/notifications/email")
         const refusedOptIn = shape(try email.toggle("enabled"))
         const consentPostsWhileUnverified = requestsOf(world, "POST /api/v1/notifications/email") - consentPostsBefore
+        const unverifiedPrefill = try email.editAddress()
+        const unverifiedEditing = shape(try email.view())
+        const unverifiedCancelled = shape(try email.cancelEdit())
+        const cancelledKept = shape(try email.load())
         const prefilled = try email.editAddress()
+        const reediting = shape(try email.view())
         const requested = shape(try email.requestVerification({ email: " owner@example.test ", enabled: true, securityEnabled: true }))
         const token = world.sent.find((mail) => mail.githubId === owner)?.token ?? ""
         try call(emailVerify, { body: { token } }, { limitBytes: 4096, expectedActor: owner })
         const verified = shape(try email.load())
         const optedOut = shape(try email.toggle("enabled"))
         const optedIn = shape(try email.toggle("enabled"))
+        try email.editAddress()
+        const verifiedEditing = shape(try email.view())
+        const verifiedCancelled = shape(try email.cancelEdit())
         world.beforeNext("POST /api/v1/notifications/email", () => world.useCookie(otherToken))
         const otherAccount = shape(try email.toggle("securityEnabled"))
         world.useCookie(ownerToken)
@@ -2844,27 +2863,37 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         const captured = try link.capture(`#unsubscribe-email=${unsubscribe}`)
         const confirmed = try link.confirm()
         const unsubscribed = shape(try email.refresh())
-        const steps = { unverified, refusedOptIn, consentPostsWhileUnverified, prefilled, requested, verified, optedOut, optedIn, otherAccount, kept, captured, confirmed, unsubscribed }
+        try email.editAddress()
+        const signedOutCancelled = shape(try email.cancelEdit())
+        const steps = { unverified, refusedOptIn, consentPostsWhileUnverified, unverifiedPrefill, unverifiedEditing, unverifiedCancelled, cancelledKept, prefilled, reediting, requested, verified, optedOut, optedIn, verifiedEditing, verifiedCancelled, otherAccount, kept, captured, confirmed, unsubscribed, signedOutCancelled }
         try same(steps, {
-          unverified: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, problem: undefined },
-          refusedOptIn: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, problem: undefined },
+          unverified: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
+          refusedOptIn: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
           consentPostsWhileUnverified: 0,
+          unverifiedPrefill: { email: "", enabled: false, securityEnabled: false },
+          unverifiedEditing: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: true, cancelled: false, problem: undefined },
+          unverifiedCancelled: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, cancelled: true, problem: undefined },
+          cancelledKept: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: false, cancelled: true, problem: undefined },
           prefilled: { email: "", enabled: false, securityEnabled: false },
-          requested: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, "owner@example.test", "queued"], busy: false, editing: false, problem: undefined },
-          verified: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, problem: undefined },
-          optedOut: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", false, true, undefined, undefined], busy: false, editing: false, problem: undefined },
-          optedIn: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, problem: undefined },
-          otherAccount: { status: "failed", actor: undefined, message: emailMessages.accountChanged, value: undefined, busy: false, editing: false, problem: emailMessages.accountChanged },
-          kept: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, problem: undefined },
+          reediting: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, undefined, undefined], busy: false, editing: true, cancelled: false, problem: undefined },
+          requested: { status: "ready", actor: owner, message: undefined, value: ["unverified", undefined, false, false, "owner@example.test", "queued"], busy: false, editing: false, cancelled: false, problem: undefined },
+          verified: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
+          optedOut: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", false, true, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
+          optedIn: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
+          verifiedEditing: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: true, cancelled: false, problem: undefined },
+          verifiedCancelled: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, cancelled: true, problem: undefined },
+          otherAccount: { status: "failed", actor: undefined, message: emailMessages.accountChanged, value: undefined, busy: false, editing: false, cancelled: false, problem: emailMessages.accountChanged },
+          kept: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", true, true, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
           captured: true,
           confirmed: undefined,
-          unsubscribed: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", false, false, undefined, undefined], busy: false, editing: false, problem: undefined },
+          unsubscribed: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", false, false, undefined, undefined], busy: false, editing: false, cancelled: false, problem: undefined },
+          signedOutCancelled: { status: "ready", actor: owner, message: undefined, value: ["verified", "owner@example.test", false, false, undefined, undefined], busy: false, editing: false, cancelled: true, problem: undefined },
         })
 
         const emailReads = requestsOf(world, "GET /api/v1/notifications/email")
         world.useCookie("")
         const signedOut = try email.refresh()
-        try same([signedOut.state.status, signedOut.editing, requestsOf(world, "GET /api/v1/notifications/email") - emailReads], ["signedOut", false, 0])
+        try same([signedOut.state.status, signedOut.editing, signedOut.cancelled, requestsOf(world, "GET /api/v1/notifications/email") - emailReads], ["signedOut", false, false, 0])
       }
     })
 

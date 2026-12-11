@@ -1,10 +1,11 @@
-// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
+// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import type { CycleIndex, CycleIndexEntry } from "@repo/settlement/client";
 import { formatPeriod, parsePeriod, type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { Alert, cn, DataState, Disclosure, EmptyState, focusRing, NotFound, PageHeader, Skeleton, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, target } from "@repo/ui";
 import { CalendarDays, CircleAlert, History } from "lucide-react";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
+import { prizeStandingShown } from "../../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { pageShellClass } from "../../app/PageShell.tsx";
 import type { PageProps } from "../../app/pages.ts";
@@ -12,12 +13,13 @@ import { formatDateTime } from "../../app/format.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { networkPays as defaultNetworkPays } from "../../kernels/payingNetworks.ts";
-import { type ProjectCycleView, projectActivityCollected, projectCycleHasOpened, projectCycleView } from "../../projections/projectView.ts";
+import { prizeEventIn, type ProjectCycleView, projectActivityCollected, projectCycleHasOpened, projectCycleView } from "../../projections/projectView.ts";
 import { cutsKey, type MonthCuts } from "../../reads/payments.vibe";
 import { findHistoricalProject, findProject, historicalProjects, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
-import { formatDate, formatMonth, ProjectNotFound, ProjectsUnavailable, projectOf, type ShownProject } from "../projects/index.ts";
+import { formatMonth, ProjectNotFound, ProjectsUnavailable, projectOf, type ShownProject } from "../projects/index.ts";
+import { EventPools } from "../prizes/index.ts";
 import { type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "../projects/reads.vibe";
 import { capOf, projectFunding } from "../projects/summary.ts";
 import type { NetworkPays } from "../public/funding.ts";
@@ -32,8 +34,9 @@ import { contributorStateLabel, cycleLifecyclePresentation, percentText, pointsT
 import { OwnerCuts } from "./OwnerCuts.tsx";
 import { reminderLeadMs } from "../../../gen/frontend__views.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
-import { loadLiveCycle } from "./live.vibe";
-import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
+import { EventStandingView } from "./EventStanding.tsx";
+import { loadEventStanding, loadLiveCycle } from "./live.vibe";
+import { type CycleFacts, contributionWindowText, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
   repositoryRegistry: RepositoryRegistryOf;
@@ -213,11 +216,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
               {project.name}
             </a>
           }
-          lead={
-            <>
-              {formatDate(from)}–{formatDate(to)}
-            </>
-          }
+          lead={contributionWindowText(from, to)}
         >
           <Status className="mt-4 self-start" presentation={record ? cycleLifecyclePresentation(record, nowMs) : { tone: lifecycle === "live" ? "Notice" : "Caution", icon: "Clock", label: lifecycle.replaceAll("-", " ") }} />
         </PageHeader>
@@ -242,6 +241,7 @@ function CycleBody({ found, record, view, index, snapshotAt, freshness, month }:
         </Alert>
       ) : null}
       {terminal ? <p>{terminal}</p> : null}
+      <EventPools runtime={props.runtime} project={project} />
       {ended ? null : (
         <ol aria-label="Cycle progress" className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           {stages.map((stage, position) => {
@@ -308,14 +308,25 @@ function Archived({ found }: { found: Found }) {
   const archived = cycles.value?.cycles.find((cycle) => cycle.projectId === project.id && cycle.cycleId === cycleId);
   const needsLive = cycles.value !== undefined && archived === undefined;
   const onRetry = () => setAttempt((count) => count + 1);
+  const terms = props.projectTerms(boot).find((entry) => entry.id === project.id);
+  const event = terms === undefined ? undefined : prizeEventIn(terms, cycleId);
+  const nowMs = useBoundaryTime(section, [event?.deadline]);
+  const ended = event !== undefined && nowMs >= event.deadline;
+  const stored = useRun(section, needsLive && ended ? `event-standing:${project.id}:${attempt}` : undefined, () => loadEventStanding(project.id), "The final standing could not load.");
+  const standing = stored?.status === "done" ? stored.value : null;
   const loaded = useRun(
     section,
-    needsLive ? `live-cycle:${project.id}:${cycleId}:${attempt}` : undefined,
+    needsLive && (!ended || (stored?.status === "done" && standing === null)) ? `live-cycle:${project.id}:${cycleId}:${attempt}` : undefined,
     () => loadLiveCycle(boot, props.repositoryRegistry, attempt > 0),
     "The cycle could not load.",
   );
   if (cycles.value === undefined) return <Notice project={project} cycleId={cycleId} status={cycles.status} onRetry={cycles.onRetry} />;
   if (archived) return <CycleView found={found} record={archived} view={undefined} index={cycles.value} snapshotAt={undefined} freshness={null} />;
+  if (event !== undefined && terms !== undefined && stored !== undefined && stored.status !== "running") {
+    const shown = prizeStandingShown(nowMs, event.deadline, stored.status === "done", standing !== null, true);
+    if (shown === "StandingUnread") return <Notice project={project} cycleId={cycleId} status="Failed" onRetry={onRetry} />;
+    if (shown === "StoredStanding" && standing !== null) return <EventStandingView project={project} terms={terms} cycleId={cycleId} standing={standing}><EventPools runtime={props.runtime} project={project} /></EventStandingView>;
+  }
   if (loaded === undefined || loaded.status !== "done") return <Notice project={project} cycleId={cycleId} status={loaded === undefined ? "Loading" : workStatus(loaded)} onRetry={onRetry} />;
   const { work, index } = loaded.value;
   const status = workStatus(loaded);
