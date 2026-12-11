@@ -4,14 +4,18 @@ Prepared on 10 December 2026. On 10 December 2026 a `rehearsal` build ran the wh
 split path on devnet with throwaway keys (120 staged entries, a real attestation,
 review, commit, ten award commits, three bindings, three payments, fee claim) and
 was closed again. The same day steps 3 to 10 were run as written on devnet, on the
-default build of the final source with a devnet program address
+default build of the source as it then stood, with a devnet program address
 (`3MLhgvKLBVyJDowZrzHx8XVu5wJ5FKh8tBPSVrTUuaUs`, now immutable), with throwaway keys,
 a stand-in 6-decimal mint and a plain keypair in place of the Squads vault: the
 Docker build, the 4.3.0 deploy, every read-back hard stop, the Config, the allowed
 mint (and an 8-decimal mint refused with `WrongDecimals`), the whole smoke test, a
 freeze refusing `reclaim_award`, and the authority's removal. Not rehearsed: the
 Squads vault transaction of step 7, `solana-verify` (steps 3, 5 and 11) and the
-mainnet values the planner pins. Modelled on
+mainnet values the planner pins. After that run one more change was made to the
+program (both releases take the Config and are refused while frozen, and a reclaim
+or a release is allowed while frozen from 730 days after its commit time); those
+bytes are covered by the LiteSVM suites and by the `solana-prize` CI job, and have
+not been deployed to devnet. Modelled on
 the [submission deposits runbook](submission-deposits-solana-deploy-runbook.md),
 which was run on mainnet on 26 November 2026; its lessons are kept here (a
 signing tool for base64 transactions, the buffer written under the upgrade
@@ -47,7 +51,14 @@ refuses that).
 
 **Registrar: a Squads multisig vault.** Create it first, in the Squads app on
 mainnet: 2 of 2, members the Solana accounts of the operator's two wallets (the
-0x0676 and 0xbCA4 wallets). The registrar is the multisig's **vault address**
+0x0676 and 0xbCA4 wallets). **Know the risk of 2 of 2 before creating it.** The
+program can never be changed, and only the registrar can freeze, unfreeze, void
+or rotate a key. If one of the two member keys is lost, the registrar can never
+act again; if that happens while the program is frozen, no award is paid, and the
+money stays where it is until 730 days after each list's commit, when its sponsor
+can take back unpaid awards and uncommitted remainders. A 2 of 3 vault (a third
+key kept offline) survives one lost key and is the recommended setup; 2 of 2 is
+the operator's stated choice and this runbook is written for it. The registrar is the multisig's **vault address**
 (vault index 0, the address that holds and signs), not the address of the
 multisig account itself. Record the vault address, the multisig address, both
 members and the threshold in `packages/contracts/DEPLOY-MAINNET.md` before
@@ -111,9 +122,10 @@ that is plan 2's step.
 umask 077 && mkdir -p ~/slop-prize-keys
 prize_tool new-seed ~/slop-prize-keys/identity.seed   # prints IDENTITY_AUTHORITY
 prize_tool new-seed ~/slop-prize-keys/split.seed      # prints SPLIT_SIGNER
-CLOUDFLARE_ACCOUNT_ID=23cf6feaeaa541f6a0675053c33da768 npx wrangler secret put \
+export CLOUDFLARE_ACCOUNT_ID=<the Cloudflare account that runs the Slop Workers>
+npx wrangler secret put \
   SOLANA_SIGNER_SEED --name slop-prizes-solana-mainnet-attester < ~/slop-prize-keys/identity.seed
-CLOUDFLARE_ACCOUNT_ID=23cf6feaeaa541f6a0675053c33da768 npx wrangler secret put \
+npx wrangler secret put \
   SOLANA_SPLIT_SIGNER_SEED --name slop-prize-solana-mainnet-split-signer < ~/slop-prize-keys/split.seed
 ```
 
@@ -197,7 +209,8 @@ Ask the cluster; do not rely on a figure here:
 solana rent "$(( $(wc -c < "$SO") + 45 ))" -u "$RPC"   # the program's data account
 ```
 
-For orientation: the default build of the final source (722,600 bytes) cost
+For orientation: the default build used in the devnet run (722,600 bytes; the
+final source builds a slightly different size) cost
 1,861,140,475 lamports of rent for its program data account on devnet on
 10 December 2026 (about 2,576 lamports a byte; rent is the same on mainnet), spent
 for good once step 10 is done. Writing the buffer and deploying cost 1.8695 SOL
@@ -228,6 +241,11 @@ and the JS fixtures (`SLOP_PRIZE_WRITE_FIXTURES=1 cargo test --locked -p
 slop-prize --test js_fixtures`). Run `bash scripts/test-prize-unit.sh` and
 `bash scripts/test-prize.sh`. Record the merged commit as `$COMMIT`.
 
+Replacing the placeholder address produces new program bytes, which no earlier
+review, rehearsal or CI run has seen. The hard stop of step 3 is what covers
+them: the deployed build must have the hash CI built at `$COMMIT`, in a run
+whose `solana-prize` job passed on those exact bytes.
+
 ## 3. Build verifiably from the merged commit
 
 Use the pinned image, tools and command of the `solana-verifiable` job in
@@ -249,6 +267,13 @@ sha256sum "$SO"                            # REVIEWED_SO_SHA256
 solana-verify get-executable-hash "$SO"    # REVIEWED_EXECUTABLE_HASH
 LC_ALL=C grep -a -c "slop-prize rehearsal build" "$SO" # must print 0
 ```
+
+On a Mac the two plain tools have other names: use `shasum -a 256 "$SO"` for
+`sha256sum`, and for `e_flags` either run `readelf` inside the build image
+(`docker run --rm --platform linux/amd64 --mount
+"type=bind,source=$PWD/packages/contracts/solana,target=/workdir" "$IMAGE"
+readelf --file-header /workdir/docker-target/deploy/slop_prize.so`) or use
+`llvm-readelf --file-header "$SO"`. The same goes for `sha256sum` in step 5.
 
 Build in this image even on a Mac: on 10 December 2026 the image under Docker
 Desktop on Apple silicon (`--platform linux/amd64`, about two minutes) gave the
@@ -314,7 +339,7 @@ deploys a buffer only when its authority signs the deployment.
 **Hard stop.** `DEPLOYED_CODE_SHA256` must equal `REVIEWED_SO_SHA256` (with
 `--max-len` equal to the build's size, the program's data after its 45-byte
 header is exactly the build), `solana-verify get-program-hash` must equal
-`REVIEWED_EXECUTABLE_HASH`, `grep -c` must print `0`, and `solana program show`
+`REVIEWED_EXECUTABLE_HASH`, `LC_ALL=C grep -a -c` must print `0`, and `solana program show`
 must print `$UPGRADE_AUTHORITY_PUBKEY`. Otherwise stop: `initialize_config`
 can be signed only by the key shown there.
 
@@ -657,9 +682,11 @@ program is plan 2's.
 Before step 10: replace the program with a corrected build through the
 buffer procedure. After step 10 the program cannot be changed. The registrar
 (both Squads members) freezes the program, which stops bindings, split
-proposals and commits, picks, award commits, payments and award reclaims;
-while frozen it can void a pending split or a binding. Deposits, withdrawals
-of what the lock allows, objections, releases and fee claims still work. If a
+proposals and commits, picks, award commits, payments, award reclaims and
+releases of uncommitted remainders; while frozen it can void a pending split
+or a binding. Deposits, withdrawals of what the lock allows, objections and
+fee claims still work. A reclaim or a release is allowed again, even while
+frozen, from 730 days after the commit time it measures from. If a
 contributor reports a stolen wallet, freeze and void that actor's binding:
 the owner can cancel a pending replacement at most three times between
 payments, so the old wallet cannot be kept payable for long, but only the
@@ -673,5 +700,8 @@ Accepted risks to keep in mind while operating it (also in the spec):
   authority; it becomes payable after 3 days unless the registrar proposes an
   identity authority rotation (cancels then stop counting) or freezes the
   program and voids the binding.
-- A registrar that freezes the program and never unfreezes it holds unpaid
-  awards for good, since `reclaim_award` is refused while frozen.
+- A registrar that freezes the program and can never unfreeze it (a lost key
+  in a 2 of 2 vault) stops payments for good. The money is not held for good:
+  from 730 days after a list's commit its sponsor can reclaim unpaid awards
+  and release the uncommitted remainder even while frozen, then withdraw. The
+  contributors behind those awards are never paid by the program.

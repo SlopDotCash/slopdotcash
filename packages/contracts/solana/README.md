@@ -853,8 +853,9 @@ account whose Merkle root the program computes; each award is committed with a
 proof and paid to the actor's bound wallet, less 2%. It departs from the EVM
 vault in three stricter rules: an allowed mint must have 6 decimals, every owner
 cancel of a pending replacement binding counts toward the three-cancel cap, and
-`reclaim_award` is refused while frozen. It shares no state with `slop-escrow`
-and is not deployed.
+`reclaim_award`, `release_uncommitted_split` and `release_uncommitted_picks` are
+refused while frozen until 730 days after the commit time each measures from. It
+shares no state with `slop-escrow` and is not deployed.
 
 Two suites, both from `packages/contracts/solana`:
 
