@@ -741,6 +741,52 @@ mainnet address and runtime code hash. The AI-assisted internal review is the
 [source repository's](../../../docs/submission-deposits-ai-review-2026-11-18.md);
 it is not an audit.
 
+## Human-check deposits
+
+`src/HumanCheckDeposits.sol` holds the fee of a paid human check
+([spec/contracts/humanCheckDeposits.md](../../../spec/contracts/humanCheckDeposits.md);
+PRD section 5, HC-05 to HC-09; owner decision of 11 December 2026). It is not
+upgradeable and has no proxy. It reuses the exact-balance and token-call
+patterns of `SubmissionDeposits`, which has had an AI-assisted internal review
+and no audit; this contract has had neither. The constructor fixes the token
+and the fee wallet, names the owner and a separate dispute resolver, and starts
+with deposits paused. Unpausing is the owner's activation.
+
+- A deposit's id is `keccak256(abi.encode(depositor, checkId))`, so nobody can
+  take or use up another requester's check id. `deposit` and
+  `depositWithPermit` take 1.00 to 500.00 USDC and a checker share of 8,000 to
+  8,500 basis points, and require an exact balance increase. A permit that was
+  already used goes on with the allowance it set.
+- The requester assigns a checker and can `revoke` for the whole fee until
+  `deliver`. Anyone can `reopen` an assignment with no delivery after 24 hours,
+  and `expire` an unassigned deposit 48 hours after it opened.
+- After delivery the requester calls `release` (the split) or `dispute` within
+  72 hours. With no dispute, anyone can `collect` the split after 72 hours. The
+  checker gets `amount * shareBps / 10000` and the fee wallet the remainder.
+- `resolve(id, refund)` is the resolver's only power. It acts on a `Disputed`
+  deposit only, and pays either the whole fee to the requester or the fixed
+  split.
+- When the token refuses a payout to the requester or checker, the amount is
+  credited to that address, which can `withdrawCredit(payee)`. When it refuses
+  the fee wallet, the share is owed and anyone can `sweepFees` later. A refused
+  share never blocks the other. A transfer that runs out of forwarded gas
+  reverts the whole call and is never credited.
+- The owner pauses or unpauses deposits, rotates the resolver and hands over
+  ownership in two steps. None of these moves a deposit, and pausing never
+  blocks an exit.
+
+`script/DeployHumanCheckDepositsBase.s.sol` deploys on Base (8453) with Circle
+USDC and the production fee wallet.
+`script/DeployHumanCheckDepositsBaseSepolia.s.sol` deploys on Base Sepolia
+(84532) with Circle test USDC and the test fee wallet in
+`HUMAN_CHECK_DEPOSITS_TEST_FEE_WALLET`. That script refuses the production fee
+wallet. Both read `HUMAN_CHECK_DEPOSITS_OWNER` and
+`HUMAN_CHECK_DEPOSITS_RESOLVER`, and both check after deployment that deposits
+are paused. Neither contract is deployed.
+`test/HumanCheckDeposits.t.sol`, `test/HumanCheckDepositsInvariant.t.sol` and
+`test/HumanCheckDepositsDeploy.t.sol` cover each transition, the refusals,
+refused and starved payouts, reentrancy, the split bounds and the scripts.
+
 ## Prize vaults
 
 `src/PrizeVault.sol` holds sponsor-funded prize pots: one `PrizeVault` per
