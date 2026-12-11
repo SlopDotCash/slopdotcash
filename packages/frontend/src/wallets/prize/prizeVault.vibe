@@ -33,7 +33,8 @@ function refused(message: string) {
 }
 
 function chainIdOf(pot: PrizePot): bigint {
-  return evmChainIdOf(NETWORKS[pot.network].chainId)
+  const network = NETWORKS[pot.network]
+  return evmChainIdOf("chainId" in network ? network.chainId : 0)
 }
 
 effect function enterPot(connection: EvmConnection, pot: PrizePot) {

@@ -148,7 +148,12 @@ pure def rewritable(refusal: str): bool = refusal != "already_signed"
 `GET /api/v1/prizes/:vault/attestation/:network` answers the kind, sequence,
 chunks in signing order (each picks entry with its public reason), total,
 count and attestation of the vault's latest `signed` list, and 404 when there
-is none.
+is none. On `solana-mainnet` the vault is the base58 prize address, matched
+exactly as written, and an EVM address there answers 404; `?sequence=<n>`
+selects that signed list instead of the latest, and the answer is the kind,
+sequence, entries in the order they are committed (sources ascending by their
+bytes), total, count, the list's root, the 64-byte signature as hex and the
+base58 key that made it.
 
 ```quint
 pure def answered(signedLists: int): bool = signedLists > 0

@@ -1,0 +1,286 @@
+// spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import type { Address } from "@repo/platform/chain/solana"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { GitHub } from "@repo/platform/github"
+import { Caller, Refused, Unauthenticated } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { PaymentNetworks } from "../src/owner/networks.vibe"
+import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
+import type { PrizeDraftBody, PrizePot } from "../src/prizes/client.vibe"
+import { PrizeFactories, type SolanaPrizePrograms, createPrizePotFor, prizePotRead, registerPrizeVaultFor } from "../src/prizes/pots.vibe"
+import { prizeRoutes } from "../src/prizes/publication.vibe"
+import { splitList } from "../src/prizes/splitList.ts"
+import { solanaPrizePin } from "../src/vault/solanaPrize.vibe"
+import { migrationsSplitAt } from "./support/migrations.ts"
+import { type PrizeChain as PrizeValidator, accountData, createPrize, prizeChain, removeUpgradeAuthority } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, submit } from "./support/solana/program.ts"
+
+const DAY = 86_400
+const SPONSOR = { githubId: "501", login: "sponsor" }
+const USDC = NETWORKS["solana-mainnet"].assets[0].address as Address
+const context: ExecutionContext = { waitUntil: () => undefined }
+
+interface Env {
+  readonly DB: D1Database
+}
+
+service Bench {
+  readonly chain: PrizeValidator
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly open: { solana: SolanaPrizePrograms | undefined }
+  readonly start: number
+  readonly db: D1Database
+  readonly clock: ReturnType<typeof settableClock>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain | PaymentNetworks | HttpClient.HttpClient>
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+const Started = Layer.effect(Bench, effect {
+  const chain = try prizeChain({ mint: USDC })
+  const { addresses, keys } = chain
+  const unlock = try Effect.try(() => removeUpgradeAuthority(addresses, { authority: keys.authority.address }))
+  try promise(() => submit(chain, keys.authority, [unlock]))
+  const programData = try promise(() => accountData(chain, addresses.programData()))
+  if (programData === undefined) return try die(new Error("No program data"))
+  const review = {
+    network: "solana-mainnet",
+    sourceCommit: "0".repeat(40),
+    programId: chain.programId,
+    codeSha256: try sha256Hex(programData.slice(45)),
+    registrar: keys.registrar.address,
+    identityAuthority: keys.identityAuthority.address,
+    splitSigner: keys.splitSigner.address,
+    feeRecipient: keys.feeRecipient.address,
+    networkDomain: chain.config.network.slice(2),
+    bindingDelaySeconds: chain.config.bindingDelay,
+  } satisfies ReviewedSolanaPrizeProgram
+  const start = (try promise(() => finalizedTime(chain))).time
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-prize-solana-register" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const open: { solana: SolanaPrizePrograms | undefined } = { solana: undefined }
+  const networks = Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.validator.url] as ReadonlyArray<string>)) })
+  const services = Layer.mergeAll(
+    Layer.succeed(GitHub, { json: () => die(new Error("not used")) } as unknown as GitHub.Shape),
+    Layer.succeed(PrizeFactories, { factories: [], get solana() { return open.solana } }),
+    Layer.provide(PrizeChainLive, Layer.mergeAll(networks, FetchHttpClient.layer)),
+    networks,
+    FetchHttpClient.layer,
+  )
+  return { chain, review, open, start, db, clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+})
+
+effect function opened() {
+  const bench = try Bench
+  bench.open.solana = { programs: [bench.review], genesis: bench.chain.validator.genesis }
+}
+
+effect function seedSponsor() {
+  const db = try D1
+  const { chain } = try Bench
+  const text = JSON.stringify({ id: "acme", status: "active", listingTier: "community", authority: { repositoryId: 101 }, repositories: [{ id: "acme/widget" }] })
+  try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('acme', 1, ${text}, ${"a".repeat(64)}, 'Registered', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('acme', 'active', 1, ${text}, ${"a".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('acme/widget', 'acme')`)
+  try db.run(sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES ('claim-sponsor', ${SPONSOR.githubId}, ${SPONSOR.login}, ${chain.keys.sponsor.address}, 'd1_registry', ${"1".repeat(64)}, '2026-11-01T00:00:00.000Z', ${"2".repeat(64)}, '2026-11-01T00:00:00.000Z', 'solana')`)
+}
+
+effect function body(requestKey: string) {
+  const { start } = try Bench
+  return {
+    title: "Solana contributors cup",
+    description: "A prize for contributors whose work the maintainers merged in the window.",
+    repositories: ["acme/widget"],
+    network: "solana-mainnet",
+    rule: "split",
+    statedAmount: "500000000",
+    windowStart: start,
+    windowEnd: start + 30 * DAY,
+    payoutDays: 14,
+    excludedLogins: [],
+    requestKey,
+  } satisfies PrizeDraftBody
+}
+
+effect function refusalOf<A, E, R>(attempt: A!E!R) {
+  return attempt catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
+}
+
+effect function draftPot(requestKey: string) {
+  return (try createPrizePotFor(SPONSOR, try body(requestKey))).pot
+}
+
+effect function created(owner: Keypair, pot: PrizePot, windowEnd = pot.windowEnd) {
+  const { chain } = try Bench
+  const instruction = try Effect.try(() => createPrize(chain.addresses, {
+    owner: owner.address, mint: chain.mint, prizeId: pot.prizeId as Bytes32, windowStart: BigInt(pot.windowStart), windowEnd: BigInt(windowEnd),
+    payoutDeadline: BigInt(pot.payoutDeadline), rule: pot.rule === "split" ? "split" : "sponsorPicks", statedAmount: BigInt(pot.statedAmount),
+  }))
+  return try promise(() => submit(chain, owner, [instruction]))
+}
+
+effect function registration(id: string, signature: string | undefined) {
+  const answer = try refusalOf(registerPrizeVaultFor(SPONSOR, id, signature))
+  return typeof answer === "string" ? answer : answer.kind === "sent" ? "202 sent" : `200 ${answer.pot.status}`
+}
+
+effect function stored(id: string) {
+  return try (try D1).all(sql`SELECT status, creation_tx IS NOT NULL AS hashed, vault IS NOT NULL AS vaulted FROM prize_pots WHERE id = ${id}`)
+}
+
+const site = worker({ services: (env: Env) => Layer.mergeAll(d1(env.DB), Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeRoutes })
+
+effect function published(path: string) {
+  const { db } = try Bench
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: db }, context))
+  const text = try promise(() => response.text())
+  return { status: response.status, body: response.status === 200 ? try orDie(Effect.try(() => JSON.parse(text) as unknown)) : undefined }
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect('a Solana draft is refused while no program is reviewed and accepted once one is (spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      try seedSponsor()
+      const closed = try refusalOf(createPrizePotFor(SPONSOR, try body("solana-key-0001")))
+      try opened()
+      const pot = try draftPot("solana-key-0001")
+      try same({ closed, network: pot.network, token: pot.token, status: pot.status, createCall: pot.createCall }, { closed: "409 prizes_not_open", network: "solana-mainnet", token: USDC, status: "draft", createCall: undefined })
+    }
+  })
+
+  it.effect('registration reads a finalized create_prize and stores a Solana prize pin (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("solana-key-0002")
+      const signature = try created(bench.chain.keys.sponsor, pot)
+      const done = try registerPrizeVaultFor(SPONSOR, pot.id, signature)
+      if (done.kind !== "pot") return try die(new Error("not registered"))
+      const rows = try (try D1).all(sql`SELECT deployment, creation_tx FROM prize_pots WHERE id = ${pot.id}`)
+      const pin = try solanaPrizePin(try orDie(Effect.try(() => JSON.parse(String(rows[0]?.deployment)) as unknown)))
+      const prize = bench.chain.addresses.prize(bench.chain.keys.sponsor.address, pot.prizeId as Bytes32)
+      const read = try prizePotRead(pot.id, undefined)
+      try same({ status: done.pot.status, vault: done.pot.vault, owner: done.pot.owner, pin, hash: rows[0]?.creation_tx, again: try registration(pot.id, undefined), chain: read.chain === undefined ? undefined : { ...read.chain, readAt: 0 } }, {
+        status: "registered",
+        vault: prize,
+        owner: bench.chain.keys.sponsor.address,
+        pin: {
+          chain: "solana", kind: "prize", network: "solana-mainnet", programId: bench.chain.programId, prize, owner: bench.chain.keys.sponsor.address, prizeId: pot.prizeId,
+          mint: USDC, networkDomain: bench.review.networkDomain, genesisHash: NETWORKS["solana-mainnet"].genesisHash, splitSigner: bench.chain.keys.splitSigner.address,
+        },
+        hash: signature,
+        again: "200 registered",
+        chain: { readAt: 0, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false, objectionUsed: false },
+      })
+    }
+  })
+
+  it.effect('a creation whose window differs from the record goes back to draft (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("solana-key-0003")
+      const signature = try created(bench.chain.keys.sponsor, pot, pot.windowEnd - 60)
+      try same({ answer: try registration(pot.id, signature), row: try stored(pot.id), malformed: try registration(pot.id, `0x${"a".repeat(64)}`) }, {
+        answer: "422 vault_mismatch",
+        row: [{ status: "draft", hashed: 0, vaulted: 0 }],
+        malformed: "422 transaction_hash",
+      })
+    }
+  })
+
+  it.effect('a creation signed by another wallet is refused (spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try draftPot("solana-key-0004")
+      const signature = try created(bench.chain.keys.authority, pot)
+      try same({ answer: try registration(pot.id, signature), row: try stored(pot.id) }, { answer: "422 creation_wallet", row: [{ status: "draft", hashed: 0, vaulted: 0 }] })
+    }
+  })
+
+  it.effect('the attestation route answers a base58 prize and the sequence asked for, and 404 for an EVM address on Solana (spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")', () => effect {
+    const bench = try Bench
+    provide bench.layer {
+      const prize = bench.chain.addresses.prize(bench.chain.keys.sponsor.address, (try draftPrizeId("solana-key-0002")) as Bytes32)
+      const entries = [{ actorId: "11", gross: "300", sourceDigest: `0x${"1".repeat(64)}` }, { actorId: "12", gross: "200", sourceDigest: `0x${"2".repeat(64)}` }]
+      const attestation = (round: number) => JSON.stringify({ signature: String(round).repeat(128), root: `0x${String(round).repeat(64)}`, signer: bench.chain.keys.splitSigner.address })
+      const db = try D1
+      for (const round of [1, 2, 3]) {
+        try db.run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, attestation, signer, signed_at, created_at) VALUES (${`pl_solana_${round}`}, 'solana-mainnet', ${prize}, 'split', ${round}, ${JSON.stringify(entries)}, '500', 2, ${round === 3 ? "ready" : "signed"}, ${round === 3 ? null : attestation(round)}, ${round === 3 ? null : bench.chain.keys.splitSigner.address}, ${round === 3 ? null : "2026-12-01T00:00:00.000Z"}, '2026-12-01T00:00:00.000Z')`)
+      }
+      const answer = (round: number) => ({ status: 200, body: { kind: "split", sequence: round, entries, total: "500", count: 2, root: `0x${String(round).repeat(64)}`, attestation: String(round).repeat(128), signer: bench.chain.keys.splitSigner.address } })
+      const base = `/api/v1/prizes/${prize}/attestation/solana-mainnet`
+      try same({
+        latest: try published(base),
+        first: try published(`${base}?sequence=1`),
+        ready: (try published(`${base}?sequence=3`)).status,
+        badSequence: (try published(`${base}?sequence=0`)).status,
+        lowered: (try published(`/api/v1/prizes/${prize.toLowerCase()}/attestation/solana-mainnet`)).status,
+        evm: (try published(`/api/v1/prizes/0x${"a".repeat(40)}/attestation/solana-mainnet`)).status,
+      }, { latest: answer(2), first: answer(1), ready: 404, badSequence: 404, lowered: 404, evm: 404 })
+    }
+  })
+
+  it.effect('the migration keeps every existing row and accepts a Solana row (spec/settlement/prizePots.md, "A pot pays in the network\'s stablecoin or a reviewed project token"; spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault")', () => effect {
+    const split = try acquireRelease(promise(() => migrationsSplitAt("0247_prize_solana.sql")), (made) => promise(() => made.close()))
+    const mf = try acquireRelease(sync(() => startWorker({ d1: { OLD_DB: "settlement-prize-solana-migration" } })), (started) => promise(() => started.dispose()))
+    const before = try promise(() => migrate(mf, "OLD_DB", split.before))
+    if (before.some((file) => file.error !== undefined)) return try die(new Error("earlier migrations failed"))
+    const db = try promise(() => database(mf, "OLD_DB"))
+    try promise(() => db.prepare("INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at, creation_sent_at) VALUES ('p_old', 'old-key-0001', 501, 'sponsor', '[]', 'base-mainnet', '0xtoken', 'split', '100', 1, 2, 3, '0xid', '0xtx', '0xvault', '0xowner', '{}', 'registered', 'now', 'then', 7)").run())
+    try promise(() => db.prepare(`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, refusal, attestation, signer, signed_at, created_at) VALUES ('pl_old', 'base-mainnet', '0x${"b".repeat(40)}', 'split', 1, '[]', '["9"]', '1', 1, 'signed', NULL, '0xsig', '0xsigner', 'signed', 'made')`).run())
+    const rowsOf = effect () => ({
+      pots: (try promise(() => db.prepare("SELECT * FROM prize_pots ORDER BY id").all())).results,
+      lists: (try promise(() => db.prepare("SELECT * FROM prize_award_lists ORDER BY id").all())).results,
+    })
+    const kept = try rowsOf()
+    const after = try promise(() => migrate(mf, "OLD_DB", split.from))
+    const write = (text: string) => promise(() => db.prepare(text).run().then(() => "ok", () => "refused"))
+    const solana = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    try same({
+      errors: after.filter((file) => file.error !== undefined),
+      rows: try rowsOf(),
+      solanaList: try write(`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_new', 'solana-mainnet', '${solana}', 'picks', 1, '[]', '1', 1, 'ready', 'made')`),
+      duplicate: try write(`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_twice', 'solana-mainnet', '${solana}', 'picks', 1, '[]', '1', 1, 'ready', 'made')`),
+      shortVault: try write("INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_short', 'solana-mainnet', 'abc', 'split', 1, '[]', '1', 1, 'ready', 'made')"),
+      upperEvm: try write(`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, created_at) VALUES ('pl_upper', 'base-mainnet', '0x${"B".repeat(40)}', 'split', 2, '[]', '1', 1, 'ready', 'made')`),
+      solanaPot: try write(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, repositories, network, token, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at) VALUES ('p_new', 'new-key-0001', 501, 'sponsor', '[]', 'solana-mainnet', '${solana}', '100', 1, 2, 3, '0xid', 'draft', 'now')`),
+      tables: (try promise(() => db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%0247%' OR name = 'prize_award_lists_ready' ORDER BY name").all())).results,
+    }, { errors: [], rows: kept, solanaList: "ok", duplicate: "refused", shortVault: "refused", upperEvm: "refused", solanaPot: "ok", tables: [{ name: "prize_award_lists_ready" }] })
+  })
+
+  it.effect('a Solana split list is ordered by source bytes (spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance")', () => effect {
+    const { chain } = try Bench
+    const vault = chain.addresses.prize(chain.keys.sponsor.address, `0x${"7".repeat(64)}` as Bytes32)
+    const weights = Array.from({ length: 12 }, (_, index) => ({ githubId: String(100 + index), login: `member${index}`, points: 12 - index }))
+    const list = try Effect.try(() => splitList({ network: "solana-mainnet", vault }, 1_000_000n, weights, new Set()))
+    if (list === undefined) return try die(new Error("no list"))
+    const digests = list.entries.map((entry) => entry.sourceDigest)
+    try same({
+      sorted: digests,
+      expected: try Effect.try(() => list.entries.map((entry) => splitSourceDigestSolana(vault, BigInt(entry.actorId)).toLowerCase())),
+      total: list.total,
+    }, { sorted: [...digests].sort(), expected: digests, total: 1_000_000n })
+  })
+})
+
+effect function draftPrizeId(requestKey: string) {
+  const rows = try (try D1).all(sql`SELECT prize_id FROM prize_pots WHERE request_key = ${requestKey}`)
+  return String(rows[0]?.prize_id)
+}
