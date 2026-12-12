@@ -351,6 +351,34 @@ describe("deploy URL extraction and destroy flag handling", () => {
     }
   });
 
+  test("does not take an excluded deploy host written with its root dot as the deployed origin", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-root-dot-"));
+    try {
+      writeFakeAlchemy(
+        scratch,
+        [
+          'process.stdout.write("Deployed worker https://worker.example.invalid/\\n");',
+          'process.stdout.write("Docs: https://developers.cloudflare.com./\\n");',
+          'process.stdout.write("Stack: https://app.alchemy.run./\\n");',
+        ].join("\n"),
+      );
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--stage", "dev_root_dot", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+      expect(code, recorder.err()).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as DeployPayload;
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data?.url).toBe("https://worker.example.invalid");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("rejects --destroy combined with --adopt with exit code 2 before invoking alchemy", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-destroy-adopt-"));
     try {
