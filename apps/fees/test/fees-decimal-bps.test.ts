@@ -20,19 +20,23 @@ describe("decimalBps Jupiter priceImpactPct parsing", () => {
     expect(decimalBps("0")).toBe(0);
   });
 
-  it("accepts negative-exponent notation like the Kyber parser", () => {
+  it("accepts signed exponent notation like the Kyber parser", () => {
     expect(decimalBps("1e-7")).toBe(1);
     expect(decimalBps(1e-7)).toBe(1);
     expect(decimalBps("2.5e-3")).toBe(25);
     expect(decimalBps("1e-999999999")).toBe(1);
     expect(decimalBps("0e-5")).toBe(0);
+    expect(decimalBps("1e+7")).toBe(100_000_000_000);
+    expect(decimalBps("2.5e+1")).toBe(250_000);
+    expect(decimalBps("1E-7")).toBe(1);
+    expect(decimalBps("0e+999999999")).toBe(0);
   });
 
   it("still refuses malformed values", () => {
     expect(decimalBps("-abc")).toBeUndefined();
     expect(decimalBps("--1")).toBeUndefined();
     expect(decimalBps("-")).toBeUndefined();
-    expect(decimalBps("1e+7")).toBeUndefined();
+    expect(decimalBps("1e+999999999")).toBeUndefined();
     expect(decimalBps("1.2.3")).toBeUndefined();
     expect(decimalBps("")).toBeUndefined();
     expect(decimalBps(null)).toBeUndefined();

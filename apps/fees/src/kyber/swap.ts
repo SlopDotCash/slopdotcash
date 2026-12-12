@@ -51,11 +51,13 @@ export function returnAmountOf(entry: SwapEntry, data: Hex): bigint | undefined 
 /** @throws {never} */
 export function usdMicro(value: unknown, direction: "up" | "down" = "up"): bigint | undefined {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const match = /^(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value));
+  const match = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/u.exec(String(value));
   if (!match) return undefined;
   const fraction = match[2] ?? "";
   const digits = (match[1] ?? "") + fraction;
-  const exponent = match[3] === undefined ? 0 : Number(match[3]);
+  const exponent = match[3] === undefined ? 0 : -Number(match[3]);
+  if (!/[1-9]/u.test(digits)) return 0n;
+  if (exponent < -1_000) return undefined;
   const discarded = fraction.length + exponent - 6;
   if (discarded >= digits.length) return direction === "up" && /[1-9]/u.test(digits) ? 1n : 0n;
   if (discarded <= 0) return BigInt(digits) * 10n ** BigInt(-discarded);
