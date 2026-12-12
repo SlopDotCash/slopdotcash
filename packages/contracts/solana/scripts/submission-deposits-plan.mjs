@@ -38,6 +38,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { verifyProgram } from "./owner-plan.mjs";
+import { readPlanInput } from "./plan-input.mjs";
 
 /** The delay every deployment fixes: 30 days, as on Base and Robinhood Chain. */
 export const RECLAIM_DELAY_SECONDS = 30 * 86_400;
@@ -371,7 +372,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     throw new Error(
       "Usage: node submission-deposits-plan.mjs initialize|vault|status|smoke-deposit|smoke-resolve reviewed-input.json",
     );
-  const input = JSON.parse(readFileSync(file, "utf8"));
+  const input = readPlanInput(file);
   const runtime = {
     rpcUrl: process.env.SLOP_SOLANA_RPC_URL,
     expectedGenesis: process.env.SLOP_SOLANA_GENESIS,

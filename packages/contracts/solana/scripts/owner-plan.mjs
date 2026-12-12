@@ -15,6 +15,7 @@ import {
   SystemProgram,
   Transaction,
 } from "@solana/web3.js";
+import { readPlanInput } from "./plan-input.mjs";
 
 const { Program, BN } = anchor;
 const hash = (value) => {
@@ -516,7 +517,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     throw new Error("Usage: node owner-plan.mjs reviewed-plan-input.json");
   console.log(
     JSON.stringify(
-      await ownerPlan(JSON.parse(readFileSync(process.argv[2], "utf8")), {
+      await ownerPlan(readPlanInput(process.argv[2]), {
         rpcUrl: process.env.SLOP_SOLANA_RPC_URL,
         expectedGenesis: process.env.SLOP_SOLANA_GENESIS,
         recentBlockhash: process.env.SLOP_SOLANA_RECENT_BLOCKHASH,

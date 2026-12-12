@@ -29,6 +29,7 @@ import {
   Transaction,
 } from "@solana/web3.js";
 import { verifyProgram } from "./owner-plan.mjs";
+import { readPlanInput } from "./plan-input.mjs";
 
 const PROJECT_DISCRIMINATOR = "cda8bdcab5f78e13";
 /** Project sizes before accrued fees and the monthly gate, and before month pledges, were
@@ -249,7 +250,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     throw new Error(
       "Usage: node config-plan.mjs plan|projects|migrate reviewed-config-input.json",
     );
-  const input = JSON.parse(readFileSync(file, "utf8"));
+  const input = readPlanInput(file);
   const runtime = {
     rpcUrl: process.env.SLOP_SOLANA_RPC_URL,
     expectedGenesis: process.env.SLOP_SOLANA_GENESIS,
