@@ -171,6 +171,14 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     ]);
   });
 
+  it("reads ATX evidence headings indented up to three spaces and ends the section at an indented heading", () => {
+    const indentedHeading = ["Work", "", " ## Evidence", "", "- Change types: non-ui", "- Test results: pnpm test passed all forty retry cases", "- Proof of change: failed fetches are now retried and logged with attempt counts", "- Runtime logs: https://logs.slop.test/runs/42", "", "Made via @slopdotcash"].join("\n");
+    const proofAfterIndentedNotes = ["Work", "", "## Evidence", "", "- Change types: non-ui", "- Test results: pnpm test passed all forty retry cases", "- Runtime logs: https://logs.slop.test/runs/42", " ## Notes", "- Proof of change: failed fetches are now retried and logged with attempt counts", "", "Made via @slopdotcash"].join("\n");
+
+    expect(missingSubmissionEvidence(indentedHeading, [guide])).toBeNull();
+    expect(missingSubmissionEvidence(proofAfterIndentedNotes, [guide])?.fields).toEqual(["Proof of change"]);
+  });
+
   it("activates deterministic evidence and integration branch checks on the root CONTRIBUTING.md within 64 KiB", () => {
     const rootContributing = fs.readFileSync(path.resolve(import.meta.dirname, "../../../CONTRIBUTING.md"), "utf8");
     const bytes = new TextEncoder().encode(rootContributing).length;
