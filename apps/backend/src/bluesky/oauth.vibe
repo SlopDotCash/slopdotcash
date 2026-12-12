@@ -6,6 +6,7 @@ import { randomText } from "../identity/pkce.vibe"
 import type { ReplyTarget } from "../projects/feed/bluesky.vibe"
 import { handleOf, unknownHandle } from "../projects/feed/text.ts"
 import { type PrivateJwk, publicJwkOf, sha256Base64url, signedJwt } from "./es256.ts"
+import { singleDidFromTxt } from "./txt.ts"
 import type { ReplyClient } from "./settings.vibe"
 
 export interface Client {
@@ -171,10 +172,9 @@ effect function read(address: string, accept: string) {
 effect function dnsDid(handle: string) {
   const answer = try read(`${dnsOverHttps}?${new URLSearchParams({ name: `_atproto.${handle}`, type: "TXT" }).toString()}`, "application/dns-json")
   const records: ReadonlyArray<unknown> = answer?.status === 200 && isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
-  const dids = records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data.replaceAll("\"", "")] : [])
-    .filter((text) => text.startsWith("did=")).map((text) => text.slice("did=".length))
-  const [only] = dids
-  return dids.length === 1 && only !== undefined && didAccepted(only) ? only : undefined
+  const texts = records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data] : [])
+  const only = singleDidFromTxt(texts)
+  return only !== undefined && didAccepted(only) ? only : undefined
 }
 
 effect function wellKnownDid(handle: string) {
