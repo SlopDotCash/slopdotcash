@@ -81,6 +81,7 @@ export interface CodamaInstructionNode {
   readonly arguments: readonly CodamaInstructionArgumentNode[];
   readonly discriminator?: readonly number[];
   readonly discriminators?: unknown;
+  readonly returns?: CodamaTypeNode;
 }
 
 export interface CodamaAccountNode {
@@ -319,6 +320,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
           }))
           : [],
         ...discriminatorOf(ix),
+        ...(ix.returns !== undefined ? { returns: normalizeAnchorType(ix.returns) } : {}),
       }))
       : [];
     const accounts: CodamaAccountNode[] = Array.isArray(prog.accounts)
@@ -389,6 +391,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         }))
         : [],
       ...discriminatorOf(ix),
+      ...(ix.returns !== undefined ? { returns: normalizeAnchorType(ix.returns) } : {}),
     }));
 
     const accounts: CodamaAccountNode[] = Array.isArray(idl.accounts)
