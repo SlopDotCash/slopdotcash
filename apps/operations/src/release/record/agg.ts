@@ -523,7 +523,7 @@ export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
   const cycles: RecordCycleSource[] = [];
   for (const projectId of dirs(await ls("cycles"))) {
     for (const month of dirs(await ls(`cycles/${projectId}`))) {
-      if (!/^\d{4}-\d{2}$/u.test(month) || (HISTORICAL_MONTHS as ReadonlyArray<string>).includes(month)) {
+      if (!/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(month) || (HISTORICAL_MONTHS as ReadonlyArray<string>).includes(month)) {
         continue;
       }
       const names = new Set((await ls(`cycles/${projectId}/${month}`)).map((x) => asString(x.name)));
