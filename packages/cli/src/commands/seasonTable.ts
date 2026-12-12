@@ -35,7 +35,8 @@ export function readLocalFile(
       if (!fs.fstatSync(fd).isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
       }
-      return { ok: true, text: fs.readFileSync(fd, "utf8") };
+      const text = fs.readFileSync(fd, "utf8");
+      return { ok: true, text: text.startsWith("\uFEFF") ? text.slice(1) : text };
     } finally {
       fs.closeSync(fd);
     }
