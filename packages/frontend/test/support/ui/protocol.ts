@@ -177,7 +177,7 @@ export type Op =
   | { readonly kind: "githubFail"; readonly path: string; readonly status: number }
   | { readonly kind: "scanner"; readonly method: Method; readonly path: string; readonly body: string }
   | { readonly kind: "object"; readonly bucket: Bucket; readonly key: string; readonly text: string }
-  | { readonly kind: "vault"; readonly projectId: string; readonly purpose: VaultPurpose }
+  | { readonly kind: "vault"; readonly projectId: string; readonly purpose: VaultPurpose; readonly walletAuthorization?: "automatic-v1" }
   | { readonly kind: "backendRpc"; readonly enabled: boolean }
   | { readonly kind: "bindPayout"; readonly githubId: string; readonly vault: string }
   | { readonly kind: "finalize"; readonly chainId: number }

@@ -25,6 +25,14 @@ of the award's family in the same dialog and never replaces a confirmed
 address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
 one link").
 
+The owner's 11 December 2026 decision extends ordinary contributor payouts.
+An effective signed Slop automatic payout authorization applies to all
+reviewed ordinary projects on the signed chain. The attester brings that
+proof to each upgraded vault. Legacy deployments still require their
+original proof. A saved address or a prior transfer confers no authority.
+See [the signer rules](../spec/settlement/signer.md) and
+[the payout flow](../spec/frontend/walletConsent.md).
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred

@@ -5,7 +5,7 @@ program in `packages/contracts/solana/programs/slop-escrow/src/lib.rs` and
 its Token-2022 admission in `token_policy.rs` (PRD section 6). One state
 holds the program's upgrade authority and build, the global `Config`, and
 one `Project` with its vault, obligations, origins, monthly allocations,
-settlement markers, wallet bindings and vetoes. Keys are strings; `"project"`
+settlement markers, wallet bindings, authorization receipts and vetoes. Keys are strings; `"project"`
 and `"vault"` are the project and vault PDAs, and the empty string is the
 default key. A required signer and the Ed25519 instruction that precedes an
 attested instruction are booleans the chain adapter verifies; Merkle-sum
@@ -36,6 +36,7 @@ type MintFacts = { kind: TokenKind, bytes: int, mintAuthority: bool, freezeAutho
 type AccountFacts = { kind: TokenKind, initialized: bool, extensions: List[str] }
 type SolBinding = { actor: int, network: str, authority: str, destination: str, claim: int, version: int, boundAt: int,
   walletSigned: bool, paidVersion: int, vetoes: int }
+type WalletProof = { actor: int, claim: int }
 type Veto = { actor: int, version: int }
 type Pledge = { period: int, amount: int, open: bool }
 type Opening = { project: str, network: str, identity: str, feeRecipient: str, delay: int, rotationDelay: int,
@@ -43,7 +44,7 @@ type Opening = { project: str, network: str, identity: str, feeRecipient: str, d
 type MonthlyCommit = { period: int, root: str, total: int, frozenAt: int, leaves: List[L::Leaf], attested: bool,
   pledgeAccount: bool }
 type BindingRequest = { actor: int, network: str, expectedVersion: int, claim: int, expiresAt: int, destination: str,
-  walletSigned: bool }
+  walletSigned: bool, automatic: bool }
 type PayRequest = { source: int, expectedVersion: int, destination: str, account: AccountFacts, transferOk: bool }
 type SolMonth = { period: int, root: str, committed: int, total: int, released: int, frozenAt: int, cap: int,
   wholeReleased: bool, leaves: List[L::Leaf], settled: List[int] }
@@ -56,7 +57,7 @@ type Program = { build: Build, upgradeAuthority: str, now: int,
   accruedFees: int, monthlyOutstanding: int, monthlyCap: int, monthlyEnabled: bool,
   vaultAmount: int, unsolicited: int, claimedFees: int, ownerRefunded: int,
   awards: List[L::Award], monthlySources: List[int], months: List[SolMonth], bindings: List[SolBinding], vetoes: List[Veto],
-  pledges: List[Pledge], pledged: int }
+  walletProofs: List[WalletProof], pledges: List[Pledge], pledged: int }
 pure val maxDelay = 30 * 86400
 pure val maxRotationDelay = 90 * 86400
 pure val noMint: MintFacts = { kind: ClassicSpl, bytes: 0, mintAuthority: false, freezeAuthority: false, extensions: List(),
@@ -70,7 +71,7 @@ pure val initial: Program = { build: LegacyBuild, upgradeAuthority: "upgrader", 
   accruedFees: 0, monthlyOutstanding: 0, monthlyCap: 0, monthlyEnabled: false,
   vaultAmount: 0, unsolicited: 0, claimedFees: 0, ownerRefunded: 0,
   awards: List(), monthlySources: List(), months: List(), bindings: List(), vetoes: List(),
-  pledges: List(), pledged: 0 }
+  walletProofs: List(), pledges: List(), pledged: 0 }
 pure def canUpgradeProgram(p: Program, by: str): bool = p.build == LegacyBuild and p.upgradeAuthority != "" and by == p.upgradeAuthority
 pure def upgradeProgram(p: Program, by: str): Program = { ...p, build: CurrentBuild }
 pure def canSetUpgradeAuthority(p: Program, successor: str, by: str): bool = p.upgradeAuthority != "" and by == p.upgradeAuthority
@@ -695,12 +696,15 @@ pure def stepPledgeRecordKept(before: Program, via: str, after: Program): bool =
 ### The identity authority and the destination both sign a binding for the project's network
 
 `bind_wallet` needs the project's identity authority and the destination
-as signers. It refuses a zero actor, a destination equal to the authority,
+as transaction signers. Both binding paths refuse a zero actor, a destination equal to the authority,
 the project or the vault, a zero claim, an expired submission, another
 network and a stale predecessor. The new version is the only one that can
 pay; earlier payment and veto counts stay with the actor. The model passes
 the actor, network, expected version, claim, expiry, destination and the
 wallet's signature together as one binding request, beside the signer.
+For a direct binding, `walletSigned` means the destination co-signed this
+transaction. For an automatic binding, it means the wallet signed the
+exact chain-wide authorization verified by the program.
 
 ```quint
 pure val noSolBinding: SolBinding = { actor: 0, network: "", authority: "", destination: "", claim: 0, version: 0,
@@ -715,14 +719,44 @@ pure def canBindWallet(p: Program, bindingRequest: BindingRequest, by: str): boo
   live(p) and by == p.identityAuthority and r.walletSigned and r.actor > 0 and r.destination != ""
     and r.destination != by and r.destination != "project" and r.destination != "vault" and r.claim != 0
     and p.now < r.expiresAt and r.network == p.network and bindingFor(p.bindings, r.actor).version == r.expectedVersion
+    and (not(r.automatic) or (p.purpose == L::Ordinary and r.claim != bindingFor(p.bindings, r.actor).claim
+      and not(p.walletProofs.some(proof => proof.actor == r.actor and proof.claim == r.claim))))
 pure def bindWallet(p: Program, bindingRequest: BindingRequest, by: str): Program =
   val r = bindingRequest
   val old = bindingFor(p.bindings, r.actor)
-  { ...p, bindings: withBinding(p.bindings, { ...old, actor: r.actor, network: r.network, authority: by,
+  { ...p, walletProofs: if (r.automatic) p.walletProofs.append({ actor: r.actor, claim: r.claim }) else p.walletProofs,
+    bindings: withBinding(p.bindings, { ...old, actor: r.actor, network: r.network, authority: by,
     destination: r.destination, claim: r.claim, version: r.expectedVersion + 1, boundAt: p.now, walletSigned: true }) }
 pure def stepNewBindingAttested(before: Program, after: Program): bool = after.bindings.every(b =>
   before.bindings.some(o => o.actor == b.actor and o.version == b.version)
     or (b.authority == before.identityAuthority and b.walletSigned))
+```
+
+### One Solana payout authorization binds once per ordinary project and claim
+
+`bind_authorized_wallet` lets the current identity authority submit a fresh,
+project-specific binding using an existing Slop automatic contributor payout
+signature. The preceding native Ed25519 instruction must verify exactly one
+signature by the destination over the registry's complete UTF-8 message.
+That message names slop.cash, the decimal GitHub actor, Solana, the base58
+wallet, the claim UUID, lowercase claim digest, challenge UUID and original
+UTC expiry. The attester checks that the registry consumed the challenge
+before expiry and that the claim is still effective. The signed challenge
+expiry limits registration. The separate transaction deadline limits binding.
+
+Only ordinary projects accept this proof. Success creates a permanent
+`wallet-proof` receipt keyed by project, actor and claim digest. A veto or
+replacement never reopens the receipt. A claim already bound by either path
+cannot renew its own version with the saved signature. Another project may
+use the same authorization independently. A fresh co-signed transaction
+remains available under the direct binding rules.
+
+```quint
+pure def lawUsedWalletProofRefused(p: Program, bindingRequest: BindingRequest, by: str): bool =
+  (bindingRequest.automatic and (p.purpose != L::Ordinary or
+    p.walletProofs.some(proof => proof.actor == bindingRequest.actor and proof.claim == bindingRequest.claim)))
+    implies not(canBindWallet(p, bindingRequest, by))
+pure def sometimesBoundFromRegistry(p: Program): bool = p.walletProofs.length() > 0
 ```
 
 ### The owner vetoes the latest unpaid binding version once, inside a review window and within the cap
@@ -1005,25 +1039,30 @@ pure val monthlyCommitValues = Set(
   { period: 202613, root: "r", total: 54, frozenAt: 1799020800, leaves: List({ actor: 0, gross: 54, source: 12 }),
     attested: true, pledgeAccount: false })
 pure val bindingRequestValues = Set(
-  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true },
-  { actor: 2, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true },
-  { actor: 2, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 2, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true },
-  { actor: 1, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true },
-  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 2, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1796342399, destination: "wallet", walletSigned: true },
-  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1796342399, destination: "attester", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 0, claim: 0, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 2, network: "other", expectedVersion: 1, claim: 0, expiresAt: 1799020801, destination: "wallet", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "vault", walletSigned: true },
-  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "vault", walletSigned: true },
-  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: false },
-  { actor: 2, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: false })
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true, automatic: false },
+  { actor: 2, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true, automatic: false },
+  { actor: 2, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 2, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true, automatic: false },
+  { actor: 1, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "attester", walletSigned: true, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1796342399, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1796342399, destination: "attester", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 0, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 1, claim: 0, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "vault", walletSigned: true, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "vault", walletSigned: true, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: false, automatic: false },
+  { actor: 2, network: "other", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: false, automatic: false },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: true },
+  { actor: 1, network: "solana", expectedVersion: 0, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: false, automatic: true },
+  { actor: 1, network: "solana", expectedVersion: 1, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: true },
+  { actor: 1, network: "solana", expectedVersion: 1, claim: 8, expiresAt: 1799020801, destination: "other", walletSigned: true, automatic: true },
+  { actor: 1, network: "solana", expectedVersion: 2, claim: 7, expiresAt: 1799020801, destination: "wallet", walletSigned: true, automatic: true })
 pure val payRequestValues = Set(
   { source: 0, expectedVersion: 1, destination: "wallet", account: { kind: ClassicSpl, initialized: true, extensions: List() }, transferOk: true },
   { source: 0, expectedVersion: 1, destination: "wallet", account: { kind: Token2022, initialized: true, extensions: List("ImmutableOwner") }, transferOk: true },

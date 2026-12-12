@@ -91,28 +91,37 @@ fee recipient, identity authority and upgrade authority are explicit initializer
 The deploying account holds an upgrade role only if selected as upgrade authority. Anyone can deposit. The project owner
 approves awards and withdraws free funds to itself. An ordinary vault also
 takes the bounded monthly commitment below. The identity authority
-is a factory-level address that every vault reads; it is Slop's attester key. A
-binding needs two signatures. The identity authority submits the
-`bindDestination` transaction, and the destination wallet signs an EIP-712
-message over the chain ID, vault, actor ID, destination, expected predecessor
-version, wallet-claim digest and expiry (`DestinationBinding` under the
-`SlopProjectEscrow` version `5` domain). The vault recovers the signer with
-`ecrecover` and rejects a binding whose signer is not the destination, so the
-authority alone cannot point funds at a wallet it does not hold. Only an
-externally owned account can produce that signature; a contract wallet cannot
-be bound in this version. Anyone can call `pay`; the caller cannot select the
+is a factory-level address that every vault reads. A binding needs two
+signatures. The identity authority submits the `bindDestination` transaction
+with the destination wallet's proof. The vault uses `ecrecover` to require
+that wallet's signature. Only externally owned accounts can sign in this
+version. Anyone can call `pay`. The caller cannot select the
 amount or destination. The registrar must enforce the project's single-network
 manifest choice across chains. A factory cannot enforce another chain's
 registry, and separate factory deployments cannot prevent duplicate project
 registration globally.
 
-The authority's transaction signature binds the chain ID and contract address,
-and the wallet signature binds the same fields through its domain, so there is
-no reusable attestation blob. Each binding includes a reviewed wallet-claim
-digest, an expected predecessor version, and an expiry that bounds submission
-of both signatures. Once accepted, the binding persists. The authority must
-independently verify GitHub login and the current registered claim before
-submission. A verified binding activates immediately. The `activatesAt` event field records
+The authority signs the chain ID, vault, actor, destination, predecessor
+version, claim digest and submission deadline. Every vault accepts a 65-byte
+EIP-712 signature over those fields (`DestinationBinding` in the
+`SlopProjectEscrow` version `5` domain).
+
+An upgraded ordinary vault also accepts one wallet authorization across
+projects on the named chain. Its proof is `0x01` followed by a canonical
+65-byte signature and the exact UTF-8 Slop automatic contributor payouts
+message. These bytes become public transaction data. Both the factory and
+the vault must report `automaticPayoutVersion() == 1`. The factory derives
+the EIP-191 digest after
+checking the audience, actor, chain, wallet address, claim digest and
+format of the claim ID, challenge nonce and timestamp. The attester must
+verify the exact registered message, timely challenge consumption, current
+GitHub claim and successor lineage before submission. The challenge expiry
+limits enrollment. Each authority transaction has its own submission deadline.
+
+The vault refuses a reusable proof for the current claim or any claim replaced
+since upgrade, including a cancelled binding. The attester checks earlier
+history. Both factory and vault implementations require reviewed upgrades.
+A verified binding activates immediately. The `activatesAt` event field records
 that transaction's block time. Only the latest version may receive payment.
 An award still waits `bindingDelay` seconds from its commitment. This parameter
 also retains the owner's review period for cancelling an unpaid binding; it

@@ -8,6 +8,7 @@ import { PaymentChain } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { CHAINS, NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
+import { projectDeployments } from "../vault/deployments.vibe"
 import { PayoutConsentRow, payoutBindingKey, payoutBindings } from "./payoutConsent.vibe"
 import { InvalidPaymentRecord, linkedContributionMonth } from "./records.vibe"
 
@@ -158,11 +159,32 @@ function balancesOf(payments: ReadonlyArray<{ readonly payment: AccountPayment; 
     .map(({ net, ...asset }) => ({ ...asset, netBase: net.toString() }))
 }
 
+effect function automaticAwards(payments: ReadonlyArray<{ readonly payment: AccountPayment }>) {
+  const result = new Set<string>()
+  const registry = try Effect.serviceOption(RegistryManifests)
+  if (Option.isNone(registry)) return result
+  const pending = payments.map(({ payment }) => payment).filter((payment) => payment.state === "reserved")
+  for (const project of new Set(pending.map((payment) => payment.projectId))) {
+    const manifest = registry.value.project(project) catch () => undefined
+    if (manifest === undefined) continue
+    const deployments = projectDeployments(manifest, "ordinary") catch () => []
+    for (const deployment of deployments) {
+      if (deployment.walletAuthorization !== "automatic-v1") continue
+      for (const row of pending) {
+        if (row.projectId !== project || row.network !== deployment.network || row.chain !== deployment.chain) continue
+        if (deployment.family === "solana" ? row.vault === deployment.vault : row.vault.toLowerCase() === deployment.vault.toLowerCase()) result.add(row.id)
+      }
+    }
+  }
+  return result
+}
+
 export effect function paymentsAccount(githubId: string, separateDirectHistory: boolean) {
   const found = try first(AccountRows, accountQuery(githubId, separateDirectHistory, try isoAt((try Clock.currentTimeMillis) - sentBindingShownMs)))
   if (found === undefined) throw new RowMismatch({ text: "payments account", issue: "Payment account projection is unavailable" })
   const payments: Array<{ readonly payment: AccountPayment; readonly net: bigint; readonly solanaBinding: "pending" | "finalized" | null }> = []
   for (const row of try listOf(PaymentRow, found.payments, "account payments")) payments.push(try paymentOf(row))
+  const automatic = try automaticAwards(payments)
   const before = try listOf(AccountWallet, found.wallets, "account wallets")
   const consents = try listOf(PayoutConsentRow, found.payoutConsents, "account payout consents")
   const bindings = try payoutBindings(githubId, consents)
@@ -176,6 +198,7 @@ export effect function paymentsAccount(githubId: string, separateDirectHistory: 
     wallets,
     payments: payments.map(({ payment, solanaBinding }) => {
       if (payment.state !== "reserved") return payment
+      if (automatic.has(payment.id)) return { ...payment, walletAuthorization: "automatic-v1" as const }
       if (payment.chain === "solana") return solanaBinding === null ? payment : { ...payment, bindingStatus: solanaBinding }
       const bindingStatus = changed.has(payment.chain) ? "unavailable" : bindings.get(payoutBindingKey(payment.projectId, payment.network, payment.vault))
       return bindingStatus === undefined ? payment : { ...payment, bindingStatus }

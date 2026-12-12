@@ -65,7 +65,7 @@ export service SolanaAttesters {
 
 schema ProjectManifestRow { id: string; manifest: string }
 schema PrizeDeploymentRow { deployment: string }
-schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize" }
+schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize"; walletAuthorization?: "automatic-v1" }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
 const EscrowManifest = Schema.Struct({
   id: Schema.String,
@@ -143,6 +143,7 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
         const key = `${entry.network}:${entry.programId ? entry.vault : entry.vault.toLowerCase()}`
         if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
         vaults.add(key)
+        if (policy === manifest.escrow && entry.walletAuthorization === "automatic-v1" && entry.kind !== "prize") continue
         const record = recordOf(entry)
         if (record !== undefined && selected.has(record.network)) served.push(record)
       }

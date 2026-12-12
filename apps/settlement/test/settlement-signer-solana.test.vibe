@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex } from "@noble/hashes/utils.js"
 import { Response } from "miniflare"
 import type { D1Database } from "@repo/platform/bindings"
-import { type Address, SYSTEM_PROGRAM, addressOf, base64Decode, base64Encode } from "@repo/platform/chain/solana"
+import { type Address, SYSTEM_PROGRAM, addressOf, base64Decode, base64Encode, decodeTransaction } from "@repo/platform/chain/solana"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -13,17 +13,18 @@ import { type Handler, database, migrate, startWorker } from "@repo/platform/tes
 import { serve } from "@repo/platform/testing/chains"
 import { frozenCopy } from "@repo/platform/testing/frozen"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { PRE_PLEDGE_PROJECT_SIZE, accountDiscriminator } from "../src/chain/solana/accounts.ts"
 import { type Digest, type U64, digest, digestBytes, u64 } from "../src/chain/solana/bytes.ts"
-import { awardAddress, awardId, bindingAddress, configAddress, keyBytes, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { ED25519_PROGRAM, INSTRUCTIONS_SYSVAR, anchorDiscriminator } from "../src/chain/solana/instructions.ts"
+import { awardAddress, awardId, bindingAddress, configAddress, keyBytes, projectAddress, vaultAddress, vetoAddress, walletProofAddress } from "../src/chain/solana/pda.ts"
 import { createJournal, ordinaryScope, within } from "../src/journal/journal.vibe"
 import { ordinaryFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { NETWORKS } from "../src/kernels/networks.ts"
-import { transactionId, withSignature } from "../src/chain/solana/transactions.ts"
+import { signedBy, transactionId, withSignature } from "../src/chain/solana/transactions.ts"
 import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
 import { paymentWalletMessage } from "../src/signer/binding.vibe"
 import { ORDINARY_SCOPE } from "../src/signer/privateScope.vibe"
-import { type BindingRequest, SolanaAttesterConfig, completeSolanaBinding, prepareSolanaBinding, reviewedSolana, solanaAttesterConfig } from "../src/signer/solana.vibe"
+import { type BindingRequest, SolanaAttesterConfig, bindSolanaDestinations, completeSolanaBinding, prepareSolanaBinding, reviewedSolana, solanaAttesterConfig } from "../src/signer/solana.vibe"
 
 interface Wallet {
   readonly address: Address
@@ -176,23 +177,23 @@ effect function seed(text: string, ...params: ReadonlyArray<string | number | nu
   try promise(() => db.prepare(text).bind(...params).run())
 }
 
-effect function claim(id: string, wallet: Wallet, record: string, supersedes: string | null) {
+effect function claim(id: string, wallet: Wallet, record: string, supersedes: string | null, member = githubUserId) {
   try seed("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (?, ?, 'rotating-member', ?, 'd1_registry', ?, ?, ?, ?, ?, 'solana')",
-    id, githubUserId, wallet.address, "b".repeat(64), at, record, supersedes, at)
+    id, member, wallet.address, "b".repeat(64), at, record, supersedes, at)
 }
 
-effect function authorize(id: string, wallet: Wallet, record: string) {
-  const challengeId = `challenge-${id}`
-  const message = paymentWalletMessage({ actorId: githubUserId, chain: "solana", address: wallet.address, claimId: id, claimDigest: record, nonce: challengeId, expiresAt })
+effect function authorize(id: string, wallet: Wallet, record: string, member = githubUserId, challengeId = `challenge-${id}`, deadline = expiresAt) {
+  const message = paymentWalletMessage({ actorId: member, chain: "solana", address: wallet.address, claimId: id, claimDigest: record, nonce: challengeId, expiresAt: deadline })
   const signature = base64Encode(try Effect.try(() => ed25519.sign(new TextEncoder().encode(message), wallet.seed)))
-  try seed("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", challengeId, id, githubUserId, message, expiresAt, at)
-  try seed("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", id, githubUserId, at, challengeId, signature)
+  try seed("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", challengeId, id, member, message, deadline, at)
+  try seed("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", id, member, at, challengeId, signature)
+  return { message, signature }
 }
 
-effect function signer() {
+effect function signer(pins: ReadonlyArray<unknown> = [pin]) {
   const { db, rpc, journalPath } = try Bench
   const urls = try Effect.try(() => JSON.stringify({ [network]: rpc }))
-  const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify([pin])))
+  const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify(pins)))
   return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, config))
 }
 
@@ -407,4 +408,135 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       sponsoredPrepared: true,
     }))
   })
+
+  it.effect('One account signature binds two ordinary vaults and cannot replace a live handoff or a veto (spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+    const member = "502"
+    const actorId = u64(502n) as U64
+    const destination = walletOf(0x25)
+    const claimId = "26591971-76e1-41cc-a539-7139cb679281"
+    const nonce = "c618b361-24f2-4837-bbcd-40b507d14120"
+    const record = digest("7".repeat(64)) as Digest
+    const executable = new TextEncoder().encode("fixture:slop:bind_authorized_wallet:v1")
+    const codeSha256 = try Effect.try(() => bytesToHex(sha256(executable)))
+    const projects = ["automatic-left", "automatic-right"].map((name) => {
+      const projectIdDigest = registryProjectDigest(name)
+      const projectPda = projectAddress(program, owner, projectIdDigest, "Ordinary")
+      const destinationVault = vaultAddress(program, projectPda)
+      const award = awardId(projectPda, source)
+      const reviewed = { ...pin, projectId: name, projectPda, vault: destinationVault, codeSha256, walletAuthorization: "automatic-v1" as const }
+      const legacy = { ...pin, projectId: name, projectPda, vault: destinationVault }
+      return { projectIdDigest, reviewed, legacy, award }
+    })
+    const [left, right] = projects
+    const pins = projects.map((item) => item.reviewed)
+    const start = sent.length
+    const run = (batch: ReadonlyArray<unknown>) => effect {
+      provide try signer(batch) {
+        try createJournal()
+        return try bindSolanaDestinations(network)
+      }
+    }
+    for (const { projectIdDigest, reviewed, award } of projects) {
+      accounts.set(reviewed.projectPda, { owner: program, executable: false, data: anchored("Project", 340, [
+        [8, keyBytes(owner)], [40, digestBytes(projectIdDigest)], [72, domain()], [104, keyBytes(identity.address)], [136, keyBytes(feeRecipient)],
+        [168, keyBytes(SYSTEM_PROGRAM)], [249, word(bindingDelay)], [298, word(rotationDelay)],
+      ]) })
+      accounts.set(awardAddress(program, reviewed.projectPda, award), { owner: program, executable: false, data: anchored("Obligation", 145, [
+        [8, word(gross)], [16, digestBytes(source)], [48, keyBytes(reviewed.projectPda)], [80, digestBytes(award)], [112, word(actorId)], [120, word(gross - fee)], [128, word(fee)],
+      ]) })
+      try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'reserved', ?, NULL)", award, reviewed.projectId, member, network, reviewed.vault, SYSTEM_PROGRAM, gross.toString(), fee.toString(), source, at)
+      try seed("INSERT INTO payment_outbox (obligation_id, state, updated_at) VALUES (?, 'ready', ?)", award, at)
+    }
+    try claim(claimId, destination, record, null, member)
+    const missing = try run(pins)
+    const signed = try authorize(claimId, destination, record, member, nonce, "2026-11-17T03:10:00.000Z")
+    const legacyOnly = try run(projects.map((item) => item.legacy))
+    const unsupported = try run(projects.map((item) => ({ ...item.legacy, walletAuthorization: "automatic-v1" })))
+    const attemptId = "legacy-left"
+    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", attemptId, left.award, claimId, at)
+    fakeChain.status = null
+    fakeChain.blockHeight = 700
+    fakeChain.lastValidBlockHeight = 800
+    provide try signer([left.legacy]) {
+      try prepareSolanaBinding(ORDINARY_SCOPE, { obligationId: left.award, network, vault: left.reviewed.vault, githubUserId: member, claimId, claimDigest: record, destination: destination.address, idempotencyKey: attemptId })
+    }
+    accounts.set(program, { owner: "BPFLoader2111111111111111111111111111111111", executable: true, data: executable })
+    const migrated = accounts.get(right.reviewed.projectPda)
+    if (migrated === undefined) return try die(new Error("Missing project fixture"))
+    accounts.set(right.reviewed.projectPda, { ...migrated, data: migrated.data.slice(0, PRE_PLEDGE_PROJECT_SIZE) })
+    const unmigrated = try run([right.reviewed])
+    accounts.set(right.reviewed.projectPda, migrated)
+    const prefunded = { owner: SYSTEM_PROGRAM, executable: false, data: new Uint8Array() }
+    accounts.set(bindingAddress(program, right.reviewed.projectPda, actorId), prefunded)
+    accounts.set(walletProofAddress(program, right.reviewed.projectPda, actorId, record), prefunded)
+    fakeChain.lastValidBlockHeight = 900
+    const live = try run(pins)
+    fakeChain.blockHeight = 801
+    fakeChain.lastValidBlockHeight = 1000
+    fakeChain.blockhash = walletOf(0x44).address
+    const bound = try run(pins)
+    const replay = try run(pins)
+    const retired = try journalled(`retired:${network}:${attemptId}`)
+    const submitted = sent.slice(start)
+    const observed = submitted.map((base64) => {
+      const decoded = decodeTransaction(base64Decode(base64) ?? new Uint8Array())
+      if (decoded.kind !== "decoded") return undefined
+      const { message, signatures, messageBytes } = decoded.value
+      const { accountKeys: keys, instructions } = message
+      const [, , verification, bind] = instructions
+      const projectAddress = keys[bind.accounts[3]]
+      return {
+        project: projectAddress,
+        signed: signatures.length === 1 && signedBy(messageBytes, signatures[0], identity.address),
+        ed25519: keys[verification.programIndex],
+        proof: base64Encode(verification.data.slice(48, 112)),
+        message: base64Encode(verification.data.slice(112)),
+        instruction: base64Encode(bind.data.slice(0, 8)),
+        accounts: bind.accounts.map((index) => keys[index]),
+      }
+    })
+    const expectedWire = (projectPda: Address) => ({
+      project: projectPda, signed: true, ed25519: ED25519_PROGRAM,
+      proof: signed.signature, message: base64Encode(new TextEncoder().encode(signed.message)),
+      instruction: base64Encode(anchorDiscriminator("bind_authorized_wallet")),
+      accounts: [identity.address, identity.address, destination.address, projectPda, bindingAddress(program, projectPda, actorId), walletProofAddress(program, projectPda, actorId, record), INSTRUCTIONS_SYSVAR, SYSTEM_PROGRAM],
+    })
+    for (const { reviewed } of projects) {
+      accounts.set(bindingAddress(program, reviewed.projectPda, actorId), { owner: program, executable: false, data: anchored("WalletBinding", 169, [
+        [8, digestBytes(record)], [40, keyBytes(identity.address)], [72, word(actorId)], [80, domain()], [112, keyBytes(destination.address)], [144, word(1n)],
+      ]) })
+    }
+    accounts.set(vetoAddress(program, left.reviewed.projectPda, actorId, u64(1n) as U64), { owner: program, executable: false, data: anchored("BindingVeto", 8, []) })
+    accounts.set(vetoAddress(program, right.reviewed.projectPda, actorId, u64(1n) as U64), prefunded)
+    const final = try run(pins)
+    try Effect.try(() => assert.deepStrictEqual({
+      missing: missing.candidates, legacy: legacyOnly.candidates, unsupported: unsupported.failed, unmigrated: unmigrated.failed,
+      live: [live.failed, live.submitted.length], bound: [bound.failed, bound.submitted.length], retired: transactionOf(retired) !== undefined,
+      count: sent.length - start, first: observed[0], next: observed.find((wire) => wire?.project === left.reviewed.projectPda), replay: replay.submitted.toSorted(), distinct: new Set(submitted).size,
+      final: [final.current, final.waiting, final.submitted],
+    }, {
+      missing: 0, legacy: 0, unsupported: 2, unmigrated: 1,
+      live: [1, 1], bound: [0, 2], retired: true,
+      count: 5, first: expectedWire(right.reviewed.projectPda), next: expectedWire(left.reviewed.projectPda), replay: bound.submitted.toSorted(), distinct: 2,
+      final: [1, 1, []],
+    }))
+    const rotate = (wallet: Wallet, id: string, previous: string, nonce: string, digest: string) => effect {
+      try claim(id, wallet, digest, previous, member)
+      try authorize(id, wallet, digest, member, nonce)
+      return try run([right.reviewed])
+    }
+    const next = "1c4822bf-a098-4095-b873-df23e21a9374"
+    const held = try rotate(walletOf(0x26), next, claimId, "e053a92a-17d6-4322-8d60-380548475862", "8".repeat(64))
+    try seed("UPDATE payment_attempts SET state = 'failed' WHERE id = ?", attemptId)
+    const rotated = try run([right.reviewed])
+    const successor = try rotate(walletOf(0x27), "a99ddff9-ceff-4c2f-a5e6-de5436e9e8df", next, "69693c7a-7fe3-49da-bff7-b04656f812d9", "9".repeat(64))
+    fakeChain.blockHeight = 1001
+    fakeChain.lastValidBlockHeight = 1100
+    fakeChain.blockhash = walletOf(0x45).address
+    const renewed = try run([right.reviewed])
+    try Effect.try(() => assert.deepStrictEqual([
+      held.failed, rotated.submitted.length, successor.failed, renewed.submitted.length,
+      rotated.submitted[0] !== renewed.submitted[0], sent.length - start,
+    ], [1, 1, 1, 1, true, 7]))
+  }, 60000)
 })

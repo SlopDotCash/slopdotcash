@@ -37,7 +37,7 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
   const consent: ConsentRuntime = claim ? consentRuntime(runtime, actor, claim) : claimRuntime(runtime, actor, payment.chain);
   const family = chainFamily(payment.chain);
   const offers = useFeed(consent, "offers", watchOffers).value ?? [];
-  const wallets: WalletOption[] = offers.filter((offer) => offer.family === family && (family !== "solana" || offer.solanaBinding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }));
+  const wallets: WalletOption[] = offers.filter((offer) => offer.family === family && (family !== "solana" || payment.walletAuthorization === "automatic-v1" || offer.solanaBinding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }));
   const label = claim ? "Authorize payout wallet" : "Claim award";
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const [open, setOpen] = useState(false);
@@ -45,7 +45,7 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
   const [problem, setProblem] = useState("");
   const [notice, setNotice] = useState("");
 
-  const settle = async <E,>(work: Effect.Effect<BindingView, E, ConsentServices>) => {
+  const settle = async <E,>(work: Effect.Effect<BindingView | "WalletRegistered", E, ConsentServices>) => {
     if (busy) return;
     setBusy(true);
     setProblem("");
@@ -56,6 +56,11 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
       return;
     }
     const next = exit.value;
+    if (next === "WalletRegistered") {
+      setOpen(false);
+      onRefresh();
+      return;
+    }
     if (next.accessLost !== undefined) {
       setOpen(false);
       onAccessLost(next.accessLost);
@@ -131,6 +136,9 @@ export function PayoutConsent(props: PayoutConsentProps) {
   const held = account.wallets.map((wallet) => ({ chain: walletChains[wallet.chain], address: wallet.address, confirmed: wallet.authorized }));
   if (claimOffered(walletChains[payment.chain], true, held)) return <ConsentControl key={`claim:${payment.chain}`} {...props} claim={undefined} />;
   if (!claim) return null;
+  if (payment.walletAuthorization === "automatic-v1") {
+    return <Status role="status" presentation={{ tone: "Neutral", icon: "Clock", label: "Wallet authorized" }} />;
+  }
   if (payment.bindingStatus !== undefined) {
     return (
       <span className="flex flex-wrap items-center gap-2">

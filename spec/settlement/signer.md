@@ -16,6 +16,49 @@ external effects that require exact-byte tests.
 this unit is the attester's journal of one binding intent and its
 transactions.
 
+## Story: Authorize automatic contributor payouts once per chain
+
+> As a contributor I want one wallet signature to cover my current and future
+> ordinary project awards on that chain. A wallet change still requires my
+> signature, and I retain control of each other chain.
+
+### Only an effective account authorization can be used by a reviewed ordinary vault
+
+The registry records the signed Slop automatic contributor payout message.
+The wallet signs the audience, GitHub actor, chain, address, claim identifier,
+digest, nonce and challenge expiry. The challenge must have been consumed
+before expiry. A fresh vault submission deadline applies to the attester's
+transaction. An expired enrollment challenge cannot be used to enroll again.
+The attester checks the effective claim and signature before signing and
+before sending. The actor's pending or uncertain attempts take precedence.
+Each vault still requires its current identity authority, a verified unpaid
+reservation, a matching predecessor and an unused proof. An unchanged,
+active binding needs no transaction. A veto never triggers an automatic
+retry of the same claim. The keeper remains the only automated payer.
+
+The `automatic-v1` protocol is part of a deployment review. It requires
+verified runtime code. A prize, a private bounty or a deployment with no
+such review continues to require its original proof. The on-chain
+transaction contains the signed authorization, never the login credentials.
+The original account authorization can cover multiple projects without
+giving a project authority access to another project's funds.
+
+```quint
+type AccountProof = { user: int, chain: str, address: str, digest: str, valid: bool, consumed: int, expires: int }
+pure def permitsAccountProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
+  ordinaryVault and reviewedCode and proof == active and proof.valid and proof.user > 0
+  and proof.address != "" and proof.digest != "" and proof.chain != ""
+  and proof.consumed > 0 and proof.consumed < proof.expires
+pure def lawOnlyCurrentPayoutProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
+  permitsAccountProof(proof, active, ordinaryVault, reviewedCode) implies
+    (ordinaryVault and reviewedCode and proof.valid and proof == active and proof.consumed < proof.expires)
+pure val enrolledWallet: AccountProof = { user: 1, chain: "base", address: "w1", digest: "a", valid: true, consumed: 1, expires: 2 }
+pure val proofValues = Set(enrolledWallet, { ...enrolledWallet, valid: false }, { ...enrolledWallet, consumed: 2 })
+pure val activeValues = Set(enrolledWallet, { ...enrolledWallet, user: 2 }, { ...enrolledWallet, chain: "solana" }, { ...enrolledWallet, digest: "b" })
+pure val ordinaryVaultValues = Set(true, false)
+pure val reviewedCodeValues = Set(true, false)
+```
+
 ## Story: Journal one binding intent and keep both possible winners
 
 ### A binding needs the account's current intent and the wallet's own signature
@@ -314,6 +357,11 @@ pure val gasCeilingValues = Set(20000, 500000)
 ```
 
 ### One binding consent spends at most one nonce per vault and actor
+
+For automatic EVM payouts the consent identity includes the chain, vault,
+actor, wallet, claim and predecessor version. A fresh deadline must never
+create a second budget. Legacy vault-specific consents retain their original
+identity, including the signed expiry.
 
 When the deployment limits a consent to one nonce, the first signature of a
 binding reserves that consent's nonce budget for its vault and actor in the

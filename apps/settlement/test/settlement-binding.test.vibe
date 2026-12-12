@@ -112,16 +112,19 @@ effect function pay(member: Session, action: string, json: unknown, headers?: Re
   return try (try Area).request(`/api/v1/payments/wallets/${action}`, { json, as: member, ...headers === undefined ? {} : { headers } })
 }
 
-effect function seedRegistry() {
+effect function seedRegistry(walletAuthorization?: "automatic-v1") {
   const area = try Area
+  const revision = walletAuthorization === undefined ? 1 : 2
   const manifest = JSON.stringify({
     id: "binding-journey",
     status: "active",
-    escrow: { deployments: [{ network: "solana-devnet", vault, programId, projectPda, networkDomain }] },
+    escrow: { deployments: [{ network: "solana-devnet", vault, programId, projectPda, networkDomain, walletAuthorization }] },
     securityBounty: { settlement: { deployments: [{ network: "solana-devnet", vault: privateVault, programId, projectPda, networkDomain }] } },
   })
-  try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('binding-journey', 1, ?, ?, 'Listed', ?)", manifest, "c".repeat(64), at)
-  try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('binding-journey', 'active', 1, ?, ?, ?, ?)", manifest, "c".repeat(64), at, at)
+  const digest = try sha256Hex(manifest)
+  try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('binding-journey', ?, ?, ?, 'Reviewed', ?)", revision, manifest, digest, at)
+  if (revision === 1) try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('binding-journey', 'active', 1, ?, ?, ?, ?)", manifest, digest, at, at)
+  else try area.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ? WHERE id = 'binding-journey'", revision, manifest, digest)
 }
 
 effect function registered(member: Session, wallet: string) {
@@ -402,6 +405,13 @@ layer(Layer.mergeAll(Site, webCrypto, BindingAttemptsLive), { excludeTestService
       attempts: [{ id: "earlier-claim-unknown", claim_id: wallet.claimId, state: "unknown" }],
       attesterCalls: 0,
     })
+
+    const upgraded = "ab".repeat(32)
+    try obligation({ id: upgraded, owner: "401", outbox: "ready" })
+    try seedRegistry("automatic-v1")
+    const beforeUpgrade = attested.length
+    const afterUpgrade = try prepareOf(upgraded)
+    try same([outcome(afterUpgrade), try attemptsOf("Ordinary", upgraded), attested.length - beforeUpgrade], [[409, "binding_not_ready"], [], 0])
   })
 
   it.effect('The binding attempt statements open the first attempt for the current claim only under a ready outbox, on the ordinary and the private ledger (spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready")', () => effect {

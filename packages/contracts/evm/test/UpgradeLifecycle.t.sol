@@ -17,6 +17,7 @@ contract FactoryNext is EscrowFactory {
 
 /// @dev A real funded proxy lifecycle: retain obligations and signatures across both upgrades.
 contract UpgradeLifecycleTest is OpusBase {
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
     function test_upgradeFundedVaultAndPayImmediately() public {
         deployWithDelay(0);
         fund(1_000e6);
@@ -47,6 +48,7 @@ contract UpgradeLifecycleTest is OpusBase {
         escrow.upgradeToAndCall(address(nextVault), "");
         check(FactoryNext(address(factory)).revision() == 2, "factory upgraded");
         check(VaultNext(address(escrow)).revision() == 2, "vault upgraded");
+        check(factory.automaticPayoutVersion() == 1 && escrow.automaticPayoutVersion() == 1, "automatic payouts");
         check(escrow.owner() == OWNER && escrow.identityAuthority() == AUTHORITY, "roles preserved");
         check(escrow.reservedPrincipal() == 147e6 && escrow.reservedFees() == 3e6, "reserved preserved");
         check(escrow.freeBalance() == 850e6, "free balance preserved");

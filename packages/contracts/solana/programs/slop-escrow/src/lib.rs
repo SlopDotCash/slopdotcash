@@ -778,42 +778,52 @@ pub mod slop_escrow {
         claim_digest: [u8; 32],
         expires_at: i64,
     ) -> Result<()> {
-        let destination = ctx.accounts.destination.key();
-        let project = ctx.accounts.project.key();
-        let vault = Pubkey::find_program_address(&[b"vault", project.as_ref()], ctx.program_id).0;
-        // A destination owned by the project or vault PDA would strand the principal.
-        require!(
-            actor_id > 0
-                && destination != ctx.accounts.identity_authority.key()
-                && destination != project
-                && destination != vault
-                && claim_digest != [0u8; 32],
-            EscrowError::InvalidIdentity
-        );
-        require!(
-            Clock::get()?.unix_timestamp < expires_at,
-            EscrowError::BindingExpired
-        );
-        require!(
-            network == ctx.accounts.project.network,
-            EscrowError::WrongNetwork
-        );
-        let b = &mut ctx.accounts.binding;
-        require!(b.version == expected_version, EscrowError::StaleBinding);
-        b.actor_id = actor_id;
-        b.network = network;
-        b.authority = ctx.accounts.identity_authority.key();
-        b.destination = destination;
-        b.claim_digest = claim_digest;
-        b.version = add(expected_version, 1)?;
-        b.bound_at = Clock::get()?.unix_timestamp;
-        emit!(WalletBound {
+        WalletUpdate {
             actor_id,
             network,
-            destination,
-            version: b.version,
-            bound_at: b.bound_at
-        });
+            expected_version,
+            claim_digest,
+            expires_at,
+            destination: ctx.accounts.destination.key(),
+        }
+        .apply(&ctx.accounts.project, &mut ctx.accounts.binding)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn bind_authorized_wallet(
+        ctx: Context<BindAuthorizedWallet>,
+        actor_id: u64,
+        network: [u8; 32],
+        expected_version: u64,
+        claim_digest: [u8; 32],
+        expires_at: i64,
+        claim_id: String,
+        nonce: String,
+        challenge_expires_at: String,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.project.purpose == Purpose::Ordinary,
+            EscrowError::WrongPurpose
+        );
+        require!(
+            ctx.accounts.binding.claim_digest != claim_digest,
+            EscrowError::StaleBinding
+        );
+        let update = WalletUpdate {
+            actor_id,
+            network,
+            expected_version,
+            claim_digest,
+            expires_at,
+            destination: ctx.accounts.destination.key(),
+        };
+        let message = update.authorization_message(&claim_id, &nonce, &challenge_expires_at)?;
+        verify_attestation(
+            &ctx.accounts.instructions,
+            &update.destination,
+            message.as_bytes(),
+        )?;
+        update.apply(&ctx.accounts.project, &mut ctx.accounts.binding)?;
+        msg!("slop:bind_authorized_wallet:v1");
         Ok(())
     }
     // The owner may veto the latest unpaid binding during its review period or the named award's
@@ -1109,6 +1119,80 @@ pub mod slop_escrow {
         Ok(())
     }
 }
+struct WalletUpdate {
+    actor_id: u64,
+    network: [u8; 32],
+    expected_version: u64,
+    claim_digest: [u8; 32],
+    expires_at: i64,
+    destination: Pubkey,
+}
+
+impl WalletUpdate {
+    fn authorization_message(&self, claim_id: &str, nonce: &str, expiry: &str) -> Result<String> {
+        const UUID: &[u8] = b"xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";
+        const ISO: &[u8] = b"dddd-dd-ddTdd:dd:dd.dddZ";
+        let matches = |value: &str, pattern: &[u8]| {
+            value.len() == pattern.len()
+                && value.bytes().zip(pattern).all(|(byte, slot)| match slot {
+                    b'x' => byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte),
+                    b'd' => byte.is_ascii_digit(),
+                    other => byte == *other,
+                })
+        };
+        require!(
+            matches(claim_id, UUID) && matches(nonce, UUID) && matches(expiry, ISO),
+            EscrowError::InvalidAttestation
+        );
+        let mut digest = String::with_capacity(64);
+        for byte in self.claim_digest {
+            const HEX: &[u8] = b"0123456789abcdef";
+            digest.push(HEX[usize::from(byte >> 4)] as char);
+            digest.push(HEX[usize::from(byte & 15)] as char);
+        }
+        Ok(format!(
+            "Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: {}\nChain: solana\nWallet: {}\nClaim: {claim_id}\nDigest: {digest}\nNonce: {nonce}\nExpires: {expiry}",
+            self.actor_id, self.destination
+        ))
+    }
+
+    fn apply(self, project: &Account<Project>, binding: &mut WalletBinding) -> Result<()> {
+        let key = project.key();
+        let vault = Pubkey::find_program_address(&[b"vault", key.as_ref()], &crate::ID).0;
+        require!(
+            self.actor_id > 0
+                && self.destination != Pubkey::default()
+                && self.destination != project.identity_authority
+                && self.destination != key
+                && self.destination != vault
+                && self.claim_digest != [0; 32],
+            EscrowError::InvalidIdentity
+        );
+        let now = Clock::get()?.unix_timestamp;
+        require!(now < self.expires_at, EscrowError::BindingExpired);
+        require!(self.network == project.network, EscrowError::WrongNetwork);
+        require!(
+            binding.version == self.expected_version,
+            EscrowError::StaleBinding
+        );
+        binding.version = add(self.expected_version, 1)?;
+        binding.actor_id = self.actor_id;
+        binding.network = self.network;
+        binding.authority = project.identity_authority;
+        binding.destination = self.destination;
+        binding.claim_digest = self.claim_digest;
+        binding.bound_at = now;
+        emit!(WalletBound {
+            actor_id: binding.actor_id,
+            network: binding.network,
+            destination: binding.destination,
+            version: binding.version,
+            bound_at: binding.bound_at
+        });
+        Ok(())
+    }
+}
+
 /// The only valid award ID for a source in this project.
 pub fn award_id_for(project: &Pubkey, source_digest: &[u8; 32]) -> [u8; 32] {
     hashv(&[b"slop-escrow-award", project.as_ref(), source_digest]).to_bytes()
@@ -1745,6 +1829,25 @@ pub struct BindWallet<'info> {
     pub system_program: Program<'info, System>,
 }
 #[derive(Accounts)]
+#[instruction(actor_id:u64,network:[u8;32],expected_version:u64,claim_digest:[u8;32])]
+pub struct BindAuthorizedWallet<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    pub identity_authority: Signer<'info>,
+    /// CHECK: the preceding Ed25519 instruction verifies this key's payout authorization.
+    pub destination: UncheckedAccount<'info>,
+    #[account(has_one=identity_authority)]
+    pub project: Box<Account<'info, Project>>,
+    #[account(init_if_needed,payer=payer,space=8+WalletBinding::INIT_SPACE,seeds=[b"wallet",project.key().as_ref(),&actor_id.to_le_bytes()],bump)]
+    pub binding: Box<Account<'info, WalletBinding>>,
+    #[account(init,payer=payer,space=8+WalletProof::INIT_SPACE,seeds=[b"wallet-proof",project.key().as_ref(),&actor_id.to_le_bytes(),&claim_digest],bump)]
+    pub authorization: Account<'info, WalletProof>,
+    /// CHECK: the instructions sysvar, read for the Ed25519 signature check.
+    #[account(address=anchor_lang::solana_program::sysvar::instructions::ID)]
+    pub instructions: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+#[derive(Accounts)]
 #[instruction(actor_id:u64,version:u64)]
 pub struct VetoBinding<'info> {
     #[account(mut)]
@@ -2001,6 +2104,9 @@ pub struct WalletBinding {
 #[account]
 #[derive(InitSpace)]
 pub struct BindingVeto {}
+#[account]
+#[derive(InitSpace)]
+pub struct WalletProof {}
 #[event]
 pub struct MonthlyCommitmentSet {
     pub project: Pubkey,
@@ -2228,6 +2334,54 @@ pub struct Origin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
+    #[test]
+    fn consumes_the_registry_wallet_message_without_resigning_for_a_project() {
+        let mut update = WalletUpdate {
+            actor_id: 12345678,
+            network: [8; 32],
+            expected_version: 0,
+            claim_digest: [0xab; 32],
+            expires_at: 1_799_020_801,
+            destination: crate::ID,
+        };
+        let claim = "a78246fa-4791-43e6-8479-39ee75d74ab6";
+        let nonce = "cfc8e61f-47ec-462b-b743-3b5c87adc17d";
+        let expires = "2026-11-21T00:42:01.723Z";
+        let signed = concat!(
+            "Authorize Slop automatic contributor payouts\nAudience: slop.cash\n",
+            "GitHub actor: 12345678\nChain: solana\n",
+            "Wallet: 7E5ZRh5y6Xgg7k3kdS75CMiTE2efoq9PqNWR5fCVDavQ\n",
+            "Claim: a78246fa-4791-43e6-8479-39ee75d74ab6\n",
+            "Digest: abababababababababababababababababababababababababababababababab\n",
+            "Nonce: cfc8e61f-47ec-462b-b743-3b5c87adc17d\n",
+            "Expires: 2026-11-21T00:42:01.723Z"
+        );
+        assert_eq!(
+            update.authorization_message(claim, nonce, expires).unwrap(),
+            signed
+        );
+        update.expected_version = 1;
+        update.expires_at += 60;
+        assert_eq!(
+            update.authorization_message(claim, nonce, expires).unwrap(),
+            signed
+        );
+        update.actor_id += 1;
+        assert_ne!(
+            update.authorization_message(claim, nonce, expires).unwrap(),
+            signed
+        );
+        assert!(update
+            .authorization_message(&claim.replace('4', "\n"), nonce, expires)
+            .is_err());
+        assert!(update
+            .authorization_message(claim, &nonce.replace('c', "\r"), expires)
+            .is_err());
+        assert!(update
+            .authorization_message(claim, nonce, "2026-11-21T00:42:01.723\n")
+            .is_err());
+    }
     // The deployable build supports immediate payment and rotation.
     #[cfg(not(feature = "short-delay-for-tests"))]
     #[test]

@@ -17,7 +17,7 @@ export effect function servedVaults(deployments: ReadonlyArray<RegisteredDeploym
     }
     const asset = vaultAsset(deployment) catch (error) => failureTag(error)
     if (typeof asset === "string") failures.push(`${registered.network} ${registered.vault}: ${asset}`)
-    else served.push({ deployment, asset })
+    else served.push({ deployment, asset, ...(registered.walletAuthorization === undefined ? {} : { walletAuthorization: registered.walletAuthorization }) })
   }
   return served
 }

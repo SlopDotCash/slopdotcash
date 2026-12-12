@@ -8,7 +8,7 @@ import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
 export type ConsentFamily = "evm" | "solana";
 
 export type ConsentReviewProps = {
-  payout: { readonly chain: Chain; readonly network: string; readonly vault: string };
+  payout: { readonly chain: Chain; readonly network: string; readonly vault: string; readonly walletAuthorization?: "automatic-v1" };
   family: ConsentFamily;
   claimAddress?: string;
   claiming?: boolean;
@@ -55,7 +55,9 @@ export function ConsentReview({ payout, family, claimAddress, claiming = false, 
       </dl>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <ShieldCheck aria-hidden className="size-4 shrink-0" />
-        {family === "evm" ? "No funds move" : "No funds move · no gas"}
+        {payout.walletAuthorization === "automatic-v1"
+          ? `Authorize automatic payouts for all projects on ${name}. Your signed message will be public on-chain. No funds move.`
+          : family === "evm" ? "No funds move" : "No funds move · no gas"}
       </p>
       <div className="flex flex-col gap-2">
         {wallets.length === 0 ? empty : null}

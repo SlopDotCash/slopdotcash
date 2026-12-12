@@ -608,7 +608,7 @@ async function reviewedVault(stack: EscrowStack, vault: string, owner: string, b
   };
 }
 
-async function vault(running: Instance, projectId: string, purpose: VaultPurpose): Promise<Deployed> {
+async function vault(running: Instance, projectId: string, purpose: VaultPurpose, walletAuthorization?: "automatic-v1"): Promise<Deployed> {
   const { started, session } = running;
   const chain = await walletChain(session, homeChainId);
   const [depositor, owner] = [chain.accounts[0], chain.accounts[6]];
@@ -632,7 +632,7 @@ async function vault(running: Instance, projectId: string, purpose: VaultPurpose
     if (record === undefined || author === undefined) throw new Error(`site: no project ${projectId}`);
     const recorded = fieldsOf(JSON.parse(String(record.manifest))) ?? {};
     const deployment = purpose === "ordinary"
-      ? await reviewedVault(stack, created, ownerAddress, block)
+      ? { ...await reviewedVault(stack, created, ownerAddress, block), ...(walletAuthorization ? { walletAuthorization, bindingConsentNonceLimit: 1 } : {}) }
       : {
           network: vaultNetwork,
           vault: created,
@@ -815,7 +815,7 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await started.replace(op.bucket, op.key, op.text);
       return null;
     case "vault":
-      return vault(running, op.projectId, op.purpose);
+      return vault(running, op.projectId, op.purpose, op.walletAuthorization);
     case "bindPayout":
       await bindPayout(running, op.githubId, op.vault);
       return null;

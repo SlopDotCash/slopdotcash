@@ -228,6 +228,7 @@ export function WalletManagement({ panel, offers, signInHref, onReload, onConnec
             <DialogTitle>
               Connect {picking.article} {familyLabels[picking.id]} wallet
             </DialogTitle>
+            <p className="text-sm text-muted-foreground">Each network you sign for can use this wallet for automatic payouts across projects. Your signed message may be published on-chain. Signing moves no funds.</p>
             <WalletChooser
               legend="Wallets in this browser"
               family={picking.id}

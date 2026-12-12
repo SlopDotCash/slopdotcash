@@ -65,14 +65,23 @@ permanent: no close, cancellation, rescue or reserve withdrawal instruction exis
 The same source digest cannot be committed again under a different award ID.
 The award ID must equal `sha256("slop-escrow-award" || project PDA || source digest)`,
 so another project cannot reserve the same ID first.
-A binding needs two signatures. The project's identity authority (Slop's
-attester key) and the destination keypair both sign `bind_wallet`, which binds
-a numeric GitHub actor to that co-signing destination with an expected
-predecessor version. The program takes the destination from the co-signer, so
-the authority alone cannot bind a wallet it does not hold, and a destination
-cannot bind itself without the authority. Binding PDAs are per project: their
-seeds are the project PDA and the actor, inside the program deployment, and
-`bind_wallet` also checks the project's network domain. A binding in one
+A binding needs two signatures. The project's identity authority signs the
+transaction for the project's network, current predecessor version and
+submission expiry. The destination wallet can co-sign `bind_wallet` directly.
+For ordinary awards, `bind_authorized_wallet` also accepts the wallet's saved
+Solana payout authorization. The immediately preceding native Ed25519
+instruction verifies the exact registry message and signature. The message,
+including the claim ID, challenge ID and original expiry, becomes public on
+chain. The registry must have consumed the challenge before that expiry.
+The attester checks the effective claim before each project binding.
+
+The automatic path creates a permanent receipt PDA at
+`["wallet-proof", project, actor_id (u64 LE), claim_digest]`. Neither a
+replacement nor a veto reopens a used receipt. The same authorization can
+bind the wallet in another ordinary project. Bounty and sponsored bounty
+projects require direct wallet co-signing.
+
+Binding PDAs use the project PDA and the numeric GitHub actor as seeds. A binding in one
 project never pays, delays or vetoes anything in another project, and the seeds
 do not include the authority, so bindings survive an authority rotation.
 Permissionless payment callers select neither amount nor recipient; the binding
@@ -87,7 +96,7 @@ retains the owner's review period for vetoing an unpaid binding; it no longer
 delays wallet activation. The owner may veto the latest unpaid binding during
 that period or an unpaid award's commitment period (passed as `obligation`).
 A veto creates a permanent PDA for the exact project, actor, and version.
-Only a new co-signed version can replace it. The three-veto cap between
+Only a new authorized version can replace it. The three-veto cap between
 payments remains, except during a confirmed authority rotation.
 
 Only the latest unvetoed version pays. An immediate successor invalidates
@@ -97,7 +106,7 @@ A compromised authority with a colluding destination wallet can redirect an
 eligible payment; there is no guaranteed reaction period after binding.
 
 `pay` requires the destination to be the
-paying wallet's associated token account, and `bind_wallet` rejects a zero
+paying wallet's associated token account, and both binding instructions reject a zero
 claim digest, a destination equal to the identity authority, the project or the
 vault PDA, and a submission past its `expires_at`; a PDA cannot co-sign in any
 case. `initialize` rejects a fee recipient equal to the owner
@@ -527,17 +536,19 @@ Classic immutable BPF loader deployments hash their complete executable data.
 The deploy script prints separate compiled and deployed hashes; they need not match
 when ProgramData reserves additional zero-filled capacity.
 
-The shared service in `workers/payment-executor/solana.ts` validates the current
-SQLite/D1 wallet consent and the finalized deployment before signing. Each role
+The signer in `apps/settlement/src/signer/solana.vibe` validates the current
+D1 wallet consent and the finalized deployment before signing. Each role
 holds a different test signer. The gas signer cannot be the owner or identity
 signer. It creates the recipient ATA idempotently and pays the exact bound
-version. The identity role prepares a `bind_wallet` transaction that names the
+version. An ordinary project running the approved upgraded program can receive
+a `bind_authorized_wallet` transaction signed by the identity role with
+the saved wallet proof. For direct binding, the identity role prepares a
+`bind_wallet` transaction that names the
 destination as a second required signer, signs its half, journals the bytes
 and returns them; the contributor's wallet signs the same bytes and the
 completed transaction is broadcast through the identity role, which checks
 both signatures against the journaled message first. The transaction must be
-completed within its blockhash lifetime, so the identity role never binds
-unattended. The account API reaches the identity role through a service
+completed within its blockhash lifetime. The account API reaches the identity role through a service
 binding: a signed-in contributor calls `POST /wallets/solana-bind/prepare` with
 the award ID to receive the half-signed transaction for their current claim
 and payout attempt, signs it in the wallet, and returns it with
