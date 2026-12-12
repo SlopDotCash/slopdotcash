@@ -565,7 +565,7 @@ function meaningfulJson(value: unknown): boolean {
 
 function parsedJson(text: string): { readonly value: unknown } | null {
   try {
-    return { value: JSON.parse(text) };
+      return { value: JSON.parse(text) };
   } catch {
     return null;
   }
