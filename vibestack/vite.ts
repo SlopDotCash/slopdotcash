@@ -251,12 +251,14 @@ function createVibeDepTracker() {
       return [];
     }
     const deps: CachedDep[] = [];
+    const unresolved: string[] = [];
     for (const spec of extractRelativeSpecifiers(text)) {
       const resolved = resolveRelativeImport(filePath, spec);
       if (resolved) deps.push({ file: resolved, paths: canonicalPaths(resolved) });
+      else unresolved.push(spec);
     }
     if (cache.size >= DEP_CACHE_LIMIT) cache.clear();
-    cache.set(filePath, { stamp, deps });
+    cache.set(filePath, { stamp, deps, unresolved });
     return deps;
   }
 
