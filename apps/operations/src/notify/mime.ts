@@ -200,6 +200,22 @@ export function stripControls(value: string): string {
 }
 
 /** @throws {never} */
+export function stripAngleDelimiters(value: string): string {
+  //@ ensures forall(k, 0 <= k && k < \result.length ==> !isControl(\result.charCodeAt(k)) && \result.charCodeAt(k) !== 32 && \result.charCodeAt(k) !== 60 && \result.charCodeAt(k) !== 62)
+  let clean = "";
+  let i = 0;
+  while (i < value.length) {
+    //@ invariant 0 <= i && i <= value.length
+    //@ invariant forall(k, 0 <= k && k < clean.length ==> !isControl(clean.charCodeAt(k)) && clean.charCodeAt(k) !== 32 && clean.charCodeAt(k) !== 60 && clean.charCodeAt(k) !== 62)
+    //@ decreases value.length - i
+    const code = value.charCodeAt(i);
+    if (!isControl(code) && code !== 32 && code !== 60 && code !== 62) clean = clean + value.slice(i, i + 1);
+    i = i + 1;
+  }
+  return clean;
+}
+
+/** @throws {never} */
 export function isAsciiText(value: string): boolean {
   //@ ensures \result <==> forall(k, 0 <= k && k < value.length ==> isPrintableAscii(value.charCodeAt(k)))
   let i = 0;
@@ -280,10 +296,10 @@ export function inboxMime(mail: InboxMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const deliveryId = stripControls(mail.deliveryId);
+  const deliveryId = stripAngleDelimiters(mail.deliveryId);
   const attempt = decimal(mail.attempt);
   const body = quotedPrintable(mail.text);
-  const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
+  const unsubscribeUrl = stripAngleDelimiters(mail.unsubscribeUrl);
   const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <slop-notice-${deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
@@ -294,7 +310,7 @@ export function adminMime(mail: AdminMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const messageId = stripControls(`<${mail.messageId}@slop.cash>`);
+  const messageId = `<${stripAngleDelimiters(mail.messageId)}@slop.cash>`;
   const body = quotedPrintable(mail.text);
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: ${messageId}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
