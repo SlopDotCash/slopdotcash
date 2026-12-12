@@ -171,7 +171,7 @@ export effect function readSecurityQueue() {
 
 effect function receivedTotals() {
   const row = try first(TotalsRow, sql`SELECT COUNT(*) AS received, COUNT(DISTINCT project_id) AS projects
-    FROM security_cases WHERE submission_state = 'verified'`)
+    FROM security_cases WHERE submission_state = 'verified' AND NOT ${depositHeldOn("security_cases.id")}`)
   return { received: row?.received ?? 0, projects: row?.projects ?? 0 }
 }
 

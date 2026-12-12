@@ -240,6 +240,7 @@ export effect function routineOwnerRanking(projectIds: ReadonlyArray<string>) {
   const ranked = try rows(RankedCase, sql`SELECT d.case_id FROM security_routine_decisions d JOIN security_cases c ON c.id = d.case_id
     WHERE d.mode = 'live' AND d.applied = 1 AND d.outcome = 'acknowledged'
       AND c.receipt_state = 'triaging' AND c.appeal_state = 'none'
+      AND NOT ${depositHeldOn("c.id")}
       AND c.project_id IN (SELECT value FROM json_each(${JSON.stringify(projectIds)}))
       AND d.id = (SELECT MAX(x.id) FROM security_routine_decisions x WHERE x.case_id = d.case_id AND x.applied = 1)
     ORDER BY CASE d.plausible_severity WHEN 'critical' THEN 5 WHEN 'high' THEN 4 WHEN 'medium' THEN 3 WHEN 'low' THEN 2 WHEN 'informational' THEN 1 ELSE 0 END DESC,

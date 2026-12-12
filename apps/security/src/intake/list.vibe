@@ -136,6 +136,7 @@ function listedRoles(actor: Actor, standing: CaseStanding, stored: StoredIntake,
   const authority: Authority = { ...noAuthority, epoch: listEpoch, technical: technical ? self : [], moderators: moderator ? self : [] }
   const model = caseOf(standing, stored.report_version, { authority, triagers: triager ? self : [] })
   const roles = new Set<CaseRole>()
+  if (heldFor(model, viewer)) return roles
   if (technicalNow(model, viewer, listEpoch)) roles.add("security-maintainer")
   if (triagerNow(model, viewer, listEpoch)) roles.add("triager")
   if (moderatorNow(model, viewer, listEpoch) && (model.appeal === "AppealOpen" || model.relatedReview === "ReviewPending")) roles.add("dispute")
@@ -157,7 +158,7 @@ effect function visible(actor: Actor) {
   const ranking = try routineOwnerRanking(projects.scoped)
   const rankOf = new Map(ranking.map((rankedCase, index) => [rankedCase, index]))
   const [firstMissing, ...moreMissing] = ranking.filter((rankedCase) => !recent.some((row) => row.case_id === rankedCase))
-  const older = firstMissing === undefined ? [] : try rows(SubmissionRow, sql`SELECT s.* FROM security_submissions s JOIN security_submission_intake i ON i.submission_id=s.id WHERE s.reporter_github_id<>${actor.githubId} AND i.case_id IN ${list([firstMissing, ...moreMissing])}`)
+  const older = firstMissing === undefined ? [] : try rows(SubmissionRow, sql`SELECT s.* FROM security_submissions s JOIN security_submission_intake i ON i.submission_id=s.id WHERE s.reporter_github_id<>${actor.githubId} AND NOT ${depositHeldOn("i.case_id")} AND i.case_id IN ${list([firstMissing, ...moreMissing])}`)
   const candidates = [...recent, ...older]
   const stored = new Map((try allChunked(StoredIntake, [...own, ...candidates].map((row) => row.id), (chunk) => sql`SELECT * FROM security_submission_intake WHERE submission_id IN ${list(chunk)}`)).map((row) => [row.submission_id, row]))
   const caseIds = [...new Set([...stored.values()].map((row) => row.case_id))]
