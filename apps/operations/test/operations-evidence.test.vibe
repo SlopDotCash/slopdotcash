@@ -10,7 +10,7 @@ import { repoRoot } from "@repo/platform/testing/paths"
 import { asFetch, parsedJson } from "@repo/platform/testing/quotes"
 import { FormData, Request as ApiRequest, Response } from "miniflare"
 import { InspectRefused, InspectUsage, inspect } from "../src/programs/inspect.vibe"
-import { AgentClientsRefused, agentClientGate, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
+import { AgentClientsRefused, agentClientGate, coveredBy4821, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
 import { EvidenceRefused, type Verification, sealEvidence, validateEvidence } from "../src/release/evidence/bundle.vibe"
 import { captureEvidence, committedBuild, remoteArtifactPaths, servedArtifacts } from "../src/release/evidence/capture.vibe"
 import { evidence } from "../src/release/evidence/command.vibe"
@@ -503,6 +503,20 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const cutover = try gate(head)
     served.revision = skippedServedRevisions[1]
     const skippedOnce = try gate(head)
+    const prior = "1c64b1185cce9f3c5475655436ff8ed78360aea3"
+    const promotion = "c439eba9572aead877c5ae8cdf50aaafae1e91b9"
+    const files4821 = ["docs/migration.md", "apps/operations/test/operations-evidence.test.vibe", "apps/operations/src/release/evidence/agentClients.vibe", "apps/operations/src/release/evidence/command.vibe"]
+    served.revision = prior
+    const noMatchingHistory = try gate(head)
+    try Effect.try(() => assert.deepStrictEqual([
+      coveredBy4821(prior, promotion, ["contributor-skill"], files4821),
+      coveredBy4821(head, promotion, ["contributor-skill"], files4821),
+      coveredBy4821(prior, head, ["contributor-skill"], files4821),
+      coveredBy4821(prior, promotion, ["slop-skill", "contributor-skill"], files4821),
+      coveredBy4821(prior, promotion, ["contributor-skill"], [...files4821, "skills/slop/SKILL.md"]),
+      coveredBy4821(prior, promotion, ["contributor-skill"], [...files4821.slice(1), "README.md"]),
+      noMatchingHistory,
+    ], [true, false, false, false, false, false, "the agent-client records must be a non-empty regular file within 1 MiB"]))
     served.revision = head
     const nothingChanged = try gate(unrelated)
     const dependencyChanged = try gate(dependencyOnly)
