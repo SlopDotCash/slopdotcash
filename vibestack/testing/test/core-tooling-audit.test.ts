@@ -658,3 +658,30 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("upgrade manifest symlinked directories", () => {
+  it("does not remove a file outside the project through a symlinked directory in the manifest", async () => {
+    const outer = makeTempDir("vibestack-upgrade-link-");
+    const root = path.join(outer, "project");
+    const outside = path.join(outer, "outside");
+    fs.mkdirSync(outside, { recursive: true });
+    const victim = path.join(outside, "victim.txt");
+    fs.writeFileSync(victim, "keep-me");
+    const localPkg = path.resolve(import.meta.dirname, "../../..");
+    const relSpec = path.relative(root, localPkg).split(path.sep).join("/");
+    writeTree(root, {
+      "package.json": JSON.stringify({
+        name: "upgrade-link-test",
+        type: "module",
+        devDependencies: { vibestack: `file:${relSpec.startsWith(".") ? relSpec : `./${relSpec}`}` },
+      }),
+      [MANIFEST_PATH]: JSON.stringify({
+        version: "0.3.4",
+        files: { "link/victim.txt": createHash("sha256").update("keep-me").digest("hex") },
+      }),
+    });
+    fs.symlinkSync(outside, path.join(root, "link"), "dir");
+    await upgradeProject(root, { from: localPkg, warn: () => {} });
+    expect(fs.readFileSync(victim, "utf8")).toBe("keep-me");
+  });
+});
