@@ -278,7 +278,22 @@ export function aggregateLeaderboard(lbInput: unknown) {
         projectId: asString(r.projectId),
       };
     }),
-    contributors: asArray(lb.leaders).length,
+    contributors: new Set(
+      asArray(lb.leaders)
+        .map((entry) => {
+          const leader = asRecord(entry);
+          const actor = asRecord(leader?.actor);
+          const name = (value: unknown) => {
+            const text = typeof value === "string" ? value.trim() : "";
+            return text === "" ? null : text;
+          };
+          const id = name(actor?.id) ?? name(leader?.actorId);
+          if (id !== null) return `id:${id}`;
+          const login = name(actor?.login) ?? name(leader?.login);
+          return login === null ? null : `login:${login.toLowerCase()}`;
+        })
+        .filter((key): key is string => key !== null),
+    ).size,
     outcomes: Object.values(cats).reduce((sum, x) => sum + x, 0),
     mergedPullRequests: cats["merged-pull-request"] ?? 0,
     substantiveReviews: cats["substantive-review"] ?? 0,
