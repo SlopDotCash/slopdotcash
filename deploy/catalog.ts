@@ -212,7 +212,26 @@ function stripJsonComments(text: string): string {
     if (ch === "/" && next === "*") {
       const end = text.indexOf("*/", index + 2);
       index = end === -1 ? text.length : end + 2;
+      out += " ";
       continue;
+    }
+    if (ch === ",") {
+      let look = index + 1;
+      while (look < text.length) {
+        const ahead = text[look] ?? "";
+        if (/\s/u.test(ahead)) look += 1;
+        else if (ahead === "/" && text[look + 1] === "/") {
+          const end = text.indexOf("\n", look);
+          look = end === -1 ? text.length : end;
+        } else if (ahead === "/" && text[look + 1] === "*") {
+          const end = text.indexOf("*/", look + 2);
+          look = end === -1 ? text.length : end + 2;
+        } else break;
+      }
+      if (text[look] === "}" || text[look] === "]") {
+        index += 1;
+        continue;
+      }
     }
     if (ch === "\"") quoted = true;
     out += ch;

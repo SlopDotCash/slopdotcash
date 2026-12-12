@@ -287,6 +287,37 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
   });
 });
 
+describe("reviewed config loading", () => {
+  it("loads reviewed configs written as JSONC with trailing commas", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-jsonc-test-"));
+    try {
+      const wranglerDir = path.join(tmpDir, "apps", "x", "wrangler");
+      fs.mkdirSync(wranglerDir, { recursive: true });
+      const configPath = path.join(wranglerDir, "x.staging.jsonc");
+      fs.writeFileSync(
+        configPath,
+        [
+          "{",
+          '  // staging worker',
+          '  "name": "x-staging",',
+          '  "vars": { "SLOP_ENVIRONMENT": "staging", "NOTE": "keep ,} and // here", },',
+          '  "routes": [{ "pattern": "staging.example.com", },], /* done */',
+          "}",
+        ].join("\n"),
+        "utf8",
+      );
+      const reviewed = loadReviewedConfigs(tmpDir);
+      expect(reviewed).toHaveLength(1);
+      expect(reviewed[0]?.file.name).toBe("x-staging");
+      expect(reviewed[0]?.file.vars?.NOTE).toBe("keep ,} and // here");
+      fs.writeFileSync(configPath, '{"name":"x-staging","vars":{"A":1/**/2}}', "utf8");
+      expect(() => loadReviewedConfigs(tmpDir)).toThrow();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
 const SlopWorkerdStack = Alchemy.Stack(
   "SlopWorkerdDeployTest",
   {
