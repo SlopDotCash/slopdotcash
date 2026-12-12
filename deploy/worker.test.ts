@@ -318,6 +318,52 @@ describe("reviewed config loading", () => {
   });
 });
 
+describe("staging isolation for rate limits and signer stack", () => {
+  it("refuses shared ratelimit namespaces and production signer settings in staging", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const sharedRateLimitConfigs = reviewed.map((entry) =>
+      entry.app === "backend" && entry.worker === "identity" && entry.environment === "Staging"
+        ? {
+            ...entry,
+            file: {
+              ...entry.file,
+              ratelimits: (entry.file.ratelimits ?? []).map((limit, index) =>
+                index === 0 ? { ...limit, namespace_id: "81001" } : limit,
+              ),
+            },
+          }
+        : entry,
+    );
+    expect(findConfigIsolationIssue(sharedRateLimitConfigs)).toContain(
+      "share ratelimit:81001: staging and production must never share a resource",
+    );
+
+    const stagingVars = (vars: Record<string, string>) =>
+      reviewed.map((entry) =>
+        entry.app === "settlement" && entry.worker === "attester" && entry.environment === "Staging"
+          ? { ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars } } }
+          : entry,
+      );
+    expect(findConfigIsolationIssue(stagingVars({ SIGNER_STACK: "production" }))).toContain(
+      'runs staging signer stack "production"',
+    );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
+      'references mainnet marker "base-mainnet"',
+    );
+    expect(
+      findConfigIsolationIssue(
+        stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),
+      ),
+    ).toContain('references mainnet marker "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"');
+    expect(findConfigIsolationIssue(stagingVars({ BASE_CHAIN_ID: "0x2105" }))).toContain(
+      "references mainnet chain 0x2105",
+    );
+    expect(findConfigIsolationIssue(stagingVars({ BASE_CHAIN_ID: "08453" }))).toContain(
+      "references mainnet chain 08453",
+    );
+  });
+});
+
 const SlopWorkerdStack = Alchemy.Stack(
   "SlopWorkerdDeployTest",
   {
