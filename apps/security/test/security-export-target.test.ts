@@ -27,6 +27,10 @@ describe("scanner export target resolution", () => {
       { kind: "file", path: "packages/demo/src/esm.ts", manifest: "packages/demo/package.json" },
     );
     assert.deepStrictEqual(
+      resolveImport("apps/security/src/main.ts", "@repo/demo", workspace({ ".": ["./src/missing.ts", "./src/cjs.ts"] })),
+      { kind: "file", path: "packages/demo/src/cjs.ts", manifest: "packages/demo/package.json" },
+    );
+    assert.deepStrictEqual(
       resolveImport("apps/security/src/main.ts", "@repo/demo", workspace({ ".": { types: "./src/types.d.ts" } })),
       { kind: "unresolved" },
     );
