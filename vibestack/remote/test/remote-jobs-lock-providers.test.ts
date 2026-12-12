@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
 import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
-import { withLock, withLockBy } from "../lock.ts";
+import { appendJsonlRotated, withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
@@ -267,6 +267,33 @@ describe("lock", () => {
     expect(await withLockBy(lock, Date.now() + 300, () => "ran", "missed")).toBe("ran");
     fs.writeFileSync(lock, "not a lock");
     await expect(withLock(lock, () => "ran")).rejects.toThrow();
+  }, 60_000);
+
+  it("keeps a record appended while another rotation holds the log lock, and still records one when the lock can never be taken", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-jsonl-"));
+    dirs.push(dir);
+    const file = path.join(dir, "runs.jsonl");
+    const lock = path.join(dir, "runs-log.lock");
+    fs.writeFileSync(file, '{"run":"old-1","pad":"xxxxxxxxxx"}\n{"run":"old-2","pad":"xxxxxxxxxx"}\n{"run":"old-3","pad":"xxxxxxxxxx"}\n');
+    let release!: () => void;
+    let entered!: () => void;
+    const held = withLock(lock, () => new Promise<void>((resolve) => { release = resolve; entered(); }));
+    await new Promise<void>((resolve) => { entered = resolve; });
+    // The holder is mid-rotation: it has read the lines it will keep, and rewrites the file whole.
+    const kept = fs.readFileSync(file, "utf8").trimEnd().split("\n").slice(-2).join("\n") + "\n";
+    const appending = appendJsonlRotated(file, { run: "new" }, lock, 64, 2);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fs.readFileSync(file, "utf8")).not.toContain('"new"');
+    fs.writeFileSync(file, kept);
+    release();
+    await held;
+    await appending;
+    expect(fs.readFileSync(file, "utf8")).toBe('{"run":"old-3","pad":"xxxxxxxxxx"}\n{"run":"new"}\n');
+
+    const unusable = path.join(dir, "not-a-lock");
+    fs.writeFileSync(unusable, "not a lock");
+    await appendJsonlRotated(file, { run: "fallback" }, unusable, 64, 2);
+    expect(fs.readFileSync(file, "utf8")).toContain('{"run":"fallback"}');
   }, 60_000);
 });
 
