@@ -1,8 +1,9 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { defaultProvision, jobKey, Outage, refusesUpload, type Invocation } from "../client.ts";
+import { changedSubmodules, defaultProvision, jobKey, Outage, refusesUpload, type Invocation } from "../client.ts";
 import { boxHomeFiles, loadMachine, packRemote } from "../machine.ts";
 import { boxRequirements, isOutput, parseRemoteProject, requirementsFor, returnsToLaptop, route, scriptOf, type Requirements } from "../project.ts";
 import { writeFiles } from "./files.ts";
@@ -190,5 +191,26 @@ describe("shared spec results", () => {
       if (before === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = before;
     }
+  });
+});
+
+describe("changed submodules", () => {
+  it("names a dirty submodule whose path contains spaces, brackets or non-ASCII, and not a clean one", async () => {
+    const gitIn = (cwd: string, ...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always", ...args], { cwd, stdio: "pipe" });
+    const lib = project("sub-lib", { "index.ts": "export {}\n" });
+    gitIn(lib, "init", "-q", "-b", "main");
+    gitIn(lib, "add", "-A");
+    gitIn(lib, "commit", "-qm", "init");
+    const app = project("sub-app", { "package.json": "{}" });
+    gitIn(app, "init", "-q", "-b", "main");
+    gitIn(app, "add", "-A");
+    gitIn(app, "commit", "-qm", "init");
+    const dirty = ["vendor/my lib", "vendor/lib[1]", "vendor/라이브"];
+    for (const sub of [...dirty, "vendor/plain"]) gitIn(app, "submodule", "add", "-q", lib, sub);
+    gitIn(app, "commit", "-qm", "submodules");
+    expect(await changedSubmodules(app)).toEqual([]);
+    for (const sub of dirty) fs.appendFileSync(path.join(app, sub, "index.ts"), "// dirty\n");
+    expect((await changedSubmodules(app)).sort()).toEqual([...dirty].sort());
   });
 });
