@@ -1,0 +1,19 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { validHttpsUrl, visibleLength } from "../src/sponsors/routes.vibe"
+
+describe("sponsor programme text", () => {
+  it("invisible characters do not count toward the sponsor name minimum", () => {
+    assert.strictEqual(visibleLength("\u200b\u200b"), 0)
+    assert.strictEqual(visibleLength("\u202e\u2800"), 0)
+    assert.strictEqual(visibleLength("Acme"), 4)
+    assert.strictEqual(visibleLength("🚀🚀"), 2)
+  })
+
+  it("invisible and bidi characters must not hide in a sponsor URL", () => {
+    assert.strictEqual(validHttpsUrl("https://acme.example/rules.md"), true)
+    assert.strictEqual(validHttpsUrl("https://exa\u200bmple.com/"), false)
+    assert.strictEqual(validHttpsUrl("https://example.com/\u202etxt"), false)
+    assert.strictEqual(validHttpsUrl("https://example.com/\u200b"), false)
+  })
+})

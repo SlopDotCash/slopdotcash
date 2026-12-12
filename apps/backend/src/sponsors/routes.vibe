@@ -50,8 +50,14 @@ const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const digestPattern = /^[0-9a-f]{64}$/u
 const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
 
-function validHttpsUrl(raw: string): boolean {
-  if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/u
+
+export function visibleLength(text: string): number {
+  return [...text.replace(/[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu, "")].length
+}
+
+export function validHttpsUrl(raw: string): boolean {
+  if (raw.length < 9 || raw.length > 500 || invisibleText.test(raw) || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
   const parsed = URL.parse(raw)
   return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
 }
@@ -94,7 +100,7 @@ effect function createHandler(actor: Actor) {
     throw refused(403, "sponsor_cannot_own_project", "A sponsor programme must fund a project the sponsor does not own.")
   }
   const sponsorName = input.sponsorName.trim()
-  if ([...sponsorName].length < 2 || [...sponsorName].length > 120) throw badRequest("sponsorName must be 2 to 120 characters.")
+  if (visibleLength(sponsorName) < 2 || [...sponsorName].length > 120) throw badRequest("sponsorName must be 2 to 120 characters.")
   const sponsorWebsite = input.sponsorWebsite === undefined || input.sponsorWebsite === null || input.sponsorWebsite.trim() === ""
     ? null
     : input.sponsorWebsite.trim()
