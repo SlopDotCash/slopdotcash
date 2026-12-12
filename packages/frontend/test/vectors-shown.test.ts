@@ -21,6 +21,14 @@ describe("shown", () => {
     expect(shown({ $object: { a: 1 } })).not.toBe(shown({ a: 1 }));
     expect(shown(new Date(Number.NaN))).not.toBe(shown(null));
     expect(shown(new Date(Number.NaN))).not.toBe(shown({ $date: "invalid" }));
+    expect(shown(/x/)).not.toBe(shown(new Error("y")));
+    expect(shown(/x/)).not.toBe(shown({}));
+    expect(shown(/x/)).not.toBe(shown(/y/));
+    expect(shown(new Uint8Array([1, 2]))).not.toBe(shown({ 0: 1, 1: 2 }));
+    expect(shown(new Uint8Array([1, 2]))).not.toBe(shown(new Uint8Array([1, 3])));
+    expect(shown(new Number(1))).not.toBe(shown(1));
+    expect(shown(() => 1)).not.toBe(shown(Symbol("a")));
+    expect(shown(Symbol("a"))).not.toBe(shown(Symbol("b")));
     expect(shown("plain")).toBe(shown("plain"));
     expect(shown({ a: 1 })).toBe(shown({ a: 1 }));
   });
