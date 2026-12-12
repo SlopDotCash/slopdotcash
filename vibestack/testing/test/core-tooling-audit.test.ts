@@ -658,3 +658,33 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard non-script helpers (run265)", () => {
+  it("tracks .vue and .yaml helpers a vibe module imports, and no others", () => {
+    const dir = makeTempDir("vibestack-vite-vue-");
+    const entry = path.join(dir, "entry.vibe");
+    fs.writeFileSync(entry, 'import Widget from "./widget.vue";\nimport data from "./data.yaml";\nexport const e = [Widget, data];\n');
+    fs.writeFileSync(path.join(dir, "widget.vue"), "<template><div /></template>\n");
+    fs.writeFileSync(path.join(dir, "data.yaml"), "key: value\n");
+    fs.writeFileSync(path.join(dir, "unrelated.vue"), "<template><span /></template>\n");
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => "export const e = 1;\n",
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({
+      environments: { client: { moduleGraph: { idToModuleMap: new Map([[entry, { file: entry, importers: [] }]]) } } },
+    });
+    const watch = vibePlugin.watchChange as (id: string, change: { event: string }) => void;
+    watch(path.join(dir, "widget.vue"), { event: "update" });
+    watch(path.join(dir, "data.yaml"), { event: "update" });
+    watch(path.join(dir, "unrelated.vue"), { event: "update" });
+    expect(seen).toEqual(["widget.vue", "data.yaml"]);
+  });
+});
