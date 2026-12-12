@@ -4,9 +4,18 @@ import tokens from "@repo/design-system/tokens.json" with { type: "json" };
 
 const groups: Record<string, unknown> = tokens;
 const names = (group: string) => Object.keys(groups[group] ?? {});
+const motionNames = (key: string) => Object.keys(((groups.motion ?? {}) as Record<string, Record<string, unknown>>)[key] ?? {});
+// Every token group generate.ts turns into utilities is named here, so a later
+// token utility replaces an earlier one instead of both reaching the element,
+// where stylesheet order rather than argument order would decide.
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: names("text"), radius: names("rounded"), shadow: names("shadow"), blur: names("blur"), animate: names("animate") },
+    theme: {
+      text: names("text"), radius: names("rounded"), shadow: names("shadow"), blur: names("blur"), animate: names("animate"),
+      font: names("font"), "font-weight": names("weight"), leading: names("leading"), tracking: names("tracking"),
+      ease: motionNames("ease"), "drop-shadow": names("dropShadow"),
+    },
+    classGroups: { z: [{ z: names("z") }], duration: [{ duration: motionNames("duration") }] },
   },
 });
 
