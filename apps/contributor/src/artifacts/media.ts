@@ -262,6 +262,7 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       const bits = view.getUint32(dataStart + 1, true);
+      if (bits >>> 29 !== 0) return null;
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
       hasStillPayload ||= available >= 256;
