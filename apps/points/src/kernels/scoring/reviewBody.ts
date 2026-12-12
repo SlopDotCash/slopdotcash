@@ -33,9 +33,18 @@ export const approvalScoringEndsAt = 1790812800000;
 
 /** @throws {never} */
 export function isStrippedMarkup(code: number): boolean {
+  // Markup characters, plus every BMP Default_Ignorable_Code_Point: invisible
+  // format characters (including ZWNJ/ZWJ, whose joined letters still count)
+  // are not substantive review text. See spec/points/reviews.md, "A review is
+  // empty unless it is an approval or a change request with twenty substantive
+  // characters or an inline comment".
   return code === 35 || code === 42 || code === 95 || code === 62 || code === 96 || code === 126 || code === 91
     || code === 93 || code === 40 || code === 41 || code === 33 || code === 45 || code === 173
-    || (code >= 8203 && code <= 8205) || code === 8288 || code === 65279;
+    || code === 847 || code === 1564 || (code >= 4447 && code <= 4448)
+    || (code >= 6068 && code <= 6069) || (code >= 6155 && code <= 6159)
+    || (code >= 8203 && code <= 8207) || (code >= 8234 && code <= 8238)
+    || (code >= 8288 && code <= 8303) || code === 12644 || (code >= 65024 && code <= 65039)
+    || code === 65279 || code === 65440 || (code >= 65520 && code <= 65528);
 }
 
 /** @throws {never} */
