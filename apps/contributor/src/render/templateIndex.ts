@@ -129,7 +129,7 @@ function casefoldPath(path: string): string {
   return path.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u00df", "ss").replaceAll("\u03c2", "\u03c3");
 }
 
-const windowsDeviceSegment = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/iu;
+const windowsDeviceSegment = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu;
 
 function windowsUnsafeSegment(segment: string): boolean {
   const control = [...segment].some((character) => {
