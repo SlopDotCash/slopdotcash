@@ -14,7 +14,7 @@ import {
 } from "../src/submissionFee/solanaProgram.ts";
 
 describe("submissionSettlement inner instructions", () => {
-  it('refuses a transaction record that lists one inner-instruction group twice instead of keeping only the last group (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract\'s finalized events")', () => {
+  it(`refuses a transaction record that lists one inner-instruction group twice instead of keeping only the last group (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => {
     const programId = SOLANA_SUBMISSION_FEE_PROGRAM_ID ?? "";
     const payer = SOLANA_SUBMISSION_FEE_KEPT_TO;
     const mint = SOLANA_SUBMISSION_FEE_MINT;
