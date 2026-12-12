@@ -134,7 +134,14 @@ function list(value: unknown, field: string, min: number, max: number, each: (en
 
 /** @throws {never} */
 export function canonical(value: unknown): string {
-  return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map((entry) => canonical(entry)).join(",")}]`;
+  if (isRecord(value)) {
+    const entries = Object.keys(value).sort()
+      .filter((key) => value[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value ?? null) ?? "null";
 }
 
 /** @throws {never} */
