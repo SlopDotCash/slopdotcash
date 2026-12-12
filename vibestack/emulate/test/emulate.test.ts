@@ -2172,6 +2172,15 @@ describe("emulate/hardening", () => {
       sock.destroy();
     }
 
+    // A leading BOM is valid text, not stripped by UTF-8 validation.
+    {
+      const { sock } = await openWs();
+      sock.write(makeMaskedClientFrame(0x1, Buffer.from([0xef, 0xbb, 0xbf, 0x68, 0x69])));
+      await waitUntil(() => texts.length === 2);
+      expect(texts).toEqual(["héi", "\uFEFFhi"]);
+      sock.destroy();
+    }
+
     // Malformed close frames: 1-byte payload, reserved/out-of-range codes
     // (never echoed back), and a non-UTF-8 reason.
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03])), 1002, "invalid_close_payload");
@@ -2194,6 +2203,15 @@ describe("emulate/hardening", () => {
       sock.write(makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8]), Buffer.from("bye")])));
       await waitUntil(() => closes.length > before);
       expect(closes[closes.length - 1]).toEqual({ code: 1000, reason: "bye" });
+      // A BOM-prefixed close reason is likewise kept whole.
+      const bomBefore = closes.length;
+      const bom = await openWs();
+      bom.sock.write(
+        makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8, 0xef, 0xbb, 0xbf]), Buffer.from("bye")])),
+      );
+      await waitUntil(() => closes.length > bomBefore);
+      expect(closes[closes.length - 1]).toEqual({ code: 1000, reason: "\uFEFFbye" });
+      bom.sock.destroy();
       const closeFrame = decodeServerFrames(Buffer.concat(chunks)).find((f) => f.opcode === 0x8);
       expect(closeFrame?.payload.readUInt16BE(0)).toBe(1000);
       sock.destroy();
