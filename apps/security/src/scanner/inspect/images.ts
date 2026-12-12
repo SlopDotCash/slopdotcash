@@ -220,8 +220,60 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   return end !== null && bytes.length <= align4(end);
 }
 
+function base128(bytes: Uint8Array, start: number): readonly [number, number] | null {
+  let value = 0;
+  for (let index = start; index < Math.min(start + 5, bytes.length); index += 1) {
+    const byte = at(bytes, index);
+    if (index === start && byte === 0x80) return null;
+    value = value * 128 + (byte & 0x7f);
+    if (value > 0xffffffff) return null;
+    if ((byte & 0x80) === 0) return [value, index + 1];
+  }
+  return null;
+}
+
 function wellFormedWoff2(bytes: Uint8Array): boolean {
-  return bytes.length >= 48 && uint32(bytes, 0) === 0x774f4632 && uint32(bytes, 8) === bytes.length && uint16(bytes, 12) > 0 && uint16(bytes, 14) === 0;
+  if (bytes.length < 48 || uint32(bytes, 0) !== 0x774f4632 || uint32(bytes, 8) !== bytes.length || uint16(bytes, 14) !== 0) return false;
+  const count = uint16(bytes, 12);
+  const compressedSize = uint32(bytes, 20);
+  if (count === 0 || uint32(bytes, 16) === 0 || compressedSize === 0) return false;
+  let offset = 48;
+  for (let table = 0; table < count; table += 1) {
+    if (offset >= bytes.length) return false;
+    const flags = at(bytes, offset);
+    offset += 1;
+    const tag = flags & 0x3f;
+    const transform = flags >> 6;
+    if (tag === 0x3f) {
+      if (offset + 4 > bytes.length || !printableTag(bytes, offset)) return false;
+      offset += 4;
+    }
+    const original = base128(bytes, offset);
+    if (original === null) return false;
+    offset = original[1];
+    const transformed = tag === 10 || tag === 11 ? transform !== 3 : tag === 3 && transform === 1;
+    if ((tag === 10 || tag === 11) && transform !== 0 && transform !== 3) return false;
+    if (tag !== 10 && tag !== 11 && tag !== 3 && transform !== 0) return false;
+    if (transformed) {
+      const length = base128(bytes, offset);
+      if (length === null) return false;
+      offset = length[1];
+    }
+  }
+  const streamEnd = offset + compressedSize;
+  if (streamEnd > bytes.length) return false;
+  let end = streamEnd;
+  for (const [offsetAt, lengthAt] of [[28, 32], [40, 44]] as const) {
+    const rangeOffset = uint32(bytes, offsetAt);
+    const rangeLength = uint32(bytes, lengthAt);
+    if (rangeLength === 0) {
+      if (rangeOffset !== 0) return false;
+      continue;
+    }
+    if (rangeOffset < end || rangeOffset + rangeLength > bytes.length) return false;
+    end = rangeOffset + rangeLength;
+  }
+  return bytes.length <= align4(end);
 }
 
 const IMAGE_FORMATS = [
