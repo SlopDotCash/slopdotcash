@@ -626,7 +626,14 @@ every item a changed item's text or links name and every item that names
 it (cross-references, reverts, "fixes" and "closes"), issues and the pull
 requests that close or reference them, pull requests sharing a commit, an
 accepted implementation digest or a retained commit credit with a changed
-one, and the item that owns a changed review or comment. When a relation
+one, and the item that owns a changed review or comment. Every item the
+closure reaches through a group, and every changed item, is followed one
+reference step (what its own text and links name, and what names it); an
+item reached only through a reference is not followed further by
+reference. An event-log record that carries a repository node id is matched
+to a registered repository by that id alone; a record without one is
+matched by the registered name or an alias, because a wrong match can only
+cause more reading. When a relation
 cannot be told from the base, the delta reads more, never less. Pull
 requests merged and items closed since that time and up to the run's
 cutoff are listed as new, and base items merged or closed before the

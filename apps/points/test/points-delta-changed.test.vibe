@@ -132,6 +132,9 @@ describe(`Find what changed since the base (${rule})`, () => {
           { seq: 5, event: "issue_comment", action: "created", repositoryNodeId: "R_elsewhere", repository: repository, itemNumber: world.pulls.paired, nodeIds: ["PR_elsewhere"], receivedAt: after(6) },
         )
         const read = try delta(world, log, base)
+        const nameless = deltaWorld(world)
+        nameless.events.push({ seq: 6, event: "pull_request", action: "edited", repository: "ADA/Widgets", itemNumber: world.pulls.bulk, nodeIds: [], receivedAt: after(7) })
+        const byName = try delta(world, nameless, base)
         log.logDown = true
         const down = try delta(world, log, base)
         try check(() => {
@@ -141,6 +144,7 @@ describe(`Find what changed since the base (${rule})`, () => {
           assert.isFalse(read.changed.nodeIds.has("PR_elsewhere"))
           assert.strictEqual(read.changed.sources.search, 0)
           assert.deepStrictEqual([read.changed.logSeq, read.changed.sources.logRead], [5, true])
+          assert.deepStrictEqual([...byName.changed.nodeIds], [world.ids.bulk])
           assert.deepStrictEqual([down.changed.logSeq, down.changed.sources.logRead, down.changed.sources.log, down.changed.nodeIds.size], [3, false, 0, 0])
         })
       })
@@ -183,7 +187,7 @@ describe(`Find what changed since the base (${rule})`, () => {
     }
   })
 
-  it.live("editing one member of a joint unit pulls in all members, and a changed pull request pulls in a merge whose body reverts it", () => effect {
+  it.live("editing one member of a joint unit pulls in all members and what an unchanged member reverts, and a changed pull request pulls in a merge whose body reverts it", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -191,12 +195,16 @@ describe(`Find what changed since the base (${rule})`, () => {
         const { work, value } = collected.collection
         const reverting = { ...collected, collection: { ...collected.collection, work: { ...work, outcomes: work.outcomes.map((outcome) => outcome.id === world.ids.bulk ? { ...outcome, body: `Reverts #${world.pulls.closed}` } : outcome) } } }
         const joint = { ...collected, collection: { ...collected.collection, value: { ...value, jointValueDecisions: [{ sourceId: world.ids.bulk, decision: { status: "assessed", record: { sources: [{ id: world.ids.bulk }, { id: world.ids.closed }] } } }] } } }
+        const jointReverting = { ...joint, collection: { ...joint.collection, work: { ...work, outcomes: work.outcomes.map((outcome) => outcome.id === world.ids.bulk ? { ...outcome, body: `Reverts #${world.pulls.stacked}` } : outcome) } } }
         try Effect.try(() => touch(world, world.pulls.closed, after(10)))
         const viaJoint = try delta(world, deltaWorld(world), joint)
+        const viaMember = try delta(world, deltaWorld(world), jointReverting)
         const viaRevert = try delta(world, deltaWorld(world), reverting)
         const plain = try delta(world, deltaWorld(world), collected)
         try check(() => {
           assert.isTrue(viaJoint.changed.nodeIds.has(world.ids.bulk))
+          assert.isFalse(viaJoint.changed.nodeIds.has(world.ids.stacked))
+          assert.isTrue(viaMember.changed.nodeIds.has(world.ids.stacked))
           assert.isTrue(viaRevert.changed.nodeIds.has(world.ids.bulk))
           assert.isFalse(plain.changed.nodeIds.has(world.ids.bulk))
           assert.isTrue(plain.changed.nodeIds.has(world.ids.closed))
