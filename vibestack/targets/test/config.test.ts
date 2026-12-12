@@ -576,3 +576,16 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
     ]);
   });
 });
+
+describe("run263a config driver names", () => {
+  it("keeps a driver named __proto__ as an own driver", () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "proto-driver", private: true }),
+      "vibestack.json": '{"drivers":{"__proto__":"run-it","normal":"run-normal"}}',
+    });
+    const drivers = loadConfig(root).rootOwner.drivers;
+    expect(Object.hasOwn(drivers, "__proto__")).toBe(true);
+    expect(drivers["__proto__"]?.command).toBe("run-it");
+    expect(drivers.normal?.command).toBe("run-normal");
+  });
+});
