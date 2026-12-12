@@ -104,7 +104,9 @@ function maskNonCode(text: string): string {
       }
       continue;
     }
-    const tail = out.slice(-129).trimEnd();
+    let tailEnd = out.length;
+    while (tailEnd > 0 && /\s/u.test(out[tailEnd - 1] ?? "")) tailEnd -= 1;
+    const tail = out.slice(Math.max(0, tailEnd - 129), tailEnd);
     if (char === "/" && (next === "/" || next === "*")) {
       const end = next === "/" ? text.indexOf("\n", index) : text.indexOf("*/", index + 2);
       const stop = end === -1 ? text.length : next === "/" ? end : end + 2;
@@ -204,6 +206,7 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
 export function resolveImport(from: string, specifier: string, workspace: Workspace): Resolved {
   if (specifier.startsWith("./") || specifier.startsWith("../")) return located(posix.normalize(posix.join(posix.dirname(from), specifier)), workspace);
   if (specifier.startsWith("node:")) return { kind: "external" };
+  if (specifier.trim() === "" || specifier === "." || specifier === ".." || specifier.startsWith("/") || /^[a-z][a-z0-9+.-]*:/iu.test(specifier)) return { kind: "unresolved" };
   const owner = [...workspace.packages]
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
     .sort((left, right) => right.name.length - left.name.length)[0];
