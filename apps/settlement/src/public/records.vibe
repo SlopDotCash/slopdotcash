@@ -31,7 +31,7 @@ function cursorNumber(raw: string | null) {
 }
 
 export function cursorOf(query: URLSearchParams): Cursor | undefined {
-  if ([...query.keys()].some((key) => key !== "after" && key !== "through") || (query.has("after") && !query.has("through"))) return undefined
+  if ([...query.keys()].some((key) => key !== "after" && key !== "through") || query.getAll("after").length > 1 || query.getAll("through").length > 1 || (query.has("after") && !query.has("through"))) return undefined
   return { after: query.has("after") ? cursorNumber(query.get("after")) : 0, through: query.has("through") ? cursorNumber(query.get("through")) : undefined }
 }
 
