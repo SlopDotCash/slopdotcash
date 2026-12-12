@@ -794,6 +794,18 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(await runPackageCommand(["--dry-run", "--target", "docker", everyDir])).toBe(0);
     expect(await runPackageCommand([makeTempDir("vs-pkg-empty-")])).toBe(0);
 
+    const dupDir = makeTempDir("vs-pkg-dup-");
+    writeJson(path.join(dupDir, "package.json"), { name: "dup-demo", type: "module", scripts: { build: "echo ok" } });
+    writeJson(path.join(dupDir, "vibestack.json"), { mode: "typescript", spec: { owners: { app: "apps/app" } } });
+    fs.mkdirSync(path.join(dupDir, "apps", "app"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dupDir, "apps", "app", "bos.app.ts"),
+      'export const bosApp = { id: "demo-plugin", contract: {}, mounts: [{ route: "/demo" }] };\n',
+      "utf8",
+    );
+    expect(planPackage(dupDir).map((step) => step.owner)).not.toContain(".");
+    expect(await runPackageCommand(["--dry-run", "--owner", ".", dupDir])).toBe(0);
+
     const helpRes = await runSpecCli(["--help"], hybridDir);
     expect(helpRes.stdout).toContain("package");
     expect(helpRes.stdout).toContain("--only");
