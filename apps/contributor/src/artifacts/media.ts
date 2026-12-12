@@ -509,16 +509,21 @@ function ebmlUnsigned(bytes: Uint8Array, element: EbmlElement | undefined): numb
   return value;
 }
 
+function onlyEbmlElement(children: ReadonlyArray<EbmlElement> | null | undefined, id: string): EbmlElement | undefined {
+  const found = children?.filter((element) => element.id === id) ?? [];
+  return found.length === 1 ? found[0] : undefined;
+}
+
 function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end)?.filter((element) => element.id === "ae" && !element.truncated) ?? [];
   return entries.some((track) => {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
-    const kind = children?.find((element) => element.id === "83");
-    const settings = children?.find((element) => element.id === "e0");
+    const kind = onlyEbmlElement(children, "83");
+    const settings = onlyEbmlElement(children, "e0");
     if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) return false;
     const videoChildren = ebmlChildren(bytes, settings.payloadStart, settings.end);
-    const width = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "b0"));
-    const height = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "ba"));
+    const width = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "b0"));
+    const height = ebmlUnsigned(bytes, onlyEbmlElement(videoChildren, "ba"));
     return width !== null && height !== null && usefulImageDimensions(width, height);
   });
 }
@@ -535,14 +540,14 @@ function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete
 function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const header = ebmlElement(bytes, 0, bytes.length);
   if (header?.id !== "1a45dfa3" || header.truncated) return null;
-  const docType = ebmlChildren(bytes, header.payloadStart, header.end)?.find((element) => element.id === "4282");
+  const docType = onlyEbmlElement(ebmlChildren(bytes, header.payloadStart, header.end), "4282");
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (segment?.id !== "18538067") return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
-  const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
+  const tracks = onlyEbmlElement(children, "1654ae6b");
   const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
-  if (tracks === undefined || !hasClusterPayload) return null;
+  if (tracks === undefined || tracks.truncated || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
 
