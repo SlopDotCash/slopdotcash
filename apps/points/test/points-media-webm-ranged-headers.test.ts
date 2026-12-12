@@ -48,6 +48,14 @@ const firstCluster = element("1f43b675", concatBytes([element("e7", Uint8Array.o
 const secondCluster = element("1f43b675", concatBytes([element("e7", Uint8Array.of(0x13, 0x88)), simpleBlock(1, 4000)]));
 const body = concatBytes([tracks, firstCluster, secondCluster]);
 const recording = concatBytes([header, hexBytes("18538067"), ebmlSize(body.length), body]);
+const unknownSizeRecording = concatBytes([
+  header,
+  hexBytes("18538067ff"),
+  tracks,
+  hexBytes("1f43b675ff"),
+  element("e7", Uint8Array.of(0)),
+  ...blocks,
+]);
 const firstClusterBlocksAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + (firstCluster.length - blocks.reduce((sum, block) => sum + block.length, 0));
 const secondClusterAt = header.length + 4 + ebmlSize(body.length).length + tracks.length + firstCluster.length;
 
@@ -89,6 +97,13 @@ describe("points WebM ranged prefix that ends inside an element header", () => {
       expect([cut, mediaOf(recording.subarray(0, cut), false).kind]).toEqual([cut, videoKind]);
       expect([cut, mediaOf(recording.subarray(0, cut), true).kind]).toEqual([cut, noKind]);
     }
+  });
+
+  it("recognizes a whole unknown-size Segment/Cluster recording, and refuses it cut inside a later block", () => {
+    expect(mediaOf(unknownSizeRecording, true).kind).toBe(videoKind);
+    const cut = unknownSizeRecording.length - 100;
+    expect(mediaOf(unknownSizeRecording.subarray(0, cut), false).kind).toBe(videoKind);
+    expect(mediaOf(unknownSizeRecording.subarray(0, cut), true).kind).toBe(noKind);
   });
 
   it("still refuses a prefix whose last element header is malformed rather than cut", () => {
