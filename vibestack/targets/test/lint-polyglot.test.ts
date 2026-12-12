@@ -287,6 +287,39 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     const egressIssues = result.issues.filter((i) => i.file === "src/file_egress.py" && i.rule === "machine/egress");
     expect(egressIssues.length).toBe(5);
   });
+
+  it("flags aliased pickle, subprocess and builtins imports like their canonical names", async () => {
+    const dir = makeProject("vs-lint-py-alias-", {
+      "src/bad_alias.py": [
+        "import pickle as p",
+        "import subprocess as sp",
+        "import builtins as b",
+        "from builtins import eval as ev, __import__ as imp",
+        "from pickle import Unpickler as UP",
+        "a = p.loads(data)",
+        "b2 = sp.run(cmd, shell=True)",
+        "c = p.Unpickler(stream).load()",
+        "d = UP(stream).load()",
+        "e = b.eval(expr)",
+        "f = ev(expr)",
+        "g = imp('os')",
+        "h = b.__import__('os')",
+      ].join("\n"),
+      "src/ok_alias.py": [
+        "import pickle as p",
+        "import subprocess as sp",
+        "import builtins as b",
+        "a = p.dumps(obj)",
+        "b2 = sp.run(cmd, shell=False)",
+        "c = b.len(items)",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.ok).toBe(false);
+    const safety = result.issues.filter((i) => i.rule === "python/safety");
+    expect(safety.filter((i) => i.file === "src/ok_alias.py")).toEqual([]);
+    expect(safety.filter((i) => i.file === "src/bad_alias.py").map((i) => i.line)).toEqual([6, 7, 8, 9, 10, 11, 12, 13]);
+  });
 });
 
 describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
