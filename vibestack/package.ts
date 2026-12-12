@@ -519,6 +519,10 @@ export async function runPackageCommand(argv: readonly string[], cwd = process.c
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === "") {
+      console.error("package: empty argument is not a directory");
+      return 2;
+    }
     if (arg === "--") continue;
     if (arg === "--json") { json = true; continue; }
     if (arg === "--dry-run") { dryRun = true; continue; }

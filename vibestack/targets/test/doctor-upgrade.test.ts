@@ -812,3 +812,11 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("package empty argument", () => {
+  it("rejects an empty positional argument instead of packaging the current directory", async () => {
+    const dir = makeTempDir("vs-pkg-empty-arg-");
+    expect(await runPackageCommand([""], dir)).toBe(2);
+    expect(await runPackageCommand(["--dry-run", ""], dir)).toBe(2);
+  });
+});
