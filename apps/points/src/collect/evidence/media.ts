@@ -64,6 +64,7 @@ export const minimumHeight = 180;
 export const maximumSafe = 9007199254740991;
 
 const ihdr = 1229472850;
+const plte = 1347179589;
 const idat = 1229209940;
 const iend = 1229278788;
 const riff = 1380533830;
@@ -194,6 +195,10 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let colorType = -1;
+  let bitDepth = 0;
+  let seenPlte = false;
+  let seenIdat = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -205,7 +210,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (chunkEnd > bytes.length) {
-      if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
+      if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256 && (colorType !== 3 || seenPlte)) return image(width, height, checks);
       return none();
     }
     checks.push({ start: offset + 4, end: dataEnd, crcAt: dataEnd });
@@ -217,17 +222,24 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
       width = declaredWidth;
       height = declaredHeight;
+      colorType = byteAt(bytes, dataStart + 9);
+      bitDepth = byteAt(bytes, dataStart + 8);
     } else if (tag === ihdr) {
       return none();
+    } else if (tag === plte) {
+      const maxEntries = colorType === 3 ? (bitDepth === 1 ? 2 : bitDepth === 2 ? 4 : bitDepth === 4 ? 16 : 256) : 256;
+      if (seenPlte || seenIdat || colorType === 0 || colorType === 4 || length === 0 || length % 3 !== 0 || length / 3 > maxEntries) return none();
+      seenPlte = true;
     } else if (tag === idat) {
+      seenIdat = true;
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
-      if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0) return none();
+      if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0 || (colorType === 3 && !seenPlte)) return none();
       return image(width, height, checks);
     }
     offset = chunkEnd;
   }
-  if (!complete && hasIdat && width > 0) return image(width, height, checks);
+  if (!complete && hasIdat && width > 0 && (colorType !== 3 || seenPlte)) return image(width, height, checks);
   return none();
 }
 
