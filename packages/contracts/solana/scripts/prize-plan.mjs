@@ -112,6 +112,13 @@ export function rpcChain(rpcUrl) {
   };
 }
 
+async function clusterNow(chain) {
+  const now = await chain.now();
+  if (typeof now !== "number" || !Number.isSafeInteger(now) || now <= 0)
+    throw new Error("Cluster time is unavailable for the finalized slot");
+  return now;
+}
+
 const key = (value, name) => {
   if (typeof value !== "string") throw new Error(`${name} is missing`);
   return new PublicKey(value);
@@ -433,7 +440,7 @@ export async function smokeCreatePlan(input, runtime, chain = rpcChain(runtime.r
   const window = Number(input.smokeWindowSeconds ?? 120);
   if (!Number.isInteger(window) || window < 60 || window > 600)
     throw new Error("smokeWindowSeconds must be 60 to 600");
-  const now = await chain.now();
+  const now = await clusterNow(chain);
   const windowStart = now;
   const windowEnd = now + window;
   const payoutDeadline = windowEnd + MIN_PAYOUT_PERIOD;
@@ -474,7 +481,7 @@ export async function smokeDepositPlan(input, runtime, chain = rpcChain(runtime.
   await cluster(input, runtime, chain);
   const fields = smokeFields(input);
   const stored = await smokePrize(chain, fields);
-  const now = await chain.now();
+  const now = await clusterNow(chain);
   if (now + 30 > stored.windowEnd.toNumber())
     throw new Error("Less than 30 seconds of the window are left");
   const funder = nonzero(input.smokeFunder ?? input.smokeOwner, "smokeFunder");
@@ -508,7 +515,7 @@ export async function smokeBindPlan(input, runtime, chain = rpcChain(runtime.rpc
     prize.addresses.binding(fields.address, SMOKE_ACTOR_ID),
   );
   const expectedVersion = binding ? binding.latest.version.toString() : "0";
-  const expiresAt = (await chain.now()) + 600;
+  const expiresAt = (await clusterNow(chain)) + 600;
   return plan(
     "smoke-bind",
     input,
@@ -621,7 +628,7 @@ export async function smokePicksPlan(input, runtime, chain = rpcChain(runtime.rp
   const signature = Buffer.from(input.picksSignature, "hex");
   if (!verifies(stored.splitSigner, message, signature))
     throw new Error("picksSignature is not the Config's split signer over this message");
-  const now = await chain.now();
+  const now = await clusterNow(chain);
   if (now < held.windowEnd.toNumber()) throw new Error("The smoke prize's window has not ended");
   if (now >= held.payoutDeadline.toNumber()) throw new Error("The payout deadline has passed");
   return plan(
@@ -670,7 +677,7 @@ export async function smokePayPlan(input, runtime, chain = rpcChain(runtime.rpcU
   );
   if (!binding || !binding.latest.destination.equals(wallet) || binding.latest.cancelled)
     throw new Error("The smoke actor is not bound to smokeWallet");
-  const now = await chain.now();
+  const now = await clusterNow(chain);
   if (now < binding.latest.activatesAt.toNumber()) throw new Error("The binding is not active yet");
   for (const entry of SMOKE_ENTRIES) {
     const award = await decoded(
