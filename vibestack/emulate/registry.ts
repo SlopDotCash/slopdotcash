@@ -670,7 +670,7 @@ const SKIP_DIR_NAMES = new Set([
   ".gradle",
   "build",
 ]);
-const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt)$/;
+const SOURCE_FILE_RE = /\.(?:[mc]?ts|tsx|[mc]?jsx?|vibex?|rs|py|sol|swift|kt|java)$/;
 const IMPORT_SPECIFIER_RE = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
 const URL_LITERAL_RE = /["'`]((?:https?|wss?|grpcs?):\/\/[^\s"'`<>)]+)["'`]/g;
 const ENV_PATTERN_RE = /\b([A-Z][A-Z0-9_]{1,40}_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN))\b/g;
@@ -708,9 +708,17 @@ const SWIFT_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   OpenAI: "openai",
 };
 
-const KOTLIN_SDK_PREFIX_TO_SERVICE: readonly [string, string][] = [
+const JVM_SDK_PREFIX_TO_SERVICE: readonly [string, string][] = [
   ["com.stripe", "stripe"],
   ["com.openai", "openai"],
+  ["com.anthropic", "anthropic"],
+  ["com.twilio", "twilio"],
+  ["com.sendgrid", "sendgrid"],
+  ["com.slack.api", "slack"],
+  ["io.livekit", "livekit"],
+  ["com.google.firebase", "firebase"],
+  ["io.sentry", "sentry"],
+  ["com.algolia", "algolia"],
   ["software.amazon.awssdk", "aws"],
 ];
 
@@ -732,7 +740,8 @@ const PY_IMPORT_RE = /^\s*import\s+(.+)$/;
 const SWIFT_IMPORT_RE = /^\s*(?:@testable\s+)?import\s+(?:(?:typealias|struct|class|enum|protocol|let|var|func)\s+)?([A-Za-z_][A-Za-z0-9_]*)/;
 const SWIFT_HTTP_RE = /\b(URLSession)\b/g;
 const KOTLIN_IMPORT_RE = /^\s*import\s+([A-Za-z_][A-Za-z0-9_.*]*)/;
-const KOTLIN_HTTP_RE = /\b(OkHttpClient)\b/g;
+const JAVA_IMPORT_RE = /^\s*import\s+(?:static\s+)?([A-Za-z_$][A-Za-z0-9_.$]*(?:\.\*)?)\s*;/;
+const JVM_HTTP_RE = /\b(OkHttpClient|HttpClient)\b/g;
 
 function normalizeServiceSlug(raw: string): string {
   return raw
@@ -770,17 +779,21 @@ function inferServiceFromPythonModule(modPath: string): string | undefined {
   return undefined;
 }
 
-function inferServiceFromKotlinImport(importPath: string): string | undefined {
-  for (const [prefix, service] of KOTLIN_SDK_PREFIX_TO_SERVICE) {
+function inferServiceFromJvmImport(importPath: string): string | undefined {
+  for (const [prefix, service] of JVM_SDK_PREFIX_TO_SERVICE) {
     if (importPath === prefix || importPath.startsWith(`${prefix}.`)) return service;
   }
   return undefined;
 }
 
-function inferHttpClientFromKotlinImport(importPath: string): string | undefined {
+function inferHttpClientFromJvmImport(importPath: string): string | undefined {
   if (importPath === "okhttp3" || importPath.startsWith("okhttp3.")) return "okhttp3";
+  if (importPath === "com.squareup.okhttp" || importPath.startsWith("com.squareup.okhttp.")) return "okhttp3";
   if (importPath === "io.ktor.client" || importPath.startsWith("io.ktor.client.")) return "ktor";
   if (importPath === "retrofit2" || importPath.startsWith("retrofit2.")) return "retrofit2";
+  if (importPath === "java.net.http" || importPath.startsWith("java.net.http.")) return "java.net.http";
+  if (importPath.startsWith("org.apache.hc.") || importPath.startsWith("org.apache.http.")) return "apache-http";
+  if (importPath === "io.grpc" || importPath.startsWith("io.grpc.")) return "grpc";
   return undefined;
 }
 
@@ -1230,6 +1243,7 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
   let tripleDoubleQuote = false;
   const isRust = ext === ".rs";
   const isSwiftOrKotlin = ext === ".swift" || ext === ".kt";
+  const isJava = ext === ".java";
 
   for (const rawLine of rawLines) {
     let out = "";
@@ -1241,7 +1255,7 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
       const next = rawLine[i + 1];
 
       if (blockDepth > 0) {
-        if (ch === "/" && next === "*") {
+        if (ch === "/" && next === "*" && !isJava) {
           blockDepth += 1;
           i += 1;
         } else if (ch === "*" && next === "/") {
@@ -1317,7 +1331,7 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         }
       }
 
-      if (isSwiftOrKotlin && rawLine.startsWith('"""', i)) {
+      if ((isSwiftOrKotlin || isJava) && rawLine.startsWith('"""', i)) {
         out += '"""';
         i += 2;
         tripleDoubleQuote = true;
@@ -1330,7 +1344,7 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         continue;
       }
 
-      if (ch === "'" && (isRust || ext === ".kt")) {
+      if (ch === "'" && (isRust || ext === ".kt" || isJava)) {
         const end = matchCharLiteralEnd(rawLine, i);
         if (end !== undefined) {
           out += rawLine.slice(i, end + 1);
@@ -1369,7 +1383,7 @@ const REGEX_PRECEDING_KEYWORDS = new Set([
 export function stripCommentsPreservingLines(content: string, ext = ".ts"): string[] {
   const lowerExt = ext.toLowerCase();
   if (lowerExt === ".py") return stripPythonCommentsPreservingLines(content);
-  if (lowerExt === ".rs" || lowerExt === ".swift" || lowerExt === ".kt") {
+  if (lowerExt === ".rs" || lowerExt === ".swift" || lowerExt === ".kt" || lowerExt === ".java") {
     return stripNestedCStyleCommentsPreservingLines(content, lowerExt);
   }
 
@@ -1705,19 +1719,20 @@ export function auditExternalServices(root: string, options?: AuditExternalServi
             recordHttpClient("URLSession", match[1]!, relFile, lineNo);
           }
         }
-      } else if (ext === ".kt") {
-        const ktMatch = KOTLIN_IMPORT_RE.exec(line);
-        if (ktMatch) {
-          const impPath = ktMatch[1]!;
-          const service = inferServiceFromKotlinImport(impPath);
+      } else if (ext === ".kt" || ext === ".java") {
+        const importMatch = (ext === ".java" ? JAVA_IMPORT_RE : KOTLIN_IMPORT_RE).exec(line);
+        if (importMatch) {
+          const impPath = importMatch[1]!;
+          const service = inferServiceFromJvmImport(impPath);
           if (service) record({ kind: "sdk", service, value: impPath, file: relFile, line: lineNo });
-          const httpClient = inferHttpClientFromKotlinImport(impPath);
+          const httpClient = inferHttpClientFromJvmImport(impPath);
           if (httpClient) recordHttpClient(httpClient, impPath, relFile, lineNo);
         }
-        if (line.includes("OkHttpClient")) {
-          KOTLIN_HTTP_RE.lastIndex = 0;
-          for (const match of line.matchAll(KOTLIN_HTTP_RE)) {
-            recordHttpClient("okhttp3", match[1]!, relFile, lineNo);
+        if (line.includes("OkHttpClient") || (ext === ".java" && line.includes("HttpClient"))) {
+          JVM_HTTP_RE.lastIndex = 0;
+          for (const match of line.matchAll(JVM_HTTP_RE)) {
+            if (match[1] === "HttpClient" && ext !== ".java") continue;
+            recordHttpClient(match[1] === "OkHttpClient" ? "okhttp3" : "java.net.http", match[1]!, relFile, lineNo);
           }
         }
       } else if (line.includes("from") || line.includes("import") || line.includes("require")) {

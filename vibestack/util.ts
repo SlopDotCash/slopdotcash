@@ -1311,7 +1311,7 @@ export function packageFiles(root: string, keep: (file: string) => boolean,
   walk(dir);
   return out.sort();
 }
-export const CODE_EXT = /\.(?:[cm]?[jt]sx?|vibex?|rs|py|sol|swift|kt)$/;
+export const CODE_EXT = /\.(?:[cm]?[jt]sx?|vibex?|rs|py|sol|swift|kt|java)$/;
 export const packageCode = (root: string) => packageFiles(root, (file) => CODE_EXT.test(file) && !SIDECAR.test(file));
 
 export function findGitTopLevel(root: string): string | undefined {
@@ -1451,7 +1451,7 @@ const TEST_FILE_PATTERNS = [
   /^tests?\/(?:.*\/)?(?:test_[^/]+\.py|[^/]+_test\.py)$/,
   /^test\/.*\.t\.sol$/,
   /^Tests\/.*Tests\.swift$/,
-  /^src\/test\/.*Test\.kt$/,
+  /^src\/test\/.*Tests?\.(?:kt|java)$/,
 ] as const;
 
 /** A test of a package across supported targets, excluding conformance drivers. */

@@ -294,7 +294,7 @@ const KNOWN_EXACT_EXT_RE = /\.(?:[cm]?ts|tsx|vibex?|css|json|mjs|cjs)$/;
 const FROM_IMPORT_RE = /\b(?:import|export)\s+(?:type\s+)?[^;"'=(]*?\s+from\s+(["'])([^"'\r\n]+)\1/g;
 const SIDE_EFFECT_IMPORT_RE = /\bimport\s+(["'])([^"'\r\n]+)\1/g;
 const CALL_IMPORT_RE = /\b(?:import|require)\s*\(\s*(["'])([^"'\r\n]+)\1/g;
-const SCANNABLE_CODE_FILE = /\.(?:[cm]?[jt]sx?|vibex?|rs|py|sol|swift|kt)$/;
+const SCANNABLE_CODE_FILE = /\.(?:[cm]?[jt]sx?|vibex?|rs|py|sol|swift|kt|java)$/;
 const IGNORED_UNMAPPED = /^(?:\.cache\/|\.spec-cache\/|\.studio\/|gen\/|spec\/lock\.json$|pnpm-lock\.yaml$|package-lock\.json$|yarn\.lock$|Cargo\.lock$|uv\.lock$|Package\.resolved$|gradle\.lockfile$|\.gitignore$)/;
 const STORY_CONFIG_FILES = [
   "package.json",
@@ -1372,7 +1372,7 @@ function extractSolidityImports(
 function listTargetSourceFiles(
   root: string,
   targetDir: string,
-  ext: ".swift" | ".kt",
+  ext: ".swift" | ".kt" | ".java",
   memo: QaFingerprintMemo,
 ): readonly string[] {
   memo.targetModuleFiles ??= new Map();
@@ -1400,7 +1400,7 @@ function listTargetSourceFiles(
 function extractTargetModuleClosure(
   root: string,
   absFile: string,
-  ext: ".swift" | ".kt",
+  ext: ".swift" | ".kt" | ".java",
   memo: QaFingerprintMemo,
   found: Set<string>,
 ): void {
@@ -1418,8 +1418,10 @@ function extractTargetModuleClosure(
     ?? findEnclosingManifestDir(root, absFile, "build.gradle")
     ?? root;
   for (const sub of ["src/main/kotlin", "src/main/java"]) {
-    for (const file of listTargetSourceFiles(root, path.join(gradleDir, sub), ".kt", memo)) {
-      if (file !== selfRel) found.add(file);
+    for (const sourceExt of [".kt", ".java"] as const) {
+      for (const file of listTargetSourceFiles(root, path.join(gradleDir, sub), sourceExt, memo)) {
+        if (file !== selfRel) found.add(file);
+      }
     }
   }
 }
@@ -1443,7 +1445,7 @@ export function extractDirectImports(
     extractPythonImports(resolvedRoot, absFile, text, activeMemo, found);
   } else if (ext === ".sol") {
     extractSolidityImports(resolvedRoot, absFile, text, activeMemo, found);
-  } else if (ext === ".swift" || ext === ".kt") {
+  } else if (ext === ".swift" || ext === ".kt" || ext === ".java") {
     extractTargetModuleClosure(resolvedRoot, absFile, ext, activeMemo, found);
   } else {
     const { map: workspaceMap } = getWorkspaceMap(resolvedRoot, activeMemo);

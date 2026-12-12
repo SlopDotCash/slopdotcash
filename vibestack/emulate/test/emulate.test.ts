@@ -863,6 +863,35 @@ describe("emulate/registry", () => {
     expect(after.covered).toHaveLength(4);
   });
 
+  it("audits Java sources in a Gradle module for SDK and HTTP client imports", () => {
+    const root = makeTempDir("vs-emu-audit-java-");
+    const javaDir = path.join(root, "app", "src", "main", "java", "app");
+    fs.mkdirSync(javaDir, { recursive: true });
+    fs.writeFileSync(path.join(root, "settings.gradle.kts"), 'include(":app")\n');
+    fs.writeFileSync(
+      path.join(javaDir, "Pay.java"),
+      [
+        "package app;",
+        "",
+        "import com.stripe.Stripe;",
+        "import static com.twilio.Twilio.init;",
+        "import okhttp3.OkHttpClient;",
+        "import java.net.http.HttpClient;",
+        "/* import com.sendgrid.SendGrid; */",
+        "public final class Pay {",
+        "  OkHttpClient client;",
+        "  HttpClient http;",
+        "}",
+        "",
+      ].join("\n"),
+    );
+
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(1);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["stripe", "twilio"]);
+    expect([...new Set(audit.httpClients.map((c) => c.service))].sort()).toEqual(["java.net.http", "okhttp3"]);
+  });
+
   it("wraps a Fetch-compatible (@emulators/core style) handler with control plane and fault injection", async () => {
     let calls = 0;
     const wrapped = await wrapEmulateService({

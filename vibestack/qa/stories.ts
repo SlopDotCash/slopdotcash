@@ -50,7 +50,7 @@ const PYTHON_TEST_FILE_PATTERN = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/;
 const SOLIDITY_TEST_FILE_PATTERN = /\.t\.sol$/;
 const SOLIDITY_GENERATED_BASE_PATTERN = /(?:^|\/)test\/gen\/[^/]*ConformanceBase\.t\.sol$/;
 const SWIFT_TEST_FILE_PATTERN = /Tests?\.swift$/;
-const KOTLIN_TEST_FILE_PATTERN = /Tests?\.kt$/;
+const JVM_TEST_FILE_PATTERN = /Tests?\.(?:kt|java)$/;
 const POLYGLOT_PROJECT_MANIFESTS = [
   "Cargo.toml",
   "pyproject.toml",
@@ -116,7 +116,7 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
   if (PYTHON_TEST_FILE_PATTERN.test(local)) return true;
   if (SOLIDITY_TEST_FILE_PATTERN.test(local)) return true;
   if (SWIFT_TEST_FILE_PATTERN.test(local)) return true;
-  if (KOTLIN_TEST_FILE_PATTERN.test(local)) return true;
+  if (JVM_TEST_FILE_PATTERN.test(local)) return true;
   if (local.endsWith(".rs") && root && rustFileHasInlineTests(path.join(root, normalized))) return true;
   return false;
 }
