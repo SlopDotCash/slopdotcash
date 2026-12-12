@@ -1581,8 +1581,21 @@ function lintSolidityOwner(ownerDir: string): PolyglotLintResult {
 
 /** Fast, zero-external-dependency static policy linter for Rust, Solana, Python, and Solidity owners. */
 export async function lintPolyglotOwner(ownerDir: string, lang: TargetLang): Promise<PolyglotLintResult> {
-  if (!fs.existsSync(ownerDir)) {
-    return summarize(lang, []);
+  if (lang === "python" || lang === "rust" || lang === "solana" || lang === "solidity") {
+    let isDirectory = false;
+    try {
+      isDirectory = fs.statSync(ownerDir).isDirectory();
+    } catch {
+      isDirectory = false;
+    }
+    if (!isDirectory) {
+      return summarize(lang, [{
+        rule: "polyglot/owner",
+        file: ".",
+        line: 1,
+        message: `owner directory does not exist or is not a directory: ${ownerDir}`,
+      }]);
+    }
   }
   switch (lang) {
     case "python":

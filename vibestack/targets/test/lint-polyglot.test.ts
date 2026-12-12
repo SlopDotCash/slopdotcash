@@ -803,3 +803,13 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stackWarn?.detail).toContain("flask");
   });
 });
+
+describe("lintPolyglotOwner missing owner directory", () => {
+  it("fails instead of passing when the owner directory does not exist", async () => {
+    const missing = path.join(os.tmpdir(), "vs-lint-no-such-owner-dir");
+    const result = await lintPolyglotOwner(missing, "rust");
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((i) => i.rule)).toEqual(["polyglot/owner"]);
+    expect((await lintPolyglotOwner(missing, "ts")).ok).toBe(true);
+  });
+});
