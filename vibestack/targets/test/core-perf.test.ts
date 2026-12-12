@@ -9,7 +9,7 @@ import { isExploreExcludedPath, nonTsExploreInputs, resolveExplorePlan } from ".
 import { CHECK_MANIFEST_VERSION, GEN_MANIFEST_VERSION, genManifestInputs, writeCheckManifest, writeGenManifest } from "../../gen-fast.ts";
 import type { Model } from "../../gen.ts";
 import type { Held } from "../../kinds.ts";
-import { mutateSpec } from "../../mutate.ts";
+import { extractConjunctSpans, findDefBodySpan, mutateSpec } from "../../mutate.ts";
 import type { Spec } from "../../parse.ts";
 import { check, nextStep, parseCheckArgs, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
 import { emitTargetOwners, mirrorGen, publishGen } from "../../units.ts";
@@ -1009,5 +1009,22 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
     expect(typeof parsed.ok).toBe("boolean");
     expect(Array.isArray(parsed.checks)).toBe(true);
+  });
+});
+
+describe("mutate.ts definition body spans", () => {
+  it("ends a guard where the next action, run, or plain definition begins", () => {
+    for (const next of ["action step = true", "run test = true", "def helper(x: int): bool = x > 0", "val limit = 3", "var count: int"]) {
+      const qnt = [
+        "module demo {",
+        "  pure def canInc(n: int): bool = n > 0 and n < 3",
+        `  ${next}`,
+        "}",
+        "",
+      ].join("\n");
+      const span = findDefBodySpan(qnt, "canInc");
+      expect(span).toBeDefined();
+      expect(extractConjunctSpans(qnt, span!).map((part) => part.text)).toEqual(["n > 0", "n < 3"]);
+    }
   });
 });
