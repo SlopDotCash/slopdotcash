@@ -120,6 +120,8 @@ function segmentStars(pattern: string): string {
 
 /** @throws {never} */
 export function ownerPatternMatches(pattern: string, path: string): boolean {
+  pattern = pattern.toLowerCase();
+  path = path.toLowerCase();
   const dirOnly = pattern.endsWith("/");
   const trimmed = dirOnly ? pattern.slice(0, -1) : pattern;
   if (trimmed === "") return false;
