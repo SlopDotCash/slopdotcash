@@ -21,7 +21,7 @@ function tagged(value: unknown): unknown {
           ? `${value.source}/${value.flags}`
           : value instanceof Error
             ? `${value.name}:${value.message}`
-            : value instanceof Number || value instanceof String || value instanceof Boolean
+            : value instanceof Number || value instanceof String || value instanceof Boolean || value instanceof Symbol || value instanceof BigInt
               ? tagged(value.valueOf())
               : ArrayBuffer.isView(value)
                 ? [...new Uint8Array(value.buffer, value.byteOffset, value.byteLength)]
