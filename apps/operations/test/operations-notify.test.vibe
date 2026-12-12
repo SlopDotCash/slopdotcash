@@ -371,6 +371,14 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }))
   })
 
+  it.effect("a registry escrow without deployments fails the production watch", () => effect {
+    const registry = { projects: [{ id: "demo", escrow: {} }] }
+    try site({ "https://slop.cash/api/v1/projects": { status: 200, body: JSON.stringify(registry) } })
+    const results = try watched(productionWatch())
+    const api = results.find((result) => result.check === "registry api")
+    try Effect.try(() => assert.deepStrictEqual(api, { ok: false, check: "registry api", detail: "Registry project demo has invalid deployments" }))
+  })
+
   it.effect(`The hourly production watch checks only escrow vaults and leaves a prize vault out (spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours")`, () => effect {
     const prize = { network: "base-mainnet", vault: "0x2222222222222222222222222222222222222222", kind: "prize", prizeId: `0x${"ab".repeat(32)}` }
     const withPrize = JSON.stringify({
