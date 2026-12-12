@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { resolveImport, type Workspace } from "../src/scanner/inputs/paths.ts";
 
-const citation = 'spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"';
 
 function workspace(exports: Readonly<Record<string, unknown>>): Workspace {
   return {
@@ -11,7 +10,7 @@ function workspace(exports: Readonly<Record<string, unknown>>): Workspace {
 }
 
 describe("scanner export target resolution", () => {
-  it(`follows the manifest condition order instead of a fixed priority (${citation})`, () => {
+  it(`follows the manifest condition order instead of a fixed priority (spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit")`, () => {
     assert.deepStrictEqual(
       resolveImport("apps/security/src/main.ts", "@repo/demo", workspace({ ".": { import: "./src/esm.ts", default: "./src/cjs.ts" } })),
       { kind: "file", path: "packages/demo/src/esm.ts", manifest: "packages/demo/package.json" },
@@ -22,7 +21,7 @@ describe("scanner export target resolution", () => {
     );
   });
 
-  it(`resolves an array target to its first entry and never follows types (${citation})`, () => {
+  it(`resolves an array target to its first entry and never follows types (spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit")`, () => {
     assert.deepStrictEqual(
       resolveImport("apps/security/src/main.ts", "@repo/demo", workspace({ ".": ["./src/esm.ts", "./src/cjs.ts"] })),
       { kind: "file", path: "packages/demo/src/esm.ts", manifest: "packages/demo/package.json" },
