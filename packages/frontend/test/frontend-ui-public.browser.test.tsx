@@ -66,6 +66,7 @@ const listed: ReadonlyArray<Listed> = [
 ];
 const unpaid: Listed = { id: "j4-gamma", tier: "community", repositoryId: 1414 };
 const unvaulted = pool("j4-delta", 1415, "50000000", "$50");
+const emptyVault = pool("j4-epsilon", 1416, "50000000", "$50");
 
 function manifestOf(project: Listed) {
   const repository = `${steward.login}/${project.id}`;
@@ -426,8 +427,9 @@ describe("Start contribution or private reporting when", () => {
 describe("Pick a project from the Featured and Community", () => {
   // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
   it("every listed project is one card in its own tier", async () => {
-    for (const project of [...listed, unpaid, unvaulted]) await list(project);
+    for (const project of [...listed, unpaid, unvaulted, emptyVault]) await list(project);
     for (const project of listed) await vaulted(project);
+    await site.vault({ projectId: emptyVault.id });
     expect((await site.open("/")).status).toBe(200);
     const featured = named("region", "Featured", { within: projects });
     const community = named("region", "Community", { within: projects });
@@ -448,8 +450,7 @@ describe("Pick a project from the Featured and Community", () => {
     expect(communityText.indexOf(nameOf(listed[0]))).toBeLessThan(communityText.indexOf(nameOf(listed[1])));
     await shown({ text: "Promised", within: projects }).toMatchObject({ count: 0 });
     await shown({ text: "Points only", within: projects }).toMatchObject({ count: 0 });
-    await shown(named("link", nameOf(unpaid), { exact: false, within: projects })).toMatchObject({ count: 0 });
-    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    for (const project of [unpaid, unvaulted, emptyVault]) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 0 });
 
     const fundedView = named("radio", "Funded", { within: projects });
     const allView = named("radio", "All projects", { within: projects });
@@ -457,16 +458,16 @@ describe("Pick a project from the Featured and Community", () => {
     await site.click(allView);
     await at("/?projects=all");
     await shown(allView).toMatchObject({ checked: true });
-    for (const project of [unpaid, unvaulted]) {
+    for (const project of [unpaid, unvaulted, emptyVault]) {
+      const fundable = project === emptyVault;
       const card = named("link", nameOf(project), { exact: false, within: community });
-      await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}/funding` });
+      await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}${fundable ? "#funding" : ""}` });
       const text = await textOf(card);
-      expect(["No pool this month", "Unfunded", "Fund this project", "$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Maintainer share"].filter((part) => text.includes(part))).toEqual(["No pool this month", "Unfunded", "Fund this project"]);
+      expect(["No pool this month", "Unfunded", "Fund this project", "$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Maintainer share"].filter((part) => text.includes(part))).toEqual(["No pool this month", "Unfunded", ...(fundable ? ["Fund this project"] : [])]);
     }
     for (const project of listed) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 1, href: `/projects/${project.id}` });
     const everyRow = await textOf(community);
-    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unpaid)));
-    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unvaulted)));
+    for (const project of [unpaid, unvaulted, emptyVault]) expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(project)));
 
     expect((await site.open("/?projects=all")).status).toBe(200);
     await shown(allView).toMatchObject({ visible: true, checked: true });
@@ -476,6 +477,49 @@ describe("Pick a project from the Featured and Community", () => {
     await shown(fundedView).toMatchObject({ checked: true });
     await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
     await shown(named("link", nameOf(listed[0]), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
+
+    const funds = named("region", "Funds and awards");
+    await site.click(allView);
+    await at("/?projects=all");
+    await site.click(named("link", nameOf(emptyVault), { exact: false, within: community }));
+    await at(`/projects/${emptyVault.id}#funding`);
+    await shown(named("button", "Fund this project", { within: named("region", "Project escrow", { within: funds }) })).toMatchObject({ visible: true });
+
+    await site.back();
+    await at("/?projects=all");
+    await site.click(named("link", nameOf(unvaulted), { exact: false, within: community }));
+    await at(`/projects/${unvaulted.id}`);
+    await shown(heading(nameOf(unvaulted))).toMatchObject({ visible: true });
+    await shown(funds).toMatchObject({ count: 0 });
+  });
+
+  // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"
+  it("choosing a view keeps the reading position", async () => {
+    for (const project of [...listed, unvaulted]) await list(project);
+    for (const project of listed) await vaulted(project);
+    await site.view(1280, readingHeight, false);
+    const readFromProjects = async () => {
+      expect((await site.open("/?utm=a%20b#projects")).status).toBe(200);
+      await shown(named("radio", "Funded", { within: projects })).toMatchObject({ visible: true, checked: true });
+      const aligned = await scrollSettled();
+      await site.wheel(0, -100);
+      await expect.poll(() => site.scrollY(), { timeout: journeyMs }).toBeLessThan(aligned);
+    };
+
+    await readFromProjects();
+    const reading = await scrollSettled();
+    await site.click(named("radio", "All projects", { within: projects }));
+    await at("/?utm=a+b&projects=all#projects");
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 1 });
+    expect(await scrollSettled()).toBe(reading);
+
+    await readFromProjects();
+    await site.reveal(named("button", "Maintainer"));
+    const above = await scrollSettled();
+    await site.click(named("button", "Maintainer"));
+    await at("/?utm=a+b&audience=maintainer#projects");
+    await shown(maintainerHeading).toMatchObject({ visible: true });
+    expect(await scrollSettled()).toBe(above);
   });
 });
 
@@ -731,6 +775,17 @@ describe("Read a contributor's profile over the published", () => {
     await site.enlarge(named("main"));
     await accessible();
     await site.restore();
+  });
+
+  // spec/points/publication.md, "The published Points name the newest instant their collected work reaches"
+  it("a project's standings say what their work counts through", async () => {
+    const { primary } = await publishPoints();
+    await site.allow(`^404 GET /api/v1/projects/${primary.projectId}/wanted$`);
+    await site.open(`/projects/${encodeURIComponent(primary.projectId)}`);
+    const { collectedThrough } = (await site.fetch("GET", "/data/points-summary.json")).body as { readonly collectedThrough: string };
+    await shown({ text: formatDateTime(collectedThrough), exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Counts work through" }).toMatchObject({ visible: true });
+    await accessible();
   });
 
   // spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"

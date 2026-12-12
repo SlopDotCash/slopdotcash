@@ -1,7 +1,7 @@
 // spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
 import { formatBaseUnits, fromAmount } from "@repo/settlement/kernels/amounts";
 import type { Tier } from "../../../gen/backend__projects.ts";
-import { fundProjectText, type HomeCard, homeCardLabel, type HomeEntry, homeBefore, homeDescriptionLimit, homeGroup, inProjectsView, type ListingFacts, listedThisMonth as listedThisMonthOf, type ProjectsView, projectsViewOf, projectsViewQuery, shownAmount, unfundedAmountText } from "../../../gen/frontend__poolListing.ts";
+import { fundProjectText, type HomeCard, homeCardLabel, type HomeEntry, homeBefore, homeDescriptionLimit, homeGroup, inProjectsView, type ListingFacts, listedThisMonth as listedThisMonthOf, type ProjectsView, projectsViewOf, projectsViewQuery, shownAmount, unfundedAmountText, unfundedLines, unfundedTarget, type UnfundedLine } from "../../../gen/frontend__poolListing.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { projectImage } from "../../../gen/frontend__presentation.ts";
 import { type Coverage, type FundingTag, fundingTag, listedAmount, listingWarning, listingWarningText, type PoolFacts, type PromiseFacts } from "../../../gen/frontend__projections.ts";
@@ -210,11 +210,20 @@ export function homeProjects<P extends ListedProject>(projects: ReadonlyArray<P>
   return projects.filter((project) => inProjectsView(view, homeEntry(project), project.held === true || project.outOfRotation === true));
 }
 
+const fundingSection = "funding";
+
+/** @throws {RangeError} */
+function unfundedCardView(project: ListedProject): HomeCardView {
+  const hasVault = (project.escrow?.deployments.length ?? 0) > 0;
+  const text: Record<UnfundedLine, string | undefined> = { ReviewBudgetLine: cardNote(project), FundProjectLine: fundProjectText };
+  const lines = unfundedLines(project.reward.reviewBudget?.fundingState === "committed", hasVault).map((line) => text[line]).filter((line) => line !== undefined);
+  const href = unfundedTarget(hasVault) === "ProjectFundingSection" ? `${projectHref(project)}#${fundingSection}` : projectHref(project);
+  return { reward: { amount: unfundedAmountText, tag: "Unfunded" }, lines, href };
+}
+
 /** @throws {RangeError} */
 export function homeCardView(project: ListedProject): HomeCardView {
-  return homeCardLabel(homeEntry(project)) === "UnfundedCard"
-    ? { reward: { amount: unfundedAmountText, tag: "Unfunded" }, lines: [fundProjectText], href: `${projectHref(project)}/funding` }
-    : { reward: cardReward(project), lines: cardLines(project), href: projectHref(project) };
+  return homeCardLabel(homeEntry(project)) === "UnfundedCard" ? unfundedCardView(project) : { reward: cardReward(project), lines: cardLines(project), href: projectHref(project) };
 }
 
 /** @throws {never} */

@@ -14210,7 +14210,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "1aeb67c0d0a5e81a3af4042e58a99ae4e384e90f4fb7c2465e01c93cd7052a61",
+      "sha256": "d5c0d40454c8137787342fe2bdfdad63dcbd832ba359bd55340826de7049101d",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -14292,7 +14292,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount",
-          "line": 215,
+          "line": 217,
           "definitions": [
             "ProjectsView",
             "HomeCardLabel",
@@ -14301,6 +14301,8 @@
             "unfundedTagText",
             "fundProjectText",
             "noFundedProjectsText",
+            "UnfundedLine",
+            "UnfundedTarget",
             "projectsViewOf",
             "projectsViewQuery",
             "projectsViewChanges",
@@ -14308,6 +14310,8 @@
             "homeCardLabel",
             "shownAmount",
             "emptyProjectsText",
+            "unfundedLines",
+            "unfundedTarget",
             "lawFundedViewIsTheHomeListing",
             "lawAllProjectsKeepsEveryFundedProject",
             "lawAllProjectsAddsOnlyUnfundedProjects",
@@ -14318,13 +14322,16 @@
             "lawUnknownProjectsQueryIsFunded",
             "lawProjectsViewRoundTrips",
             "lawEmptyAllProjectsSaysNoProjects",
+            "lawUnfundedCardKeepsACommittedReviewBudget",
+            "lawFundCallOnlyWhereAVaultTakesDeposits",
+            "lawFundCallOpensTheFundingSection",
             "projectsQueryValues",
             "allProjectsCountValues"
           ]
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 281,
+          "line": 300,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -14389,11 +14396,15 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 168
+          "line": 170
+        },
+        {
+          "target": "./views.md",
+          "line": 235
         },
         {
           "target": "./projections.md",
-          "line": 284
+          "line": 303
         }
       ]
     },
@@ -16173,7 +16184,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
+      "sha256": "5d5cef6c03d105e681111f592354e9f7439b37386abbf7e46f1c89e737f85e09",
       "module": "frontend__routes",
       "stories": [
         {
@@ -16182,7 +16193,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address",
-          "line": 63
+          "line": 65
         }
       ],
       "rules": [
@@ -16196,6 +16207,7 @@
             "stillAligning",
             "alignTo",
             "inPageNavigation",
+            "presentationQuery",
             "lawReaderInputEndsAlignment",
             "lawAlignmentSettlesAfterTenSeconds",
             "lawHistoryRestoresItsOwnPosition",
@@ -16207,7 +16219,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address / Each route has one title, canonical and index policy, and private routes never name a private identifier",
-          "line": 69,
+          "line": 71,
           "definitions": [
             "RouteHead",
             "pageOf",
@@ -16243,15 +16255,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 88
+          "line": 90
         },
         {
           "target": "../app/index.md",
-          "line": 105
+          "line": 107
         },
         {
           "target": "./navigation.md",
-          "line": 106
+          "line": 108
         }
       ]
     },
@@ -22979,7 +22991,7 @@
     },
     {
       "path": "spec/points/payoutRecognition.md",
-      "sha256": "4c9f46fc9f7963b38d90579f95f9363a6189cf9899ff980532da6a65d208773c",
+      "sha256": "a0a2aa18a5861b8b180a6eff58a54bfc49371776234a05f2d2a0af4cef86d927",
       "module": "points__payoutRecognition",
       "stories": [
         {
@@ -23548,12 +23560,16 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "8ada45f4db849a8303ee54b32edfe62c229587086beefa1f615b3f2467fe87fc",
+      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
       "module": "points__publication",
       "stories": [
         {
           "heading": "Story: Keep published history stable when imports race or fail",
           "line": 16
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work",
+          "line": 111
         }
       ],
       "rules": [
@@ -23622,6 +23638,18 @@
             "recordIdValues",
             "historicalHoldValues",
             "weight_stage"
+          ]
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
+          "line": 117,
+          "definitions": [
+            "collectedThrough",
+            "lawNoEndIsAfterCollectedThrough",
+            "lawRepublishKeepsCollectedThrough",
+            "lawNewerCollectionMovesCollectedThrough",
+            "coverageEndsValues",
+            "endValues"
           ]
         }
       ],
@@ -42495,7 +42523,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "65b022c6008548f2a5339ecb17617759463bd3587e42e2434b5dfdce26e818b9",
+      "sha256": "cad5385680ce88b6f5dc9cb5b54e940ce1d0de59af7db2afd6366fb8e616c727",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -42607,6 +42635,15 @@
             "lawChangedOutcomeIsNeverKept",
             "lawOnlyMergedAssessmentIsKept",
             "lawMergedAssessmentIsKept",
+            "SourceReview",
+            "coveredReviews",
+            "lawUnassessedLaterReviewIsLeftOut",
+            "lawEveryOtherReviewIsCovered",
+            "earlyReview",
+            "lateReview",
+            "sourceReviewsValues",
+            "assessedIdsValues",
+            "laterReviewValues",
             "pinValues",
             "nodeValues",
             "keptRead",
@@ -42615,7 +42652,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 289,
+          "line": 315,
           "definitions": [
             "rootRecord",
             "siblingRecord",
