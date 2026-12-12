@@ -569,6 +569,18 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
 
     expect(servedAt("Listening on http://localhost:5173/.")).toBe("http://localhost:5173/");
     expect(servedAt("Server at (http://127.0.0.1:4000/app).")).toBe("http://127.0.0.1:4000/app");
+    // Wildcard binds and portless addresses are serving addresses too; a local-looking prefix or userinfo is not.
+    expect(servedAt("Serving HTTP on 0.0.0.0 port 8000 (http://0.0.0.0:8000/) ...")).toBe("http://127.0.0.1:8000/");
+    expect(servedAt("INFO: Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)")).toBe("http://127.0.0.1:8000");
+    expect(servedAt("Listening at: http://[::]:8000")).toBe("http://[::1]:8000");
+    expect(servedAt("Server running at http://localhost/")).toBe("http://localhost/");
+    expect(servedAt("Ready on https://127.0.0.1/app")).toBe("https://127.0.0.1/app");
+    expect(servedAt("Local: HTTP://LOCALHOST:5173/")).toBe("HTTP://LOCALHOST:5173/");
+    expect(servedAt("\u001b]8;;http://localhost:5173/\u0007http://localhost:5173/\u001b]8;;\u0007")).toBe("http://localhost:5173/");
+    expect(servedAt("Network: http://192.168.1.5:5173/")).toBeUndefined();
+    expect(servedAt("Docs at http://localhost.evil.example:8080/")).toBeUndefined();
+    expect(servedAt("Docs at http://127.0.0.1.evil.example/")).toBeUndefined();
+    expect(servedAt("proxy http://localhost:5173@evil.example/")).toBeUndefined();
 
     const regexTokens = tokenize("export default /\\(/;", "a.ts") ?? [];
     expect(regexTokens.some((t) => t.text === "(")).toBe(false);
