@@ -218,6 +218,14 @@ A private security settlement uses the security attester. Every request by
 the case's reporter for it, prepare, complete or refused, first appends a
 reporter `write` row to that case's access log.
 
+An obligation whose vault is a registered Solana prize of the `slop-prize`
+program uses that program's own prize attester, never the escrow attester,
+and a private case never reaches it; the prize attester half-signs the
+program's `bind_wallet` only while its key is the live Config identity
+authority, the program is not frozen and the expected version is the binding
+account's latest, and the escrow attester refuses a prize as the prize
+attester refuses an escrow vault.
+
 ```quint
 pure val absentPayment: PaymentEvidence = { obligation: 0, owner: "", network: "", vault: "", reserved: false,
   attemptClaim: 0, attemptOpen: false, privateCase: 0, outboxReady: false }
