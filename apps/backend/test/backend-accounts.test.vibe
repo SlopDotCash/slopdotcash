@@ -405,6 +405,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const signedOut = shown(try get("/api/v1/notifications/email"))
     const otherActor = shown(try get("/api/v1/notifications/email", nora, { "x-slop-expected-github-id": "11" }))
     const initial = fields(try get("/api/v1/notifications/email", nora))
+    const invalidDot = shown(try post(at.email, "/api/v1/notifications/email/verification", { ...request, email: "nora..x@example.test", idempotencyKey: "nora-request-dot-1" }, nora))
     const requested = try post(at.email, "/api/v1/notifications/email/verification", request, nora)
     const pending = fields(requested).pending as Body | null
     const replayed = (try post(at.email, "/api/v1/notifications/email/verification", { ...request, email: "nora@example.test" }, nora)).status
@@ -434,6 +435,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     try same({
       signedOut,
       otherActor,
+      invalidDot,
       initial,
       requested: [requested.status, pending?.email, pending?.state],
       replayed,
@@ -458,6 +460,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     }, {
       signedOut: [401, "not_signed_in"],
       otherActor: [403, "actor_changed"],
+      invalidDot: [400, "invalid_request"],
       initial: { enabled: false, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "unverified" },
       requested: [202, "nora@example.test", "queued"],
       replayed: 202,
