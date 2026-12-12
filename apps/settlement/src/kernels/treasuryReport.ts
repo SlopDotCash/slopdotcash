@@ -238,10 +238,14 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     }
   }
   const index = Schema.decodeUnknownSync(CycleIndexFile)(input.cycleIndex);
+  const seenCycles = new Set<string>();
   const awards: Award[] = index.cycles.flatMap((cycle) => {
     const period = parsePeriod(cycle.cycleId);
     const pooled = registry.pools.some((pool) => pool.project === cycle.projectId);
     if (!pooled || cycle.kind !== "monthly-pool" || cycle.approvedAt === null || period === undefined) return [];
+    const key = `${cycle.projectId}\0${cycle.cycleId}`;
+    if (seenCycles.has(key)) throw new RangeError(`the cycle index names the ${cycle.cycleId} cycle of ${cycle.projectId} twice`);
+    seenCycles.add(key);
     return [{ project: cycle.projectId, month: period, awardedMicro: micro(cycle.reward.approvedMinor, `${cycle.projectId} ${cycle.cycleId} approvedMinor`), claimedMicro: micro(cycle.reward.paidMinor, `${cycle.projectId} ${cycle.cycleId} paidMinor`) }];
   });
   return {
