@@ -206,7 +206,7 @@ describe("review fund giving report verification", () => {
     ]);
   });
 
-  it('keeps a report whose cap and budget stops follow the settlement walk verified (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it(`keeps a report whose cap and budget stops follow the settlement walk verified (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts")`, () => {
     const walked = verifyGivingReport(
       walkReport([
         receipt(1, "101"),
@@ -220,14 +220,14 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(walked.violations, []);
   });
 
-  it('refuses a budget stop taken while the budget still had room for the fee (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it(`refuses a budget stop taken while the budget still had room for the fee (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts")`, () => {
     const forged = verifyGivingReport(
       walkReport([
         receipt(1, "101"),
         receipt(2, "102", "2027-01-05T10:00:00.000Z", "stopped_at_fund_budget"),
         receipt(3, "101"),
         receipt(4, "102"),
-        receipt(5, "101", "2027-01-05T10:00:00.000Z", "stopped_at_maintainer_cap"),
+        receipt(5, "101", "2027-01-05T10:00:00.000Z", "stopped_at_fund_budget"),
       ]),
     );
     assert.strictEqual(forged.ok, false);
@@ -239,7 +239,7 @@ describe("review fund giving report verification", () => {
     ]);
   });
 
-  it('refuses one decider both excluded and paid in the same period (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+  it(`refuses one decider both excluded and paid in the same period (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts")`, () => {
     const mixed = verifyGivingReport(
       walkReport([
         receipt(1, "101"),
