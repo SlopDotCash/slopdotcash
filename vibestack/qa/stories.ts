@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig } from "../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig } from "../config.ts";
 import { readPnpmWorkspaceDirs } from "../emulate/registry.ts";
 import { heading, isKind, isStd, readSpecs, specFiles, type Rule, type Spec } from "../parse.ts";
 import { citations, codeDirOf, codeDirs, isTestFile, owner, parseTomlStringArray, UNREAD, workspacePackages, type Citation } from "../util.ts";
@@ -195,15 +195,7 @@ export function discoverCodeDirs(root: string): string[] {
     }
   }
 
-  const cargoToml = path.join(resolvedRoot, "Cargo.toml");
-  if (fs.existsSync(cargoToml)) {
-    try {
-      const text = fs.readFileSync(cargoToml, "utf8");
-      for (const pat of parseTomlMembers(text, /^\[workspace\]$/i, "members")) {
-        for (const member of expandDirGlob(resolvedRoot, pat)) tryAdd(member);
-      }
-    } catch { /* ignore */ }
-  }
+  for (const member of cargoWorkspaceMemberDirs(resolvedRoot)) tryAdd(member);
 
   const pyprojectToml = path.join(resolvedRoot, "pyproject.toml");
   if (fs.existsSync(pyprojectToml)) {
