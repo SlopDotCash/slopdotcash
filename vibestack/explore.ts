@@ -605,26 +605,43 @@ async function bombadil(root: string, bombadilExe: string, origin: string, how: 
   return r.stopped ? { kind: "failed", why: r.stopped, output: `${r.stdout}${r.stderr}`.trim().split("\n").slice(-40).join("\n") } : explored(r.status, r.stdout, r.stderr, "reproduce" in how);
 }
 
-function newestMtimeIn(dir: string, limitMs: number): boolean {
-  const dirStat = fs.statSync(dir, { throwIfNoEntry: false });
-  if (dirStat && dirStat.mtimeMs > limitMs) return false;
+// Stat that distinguishes a missing path (undefined) from one that exists but
+// cannot be stat'ed at all (null: symlink loop, permission) -- throwIfNoEntry
+// only suppresses ENOENT, so a loop would otherwise throw out of isFreshDist.
+function statOrNull(file: string): fs.Stats | undefined | null {
+  try { return fs.statSync(file, { throwIfNoEntry: false }); } catch { return null; }
+}
+
+function newestMtimeIn(dir: string, limitMs: number, seen: Set<string> = new Set()): boolean {
+  const dirStat = statOrNull(dir);
+  if (dirStat === null || (dirStat && dirStat.mtimeMs > limitMs)) return false;
+  let real: string;
+  try { real = fs.realpathSync(dir); } catch { return true; }
+  if (seen.has(real)) return true;
+  seen.add(real);
   let entries: fs.Dirent[];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return true; }
   for (const entry of entries) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".cache" || entry.name === ".spec-cache" || entry.name === ".turbo") continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!newestMtimeIn(full, limitMs)) return false;
-    } else if (entry.isFile()) {
-      const stat = fs.statSync(full, { throwIfNoEntry: false });
-      if (stat && stat.mtimeMs > limitMs) return false;
+    // A symlinked source is still a build input: judge it by its target, and a
+    // link whose target is gone leaves the dist unable to match the sources.
+    const stat = entry.isSymbolicLink() ? statOrNull(full) : undefined;
+    if (entry.isSymbolicLink() && !stat) return false;
+    if (entry.isDirectory() || stat?.isDirectory()) {
+      if (!newestMtimeIn(full, limitMs, seen)) return false;
+    } else if (entry.isFile() || stat?.isFile()) {
+      const fileStat = stat ?? statOrNull(full);
+      if (fileStat === null || (fileStat && fileStat.mtimeMs > limitMs)) return false;
     }
   }
   return true;
 }
 
+const VITE_CONFIGS = ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", "vite.config.cts", "vite.config.cjs"];
+
 function viteConfigHasDevHooks(root: string): boolean {
-  for (const name of ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"]) {
+  for (const name of VITE_CONFIGS) {
     const full = path.join(root, name);
     try {
       const text = fs.readFileSync(full, "utf8");
@@ -638,17 +655,17 @@ export function isFreshDist(root: string): boolean {
   if (process.env.VIBESTACK_EXPLORE_DEV === "1") return false;
   if (viteConfigHasDevHooks(root)) return false;
   const distIndex = path.join(root, "dist", "index.html");
-  const distStat = fs.statSync(distIndex, { throwIfNoEntry: false });
+  const distStat = statOrNull(distIndex);
   if (!distStat?.isFile()) return false;
   const distMtime = distStat.mtimeMs;
-  for (const name of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", ".env", ".env.local", ".env.development", ".env.production"]) {
-    const stat = fs.statSync(path.join(root, name), { throwIfNoEntry: false });
-    if (stat && stat.mtimeMs > distMtime) return false;
+  for (const name of ["index.html", "package.json", "tsconfig.json", ...VITE_CONFIGS, ".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local"]) {
+    const stat = statOrNull(path.join(root, name));
+    if (stat === null || (stat && stat.mtimeMs > distMtime)) return false;
   }
   const { lock } = packageManager(root);
   if (lock) {
-    const lockStat = fs.statSync(lock, { throwIfNoEntry: false });
-    if (lockStat && lockStat.mtimeMs > distMtime) return false;
+    const lockStat = statOrNull(lock);
+    if (lockStat === null || (lockStat && lockStat.mtimeMs > distMtime)) return false;
   }
   for (const subdir of ["src", "gen", "public"]) {
     const full = path.join(root, subdir);
@@ -656,8 +673,8 @@ export function isFreshDist(root: string): boolean {
   }
   for (const { directory, name } of workspacePackages(root)) {
     if (name === ".") continue;
-    const pkgStat = fs.statSync(path.join(directory, "package.json"), { throwIfNoEntry: false });
-    if (pkgStat && pkgStat.mtimeMs > distMtime) return false;
+    const pkgStat = statOrNull(path.join(directory, "package.json"));
+    if (pkgStat === null || (pkgStat && pkgStat.mtimeMs > distMtime)) return false;
     for (const subdir of ["src", "dist", "gen", "generated"]) {
       const full = path.join(directory, subdir);
       if (fs.existsSync(full) && !newestMtimeIn(full, distMtime)) return false;
