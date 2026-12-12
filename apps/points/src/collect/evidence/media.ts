@@ -249,6 +249,12 @@ function pastFill(bytes: Uint8Array, start: number): number {
   return offset;
 }
 
+function validSampling(sampling: number): boolean {
+  const horizontal = Math.floor(sampling / 16);
+  const vertical = sampling % 16;
+  return horizontal >= 1 && horizontal <= 4 && vertical >= 1 && vertical <= 4;
+}
+
 export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -277,7 +283,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         const frameHeight = be16(bytes, segmentAt + 3);
         const frameWidth = be16(bytes, segmentAt + 5);
         const components = byteAt(bytes, segmentAt + 7);
-        if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength < 8 + components * 3) return none();
+        if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength < 8 + components * 3 || !validSampling(byteAt(bytes, segmentAt + 9)) || (components >= 2 && !validSampling(byteAt(bytes, segmentAt + 12))) || (components >= 3 && !validSampling(byteAt(bytes, segmentAt + 15))) || (components >= 4 && !validSampling(byteAt(bytes, segmentAt + 18)))) return none();
         width = frameWidth;
         height = frameHeight;
       }
