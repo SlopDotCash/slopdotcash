@@ -565,4 +565,73 @@ describe("season-table and treasury-report positional and local file path valida
       await srv.close();
     }
   });
+
+  test("season-table trims a padded --season id before looking the season up", async () => {
+    // spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
+    const { routes } = buildMinimalSeasonFixtures();
+    const srv = await startCountingServer(routes);
+    try {
+      const rec = createRecorder();
+      const code = await runCli({
+        argv: ["season-table", "--season", " season-0 ", "--url", srv.baseUrl, "--json"],
+        commands,
+        rootDir: process.cwd(),
+        cwd: process.cwd(),
+        io: rec.io,
+      });
+      expect(code).toBe(0);
+      const payload = JSON.parse(rec.out()) as {
+        readonly ok: boolean;
+        readonly data: { readonly season: { readonly id: string } };
+      };
+      expect(payload.ok).toBe(true);
+      expect(payload.data.season.id).toBe("season-0");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("treasury-report trims a padded --month before parsing the period", async () => {
+    // spec/settlement/treasuryPools.md, "Story: Fund sponsored pools from the treasury under seven rules"
+    const { routes } = buildMinimalTreasuryFixtures();
+    const srv = await startCountingServer(routes);
+    try {
+      const rec = createRecorder();
+      const code = await runCli({
+        argv: ["treasury-report", "--month", " 2027-02 ", "--url", srv.baseUrl, "--json"],
+        commands,
+        rootDir: process.cwd(),
+        cwd: process.cwd(),
+        io: rec.io,
+      });
+      expect(code).toBe(0);
+      const payload = JSON.parse(rec.out()) as {
+        readonly ok: boolean;
+        readonly data: { readonly month: string };
+      };
+      expect(payload.ok).toBe(true);
+      expect(payload.data.month).toBe("2027-02");
+    } finally {
+      await srv.close();
+    }
+  });
+
+  test("whitespace-only --season and --month are still refused with exit code 2 without hitting the network", async () => {
+    // spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/settlement/treasuryPools.md, "Story: Fund sponsored pools from the treasury under seven rules"
+    const srv = await startCountingServer({ ...buildMinimalSeasonFixtures().routes, ...buildMinimalTreasuryFixtures().routes });
+    try {
+      for (const [argv, command, error] of [
+        [["season-table", "--season", "   ", "--url", srv.baseUrl, "--json"], "season-table", "Pass --season <id>."],
+        [["treasury-report", "--month", "   ", "--url", srv.baseUrl, "--json"], "treasury-report", "Pass --month as a month written YYYY-MM."],
+      ] as const) {
+        const rec = createRecorder();
+        const code = await runCli({ argv: [...argv], commands, rootDir: process.cwd(), cwd: process.cwd(), io: rec.io });
+        expect(code).toBe(2);
+        expect(JSON.parse(rec.out()) as unknown).toEqual({ ok: false, command, error });
+      }
+      expect(srv.requests()).toBe(0);
+    } finally {
+      await srv.close();
+    }
+  });
 });
