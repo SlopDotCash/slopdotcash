@@ -302,7 +302,8 @@ function loadedVibeFiles(graph: { idToModuleMap: Map<string, AnyModuleNode> } | 
   if (!graph) return [];
   const files = new Set<string>();
   for (const mod of graph.idToModuleMap.values()) {
-    if (mod.file && isVibeFile(mod.file)) files.add(mod.file);
+    const file = moduleFile(mod);
+    if (file && isVibeFile(file)) files.add(file);
   }
   return [...files];
 }
