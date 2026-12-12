@@ -13,7 +13,7 @@ import { mutateSpec } from "../../mutate.ts";
 import type { Spec } from "../../parse.ts";
 import { check, nextStep, parseCheckArgs, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
 import { emitTargetOwners, mirrorGen, publishGen } from "../../units.ts";
-import { codeDirs, owner, packageCode, servedAt } from "../../util.ts";
+import { appScript, codeDirs, owner, packageCode, servedAt } from "../../util.ts";
 import { getTarget, loadTarget, registerTarget, unregisterTarget, type EmitContext, type TargetBackend, type VerifyRequest } from "../index.ts";
 import {
   clearToolVersionCache,
@@ -317,6 +317,19 @@ console.log("tool 1.2.3");
     fs.writeFileSync(pyFile, "def run() -> int:\n    return 2\n");
     const fp3 = computeOwnerFingerprint(root, [pyFile], "python-v1", "tests", "normal");
     expect(fp3).not.toBe(fp1);
+  });
+});
+
+describe("appScript blank start script", () => {
+  it("falls through a whitespace-only start script to the dev script", () => {
+    const blank = makeProject({
+      "package.json": JSON.stringify({ name: "blank-start", scripts: { start: "   ", dev: "vite" } }),
+    });
+    expect(appScript(blank)).toBe("dev");
+    const real = makeProject({
+      "package.json": JSON.stringify({ name: "real-start", scripts: { start: "node server.js", dev: "vite" } }),
+    });
+    expect(appScript(real)).toBe("start");
   });
 });
 
