@@ -267,6 +267,24 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
+
+    const empty = makeTempDir("vibestack-ws-empty-");
+    writeTree(empty, {
+      "pnpm-workspace.yaml": "packages: []\n",
+      "apps/foo/package.json": JSON.stringify({ name: "foo" }),
+    });
+    expect(workspaceMemberDirs(empty)).toEqual([]);
+
+    const excludeOnly = makeTempDir("vibestack-ws-exclude-");
+    writeTree(excludeOnly, {
+      "pnpm-workspace.yaml": 'packages:\n  - "!apps/*"\n',
+      "apps/foo/package.json": JSON.stringify({ name: "foo" }),
+    });
+    expect(workspaceMemberDirs(excludeOnly)).toEqual([]);
+
+    const undeclared = makeTempDir("vibestack-ws-undeclared-");
+    writeTree(undeclared, { "apps/foo/package.json": JSON.stringify({ name: "foo" }) });
+    expect(workspaceMemberDirs(undeclared)).toEqual(["apps/foo"]);
   });
 });
 

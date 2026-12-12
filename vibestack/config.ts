@@ -899,6 +899,7 @@ export function cacheDirectory(root: string): string {
 export interface WorkspaceGlobs {
   readonly include: readonly string[];
   readonly exclude: readonly string[];
+  readonly declared: boolean;
 }
 
 function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
@@ -1042,7 +1043,7 @@ export function normalizeWorkspacePatterns(rawPatterns: readonly string[]): Work
       include.push(body);
     }
   }
-  return { include, exclude };
+  return { include, exclude, declared: true };
 }
 
 export function workspaceGlobs(root: string): WorkspaceGlobs {
@@ -1059,13 +1060,14 @@ export function workspaceGlobs(root: string): WorkspaceGlobs {
         ? rootPkg.workspaces
         : rootPkg.workspaces && typeof rootPkg.workspaces === "object" && Array.isArray((rootPkg.workspaces as { packages?: unknown }).packages)
           ? (rootPkg.workspaces as { packages: unknown[] }).packages
-          : [];
+          : undefined;
+      if (raw === undefined) return { include: [], exclude: [], declared: false };
       return normalizeWorkspacePatterns(raw.filter((item): item is string => typeof item === "string"));
     } catch {
-      return { include: [], exclude: [] };
+      return { include: [], exclude: [], declared: false };
     }
   }
-  return { include: [], exclude: [] };
+  return { include: [], exclude: [], declared: false };
 }
 
 const WORKSPACE_SCAN_EXCLUDES = [
@@ -1082,7 +1084,7 @@ const WORKSPACE_SCAN_EXCLUDES = [
 
 export function workspaceMemberDirs(root: string): string[] {
   const globs = workspaceGlobs(root);
-  if (globs.include.length === 0) {
+  if (globs.include.length === 0 && !globs.declared) {
     return ["apps", "packages"].flatMap((container) => {
       const containerDir = path.join(root, container);
       if (!fs.existsSync(containerDir)) return [];
