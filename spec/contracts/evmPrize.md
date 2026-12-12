@@ -104,9 +104,9 @@ pure def alwaysUndeployedEmpty(p: Prize): bool = not(p.deployed) implies
   (not(p.created) and p.registrar == "" and p.pendingRegistrar == "" and p.identity == "" and p.feeRecipient == ""
     and p.pendingIdentity == ""
     and p.splitSigner == "" and p.pendingSplitSigner == "" and not(p.frozen) and p.prizeIds.length() == 0)
-pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now
+pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now and timestamp < never - rebindDelay
 pure def tick(p: Prize, timestamp: int): Prize = { ...p, now: timestamp }
-pure def alwaysClockStarted(p: Prize): bool = p.now > 0
+pure def alwaysClockStarted(p: Prize): bool = p.now > 0 and p.now < never - rebindDelay
 ```
 
 ### The registrar allows or disallows a token for new prizes at any time
@@ -266,7 +266,7 @@ pure def createPrize(p: Prize, prizeId: int, token: str, windowStart: int, windo
     token: token, windowStart: windowStart, windowEnd: windowEnd, payoutDeadline: payoutDeadline, rule: rule,
     stated: stated }
 pure def canCreateOtherPrize(p: Prize, prizeId: int, by: str): bool =
-  p.deployed and by != "" and prizeId > 0 and not(idTaken(p, prizeId, by))
+  p.deployed and by != "" and prizeId > 0 and not(idTaken(p, prizeId, by)) and p.allowedTokens.size() > 0
 pure def createOtherPrize(p: Prize, prizeId: int, by: str): Prize =
   { ...p, prizeIds: p.prizeIds.append({ owner: by, id: prizeId }) }
 pure def alwaysPrizeIdsPerOwner(p: Prize): bool =
@@ -279,7 +279,7 @@ pure def alwaysPrizeWellFormed(p: Prize): bool = p.created implies
     and p.payoutDeadline >= p.windowEnd + minPayoutPeriod and p.payoutDeadline <= p.windowEnd + maxPayoutPeriod)
 pure def alwaysUncreatedEmpty(p: Prize): bool = not(p.created) implies
   (p.deposited == 0 and p.balance == 0 and p.awards.length() == 0 and p.split.round == 0 and p.bindings.length() == 0
-    and p.prizeId == 0)
+    and p.prizeId == 0 and p.picksBatches == 0)
 ```
 
 ### Anyone deposits the exact amount until the window ends, and a deposit gives no refund right
@@ -379,7 +379,7 @@ pure def committedChunks(p: Prize): int = p.split.chunks.select(c => c.committed
 pure def remaining(p: Prize): List[Entry] =
   p.split.chunks.foldl(List(), (acc, c) => if (c.committed) acc else acc.concat(c.entries))
 pure def splitPending(p: Prize): bool =
-  p.split.round > 0 and not(p.split.objected) and not(p.split.committed) and not(p.split.voided)
+  p.rule == Split and p.split.round > 0 and not(p.split.objected) and not(p.split.committed) and not(p.split.voided)
 pure def canProposeSplit(p: Prize, chunks: List[List[Entry]], attested: bool): bool =
   p.created and p.rule == Split and not(p.frozen) and p.now >= p.windowEnd and p.now < p.windowEnd + backstop - splitReview
     and validSplit(p, chunks)
@@ -390,6 +390,10 @@ pure def proposeSplit(p: Prize, chunks: List[List[Entry]], attested: bool): Priz
 pure def alwaysSplitWellFormed(p: Prize): bool = p.split.round > 0 implies
   (p.rule == Split and p.split.proposedAt >= p.windowEnd and p.split.proposedAt <= p.now and p.split.total > 0
     and p.split.chunks.length() > 0 and p.split.chunks.length() <= maxChunks
+    and (p.split.chunks.some(c => c.committed) implies p.now >= p.split.proposedAt + splitReview)
+    and p.split.chunks.every(c => p.split.chunks.select(o => o.index == c.index).length() == 1
+      and c.entries.every(e => e.gross > 0))
+    and risingSources(remaining(p))
     and not(p.split.objected and p.split.chunks.some(c => c.committed))
     and not(p.split.voided and p.split.chunks.some(c => c.committed)) and not(p.split.voided and p.split.objected)
     and p.split.committed == p.split.chunks.every(c => c.committed))

@@ -1,4 +1,4 @@
-// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"
+// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"; spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"
 import { type JsonRpc, RpcMalformed, type RpcFailure, jsonRpc } from "./rpc.vibe"
 import {
   type Abi,
@@ -20,7 +20,7 @@ import { type ScanRequest, scanWith } from "./evmScan.vibe"
 export { ScanInvalid, maxPageBlocks, type ScanPage, type ScanRequest } from "./evmScan.vibe"
 
 export type BlockTag = "latest" | "finalized" | "safe"
-export type BlockRef = BlockTag | "pending" | bigint
+export type BlockRef = BlockTag | "pending" | bigint | { readonly blockHash: Hex; readonly requireCanonical: true }
 
 export interface Block {
   readonly number: bigint

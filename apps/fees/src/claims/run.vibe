@@ -46,7 +46,7 @@ function blockedRun(session: Session, mode: Mode) {
 }
 
 function vaultRecord(fact: VaultFact) {
-  return { vault: fact.vault, projectId: fact.projectId, payoutPolicy: fact.payoutPolicy, deployment: fact.deployment }
+  return { vault: fact.vault, projectId: fact.projectId, payoutPolicy: fact.payoutPolicy, ...(fact.feeMode === undefined ? {} : { feeMode: fact.feeMode }), deployment: fact.deployment }
 }
 
 function unusedTx(state: Fee) {

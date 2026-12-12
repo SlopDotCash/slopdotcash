@@ -1,6 +1,7 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
+import { sameRepositoryCommitHints } from "@repo/points/corrections"
 import { type Discovery, joins, largeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
@@ -45,7 +46,20 @@ schema CommitPull {
   readonly base: PullBase
 }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string; readonly private: boolean }
-schema PullSize { readonly commits: number; readonly merged_at: string | null; readonly base: { readonly ref: string } }
+schema PullSize { readonly commits: number; readonly merged_at: string | null; readonly comments?: number; readonly base: { readonly ref: string } }
+schema HintComment { readonly body: string; readonly user: { readonly type: string } | null }
+
+const indirectHintWords = /\b(?:merged?|integrat(?:ed|ion)|landed|cherry-?picked|commits?)\b/iu
+
+effect function hasIndirectAcceptanceHint(repository: string, number: number, commentCount: number | undefined) {
+  if (commentCount === 0) return false
+  const listed = try answer(`/repos/${repository}/issues/${number}/comments?per_page=100`, Schema.Array(HintComment))
+  if (listed === undefined) return false
+  return listed.some((comment) =>
+    comment.user !== null && comment.user.type !== "Bot" &&
+    indirectHintWords.test(comment.body) &&
+    sameRepositoryCommitHints(repository, comment.body).length > 0)
+}
 
 function carrierMatches(pull: CommitPull, evidence: Evidence, current: string) {
   const repo = pull.base.repo
@@ -167,11 +181,16 @@ effect function visitSource(visit: Visit, startAt: number) {
   if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return try incomplete("repository-unauthorized", selected)
   if (visit.seed === undefined) {
     const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
+    const mergedAt = size === undefined ? Number.NaN : millis(size.merged_at)
+    if (Number.isFinite(mergedAt) && (joins(selected.discovery, true, mergedAt, startAt) === "LeftOut" || (Number.isFinite(visit.requestMonth) && referenceOtherMonth(selected.discovery, utcMonth(mergedAt), visit.requestMonth)))) return "LeftOut"
     if (size !== undefined && promotedCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, repository.integrationBranch === "" || size.base.ref === repository.integrationBranch)) return "LeftOut"
     const readWhole = size !== undefined && Number.isSafeInteger(size.commits) && size.commits <= groupCarrierCommitLimit
     if (size !== undefined && largeCarrier(selected.discovery, readWhole)) return "LeftOut"
-    if (size !== undefined && unreadUnmergedLeftOut(false, size.merged_at !== null, false, readWhole)) return "LeftOut"
-    if (!readWhole) return try incomplete("carrier-too-large", selected, [`commits ${size?.commits ?? "unreadable"}`])
+    const maybeIndirect = size !== undefined && size.merged_at === null && !readWhole
+      ? try hasIndirectAcceptanceHint(repository.id, selected.number, size.comments)
+      : false
+    if (size !== undefined && unreadUnmergedLeftOut(false, size.merged_at !== null, maybeIndirect, readWhole)) return "LeftOut"
+    if (!readWhole && !maybeIndirect) return try incomplete("carrier-too-large", selected, [`commits ${size?.commits ?? "unreadable"}`])
   }
   let evidence = visit.seed?.evidence ?? try collectEvidence({ repository: repository.id, number: selected.number, policy: repository, negotiatedDiff: true })
   if (
@@ -223,7 +242,6 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       continue
     }
     if (selected.discovery === "ByReference" && historicalReferences.has(key)) continue
-    if (sources.size >= groupSourceLimit) return try incomplete("group-too-large", selected, [`sources ${sources.size}`])
     const named = findRepository(repositories.filter((repository) => repository.projectId === root.projectId), selected.repository)
     const repository = repositories.find((entry) => entry === named)
     if (repository === undefined) {
@@ -232,11 +250,12 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     }
     const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined, requestMonth }, startAt)
     if (visited === "LeftOut") {
-      historicalReferences.add(key)
+      if (selected.discovery === "ByReference") historicalReferences.add(key)
       continue
     }
     if (visited === "JoinPending") return try incomplete("join-pending", selected, [selected.discovery])
     if (visited === undefined) return undefined
+    if (sources.size >= groupSourceLimit) return try incomplete("group-too-large", selected, [`sources ${sources.size}`])
     const { evidence } = visited.source
     sources.set(key, visited.source)
     const acceptedAt = millis(evidence.pull.merged_at ?? evidence.indirectAcceptance?.observedOnBranchAt ?? evidence.pull.closed_at)
@@ -245,7 +264,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     queue.push(...discovered("ByCarrier", carriers, acceptedAt))
     if (evidence.pull.merged_at !== null || evidence.indirectAcceptance !== undefined) {
       let census = censuses.get(evidence.repositoryNodeId)
-      if (census === undefined) {
+      if (census === undefined || (evidence.pull.merged_at !== null && !census.ids.has(evidence.pull.node_id))) {
         census = try sharedCensus(evidence, startAt, repository.current, acceptedAt)
         if (census === undefined) return try incomplete("census-incomplete", selected, [repository.current])
         censuses.set(evidence.repositoryNodeId, census)

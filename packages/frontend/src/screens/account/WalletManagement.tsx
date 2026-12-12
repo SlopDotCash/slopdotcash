@@ -9,21 +9,13 @@ import { familyChains, familyLabels, type SavedWallet } from "../../wallets/core
 import type { PaymentsAccount, WalletPanel } from "./walletPanel.vibe";
 
 export type WalletManagementProps = {
-  /** The payout wallets of the signed-in account and the state of the last wallet step. */
   panel: WalletPanel;
-  /** The wallets this browser offers. */
   offers: ReadonlyArray<WalletOffer>;
-  /** Where "Sign in with GitHub" goes when no account is signed in. */
   signInHref: string;
-  /** Reads the payout wallets again. */
   onReload: () => void;
-  /** Connects the chosen wallet and confirms its address on each chain of the family. */
   onConnect: (offer: number, family: Family) => void;
-  /** Registers the different address the wallet returned. */
   onConfirmChange: () => void;
-  /** Keeps the saved address and registers nothing. */
   onKeepSaved: () => void;
-  /** Writes an address to the clipboard. */
   onCopy?: (text: string) => Promise<void>;
 };
 
@@ -190,7 +182,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
   );
 }
 
-function Downloads({ family }: { family: Family }) {
+export function Downloads({ family }: { family: Family }) {
   return (
     <div className="flex flex-col gap-2">
       <p>No wallet found</p>
@@ -208,7 +200,6 @@ function Downloads({ family }: { family: Family }) {
   );
 }
 
-/** The payout wallet of each family, its confirmation on each chain, and the way to connect or change it. */
 export function WalletManagement({ panel, offers, signInHref, onReload, onConnect, onConfirmChange, onKeepSaved, onCopy }: WalletManagementProps) {
   const [picker, setPicker] = useState<Family | undefined>(undefined);
   const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);

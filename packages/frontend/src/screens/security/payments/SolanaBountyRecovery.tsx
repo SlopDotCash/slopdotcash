@@ -10,7 +10,6 @@ import { type PaymentsRuntime, type RecoveryConnection, type SolanaPaymentForm, 
 
 export type SolanaBountyRecoveryProps = Outcome & {
   wallets: readonly WalletOption[];
-  /** The connected original payer wallet. */
   address?: string;
   busy: boolean;
   onConnect: (wallet: WalletOption) => void;
@@ -18,7 +17,6 @@ export type SolanaBountyRecoveryProps = Outcome & {
   onRefresh: () => void;
 };
 
-/** Signs only the expired request messages the case names, so the server can read the chain's history; it never sends a transaction. */
 export function SolanaBountyRecovery({ wallets, address, busy, error, stale, onConnect, onCheck, onRefresh }: SolanaBountyRecoveryProps) {
   return (
     <section aria-label="Check expired payment" className="flex flex-col gap-4">
@@ -35,7 +33,6 @@ export function SolanaBountyRecovery({ wallets, address, busy, error, stale, onC
 export type SolanaBountyRecoverySectionProps = {
   runtime: PaymentsRuntime;
   record: SecurityCase;
-  /** The case's Solana payment form, when one holds the expired attempt. */
   form?: SolanaPaymentForm;
   hold: PaymentHold;
 };

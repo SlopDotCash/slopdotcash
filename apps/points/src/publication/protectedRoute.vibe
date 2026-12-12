@@ -1,4 +1,5 @@
-// spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+// spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"
+import { lastOpenedJoin, shownOutcomes } from "@repo/contributor/live"
 import { isoNow } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import { rows, sql } from "@repo/platform/d1"
@@ -20,7 +21,7 @@ service ProtectedMonthsAccess {
 
 schema ListedMonth { project_id: string | null; period: string | null }
 schema ListedProject { project_id: string | null }
-schema ListedTraceRun { id: string; client_run_id: string; github_login: string; trace_sha256: string | null }
+schema ListedTraceRun { id: string; client_run_id: string; github_login: string; trace_sha256: string | null; pull_request_node_id: string | null }
 
 const noStore = cacheControl(protectedMonthsRoute.cache)
 
@@ -58,8 +59,15 @@ effect function gate() {
 const sha256Pattern = /^[0-9a-f]{64}$/u
 
 effect function finalizedTraceRuns() {
-  const listed = try rows(ListedTraceRun, sql`SELECT id, client_run_id, github_login, trace_sha256 FROM trace_runs WHERE state = 'finalized' ORDER BY id`)
-  return listed.flatMap((row) => row.trace_sha256 !== null && sha256Pattern.test(row.trace_sha256) ? [{ serverRunId: row.id, clientRunId: row.client_run_id, githubLogin: row.github_login, sha256: row.trace_sha256 }] : [])
+  const listed = try rows(ListedTraceRun, sql`SELECT run.id, run.client_run_id, run.github_login, run.trace_sha256, last_opened.github_object_id AS pull_request_node_id
+    FROM trace_runs run ${lastOpenedJoin} WHERE run.state = 'finalized' ORDER BY run.id`)
+  const outcomes = try shownOutcomes(listed.map((row) => ({ runId: row.id, node: row.pull_request_node_id })))
+  return listed.flatMap((row, index) => {
+    if (row.trace_sha256 === null || !sha256Pattern.test(row.trace_sha256)) return []
+    const run = { serverRunId: row.id, clientRunId: row.client_run_id, githubLogin: row.github_login, sha256: row.trace_sha256 }
+    const outcome = outcomes[index] ?? null
+    return [outcome === null || row.pull_request_node_id === null ? run : { ...run, pullRequest: { nodeId: row.pull_request_node_id, ...outcome } }]
+  })
 }
 
 effect function tracesAnswer() {

@@ -1,4 +1,4 @@
-// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/monthlySettlement.md, "The owner may prepare one funded obligation by hand, and only while no pool gross is pending"; spec/settlement/monthlySettlement.md, "The owner may also commit any source by hand on chain; the month observes it"
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"; spec/settlement/monthlySettlement.md, "The owner may prepare one funded obligation by hand, and only while no pool gross is pending"; spec/settlement/monthlySettlement.md, "The owner may also commit any source by hand on chain; the month observes it"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { RpcMalformed, RpcRefused, RpcUnavailable, WrongChain } from "@repo/platform/chain/rpc"
 import { type Address, type Blockhash, GenesisPinMissing, SolanaRpc, address, base64Encode, isBlockhash, solanaRpc } from "@repo/platform/chain/solana"
 import { first, sql } from "@repo/platform/d1"
@@ -11,6 +11,7 @@ import { type Digest, type U64, U64_MAX, digest, u64 } from "../chain/solana/byt
 import { commitAward } from "../chain/solana/instructions.ts"
 import { awardId, originAddress } from "../chain/solana/pda.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
+import { feeMonthOf } from "../kernels/calendar.ts"
 import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
@@ -85,7 +86,7 @@ effect function prepareCommitment(projectId: string, periodText: string, actor: 
   if (isNetworkKey(run.network) && NETWORKS[run.network].family === "solana" && month.automatic) throw refused(planRows.monthlyAutomatic)
   if (obligation.chain_state !== null) {
     const held = { githubUserId: obligation.chain_actor ?? "", grossBase: obligation.chain_gross ?? "", feeBase: obligation.chain_fee ?? "", state: obligation.chain_state }
-    throw refused(holdsAward(held, { githubUserId: expected.githubUserId, grossBase: obligation.gross_base }) ? planRows.awardReserved : planRows.awardConflict)
+    throw refused(holdsAward(held, { githubUserId: expected.githubUserId, grossBase: obligation.gross_base }, period) ? planRows.awardReserved : planRows.awardConflict)
   }
   const gross = parseBaseUnits(obligation.gross_base)
   const fee = parseBaseUnits(obligation.fee_base)
@@ -255,7 +256,7 @@ effect function solanaCheck(projectId: string, periodText: string, actor: Actor,
         when EvidenceRefused: throw walletRefused("The finalized commitment differs from the approved award.");
         default: throw error;
       }
-      if (event.githubUserId !== step.githubUserId || event.sourceDigest !== step.sourceDigest || event.gross !== step.gross || !payoutFeeAccepted(event.gross, event.fee, false) || event.net !== event.gross - event.fee)
+      if (event.githubUserId !== step.githubUserId || event.sourceDigest !== step.sourceDigest || event.gross !== step.gross || !payoutFeeAccepted(event.gross, event.fee, false, feeMonthOf(periodText)) || event.net !== event.gross - event.fee)
         throw walletRefused("The finalized commitment differs from the approved award.")
     }
     const prefix = checked.status === "pending" ? "" : checked.prefix

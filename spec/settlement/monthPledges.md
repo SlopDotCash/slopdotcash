@@ -35,10 +35,10 @@ definitions compute. Source anchors are development df21e37b7
 
 A vault whose contract has no pledge support, such as a Solana project not
 yet migrated to the 340-byte layout or an EVM vault while no reader exists,
-reads as no pledge support, never as zero pledged. Otherwise the read names,
-for each month asked, its amount and whether it is open (a month with no
-pledge account reads as zero and not open), and the vault's open pledged
-total. A month is written `YYYYMM` as the contracts number periods, a
+reads as no pledge support, never as zero pledged. Otherwise the read names
+the block it was read at and, for each month asked, its amount and whether
+it is open (a month with no pledge account reads as zero and not open), and
+the vault's open pledged total. A month is written `YYYYMM` as the contracts number periods, a
 six-digit year and month from 01 to 12. Every amount is below 2^128 and no
 month appears twice. A read that breaks any of this is refused, and counts as
 a read that was not taken: the counters of the same vault read still store.
@@ -47,7 +47,7 @@ a read that was not taken: the counters of the same vault read still store.
 import money as M from "./money"
 import calendar as C from "./calendar"
 type ChainPledge = { period: int, amount: M::Amount, open: bool }
-type PledgeRead = PledgesNotRead | NoPledgeSupport | PledgesRead({ openPledged: M::Amount, pledges: List[ChainPledge] })
+type PledgeRead = PledgesNotRead | NoPledgeSupport | PledgesRead({ openPledged: M::Amount, pledges: List[ChainPledge], block: M::Amount })
 type StoredPledge = { network: str, vault: str, period: int, amount: M::Amount, open: bool, block: M::Amount }
 type StoredTotal = { supported: bool, amount: M::Amount }
 pure val noChainPledge: ChainPledge = { period: 0, amount: M::zero, open: false }
@@ -69,7 +69,9 @@ After a vault read is stored, each month it read replaces that month's stored
 row only when the read's block is the same as or newer than the row's; a
 month first read is added. A row is never deleted, so a pledge that closed
 stays stored with its amount. The vault's stored open total becomes the
-read's total, or "no pledge support" for a vault without it. A pledge read
+read's total when the read's block is the same as or newer than every stored
+row's block, and stays as it was for an older read, or "no pledge support"
+for a vault without it. A pledge read
 that failed or was not taken leaves every stored row and the stored total as
 they were and does not fail the counters. A failed write of the pledge rows
 fails the refresh, so the next one retries it.
@@ -96,6 +98,14 @@ pure def storedTotalAfter(total: StoredTotal, read: PledgeRead): StoredTotal = m
   | PledgesRead(x) => { supported: true, amount: x.openPledged }
   | NoPledgeSupport => noStoredTotal
   | PledgesNotRead => total }
+pure def newestPledgeBlock(stored: List[StoredPledge], network: str, vault: str): M::Amount =
+  stored.foldl(M::zero, (newest, p) => if (p.network == network and p.vault == vault and M::compareAmounts(p.block, newest) > 0) p.block else newest)
+pure def pledgeBlock(read: PledgeRead, fallback: M::Amount): M::Amount = match read {
+  | PledgesRead(x) => x.block
+  | _ => fallback }
+pure def totalAfterRead(total: StoredTotal, stored: List[StoredPledge], network: str, vault: str, read: PledgeRead): StoredTotal = match read {
+  | PledgesRead(x) => if (M::compareAmounts(x.block, newestPledgeBlock(stored, network, vault)) >= 0) storedTotalAfter(total, read) else total
+  | _ => storedTotalAfter(total, read) }
 pure def lawUnreadChangesNothing(storedPledges: List[StoredPledge], storedTotal: StoredTotal): bool =
   storePledgeRead(storedPledges, "Base", "vault", List(9), PledgesNotRead) == storedPledges
     and storedTotalAfter(storedTotal, PledgesNotRead) == storedTotal
@@ -238,8 +248,8 @@ pure def openAtMost(read: PledgeRead, amount: M::Amount): bool = match read {
 pure def lawLockNeverLowers(pledgeRead: PledgeRead, lockAmount: M::Amount): bool =
   readRefusal(pledgeRead, lockAmount) == NoLockRefusal implies openAtMost(pledgeRead, lockAmount)
 pure val pledgeReadValues = Set(PledgesNotRead, NoPledgeSupport,
-  PledgesRead({ openPledged: List(5), pledges: List({ period: 202612, amount: List(5), open: true }) }),
-  PledgesRead({ openPledged: List(0), pledges: List({ period: 202612, amount: List(0), open: false }) }))
+  PledgesRead({ openPledged: List(5), pledges: List({ period: 202612, amount: List(5), open: true }), block: List(1) }),
+  PledgesRead({ openPledged: List(0), pledges: List({ period: 202612, amount: List(0), open: false }), block: List(1) }))
 pure val lockAmountValues = Set(List(3), List(5), List(7))
 ```
 

@@ -7,7 +7,7 @@ import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
 import { blogReadsOf, documents } from "../src/worker/document.vibe"
 import pagesWorker, { type PagesEnv } from "../src/worker/pages.vibe"
-import { pageRequest, postings, publicFile, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
+import { pageRequest, postings, publicFile, redirectOf, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
 
 effect function load(path: string, search: string, hash: string) {
   provide routes {
@@ -37,6 +37,10 @@ effect function servedShell(path: string, environment: string) {
 
 function count(html: string, part: string) {
   return html.split(part).length - 1
+}
+
+function methodLine(response: Response) {
+  return `${response.status} ${response.headers.get("allow") ?? ""} ${response.headers.get("content-type") ?? ""}`
 }
 
 const unsafeBody = "Read **the rules** and [the code](https://slop.cash/how-it-works). </script><script>alert(1)</script> $' $&"
@@ -102,6 +106,11 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
       { ...bare, kind: "FeeReport", caseId: "sc_abcdefgh" }, "Unknown", "Unknown",
       "Prizes", "PrizeNew", { ...bare, kind: "Prize", prizeId: "pz_1" }, "Unknown", "Unknown"],
   ))
+  // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
+  try Effect.try(() => assert.deepStrictEqual(
+    ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
+    ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
+  ))
 })
 
 it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => effect {
@@ -110,13 +119,50 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const sponsors = try servedShell("/sponsors", "local")
   const home = try servedShell("/", "local")
   const unknown = try servedShell("/nowhere", "local")
+  const deposit = try servedShell("/deposit", "local")
+  const record = try servedShell("/record", "local")
+  const encodedRecord = try servedShell("/%72ecord", "local")
+  const receipts = try servedShell("/receipts", "local")
+  const referrals = try servedShell("/referrals", "local")
+  const buyback = try servedShell("/buyback", "local")
+  const october = try servedShell("/october-allocation", "local")
+  const sponsored = try servedShell("/sponsored-pools", "local")
+  const privacy = try servedShell("/privacy", "local")
+  const secure = try servedShell("/secure-your-repo", "local")
+  const sloperator = try servedShell("/sloperator", "local")
+  const provingGround = try servedShell("/proving-ground", "local")
+  const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
+  const sponsorProgrammeDetail = try servedShell("/sponsor-programmes/acme-alpha-q1", "local")
   const source = try Effect.try(() => shellSource())
   try Effect.try(() => assert.deepStrictEqual(
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),
       count(production, 'href="https://slop.cash/points"'), production.includes("static.cloudflareinsights.com"),
       count(sponsors, 'href="https://slop.cash/sponsors"'), sponsors.includes("<title>Fund a project · Slop</title>"),
-      home === source, unknown === source],
-    [0, 1, 1, 1, true, 1, true, true, true],
+      count(secure, 'href="https://slop.cash/"'), count(secure, 'href="https://slop.cash/secure-your-repo"'), count(secure, 'content="https://slop.cash/secure-your-repo"'),
+      count(provingGround, 'href="https://slop.cash/proving-ground"'), count(provingGround, 'content="https://slop.cash/proving-ground"'), provingGround.includes("<title>Proving ground · Slop</title>"),
+      home === source, unknown === source, deposit === source,
+      count(record, 'href="https://slop.cash/record"'), count(record, 'content="https://slop.cash/record"'), record.includes("<title>Public record · Slop</title>"), count(record, 'content="Public record · Slop"'),
+      encodedRecord === record,
+      count(receipts, 'href="https://slop.cash/receipts"'), count(receipts, 'content="https://slop.cash/receipts"'),
+      count(referrals, 'href="https://slop.cash/referrals"'), count(buyback, 'href="https://slop.cash/buyback"'),
+      count(october, 'href="https://slop.cash/october-allocation"'), count(sponsored, 'href="https://slop.cash/sponsored-pools"'),
+      count(privacy, 'href="https://slop.cash/privacy"'),
+      sloperator === source,
+      count(sponsorProgrammes, 'href="https://slop.cash/sponsor-programmes"'), sponsorProgrammes.includes("<title>Sponsor programmes · Slop</title>"),
+      count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
+  ))
+})
+
+it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {
+  const site = documents(shellAssets(), "production", undefined, blogReadsOf((try Blog).db))
+  const posted = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "POST", body: "x" })))
+  const options = try Effect.promise(() => site.fetch(pageRequest("/data/points.json", { method: "OPTIONS" })))
+  const read = try Effect.promise(() => site.fetch(pageRequest("/data/points.json")))
+  const postedBody = try Effect.promise(() => posted.text())
+  try Effect.try(() => assert.deepStrictEqual(
+    [methodLine(posted), methodLine(options), postedBody, methodLine(read), read.headers.get("allow")],
+    ["405 GET, HEAD application/json; charset=utf-8", "405 GET, HEAD application/json; charset=utf-8", '{"error":"method_not_allowed"}', "200  text/html; charset=utf-8", null],
   ))
   const prizeHeads = try Effect.try(() => [
     documentHead({ ...bare, kind: "Prizes" }, undefined),

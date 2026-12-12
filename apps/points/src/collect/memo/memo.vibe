@@ -10,9 +10,9 @@ export const untrustedMemoUse = "Only a trusted main collection may use a collec
 export const attributionRefreshMs = fullIntervalMs
 export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
-export const attributionRulesVersion = 1
+export const attributionRulesVersion = 2
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "52b5ca5ed49badce074f35e49cd0b8bfed0a98f5d9836c66d81d4fd29c1da0f9"
+export const attributionRulesDigest = "6db6a63eec4f159fea1ffba4beebc7533793130d8a58afc9ae1c8c4989dbe994"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
@@ -50,7 +50,7 @@ export const attributionRulesSources: ReadonlyArray<RulesSource> = [
 ]
 export const implementationMemoAuditOneIn = 50
 export const implementationMemoChangedCodeAuditOneIn = 10
-export const implementationMemoRulesVersion = 1
+export const implementationMemoRulesVersion = 2
 export const IMPLEMENTATION_MEMO_RULES_VERSION = implementationMemoRulesVersion
 export const slowAttributionMs = 3 * 60 * 1000
 export const attributionReadLimit = 512

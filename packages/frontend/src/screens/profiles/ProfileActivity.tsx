@@ -7,19 +7,12 @@ import { ContributorIdentity } from "./ContributorIdentity.tsx";
 import { censusMatches } from "./profile.ts";
 
 export type ProfileActivityProps = {
-  /** The login asked for. */
   login: string;
-  /** The contributor's actor id, once a record names it. */
   actorId?: string;
-  /** The profile census of recorded pull requests. */
   census: Shown<ProfileIndex>;
-  /** Shows the identity header from the census record. */
   showIdentity: boolean;
-  /** Status lines and links under the identity. */
   badges?: ReactNode;
-  /** Sections shown between the record and the payments. */
   children?: ReactNode;
-  /** The awards and payments section. */
   payments?: ReactNode;
 };
 
@@ -63,12 +56,10 @@ function PullRequestBar({ counts, login }: { counts: Counts; login: string }) {
   );
 }
 
-/** A contributor's record: identity, pull requests and payments; missing counts read as unavailable, never as zero. */
 export function ProfileActivity({ login, actorId, census, showIdentity, badges, children, payments }: ProfileActivityProps) {
   const matches = census.value === undefined ? [] : censusMatches(census.value.people, login, actorId);
   const person = matches.length === 1 ? matches[0] : undefined;
-  const id = actorId ?? person?.id;
-  const counts: Counts | undefined = person ? profileCounts(person) : id && census.value !== undefined ? { merged: 0, open: 0, closed: 0 } : undefined;
+  const counts: Counts | undefined = person ? profileCounts(person) : undefined;
   const shownLogin = person?.login ?? login;
   return (
     <section aria-label="Contributor profile" className="flex flex-col gap-5">

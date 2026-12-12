@@ -100,10 +100,11 @@ effect function pinOf(projectId: string) {
   return pin
 }
 
-effect function unclearedRefusal(clearance: ProjectClearance, bounty: Bounty, asset: string, full: boolean) {
+effect function unclearedRefusal(clearance: ProjectClearance, bounty: Bounty, self: PrivateCase) {
+  const asset = self.terms.asset
   if (!clearance.firstQualifying) throw refused(actionRows.earlierQualifyingReport)
   if (!clearance.rootCauseFree) throw refused(actionRows.rootCauseReserved)
-  if (full || clearance.rail !== "NoRail") return
+  if (self.terms.split === "FullAward" || clearance.rail !== "NoRail") return
   if (bounty.funds.asset === asset && asset !== "") throw refused(fundsFresh(bounty, asset) ? actionRows.insufficientFunds : actionRows.fundsUnavailable)
   throw refused(actionRows.fundsUnavailable)
 }
@@ -123,7 +124,7 @@ export effect function commitment(request: AwardRequest) {
   const route = full ? { asset: "", qualified: false, observedAt: 0 } satisfies RouteObservation : try routeOf(identity, asset)
   const { bounty, index } = projected(self, caseId, competitor, held, funds, route, try Clock.currentTimeMillis)
   const clearance = clearanceFor(bounty, index, limbsOf(request.grossMinor))
-  try unclearedRefusal(clearance, bounty, asset, full)
+  try unclearedRefusal(clearance, bounty, self)
   const pin = try pinOf(projectId)
   const restrictions = try Restrictions
   const reporterFree = try restrictions.unbanned(request.reporterGithubId)

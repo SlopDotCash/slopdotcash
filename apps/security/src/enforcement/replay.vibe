@@ -3,8 +3,9 @@ import { millisOf } from "@repo/platform/clock"
 import { RowMismatch } from "@repo/platform/d1"
 import type { JournalRow, RegistryMirror } from "@repo/ports/security"
 import type { Disposition } from "../../gen/security__admission.ts"
-import type { Enforcement, Fence, GrantRequest, Issuer, PinRead, RecordAction, RevisionPlan } from "../../gen/security__enforcement.ts"
-import { advanceDay, ban, canDenyAppeal, canJournalAccountAppeal, canJournalAccountDenial, canJournalAccountReinstatement, canObserveIdentity, canObserveRevision, canRequestAppeal, canRequeueTemplate, decideMalice, denyAppeal, flag, grantExemption, identityOf, initial, journalAccountAppeal, journalAccountDenial, journalAccountReinstatement, latestOf, observeIdentity, observeRevision, platform, quarantine, recognizeFrozen, recordResult, reinstate, reinstateFlagPause, requestAppeal, requestAssessment, requeueTemplate, revokeExemption, settlePendingRevision, vettingService, withdrawFlag } from "../../gen/security__enforcement.effect.vibe"
+import type { Enforcement, Event as EnforcementEvent, Fence, GrantRequest, Issuer, PinRead, RecordAction, RevisionPlan } from "../../gen/security__enforcement.ts"
+import { Machine as EnforcementMachine, advanceDay, ban, canDenyAppeal, canJournalAccountAppeal, canJournalAccountDenial, canJournalAccountReinstatement, canObserveIdentity, canObserveRevision, canRequestAppeal, canRequeueTemplate, decideMalice, denyAppeal, flag, grantExemption, identityOf, initial, journalAccountAppeal, journalAccountDenial, journalAccountReinstatement, latestOf, machineOver as enforcementOver, observeIdentity, observeRevision, platform, quarantine, recognizeFrozen, recordResult, reinstate, reinstateFlagPause, requestAppeal, requestAssessment, requeueTemplate, revokeExemption, settlePendingRevision, vettingService, withdrawFlag } from "../../gen/security__enforcement.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 import { type AssessmentRow, type GrantRow, type ProjectHistory, jsonOf } from "./rows.vibe"
 
 export const dayMillis = 86_400_000
@@ -378,4 +379,17 @@ export effect function replay(start: Start, history: ProjectHistory, today: numb
     if (listed !== undefined && listed.listed && !sameSet(produced.assessments, listed.rows)) throw unproducible(row, "does not replay as stored")
   }
   return state
+}
+
+export effect function enforcementRun(start: Enforcement = initial) {
+  const held = try Ref.make(start)
+  return try enforcementOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function enforcementSend(run: EnforcementMachine.Shape, event: EnforcementEvent, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function enforcementReceive(run: EnforcementMachine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
 }

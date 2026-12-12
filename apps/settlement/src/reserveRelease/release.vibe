@@ -157,6 +157,7 @@ effect function admitted(scope: ReleaseScope, capture: Capture, observed: Finali
     state = try send(scope, { type: "admitRetained", evidence }, "attester")
   }
   if (state.phase === "Reserved") {
+    if (fromAmount(evidence.reserve) !== fromAmount(state.reserved) || fromAmount(evidence.settled) > 0n) return { kind: "held", reason: "prior-reserve-transition" } as const
     if (!canCheck(state, evidence.root, evidence.allocationTotal, height, revision, "owner")) return { kind: "held", reason: heldReason(state, evidence.allocationTotal) } as const
     state = try send(scope, { type: "check", root: evidence.root, total: evidence.allocationTotal, height, requestRevision: revision }, "owner")
   }

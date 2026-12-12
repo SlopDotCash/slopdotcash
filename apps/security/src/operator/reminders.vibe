@@ -1,7 +1,9 @@
-// spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"
+// spec/security/reportNotices.md, "Story: Remind a program's reviewers of reports left waiting"; spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"; spec/security/reportNotices.md, "Story: Receive the report with its Inbox receipt and route it to the owners"
 import { isoAt } from "@repo/platform/clock"
 import { D1, sql } from "@repo/platform/d1"
+import { type BodyDigest, type Event as ReportNoticesEvent, Machine as ReportNoticesMachine, type ReportNotices, type SecretReportBody, initial as reportNoticesInitial, machineOver as reportNoticesOver, opaque as reportNoticesOpaque } from "../../gen/security__reportNotices.effect.vibe"
 import type { SecurityQueueProject } from "../client/operator.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export const REMINDER_AFTER_DAYS = 7
 export const OWNER_REMINDER_PREFIX = "security-queue:"
@@ -106,4 +108,22 @@ export effect function sendOwnerReminders(queue: ReadonlyArray<SecurityQueueProj
   }
   if (failed > 0) try Effect.logError(`security owner reminders: ${failed} could not be written`)
   return { projects, failed }
+}
+
+export function bindReportBodyDigest(digest: (body: SecretReportBody) => BodyDigest) {
+  reportNoticesOpaque.digestOf = digest
+}
+
+export effect function reportNoticesRun(digest: (body: SecretReportBody) => BodyDigest, start: ReportNotices = reportNoticesInitial) {
+  bindReportBodyDigest(digest)
+  const held = try Ref.make(start)
+  return try reportNoticesOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function reportNoticesSend(run: ReportNoticesMachine.Shape, event: ReportNoticesEvent, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function reportNoticesReceive(run: ReportNoticesMachine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
 }

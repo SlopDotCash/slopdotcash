@@ -3,6 +3,7 @@ import { serviceClient } from "@repo/platform/binding"
 import { isoAt } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { windowClosesAt, windowOpensAt } from "../../gen/settlement__monthlyCommitment.effect.vibe"
+import { type Execution, batchLimit, initial as executionInitial, machineOver as executionMachineOver } from "../../gen/settlement__monthlyExecution.effect.vibe"
 import { type Period, cutoffAt, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
 import type { NetworkKey } from "../kernels/networks.ts"
 import { monthConsent } from "../monthlyCommitment/store.vibe"
@@ -60,7 +61,7 @@ function pendingStatement(period: string, networks: string) {
           AND (a.period = ${period} OR json_extract(a.authorization, '$.plan.family') = 'solana' OR json_extract(a.authorization, '$.plan.evmReservation.version') = 2)
           AND a.network IN (SELECT value FROM json_each(${networks}))
      ), selected AS (
-       SELECT project_id, period, network, authorization FROM pending ORDER BY last_attempt, period, project_id LIMIT 50
+       SELECT project_id, period, network, authorization FROM pending ORDER BY last_attempt, period, project_id LIMIT ${batchLimit}
      )
      SELECT json_group_array(authorization) items FROM (
        SELECT p.authorization FROM pending p
@@ -142,4 +143,9 @@ export effect function runMonthlyCommitments(networks: ReadonlyArray<NetworkKey>
     }
   }
   if (failures.length > 0) throw new CommitmentsFailed({ failures })
+}
+
+export effect function monthlyExecutionSession(start: Execution = executionInitial) {
+  const held = try Ref.make<Execution>(start)
+  return try executionMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

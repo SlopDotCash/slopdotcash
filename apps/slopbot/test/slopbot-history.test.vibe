@@ -339,17 +339,24 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const summary = try call(`${site}/api/v1/slopbot/summary`)
     const body = summary.body as { readonly repositories: unknown }
     const refused = try call(`${site}/api/v1/slopbot/summary`, { method: "POST" })
+    const refusedOthers: unknown[][] = []
+    for (const method of ["PATCH", "OPTIONS"] as const) {
+      const other = try call(`${site}/api/v1/slopbot/summary`, { method })
+      refusedOthers.push([other.status, other.headers["allow"], other.text])
+    }
     try same({
       status: summary.status,
       cache: summary.headers["cache-control"],
       repositories: body.repositories,
       refused: [refused.status, refused.headers["allow"], refused.text],
+      refusedOthers,
       unchanged: (try count("SELECT COUNT(*) AS n FROM slopbot_actions")) === before,
     }, {
       status: 200,
       cache: "public, max-age=60",
       repositories: [{ installationIds: [501], repositoryId: 7001, itemsReviewed: 1, itemsBlocked: 0, itemsLabeled: 0, itemsClosed: 1, closuresReopened: 1, closuresAppealed: 0, lastActivityAt: "2026-10-04T00:00:00.000Z" }],
       refused: [405, "GET", '{"error":"method_not_allowed"}'],
+      refusedOthers: [[405, "GET", '{"error":"method_not_allowed"}'], [405, "GET", '{"error":"method_not_allowed"}']],
       unchanged: true,
     })
   })
@@ -430,7 +437,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('A whole-journal request answers a registered repository\'s records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+  it.effect(`A whole-journal request answers a registered repository's records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound")`, () => effect {
     const db = (try History).db
     const stored = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
     const open = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1`)
@@ -522,7 +529,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     ])
   })
 
-  it.effect('A collection decides the same from one copy of two repositories\' journals as from the pages the feed serves one pull request at a time (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => effect {
+  it.effect(`A collection decides the same from one copy of two repositories' journals as from the pages the feed serves one pull request at a time (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them")`, () => effect {
     const { db, feed } = try History
     const world = try evidenceWorld()
     const gadgetsNodeId = "R_gadgets02"

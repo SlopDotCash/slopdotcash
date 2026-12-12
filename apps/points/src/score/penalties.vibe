@@ -1,5 +1,5 @@
-// spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"
-import { type Bucket, type Penalties, type PenaltyRow, initial as noPenalties, standing } from "../../gen/points__penalties.effect.vibe"
+// spec/points/penalties.md, "Story: Debit an eligible author once per pull request"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"
+import { type Bucket, type Event, Machine, type Penalties, type PenaltyRow, initial as noPenalties, machineOver, standing } from "../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { type Actor, FactsRefused, type Penalty, instantAtIso } from "./facts.vibe"
 import { consume } from "./standing.ts"
@@ -79,4 +79,25 @@ export effect function deductions(events: ReadonlyArray<Credited>, penalties: Re
     }
   }
   return { byActor: new Map([...actorPoints].map(([actor, points]) => [actor, points / 10])), byPenalty } satisfies Deductions
+}
+
+export effect function penaltiesRun(start: Penalties = noPenalties) {
+  const held = try Ref.make(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export function penaltiesLayer(start: Penalties = noPenalties) {
+  return Layer.effect(Machine, penaltiesRun(start))
+}
+
+export effect function penaltiesSend(event: Event) {
+  return try (try Machine).send(event)
+}
+
+export effect function penaltiesReceive(input: unknown) {
+  return try (try Machine).receive(input)
+}
+
+export effect function penaltiesState() {
+  return try (try Machine).get()
 }

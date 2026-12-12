@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
 import { vectors } from "../../../kernels/vectors.ts";
 import { branchChoices, configured, manifest, promised, promiseRows, revokedRows, settingsRows, stored } from "./fixtures.ts";
 import type { PendingRepository } from "./manifest.schema.ts";
@@ -24,6 +24,38 @@ export const closureConsentChangesOnlyByTheOwnersExplicitChoice = vectors<readon
   ([fields, saved]) => {
     const { slopbot: _slopbot, ...withoutConsent } = manifest;
     return edited(fields, saved ? manifest : withoutConsent)?.next.slopbot ?? null;
+  },
+);
+
+export const closureScopeDefaultsToSlopOnlyAndResetsWhenClosureTurnsOff = vectors<readonly [Partial<Record<UpdateField, string>>, Record<string, unknown>], readonly [unknown, string | undefined]>(
+  [
+    [[{}, manifest], [undefined, undefined]],
+    [[{ closureScope: "all_prs" }, manifest], ["all_prs", "All pull requests"]],
+    [[{ automaticClosure: "false", closureScope: "all_prs" }, { ...manifest, slopbot: { automaticClosure: true, closureScope: "all_prs" } }], [undefined, "slop.cash PRs only"]],
+  ],
+  ([fields, base]) => {
+    const review = edited(fields, base);
+    const slopbot = review?.next.slopbot as { closureScope?: unknown } | undefined;
+    const row = review?.rows.find((entry) => entry.field === "closureScope");
+    return [slopbot?.closureScope, row?.proposed] as const;
+  },
+);
+
+export const evaluationRunsShowOnlyTheSavedYesAndChangeByTheOwnersChoice = vectors<readonly [Partial<Record<UpdateField, string>>, boolean | undefined], readonly [string, unknown]>(
+  [
+    [[{ headline: "A faster engine for building open things." }, undefined], ["false", "absent"]],
+    [[{ evaluationRuns: "false" }, undefined], ["false", "absent"]],
+    [[{ evaluationRuns: "true" }, undefined], ["false", true]],
+    [[{ headline: "A faster engine for building open things." }, true], ["true", true]],
+    [[{ evaluationRuns: "false" }, true], ["true", false]],
+    [[{ headline: "A faster engine for building open things." }, false], ["false", false]],
+    [[{ evaluationRuns: "true" }, false], ["false", true]],
+  ],
+  ([fields, saved]) => {
+    const base = saved === undefined ? manifest : { ...manifest, slopbot: { ...manifest.slopbot, evaluationRuns: saved } };
+    const managed = managedOf(revision, base);
+    const next = edited(fields, base)?.next.slopbot;
+    return [managed ? initialDraft(managed.manifest).evaluationRuns : "", typeof next === "object" && next !== null && "evaluationRuns" in next ? next.evaluationRuns : "absent"] as const;
   },
 );
 
@@ -204,6 +236,7 @@ const release = branchChoices[0];
 export const theFeeAmountIsAtMostTwoPlacesInsideItsRange = vectors<string, unknown>(
   [
     ["", { kind: "amount", minor: "2000000" }],
+    ["$", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
     ["$2.50", { kind: "amount", minor: "2500000" }],
     ["10", { kind: "amount", minor: "10000000" }],
     ["0.99", { kind: "invalid", error: "Enter an amount from 1 to 10, with at most two decimal places." }],
@@ -222,6 +255,30 @@ export const theSettingsReadAsPublishedAndAnInvalidEntryKeepsThePublishedValue =
   ([fields, base]) => {
     const review = edited(fields, base);
     return [review?.next.slopbot, review?.next.security, (review?.next.reward as { maintainerShare?: unknown } | undefined)?.maintainerShare, Object.entries(review?.errors ?? {}).filter(([field]) => ["intakeCap", "submissionFeeAmount", "maintainerShare"].includes(field)).map(([, message]) => message)] as const;
+  },
+);
+
+export const aSavedFractionalShareKeepsAnUnrelatedEditPublishable = vectors<readonly [number, string], readonly [unknown, ReadonlyArray<string>, unknown]>(
+  [
+    [[1000, "A faster engine for building open things."], [1000, [], "A faster engine for building open things."]],
+    [[1250, "A faster engine for building open things."], [1250, [], "A faster engine for building open things."]],
+  ],
+  ([share, headline]) => {
+    const base = { ...configured, reward: { ...configured.reward, maintainerShare: share } };
+    const review = edited({ headline }, base);
+    return [(review?.next.reward as { maintainerShare?: unknown } | undefined)?.maintainerShare, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
+  },
+);
+
+export const aSavedSubCentFeeKeepsAnUnrelatedEditPublishable = vectors<readonly [string, string], readonly [unknown, ReadonlyArray<string>, unknown]>(
+  [
+    [["1000001", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "1000001" } }, [], "A faster engine for building open things."]],
+    [["9999999", "A faster engine for building open things."], [{ ...configured.slopbot, submissionFee: { enabled: true, amountMinor: "9999999" } }, [], "A faster engine for building open things."]],
+  ],
+  ([minor, headline]) => {
+    const base = { ...configured, slopbot: { ...configured.slopbot, submissionFee: { enabled: true, amountMinor: minor } } };
+    const review = edited({ headline }, base);
+    return [review?.next.slopbot, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
   },
 );
 
@@ -263,6 +320,57 @@ export const theShareStartsNextMonthAndTheDepositAndBranchAreLive = vectors<read
     [["website", false], "LiveNow"],
     [["x", false], "LiveNow"],
     [["approvedScope", false], "NeedsRescan"],
+    [["founderPledge", false], "LiveNow"],
   ],
   ([field, cleared]) => effectOf(field, cleared),
+);
+
+const pledgedExternalPrize = {
+  ...manifest,
+  terms: {
+    externalPrize: {
+      organizer: "Partner Foundation",
+      rulesUrl: "https://example.org/rules",
+      rulesSha256: "a".repeat(64),
+    },
+  },
+  reward: {
+    kind: "external-prize-share",
+    currency: null,
+    chain: null,
+    rewardStartAt: "2026-11-01T00:00:00.000Z",
+    cycle: "calendar-month-utc",
+    monthlyCapMinor: "0",
+    monthlyCapDisplay: "$0 platform pool",
+    committedMinor: "0",
+    paymentMode: "disabled",
+    feeBasisPoints: 1000,
+    unusedFunds: "not-applicable",
+    fundingState: "external-opportunity",
+    externalOpportunity: {
+      name: "Hackathon Prize",
+      advertisedAmountDisplay: "$50,000",
+      url: "https://example.org/rules",
+      deadlineAt: "2026-12-01T00:00:00.000Z",
+      founderPledge: { githubId: "42", basisPoints: 2000 },
+    },
+  },
+};
+
+export const externalPrizeFounderPledgeOnlyRisesAfterStart = vectors<
+  readonly [string, string, string],
+  readonly [string | undefined, number | undefined]
+>(
+  [
+    [["30", "42", "2026-11-17T12:00:00.000Z"], [undefined, 3000]],
+    [["10", "42", "2026-11-17T12:00:00.000Z"], ["The founder's pledge cannot be lowered once the event has started.", 2000]],
+    [["10", "42", "2026-10-15T12:00:00.000Z"], [undefined, 1000]],
+    [["30", "99", "2026-11-17T12:00:00.000Z"], ["Only the founder changes the founder's pledge.", 2000]],
+  ],
+  ([pledge, actor, at]) => {
+    const managed = managedOf(revision, pledgedExternalPrize);
+    const review = managed && reviewOf(managed, { fields: { founderPledge: pledge }, baseRevision: revision }, new Date(at), undefined, actor);
+    const nextBps = ((review?.next.reward as { externalOpportunity?: { founderPledge?: { basisPoints?: number } } } | undefined)?.externalOpportunity?.founderPledge?.basisPoints);
+    return [review?.errors.founderPledge, nextBps] as const;
+  },
 );

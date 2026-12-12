@@ -2,15 +2,18 @@
 import { assert, it, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { isoAt } from "@repo/platform/clock"
-import { sha256Hex as digestOf, webCrypto } from "@repo/platform/crypto"
+import { base64url, sha256Hex as digestOf, fromBase64url, webCrypto } from "@repo/platform/crypto"
 import { sql } from "@repo/platform/d1"
 import { outboundVia } from "@repo/platform/http"
-import { repoRoot } from "@repo/platform/testing/paths"
+import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
+import { database, migrate, startWorker } from "@repo/platform/testing"
 import { workerBuild } from "@repo/platform/vite"
 import { type ProjectView, Registry } from "@repo/ports/backend"
 import { EvidenceArtifacts, type VerificationPurpose } from "@repo/ports/contributor"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { createBuilder } from "vite"
+import { type MaintainerSession, agent as maintainerAgent, apply as applyMaintainer, authorityService as maintainerAuthority, initial as initialMaintainer, route as routeMaintainer, user as maintainerUser } from "../gen/contributor__maintainerWorkflow.effect.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
 import { incompleteDocumentDetail } from "../src/artifacts/media.ts"
 import { requiredEvidenceRows } from "../src/artifacts/policy.ts"
 import { IDENTITY_RECORD, SIGNED_ATTRIBUTION_MARKER, identityRecordText, validateIdentityRecord } from "../src/client/identity/record.schema.ts"
@@ -101,7 +104,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "4babad623e302a83da6d3266e92b22e543eb0ed386108f6789ac5c9625d59c0b"
+const frozenTemplateSha256 = "e12a980757ee2d316feb54066e8cb7688acb4ea9c600201b9beceb82f87d0008"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -959,12 +962,12 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "protocol/private-trace-v3.md": "088aae3e97656bf69c5dec03181eb5ffe04722bc8304a38f841fa6dd016e7261",
   "protocol/private-trace-v4.md": "27ef09f1b1f25754db4c9f4cef0f0c5b1e68aaa3b01ded2d133cfa299daa3676",
   "protocol/scoring-v2.md": sha256Hex(utf8Bytes(pointsDocument("scoring-v2.md"))),
-  "skill-templates/skills/project-contributor-template/SKILL.md": "13f86049ca6614664857619b800671c634b3c80ba073e062aaec51d4a87b8379",
+  "skill-templates/skills/project-contributor-template/SKILL.md": "769f9f1d4ad6ef10f0f8195ee51b9c97a506ee8fa34fdac069bf210e319b4d86",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
-  "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
+  "skill-templates/skills/project-contributor-template/references/session-log.md": "22b70a50a138cf2a4c846932f5eb9576f6f837cc931d9d06f0d613d591aa04e8",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
-  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "2e0c641ebc082c6b9b9c7fa61bd98ed982f2dcc711796d8e2be22e0e3d7c9227",
-  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "89f3efb9c6a11ac572acb02965431c06cff1ea1941c58a929452530cd71326e3",
+  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "e46bd4f49a812de72e408a841b8526053e0820e6545f31676353fd80c76535f0",
+  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "c379498c82e75e78958e45b990133563cd94ca897919d259f3aa3fa643ca8a14",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "a87d8132d50324e0dc4ceedffc2d677980243065ec82def4847029d937acd8e5",
@@ -1005,7 +1008,7 @@ effect function globalOutputs() {
     $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     skills: published.map(({ skill, url, description, digest }) => ({ name: skill.name, type: "skill-md", description, url, digest: `sha256:${digest}` })),
   }, null, 2)}\n`
-  const llms = `# Slop\n\n> Contribute to or maintain open source with your agent. GitHub remains the authority for repository work.\n\n## Agent onboarding\n\n${published.map(({ skill, url, description, digest }) => `- [${skill.label}](${url}): ${description} SHA-256: ${digest}. Source revision: ${pinnedCommit} (committed).`).join("\n")}\n- [Agent Skills discovery index](https://slop.cash/.well-known/agent-skills/index.json): Machine-readable v0.2 discovery and integrity metadata.\n- [Skill source manifest](https://slop.cash/skill-manifest.json): Source paths and revision status for each global skill.\n\nChecksums detect corruption; they do not prove source identity or grant authority. Skills never authorize credential, private-key, private trace, or raw conversation disclosure.\n`
+  const llms = `# Slop\n\n> Contribute to or maintain open source with your agent. GitHub remains the authority for repository work.\n\n## Agent onboarding\n\n${published.map(({ skill, url, description, digest }) => `- [${skill.label}](${url}): ${description} SHA-256: ${digest}. Source revision: ${pinnedCommit} (committed).`).join("\n")}\n- [Agent Skills discovery index](https://slop.cash/.well-known/agent-skills/index.json): Machine-readable v0.2 discovery and integrity metadata.\n- [Cleared projects discovery](https://slop.cash/.well-known/slop/projects.json): Live cleared project skills and repositories.\n- [Skill source manifest](https://slop.cash/skill-manifest.json): Source paths and revision status for each global skill.\n\nChecksums detect corruption; they do not prove source identity or grant authority. Skills never authorize credential, private-key, private trace, or raw conversation disclosure.\n`
   const manifest = `${JSON.stringify({
     schemaVersion: "1",
     name: null,
@@ -1319,7 +1322,8 @@ const securityProject: Fixture = { id: "security-project", status: "active", lis
 const pausedPool: Fixture = { id: "paused-pool", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "example/paused-pool" }], extra: monthlyPool("1000000000") }
 const cappedProject: Fixture = { id: "capped-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/capped-project" }, { id: "example/capped-docs" }], extra: { slopbot: { intakeCap: 20 } } }
 const loweredPool: Fixture = { id: "lowered-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/lowered-pool" }], extra: monthlyPool("0", [{ cycleId: thisMonth, monthlyCapMinor: "1000000000" }]) }
-const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject, loweredPool]
+const changedPool: Fixture = { id: "changed-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/changed-pool" }], extra: monthlyPool("1000000000", [{ cycleId: thisMonth, monthlyCapMinor: "500000000" }]) }
+const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject, loweredPool, changedPool]
 
 const programTerms = { revision: "draft-1", effectiveAt: "2026-11-01T00:00:00.000Z", paymentTransfersIp: false, retroactive: false }
 const registered = {
@@ -1381,11 +1385,29 @@ function discoveryRow(fixture: Fixture, repository: string) {
   }
 }
 
+const prizeProject: Fixture = {
+  id: "prize-project",
+  status: "active",
+  listingTier: "community",
+  contribution: true,
+  repositories: [{ id: "example/prize-project" }],
+  extra: { reward: { kind: "external-prize-share" } },
+}
+
 const Built = Layer.effect(Published, effect {
   const { index, text, fetched } = try frozenTemplates()
+  const globalEntries = [] as Array<{ readonly name: string; readonly type: "skill-md"; readonly description: string; readonly url: string; readonly digest: string }>
+  for (const skill of globalSkills) {
+    const bytes = try orDie(Effect.try(() => repositoryBytes(repoRoot, `skills/${skill.name}/SKILL.md`)))
+    const quoted = /^description:\s*(.+)$/mu.exec(decoder.decode(bytes))?.[1]?.trim() ?? ""
+    const description = try orDie(Effect.try(() => JSON.parse(quoted) as string))
+    globalEntries.push({ name: skill.name, type: "skill-md", description, url: `https://slop.cash/${skill.path}`, digest: `sha256:${sha256Hex(bytes)}` })
+  }
+  const agentSkillsBase = `${JSON.stringify({ $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json", skills: globalEntries }, null, 2)}\n`
   const files = [
     { path: "skill-templates/index.json", bytes: encoder.encode(text) },
     ...[...fetched].map(([path, bytes]) => ({ path: `skill-templates/${path}`, bytes })),
+    { path: ".well-known/agent-skills/index.json", bytes: encoder.encode(agentSkillsBase) },
     { path: "projects/Alpha/skill.md", bytes: encoder.encode(passThroughPage) },
   ]
   const directory = try acquireRelease(Effect.try(() => siteDirectory(files)), (made) => sync(() => removeDirectory(made)))
@@ -1498,6 +1520,12 @@ interface FundingPlan {
 effect function planFunding(plan: FundingPlan) {
   const answer = try call("/api/v1/test/publication-funding", { json: plan })
   if (answer.status !== 200) return try Effect.die(new Error(`the funding plan was refused: ${answer.status}`))
+}
+
+effect function planEarnings(plan: { readonly answer: "Accounts" | "Fail"; readonly accounts: ReadonlyArray<unknown> }) {
+  const answer = try call("/api/v1/test/mcp-earnings", { json: plan })
+  if (answer.status !== 200) return try Effect.die(new Error(`the earnings plan was refused: ${answer.status}`))
+  return answer.body as { readonly asked: ReadonlyArray<string> }
 }
 
 effect function discoveredFunding(plan: FundingPlan) {
@@ -1631,10 +1659,11 @@ effect function sessionHeader(endCommit: string | null) {
 
 const sessionWork = [{ kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }]
 
-effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string) {
+effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, pullRequest: { readonly opened?: boolean; readonly unlinkedLater?: string } = {}) {
   const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `run_01JRELAYJOURNEY0000000000${n}` }
   const runId = text(try call("/api/v1/runs", { json: runBody, headers: signed(token, `relay-run-key-000000000${n}`) }), "serverRunId")
-  try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (pullRequest.opened ?? true) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (pullRequest.unlinkedLater !== undefined) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(1), source: "agent", githubObjectId: pullRequest.unlinkedLater }, headers: signed(token, `relay-event-key-1000000${n}`) })
   const trace = encoder.encode(lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
   const digest = try digestOf(trace)
   const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion }, headers: signed(token, `relay-intent-key-000000${n}`) })
@@ -1645,7 +1674,7 @@ effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknow
 effect function memberCookie(account: { readonly githubId: string; readonly login: string }) {
   const token = `d${account.githubId.padStart(20, "0")}${"1".repeat(8)}${"z".repeat(35)}`
   try dbRows("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public) VALUES (?, ?, ?, ?, 0)", `actor-${account.githubId}`, account.githubId, account.login, try eventAt(-120))
-  try dbRows("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try digestOf(token), `actor-${account.githubId}`, try eventAt(600))
+  try dbRows("INSERT OR REPLACE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try digestOf(token), `actor-${account.githubId}`, try eventAt(600))
   return `__Host-slop_points=${token}`
 }
 
@@ -1658,6 +1687,12 @@ effect function runEvidence(pullRequest: { readonly repositoryId: string; readon
   const answer = try call("/api/v1/test/run-evidence", { json: pullRequest })
   if (answer.status !== 200) return try Effect.die(new Error(`the run evidence probe answered ${answer.status}`))
   return fields(answer).opened
+}
+
+effect function pullRequestOutcome(outcome: { readonly deliveryId: string; readonly pullRequestNodeId: string; readonly authorGithubId: string; readonly outcome: "merged" | "closed" | "reopened"; readonly occurredAt: string; readonly mergeCommitSha: string | null }) {
+  const answer = try call("/api/v1/test/pull-request-outcome", { json: outcome })
+  if (answer.status !== 200) return try Effect.die(new Error(`the pull request outcome probe answered ${answer.status}`))
+  return fields(answer).recorded
 }
 
 const banLedger = "trace-ban-ledger"
@@ -1682,7 +1717,7 @@ effect function reinstate(githubId: string) {
 }
 
 layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
+  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
     const records = new Map<string, Stored>()
     for (const fixture of fixtures) records.set(fixture.id, try storeRevision(fixture, 1, manifestOf(fixture)))
     try secured(
@@ -1768,9 +1803,9 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       [{ projectId: "gamma", sourceProjectId: "gamma", restriction: "ModeratorBan" }, { projectId: "shared", sourceProjectId: "gamma", restriction: "ModeratorBan" }],
       [cleared("alpha"), cleared("beta"), ...monthFixtures.map((fixture) => cleared(fixture.id))],
     )
-    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "lowered-pool", "next-pool", "security-project"]
-    const paused = ["alpha", "alpha", "beta", "lowered-pool", "next-pool", "security-project"]
-    const rotatedOut = ["alpha", "alpha", "beta", "capped-project", "capped-project", "next-pool", "security-project"]
+    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "lowered-pool", "next-pool", "security-project"]
+    const paused = ["alpha", "alpha", "beta", "changed-pool", "lowered-pool", "next-pool", "security-project"]
+    const rotatedOut = ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "next-pool", "security-project"]
     const listedAs = (listed: ReadonlyArray<string>, unavailable: number) => ({ status: 200, cache: "no-store", listed, asked: 1, unavailable })
     const lists = {
       belowCap: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 19, hoursAgo: 1 }])),
@@ -1804,8 +1839,105 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     try same(funded, {
       vaulted: { listed: open, unavailable: 0 },
       unvaulted: { listed: open.filter((id) => id !== "next-pool"), unavailable: 0 },
-      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "security-project"], unavailable: 0 },
+      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "security-project"], unavailable: 0 },
       failed: { listed: open, unavailable: 1 },
+    })
+
+    try storeRevision(prizeProject, 1, manifestOf(prizeProject))
+    try secured(
+      [{ projectId: "gamma", sourceProjectId: "gamma", restriction: "ModeratorBan" }, { projectId: "shared", sourceProjectId: "gamma", restriction: "ModeratorBan" }],
+      [cleared("alpha"), cleared("beta"), cleared(prizeProject.id), ...monthFixtures.map((fixture) => cleared(fixture.id))],
+    )
+    interface AgentSkillIndexBody {
+      readonly $schema: string
+      readonly skills: ReadonlyArray<{
+        readonly name: string
+        readonly type: string
+        readonly url: string
+        readonly digest: string
+        readonly project?: { readonly id: string; readonly repositories: ReadonlyArray<string> }
+        readonly description: string
+        readonly pool?: { readonly state: string; readonly vaultFunded: boolean; readonly securityBountyOpen: boolean; readonly monthlyPool: boolean; readonly monthlyCapMinor: string | null; readonly monthlyCapDisplay: string | null }
+      }>
+    }
+    effect function agentSkillsUnder(plan: FundingPlan, intakePlan: IntakePlan = intakeCounts("Counts")) {
+      try planFunding(plan)
+      try planIntake(intakePlan)
+      const answer = try call("/.well-known/agent-skills/index.json")
+      const body = answer.body as AgentSkillIndexBody
+      return { status: answer.status, headers: headersOf(answer), body }
+    }
+    const vaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool", "next-pool", "changed-pool"], unfunded: ["security-project"] })
+    const loweredSkillResponse = try call("/projects/lowered-pool/SKILL.md")
+    const loweredSkillDigest = `sha256:${sha256Hex(encoder.encode(String(loweredSkillResponse.body)))}`
+    const unvaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool"], unfunded: ["next-pool", "security-project", "changed-pool"] })
+    const failedFundingSkills = try agentSkillsUnder({ answer: "Fail", funded: [], unfunded: [] })
+    const backlogSkills = try agentSkillsUnder(
+      { answer: "Facts", funded: ["lowered-pool", "next-pool"], unfunded: [] },
+      intakeCounts("Counts", [], [{ waitingOutside: 50, hoursAgo: 1 }]),
+    )
+    const headAgentSkills = try call("/.well-known/agent-skills/index.json", { method: "HEAD" })
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+    try planIntake(intakeCounts("Counts"))
+    const summarizeIndex = (body: AgentSkillIndexBody) => body.skills.map((entry) => ({
+      name: entry.name,
+      url: entry.url,
+      poolState: entry.pool?.state ?? null,
+      vaultFunded: entry.pool?.vaultFunded ?? null,
+      securityBountyOpen: entry.pool?.securityBountyOpen ?? null,
+    }))
+    try same({
+      schema: vaultedSkills.body.$schema,
+      headers: vaultedSkills.headers,
+      head: { ...headersOf(headAgentSkills), body: headAgentSkills.body },
+      loweredDigestMatches: vaultedSkills.body.skills.find((entry) => entry.name === "contribute-to-lowered-pool")?.digest === loweredSkillDigest,
+      vaulted: summarizeIndex(vaultedSkills.body),
+      unvaulted: summarizeIndex(unvaultedSkills.body),
+      failedFunding: summarizeIndex(failedFundingSkills.body),
+      backlogOut: summarizeIndex(backlogSkills.body).map((entry) => entry.name),
+    }, {
+      schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+      headers: artifactHeaders(200, json),
+      head: { ...artifactHeaders(200, json), body: "" },
+      loweredDigestMatches: true,
+      vaulted: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-changed-pool", url: "https://slop.cash/projects/changed-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      unvaulted: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      failedFunding: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-changed-pool", url: "https://slop.cash/projects/changed-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      backlogOut: ["slop", "slop-contributor", "slop-maintainer", "contribute-to-next-pool", "contribute-to-changed-pool", "contribute-to-prize-project", "contribute-to-security-project"],
+    })
+
+    const capShown = (name: string) => {
+      const entry = vaultedSkills.body.skills.find((skill) => skill.name === name)
+      return { minor: entry?.pool?.monthlyCapMinor ?? null, display: entry?.pool?.monthlyCapDisplay ?? null, fundedAmount: entry?.description.match(/Funded monthly pool \([^)]*\)\./u)?.[0] ?? null }
+    }
+    try same({ unchanged: capShown("contribute-to-next-pool"), changed: capShown("contribute-to-changed-pool") }, {
+      unchanged: { minor: "1000000000", display: "$1,000", fundedAmount: "Funded monthly pool ($1,000 USDC)." },
+      changed: { minor: "500000000", display: "$500", fundedAmount: "Funded monthly pool ($500 USDC)." },
     })
 
     const direct = ["pool-project", "zero-pool", "capped-project"].flatMap((id) => ["skill.md", "skill-manifest.json", `downloads/contribute-to-${id}.skill`, "terms.json"].map((path) => `/projects/${id}/${path}`))
@@ -1877,7 +2009,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
+  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent")`, () => effect {
     const relayRecord = try storeRevision(relay, 1, manifestOf(relay))
     for (const fixture of [relayQuarantined, relayPaused, relayRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
     try secured(
@@ -1904,30 +2036,55 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const finalized = try call(`/api/v1/runs/${runId}/finalize`, { method: "POST", headers: signed(token, "relay-finalize-key-00001") })
     const feed = try call("/api/v1/trace-qualifications")
     const feedBody = fields(feed) as { readonly qualifications?: ReadonlyArray<Body> }
-    const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, ...row }) => row)
+    const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, runCreatedAt: _created, sessionStartedAt: _started, sessionEndedAt: _ended, ...row }) => row)
     const later = [
       try relayTrace(token, 2, [try sessionHeader(null), ...sessionWork], "private-trace-v4"),
       try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
-      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4"),
+      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4", { unlinkedLater: "PR_kwDOrelayUnlinked4" }),
     ]
-    const laterIds = later.map(([id]) => id)
+    const [unjoinedId, unjoinedFinalized] = try relayTrace(token, 5, [try sessionHeader("c".repeat(40)), ...sessionWork], "private-trace-v4", { opened: false })
+    const laterIds = [...later.map(([id]) => id), unjoinedId]
     const checkedIds = [runId, ...laterIds]
     const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
-    const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
+    const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version, end_commit, session_started_at, session_ended_at FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, session_started_at: _started, session_ended_at: _ended, ...row }) => row)
+    const mergeCommit = "c".repeat(40)
+    const outcomeOf = (n: number, outcome: "merged" | "closed" | "reopened", occurredAt: string, pullRequestNodeId = node) => ({ deliveryId: `relay-delivery-${n}`, pullRequestNodeId, authorGithubId: author.githubId, outcome, occurredAt, mergeCommitSha: outcome === "merged" ? mergeCommit : null })
+    const merged = outcomeOf(3, "merged", "2026-12-03T12:00:00Z")
+    const outcomes = {
+      closed: try pullRequestOutcome(outcomeOf(1, "closed", "2026-12-03T10:00:00Z")),
+      reopened: try pullRequestOutcome(outcomeOf(2, "reopened", "2026-12-03T11:00:00Z")),
+      merged: try pullRequestOutcome(merged),
+      redelivered: try pullRequestOutcome(merged),
+      closedAfterMerge: try pullRequestOutcome(outcomeOf(4, "closed", "2026-12-03T13:00:00Z")),
+      otherAuthor: try pullRequestOutcome({ ...merged, authorGithubId: other.githubId }),
+      unopened: try pullRequestOutcome({ ...merged, pullRequestNodeId: "PR_kwDOrelayJourney2" }),
+      noCommit: try pullRequestOutcome({ ...merged, mergeCommitSha: null }),
+      laterClosed: try pullRequestOutcome(outcomeOf(5, "closed", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected2")),
+      laterReopened: try pullRequestOutcome(outcomeOf(6, "reopened", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected3")),
+      unlinkedMerged: try pullRequestOutcome(outcomeOf(7, "merged", "2026-12-04T10:00:00Z", "PR_kwDOrelayUnlinked4")),
+    }
     const cookie = try memberCookie(author)
     const member = { cookie, "x-slop-expected-github-id": author.githubId }
     const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: Body; readonly traces?: ReadonlyArray<Body> }
     const listed = listing.traces ?? []
     const doubling = checkedIds.map((id) => listed.find((row) => row.runId === id)?.doubling)
+    const pullRequests = checkedIds.map((id) => listed.find((row) => row.runId === id)).map((row) => [row?.pullRequestUrl, row?.pullRequest])
     const totals = { traces: listed.length, eligible: listed.filter((row) => row.doubling === "eligible").length }
     const retired = [
       refusalOf(try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { ...member, origin: "https://slop.test" } })),
       refusalOf(try call("/api/v1/traces/licences", { method: "POST", json: { runIds: [runId] }, headers: { ...member, origin: "https://slop.test" } })),
+      refusalOf(try call("/api/v1/traces/licences", { method: "POST", json: { runIds: [unjoinedId] }, headers: { ...member, origin: "https://slop.test" } })),
     ]
+    const unjoined = {
+      finalized: unjoinedFinalized,
+      events: try dbRows("SELECT kind FROM run_progress_events WHERE run_id = ?", unjoinedId),
+      licences: try dbRows("SELECT run_id FROM trace_licences WHERE run_id IN (?, ?)", runId, unjoinedId),
+    }
     const wrongMethod = try call("/api/v1/traces/me", { method: "POST", headers: member })
     const sealed = [
       try writeRefusal("INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES (?, 1, 1, ?)", author.githubId, try eventAt(0)),
       try writeRefusal("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES (?, ?, 'licensed', 'upload', ?)", runId, author.githubId, try eventAt(0)),
+      try writeRefusal("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES (?, ?, 'licensed', 'opt_in', ?)", unjoinedId, author.githubId, try eventAt(0)),
     ].map((message) => message.includes("trace licensing has ended"))
     const pullRequest = { repositoryId: "9101", repositoryFullName: "relay-org/relay", projectId: "relay", pullRequestNodeId: node, authorGithubId: author.githubId }
     const evidence = {
@@ -1946,7 +2103,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       discovery,
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
-      qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, wrongMethod: [wrongMethod.status, wrongMethod.headers.allow ?? null, fields(wrongMethod).error ?? null], sealed },
+      qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, unjoined, wrongMethod: [wrongMethod.status, wrongMethod.headers.allow ?? null, fields(wrongMethod).error ?? null], sealed },
+      outcomes: { recorded: outcomes, shown: pullRequests },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1956,24 +2114,351 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       evidence: { exact: true, renamed: true, otherAuthor: false, otherPullRequest: false, otherProject: false, otherRepository: false },
       qualification: {
         feed: 200,
-        qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest, termsVersion: "private-trace-v4", doubling: "eligible" }],
+        qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest, termsVersion: "private-trace-v4", doubling: "eligible", endCommit: "a".repeat(40) }],
         qualifiedLater: [],
         checked: [
-          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
-          { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-2" },
-          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
-          { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-2" },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "a".repeat(40) },
+          { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-3", end_commit: null },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "b".repeat(40) },
+          { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-3", end_commit: null },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "c".repeat(40) },
         ],
         later: [200, 200, 200],
-        doubling: ["eligible", "missing_commit", "older_terms", "not_session_export"],
+        doubling: ["eligible", "missing_commit", "older_terms", "not_session_export", "no_pull_request"],
         totals,
         retired: [
           [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
           [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
+          [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
         ],
+        unjoined: { finalized: 200, events: [], licences: [] },
         wrongMethod: [405, "GET, HEAD", "method_not_allowed"],
-        sealed: [true, true],
+        sealed: [true, true, true],
       },
+      outcomes: {
+        recorded: { closed: 1, reopened: 1, merged: 1, redelivered: 0, closedAfterMerge: 1, otherAuthor: 0, unopened: 0, noCommit: 0, laterClosed: 1, laterReopened: 1, unlinkedMerged: 1 },
+        shown: [
+          ["https://github.com/relay-org/relay/pull/1", { outcome: "merged", at: "2026-12-03T12:00:00.000Z", mergeCommitSha: mergeCommit }],
+          ["https://github.com/relay-org/relay/pull/2", { outcome: "closed", at: "2026-12-04T09:00:00.000Z", mergeCommitSha: null }],
+          ["https://github.com/relay-org/relay/pull/3", null],
+          [null, { outcome: "merged", at: "2026-12-04T10:00:00.000Z", mergeCommitSha: mergeCommit }],
+          [null, null],
+        ],
+      },
+    })
+  })
+
+  it.effect(`Serve funded work, project skills, and authenticated earnings over MCP while enforcing method, auth, cache, and clearance boundaries (spec/contributor/mcpServer.md, "Story: Serve funded work, project skills, and authenticated earnings over MCP"; spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate")`, () => effect {
+    const mcpProject: Fixture = { id: "mcp-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/mcp-project" }], extra: registered }
+    const mcpQuarantined: Fixture = { id: "mcp-quarantined", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/quarantined" }], extra: registered }
+    const mcpPaused: Fixture = { id: "mcp-paused", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "mcp-org/paused" }], extra: registered }
+    const mcpRetired: Fixture = { id: "mcp-retired", status: "paused", listingTier: "retired", contribution: true, repositories: [{ id: "mcp-org/retired" }], extra: registered }
+    for (const fixture of [mcpProject, mcpQuarantined, mcpPaused, mcpRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
+    try secured(
+      [{ projectId: "mcp-quarantined", sourceProjectId: "mcp-quarantined", restriction: "FlagQuarantine" }],
+      [cleared("mcp-project"), cleared("mcp-quarantined"), cleared("mcp-paused"), cleared("mcp-retired")],
+    )
+    try planIntake(intakeCounts("Counts"))
+    try planFunding({ answer: "Facts", funded: ["mcp-project"], unfunded: [] })
+
+    const getRefused = try call("/mcp", { method: "GET" })
+    const foreignOrigin = "https://other.example"
+    const getFromForeignOrigin = try call("/mcp", { method: "GET", headers: { origin: foreignOrigin } })
+    const getWithUntrustedHost = try call(`${foreignOrigin}/mcp`, { method: "GET", headers: { origin: foreignOrigin } })
+    const deleteRefused = try call("/mcp", { method: "DELETE" })
+    const badMedia = try call("/mcp", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" })
+    const badJson = try call("/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{not-json" })
+    const batchRefused = try call("/mcp", { json: [{ jsonrpc: "2.0", id: 1, method: "ping" }] })
+
+    const initialized = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "stock-agent", version: "1.0.0" } } },
+    })
+    const notified = try call("/mcp", { json: { jsonrpc: "2.0", method: "notifications/initialized" } })
+    const pinged = try call("/mcp", { json: { jsonrpc: "2.0", id: "p-1", method: "ping" } })
+    const listedTools = try call("/mcp", { json: { jsonrpc: "2.0", id: 2, method: "tools/list" } })
+    const unknownMethod = try call("/mcp", { json: { jsonrpc: "2.0", id: 3, method: "resources/list" } })
+    const unknownTool = try call("/mcp", { json: { jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "human_check", arguments: {} } } })
+
+    const liveDiscovery = try call("/.well-known/slop/projects.json")
+    const foundWork = try call("/mcp", { json: { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "find_funded_work", arguments: {} } } })
+    const foreignOriginWork = try call("/mcp", {
+      headers: { origin: foreignOrigin },
+      json: { jsonrpc: "2.0", id: 50, method: "tools/call", params: { name: "find_funded_work", arguments: {} } },
+    })
+    const foundWorkWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 51, method: "tools/call", params: { name: "find_funded_work", arguments: {}, _meta: { progressToken: "pt-work" } } } })
+    const foundWorkExtra = try call("/mcp", { json: { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true } } } })
+    const foundWorkExtraWithMeta = try call("/mcp", { json: { jsonrpc: "2.0", id: 52, method: "tools/call", params: { name: "find_funded_work", arguments: { extra: true }, _meta: { progressToken: "pt-extra" } } } })
+    const foundWorkUnknownParam = try call("/mcp", { json: { jsonrpc: "2.0", id: 53, method: "tools/call", params: { name: "find_funded_work", arguments: {}, extraParam: true } } })
+
+    const liveSkill = try call("/projects/mcp-project/SKILL.md")
+    const liveCodexGuide = try call("/projects/mcp-project/codex.md")
+    const gotSkill = try call("/mcp", { json: { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-project", client: "codex" } } } })
+    const gotQuarantined = try call("/mcp", { json: { jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-quarantined" } } } })
+    const gotRetired = try call("/mcp", { json: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-retired" } } } })
+    const gotTraversal = try call("/mcp", { json: { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "../mcp-project" } } } })
+
+    const authorAccount = {
+      githubUserId: author.githubId,
+      wallets: [
+        { chain: "base", claimId: "claim_base_1", address: "0x1111111111111111111111111111111111111111", authorized: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
+      ],
+      payments: [
+        {
+          id: "pay_paid_1",
+          vault: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          projectId: "relay",
+          network: "base-mainnet",
+          chain: "base",
+          contributionMonth: "2026-11",
+          assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          assetDecimals: 6,
+          grossBase: "100000000",
+          feeBase: "2000000",
+          netBase: "98000000",
+          state: "paid",
+          transactionId: "0xpaidtx0001",
+          submittedTransactionId: "0xpaidtx0001",
+          deliveryState: "paid",
+        },
+        {
+          id: "pay_unclaimed_2",
+          vault: "SolanaVault111111111111111111111111111111111",
+          projectId: "relay",
+          network: "solana-mainnet",
+          chain: "solana",
+          contributionMonth: "2026-12",
+          assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+          assetDecimals: 6,
+          grossBase: "50000000",
+          feeBase: "1000000",
+          netBase: "49000000",
+          state: "reserved",
+          transactionId: null,
+          submittedTransactionId: null,
+          deliveryState: "needs_wallet",
+        },
+      ],
+      monthlyAwards: [
+        {
+          projectId: "relay",
+          period: "2026-12",
+          network: "base-mainnet",
+          chain: "base",
+          assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          assetDecimals: 6,
+          grossBase: "25000000",
+          feeBase: "500000",
+          netBase: "24500000",
+          state: "awaiting-reservation",
+        },
+      ],
+      balances: [
+        { chain: "solana", network: "solana-mainnet", assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", assetDecimals: 6, netBase: "49000000" },
+      ],
+      directTransfers: [],
+      walletObservations: [],
+    }
+    try planEarnings({ answer: "Accounts", accounts: [authorAccount] })
+
+    const cookie = try memberCookie(author)
+    const bearer = try session(author.login)
+
+    const earningsUnauth = try call("/mcp", { json: { jsonrpc: "2.0", id: 11, method: "tools/call", params: { name: "check_earnings", arguments: {} } } })
+    const earningsBadBearerWithCookie = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { authorization: "Bearer v1.bogus.signature", cookie },
+    })
+    const earningsCrossOriginCookie = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { origin: foreignOrigin, cookie },
+    })
+    const earningsCrossOriginBearer = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 18, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { origin: foreignOrigin, authorization: `Bearer ${bearer}` },
+    })
+    const askedBeforeAuth = (try planEarnings({ answer: "Accounts", accounts: [authorAccount] })).asked
+
+    const earningsIdorRefused = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "check_earnings", arguments: { githubUserId: other.githubId } } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
+    const localMcpOrigin = "http://127.0.0.1:8787"
+    const earningsByCookie = try call(`${localMcpOrigin}/mcp`, {
+      json: { jsonrpc: "2.0", id: 15, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { origin: localMcpOrigin, cookie },
+    })
+    const earningsByBearer = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 16, method: "tools/call", params: { name: "check_earnings", arguments: {} } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
+    const earningsWithMeta = try call("/mcp", {
+      json: { jsonrpc: "2.0", id: 17, method: "tools/call", params: { name: "check_earnings", arguments: {}, _meta: { progressToken: 17 } } },
+      headers: { authorization: `Bearer ${bearer}` },
+    })
+    const askedAfterAuth = (try planEarnings({ answer: "Accounts", accounts: [] })).asked
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+
+    type RpcBody = {
+      readonly jsonrpc?: string
+      readonly id?: string | number | null
+      readonly result?: {
+        readonly protocolVersion?: string
+        readonly serverInfo?: { readonly name?: string }
+        readonly tools?: ReadonlyArray<{ readonly name: string }>
+        readonly isError?: boolean
+        readonly content?: ReadonlyArray<{ readonly text?: string }>
+        readonly structuredContent?: Readonly<Record<string, unknown>>
+      }
+      readonly error?: { readonly code?: number; readonly message?: string }
+    }
+    const rpc = (answer: Answer) => answer.body as RpcBody
+    const cookieEarnings = rpc(earningsByCookie).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
+    const bearerEarnings = rpc(earningsByBearer).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
+    const skillPayload = rpc(gotSkill).result?.structuredContent as { readonly projectId?: string; readonly role?: string; readonly installClient?: string; readonly skillMarkdown?: string; readonly installGuide?: string }
+
+    try same({
+      methods: [
+        [getRefused.status, getRefused.headers.allow, getRefused.headers["cache-control"], fields(getRefused).error],
+        [deleteRefused.status, deleteRefused.headers.allow, getRefused.headers["cache-control"]],
+        [badMedia.status, badMedia.headers["cache-control"], fields(badMedia).error],
+        [badJson.status, rpc(badJson).error?.code],
+        [batchRefused.status, rpc(batchRefused).error?.code],
+      ],
+      foreignOrigins: [getFromForeignOrigin, getWithUntrustedHost, foreignOriginWork, earningsCrossOriginCookie, earningsCrossOriginBearer]
+        .map((answer) => [answer.status, answer.headers["cache-control"], fields(answer).error]),
+      handshake: [
+        initialized.status,
+        initialized.headers["cache-control"],
+        rpc(initialized).result?.protocolVersion,
+        rpc(initialized).result?.serverInfo?.name,
+        notified.status,
+        pinged.status,
+        rpc(pinged).id,
+        rpc(listedTools).result?.tools?.map((tool) => tool.name),
+        rpc(unknownMethod).error?.code,
+        rpc(unknownTool).error?.code,
+      ],
+      fundedWork: [
+        foundWork.status,
+        foundWork.headers["cache-control"],
+        rpc(foundWork).result?.structuredContent,
+        foundWorkWithMeta.status,
+        rpc(foundWorkWithMeta).result?.structuredContent,
+        rpc(foundWorkExtra).error?.code,
+        rpc(foundWorkExtraWithMeta).error?.code,
+        rpc(foundWorkUnknownParam).error?.code,
+      ],
+      skill: [
+        gotSkill.status,
+        gotSkill.headers["cache-control"],
+        skillPayload.projectId,
+        skillPayload.role,
+        skillPayload.installClient,
+        skillPayload.skillMarkdown === liveSkill.body,
+        skillPayload.installGuide === liveCodexGuide.body,
+        rpc(gotQuarantined).result?.isError,
+        rpc(gotQuarantined).result?.content?.[0]?.text,
+        rpc(gotRetired).result?.isError,
+        rpc(gotRetired).result?.content?.[0]?.text,
+        rpc(gotTraversal).error?.code,
+      ],
+      unauthEarnings: [
+        [earningsUnauth.status, earningsUnauth.headers["cache-control"], earningsUnauth.headers["www-authenticate"], rpc(earningsUnauth).error?.code],
+        [earningsBadBearerWithCookie.status, earningsBadBearerWithCookie.headers["cache-control"], earningsBadBearerWithCookie.headers["www-authenticate"], rpc(earningsBadBearerWithCookie).error?.code],
+        askedBeforeAuth,
+        rpc(earningsIdorRefused).error?.code,
+      ],
+      authEarnings: [
+        earningsByCookie.status,
+        earningsByCookie.headers["cache-control"],
+        cookieEarnings.githubUserId,
+        cookieEarnings.awards?.map(({ id, state, claimed, claimStatus }) => ({ id, state, claimed, claimStatus })),
+        earningsByBearer.status,
+        earningsByBearer.headers["cache-control"],
+        bearerEarnings.githubUserId,
+        bearerEarnings.awards?.map(({ id, state, claimed, claimStatus }) => ({ id, state, claimed, claimStatus })),
+        earningsWithMeta.status,
+        (rpc(earningsWithMeta).result?.structuredContent as { readonly githubUserId?: string } | undefined)?.githubUserId,
+        askedAfterAuth,
+      ],
+    }, {
+      methods: [
+        [405, "POST", "no-store", "method_not_allowed"],
+        [405, "POST", "no-store"],
+        [415, "no-store", "unsupported_media_type"],
+        [400, -32700],
+        [400, -32600],
+      ],
+      foreignOrigins: [
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+        [403, "no-store", "origin_forbidden"],
+      ],
+      handshake: [
+        200,
+        "no-store",
+        "2025-03-26",
+        "slop-cash",
+        202,
+        200,
+        "p-1",
+        ["find_funded_work", "get_project_skill", "check_earnings"],
+        -32601,
+        -32602,
+      ],
+      fundedWork: [
+        200,
+        "no-store",
+        liveDiscovery.body,
+        200,
+        liveDiscovery.body,
+        -32602,
+        -32602,
+        -32602,
+      ],
+      skill: [
+        200,
+        "no-store",
+        "mcp-project",
+        "contributor",
+        "codex",
+        true,
+        true,
+        true,
+        "This project is quarantined. Its skills, guides and archives are not available.",
+        true,
+        "Project not found.",
+        -32602,
+      ],
+      unauthEarnings: [
+        [401, "private, no-store", 'Bearer realm="slop.cash"', -32001],
+        [401, "private, no-store", 'Bearer realm="slop.cash", error="invalid_token"', -32001],
+        [],
+        -32602,
+      ],
+      authEarnings: [
+        200,
+        "private, no-store",
+        author.githubId,
+        [
+          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
+          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
+        ],
+        200,
+        "private, no-store",
+        author.githubId,
+        [
+          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
+          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
+        ],
+        200,
+        author.githubId,
+        [author.githubId, author.githubId, author.githubId],
+      ],
     })
   })
 
@@ -2021,6 +2506,32 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unknownKind: [400, "invalid_request", "Invalid event kind"],
       contract: "private-trace-v1-opaque-hmac-v1",
       stored: [{ kind: "pull_request_opened", source: "agent", github_object_id: node, client_run_id: `pr_opened_${node}`, github_user_id: author.githubId }],
+    }))
+  })
+
+  it.effect(`An opened pull request event is refused unless its githubUrl starts with https:// followed at once by the host, so the stored link is the pull request the client named (spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized")`, () => effect {
+    const token = try session(author.login)
+    const node = "PR_kwDOtraceAddress9"
+    const created = try call("/api/v1/runs", { json: { ...runFields, clientRunId: `pr_opened_${node}` }, headers: signed(token, "address-run-key-00000001") })
+    const runId = text(created, "serverRunId")
+    const events = `/api/v1/runs/${runId}/events`
+    const opened = { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node }
+    const pull = "github.com/slop-test/widget/pull/9"
+    const malformed = [`https:${pull}`, `https:/${pull}`, `https:///${pull}`, `https:\\\\${pull}`, `https:/\\${pull}`, ` https://${pull}`, `https://\\${pull}`]
+    const refusals: unknown[] = []
+    let n = 0
+    for (const githubUrl of malformed) {
+      n += 1
+      refusals.push([githubUrl, ...refusalOf(try call(events, { json: { ...opened, githubUrl }, headers: signed(token, `address-event-key-0000${n}`) }))])
+    }
+    const storedAfterRefusals = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    const accepted = try call(events, { json: { ...opened, githubUrl: `HTTPS://${pull}` }, headers: signed(token, "address-event-key-00099") })
+    const stored = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    try Effect.try(() => assert.deepStrictEqual({ refusals, storedAfterRefusals, accepted: accepted.status, stored }, {
+      refusals: malformed.map((githubUrl) => [githubUrl, 400, "invalid_request", "Invalid githubUrl"]),
+      storedAfterRefusals: [],
+      accepted: 201,
+      stored: [{ github_url: `HTTPS://${pull}` }],
     }))
   })
 
@@ -2197,5 +2708,357 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       liftedFinalize: [409, "trace_required", "Every run must upload a trace before finalizing"],
       revoked: [401, "unauthorized", "Authentication failed"],
     }))
+  })
+
+  it.effect(`Record the pull_request_opened event on the author's own run and grant closure participation only from that run (spec/contributor/prOpened.md, "Story: Record the opened event on the author's own run"; spec/contributor/prOpened.md, "Story: Grant closure participation only from this run"; spec/contributor/prOpened.md, "Only the signed-in author of the exact pull request registers its run"; spec/contributor/prOpened.md, "An exact body retry returns the same event and a different timestamp is a distinct event"; spec/contributor/prOpened.md, "A finalized run and every other actor, node or run are refused"; spec/contributor/prOpened.md, "Participation needs the member's own run with an event for the exact pull request")`, () => effect {
+    try observeIntake(1)
+    const token = try session(author.login)
+    const otherToken = try session(other.login)
+    const node = "PR_kwDOprOpenedStory1"
+    const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `pr_opened_${node}` }
+    const runKey = "pr-opened-story-run-0001"
+    const created = try call("/api/v1/runs", { json: runBody, headers: signed(token, runKey) })
+    const retriedRun = try call("/api/v1/runs", { json: runBody, headers: signed(token, runKey) })
+    const conflictRun = try call("/api/v1/runs", { json: { ...runBody, clientRunId: "pr_opened_PR_other" }, headers: signed(token, runKey) })
+    const runId = text(created, "serverRunId")
+    const probe = { repositoryId: "9101", repositoryFullName: "relay-org/relay", projectId: "relay", pullRequestNodeId: node, authorGithubId: author.githubId }
+    const beforeEvent = try runEvidence(probe)
+    const t1 = try eventAt(-2)
+    const t2 = try eventAt(-1)
+    const firstBody = { kind: "pull_request_opened", occurredAt: t1, source: "agent", githubObjectId: node, githubUrl: "https://github.com/relay-org/relay/pull/41" }
+    const first = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(token, "pr-opened-story-ev-0001") })
+    const firstRetry = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(token, "pr-opened-story-ev-0001") })
+    const second = try call(`/api/v1/runs/${runId}/events`, { json: { ...firstBody, occurredAt: t2 }, headers: signed(token, "pr-opened-story-ev-0002") })
+    const foreign = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(otherToken, "pr-opened-story-ev-0003") })
+    const afterEvent = {
+      exact: try runEvidence(probe),
+      otherActor: try runEvidence({ ...probe, authorGithubId: other.githubId }),
+      otherNode: try runEvidence({ ...probe, pullRequestNodeId: "PR_kwDOprOpenedOther2" }),
+      otherProject: try runEvidence({ ...probe, projectId: "relay-paused" }),
+      otherRepo: try runEvidence({ ...probe, repositoryId: "", repositoryFullName: "other-org/relay" }),
+    }
+    const bytes = encoder.encode('{"role":"user","text":"opened run finalization"}\n')
+    const digest = try digestOf(bytes)
+    const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: bytes.length, contentType: "application/x-ndjson" }, headers: signed(token, "pr-opened-story-in-0001") })
+    const uploaded = try upload(text(intent, "uploadUrl"), bytes, digest)
+    const finalized = try call(`/api/v1/runs/${runId}/finalize`, { method: "POST", headers: signed(token, "pr-opened-story-fn-0001") })
+    const afterFinal = try call(`/api/v1/runs/${runId}/events`, { json: { ...firstBody, occurredAt: try eventAt(0) }, headers: signed(token, "pr-opened-story-ev-0004") })
+    const storedAfterFinal = try dbRows("SELECT occurred_at, github_object_id FROM run_progress_events WHERE run_id = ? ORDER BY occurred_at", runId)
+    const participationAfterFinal = try runEvidence(probe)
+
+    try same({
+      created: [created.status, retriedRun.status, text(retriedRun, "serverRunId") === runId, refusalOf(conflictRun)],
+      beforeEvent,
+      events: [first.status, firstRetry.status, text(firstRetry, "eventId") === text(first, "eventId"), second.status, text(second, "eventId") !== text(first, "eventId")],
+      foreign: refusalOf(foreign),
+      afterEvent,
+      finalized: [uploaded.status, finalized.status, refusalOf(afterFinal)],
+      storedCount: storedAfterFinal.length,
+      participationAfterFinal,
+    }, {
+      created: [201, 200, true, [409, "idempotency_conflict", "Idempotency key was reused"]],
+      beforeEvent: false,
+      events: [201, 200, true, 201, true],
+      foreign: [404, "not_found", "Run not found"],
+      afterEvent: { exact: true, otherActor: false, otherNode: false, otherProject: false, otherRepo: false },
+      finalized: [201, 200, [409, "run_finalized", "Run is finalized"]],
+      storedCount: 2,
+      participationAfterFinal: true,
+    })
+  })
+
+  it.effect(`Carry out the maintainer's task under current verified authority without browser spoofing, missing human decisions or self-approval (spec/contributor/maintainerWorkflow.md, "Story: Carry out the maintainer's task under current authority"; spec/contributor/maintainerWorkflow.md, "Story: The entry skill routes by the requested task")`, () => effect {
+    const entrySkill = decoder.decode(try orDie(Effect.try(() => repositoryBytes(repoRoot, "skills/slop/SKILL.md"))))
+    const maintainerSkill = decoder.decode(try orDie(Effect.try(() => repositoryBytes(repoRoot, "skills/slop-maintainer/SKILL.md"))))
+    const routing = {
+      finding: routeMaintainer("ReportFinding", "ManageCases", "ChoseMaintainer"),
+      maintenance: routeMaintainer("NoContribution", "ManageCases", "NoneChosen"),
+      ambiguous: routeMaintainer("NoContribution", "NoTask", "NoneChosen"),
+    }
+    let sessionState: MaintainerSession = initialMaintainer
+    sessionState = try applyMaintainer(sessionState, { type: "requestTask", task: "ManageCases", browser: true }, signedIn(maintainerUser))
+    sessionState = try applyMaintainer(sessionState, { type: "resolveRepository", repositoryId: 7, ambiguous: false }, signedIn(maintainerAgent))
+    sessionState = try applyMaintainer(sessionState, { type: "checkPermission", p: "CaseAccess", granted: true }, signedIn(maintainerAuthority))
+    sessionState = try applyMaintainer(sessionState, { type: "confirmSession", via: "GitHubCli" }, signedIn(maintainerAuthority))
+    const cliSessionAllowed = sessionState.slopSession
+    sessionState = try applyMaintainer(sessionState, { type: "confirmSession", via: "SlopBrowserSession" }, signedIn(maintainerAuthority))
+    sessionState = try applyMaintainer(sessionState, { type: "siteAct", act: "ReadCase", decision: "NoDecision", ownRecord: false, answer: "Applied" }, signedIn(maintainerAgent))
+    const viewedBeforeChange = sessionState.privateView
+    sessionState = try applyMaintainer(sessionState, { type: "siteAct", act: "RecordDecision", decision: "TechnicalAcceptance", ownRecord: false, answer: "Applied" }, signedIn(maintainerAgent))
+    const refusedWithoutHuman = sessionState.refused
+    sessionState = try applyMaintainer(sessionState, { type: "changeAccount" }, signedIn(maintainerAuthority))
+    const discardedAfterAccountChange = { slopSession: sessionState.slopSession, privateView: sessionState.privateView, epoch: sessionState.accountEpoch }
+    sessionState = try applyMaintainer(sessionState, { type: "checkPermission", p: "CaseAccess", granted: true }, signedIn(maintainerAuthority))
+    sessionState = try applyMaintainer(sessionState, { type: "confirmSession", via: "SlopBrowserSession" }, signedIn(maintainerAuthority))
+    sessionState = try applyMaintainer(sessionState, { type: "giveDecision", d: "TechnicalAcceptance" }, signedIn(maintainerUser))
+    sessionState = try applyMaintainer(sessionState, { type: "siteAct", act: "RecordDecision", decision: "TechnicalAcceptance", ownRecord: false, answer: "Uncertain" }, signedIn(maintainerAgent))
+    const blockedWhileUncertain = Exit.isFailure(try exit(applyMaintainer(sessionState, { type: "siteAct", act: "ReadCase", decision: "NoDecision", ownRecord: false, answer: "Applied" }, signedIn(maintainerAgent))))
+    sessionState = try applyMaintainer(sessionState, { type: "readBack", wasApplied: true }, signedIn(maintainerAgent))
+    sessionState = try applyMaintainer(sessionState, { type: "finish" }, signedIn(maintainerAgent))
+
+    let repoState: MaintainerSession = initialMaintainer
+    repoState = try applyMaintainer(repoState, { type: "requestTask", task: "ReviewIncoming", browser: false }, signedIn(maintainerUser))
+    repoState = try applyMaintainer(repoState, { type: "resolveRepository", repositoryId: 7, ambiguous: false }, signedIn(maintainerAgent))
+    repoState = try applyMaintainer(repoState, { type: "checkPermission", p: "RepoWrite", granted: true }, signedIn(maintainerAuthority))
+    repoState = try applyMaintainer(repoState, { type: "repoWrite", act: "SelfApprove" }, signedIn(maintainerAgent))
+    repoState = try applyMaintainer(repoState, { type: "repoWrite", act: "MergePR" }, signedIn(maintainerAgent))
+    const unauthMergeWrites = repoState.repoWrites
+    repoState = try applyMaintainer(repoState, { type: "authorizeWrite", act: "MergePR" }, signedIn(maintainerUser))
+    repoState = try applyMaintainer(repoState, { type: "repoWrite", act: "MergePR" }, signedIn(maintainerAgent))
+
+    try same({
+      skills: [
+        entrySkill.includes("/contribute/SKILL.md") && entrySkill.includes("/maintain/SKILL.md"),
+        maintainerSkill.includes("GitHub CLI authentication is not a Slop session"),
+        maintainerSkill.includes("Never copy") && maintainerSkill.includes("permanent repository ID"),
+      ],
+      routing,
+      cliSessionAllowed,
+      viewedBeforeChange,
+      refusedWithoutHuman,
+      discardedAfterAccountChange,
+      blockedWhileUncertain,
+      finishedPhase: sessionState.phase,
+      applied: sessionState.applied,
+      unauthMergeWrites,
+      authorizedMergeWrites: repoState.repoWrites,
+      repoRefused: repoState.refused,
+    }, {
+      skills: [true, true, true],
+      routing: { finding: "ToContributor", maintenance: "ToMaintainer", ambiguous: "AskOnce" },
+      cliSessionAllowed: false,
+      viewedBeforeChange: true,
+      refusedWithoutHuman: 1,
+      discardedAfterAccountChange: { slopSession: false, privateView: false, epoch: 1 },
+      blockedWhileUncertain: true,
+      finishedPhase: "Finished",
+      applied: ["ReadCase", "RecordDecision"],
+      unauthMergeWrites: [],
+      authorizedMergeWrites: ["MergePR"],
+      repoRefused: 2,
+    })
+  })
+
+  it.effect(`Enforce forged-fact refusal, ban-revocation races across sessionRoutes, runRoutes and traceCollectionRoutes, and complete D1 traceLicensing retirement triggers (spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/traceLicensing.md, "Story: Retire paid trace licensing without rewriting its history"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on")`, () => effect {
+    const { site } = try World
+    try observeIntake(1)
+    const assertion = try promise(() => site.assertion(author.login))
+    const forgedSession = try call("/api/v1/auth/session", {
+      method: "POST",
+      headers: {
+        "x-slop-identity-assertion": assertion,
+        "x-slop-expected-github-id": other.githubId,
+        "x-github-id": other.githubId,
+        "x-slop-roles": "operator,admin",
+      },
+      json: { githubId: other.githubId, githubLogin: other.login, roles: ["operator"] },
+    })
+    const token = text(forgedSession, "token")
+    const rawPayload = fromBase64url(token.split(".")[1] ?? "")
+    const decodedPayload = try orDie(Effect.try(() => JSON.parse(decoder.decode(rawPayload ?? new Uint8Array())) as { readonly githubId: string; readonly githubLogin: string; readonly roles: ReadonlyArray<string> }))
+    const tamperedSig = `${token.slice(0, -2)}${token.at(-2) === "A" ? "B" : "A"}${token.at(-1) ?? ""}`
+    const forgedOperatorPayload = base64url(encoder.encode(JSON.stringify({ ...decodedPayload, roles: ["operator"] })))
+    const forgedOperatorToken = `v1.${forgedOperatorPayload}.${token.split(".")[2] ?? ""}`
+    const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: "run_01JSECURITYRACE0000000001" }
+    const tamperedRun = try call("/api/v1/runs", { json: runBody, headers: signed(tamperedSig, "sec-tampered-run-0000001") })
+    const operatorRun = try call("/api/v1/runs", { json: runBody, headers: signed(forgedOperatorToken, "sec-operator-run-0000001") })
+
+    const [qualifiedRunId, qualifiedStatus] = try relayTrace(token, 9, [try sessionHeader("d".repeat(40)), ...sessionWork], "private-trace-v4")
+    const feedBeforeBan = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.some((row) => row.runId === qualifiedRunId) ?? false
+
+    const raceCreated = try call("/api/v1/runs", {
+      json: { ...runBody, clientRunId: "run_01JSECURITYRACE0000000002", githubUserId: other.githubId, owner: other.githubId, roles: ["operator"] },
+      headers: signed(token, "sec-race-run-key-0000001"),
+    })
+    const raceRunId = text(raceCreated, "serverRunId")
+    const raceOwner = try dbRows("SELECT github_user_id FROM trace_runs WHERE id = ?", raceRunId)
+    const raceBytes = encoder.encode('{"role":"user","text":"ban race upload"}\n')
+    const raceDigest = try digestOf(raceBytes)
+    const raceIntent = try call(`/api/v1/runs/${raceRunId}/trace-intents`, {
+      json: { sha256: raceDigest, sizeBytes: raceBytes.length, contentType: "application/x-ndjson", githubUserId: other.githubId },
+      headers: signed(token, "sec-race-intent-00000001"),
+    })
+    const raceUploadUrl = text(raceIntent, "uploadUrl")
+
+    const banAt = try eventAt(0)
+    const banLedger2 = "trace-ban-ledger-2"
+    const banManifest2 = JSON.stringify({ id: banLedger2, status: "active" })
+    const banManifestSha = try digestOf(banManifest2)
+    const banIssuer2 = JSON.stringify({ kind: "vetting-service", keySha256: "d".repeat(64), assessmentId: "trace-assessment-2", policyVersion: "1", rule: "confirmed-malice" })
+    try dbRows("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Activated automatically', ?)", banLedger2, banManifest2, banManifestSha, banAt)
+    try dbRows("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)", banLedger2, banManifest2, banManifestSha, banAt, banAt)
+    try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_vetting_2', ?, 1, 'ban', 'banned', 'none', 'confirmed malice', 'trace-scan-2', '9002', '["github:9002"]', NULL, NULL, ?, 'vetting-service', 'standing-rule', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger2, banIssuer2, banManifestSha, banAt)
+    try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_race_2', ?, 2, 'ban', 'banned', 'none', 'race ban', 'trace-scan-2', '9002', '["github:9002"]', '7', 'moderator', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger2, banManifestSha, banAt)
+    try dbRows("INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_trace_ban_race_2', ?, ?)", author.githubId, author.login)
+
+    const bannedUploadRace = try upload(raceUploadUrl, raceBytes, raceDigest)
+    const bannedEventRace = try call(`/api/v1/runs/${raceRunId}/events`, {
+      json: { kind: "pull_request_opened", occurredAt: banAt, source: "agent", githubObjectId: "PR_kwDOraceBan1", githubUrl: "https://github.com/relay-org/relay/pull/99" },
+      headers: signed(token, "sec-race-event-000000001"),
+    })
+    const bannedFinalizeRace = try call(`/api/v1/runs/${raceRunId}/finalize`, { method: "POST", headers: signed(token, "sec-race-finalize-000001") })
+    const bannedCreateRace = try call("/api/v1/runs", { json: { ...runBody, clientRunId: "run_01JSECURITYRACE0000000003" }, headers: signed(token, "sec-race-create-00000001") })
+    const feedWhileBanned = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.some((row) => row.runId === qualifiedRunId) ?? false
+    const raceReservations = try dbRows("SELECT trace_sha256 FROM trace_write_reservations WHERE run_id = ?", raceRunId)
+    const raceStored = try promise(() => site.stored(objectKey(raceDigest)))
+
+    try dbRows(`INSERT INTO project_enforcements (${enforcementColumns}) VALUES ('enf_trace_ban_release_2', ?, 3, 'reinstate_accounts', 'banned', 'none', 'independent review', 'trace-scan-2', '9002', '["github:9002"]', '8', 'reviewer', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`, banLedger2, banManifestSha, try eventAt(0))
+    try dbRows("INSERT INTO project_account_reinstatements (enforcement_id, ban_enforcement_id, github_id) VALUES ('enf_trace_ban_release_2', 'enf_trace_ban_race_2', ?)", author.githubId)
+    const feedAfterReinstate = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.some((row) => row.runId === qualifiedRunId) ?? false
+
+    const cookie = try memberCookie({ githubId: author.githubId, login: author.login })
+    const forgedExpectedActor = try call("/api/v1/traces/me", { headers: { cookie, "x-slop-expected-github-id": other.githubId } })
+    const retiredPut = try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { cookie, "x-slop-expected-github-id": author.githubId, origin: "https://slop.test" } })
+    const retiredPost = try call("/api/v1/traces/licences", { method: "POST", json: { runIds: [qualifiedRunId] }, headers: { cookie, "x-slop-expected-github-id": author.githubId, origin: "https://slop.test" } })
+
+    try dbRows("UPDATE points_members SET closed_at = ? WHERE github_id = ?", try eventAt(0), author.githubId)
+    const closedTracesMe = try call("/api/v1/traces/me", { headers: { cookie, "x-slop-expected-github-id": author.githubId } })
+    const feedWhileClosed = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.some((row) => row.runId === qualifiedRunId) ?? false
+    try dbRows("UPDATE points_members SET closed_at = NULL WHERE github_id = ?", author.githubId)
+
+    const liveInserts = [
+      try writeRefusal("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES (?, ?, 'licensed', 'upload', ?)", qualifiedRunId, author.githubId, banAt),
+      try writeRefusal("INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES (?, 1, 1, ?)", author.githubId, banAt),
+      try writeRefusal("INSERT INTO trace_licence_events (run_id, github_id, kind, reason, account_event_id, at) VALUES (?, ?, 'granted', 'upload', NULL, ?)", qualifiedRunId, author.githubId, banAt),
+      try writeRefusal("INSERT INTO trace_licensing_events (github_id, kind, terms_version, affected_count, at) VALUES (?, 'enabled', 'private-trace-v4', 0, ?)", author.githubId, banAt),
+    ].map((message) => message.includes("trace licensing has ended"))
+
+    const migrationCheck = try promise(async () => {
+      const isolated = startWorker({ d1: { SLOP_DB: "licensing-triggers-test" } })
+      const retireDir = siteDirectory([{ path: "0212_trace_licensing_retired.sql", bytes: repositoryBytes(repoRoot, "migrations/0212_trace_licensing_retired.sql") }])
+      try {
+        const applied = await migrate(isolated, "SLOP_DB", migrationsDir)
+        const broken = applied.find((item) => item.error !== undefined)
+        if (broken !== undefined) throw new Error(`migration ${broken.file} failed: ${broken.error}`)
+        const db = await database(isolated, "SLOP_DB")
+        for (const drop of [
+          "DROP TRIGGER IF EXISTS trace_licensing_events_retired",
+          "DROP TRIGGER IF EXISTS trace_licence_events_retired",
+          "DROP TRIGGER IF EXISTS trace_licences_retired_insert",
+          "DROP TRIGGER IF EXISTS trace_licences_retired_update",
+          "DROP TRIGGER IF EXISTS trace_licensing_settings_retired_insert",
+          "DROP TRIGGER IF EXISTS trace_licensing_settings_retired_update",
+        ]) await db.prepare(drop).run()
+        await db.prepare(`INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version)
+          VALUES ('tr-0212', 'c-0212', '999', 'seed', 'p1', 'o/r', ?, 'anthropic', 'claude-opus-4-5', 'claude-code', '1.0.0', 'finalized', ?, ?, ?, 'k-0212', 'private-trace-v3')`)
+          .bind("a".repeat(40), "b".repeat(64), banAt, banAt).run()
+        await db.prepare("INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES ('999', 1, 1, ?)").bind(banAt).run()
+        await db.prepare("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES ('tr-0212', '999', 'licensed', 'upload', ?)").bind(banAt).run()
+        await db.prepare("INSERT INTO trace_licensing_events (github_id, kind, terms_version, affected_count, at) VALUES ('999', 'enabled', 'private-trace-v3', 1, ?)").bind(banAt).run()
+        await db.prepare("INSERT INTO trace_licence_events (run_id, github_id, kind, reason, account_event_id, at) VALUES ('tr-0212', '999', 'granted', 'upload', NULL, ?)").bind(banAt).run()
+        const retiredApplied = await migrate(isolated, "SLOP_DB", retireDir)
+        const retiredBroken = retiredApplied.find((item) => item.error !== undefined)
+        if (retiredBroken !== undefined) throw new Error(`migration ${retiredBroken.file} failed: ${retiredBroken.error}`)
+        const settingAfter = (await db.prepare("SELECT enabled FROM trace_licensing_settings WHERE github_id = '999'").all()).results[0] as { readonly enabled: number } | undefined
+        const licenceAfter = (await db.prepare("SELECT state FROM trace_licences WHERE run_id = 'tr-0212'").all()).results[0] as { readonly state: string } | undefined
+        const retiredEvent = (await db.prepare("SELECT kind, affected_count FROM trace_licensing_events WHERE github_id = '999' AND kind = 'program_retired'").all()).results[0] as { readonly kind: string; readonly affected_count: number } | undefined
+        const attempt = async (sqlText: string) => {
+          try {
+            await db.prepare(sqlText).run()
+            return "written"
+          } catch (error) {
+            return error instanceof Error ? error.message : String(error)
+          }
+        }
+        const rejections = await Promise.all([
+          attempt(`INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES ('tr-0212-b', '999', 'licensed', 'upload', '${banAt}')`),
+          attempt("UPDATE trace_licences SET state = 'licensed' WHERE run_id = 'tr-0212'"),
+          attempt(`INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES ('1000', 1, 1, '${banAt}')`),
+          attempt("UPDATE trace_licensing_settings SET enabled = 1 WHERE github_id = '999'"),
+          attempt(`INSERT INTO trace_licence_events (run_id, github_id, kind, reason, account_event_id, at) VALUES ('tr-0212', '999', 'granted', 'upload', NULL, '${banAt}')`),
+          attempt("UPDATE trace_licence_events SET reason = 'upload' WHERE run_id = 'tr-0212'"),
+          attempt(`INSERT INTO trace_licensing_events (github_id, kind, terms_version, affected_count, at) VALUES ('999', 'enabled', 'private-trace-v4', 0, '${banAt}')`),
+          attempt("UPDATE trace_licensing_events SET kind = 'enabled' WHERE github_id = '999'"),
+        ])
+        return {
+          retiredState: [settingAfter?.enabled, licenceAfter?.state, retiredEvent?.kind, retiredEvent?.affected_count],
+          rejected: rejections.map((message) => message.includes("trace licensing has ended") || message.includes("append-only")),
+        }
+      } finally {
+        await isolated.dispose()
+        removeDirectory(retireDir)
+      }
+    })
+
+    try same({
+      sessionClaims: { status: forgedSession.status, githubId: decodedPayload.githubId, githubLogin: decodedPayload.githubLogin, roles: decodedPayload.roles },
+      tamperedRun: refusalOf(tamperedRun),
+      operatorRun: refusalOf(operatorRun),
+      qualifiedStatus,
+      feedBeforeBan,
+      raceOwner,
+      bannedUploadRace: refusalOf(bannedUploadRace),
+      bannedEventRace: refusalOf(bannedEventRace),
+      bannedFinalizeRace: refusalOf(bannedFinalizeRace),
+      bannedCreateRace: refusalOf(bannedCreateRace),
+      feedWhileBanned,
+      raceReservations,
+      raceStored,
+      feedAfterReinstate,
+      forgedExpectedActor: forgedExpectedActor.status,
+      retiredPut: refusalOf(retiredPut),
+      retiredPost: refusalOf(retiredPost),
+      closedTracesMe: refusalOf(closedTracesMe),
+      feedWhileClosed,
+      liveInserts,
+      migrationCheck,
+    }, {
+      sessionClaims: { status: 200, githubId: author.githubId, githubLogin: author.login, roles: ["contributor"] },
+      tamperedRun: [401, "unauthorized", "Authentication failed"],
+      operatorRun: [401, "unauthorized", "Authentication failed"],
+      qualifiedStatus: 200,
+      feedBeforeBan: true,
+      raceOwner: [{ github_user_id: author.githubId }],
+      bannedUploadRace: [403, "participation_banned", "This account cannot start new Slop contributions. Funded awards and appeals remain available."],
+      bannedEventRace: [403, "participation_banned", "This account cannot start new Slop contributions. Funded awards and appeals remain available."],
+      bannedFinalizeRace: [403, "participation_banned", "This account cannot start new Slop contributions. Funded awards and appeals remain available."],
+      bannedCreateRace: [403, "participation_banned", "This account cannot start new Slop contributions. Funded awards and appeals remain available."],
+      feedWhileBanned: false,
+      raceReservations: [],
+      raceStored: false,
+      feedAfterReinstate: true,
+      forgedExpectedActor: 403,
+      retiredPut: [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
+      retiredPost: [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
+      closedTracesMe: [401, "unauthorized", "Sign in with GitHub"],
+      feedWhileClosed: false,
+      liveInserts: [true, true, true, true],
+      migrationCheck: {
+        retiredState: [0, "withdrawn", "program_retired", 1],
+        rejected: [true, true, true, true, true, true, true, true],
+      },
+    })
+  })
+
+  it.effect(`Discovery and the agent-skills index read a security program past its close time as closed (spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/security/program.md, "Receipt terms come only from the open published revision")`, () => effect {
+    const program = (closesAt: string | null) => ({ status: "open", rewardMode: "separate", capacity: { awards: null, closesAt, exhaustionRule: "The program closes at its published close time." } })
+    const closing: ReadonlyArray<Fixture> = [
+      { id: "closed-by-time", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/closed-by-time" }], securityBounty: program("2000-01-01T00:00:00.000Z"), extra: monthlyPool("0") },
+      { id: "open-until-later", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/open-until-later" }], securityBounty: program("2999-01-01T00:00:00.000Z"), extra: monthlyPool("0") },
+      { id: "open-no-close", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/open-no-close" }], securityBounty: program(null), extra: monthlyPool("0") },
+      { id: "pool-closed-by-time", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/pool-closed-by-time" }], securityBounty: program("2000-01-01T00:00:00.000Z"), extra: monthlyPool("1000000000") },
+    ]
+    for (const fixture of closing) try storeRevision(fixture, 1, manifestOf(fixture))
+    try secured([], closing.map((fixture) => cleared(fixture.id)))
+    try planFunding({ answer: "Facts", funded: ["pool-closed-by-time"], unfunded: ["closed-by-time", "open-until-later", "open-no-close"] })
+    try planIntake({ answer: "Counts", counts: [] })
+    const discovery = try call("/.well-known/slop/projects.json")
+    const index = try call("/.well-known/agent-skills/index.json")
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+    const ids = new Set(closing.map((fixture) => fixture.id))
+    const listed = (discovery.body as { readonly projects: ReadonlyArray<{ readonly project_id: string }> }).projects.map((entry) => entry.project_id).filter((id) => ids.has(id))
+    const skills = (index.body as { readonly skills: ReadonlyArray<{ readonly name: string; readonly pool?: { readonly state: string; readonly securityBountyOpen: boolean } }> }).skills
+      .filter((entry) => entry.pool !== undefined)
+      .map((entry) => ({ name: entry.name, state: entry.pool?.state, securityBountyOpen: entry.pool?.securityBountyOpen }))
+    try same({ discovery: discovery.status, index: index.status, listed, skills }, {
+      discovery: 200,
+      index: 200,
+      listed: ["open-no-close", "open-until-later", "pool-closed-by-time"],
+      skills: [
+        { name: "contribute-to-pool-closed-by-time", state: "funded", securityBountyOpen: false },
+        { name: "contribute-to-open-no-close", state: "security-bounty-only", securityBountyOpen: true },
+        { name: "contribute-to-open-until-later", state: "security-bounty-only", securityBountyOpen: true },
+      ],
+    })
   })
 })

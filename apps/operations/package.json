@@ -32,6 +32,10 @@
       "types": "./.vibe/declarations/src/qualification/recovery/plan.d.vibe.ts",
       "default": "./src/qualification/recovery/plan.vibe"
     },
+    "./release/registry": {
+      "types": "./.vibe/declarations/src/release/run/collect.d.vibe.ts",
+      "default": "./src/release/run/collect.vibe"
+    },
     "./retired": "./src/release/retired.ts",
     "./rpc": {
       "types": "./.vibe/declarations/src/release/rpc/command.d.vibe.ts",
@@ -70,5 +74,10 @@
     "vite": "catalog:",
     "vitest": "catalog:",
     "yaml": "2.9.1"
-  }
+  },
+  "testReads": [
+    ".github/workflows",
+    "apps",
+    "packages"
+  ]
 }

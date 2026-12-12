@@ -24,7 +24,6 @@ export type ClaimFormViewProps = {
 
 const ghsa = "GHSA-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}";
 
-/** The project and GitHub advisory ID of a report filed on GitHub; only the ID, never its details. */
 export function ClaimFormView({ projects, projectId, advisory, busy, error, onProject, onAdvisory, onSubmit }: ClaimFormViewProps) {
   if (projects.length === 0) return <p className="text-muted-foreground">No project runs a security program yet.</p>;
   const submit = (event: FormEvent) => {
@@ -55,10 +54,8 @@ export function ClaimFormView({ projects, projectId, advisory, busy, error, onPr
 
 export type ClaimFormProps = {
   runtime: PageRuntime;
-  /** The signed-in reporter's GitHub user ID. */
   owner: string;
   projects: ReadonlyArray<ProgramChoice>;
-  /** The case the link created, as the server returned it. */
   onCreated: (created: unknown) => void;
 };
 

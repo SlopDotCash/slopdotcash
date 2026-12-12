@@ -1,0 +1,51 @@
+// spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
+import { earningsBoardNames } from "@repo/settlement/client"
+import { type BoardMonth, type BoardReceipt, boardMonth, boardMonths } from "../../gen/frontend__recordPages.effect.vibe"
+import { call } from "../platform/api.vibe"
+import { type Receipt, loadPublicRecord } from "./record.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export type { BoardAmount, BoardMember, BoardMonth, BoardProject } from "../../gen/frontend__recordPages.effect.vibe"
+
+export interface EarningsBoard {
+  readonly builtAt: string
+  readonly months: ReadonlyArray<BoardMonth>
+}
+
+const namesLimitBytes = 1_048_576
+const amountText = /^(0|[1-9]\d{0,2}(?:,\d{3})*)(?:\.(\d{2}))?$/u
+
+function centsOf(text: string): number | undefined {
+  const parts = amountText.exec(text)
+  if (parts === null) return undefined
+  const cents = Number(parts[1]?.replaceAll(",", "")) * 100 + Number(parts[2] ?? "0")
+  return Number.isSafeInteger(cents) ? cents : undefined
+}
+
+function boardReceipt(receipt: Receipt, consent: ReadonlyMap<string, string>): BoardReceipt | undefined {
+  const totalCents = centsOf(receipt.total)
+  const recipients = receipt.recipients.map((recipient, index) => {
+    const actor = recipient.githubUserId
+    const key = actor !== undefined ? `github:${actor}` : recipient.login === null
+      ? `unnamed:${receipt.anchor}:${index}` : `legacy:${recipient.login.toLowerCase()}`
+    return { key, login: consent.get(key) ?? "", cents: centsOf(recipient.received) }
+  })
+  if (totalCents === undefined) return undefined
+  const counted = recipients.flatMap((recipient) => recipient.cents === undefined ? [] : [{ ...recipient, cents: recipient.cents }])
+  if (counted.length !== recipients.length) return undefined
+  return { projectId: receipt.projectId, project: receipt.project, month: receipt.month, asset: receipt.asset, totalCents, recipients: counted }
+}
+
+export effect function loadEarningsBoard() {
+  const record = try loadPublicRecord()
+  const names = call(earningsBoardNames, {}, { limitBytes: namesLimitBytes }) catch effect () => {
+    throw new Unreadable({ message: "The list of named members could not be read." })
+  }
+  const consent = new Map(names.members.map((member) => [`github:${member.actor}`, member.login]))
+  const published = (record.receipts?.items ?? []).map((receipt) => boardReceipt(receipt, consent))
+  const receipts = published.flatMap((receipt) => receipt === undefined ? [] : [receipt])
+  if (receipts.length !== published.length) throw new Unreadable({ message: "A receipt amount is not in the expected form." })
+  const named = [...consent.keys()]
+  const months = boardMonths(receipts).sort().reverse()
+  return { builtAt: record.receipts?.builtAt ?? record.builtAt, months: months.map((month) => boardMonth(receipts, month, named)) } satisfies EarningsBoard
+}

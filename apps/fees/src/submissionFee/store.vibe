@@ -89,11 +89,11 @@ export function advanceCursor(network: string, nextBlock: number) {
 export effect function unjudged(network: string, limit: number) {
   const found = network === STANDING_DEPOSIT_LEDGER
     ? try rows(DepositRecord, sql`SELECT ${columns} FROM submission_fee_deposits d
-      WHERE d.network = ${network} AND d.accepted IS NULL
+      WHERE d.network = ${network} AND d.accepted IS NULL AND d.state = 'open'
       ORDER BY EXISTS (SELECT 1 FROM standing_deposits s WHERE s.item = d.item) DESC, d.deposit_id
       LIMIT ${limit}`)
     : try rows(DepositRecord, sql`SELECT ${columns} FROM submission_fee_deposits d
-      WHERE d.network = ${network} AND d.accepted IS NULL
+      WHERE d.network = ${network} AND d.accepted IS NULL AND d.state = 'open'
       ORDER BY (EXISTS (SELECT 1 FROM submission_fee_items i WHERE i.item = d.item)
                 OR EXISTS (SELECT 1 FROM security_report_deposits r WHERE r.item = d.item AND r.mode = 'asked')) DESC,
                d.deposit_id

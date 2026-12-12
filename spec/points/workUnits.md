@@ -4,7 +4,9 @@ PRD section 7 groups split or related PRs into one work unit and prevents
 duplicate credit across commits, stacked PRs and indirect merges. Every
 accepted merge receives at least 10 Points, including a zero-size
 assessment, except a merge the [authorship](./authorship.md) rules hold,
-which earns no new implementation credit while held. Commit counts never increase a unit's value. A no-change branch
+which earns no new implementation credit while held, and an
+[evaluation pull request](../contributor/evaluationRun.md), which earns
+none. Commit counts never increase a unit's value. A no-change branch
 promotion earns no additional Points only when complete, hash-verified trees
 prove identical base, submitted head and accepted merge content, and every
 imported commit belongs to an earlier complete accepted source; missing
@@ -147,6 +149,47 @@ pure def sometimesAcceptedMinimum(s: Units): bool = s.units.some(u => u.accepted
 pure def sometimesFrozenUnit(s: Units): bool = s.units.some(u => u.frozen)
 pure def sometimesNoChangePromotion(s: Units): bool = s.promotions.length() > 0
 pure def sometimesPromotionHeld(s: Units): bool = s.heldPromotions.length() > 0 and s.units.some(u => u.accepted)
+```
+
+### An evaluation pull request earns no accepted-work credit
+
+Issue #4064 keeps evaluation runs out of ordinary Points. Accepted or closed
+sources from December 2026 onward need the complete public [evaluation feed](../contributor/evaluationRun.md) from the same environment
+as the registry. A collection stops when it cannot read every page. During
+initial rollout, a missing first page means there are no evaluation pull
+requests only if a fresh, complete registry and revision history confirm
+that no project has ever opted in. A merged pull request the feed lists for
+its own author and project with server evidence ordered against GitHub's
+creation and acceptance earns no accepted-work credit and no trace
+doubling, for its author or anyone sharing its commits, and a work unit
+with such a pull request among its sources earns none either. A listing
+for another author or another project leaves a pull request ordinary.
+Apply the same timing check before excluding a closed direct source or
+historical work-unit context. A mark after GitHub creation or an opened
+event at or after GitHub acceptance cannot change scoring.
+
+```quint
+import evaluationRun as E from "../contributor/evaluationRun"
+type EvaluationListing = { author: int, projectId: str, prNode: str, markAt: int, openedAt: int }
+pure def evaluationListed(feed: List[EvaluationListing], author: int, projectId: str, prNode: str, created: int, ended: int): bool =
+  feed.some(l => l.author == author and l.projectId == projectId and l.prNode == prNode
+    and ended > created and E::evaluationTiming(l.markAt, l.openedAt, created, ended))
+pure def acceptedWorkCredit(feed: List[EvaluationListing], author: int, projectId: str, prNode: str, created: int, ended: int, band: int): int =
+  if (evaluationListed(feed, author, projectId, prNode, created, ended)) 0 else unitValue(band)
+pure def mergedWorkScorable(feedComplete: bool, fromDecember: bool): bool = feedComplete or not(fromDecember)
+pure def lawEvaluationPullEarnsNoCredit(author: int, projectId: str, prNode: str, band: int): bool =
+  acceptedWorkCredit(List({ author: author, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 3 }), author, projectId, prNode, 2, 4, band) == 0
+pure def lawOtherAuthorsListingKeepsCredit(author: int, otherAuthor: int, projectId: str, prNode: str, band: int): bool =
+  author != otherAuthor implies
+    acceptedWorkCredit(List({ author: otherAuthor, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 3 }), author, projectId, prNode, 2, 4, band) == unitValue(band)
+pure def lawReceiptAfterAcceptanceKeepsCredit(author: int, projectId: str, prNode: str, band: int): bool =
+  acceptedWorkCredit(List({ author: author, projectId: projectId, prNode: prNode, markAt: 1, openedAt: 4 }), author, projectId, prNode, 2, 4, band) == unitValue(band)
+pure def lawNoFeedScoresNoDecemberWork(feedComplete: bool): bool =
+  not(mergedWorkScorable(false, true)) and mergedWorkScorable(feedComplete, false)
+pure val authorValues = Set(1, 2)
+pure val otherAuthorValues = Set(1, 3)
+pure val projectIdValues = Set("p", "q")
+pure val prNodeValues = Set("PR_a", "PR_b")
 ```
 
 ### Simulation samples join stacked PRs, refuse forks and classify promotions

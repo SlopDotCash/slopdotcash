@@ -225,7 +225,6 @@ function Editor({ runtime, project, actorId, onAccessLost, onSaved, onCancel, st
   );
 }
 
-/** Edits one project revision: the structured skill, reward asset and status fields have one editable source, the advanced JSON holds only the other keys, and the draft of this exact revision survives a reload of the tab. */
 export function ProjectEditor(props: ProjectEditorProps) {
   const { runtime, project } = props;
   const restored = useRun(runtime, `admin-draft:${project.id}:${project.revision}`, () => restoredManifestDraft(project.id, project.revision), "The saved draft could not be read.");

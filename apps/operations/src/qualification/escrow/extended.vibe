@@ -1,0 +1,44 @@
+// spec/operations/extendedQualification.md, "Story: Record each extended scenario with its expected outcome and finality"; spec/operations/extendedQualification.md, "The extended suite records a bounty 75/25 payout, the monthly switch, cap and window, a walletless award that stays reserved, an interrupted send, a failed recipient and a frozen fee destination, each with its expected outcome"
+import { type Event, type Suite, decodeState, initial, machineOver } from "../../../gen/operations__extendedQualification.effect.vibe"
+
+export error ExtendedSuiteMalformed {
+  readonly path: string
+  readonly issue: string
+}
+
+export interface LoadedSuite {
+  readonly path: string
+  readonly state: Suite
+}
+
+export effect function createExtendedSuite(path: string) {
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  try fs.makeDirectory(files.dirname(path), { recursive: true })
+  try fs.writeFileString(path, `${JSON.stringify(initial, null, 2)}\n`)
+  return { path, state: initial } satisfies LoadedSuite
+}
+
+export effect function loadExtendedSuite(path: string) {
+  const fs = try FileSystem.FileSystem
+  const raw = fs.readFileString(path) catch effect (error) => {
+    throw new ExtendedSuiteMalformed({ path, issue: String(error) })
+  }
+  const parsed: unknown = try Effect.try({
+    try: () => JSON.parse(raw) as unknown,
+    catch: () => new ExtendedSuiteMalformed({ path, issue: "invalid JSON" }),
+  })
+  const state = decodeState(parsed) catch effect () => {
+    throw new ExtendedSuiteMalformed({ path, issue: "invalid suite state" })
+  }
+  return { path, state } satisfies LoadedSuite
+}
+
+export effect function recordExtendedEvent(loaded: LoadedSuite, event: Event) {
+  const fs = try FileSystem.FileSystem
+  const held = try Ref.make(loaded.state)
+  const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  const next = try machine.send(event)
+  try fs.writeFileString(loaded.path, `${JSON.stringify(next, null, 2)}\n`)
+  return { path: loaded.path, state: next } satisfies LoadedSuite
+}

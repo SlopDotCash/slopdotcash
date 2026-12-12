@@ -19,6 +19,11 @@ export interface Driver<E, V> {
   /** Effects exposed by the application after its most recent dispatch, when it exposes them. */
   observeOutput?(key: string): unknown | Promise<unknown>;
   /**
+   * The receipts the application filed for its most recent dispatch or receive for `key`, as `fileReceipt` and
+   * `fileDebt` of gen/_machine.ts made them. With it, each must be a debt or the receipt of the event the spec accepted.
+   */
+  observeReceipts?(key: string): readonly Filed[] | Promise<readonly Filed[]>;
+  /**
    * Send an untrusted `raw` value for `key` as the network would, through the decoding `dispatch` skips. With it, the
    * check sends each event malformed (refused, nothing changes) and with an extra field and fields that change on a
    * second read (the same as the clean event).
@@ -75,7 +80,12 @@ export interface ModelPlan<S, E> {
   };
 }
 
-export interface Options<S, V> {
+/** A receipt as the application filed it: for the accepted event of the transition `step`, or a debt, with `step` null. */
+export interface Filed { readonly spec: string; readonly effect: string; readonly step: string | null; readonly event: unknown }
+
+type StepOf<E> = E extends { readonly type: infer T extends string } ? T : string;
+
+export interface Options<S, V, E = unknown> {
   /** What of the spec's state the driver can observe; without it, `observe` returns the whole state. */
   view?: (state: S) => V;
   /** Entities the walks interleave, so that one leaking into another shows; one key for an application of one. */
@@ -91,6 +101,8 @@ export interface Options<S, V> {
   paths?: PathStrategy | false;
   /** Optional state abstraction key for model path planning. */
   stateKey?: (state: S) => string;
+  /** For a transition, the effects whose receipts each event of it the spec accepts files, once each; needs `observeReceipts`. */
+  receipts?: { readonly [Step in StepOf<E>]?: readonly string[] };
 }
 
 /** What the generated `gen/<name>.ts` gives the check. */
@@ -539,8 +551,9 @@ export function planModel<S, E>(
       }
       const stepped = applyPrepared(oracle, node.state, item, outputFlag);
       if (!acceptedByType.has(item.type)) acceptedByType.set(item.type, { nodeIndex: i, step: stepped });
+      if (node.steps.length >= maxDepth) continue;
       const nextConcrete = canonical(stepped.after, shape);
-      if (node.steps.length >= maxDepth || seenConcrete.has(nextConcrete)) continue;
+      if (seenConcrete.has(nextConcrete)) continue;
       const nextAbstract = abstractKeyOf(stepped.after);
       const edgeKey = `${item.type}\0${nextAbstract}`;
       if (expanded.has(edgeKey)) continue;
@@ -685,8 +698,8 @@ function validateSent<S, E>(oracle: Oracle<S, E>, found: Found<E>, sent: Sent<E>
  * throw a ConformanceError at the first disagreement, shrunk to the fewest events that show it, or an Error at the
  * first probe that fails.
  */
-export async function check<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, options: Options<S, V> = {}) {
-  const { run, verify, seen, outcomes, acceptedTransitions, refusedTransitions, keys, walks, steps, seed } = runner(oracle, found, driver, options);
+export async function check<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, options: Options<S, V, E> = {}) {
+  const { run, verify, seen, outcomes, acceptedTransitions, refusedTransitions, filed, filesOf, keys, walks, steps, seed } = runner(oracle, found, driver, options);
   const ranTraces = new Set<string>();
   const validatedCache = new Map<Sent<E>, { event: E; by: unknown } | string>();
   const validatedOf = (sent: Sent<E>) => {
@@ -722,7 +735,7 @@ export async function check<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driv
     });
     await verify(`model path "${modelPath.description}"`, trace, precomputed);
   }
-  const probes = driver.receive ? await probe(oracle, found, driver, keys[0], run, options.view, plan?.prefixForTransition) : 0;
+  const probes = driver.receive ? await probe(oracle, found, driver, keys[0], run, options.view, plan?.prefixForTransition, filesOf, filed) : 0;
   const preparedWalkEvents = found.events.map((sent) => {
     const { by, ...event } = sent as Sent<E> & Record<string, unknown>;
     return { sent, event: event as E, by, parsed: validatedOf(sent) };
@@ -783,6 +796,7 @@ export async function check<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driv
     outcomes: [...outcomes],
     coverage,
     effects: found.outputShape ? driver.observeOutput ? "checked" : "not observed" : "none",
+    receipts: driver.observeReceipts ? filed.count : undefined,
   };
 }
 
@@ -790,7 +804,7 @@ export async function check<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driv
  * Run exactly `trace`, saved as `from`, through the application; throw a ConformanceError if it still disagrees, and
  * an Error if it holds an event the spec no longer has, which only a person can bring up to date or delete.
  */
-export async function replay<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, trace: Trace<E>, options: Options<S, V> = {}, from = "a saved trace") {
+export async function replay<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, trace: Trace<E>, options: Options<S, V, E> = {}, from = "a saved trace") {
   const gone = trace.find(([, { by, ...event }]) => oracle.parseEvent(event) === undefined || (found.sender ? oracle.parseSender?.(by) === undefined : by !== undefined));
   if (gone) throw new Error(`the spec has outgrown ${from}: ${show(gone[1])} is not one of its events now; bring the trace up to date, or delete it`);
   const why = await runner(oracle, found, driver, options).differ(trace);
@@ -805,8 +819,9 @@ type Disagreement = { readonly detail: string; readonly summary: string };
  * the application copies what it decodes (SPEC.md, "Using the generated code"). Returns how many were sent.
  */
 async function probe<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, key: string,
-  run: (trace: Trace<E>) => Promise<Map<string, S> | Disagreement>, view?: (state: S) => V,
-  prefixForTransition?: ReadonlyMap<string, { readonly prefix: readonly Sent<E>[]; readonly event: Sent<E> }>) {
+  run: (trace: Trace<E>) => Promise<Map<string, S> | Disagreement>, view: ((state: S) => V) | undefined,
+  prefixForTransition: ReadonlyMap<string, { readonly prefix: readonly Sent<E>[]; readonly event: Sent<E> }> | undefined,
+  filesOf: (step: string) => readonly string[] | undefined, filed: { count: number }) {
   const prefixes: Sent<E>[][] = [[], ...found.journeys.flatMap((j) => j.events.map((_, i) => j.events.slice(0, i + 1)))];
   const after = (prefix: Sent<E>[]) => prefix.reduce<S>((s, { by, ...e }) => { const t = transition(oracle, found, s, e, by); return typeof t === "string" ? s : t.after; }, oracle.initial);
   let sent = 0;
@@ -829,12 +844,17 @@ async function probe<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Dri
     }])));
     for (const raw of [...malformed.filter((raw) => oracle.parseEvent(raw) === undefined), sly]) {
       const at = `conformance to ${found.source}: probe ${raw === sly ? `${show(event)} with an extra field and fields that change when read again` : show(raw)}, after ${prefix.length} events of a journey`;
-      const expected = raw === sly ? transition(oracle, found, state, event, by) : { allowed: false, after: state };
+      const expected = raw === sly ? transition(oracle, found, state, event, by) : { event: event as E, allowed: false, after: state };
       if (typeof expected === "string") throw new Error(`${at}: ${expected}`);
       let did: unknown;
       try { did = await driver.receive!(key, raw, by); } catch (error) { throw new Error(`${at}: the application failed: ${error instanceof Error ? error.message : show(error)}`, { cause: error }); }
       sent++;
       if (did !== (expected.allowed ? "accepted" : "refused")) throw new Error(`${at}: the application ${show(did)} it, where the spec ${expected.allowed ? "accepts" : "refuses"} it`);
+      if (driver.observeReceipts) {
+        const receipts = await driver.observeReceipts(key), problem = receiptProblem(oracle, found, expected.event, expected.allowed, receipts, filesOf(type));
+        if (problem) throw new Error(`${at}: ${problem}`);
+        filed.count += (receipts as unknown[]).length;
+      }
       const problem = compareObservation(oracle, found, expected.after, await driver.observe(key), view);
       if (problem) throw new Error(`${at}: ${key} ${problem}`);
       state = expected.after;
@@ -849,12 +869,21 @@ const changed = (x: unknown) => typeof x === "number" ? x + 1_000_000 : typeof x
 const lines = <E>(trace: Trace<E>) => trace.map(([k, e]) => `  ${k} ${show(e)}`).join("\n");
 
 /** What `check` and `replay` share: running a trace through the driver beside the oracle, and shrinking one that disagrees. */
-function runner<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, options: Options<S, V>) {
+function runner<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, options: Options<S, V, E>) {
   const { view, keys = ["a", "b"], walks = 1, steps = 20, seed = 1 } = options;
   if (!found.events.length) throw new Error(`the simulator found no events of ${found.source}`);
   if (!keys.length || keys.some((key) => typeof key !== "string" || !key) || new Set(keys).size !== keys.length) throw new Error("conformance keys must be distinct nonempty strings");
   for (const [name, count] of Object.entries({ walks, steps, seed })) if (!Number.isSafeInteger(count) || count < 0) throw new Error(`conformance ${name} must be a nonnegative safe integer`);
+  const wanted: Readonly<Record<string, readonly string[] | undefined>> | undefined = options.receipts;
+  if (wanted && !driver.observeReceipts) throw new Error("conformance receipts needs a driver with observeReceipts");
+  for (const [step, effects] of Object.entries(wanted ?? {})) {
+    if (found.transitions && !found.transitions.includes(step)) throw new Error(`conformance receipts names ${show(step)}, which is not a transition of ${found.spec}`);
+    if (effects !== undefined && (!Array.isArray(effects) || effects.some((effect) => typeof effect !== "string"))) throw new Error(`conformance receipts of ${step} must be a list of effect names`);
+  }
+  /** The effects each accepted event of the transition `step` files, by `options.receipts`; an own name alone, so a transition named as one of Object's members has none. */
+  const filesOf = (step: string) => wanted && Object.hasOwn(wanted, step) ? wanted[step] : undefined;
   const seen = new Set<string>();
+  const filed = { count: 0 };
   const outcomes = new Set<Outcome>();
   const acceptedTransitions = new Set<string>();
   const refusedTransitions = new Set<string>();
@@ -878,34 +907,33 @@ function runner<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E
     }
     for (const [i, [key, sent]] of trace.entries()) {
       const at = `event ${i + 1}, ${key} ${show(sent)}`;
-      const mismatch = (summary: string, detail = summary): Disagreement => ({
+      const step = `at event ${i + 1} (${eventTypeOf(sent as unknown as E)})`;
+      const mismatch = (summary: string, detail: string): Disagreement => ({
         detail: `${at}: ${detail}`,
-        summary: `at event ${i + 1}, where ${summary}`,
+        summary: `${step}, where ${summary}`,
       });
+      if (!model.has(key)) return mismatch("the trace addressed an unknown entity key", `unknown entity key ${show(key)} (driver keys: ${show(keys)})`);
       const { by, ...rawEvent } = sent as Sent<E> & Record<string, unknown>;
       const before = model.get(key)!;
       const cached = precomputed?.[i];
       const applied = cached ?? transition(oracle, found, before, rawEvent, by);
-      if (typeof applied === "string") return mismatch("the oracle could not apply the event", applied);
+      if (typeof applied === "string") return mismatch("the event could not be parsed", applied);
       const { event, allowed, after, out } = applied;
       const did = await driver.dispatch(key, event, by);
-      if (did !== "accepted" && did !== "refused") return mismatch(
-        "the driver returned an invalid dispatch result",
-        `dispatch returned ${show(did)}; it returns "accepted" or "refused" and throws otherwise`,
-      );
+      if (did !== "accepted" && did !== "refused") return mismatch("dispatch returned an invalid outcome", `dispatch returned ${show(did)}; it returns "accepted" or "refused" and throws otherwise`);
       outcomes.add(did);
-      if (allowed !== (did === "accepted")) return mismatch(
-        `the spec ${allowed ? "allowed" : "refused"} the event and the application ${did} it`,
-        `the spec ${allowed ? "allows" : "refuses"} it, the application ${did} it`,
-      );
+      if (allowed !== (did === "accepted")) return mismatch(`the spec ${allowed ? "allowed" : "refused"} it and the application ${did} it`, `the spec ${allowed ? "allows" : "refuses"} it, the application ${did} it`);
       if (allowed) acceptedTransitions.add(eventTypeOf(event));
       else refusedTransitions.add(eventTypeOf(event));
       if (found.outputShape && driver.observeOutput) {
         const actual = await driver.observeOutput(key);
-        if (canonical(actual, found.outputShape) !== canonical(out, found.outputShape)) return mismatch(
-          "emitted effects differed from the spec",
-          "emitted effects differ from the spec",
-        );
+        if (canonical(actual, found.outputShape) !== canonical(out, found.outputShape)) return mismatch("emitted effects differed from the spec", "emitted effects differ from the spec");
+      }
+      if (driver.observeReceipts) {
+        const receipts = await driver.observeReceipts(key);
+        const problem = receiptProblem(oracle, found, event, allowed, receipts, filesOf(eventTypeOf(event)));
+        if (problem) return mismatch("filed receipts differed from the spec", problem);
+        filed.count += (receipts as unknown[]).length;
       }
       if (after !== before) {
         model.set(key, after);
@@ -945,12 +973,12 @@ function runner<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E
     throw new ConformanceError(`conformance to ${found.source}: ${what}, ${length}:\n${lines(trace)}\n${confirmed.detail}`, trace, seed, what);
   };
 
-  return { differ, run, verify, seen, outcomes, acceptedTransitions, refusedTransitions, keys, walks, steps, seed };
+  return { differ, run, verify, seen, outcomes, acceptedTransitions, refusedTransitions, filed, filesOf, keys, walks, steps, seed };
 }
 
 export type ComparisonShape = "scalar" | { set: ComparisonShape } | { list: ComparisonShape } | { map: ComparisonShape } | { fields: Record<string, ComparisonShape> } | { variants: Record<string, ComparisonShape> };
 
-function serializeCanonical(raw: unknown, shape: ComparisonShape): string | undefined {
+function serializeCanonical(raw: unknown, shape: ComparisonShape, seen: Set<object> = new Set()): string | undefined {
   let value: any = raw;
   if (value !== null && typeof value === "object" && typeof value.toJSON === "function") {
     value = value.toJSON();
@@ -961,39 +989,65 @@ function serializeCanonical(raw: unknown, shape: ComparisonShape): string | unde
   if (t === "number") return Number.isFinite(value) ? String(value) : "null";
   if (t === "boolean") return value ? "true" : "false";
   if (t === "undefined" || t === "function" || t === "symbol") return undefined;
-  if (t === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
-  const current: ComparisonShape = shape !== "scalar" && "variants" in shape
-    ? (typeof value.tag === "string" && Object.hasOwn(shape.variants, value.tag) ? shape.variants[value.tag] : "scalar")
-    : shape;
-  if (Array.isArray(value)) {
-    const setElement = current !== "scalar" && "set" in current ? current.set : undefined;
-    const element: ComparisonShape = setElement ?? (current !== "scalar" && "list" in current ? current.list : "scalar");
-    const len = value.length;
-    if (len === 0) return "[]";
-    const items = new Array<string>(len);
-    for (let i = 0; i < len; i++) {
-      items[i] = serializeCanonical(value[i], element) ?? "null";
+  if (t === "bigint") return JSON.stringify(value.toString());
+  if (seen.has(value as object)) throw new TypeError("Cannot canonically serialize a circular structure");
+  seen.add(value as object);
+  try {
+    if (value instanceof Map) {
+      const mapShape = shape !== "scalar" && "map" in shape ? shape.map : "scalar";
+      const entries: string[] = [];
+      for (const [k, v] of value.entries()) {
+        const ks = serializeCanonical(k, "scalar", seen) ?? "null";
+        const vs = serializeCanonical(v, mapShape, seen) ?? "null";
+        entries.push(`[${ks},${vs}]`);
+      }
+      if (entries.length > 1) entries.sort(compareText);
+      return `Map:[${entries.join(",")}]`;
     }
-    if (setElement !== undefined && len > 1) items.sort(compareText);
-    return `[${items.join(",")}]`;
+    if (value instanceof Set) {
+      const setElement = shape !== "scalar" && "set" in shape ? shape.set : "scalar";
+      const items: string[] = [];
+      for (const entry of value.values()) {
+        items.push(serializeCanonical(entry, setElement, seen) ?? "null");
+      }
+      if (items.length > 1) items.sort(compareText);
+      return `Set:[${items.join(",")}]`;
+    }
+    const current: ComparisonShape = shape !== "scalar" && "variants" in shape
+      ? (typeof value.tag === "string" && Object.hasOwn(shape.variants, value.tag) ? shape.variants[value.tag] : "scalar")
+      : shape;
+    if (Array.isArray(value)) {
+      const setElement = current !== "scalar" && "set" in current ? current.set : undefined;
+      const element: ComparisonShape = setElement ?? (current !== "scalar" && "list" in current ? current.list : "scalar");
+      const len = value.length;
+      if (len === 0) return "[]";
+      const items = new Array<string>(len);
+      for (let i = 0; i < len; i++) {
+        items[i] = serializeCanonical(value[i], element, seen) ?? "null";
+      }
+      if (setElement !== undefined && len > 1) items.sort(compareText);
+      return `[${items.join(",")}]`;
+    }
+    const keys = Object.keys(value);
+    if (keys.length === 0) return "{}";
+    if (keys.length > 1) keys.sort();
+    const fields = current !== "scalar" && "fields" in current ? current.fields : undefined;
+    const mapShape = fields === undefined && current !== "scalar" && "map" in current ? current.map : undefined;
+    let out = "{";
+    let first = true;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i];
+      const childShape = fields ? (Object.hasOwn(fields, key) ? fields[key] : "scalar") : (mapShape ?? "scalar");
+      const serialized = serializeCanonical(value[key], childShape, seen);
+      if (serialized === undefined) continue;
+      if (!first) out += ",";
+      else first = false;
+      out += `${JSON.stringify(key)}:${serialized}`;
+    }
+    return `${out}}`;
+  } finally {
+    seen.delete(value as object);
   }
-  const keys = Object.keys(value);
-  if (keys.length === 0) return "{}";
-  if (keys.length > 1) keys.sort();
-  const fields = current !== "scalar" && "fields" in current ? current.fields : undefined;
-  const mapShape = fields === undefined && current !== "scalar" && "map" in current ? current.map : undefined;
-  let out = "{";
-  let first = true;
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const childShape = fields ? (Object.hasOwn(fields, key) ? fields[key] : "scalar") : (mapShape ?? "scalar");
-    const serialized = serializeCanonical(value[key], childShape);
-    if (serialized === undefined) continue;
-    if (!first) out += ",";
-    else first = false;
-    out += `${JSON.stringify(key)}:${serialized}`;
-  }
-  return `${out}}`;
 }
 
 export function canonical(value: unknown, shape: ComparisonShape): string {
@@ -1002,7 +1056,7 @@ export function canonical(value: unknown, shape: ComparisonShape): string {
   return result;
 }
 
-const show = (x: unknown) => JSON.stringify(x) ?? String(x);
+const show = (x: unknown) => JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)) ?? String(x);
 
 /** A small seeded generator, so that a walk repeats exactly. */
 function rng(seed: number) {
@@ -1011,7 +1065,7 @@ function rng(seed: number) {
 }
 
 /** A recorded line either starts from a state or applies an event; state observations may be sparse. */
-export interface Line { event?: unknown; by?: unknown; state?: unknown; out?: unknown }
+export interface Line { event?: unknown; by?: unknown; state?: unknown; out?: unknown; receipts?: unknown }
 
 /** Validate an input once for both driver and recorded-trace conformance. */
 export function transition<S, E>(oracle: Oracle<S, E>, found: Found<E>, before: S, raw: unknown, by: unknown): { event: E; allowed: boolean; after: S; out?: unknown } | string {
@@ -1022,6 +1076,29 @@ export function transition<S, E>(oracle: Oracle<S, E>, found: Found<E>, before: 
   const result = oracle.step(before, event, by);
   const { state: after, out } = found.outputShape ? result as { state: S; out: unknown } : { state: result as S, out: undefined };
   return { event, allowed: oracle.enabled(before, event, by), after, out };
+}
+
+/**
+ * What is wrong with the receipts the application filed for `event`, which the spec `allowed` or refused: each is a
+ * debt, or of this machine and for `event` where the spec accepted it; and, where `files` names the effects an
+ * accepted event of its transition files, exactly those, once each.
+ */
+export function receiptProblem<S, E>(oracle: Oracle<S, E>, found: Found<E>, event: E, allowed: boolean, receipts: unknown, files?: readonly string[]): string | undefined {
+  if (!Array.isArray(receipts)) return `the application's receipts are ${show(receipts)}, not a list`;
+  for (const r of receipts as Filed[]) {
+    const debt = r?.step === null;
+    if (!r || typeof r !== "object" || typeof r.spec !== "string" || typeof r.effect !== "string" || !(debt ? r.event === null : typeof r.step === "string"))
+      return `${show(r)} is not a receipt that fileReceipt or fileDebt made`;
+    if (r.spec !== found.spec) return `the application filed a receipt of ${r.effect} for ${r.spec}, not for ${found.spec}`;
+    if (debt) continue;
+    if (!allowed) return `the application filed a receipt of ${r.effect} for an event the spec refuses`;
+    const parsed = oracle.parseEvent(r.event);
+    if (r.step !== eventTypeOf(event) || parsed === undefined || canonical(parsed, "scalar") !== canonical(event, "scalar"))
+      return `the application filed a receipt of ${r.effect} for ${show(r.event)}, not for the event the spec accepted`;
+  }
+  const got = (receipts as Filed[]).filter((r) => r.step !== null).map((r) => r.effect).sort(compareText);
+  if (allowed && files && show(got) !== show([...files].sort(compareText)))
+    return `the application filed receipts of ${show(got)}, where each ${eventTypeOf(event)} the spec accepts files ${show([...files].sort(compareText))}`;
 }
 
 function compareObservationWithCanonical<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, expected: S, raw: unknown, view?: (state: S) => V, knownWant?: string): { problem?: string; have?: string } {
@@ -1044,11 +1121,11 @@ export function departure<S, E>(oracle: Oracle<S, E>, found: Found<E>, lines: un
   let observed = 0;
   for (const [i, raw] of lines.entries()) {
     const fail = (why: string) => ({ line: i + 1, why });
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some((key) => !["event", "by", "state", "out"].includes(key)))
-      return fail(`${show(raw)} is not {event?, by?, state?, out?}`);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).some((key) => !["event", "by", "state", "out", "receipts"].includes(key)))
+      return fail(`${show(raw)} is not {event?, by?, state?, out?, receipts?}`);
     const line = raw as Line;
     if (line.event === undefined) {
-      if (line.by !== undefined || Object.hasOwn(line, "out")) return fail("a start line has no sender or emitted effects");
+      if (line.by !== undefined || Object.hasOwn(line, "out") || Object.hasOwn(line, "receipts")) return fail("a start line has no sender, emitted effects or receipts");
       if (Object.hasOwn(line, "state")) {
         const state = oracle.parseState(line.state);
         if (state === undefined) return fail(`the program starts from an invalid state ${show(line.state)}`);
@@ -1064,6 +1141,8 @@ export function departure<S, E>(oracle: Oracle<S, E>, found: Found<E>, lines: un
       if (!found.outputShape) return fail("this spec does not emit effects");
       if (canonical(line.out, found.outputShape) !== canonical(applied.out, found.outputShape)) return fail("emitted effects differ from the spec");
     }
+    const filed = Object.hasOwn(line, "receipts") && receiptProblem(oracle, found, applied.event, applied.allowed, line.receipts);
+    if (filed) return fail(filed);
     if (Object.hasOwn(line, "state")) {
       observed++;
       const problem = compareObservation(oracle, found, current, line.state);

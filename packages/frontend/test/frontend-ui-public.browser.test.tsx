@@ -11,7 +11,7 @@ import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
 import { promiseNoticeText } from "../gen/frontend__projections.ts";
-import { contributorPullSearchUrl, type RegisteredRepository } from "@repo/points/client";
+import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
 import { loginPath } from "../src/platform/environment.ts";
@@ -46,6 +46,7 @@ interface Listed {
   readonly description?: string;
   readonly reward?: Readonly<Record<string, unknown>>;
   readonly slopbot?: Readonly<Record<string, unknown>>;
+  readonly repositories?: ReadonlyArray<string | { readonly id: string; readonly path: string }>;
 }
 
 const nameOf = (project: Listed) => `Project ${project.id}`;
@@ -64,6 +65,7 @@ const listed: ReadonlyArray<Listed> = [
   pool("j4-zeta", 1413, "50000000", "$50", { tier: "featured" }),
 ];
 const unpaid: Listed = { id: "j4-gamma", tier: "community", repositoryId: 1414 };
+const unvaulted = pool("j4-delta", 1415, "50000000", "$50");
 
 function manifestOf(project: Listed) {
   const repository = `${steward.login}/${project.id}`;
@@ -91,7 +93,10 @@ function manifestOf(project: Listed) {
       assignment: null,
       externalPrize: null,
     },
-    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Build tooling.", integrationBranch: "main" }],
+    repositories: (project.repositories ?? [repository]).map((listed) => {
+      const { id, path } = typeof listed === "string" ? { id: listed, path: listed } : listed;
+      return { id, displayName: path, githubUrl: `https://github.com/${path}`, description: "Build tooling.", integrationBranch: "main" };
+    }),
     skill: { id: `contribute-to-${project.id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${project.id}/skill.md` },
     reviewSkill: { id: `review-${project.id}-contributions`, sourcePath: "skills/project-reviewer-template" },
     reward: { kind: "monthly-pool", currency: "USDC", chain: "ethereum", rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 100, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged", ...project.reward },
@@ -108,7 +113,7 @@ async function list(project: Listed) {
   const now = new Date().toISOString();
   await site.sql("INSERT OR REPLACE INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,'Revision 1',?,?,?)", project.id, text, digest, String(steward.id), steward.login, now);
   await site.sql("INSERT OR REPLACE INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", project.id, text, digest, now, now);
-  await site.sql("INSERT OR REPLACE INTO project_repositories(repository_key,project_id) VALUES(?,?)", `${steward.login}/${project.id}`.toLowerCase(), project.id);
+  for (const listed of project.repositories ?? [`${steward.login}/${project.id}`]) await site.sql("INSERT OR REPLACE INTO project_repositories(repository_key,project_id) VALUES(?,?)", (typeof listed === "string" ? listed : listed.path).toLowerCase(), project.id);
 }
 
 async function vaulted(project: Listed) {
@@ -197,6 +202,7 @@ describe("Open every product route at its existing address", () => {
       ["/cycles", "Payment cycles"],
       ["/points", "Contributors"],
       ["/login", "Log in"],
+      ["/referrals", "Project referral program"],
       ["/prizes", "Prizes for open-source work"],
       ["/prizes/new", "Start a prize"],
       ["/prizes/pz_1", "Prize"],
@@ -204,9 +210,65 @@ describe("Open every product route at its existing address", () => {
     for (const [path, title] of pages) {
       await opened(path, title);
       await accessible();
+      await shown(named("link", "Sloperator")).toMatchObject({ visible: true, href: "https://app.slop.cash/" });
+      // spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"
+      if (path === "/referrals") await shown({ text: "Payouts from a treasury-funded pool" }).toMatchObject({ visible: true });
     }
     expect((await site.open("/")).status).toBe(200);
     await shown(contributorHeading).toMatchObject({ visible: true });
+    await accessible();
+  });
+
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
+  it("proving ground publishes opted-in projects, repositories, sample sizes, merge decisions and review-fund payment terms", async () => {
+    await list(pool("pg-alpha", 1491, "50000000", "$50", {
+      slopbot: { evaluationRuns: true },
+      repositories: [`${steward.login}/pg-alpha`, `${steward.login}/pg-alpha-sdk`],
+    }));
+    await list(pool("pg-beta", 1492, "50000000", "$50", { slopbot: { evaluationRuns: false } }));
+    const now = new Date().toISOString();
+    await site.sql(
+      "INSERT INTO review_funds(id,project_id,sponsor_name,network,chain,vault,asset_address,asset_decimals,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      "rf-pilot",
+      "pg-alpha",
+      "Eval Lab",
+      "base-mainnet",
+      "base",
+      "0x1111111111111111111111111111111111111111",
+      "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      6,
+      String(steward.id),
+      now,
+    );
+    await site.sql(
+      "INSERT INTO review_fund_terms(fund_id,sequence,fee_per_decision_base,maintainer_cap_base,monthly_budget_base,effective_from_period,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?)",
+      "rf-pilot",
+      1,
+      "25000000",
+      "500000000",
+      "2000000000",
+      "2026-12",
+      String(steward.id),
+      now,
+    );
+    await site.sql(
+      "INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version) VALUES ('srv_pg', 'run_pg', '77', 'lab-agent', 'pg-alpha', ?, '1', 'anthropic', 'claude-opus-4-1', 'claude-code', '1', 'awaiting_trace', NULL, ?, NULL, 'key-pg', NULL)",
+      `${steward.login}/pg-alpha`,
+      now,
+    );
+    await site.sql("INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES ('srv_pg', '77', 'pg-alpha', 1, ?)", now);
+    for (const [node, outcome, commit] of [["PR_pg1", "merged", "a".repeat(40)], ["PR_pg2", "merged", "b".repeat(40)], ["PR_pg3", "merged", "c".repeat(40)], ["PR_pg4", "closed", null], ["PR_pg5", "closed", null], ["PR_pg6", null, null]] as const) {
+      await site.sql("INSERT INTO run_progress_events (id, run_id, github_user_id, kind, occurred_at, source, github_object_id, github_url, head_sha, created_at, idempotency_key) VALUES (?, 'srv_pg', '77', 'pull_request_opened', ?, 'agent', ?, NULL, NULL, ?, ?)", `event-${node}`, now, node, now, `event-key-${node}`);
+      if (outcome !== null) await site.sql("INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at) VALUES ('srv_pg', '77', ?, ?, ?, ?, ?, ?)", node, outcome, now, commit, `delivery-${node}`, now);
+    }
+    await opened("/proving-ground", "Proving ground");
+    await shown(named("region", "Opted-in projects")).toMatchObject({ text: expect.stringMatching(/Evaluation PRs\s*Merged\s*Rejected\s*Open\s*Runs[\s\S]*from 2026-12\)\s*6\s*3\s*2\s*1\s*1(?!\d)/u) as unknown });
+    await shown({ text: "reported its pull requests; these counts do not check their repository or timing" }).toMatchObject({ visible: true });
+    await shown(named("link", "Project pg-alpha")).toMatchObject({ visible: true, href: "/projects/pg-alpha" });
+    expect((await site.read(named("link", "Project pg-beta"))).count).toBe(0);
+    await shown({ text: `${steward.login}/pg-alpha, ${steward.login}/pg-alpha-sdk` }).toMatchObject({ visible: true });
+    await shown({ text: "25 USDC/decision" }).toMatchObject({ visible: true });
+    await shown({ text: "Eval Lab" }).toMatchObject({ visible: true });
     await accessible();
   });
 
@@ -362,9 +424,9 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
   it("every listed project is one card in its own tier", async () => {
-    for (const project of [...listed, unpaid]) await list(project);
+    for (const project of [...listed, unpaid, unvaulted]) await list(project);
     for (const project of listed) await vaulted(project);
     expect((await site.open("/")).status).toBe(200);
     const featured = named("region", "Featured", { within: projects });
@@ -387,6 +449,33 @@ describe("Pick a project from the Featured and Community", () => {
     await shown({ text: "Promised", within: projects }).toMatchObject({ count: 0 });
     await shown({ text: "Points only", within: projects }).toMatchObject({ count: 0 });
     await shown(named("link", nameOf(unpaid), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
+
+    const fundedView = named("radio", "Funded", { within: projects });
+    const allView = named("radio", "All projects", { within: projects });
+    await shown(fundedView).toMatchObject({ visible: true, checked: true });
+    await site.click(allView);
+    await at("/?projects=all");
+    await shown(allView).toMatchObject({ checked: true });
+    for (const project of [unpaid, unvaulted]) {
+      const card = named("link", nameOf(project), { exact: false, within: community });
+      await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}/funding` });
+      const text = await textOf(card);
+      expect(["No pool this month", "Unfunded", "Fund this project", "$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Maintainer share"].filter((part) => text.includes(part))).toEqual(["No pool this month", "Unfunded", "Fund this project"]);
+    }
+    for (const project of listed) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 1, href: `/projects/${project.id}` });
+    const everyRow = await textOf(community);
+    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unpaid)));
+    expect(everyRow.indexOf(nameOf(listed[1]))).toBeLessThan(everyRow.indexOf(nameOf(unvaulted)));
+
+    expect((await site.open("/?projects=all")).status).toBe(200);
+    await shown(allView).toMatchObject({ visible: true, checked: true });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
+    await site.click(fundedView);
+    await at("/");
+    await shown(fundedView).toMatchObject({ checked: true });
+    await shown(named("link", nameOf(unvaulted), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    await shown(named("link", nameOf(listed[0]), { exact: false, within: community })).toMatchObject({ count: 1, visible: true });
   });
 });
 
@@ -554,8 +643,8 @@ describe("Find a contributor in the public directory", () => {
   });
 });
 
-function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string) {
-  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0 });
+function pointsManifest(projectId: string, repositories: ReadonlyArray<RegisteredRepository>, skillSourcePath?: string, reward?: Listed["reward"]) {
+  const manifest = manifestOf({ id: projectId, tier: "community", repositoryId: 0, reward });
   return {
     ...manifest,
     authority: { ...manifest.authority, repositoryNodeId: repositories[0]?.nodeId ?? "" },
@@ -568,12 +657,12 @@ const censusCounts = { merged: 17, open: 3, closed: 2 } as const;
 const profileOnly = { id: "MDQ6VXNlcjEyMzQ1Njc=", login: "profile-only-contributor", avatarUrl: "https://avatars.githubusercontent.com/u/1234567", counts: { merged: 0, open: 3, closed: 2 } } as const;
 const pullRequestLinks = [["Merged", "is:merged", "merged"], ["Open", "is:open", "open"], ["Closed", "is:closed is:unmerged", "closed"]] as const;
 
-async function publishPoints(leaderboard: LeaderboardTransport = "whole") {
+async function publishPoints(leaderboard: LeaderboardTransport = "whole", reward?: Listed["reward"]) {
   const published = await site.published(leaderboard);
   const { registered, projects: registeredProjects } = published.registry;
   const projectIds = [...new Set(registered.map((repository) => repository.projectId))];
   const skillPaths = new Map(registeredProjects.map((project) => [project.id, project.skillSourcePath]));
-  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id))) });
+  await site.serve("/api/v1/projects", 200, { schemaVersion: "1", projects: projectIds.map((id) => pointsManifest(id, registered.filter((repository) => repository.projectId === id), skillPaths.get(id), reward)) });
   const [leader] = published.leaders;
   const [primary] = registered;
   if (leader === undefined || primary === undefined) throw new Error("the published Points fixture has no leader or repository");
@@ -609,7 +698,7 @@ async function profileOf(leader: PublishedActor) {
 describe("Read a contributor's profile over the published", () => {
   // spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"
   it("a contributor's address shows who they are and their", async () => {
-    const { leader } = await publishPoints();
+    const { leader, leaders } = await publishPoints();
     await profileOf(leader);
     await shown(named("link", `GitHub · @${leader.login}`)).toMatchObject({ visible: true, href: `https://github.com/${leader.login}` });
     await shown(contributorProfile).toMatchObject({ visible: true });
@@ -630,6 +719,11 @@ describe("Read a contributor's profile over the published", () => {
     await shown(named("link", `GitHub · @${profileOnly.login}`)).toMatchObject({ visible: true, href: `https://github.com/${profileOnly.login}` });
     for (const [label, query, key] of pullRequestLinks)
       await shown(named("link", `${profileOnly.counts[key]} ${label}`, { within: contributorProfile })).toMatchObject({ visible: true, href: contributorPullSearchUrl(profileOnly.login, query) });
+    const absentCensus = leaders[1];
+    if (absentCensus === undefined) throw new Error("the published Points fixture has no second leader");
+    await profileOf(absentCensus);
+    await shown(named("link", `GitHub · @${absentCensus.login}`)).toMatchObject({ visible: true, href: `https://github.com/${absentCensus.login}` });
+    for (const [label] of pullRequestLinks) await shown(named("link", `0 ${label}`, { within: contributorProfile })).toMatchObject({ count: 0 });
     await shown({ text: "Total", exact: true }).toMatchObject({ count: 0 });
     await shown({ text: "Penalty history" }).toMatchObject({ count: 0 });
     await accessible();
@@ -726,6 +820,71 @@ describe("Read a contributor's profile over the published", () => {
     await shown(pastCycle).toMatchObject({ visible: true });
     await profileOf(leader);
     await shown(pastCycle).toMatchObject({ visible: true });
+    await accessible();
+  });
+});
+
+// spec/frontend/views.md, "Story: Read a project's rewards and activity at a glance"
+describe("Know when a month is due to be paid", () => {
+  // spec/frontend/views.md, "A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it"
+  it("a cycle page names the pay day, late only on record", async () => {
+    const { primary } = await publishPoints();
+    const november = `/cycles/${primary.projectId}/2026-11`;
+    const index = (cycles: ReadonlyArray<typeof paidCycle>) => site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-12-01T00:00:00.000Z", cycles });
+    const record = (settledAt: string | null) => ({
+      ...paidCycle,
+      projectId: primary.projectId,
+      cycleId: "2026-11",
+      state: settledAt === null ? ("review" as const) : ("paid" as const),
+      generatedAt: "2026-12-01T00:00:00.000Z",
+      contributionWindow: { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" },
+      reviewEndsAt: null,
+      approvedAt: null,
+      settledAt,
+      contributors: [],
+    });
+    const stage = async (now: string, words: string, absent: ReadonlyArray<string>) => {
+      await site.clock(now);
+      await site.open(november);
+      await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-11")}`)).toMatchObject({ visible: true });
+      await shown({ text: words, exact: true }).toMatchObject({ visible: true });
+      for (const text of absent) await shown({ text, exact: false }).toMatchObject({ count: 0 });
+    };
+
+    await index([record(null)]);
+    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still owed"]);
+    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still owed", []);
+
+    await index([record("2026-12-09T00:00:00.000Z")]);
+    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await accessible();
+  });
+});
+
+// spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"
+describe("Read an external prize's final standing after the ledger moves on", () => {
+  // spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"
+  it("a cycle page of an event the ledger no longer reaches shows the stored standing", async () => {
+    const startsAt = "2026-08-10T00:00:00.000Z";
+    const deadlineAt = "2026-08-25T12:00:00.000Z";
+    const { primary } = await publishPoints("whole", { kind: "external-prize-share", fundingState: "external-opportunity", feeBasisPoints: 1000, rewardStartAt: startsAt, externalOpportunity: { name: "Cup", advertisedAmountDisplay: "$100,000", deadlineAt, founderPledge: { githubId: "1200", basisPoints: 5000 } } });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-12-01T00:00:00.000Z", cycles: [] });
+    await site.clock("2026-12-11T00:00:00.000Z");
+    await site.sql(
+      "INSERT INTO event_standings(project_id,starts_at,deadline_at,contributors,source_sha256,stored_at) VALUES(?,?,?,?,?,'2026-08-26T00:00:00.000Z')",
+      primary.projectId,
+      startsAt,
+      deadlineAt,
+      JSON.stringify([{ githubId: "1201", login: "ada", points: 60 }, { githubId: "1200", login: "founder", points: 30 }, { githubId: "1202", login: "eve", points: 30 }]),
+      "a".repeat(64),
+    );
+    expect((await site.open(`/cycles/${primary.projectId}/2026-08`)).status).toBe(200);
+    await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-08")}`)).toMatchObject({ visible: true });
+    await shown({ text: "Final standing", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "External prize · not paid by Slop", exact: true }).toMatchObject({ visible: true });
+    const standing = { label: `Project ${primary.projectId} final standing` } satisfies Target;
+    const rows = await textOf(standing);
+    expect(rows.replace(/\s+/gu, " ")).toContain("#1 ada 60 30.00% share #2 founder 30 Excluded #2 eve 30 15.00% share");
     await accessible();
   });
 });
@@ -831,6 +990,95 @@ describe("Pause new contributors while the review queue is full", () => {
   });
 });
 
+// spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
+it("opens a shared wanted item link even when its item is past the first ten", async () => {
+  const project: Listed = { id: "j4-wanted-link", tier: "community", repositoryId: 1453 };
+  const path = `/projects/${project.id}`;
+  const title = "Document the offline build";
+  const description = "Explain how to build the project without network access.";
+  await list(project);
+  for (let number = 1; number <= 11; number++) {
+    await site.sql(
+      "INSERT INTO wanted_items(project_id,number,repository,title,description,state,created_at,created_by) VALUES(?,?,?,?,?,'open',?,?)",
+      project.id,
+      number,
+      `${steward.login}/${project.id}`,
+      number === 1 ? title : `Improve build pipeline step ${number}`,
+      number === 1 ? description : "Update the relevant build step and its tests.",
+      new Date(Date.UTC(2026, 10, number)).toISOString(),
+      String(steward.id),
+    );
+  }
+  const target = { text: title, exact: true };
+  const details = { text: description, exact: true };
+  const showAll = named("button", "Show all 11");
+  await site.view(1280, readingHeight, false);
+  await opened(path, nameOf(project));
+  await shown(showAll).toMatchObject({ visible: true });
+  await shown(target).toMatchObject({ count: 0 });
+  await site.click(showAll);
+  await site.click(target);
+  await shown(details).toMatchObject({ visible: true });
+
+  const linked = `${path}#wanted-1`;
+  const wantedList = await site.fetch("GET", `/api/v1/projects/${project.id}/wanted`);
+  expect(wantedList.status).toBe(200);
+  const body: unknown = wantedList.body;
+  const items: readonly unknown[] =
+    typeof body === "object" && body !== null && "items" in body && Array.isArray(body.items) ? body.items : [];
+  const canonicalLink = `${new URL(await site.where()).origin}${linked}`;
+  expect(items.some((item) => typeof item === "object" && item !== null
+    && "number" in item && item.number === 1 && "link" in item && item.link === canonicalLink)).toBe(true);
+  await opened("/how-it-works", "How Slop works");
+  await opened(linked, nameOf(project));
+  await shown(details).toMatchObject({ visible: true });
+  await expect.poll(async () => {
+    const box = await site.box(details);
+    return box !== null && box.top >= headerClearance && box.bottom < readingHeight;
+  }, { timeout: journeyMs }).toBe(true);
+});
+
+const zetaRepository = `${steward.login}/j4-wanted-zeta`;
+const alphaRepository = `${steward.login}/j4-wanted-alpha`;
+const goneRepository = `${steward.login}/j4-wanted-gone`;
+const movedRepository = { id: `${steward.login}/j4-wanted-old`, path: `${steward.login}/j4-wanted-moved` };
+const twoRepositories = pool("j4-wanted", 1448, "300000000", "$300", { slopbot: { wantedIssues: true }, repositories: [zetaRepository, movedRepository, alphaRepository] });
+const wantedOf = (repository: string, number: number, title: string) => ({ number, title, url: `https://github.com/${repository}/issues/${number}`, openPullRequests: 0 });
+
+async function observedRepository(project: Listed, repository: string, wanted: ReadonlyArray<typeof wantedIssue>) {
+  const now = new Date().toISOString();
+  await site.sql(
+    "INSERT OR REPLACE INTO repository_merge_activity(project_id,repository,observed_at,attempted_at,failure,last_merged_at,waiting_outside,waiting_capped,merged_outside_30d,median_merge_hours,open_outside,open_outside_capped,wanted_label,wanted_issues,wanted_label_ready) VALUES(?,?,?,?,NULL,?,0,0,1,30,0,0,?,?,?)",
+    project.id,
+    repository,
+    now,
+    now,
+    now,
+    wantedLabelName,
+    JSON.stringify(wanted),
+    wantedLabelName,
+  );
+}
+
+// spec/frontend/views.md, "Story: Read a project's rewards and activity at a glance"
+describe("List a project's wanted issues in its repository order", () => {
+  // spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
+  it("lists wanted issues in registry order, a moved repository's included, a removed one's left out", async () => {
+    await list(twoRepositories);
+    await observedRepository(twoRepositories, alphaRepository, [wantedOf(alphaRepository, 4, "Fix the alpha cache")]);
+    await observedRepository(twoRepositories, zetaRepository, [wantedOf(zetaRepository, 3, "Fix the zeta cache")]);
+    await observedRepository(twoRepositories, goneRepository, [wantedOf(goneRepository, 5, "Fix the removed cache")]);
+    await observedRepository(twoRepositories, movedRepository.path, [wantedOf(movedRepository.path, 6, "Fix the moved cache")]);
+
+    expect((await site.open(`/projects/${twoRepositories.id}`)).status).toBe(200);
+    const work = named("region", "Suggested work");
+    await shown(named("link", "Fix the alpha cache", { exact: false, within: work })).toMatchObject({ visible: true });
+    const text = await textOf(work);
+    const listed = ["Fix the zeta cache", "Fix the moved cache", "Fix the alpha cache", "Fix the removed cache"].filter((title) => text.includes(title)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
+    expect(listed).toEqual(["Fix the zeta cache", "Fix the moved cache", "Fix the alpha cache"]);
+  });
+});
+
 const charter = pool("charter", 1451, "300000000", "$300");
 const noFeed = pool("j4-no-feed", 1452, "300000000", "$300");
 const bluesky = "public.api.bsky.app";
@@ -907,6 +1155,189 @@ describe("Backlog rule on Home and /sponsors", () => {
   });
 });
 
+// spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"
+describe("Sponsor merge-rate tables", () => {
+  // spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum"
+  it("shows model and client rates and switches months", async () => {
+    const project = pool("j4-stats", 1490, "50000000", "$50");
+    await list(project);
+    const repository = `${steward.login}/${project.id}`;
+    const repoNodeId = `R_${project.repositoryId}`;
+    const from = "2026-10-31T00:00:00.000Z";
+    const to = "2026-12-05T00:00:00.000Z";
+    const outcome = (id: string, number: number, state: "open" | "merged" | "closed", openedAt: string, outcomeAt: string | null, models: ReadonlyArray<string>, clients: ReadonlyArray<string>, signed: boolean) => ({
+      id,
+      repository,
+      number,
+      state,
+      openedAt,
+      outcomeAt,
+      actorId: `U_${steward.login}`,
+      models,
+      clients,
+      signed,
+    });
+    const pullRequestOutcomes = [
+      outcome("PR_01", 1, "merged", "2026-12-01T10:00:00.000Z", "2026-12-02T10:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], true),
+      outcome("PR_02", 2, "merged", "2026-12-01T11:00:00.000Z", "2026-12-02T11:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_03", 3, "merged", "2026-12-01T12:00:00.000Z", "2026-12-02T12:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_04", 4, "merged", "2026-12-01T13:00:00.000Z", "2026-12-02T13:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_05", 5, "closed", "2026-12-01T14:00:00.000Z", "2026-12-03T10:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_06", 6, "closed", "2026-12-01T15:00:00.000Z", "2026-12-03T11:00:00.000Z", ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_07", 7, "open", "2026-12-04T10:00:00.000Z", null, ["anthropic/claude-opus-4-5"], ["claude-code"], false),
+      outcome("PR_08", 8, "merged", "2026-12-01T16:00:00.000Z", "2026-12-03T12:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_09", 9, "merged", "2026-12-01T17:00:00.000Z", "2026-12-03T13:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_10", 10, "closed", "2026-12-01T18:00:00.000Z", "2026-12-03T14:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_11", 11, "closed", "2026-12-01T19:00:00.000Z", "2026-12-03T15:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_12", 12, "merged", "2026-11-10T10:00:00.000Z", "2026-11-12T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_13", 13, "merged", "2026-11-11T10:00:00.000Z", "2026-11-13T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_14", 14, "merged", "2026-11-12T10:00:00.000Z", "2026-11-14T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_15", 15, "closed", "2026-11-13T10:00:00.000Z", "2026-11-15T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+      outcome("PR_16", 16, "closed", "2026-11-14T10:00:00.000Z", "2026-11-16T10:00:00.000Z", ["openai/gpt-5"], ["codex"], false),
+    ];
+    const openWorkItem = {
+      id: "PR_07",
+      kind: "pull-request",
+      number: 7,
+      title: "Open PR",
+      url: `https://github.com/${repository}/pull/7`,
+      repository,
+      author: { id: `U_${steward.login}`, login: steward.login, avatarUrl: `https://avatars.githubusercontent.com/u/${steward.id}`, url: `https://github.com/${steward.login}`, kind: "User" },
+      createdAt: "2026-12-04T10:00:00.000Z",
+      updatedAt: "2026-12-04T10:00:00.000Z",
+      labels: [],
+      priority: "normal",
+      actionability: "actionable",
+      isDraft: false,
+      filesAvailable: true,
+      reviewDecision: null,
+      activeReviewRequestCount: 0,
+      commentCount: 0,
+      claim: { status: "unclaimed", source: "none", kind: null, actors: [], claimedAt: null },
+      selection: { status: "candidate", reasons: [] },
+      evidence: { status: "missing", points: 0, maxPoints: 6, categories: [] },
+      model: { status: "complete", identifiers: ["anthropic/claude-opus-4-5"], machineMarkerCount: 0, invalidMarkerCount: 0, eligibleSourceCount: 1, validSourceCount: 1, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0, provenance: "self-reported" },
+    };
+    const snapshot = {
+      schemaVersion,
+      repository,
+      repositories: [{ id: repository, owner: steward.login, name: project.id, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Build tooling.", integrationBranch: "main", projectId: project.id, role: "primary" }],
+      ruleVersion,
+      generatedAt: to,
+      sourceUpdatedAt: "2026-12-04T10:00:00.000Z",
+      stale: false,
+      window: { days: scoreWindowDays, from, to },
+      methodology: leaderboardMethodology,
+      source: {
+        provider: "github-graphql",
+        fetchedAt: to,
+        cutoffAt: to,
+        repositoryId: repoNodeId,
+        repositories: [{ id: repository, repositoryId: repoNodeId }],
+        requestCount: 1,
+        searchSliceCount: 1,
+        rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2026-12-05T01:00:00.000Z" },
+        counts: { mergedPullRequests: 9, detailedMergedPullRequests: 0, closedUnmergedPullRequests: 6, closedIssues: 0, detailedClosedIssues: 0, resolvedIssues: 0, openIssues: 0, openPullRequests: 1 },
+        verificationWindow: { days: verificationWindowDays, from, to },
+        evidenceVerification: { status: "complete", sourceCount: 0, artifactCount: 0, maxSources: 64, maxArtifacts: 64 },
+      },
+      leaders: [],
+      ledger: [],
+      paymentReviewBasisOmitted: { policy: paymentReviewPolicy, effectiveAt: paymentReviewPolicyAt, reason: paymentReviewBasisOmittedReason },
+      opportunities: [],
+      attributions: [],
+      invalidAttributionMarkers: [],
+      attributionCoverage: { status: "missing", eligibleSourceCount: 0, validSourceCount: 0, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0 },
+      workQueue: { issues: [], pullRequests: [openWorkItem] },
+      pullRequestOutcomes,
+    };
+    await site.clock(to);
+    await site.serve("/data/leaderboard.json", 200, snapshot);
+
+    await opened("/sponsors", "Fund a project");
+    const modelTable = { label: "Merge rate by model for December 2026" } satisfies Target;
+    const clientTable = { label: "Merge rate by client for December 2026" } satisfies Target;
+    await shown(modelTable).toMatchObject({ visible: true });
+    await shown(clientTable).toMatchObject({ visible: true });
+    await shown({ text: "anthropic/claude-opus-4.5", within: modelTable }).toMatchObject({ visible: true });
+    await shown({ text: "67% (n=6)", within: modelTable }).toMatchObject({ visible: true });
+    await shown({ text: "openai/gpt-5", within: modelTable }).toMatchObject({ count: 0 });
+    await shown({ text: "claude-code", within: clientTable }).toMatchObject({ visible: true });
+    await shown({ text: "67% (n=6)", within: clientTable }).toMatchObject({ visible: true });
+    await shown({ text: "codex", within: clientTable }).toMatchObject({ count: 0 });
+    await accessible();
+
+    await site.select(named("combobox", "Month"), "November 2026");
+    const novModelTable = { label: "Merge rate by model for November 2026" } satisfies Target;
+    const novClientTable = { label: "Merge rate by client for November 2026" } satisfies Target;
+    await shown(novModelTable).toMatchObject({ visible: true });
+    await shown(novClientTable).toMatchObject({ visible: true });
+    await shown({ text: "openai/gpt-5", within: novModelTable }).toMatchObject({ visible: true });
+    await shown({ text: "60% (n=5)", within: novModelTable }).toMatchObject({ visible: true });
+    await shown({ text: "anthropic/claude-opus-4.5", within: novModelTable }).toMatchObject({ count: 0 });
+    await shown({ text: "codex", within: novClientTable }).toMatchObject({ visible: true });
+    await shown({ text: "60% (n=5)", within: novClientTable }).toMatchObject({ visible: true });
+    await accessible();
+  });
+});
+
+
+// spec/frontend/recordPages.md, "Story: Find the pools with money this month and learn what an unverified authority asks of its owner"
+describe("Find the pools with money this month and learn what", () => {
+  // spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"
+  it("/record lists the open pools its vaults fund before a", async () => {
+    const funded = pool("j4-record-funded", 1471, "50000000", "$50");
+    const pledged = pool("j4-record-pledged", 1472, "500000000", "$500");
+    const promised = pool("j4-record-promise", 1473, "250000000", "$250", { reward: { honorSystem: true } });
+    for (const project of [funded, pledged, promised]) await list(project);
+    await vaulted(funded);
+    const recorded = (id: string, capDisplay: string, authority: string) => ({ id, name: `Record ${id}`, status: "active", kind: "monthly-pool", capDisplay, chain: "ethereum", authority, repository: `https://github.com/${steward.login}/${id}`, prize: null });
+    const projects = [
+      recorded(pledged.id, "$500", "verified"),
+      recorded(funded.id, "$50", "unverified"),
+      recorded(promised.id, "$250", "unverified"),
+      recorded("j4-record-gone", "$900", "unverified"),
+    ];
+    await site.serve("/data/record.json", 200, {
+      builtAt: "2026-12-05T09:00:00.000Z",
+      money: { transfers: 0, paidUsdc: 0, allocatedUsdc: 0, unclaimedUsdc: 0, platformFeeCollected: false, pools: [] },
+      projects,
+      proposal: { projectId: funded.id, cycleId: "2026-11", status: "proposed", allocations: 0, capUsdc: 50, approvedUsdc: 0, generatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    const first = named("region", "Funded this month");
+    const rest = named("region", "Every other registered project");
+    const unread = { text: "This month's vault funding could not be read, so no project is listed as funded." } satisfies Target;
+    const names = async (table: Target) => {
+      const text = await textOf(table);
+      return projects.map(({ name }) => name).filter((name) => text.includes(name));
+    };
+
+    await opened("/record", "Slop Cash, by the public record.");
+    await shown(first).toMatchObject({ visible: true });
+    expect(await names(first)).toEqual([`Record ${funded.id}`]);
+    expect(await names(rest)).toEqual([`Record ${pledged.id}`, `Record ${promised.id}`, "Record j4-record-gone"]);
+    expect((await site.box(first))?.top).toBeLessThan((await site.box(rest))?.top ?? Number.NEGATIVE_INFINITY);
+    await shown(unread).toMatchObject({ count: 0 });
+
+    await shown(named("link", "authority unverified", { within: rest })).toMatchObject({ count: 2, href: "#authority-unverified" });
+    await shown(named("link", "authority unverified", { within: first })).toMatchObject({ count: 1 });
+    await shown(named("link", "authority verified")).toMatchObject({ count: 0 });
+    await site.click(named("link", "authority unverified", { within: first }));
+    await at("/record#authority-unverified");
+    await shown(named("link", "open an issue")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/issues/new" });
+    await shown(named("link", "Slop's own")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/blob/02f468b9888e16903c682789d2efd5ff7627b644/.github/slop-project.json" });
+    await accessible();
+
+    await site.allow("^503 GET /api/v1/pool-funding$", "^console Failed to load resource: the server responded with a status of 503");
+    await site.fail("GET", "/api/v1/pool-funding", 503, { error: "unavailable", message: "Pool funding is unavailable." });
+    await opened("/record", "Slop Cash, by the public record.");
+    await shown(unread).toMatchObject({ visible: true });
+    await shown(first).toMatchObject({ count: 0 });
+    expect(await names(rest)).toEqual(projects.map(({ name }) => name));
+    await site.unfail("GET", "/api/v1/pool-funding");
+    await site.unserve("/data/record.json");
+  });
+});
 
 // spec/frontend/registry.md, "Story: Keep browsing on the last published registry when the live read fails"
 describe("Keep browsing on the last published registry when", () => {
@@ -1004,6 +1435,81 @@ describe("Every part reads the same published fee terms", () => {
     ];
     for (const answer of answers) await shown({ text: answer, within: faq }).toMatchObject({ visible: true });
   });
+});
+
+const ledger = named("region", "Burn ledger");
+const purchaseTx = `0x${"d1".repeat(32)}`;
+const burnTx = `0x${"f1".repeat(32)}`;
+const slopToken = "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae";
+const usdgToken = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+const baseUsdcToken = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+const bridgeOrder = `0x${"ab".repeat(32)}`;
+
+async function journaled(kind: "bridge" | "buyback" | "burn", id: string, token: string, amountIn: string, amountOut: string, tx: string) {
+  const now = new Date().toISOString();
+  const bridge = kind === "bridge";
+  await site.sql(
+    "INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at) VALUES(?,?,'ledger-run-1',?,'live',?,?,?,?,NULL,?,?,?,'SIGNED-LEDGER-SECRET',1,?,'finalized',?,?,?,?)",
+    kind, id, bridge ? "base" : "robinhood", `0x${"a".repeat(40)}`, token, bridge ? usdgToken : slopToken, amountIn, amountOut, bridge ? JSON.stringify({ orderId: bridgeOrder, takeAmount: "22500000" }) : "{}", tx, amountOut, now, now, now, now,
+  );
+}
+
+// spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"
+describe("Publish the burn ledger", () => {
+  // spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+  it("/buyback lists each purchase and burn once final", async () => {
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "Nothing has been bought or burned yet.", within: ledger }).toMatchObject({ visible: true });
+    await journaled("bridge", "ledger-bridge-1", baseUsdcToken, "25000000", "25000000", `0x${"b1".repeat(32)}`);
+    await journaled("buyback", "ledger-buyback-1", usdgToken, "250000000", "5000000000000000000000", purchaseTx);
+    await journaled("burn", "ledger-burn-1", slopToken, "2500000000000000000000", "2500000000000000000000", burnTx);
+    await opened("/buyback", "SLOP buyback");
+    for (const text of ["5,000 SLOP", "2,500 SLOP", "250 USDG", "From Base: 25 USDC in transit", `Order ${bridgeOrder.slice(0, 10)}…${bridgeOrder.slice(-8)}`])
+      await shown({ text, within: ledger }).toMatchObject({ visible: true });
+    for (const tx of [purchaseTx, burnTx])
+      await shown(named("link", `${tx.slice(0, 10)}…${tx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/${tx}` });
+    expect(await textOf(ledger)).not.toContain("SIGNED-LEDGER-SECRET");
+    for (const text of ["SLOP in the fee wallet", "Unavailable"])
+      await shown({ text, exact: true, within: ledger }).toMatchObject({ visible: true });
+
+    const now = new Date().toISOString();
+    const expires = new Date(Date.now() + 60_000).toISOString();
+    await site.sql("INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', 'ledger-arrival', ?)", expires);
+    await site.sql(
+      "INSERT INTO fee_bridge_outcomes (bridge_id, source_network, order_id, outcome, token, amount, evidence_network, evidence_block, evidence_block_hash, run_id, observed_at) VALUES ('ledger-bridge-1', 'base', ?, 'arrived', ?, '22500000', 'robinhood', 1, ?, 'ledger-arrival', ?)",
+      bridgeOrder, usdgToken, `0x${"e4".repeat(32)}`, now,
+    );
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "22.5 USDG", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown({ text: "25 USDG", exact: true, within: ledger }).toMatchObject({ count: 0 });
+
+    const old = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    await site.sql(
+      `WITH RECURSIVE old_send(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM old_send WHERE n < 102)
+       INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at)
+       SELECT 'burn','older-burn-' || n,'ledger-run-1','robinhood','live',?,?,?,'1000000000000000000',NULL,NULL,'{}',printf('0x%064x',n),'SIGNED-LEDGER-SECRET',1,'1000000000000000000','finalized',?,?,?,? FROM old_send`,
+      `0x${"a".repeat(40)}`, slopToken, slopToken, old, old, old, old,
+    );
+    await opened("/buyback", "SLOP buyback");
+    const older = named("link", "Older transactions", { within: ledger });
+    await shown(older).toMatchObject({ visible: true });
+    await shown({ text: "2,602 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
+    const earliest = named("link", "0x00000000…00000001", { within: ledger });
+    await shown(earliest).toMatchObject({ count: 0 });
+    const lateTx = `0x${"a7".repeat(32)}`;
+    await journaled("burn", "ledger-burn-late", slopToken, "7000000000000000000", "7000000000000000000", lateTx);
+    await site.click(older);
+    await shown(earliest).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/0x${"1".padStart(64, "0")}` });
+    await shown(named("link", `${lateTx.slice(0, 10)}…${lateTx.slice(-8)}`, { within: ledger })).toMatchObject({ count: 0 });
+    await shown({ text: "2,602 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown({ text: "2,609 SLOP", exact: true, within: ledger }).toMatchObject({ count: 0 });
+    await shown(older).toMatchObject({ count: 0 });
+    await shown(named("link", "Newest transactions", { within: ledger })).toMatchObject({ visible: true, href: "/buyback" });
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "2,609 SLOP", exact: true, within: ledger }).toMatchObject({ visible: true });
+    await shown(named("link", `${lateTx.slice(0, 10)}…${lateTx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true });
+    await accessible();
+  }, journeyMs);
 });
 
 const recipient = { id: 2183, login: "octo-alloc" } as const;
@@ -1202,7 +1708,7 @@ function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: E
           const entry = mined.find((item) => item.hash === params[0]);
           return entry === undefined ? null : { from: entry.from, to: entry.to, input: entry.input, value: "0x0" };
         }
-        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))) };
+        if (method === "eth_getBlockByNumber") return params[0] === "finalized" ? { number: quantity(finalized), hash: blockHash(finalized) } : { number: params[0], hash: blockHash(BigInt(String(params[0]))), timestamp: "0x6a540000" };
         throw Object.assign(new Error(`unsupported ${method}`), { code: 4200 });
       });
     },

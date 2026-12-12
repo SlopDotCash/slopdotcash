@@ -20,15 +20,39 @@ const deposit = (index: number, githubLogin: string | null): ProjectDeposits["de
   depositedAt: `2026-11-1${index}T12:00:00.000Z`,
 });
 
-const funders: ProjectDeposits = { projectId: "slop", deposits: [1, 2, 3, 4, 5, 6].map((index) => deposit(index, index === 1 ? "fixture-funder" : null)), total: 8, servedAt: "2026-11-20T12:00:00.000Z" };
+const funders: ProjectDeposits = {
+  projectId: "slop",
+  deposits: [1, 2, 3, 4, 5, 6].map((index) =>
+    index === 2
+      ? {
+          ...deposit(index, "operator-wallet-login"),
+          invoiceAttribution: {
+            invoiceId: 42,
+            invoiceNumber: "INV-2026-0042",
+            programmeKind: "sponsor-programme",
+            funderName: "Acme Foundation",
+            funderUrl: "https://acme.example",
+            amountCents: 200,
+            currency: "USD",
+            fundedAt: "2026-11-12T12:05:00.000Z",
+          },
+        }
+      : deposit(index, index === 1 ? "fixture-funder" : null),
+  ),
+  total: 8,
+  servedAt: "2026-11-20T12:00:00.000Z",
+};
 
 export const meta: ComponentMeta<VaultFundersProps> = {
   args: { view: "FundersListed", funders, onRetry },
   examples: { Loading: { view: "FundersLoading", funders: undefined }, Empty: { view: "NoFunders", funders: undefined }, Failed: { view: "FundersError", funders: undefined }, Stale: { view: "FundersStale" } },
   play: {
-    // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
+    // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
     Default: async () => {
       await expect(screen.getAllByRole("listitem")).toHaveLength(5);
+      await expect(screen.getByRole("link", { name: "Acme Foundation" })).toBeVisible();
+      await expect(screen.getByText("USD invoice INV-2026-0042")).toBeVisible();
+      await expect(screen.queryByText("operator-wallet-login")).toBeNull();
       await userEvent.click(screen.getByRole("button", { expanded: false }));
       await expect(screen.getAllByRole("listitem")).toHaveLength(6);
     },

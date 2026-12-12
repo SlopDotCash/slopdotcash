@@ -31,7 +31,6 @@ function penaltyAction(category: Category): string {
   return (permittedAction(category) === "CloseAllowed" ? "Close" : "Label") + (moderatorReview(category) ? " + account review" : "");
 }
 
-/** The contribution tiers Slopbot sizes accepted work with, in Points. */
 export function ContributionPointTiers() {
   return (
     <Table label="Contribution point tiers">
@@ -56,7 +55,6 @@ export function ContributionPointTiers() {
   );
 }
 
-/** The one published penalty table, read from the category table in force. */
 export function PenaltyPointTable() {
   return (
     <Table label="Penalty table">

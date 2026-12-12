@@ -138,16 +138,21 @@ pure val fair_redispatch = "weak"
 pure val fair_recordDispatch = "weak"
 ```
 
-### A dead-lettered job stays visible and has no recovery route until the owner decides one
+### A dead-lettered job stays visible and the operator replays it from the dead-letter queue
 
-Nothing consumes the dead-letter queue automatically, and no route
-requeues from it. A review whose copies are all dead-lettered keeps its
-failed review row and its public "could not complete" comment, which is
-the retryable-failure outcome; GitHub's next event for the item may start
-it again. The development worker's comment promises operator recovery that
-has no implementation. Whether an administrator requeue, an automatic
-dead-letter consumer or another path recovers these jobs is an owner
-decision. Until it is recorded, a dead-lettered copy is terminal.
+The slopbot worker records each delivery from the dead-letter queue for the
+operator and requeues nothing itself. A review whose copies are all
+dead-lettered keeps its failed review row and its public "could not complete"
+comment, which is the retryable-failure outcome; GitHub's next event for the
+item may start it again. Under the operator secret, `GET /api/v1/operator/dlq`
+lists the recorded jobs (fifty by default, at most two hundred, replayed ones
+only with `includeReplayed=1`), and `POST /api/v1/operator/dlq/:id/replay`
+queues the stored job again as a fresh copy and marks the row replayed; the
+dead-lettered copy stays terminal. An unknown id answers 404, a stored job that
+no longer parses 422 and an unavailable queue 503. The slop.cash worker holds
+no queue, so it forwards a replay to `POST /v1/operator/dlq/:id/replay` on the
+slopbot worker, which serves that route only at its internal origin. Replaying
+a recorded job automatically is still an owner decision.
 
 ```quint
 pure def deadLettered(q: JobQueue): bool =

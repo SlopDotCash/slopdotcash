@@ -19,11 +19,12 @@ import {
   termsPreflightAcknowledgesTheServedTerms,
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
+import { anEvaluationRunNeedsTheProjectsSavedYes } from "./support/scripts/evaluation.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsPasswordOnlyUrlCredentials, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 import { theSessionCleanerRedactsPlatformApiTokens } from "./support/scripts/platform-tokens.ts"
-import { theSessionExportReadsEveryClaudeCodeConfigurationRoot } from "./support/scripts/sessionFile.ts"
+import { theSessionExportReadsEveryClaudeCodeConfigurationRoot, theSessionExportReadsEveryCodexSessionRoot, theSessionExportRedactsAgentCredentialsUnderEveryConfigurationRoot } from "./support/scripts/sessionFile.ts"
 
 const slow = { timeout: 120_000 }
 
@@ -69,6 +70,10 @@ it.effect('The opened command validates the pull request, exchanges a fresh asse
   try Effect.tryPromise(() => theOpenedCommandRecordsOneEventOnItsOwnRun())
 }, slow)
 
+it.effect('The server accepts an evaluation run before any branch only on the current revision\'s saved Yes, the opened command records the pull request on that run even after an opt-out, and the public feed lists it (spec/contributor/evaluationRun.md, "The server accepts the evaluation run before any branch, and a refused PR is closed"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes")', () => effect {
+  try Effect.tryPromise(() => anEvaluationRunNeedsTheProjectsSavedYes())
+}, slow)
+
 it.effect('The session cleaner redacts keypair byte arrays and bot tokens in assistant text, tool arguments and tool results (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsKeypairArraysAndBotTokens())
 }, slow)
@@ -81,8 +86,16 @@ it.effect('The session cleaner redacts Shopify, Square, Replicate, Perplexity, x
   try Effect.tryPromise(() => theSessionCleanerRedactsProviderCredentials())
 }, slow)
 
+it.effect('The session cleaner redacts password-only URL credentials such as redis://:password@host in assistant text, tool arguments and tool results and keeps URLs without credentials (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsPasswordOnlyUrlCredentials())
+}, slow)
+
 it.effect('The session cleaner redacts values from home agent credential files in session output (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsHomeAgentCredentialFileValues())
+}, slow)
+
+it.effect('The session export redacts the values of the Claude Code and Codex credential files and the gh and git credential files under ~/.config, an absolute XDG_CONFIG_HOME, CLAUDE_CONFIG_DIR and CODEX_HOME (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionExportRedactsAgentCredentialsUnderEveryConfigurationRoot())
 }, slow)
 
 it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhook URLs in assistant text, tool arguments and tool results and keeps webhook documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
@@ -101,6 +114,10 @@ it.effect('The session cleaner keeps in-repository content when paths resolve th
   try Effect.tryPromise(() => theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics())
 }, slow)
 
-it.effect('The session export finds the run\'s Claude Code session under the default, XDG and CLAUDE_CONFIG_DIR configuration roots the usage reader and installer use (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+it.effect('The session export finds the run\'s Claude Code session under the default, XDG, absolute XDG_CONFIG_HOME and CLAUDE_CONFIG_DIR configuration roots, and ignores a relative XDG_CONFIG_HOME as the run receipt does (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionExportReadsEveryClaudeCodeConfigurationRoot())
+}, slow)
+
+it.effect('The session export finds the run\'s Codex session under the default and CODEX_HOME session roots and reads it through the rollout reader, skipping the harness user turn (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionExportReadsEveryCodexSessionRoot())
 }, slow)

@@ -7,7 +7,6 @@ import type { LabelProps } from "./Label.tsx";
 const checked = fn();
 
 export const meta: ComponentMeta<LabelProps> = {
-  // A label names the control it wraps, which no value of `children` derived from its type shows.
   args: { children: <><Checkbox onCheckedChange={checked} />Gift wrap</> },
   examples: { WithInput: { htmlFor: "quantity", children: <>Quantity<Input id="quantity" /></> } },
   play: {

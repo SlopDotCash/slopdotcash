@@ -32,7 +32,7 @@ export function installationReadiness({ state }: SetupCheckState): Readiness {
   return state === "suspended" ? "SetupRefused" : "SetupUnavailable";
 }
 
-/** An exemption clears like a scan but is never called one. @throws {never} */
+/** @throws {never} */
 export function scanReadiness({ state }: ScanCheckState): Readiness {
   if (state === "cleared") return "SetupReady";
   if (state === "queued") return "SetupChecking";
@@ -40,13 +40,13 @@ export function scanReadiness({ state }: ScanCheckState): Readiness {
   return state === "quarantined" || state === "banned" ? "SetupRefused" : "SetupUnavailable";
 }
 
-/** The exemption that cleared the scan check, by its own name, never as a passed scan. @throws {never} */
+/** @throws {never} */
 export function scanExemption(scan: ScanCheckState): string | undefined {
   if (scan.exempt !== true) return undefined;
   return scan.exemptionKind === undefined ? exemptionLabels["existing-project"] : exemptionLabels[scan.exemptionKind];
 }
 
-/** Whether checking again can change what the next action asks. @throws {never} */
+/** @throws {never} */
 export function checksAgain({ kind }: NextAction): boolean {
   return kind !== "none" && kind !== "restricted" && kind !== "complete_skill_fields";
 }
@@ -58,7 +58,7 @@ function kindOf(network: string | null | undefined, symbol: string): AssetKind {
   return coins.some((coin) => coin.stablecoin.symbol === symbol) ? "stablecoin" : "token";
 }
 
-/** An exact amount in its asset's decimals with its ticker. @throws {never} */
+/** @throws {never} */
 export function fundingAmount(minor: string, decimals: number, symbol: string, network: string | null | undefined): string {
   return `${baseUnits(minor, decimals) ?? minor} ${assetSymbol({ kind: kindOf(network, symbol), symbol }) ?? symbol}`;
 }

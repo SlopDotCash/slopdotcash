@@ -148,22 +148,23 @@ function ok(body: unknown) {
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>()
 
-function consumeRate(key: string, limit: number, now: number): boolean {
+function consumeRate(key: string, limit: number, now: number): number {
   const existing = rateBuckets.get(key)
   if (existing === undefined || existing.resetAt <= now) {
     rateBuckets.set(key, { count: 1, resetAt: now + 60_000 })
-    return true
+    return 0
   }
-  if (existing.count >= limit) return false
+  if (existing.count >= limit) return Math.ceil((existing.resetAt - now) / 1000)
   existing.count += 1
-  return true
+  return 0
 }
 
-function withinRateLimits(ip: string, repositoryId: number, pullNumber: number, now: number): boolean {
-  if (!consumeRate("all", SOLANA_PAY_LIMITS.all, now)) return false
-  if (!consumeRate(`ip:${ip}`, SOLANA_PAY_LIMITS.address, now)) return false
-  if (!consumeRate(`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item, now)) return false
-  return true
+function rateLimitRetryAfter(ip: string, repositoryId: number, pullNumber: number, now: number): number {
+  const all = consumeRate("all", SOLANA_PAY_LIMITS.all, now)
+  if (all > 0) return all
+  const address = consumeRate(`ip:${ip}`, SOLANA_PAY_LIMITS.address, now)
+  if (address > 0) return address
+  return consumeRate(`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item, now)
 }
 
 interface ReadCounter {
@@ -232,8 +233,13 @@ export effect function handleSolanaSubmissionFee(request: HttpServerRequest.Http
   if (!isSolanaAddress(parsed.wallet)) return refuse("Invalid Solana wallet address.", "invalid_request", 400)
   const ip = request.headers["cf-connecting-ip"] ?? "unknown"
   const now = try Clock.currentTimeMillis
-  if (!withinRateLimits(ip, repositoryId, parsed.pullNumber, now))
-    return json({ error: "rate_limited", message: "Too many Solana payment requests. Try again shortly." }, 429, noStore)
+  const retryAfter = rateLimitRetryAfter(ip, repositoryId, parsed.pullNumber, now)
+  if (retryAfter > 0)
+    return json(
+      { error: "rate_limited", message: "Too many Solana payment requests. Try again shortly." },
+      429,
+      { ...noStore, "retry-after": String(retryAfter) },
+    )
   const itemRow = try (try SubmissionFeeItems).byPull({ repositoryId, pullNumber: parsed.pullNumber })
   if (itemRow === null) return json({ error: "not_found" }, 404, noStore)
   const reads: ReadCounter = { count: 0 }

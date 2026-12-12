@@ -97,7 +97,6 @@ export type ProjectsSectionProps = {
   onAccessLost: () => void;
 };
 
-/** Every project for an administrator, or the selected one with its overview, security, settings and skills; a transient failure keeps the loaded list on screen, an authorization failure replaces it. */
 export function ProjectsSection({ runtime, actorId, selectedProject, section, onAccessLost }: ProjectsSectionProps) {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<ReadonlyArray<AdminProject>>();

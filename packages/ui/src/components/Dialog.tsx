@@ -32,7 +32,6 @@ export function DialogContent({ closeLabel = "Close", className, children, ...pr
   return (
     <DialogPrimitive.Portal>
       <div aria-hidden="true" data-modal-overlay="" data-state="open" className={cn(overlay, "pointer-events-auto")} />
-      {/* A `DialogDescription`, when there is one, describes the panel all the same. */}
       <DialogPrimitive.Content aria-describedby={undefined} data-modal-dialog="" className={cn(panel, className)} {...props}>
         {children}
         <DialogPrimitive.Close aria-label={closeLabel} className={cn(focusRing, target, "absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>

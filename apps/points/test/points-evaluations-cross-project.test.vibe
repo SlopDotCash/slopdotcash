@@ -1,0 +1,88 @@
+import { assert, it } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
+import { externalSourceId } from "../src/client/snapshot/external.vibe"
+import { snapshotRegistry } from "../src/evaluations/offline.vibe"
+import { type ManifestInput, admitManifests } from "../src/evaluations/manifests.vibe"
+import { repositoriesOf } from "../src/journal/build.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+const repeated = "evaluator award repeats an admitted identity, source, work, content or reviewer pull request"
+const postUrl = "https://x.com/ada/status/123456789"
+
+function repo(projectId: string) {
+  return {
+    id: `acme/${projectId}`,
+    owner: "acme",
+    name: projectId,
+    displayName: projectId,
+    githubUrl: `https://github.com/acme/${projectId}`,
+    description: projectId,
+    integrationBranch: "main",
+    projectId,
+    nodeId: `R_${projectId}`,
+    aliases: [],
+  }
+}
+
+const registry: RepositoryRegistry = {
+  registered: [repo("alpha"), repo("beta")],
+  targets: [repo("alpha"), repo("beta")],
+  projects: [{ id: "alpha", skillSourcePath: "SKILL.md" }, { id: "beta", skillSourcePath: "SKILL.md" }],
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function manifest(projectId: string, id: string, contentSha256: string) {
+  return {
+    schemaVersion: "1",
+    kind: "evaluated-contribution",
+    id,
+    projectId,
+    repository: `acme/${projectId}`,
+    actor: { id: userNodeId(1101), login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
+    occurredAt: "2026-10-10T00:00:00.000Z",
+    points: 2,
+    source: {
+      id: try externalSourceId(postUrl),
+      kind: "external",
+      platform: "x",
+      title: "Ada external post",
+      url: postUrl,
+      evidence: { archiveUrl: `https://web.archive.org/web/20261011000000/${postUrl}`, contentSha256, capturedAt: "2026-10-11T00:00:00.000Z" },
+    },
+    reason: "Reviewed external contribution with verified evidence and a bounded award.",
+    review: { decisionUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1", reviewedAt: "2026-10-12T00:00:00.000Z", reviewer: "maintainer1" },
+  }
+}
+
+effect function input(projectId: string, name: string, id: string, contentSha256: string) {
+  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256)) }
+}
+
+effect function outcome(inputs: ReadonlyArray<ManifestInput>) {
+  const repositories = repositoriesOf(registry, {})
+  const result = Effect.as(admitManifests(inputs, repositories), "admitted") catch (error) => error._tag === "EvaluationRefused" ? error.reason : error._tag
+  return result
+}
+
+it.live(`Award one external source once across projects (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")`, () => effect {
+  const optedIn = (projectId: string) => JSON.stringify({ id: projectId, reward: { externalEvaluations: { enabled: true } } })
+  provide webCrypto {
+  const layers = snapshotRegistry([
+    { projectId: "alpha", active: true, revision: 1, manifest: optedIn("alpha"), manifestSha256: try sha256Hex(optedIn("alpha")), updatedAt: "2026-10-01T00:00:00.000Z" },
+    { projectId: "beta", active: true, revision: 1, manifest: optedIn("beta"), manifestSha256: try sha256Hex(optedIn("beta")), updatedAt: "2026-10-01T00:00:00.000Z" },
+  ])
+  provide layers {
+    const alpha = try input("alpha", "award-alpha.json", "award_alpha", "a".repeat(64))
+    const alphaCopy = try input("alpha", "award-alpha-copy.json", "award_alpha_copy", "b".repeat(64))
+    const beta = try input("beta", "award-beta.json", "award_beta", "c".repeat(64))
+    const baseline = try outcome([alpha])
+    const sameProject = try outcome([alpha, alphaCopy])
+    const crossProject = try outcome([alpha, beta])
+    try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+  }
+  }
+})

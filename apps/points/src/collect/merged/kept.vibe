@@ -8,6 +8,8 @@ export const keptDocuments: ReadonlySet<string> = new Set([pullRequestDetailsQue
 
 export const keptUpdatesQuery = "query SlopKeptNodeUpdates($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id updatedAt} ... on Issue{id updatedAt}} rateLimit{cost limit remaining resetAt}}"
 
+export const keptReferenceStatesQuery = "query SlopKeptReferenceStates($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id state}} rateLimit{cost limit remaining resetAt}}"
+
 const itemAddress = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:pull|issues)\/([1-9][0-9]*)$/u
 
 export interface KeptNodeOptions {
@@ -57,6 +59,24 @@ function storedOf(text: string): Stored | undefined {
   } catch {
     return undefined
   }
+}
+
+function referencedStates(node: JsonRecord): Map<string, string> | undefined {
+  if (node.__typename !== "Issue" || node.state !== "OPEN") return new Map()
+  const timeline = record(node.timelineItems)
+  if (timeline === undefined || !Array.isArray(timeline.nodes)) return undefined
+  const states = new Map<string, string>()
+  for (const value of timeline.nodes) {
+    const reference = record(value)
+    const source = record(reference?.source)
+    if (reference === undefined || source === undefined) return undefined
+    if (source.__typename !== "PullRequest" || reference.isCrossRepository !== false) continue
+    if (typeof source.id !== "string" || typeof source.state !== "string") return undefined
+    const prior = states.get(source.id)
+    if (prior !== undefined && prior !== source.state) return undefined
+    states.set(source.id, source.state)
+  }
+  return states
 }
 
 function idsOf(variables: Variables): ReadonlyArray<string> | undefined {
@@ -122,6 +142,37 @@ export effect function keptNodeAnswers(options: KeptNodeOptions) {
     return updates
   }
 
+  effect function driftedReferences(candidates: ReadonlyArray<Stored | undefined>) {
+    const drifted = new Set<number>()
+    const wanted = new Set<string>()
+    const byCandidate: Array<Map<string, string> | undefined> = []
+    for (const [position, stored] of candidates.entries()) {
+      const states = stored === undefined ? undefined : referencedStates(stored.node)
+      byCandidate.push(states)
+      if (states === undefined) drifted.add(position)
+      else for (const id of states.keys()) wanted.add(id)
+    }
+    if (wanted.size === 0) return drifted
+    const ids = [...wanted]
+    const answer = inner.execute(keptReferenceStatesQuery, { ids }) catch () => undefined
+    const nodes = answer?.nodes
+    if (!Array.isArray(nodes)) {
+      for (const [position, states] of byCandidate.entries()) if (states !== undefined && states.size > 0) drifted.add(position)
+      return drifted
+    }
+    const current = new Map<string, string>()
+    for (const [index, value] of nodes.entries()) {
+      const node = record(value)
+      const id = ids[index]
+      if (node !== undefined && id !== undefined && node.id === id && node.__typename === "PullRequest" && typeof node.state === "string") current.set(id, node.state)
+    }
+    for (const [position, states] of byCandidate.entries()) {
+      if (states === undefined) continue
+      for (const [id, state] of states) if (current.get(id) !== state) drifted.add(position)
+    }
+    return drifted
+  }
+
   effect function verified(document: string, variables: Variables, ids: ReadonlyArray<string>, paths: ReadonlyArray<string>, answer: JsonRecord) {
     const nodes = Array.isArray(answer.nodes) ? answer.nodes : []
     const at = try Clock.currentTimeMillis
@@ -152,11 +203,21 @@ export effect function keptNodeAnswers(options: KeptNodeOptions) {
     for (const path of paths) storedAnswers.push(executeOptions.freshNodeAnswers ? undefined : (try read(path)))
     const updates = try currentUpdates(ids.filter((_, index) => storedAnswers[index] !== undefined))
     const at = try Clock.currentTimeMillis
-    const nodes: unknown[] = new Array(ids.length)
-    const liveIndices: number[] = []
+    const reusable = new Set<number>()
     for (const [index, id] of ids.entries()) {
       const stored = storedAnswers[index]
-      if (stored !== undefined && (try isReusable(stored, updates.get(id), at))) nodes[index] = stored.node
+      if (stored !== undefined && (try isReusable(stored, updates.get(id), at))) reusable.add(index)
+    }
+    if (document === issueDetailsQuery && reusable.size > 0) {
+      const reusableList = [...reusable]
+      const drifted = try driftedReferences(reusableList.map((index) => storedAnswers[index]))
+      for (const position of drifted) reusable.delete(reusableList[position] ?? -1)
+    }
+    const nodes: unknown[] = new Array(ids.length)
+    const liveIndices: number[] = []
+    for (const [index] of ids.entries()) {
+      const stored = storedAnswers[index]
+      if (stored !== undefined && reusable.has(index)) nodes[index] = stored.node
       else liveIndices.push(index)
     }
     stats.reused += ids.length - liveIndices.length

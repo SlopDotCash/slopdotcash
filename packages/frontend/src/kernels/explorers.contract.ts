@@ -16,6 +16,9 @@ export const transactionsLinkToTheirNetworkExplorer = vectors<readonly [string, 
   [["base-mainnet", null], undefined],
   [["base-mainnet", ""], undefined],
   [["anvil", "0xab"], undefined],
+  [["toString", "0xab"], undefined],
+  [["constructor", "0xab"], undefined],
+  [["__proto__", "0xab"], undefined],
 ], ([network, id]) => transactionUrl(network, id));
 
 export const assetsLinkToTheirExplorerPage = vectors<ExplorerAsset, string>([
@@ -24,4 +27,6 @@ export const assetsLinkToTheirExplorerPage = vectors<ExplorerAsset, string>([
   [{ kind: "token", network: "solana", address: "Abcpump" }, "https://pump.fun/coin/Abcpump"],
   [{ kind: "native", network: "robinhood", address: "0x0000000000000000000000000000000000000000" }, "https://robinhoodchain.blockscout.com/"],
   [{ kind: "token", network: "ethereum", address: "0xabc" }, "https://etherscan.io/token/0xabc"],
+  [{ kind: "token", network: "ethereum", address: "../../address/0xabc?x=1#y" }, "https://etherscan.io/token/..%2F..%2Faddress%2F0xabc%3Fx%3D1%23y"],
+  [{ kind: "token", network: "solana", address: "a/b pump" }, "https://pump.fun/coin/a%2Fb%20pump"],
 ], assetUrl);

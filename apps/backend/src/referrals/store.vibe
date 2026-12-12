@@ -17,9 +17,9 @@ effect function registry([rows]: ReadonlyArray<Rows>) {
   const codes = try decoded(CodeRow, rows ?? [], "referral codes")
   const actors = [...new Set(codes.map((row) => row.github_id))]
   return try decodeState({
-    reservations: Object.fromEntries(codes.map((row) => [`$${row.code_key}`, { actor: row.github_id, text: row.code } satisfies CodeRecord])),
-    active: Object.fromEntries(codes.filter((row) => row.retired_at === null).map((row) => [`$${row.github_id}`, row.code_key])),
-    held: Object.fromEntries(actors.map((actor) => [`$${actor}`, codes.filter((row) => row.github_id === actor).map((row) => row.code_key)])),
+    reservations: Object.fromEntries(codes.map((row) => [row.code_key, { actor: row.github_id, text: row.code } satisfies CodeRecord])),
+    active: Object.fromEntries(codes.filter((row) => row.retired_at === null).map((row) => [row.github_id, row.code_key])),
+    held: Object.fromEntries(actors.map((actor) => [actor, codes.filter((row) => row.github_id === actor).map((row) => row.code_key)])),
     keys: codes.map((row) => row.code_key),
     actors,
   })

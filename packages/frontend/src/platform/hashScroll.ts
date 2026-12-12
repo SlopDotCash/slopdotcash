@@ -25,7 +25,8 @@ interface Alignment {
 const readerInputs = ["keydown", "pointerdown", "touchstart", "wheel"] as const
 const positionPrefix = "slop:hash-scroll:"
 
-function targetIdOf(hash: string): string {
+/** @throws {never} */
+export function targetIdOf(hash: string): string {
   if (hash === "") return ""
   try {
     return decodeURIComponent(hash.slice(1))

@@ -1,4 +1,4 @@
-// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "An ordinary sign-in cannot reopen a closed account; explicit reopening can"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"; spec/operations/notifications.md, "Account closure suppresses every waiting notice of the account in the same write"; spec/backend/accounts.md, "Telegram stays retired and historical participation awards stay frozen"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives"; spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "An ordinary sign-in cannot reopen a closed account; explicit reopening can"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"; spec/operations/notifications.md, "Account closure suppresses every waiting notice of the account in the same write"; spec/backend/accounts.md, "Telegram stays retired and historical participation awards stay frozen"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives"; spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"; spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { type Statement, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, load, update } from "@repo/platform/stored"
@@ -15,7 +15,7 @@ export schema Intent =
   | { kind: "revokeSession"; prefix: string }
   | { kind: "publishMembership"; requestPublic: boolean }
   | { kind: "close"; confirmation: string }
-  | { kind: "startX"; stateHash: string; browserHash: string; verifier: string; iv: string }
+  | { kind: "startX"; requestPublic: boolean; stateHash: string; browserHash: string; verifier: string; iv: string }
   | { kind: "claimXCallback"; stateHash: string; browserHash: string }
   | { kind: "commitX"; stateHash: string; xId: string; username: string; wellFormed: boolean }
   | { kind: "failX"; stateHash: string }
@@ -121,7 +121,7 @@ function eventOf(intent: Intent, loaded: Loaded, by: number): Event {
       const login = member?.login ?? ""
       return { type: "close", confirmation: login !== "" && asciiFolded(intent.confirmation) === asciiFolded(login) ? login : intent.confirmation }
     }
-    case "startX": return { type: "startX" }
+    case "startX": return { type: "startX", requestPublic: intent.requestPublic }
     case "claimXCallback": {
       const flow = loaded.flows.find((row) => row.state_hash === intent.stateHash)
       const flowId = flow === undefined ? state.xRegistry.lastFlow + 1 : known(names, "xFlow", flow.state_hash)
@@ -189,6 +189,8 @@ effect function writesOf(intent: Intent, event: Event, loaded: Loaded, next: Acc
       sql`UPDATE notification_email_verifications SET cancelled_at = ${at} WHERE github_id = ${githubId} AND consumed_at IS NULL AND cancelled_at IS NULL`,
       sql`UPDATE security_notification_outbox SET state = 'suppressed', updated_at = ${at} WHERE recipient_github_id = ${githubId} AND state IN ('queued', 'retrying')`,
       sql`UPDATE activity_notification_outbox SET state = 'suppressed', updated_at = ${at} WHERE recipient_github_id = ${githubId} AND state IN ('queued', 'retrying')`,
+      sql`INSERT INTO recruiting_opt_in_events (github_id, opted_in, languages_json, projects_json, at) SELECT github_id, 0, languages_json, projects_json, ${at} FROM recruiting_opt_in WHERE github_id = ${githubId} AND opted_in = 1`,
+      sql`UPDATE recruiting_opt_in SET opted_in = 0, opted_in_at = NULL, updated_at = ${at} WHERE github_id = ${githubId} AND opted_in = 1`,
       sql`DELETE FROM points_sessions WHERE actor_id = ${actor}`,
       sql`DELETE FROM wallet_sessions WHERE actor_id = ${actor}`,
     ]

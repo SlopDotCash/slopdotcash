@@ -17,8 +17,6 @@ export const meta: ComponentMeta<SiteHeaderProps> = {
     account: <Button size="sm">Sign in</Button>,
   },
   play: {
-    // spec/ui/controls.md, "The keyboard reaches a row of links in the order shown, and one navigation tab at most is current":
-    // home, the navigation and the account control, in the banner, with the page shown the one current tab.
     Default: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       const banner = within(within(canvasElement).getByRole("banner"));
       const order = [banner.getByRole("link", { name: "Slop home" }), ...banner.getAllByRole("link", { name: /Projects|Rankings/ }), banner.getByRole("button", { name: "Sign in" })];

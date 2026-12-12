@@ -1,10 +1,11 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+import type { ProjectEvent } from "@repo/settlement/kernels/eventPool";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
@@ -23,7 +24,8 @@ const Reward = Schema.Struct({
   chain: Schema.optional(Schema.NullOr(Schema.String)),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
   reviewBudget: Schema.optional(Budget),
-  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String) })),
+  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
+  rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
@@ -37,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
 const Participation = Schema.Union([
@@ -59,7 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String })) })),
+  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
@@ -88,6 +91,7 @@ export interface ShownProject extends CardProject {
     readonly reviewBudget?: PoolCommitment;
     readonly honorSystem?: boolean;
   };
+  readonly event?: ProjectEvent;
   readonly rewardAsset?: RewardAsset;
   readonly securityBounty?: SecurityBounty & { readonly funding: { readonly state: string } };
   readonly deployments: ReadonlyArray<{ readonly network: string; readonly vault: string }>;
@@ -103,7 +107,13 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
   return parsed.every((value): value is bigint => value !== undefined) ? parsed : undefined;
 }
 
-/** The registry record as the project page shows it, with every amount as exact base units, or undefined when it is not one. @throws {never} */
+function eventOf(reward: ProjectRecord["reward"]): ProjectEvent | undefined {
+  const { deadlineAt, founderPledge } = reward.externalOpportunity ?? {};
+  if (reward.kind !== "external-prize-share" || reward.rewardStartAt === undefined || deadlineAt === undefined || founderPledge === undefined) return undefined;
+  return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(deadlineAt) / 1000) };
+}
+
+/** @throws {never} */
 export function projectOf(record: unknown): ShownProject | undefined {
   const decoded = decodeProject(record);
   if (!Result.isSuccess(decoded)) return undefined;
@@ -135,9 +145,10 @@ export function projectOf(record: unknown): ShownProject | undefined {
       externalOpportunity: reward.externalOpportunity,
       honorSystem: reward.honorSystem,
     },
+    event: eventOf(reward),
     rewardAsset: project.rewardAsset,
-    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor } },
-    deployments: project.escrow?.deployments ?? [],
+    securityBounty: bounty && { ...bounty, amount: { ...bounty.amount, grossMinor }, closesAt: bounty.capacity?.closesAt ?? null },
+    deployments: (project.escrow?.deployments ?? []).flatMap(({ network, vault, kind }) => (kind === "prize" ? [] : [{ network, vault }])),
     record,
   };
 }

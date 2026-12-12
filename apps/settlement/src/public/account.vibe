@@ -1,10 +1,13 @@
-// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/contributorAllocation.md, "A timely first wallet confirmation survives replacement"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/contributorAllocation.md, "A timely first wallet confirmation survives replacement"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
 import { isoAt } from "@repo/platform/clock"
-import { RowMismatch, first, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, sql } from "@repo/platform/d1"
+import { RegistryManifests } from "@repo/ports/backend"
+import { ContributorEarnings } from "@repo/ports/settlement"
 import { type AccountBalance, type AccountMonthlyAward, type AccountPayment, AccountWallet, DeliveryState, DirectTransfer, type PaymentsAccount, UnreservedAwardState, WalletObservation } from "../client/public.vibe"
 import { PaymentChain } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { CHAINS, NETWORKS, isNetworkKey } from "../kernels/networks.ts"
+import { PaymentNetworks } from "../owner/networks.vibe"
 import { PayoutConsentRow, payoutBindingKey, payoutBindings } from "./payoutConsent.vibe"
 import { InvalidPaymentRecord, linkedContributionMonth } from "./records.vibe"
 
@@ -184,3 +187,28 @@ export effect function paymentsAccount(githubId: string, separateDirectHistory: 
     walletObservations: try listOf(WalletObservation, found.walletObservations, "account wallet observations"),
   } satisfies PaymentsAccount
 }
+
+export const ContributorEarningsLive = Layer.effect(ContributorEarnings, effect {
+  const db = try D1
+  const http = try HttpClient.HttpClient
+  const crypto = try Experimental.Crypto.Crypto
+  const networks = try Effect.serviceOption(PaymentNetworks)
+  const registry = try Effect.serviceOption(RegistryManifests)
+  const base = Layer.mergeAll(
+    Layer.succeed(D1, db),
+    Layer.succeed(HttpClient.HttpClient, http),
+    Layer.succeed(Experimental.Crypto.Crypto, crypto),
+    ...(Option.isSome(networks) ? [Layer.succeed(PaymentNetworks, networks.value)] : []),
+    ...(Option.isSome(registry) ? [Layer.succeed(RegistryManifests, registry.value)] : []),
+  )
+  return {
+    of: (githubId) => effect {
+      provide base {
+        return paymentsAccount(githubId, false) catch effect (error) => {
+          if (error._tag === "InvalidPaymentRecord") throw new RowMismatch({ text: "payments account", issue: error.reason })
+          throw error
+        }
+      }
+    },
+  } satisfies ContributorEarnings.Shape
+})

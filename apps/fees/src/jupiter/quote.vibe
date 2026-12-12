@@ -58,7 +58,7 @@ effect function jupiter(settings: JupiterSettings, path: string, body?: unknown)
   const headers = { "content-type": "application/json", accept: "application/json", ...key }
   const url = `${settings.apiUrl}/${path}`
   const request = body === undefined ? HttpClientRequest.get(url, { headers }) : HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.post(url, { headers }), body)
-  const response = HttpClient.execute(request) catch effect (error) => { throw new JupiterUnavailable({ path: label, detail: errorText(String(error)) }) }
+  const response = provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect (error) => { throw new JupiterUnavailable({ path: label, detail: errorText(String(error)) }) }
   const bytes = boundedBytes(response, responseLimitBytes, "Jupiter") catch effect () => { throw new JupiterUnavailable({ path: label, detail: "Jupiter response too large or unreadable" }) }
   const parsed = jsonValue(new TextDecoder().decode(bytes))
   const ok = response.status >= 200 && response.status <= 299
@@ -68,6 +68,8 @@ effect function jupiter(settings: JupiterSettings, path: string, body?: unknown)
     const detail = Schema.decodeUnknownEffect(Refusal)(parsed) catch () => undefined
     const reason = detail?.errorCode ?? detail?.error ?? response.status
     const message = errorText(`Jupiter ${label}: ${String(reason).slice(0, 200)}`)
+    if (response.status === 408 || response.status === 429)
+      throw noteProviderFailure(new JupiterUnavailable({ path: label, detail: message }), { provider: "jupiter", stage: "response-json", method: label, httpStatus: response.status })
     if (response.status >= 400 && response.status < 500) throw new JupiterRefused({ path: label, status: response.status, message })
     throw new JupiterUnavailable({ path: label, detail: message })
   }

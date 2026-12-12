@@ -11,7 +11,7 @@ import { MAX_FEE_PER_GAS, gasWithMargin, sendFees } from "../kernels/attesterLim
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import type { Entries } from "../journal/journal.vibe"
 import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
-import { PinnedDeployment, PinnedReview, SIGNER_STACKS, type SignerStackName, type StackSecrets, pinKindOf } from "../vault/pins.vibe"
+import { DeploymentRefused, PinnedDeployment, PinnedReview, SIGNER_STACKS, type SignerStackName, type StackSecrets, pinKindOf } from "../vault/pins.vibe"
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import type { EvmDeployment, EvmUpgrade, SupersededReview } from "../vault/policy.vibe"
 import { type IntentKind, intentOperation } from "./intents.ts"
@@ -21,7 +21,7 @@ export { PinnedDeployment, SIGNER_STACKS, type SignerStackName }
 export const signerMarker = "slop-signer:identity-attester"
 
 export error NotActivated { network: string; intent: string }
-export error DeploymentRefused { reason: string }
+export { DeploymentRefused }
 export error LimitRefused { reason: string }
 export error AttemptHeld { reason: string }
 export error SignerUnavailable { reason: string }
@@ -160,6 +160,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
   const registry = NETWORKS[served.network]
   if (pin === undefined || selected.length !== 1 || registry.family !== "evm" || pin.chain !== registry.chain || pin.chainId !== String(registry.chainId)) throw new DeploymentRefused({ reason: "Test deployment required" })
   if (pin.bindingConsentNonceLimit !== undefined && pin.bindingConsentNonceLimit !== 1) throw new DeploymentRefused({ reason: "Test deployment required" })
+  if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
   if (pin.kind === "prize" && (pin.prizeId === undefined || !PRIZE_NETWORKS.includes(served.network))) throw new DeploymentRefused({ reason: "Prize deployment requires a prize ID on a reviewed prize network" })
   const gasCeiling = gasCeilingOf(pin.gasCeiling)
   if (gasCeiling === undefined) throw new DeploymentRefused({ reason: "Reviewed gas ceiling required" })
@@ -181,6 +182,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     sourceCommit: pin.sourceCommit,
     codeSha256: pin.codeSha256,
     bindingDelaySeconds: pin.bindingDelaySeconds,
+    ...(pin.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     family: "evm",
     chain: registry.chain,
     chainId,

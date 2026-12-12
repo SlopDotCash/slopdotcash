@@ -1,0 +1,39 @@
+// spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+import type { ReviewJob } from "../jobs/job.vibe"
+import { send } from "../jobs/job.vibe"
+import { parsePurchase } from "./payload.vibe"
+import { deliverPurchase, marketplaceDeliveryProcessed, observeGateOnly, recordAccountlessDelivery } from "./store.vibe"
+
+export interface MarketplaceWebhookReply {
+  readonly status: number
+  readonly text: string
+}
+
+export effect function handleMarketplacePurchase(deliveryId: string, payload: Readonly<Record<string, unknown>>) {
+  if (try marketplaceDeliveryProcessed(deliveryId)) return { status: 202, text: "duplicate delivery" } satisfies MarketplaceWebhookReply
+  const parsed = parsePurchase(1, payload)
+  if (parsed.account === undefined) {
+    try recordAccountlessDelivery(deliveryId, parsed.metadata.actionName)
+    return { status: 202, text: "ignored" } satisfies MarketplaceWebhookReply
+  }
+  const delivered = Effect.map(deliverPurchase({
+    accountId: parsed.account.id,
+    account: parsed.account,
+    deliveryId,
+    event: parsed.event,
+    metadata: parsed.metadata,
+  }, [{ deliveryId, number: 1 }]), () => "recorded" as const) catch (error) => (error._tag === "Rejected" ? "duplicate" as const : "unavailable" as const)
+  if (delivered === "duplicate") return { status: 202, text: "duplicate delivery" } satisfies MarketplaceWebhookReply
+  if (delivered === "unavailable") return { status: 503, text: "marketplace unavailable" } satisfies MarketplaceWebhookReply
+  if (!parsed.event.validTime) return { status: 500, text: "invalid effective date" } satisfies MarketplaceWebhookReply
+  return { status: 202, text: "marketplace recorded" } satisfies MarketplaceWebhookReply
+}
+
+export effect function maybeQueueGateOnlyReview(job: ReviewJob, publicRepo: boolean, delaySeconds: number = 0) {
+  if (job.itemKind !== "pull_request") return false
+  const visibility = publicRepo ? "PublicRepo" : "PrivateRepo"
+  const observed = observeGateOnly({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }, job.installationId, visibility, true) catch () => undefined
+  if (observed === undefined || !observed.requiresDeposit) return false
+  const sent = send(job, delaySeconds) catch () => false
+  return sent !== false
+}

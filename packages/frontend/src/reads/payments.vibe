@@ -3,7 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { exchanged, outgoing } from "@repo/platform/browser"
 import { type DirectTransfer, type MonthlyCut, type ProjectVault, type PublicVaultPayment, type ReceivedTotals, type VaultSnapshot, DirectTransferList, DirectTransferPage, PublicVaultPaymentPage, directHistoryHeader, monthlyCuts, projectVault, receivedTotals } from "@repo/settlement/client"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
-import { type Event as HistoryEvent, type Failure, type Mode, initial as historyStart, machineOver as historyOver } from "../../gen/frontend__paymentHistory.effect.vibe"
+import { type Event as HistoryEvent, type Failure, type History, type Mode, initial as historyStart, machineOver as historyOver } from "../../gen/frontend__paymentHistory.effect.vibe"
 import { transactionUrl } from "../kernels/explorers.ts"
 import { ActorChanged, type CallFailure, InvalidResponse, NetworkError, Refused, call, deadlineMs } from "../platform/api.vibe"
 import { Deployment } from "../platform/config.vibe"
@@ -159,10 +159,33 @@ function failureText(failure: Failure, texts: HistoryTexts, finalShort: boolean)
   }
 }
 
-export effect function completeHistory<T, R>(mode: Mode, fetchPage: (query: string) => HistoryAnswer<T>!CallFailure!R, key: (row: T) => string, texts: HistoryTexts) {
+export interface PaymentHistorySession {
+  readonly state: () => History!!
+  readonly dispatch: (event: HistoryEvent) => boolean!!
+  readonly receive: (raw: unknown) => boolean!!
+  readonly send: (event: HistoryEvent) => History!!
+}
+
+export effect function paymentHistorySession(): PaymentHistorySession!! {
   const held = try Ref.make(historyStart)
   const machine = try historyOver(() => Ref.get(held), (next) => Ref.set(held, next))
-  const send = (event: HistoryEvent) => orDie(machine.send(event))
+  return {
+    state: () => machine.get(),
+    dispatch: (event: HistoryEvent) => effect {
+      const next = machine.send(event) catch () => undefined
+      return next !== undefined
+    },
+    receive: (raw: unknown) => effect {
+      const next = machine.receive(raw) catch () => undefined
+      return next !== undefined
+    },
+    send: (event: HistoryEvent) => orDie(machine.send(event)),
+  }
+}
+
+export effect function completeHistory<T, R>(mode: Mode, fetchPage: (query: string) => HistoryAnswer<T>!CallFailure!R, key: (row: T) => string, texts: HistoryTexts) {
+  const session = try paymentHistorySession()
+  const send = session.send
   if (mode !== historyStart.mode) try send({ type: "changeResource", mode })
   if (!(try productOrigin())) {
     try send({ type: "refuseOrigin" })
@@ -279,6 +302,11 @@ function cutValid(cut: MonthlyCut): boolean {
     && cut.reason.length > 0 && Number.isFinite(millisOf(cut.cutAt))
 }
 
+export interface MonthCuts {
+  readonly cuts: ReadonlyArray<MonthlyCut>
+  readonly cutoffAt: string | null
+}
+
 export function cutsKey(projectId: string, period: string): string {
   return `${projectId}\n${period}`
 }
@@ -286,15 +314,15 @@ export function cutsKey(projectId: string, period: string): string {
 export effect function loadMonthlyCuts(projectId: string, period: string) {
   if (!(try productOrigin())) throw originRefused(paymentMessages.cutsUnavailable)
   const value = try call(monthlyCuts, { params: { id: projectId, period } }, { limitBytes: paymentsLimitBytes })
-  if (value.projectId !== projectId || value.period !== period || !value.cuts.every(cutValid)) throw new Unreadable({ message: paymentMessages.cutsInvalid })
-  return value.cuts
+  if (value.projectId !== projectId || value.period !== period || !value.cuts.every(cutValid) || (value.cutoffAt !== null && !Number.isFinite(millisOf(value.cutoffAt)))) throw new Unreadable({ message: paymentMessages.cutsInvalid })
+  return { cuts: value.cuts, cutoffAt: value.cutoffAt } satisfies MonthCuts
 }
 
 export effect function monthlyCutReads() {
   return try resource((key: string) => {
     const split = key.indexOf("\n")
     return loadMonthlyCuts(key.slice(0, split), key.slice(split + 1))
-  }, (cuts: ReadonlyArray<MonthlyCut>) => cuts.length)
+  }, (month: MonthCuts) => month.cuts.length)
 }
 
 function snapshotValid(snapshot: VaultSnapshot, projectId: string): boolean {

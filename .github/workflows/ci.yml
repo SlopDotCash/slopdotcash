@@ -5,9 +5,11 @@ on:
     branches: [develop, staging, main]
   push:
     branches: [develop, staging, main]
+  merge_group:
+    types: [checks_requested]
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.run_attempt == '1' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.event_name == 'push' && format('push-{0}', github.ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) }}
 
 env:
@@ -20,6 +22,7 @@ permissions:
 jobs:
   test-deploy:
     name: workerd deploy verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
@@ -27,15 +30,17 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_CACHE: ${{ secrets.TURBO_TOKEN != '' && (github.event_name == 'push' && 'local:rw,remote:rw' || 'local:rw,remote:r') || 'local:rw' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: test-deploy
-          verification: "false"
       - name: Run offline Alchemy workerd deploy tests
         run: pnpm all //#test:deploy --concurrency=3 --summarize --log-order=stream
 
   vibestack-precompute-simulations:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -43,38 +48,258 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: simulate-${{ matrix.shard }}
       - id: precompute
         run: node vibestack/spec.ts ci precompute-simulations --shard ${{ matrix.shard }} --shards 12
       - if: always() && steps.precompute.outputs.directory != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: vibestack-simulation-receipts-${{ matrix.shard }}
           path: ${{ steps.precompute.outputs.directory }}
           retention-days: 1
           if-no-files-found: ignore
 
-  verify:
-    needs: [vibestack-precompute-simulations]
-    if: ${{ always() && !cancelled() }}
+  tests:
+    name: tests ${{ matrix.package }}
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: ".", slug: root, task: "//#test" }
+          - { package: apps/app, slug: app, task: "@repo/app#test" }
+          - { package: apps/backend, slug: backend, task: "@repo/backend#test" }
+          - { package: apps/contributor, slug: contributor, task: "@repo/contributor#test" }
+          - { package: apps/fees, slug: fees, task: "@repo/fees#test", solana: "true", workers: "2" }
+          - { package: apps/operations, slug: operations, task: "@repo/operations#test", solana: "true" }
+          - { package: apps/points, slug: points, task: "@repo/points#test" }
+          - { package: apps/security, slug: security, task: "@repo/security#test" }
+          - { package: apps/settlement, slug: settlement, task: "@repo/settlement#test", solana: "true", workers: "2" }
+          - { package: apps/slopbot, slug: slopbot, task: "@repo/slopbot#test" }
+          - { package: packages/cli, slug: cli, task: "@repo/cli#test" }
+          - { package: packages/contracts, slug: contracts, task: "@repo/contracts#test" }
+          - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test" }
+          - { package: packages/platform, slug: platform, task: "@repo/platform#test", solana: "true" }
+          - { package: packages/ui, slug: ui, task: "@repo/ui#test", gen: "@repo/ui#gen" }
+          - { package: vibestack/studio, slug: studio, task: "vibestack-studio#test" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: tests
+          solana: ${{ matrix.solana || 'false' }}
+      - if: matrix.gen
+        env:
+          GEN: ${{ matrix.gen }}
+        run: pnpm all "$GEN" --summarize --log-order=stream
+      - id: fingerprint
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SLUG: ${{ matrix.slug }}
+          KIND: ${{ github.job == 'browser' && 'browser-pass' || 'test-receipt' }}
+        run: |
+          set -euo pipefail
+          answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
+          fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
+          receipt=$(jq -er '.data.receipt' <<< "$answer")
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
+      - id: restored
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.fingerprint.outputs.receipt }}
+          key: ${{ steps.fingerprint.outputs.key }}
+      - if: steps.restored.outputs.cache-hit != 'true'
+        env:
+          TASK: ${{ matrix.task }}
+          VITEST_MAX_WORKERS: ${{ matrix.workers || '4' }}
+        run: pnpm all "$TASK" --summarize --log-order=stream
+      - id: written
+        if: steps.restored.outputs.cache-hit != 'true'
+        env:
+          FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}
+          RECEIPT: ${{ steps.fingerprint.outputs.receipt }}
+        run: |
+          if jq -e --arg fingerprint "$FINGERPRINT" '.fingerprint == $fingerprint' "$RECEIPT" >/dev/null 2>&1; then
+            echo 'valid=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The tests passed without a receipt for these inputs; the check job runs them again."
+          fi
+      - if: steps.written.outputs.valid == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ steps.fingerprint.outputs.receipt }}
+          key: ${{ steps.fingerprint.outputs.key }}
+      - id: staged
+        if: steps.restored.outputs.cache-hit == 'true' || steps.written.outputs.valid == 'true'
+        env:
+          RECEIPT: ${{ steps.fingerprint.outputs.receipt }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/receipts/$(dirname "$RECEIPT")"
+          cp -- "$RECEIPT" "$RUNNER_TEMP/receipts/$RECEIPT"
+      - if: steps.staged.conclusion == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: test-receipt-${{ matrix.slug }}
+          path: ${{ runner.temp }}/receipts/
+          include-hidden-files: true
+          retention-days: 1
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: failures-${{ matrix.slug }}
+          path: |
+            ${{ matrix.package }}/test/counterexamples/
+            ${{ matrix.package }}/test/__traces__/
+            ${{ matrix.package }}/.cache/vitest/attachments/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  browser:
+    name: browser ${{ matrix.slug }}
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: apps/app, slug: app, task: "@repo/app#test:browser" }
+          - { package: packages/frontend, slug: frontend-projects, task: "@repo/frontend#test:browser", files: "test/frontend-ui-projects.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-public, task: "@repo/frontend#test:browser", files: "test/frontend-ui-public.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-security, task: "@repo/frontend#test:browser", files: "test/frontend-ui-security.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-accounts, task: "@repo/frontend#test:browser", files: "test/frontend-ui-accounts.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-rest, task: "@repo/frontend#test:browser", files: "--exclude test/frontend-ui-projects.browser.test.tsx --exclude test/frontend-ui-public.browser.test.tsx --exclude test/frontend-ui-security.browser.test.tsx --exclude test/frontend-ui-accounts.browser.test.tsx" }
+          - { package: packages/ui, slug: ui, task: "@repo/ui#test:browser", gen: "@repo/ui#gen" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: browser
+      - if: matrix.gen
+        env:
+          GEN: ${{ matrix.gen }}
+        run: pnpm all "$GEN" --summarize --log-order=stream
+      - id: fingerprint
+        env:
+          PACKAGE: ${{ matrix.package }}
+          SLUG: ${{ matrix.slug }}
+          KIND: ${{ github.job == 'browser' && 'browser-pass' || 'test-receipt' }}
+        run: |
+          set -euo pipefail
+          answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
+          fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
+          receipt=$(jq -er '.data.receipt' <<< "$answer")
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
+      - id: restored
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/browser-pass
+          key: ${{ steps.fingerprint.outputs.key }}
+      - if: steps.restored.outputs.cache-hit != 'true'
+        env:
+          TASK: ${{ matrix.task }}
+          FILES: ${{ matrix.files }}
+          VITEST_MAX_WORKERS: "3"
+        run: |
+          read -ra files <<< "$FILES"
+          pnpm all "$TASK" --summarize --log-order=stream ${files[@]+-- "${files[@]}"}
+      - if: steps.restored.outputs.cache-hit != 'true'
+        env:
+          FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}
+        run: printf '%s\n' "$FINGERPRINT" > "$RUNNER_TEMP/browser-pass"
+      - if: steps.restored.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/browser-pass
+          key: ${{ steps.fingerprint.outputs.key }}
+      - if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: failures-browser-${{ matrix.slug }}
+          path: |
+            ${{ matrix.package }}/.cache/vitest/attachments/
+            ${{ matrix.package }}/test/__screenshots__/
+          if-no-files-found: ignore
+          include-hidden-files: true
+
+  lint:
+    name: types, lint and analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - run: touch "$RUNNER_TEMP/job-start"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          job: lint
+      - id: pr-gate
+        name: Refuse uncited tests, broken citations and unformalized rules this change adds
+        if: github.event_name != 'push'
+        env:
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [[ -n $QUEUE_BASE ]]; then git fetch --no-tags --depth=1 origin "$QUEUE_BASE"; base=$QUEUE_BASE; else base=$(git rev-parse HEAD^1); fi
+          pnpm -s cli pr-gate --base "$base"
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css //#formal:check' }}
+        run: |
+          read -ra tasks <<< "$TASKS"
+          pnpm all "${tasks[@]}" --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - id: verify-emulate-qa
+        name: Verify emulate coverage and QA status
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          node vibestack/spec.ts emulate status
+          node vibestack/spec.ts emulate audit
+          node vibestack/spec.ts qa status --summary
+      - if: >-
+          always() && steps.setup.outputs.turbo-cache-key != '' &&
+          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: ./.github/actions/turbo-cache-save
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
+
+  verify:
+    name: check
+    needs: [vibestack-precompute-simulations]
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
     env:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_CACHE: ${{ secrets.TURBO_TOKEN != '' && (github.event_name == 'push' && 'local:rw,remote:rw' || 'local:rw,remote:r') || 'local:rw' }}
     steps:
-      - uses: actions/checkout@v7
+      - run: touch "$RUNNER_TEMP/job-start"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - id: setup
         uses: ./.github/actions/setup
         with:
           solana: "true"
       - name: Download precomputed simulation receipts
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           pattern: vibestack-simulation-receipts-*
           path: ${{ runner.temp }}/simulation-receipts
@@ -90,20 +315,138 @@ jobs:
             done < <(find "$RUNNER_TEMP/simulation-receipts" -maxdepth 2 -type f \( -name 'action-*.json.zst' -o -name 'simulate-*.json.zst' -o -name 'action-*.json.gz' -o -name 'simulate-*.json.gz' \) -print0)
           fi
           echo "Seeded $seeded precomputed simulation receipts into .spec-cache."
-      - id: verify-browser
-        name: Run browser tests in isolation
+      - run: pnpm all build --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - name: Wait for the test jobs, and stop if one failed
         env:
-          VITEST_MAX_WORKERS: "2"
-        run: pnpm all test:browser --concurrency=1 --continue=dependencies-successful
-      - id: verify-chain-tests
-        name: Run chain-backed tests in isolation
-        env:
-          VITEST_MAX_WORKERS: "2"
-        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1 --continue=dependencies-successful
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          trap 'rm -f "$headers" "$body"' EXIT
+          etag=""
+          wait_budget=3600
+          transient_failures=0
+          while :; do
+            url="$base_url"
+            states=""
+            not_modified=false
+            first_page=true
+            next_etag=""
+            retry_wait=0
+            while [[ -n $url ]]; do
+              : > "$headers"
+              : > "$body"
+              curl_args=(
+                --silent --show-error --max-time 30
+                -D "$headers" -o "$body" -w '%{http_code}'
+                -H "Authorization: Bearer $GH_TOKEN"
+                -H "Accept: application/vnd.github+json"
+                -H "X-GitHub-Api-Version: 2022-11-28"
+              )
+              if [[ $first_page == true && -n $etag ]]; then
+                curl_args+=(-H "If-None-Match: $etag")
+              fi
+              code=""
+              if ! code="$(curl "${curl_args[@]}" "$url")"; then
+                code="000"
+              fi
+              if [[ $code == 304 && $first_page == true ]]; then
+                not_modified=true
+                transient_failures=0
+                break
+              fi
+              if [[ $code == 200 ]]; then
+                transient_failures=0
+                page_states="$(jq -r '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"' "$body")"
+                if [[ -n $page_states ]]; then
+                  states="${states:+$states$'\n'}$page_states"
+                fi
+                next_url="$(awk 'tolower($0) ~ /^link:/ { if (match($0, /<[^>]+>;[[:space:]]*rel="next"/)) { s = substr($0, RSTART, RLENGTH); sub(/^</, "", s); sub(/>;[[:space:]]*rel="next"$/, "", s); print s; exit } }' "$headers" | tr -d '\r')"
+                if [[ $first_page == true && -z $next_url ]]; then
+                  next_etag="$(awk 'tolower($0) ~ /^etag:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                fi
+                first_page=false
+                url="$next_url"
+                continue
+              fi
+              remaining="$(awk 'tolower($0) ~ /^x-ratelimit-remaining:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+              is_rate_limit=false
+              if [[ $code == 429 ]]; then
+                is_rate_limit=true
+              elif [[ $code == 403 ]] && { [[ $remaining == 0 ]] || grep -qi 'rate limit' "$body"; }; then
+                is_rate_limit=true
+              fi
+              if [[ $is_rate_limit == true ]]; then
+                retry_after="$(awk 'tolower($0) ~ /^retry-after:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                reset="$(awk 'tolower($0) ~ /^x-ratelimit-reset:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                if [[ $retry_after =~ ^[0-9]+$ ]]; then
+                  retry_wait=$retry_after
+                elif [[ $reset =~ ^[0-9]+$ ]]; then
+                  retry_wait=$((reset - $(date +%s) + 5))
+                else
+                  retry_wait=60
+                fi
+                if (( retry_wait < 30 )); then retry_wait=30; fi
+                if (( retry_wait > 1800 )); then retry_wait=1800; fi
+                if (( retry_wait > wait_budget )); then
+                  echo "::error::GitHub API rate limit wait (${retry_wait}s) exceeded remaining budget (${wait_budget}s)."
+                  cat "$body" >&2
+                  exit 1
+                fi
+                wait_budget=$((wait_budget - retry_wait))
+                echo "::warning::GitHub API rate limit hit (HTTP $code); waiting ${retry_wait}s before retrying."
+                break
+              fi
+              if [[ $code == 000 || $code == 5* ]]; then
+                transient_failures=$((transient_failures + 1))
+                if (( transient_failures > 8 )); then
+                  echo "::error::GitHub API failed after $transient_failures transient attempts (HTTP $code)."
+                  cat "$body" >&2
+                  exit 1
+                fi
+                retry_wait=$((15 * transient_failures))
+                if (( retry_wait > 120 )); then retry_wait=120; fi
+                echo "::warning::Transient GitHub API error (HTTP $code); retrying in ${retry_wait}s (attempt $transient_failures/8)."
+                break
+              fi
+              echo "::error::GitHub API request failed with HTTP $code."
+              cat "$body" >&2
+              exit 1
+            done
+            if (( retry_wait > 0 )); then
+              sleep "$retry_wait"
+              continue
+            fi
+            if [[ $not_modified == true ]]; then
+              sleep 20
+              continue
+            fi
+            etag="$next_etag"
+            [[ -n $states ]] || { echo "::error::This run lists no test jobs."; exit 1; }
+            if grep -qE '^completed (failure|cancelled|timed_out|action_required|startup_failure)$' <<< "$states"; then
+              echo "::error::A test job did not pass; the check would only run its tests again."
+              exit 1
+            fi
+            if ! grep -qv '^completed ' <<< "$states"; then break; fi
+            sleep 20
+          done
+          if grep -qvE '^completed (success|skipped)$' <<< "$states"; then
+            echo "::error::A test job did not pass; the check would only run its tests again."
+            exit 1
+          fi
+      - name: Download the receipts of the test jobs
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: test-receipt-*
+          merge-multiple: true
+          path: .
       - id: verify-tasks
         env:
-          VITEST_MAX_WORKERS: "2"
-        run: pnpm verify --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+          VITEST_MAX_WORKERS: "3"
+        run: pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream
       - name: Report Turbo task timings
         if: ${{ !cancelled() }}
         run: |
@@ -140,58 +483,22 @@ jobs:
           [[ $tip =~ ^[0-9a-f]{40}$ && $ref == "$GITHUB_REF" && $tip != "$GITHUB_SHA" ]] || exit 0
           echo 'skip=true' >> "$GITHUB_OUTPUT"
           echo "Skipping the spec cache upload for superseded commit $GITHUB_SHA."
-      - id: closed-pr-cache
-        if: >-
-          always() && github.event_name == 'pull_request' && github.run_attempt == '1' &&
-          (steps.setup.outputs.spec-cache-key != '' || steps.setup.outputs.turbo-cache-key != '')
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          [[ -n $GH_TOKEN && $GITHUB_REF =~ ^refs/pull/([1-9][0-9]*)/merge$ ]] || exit 0
-          number=${BASH_REMATCH[1]}
-          pull=$(curl --fail --silent --max-time 4 -H "Authorization: Bearer $GH_TOKEN" \
-            -H 'Accept: application/vnd.github+json' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls/$number") || exit 0
-          jq -e --argjson number "$number" '
-            .number == $number and .state == "closed" and (.closed_at | type == "string")
-          ' <<< "$pull" >/dev/null 2>&1 || exit 0
-          echo 'skip=true' >> "$GITHUB_OUTPUT"
-          echo "Skipping verification cache uploads for closed PR #$number."
       - if: >-
-          always() && steps.setup.outputs.spec-cache-key != '' &&
-          steps.superseded-spec-cache.outputs.skip != 'true' && steps.closed-pr-cache.outputs.skip != 'true'
-        uses: actions/cache/save@v6
+          always() && steps.setup.outputs.spec-cache-key != '' && steps.superseded-spec-cache.outputs.skip != 'true' &&
+          (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.setup.outputs.spec-cache-path }}
           key: ${{ steps.setup.outputs.spec-cache-key }}
-      - id: prune-turbo-cache
-        if: always() && steps.setup.outputs.turbo-cache-key != '' && steps.closed-pr-cache.outputs.skip != 'true'
-        run: |
-          [[ -d .turbo/cache ]] || exit 0
-          shopt -s nullglob
-          summaries=(.turbo/runs/*.json)
-          if (( ${#summaries[@]} )); then
-            jq -r '
-              .tasks[] | select(.cache.status == "HIT")
-              | .hash | select(type == "string" and test("^[a-f0-9]{16}$"))
-              | ".turbo/cache/\(.)" as $entry
-              | $entry + (".tar.zst", "-meta.json", "-manifest.json")
-            ' "${summaries[@]}" | xargs -r touch -c --
-          fi
-          find .turbo/cache -type f -mtime +7 -delete
-          for archive in .turbo/cache/*.tar.zst; do
-            metadata="${archive%.tar.zst}-meta.json"
-            [[ -f "$archive" && -s "$archive" && -f "$metadata" && -s "$metadata" ]] || continue
-            echo "populated=true" >> "$GITHUB_OUTPUT"
-            break
-          done
-      - if: always() && steps.prune-turbo-cache.outputs.populated == 'true'
-        uses: actions/cache/save@v6
+      - if: >-
+          always() && steps.setup.outputs.turbo-cache-key != '' &&
+          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: ./.github/actions/turbo-cache-save
         with:
-          path: .turbo/cache
           key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: proof
           path: |
@@ -199,9 +506,9 @@ jobs:
             vibestack/studio/gen/proof/
           if-no-files-found: ignore
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: failures
+          name: failures-check
           path: |
             test/counterexamples/
             test/__traces__/
@@ -217,3 +524,18 @@ jobs:
             vibestack/examples/*/test/__traces__/
           if-no-files-found: ignore
           include-hidden-files: true
+
+  ci:
+    name: ci passed
+    if: ${{ always() }}
+    needs: [test-deploy, tests, browser, lint, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          for result in $RESULTS; do
+            [[ $result == success || ($EVENT != push && $result == skipped) ]] || { echo "::error::A required job ended $result."; exit 1; }
+          done

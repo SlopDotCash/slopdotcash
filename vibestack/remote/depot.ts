@@ -4,12 +4,12 @@
 // to new boxes whole.
 //
 //   <depot>/pnpm-store/                     pnpm's store (npm_config_store_dir)
-//   <depot>/turbo/<repoKey>/                Turbo's local cache (TURBO_CACHE_DIR)
+//   <depot>/turbo/<repoKey>/                Turbo's local cache, as each worktree's .turbo/cache
 //   <depot>/spec/<repoKey>/<slug>/<entry>   spec results; <slug> is the cache directory's worktree path, "/" as "~"
 //   <depot>/spec/<repoKey>/ledger.json      what the pool shared with other boxes
 //   <depot>/provisioned/<repoKey>.json      what provision installed
 //   <depot>/cache/                          the commands' XDG_CACHE_HOME: what provision installs there (Dafny, Playwright's browsers)
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -156,12 +156,30 @@ export function turboCache(worktree: string, home = HOME): BoxCache | null {
   return dirsUnder(worktree, 3).some(names) ? cache : null;
 }
 
+/**
+ * Makes the worktree's .turbo/cache, where Turbo keeps its local cache unless told otherwise, the depot's for the
+ * repository, so every worktree of the box shares it and it outlives the worktree, when git ignores it there. A
+ * directory, not TURBO_CACHE_DIR: a variable reaches every turbo the commands start, scratch projects in tests
+ * included. False where git would see the link as a new file to bring back: TURBO_CACHE_DIR does it there.
+ */
+export function linkTurboCache(worktree: string, target: string): boolean {
+  const link = path.join(worktree, ".turbo", "cache");
+  try { if (fs.readlinkSync(link) === target) return true; } catch { /* not a link yet */ }
+  const ignored = spawnSync("git", ["-C", worktree, "check-ignore", "-q", ".turbo/cache"]).status === 0;
+  if (!ignored) return false;
+  fs.mkdirSync(target, { recursive: true });
+  fs.rmSync(link, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(target, link);
+  return true;
+}
+
 /** The environment every setup, provision and command of the worktree runs with: the depot's stores and cache home, and the pinned Node first on PATH. */
-export function depotEnv(want: { readonly depot: Depot; readonly repoKey: string; readonly nodeBin: string; readonly path: string }): Record<string, string> & { PATH: string } {
+export function depotEnv(want: { readonly depot: Depot; readonly repoKey: string; readonly nodeBin: string; readonly path: string; readonly turboLinked: boolean }): Record<string, string> & { PATH: string } {
   const paths = depotPaths(want.depot, want.repoKey);
   return {
     npm_config_store_dir: paths.store,
-    TURBO_CACHE_DIR: paths.turbo,
+    ...(want.turboLinked ? {} : { TURBO_CACHE_DIR: paths.turbo }),
     XDG_CACHE_HOME: paths.cache,
     PATH: `${want.nodeBin}:${want.path}`,
   };
@@ -200,17 +218,24 @@ const turboHash = (file: string) => path.join(path.dirname(file), /^[0-9a-f]+/.e
  * Removes the groups of files `owned` accepts whose newest file was untouched for `keepMs`, then the oldest groups
  * until the rest fit in `capBytes`. False when `until` passed first.
  */
-async function trim(share: Share, now: number, until: number): Promise<{ freed: number; finished: boolean }> {
+async function trim(share: Share, now: number, until: number, startedWall: number): Promise<{ freed: number; finished: boolean }> {
   const groups = new Map<string, { files: string[]; bytes: number; mtimeMs: number }>();
   for (const f of (await filesIn(share.dir)).filter((aged) => share.owned(aged.file))) {
-    const group = groups.get(share.groupOf(f.file)) ?? { files: [], bytes: 0, mtimeMs: 0 };
-    groups.set(share.groupOf(f.file), { files: [...group.files, f.file], bytes: group.bytes + f.bytes, mtimeMs: Math.max(group.mtimeMs, f.mtimeMs) });
+    const key = share.groupOf(f.file);
+    let group = groups.get(key);
+    if (!group) {
+      group = { files: [], bytes: 0, mtimeMs: 0 };
+      groups.set(key, group);
+    }
+    group.files.push(f.file);
+    group.bytes += f.bytes;
+    if (f.mtimeMs > group.mtimeMs) group.mtimeMs = f.mtimeMs;
   }
   let kept = 0;
   let freed = 0;
   for (const group of [...groups.values()].sort((a, b) => b.mtimeMs - a.mtimeMs)) {
     if (now - group.mtimeMs <= share.keepMs && kept + group.bytes <= share.capBytes) { kept += group.bytes; continue; }
-    if (Date.now() > until) return { freed, finished: false };
+    if (now + (Date.now() - startedWall) > until) return { freed, finished: false };
     for (const file of group.files) { try { await fs.promises.rm(file, { force: true }); } catch { /* gone */ } }
     freed += group.bytes;
   }
@@ -218,6 +243,21 @@ async function trim(share: Share, now: number, until: number): Promise<{ freed: 
 }
 
 const younger = (file: string, now: number, ms: number) => { try { return now - fs.statSync(file).mtimeMs < ms; } catch { return false; } };
+
+function acquireGcClaim(claim: string, now: number): boolean {
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      const fd = fs.openSync(claim, "wx");
+      fs.closeSync(fd);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (younger(claim, now, GC_CLAIM_MS)) return false;
+      fs.rmSync(claim, { force: true });
+    }
+  }
+  return false;
+}
 
 /**
  * At most once a day, by one process at a time: spec pool entries untouched for
@@ -231,7 +271,8 @@ export async function gcDepot(root: string, now: number, until = now + GC_MS): P
   const claim = path.join(root, "gc-claim");
   if (younger(stamp, now, DAY_MS) || younger(claim, now, GC_CLAIM_MS)) return null;
   fs.mkdirSync(root, { recursive: true });
-  fs.writeFileSync(claim, "");
+  if (!acquireGcClaim(claim, now)) return null;
+  const startedWall = Date.now();
   try {
     const repos = async (kind: string) => { try { return await fs.promises.readdir(path.join(root, kind)); } catch { return []; } };
     const shares: Share[] = [
@@ -244,7 +285,7 @@ export async function gcDepot(root: string, now: number, until = now + GC_MS): P
     ];
     let freedBytes = 0;
     for (const share of shares) {
-      const { freed, finished } = await trim(share, now, until);
+      const { freed, finished } = await trim(share, now, until, startedWall);
       freedBytes += freed;
       if (!finished) return { freedBytes, finished };
     }

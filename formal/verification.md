@@ -29,7 +29,7 @@ formal rule is catalogued in [spec-catalog.json](spec-catalog.json).
 The [catalog](spec-catalog.json) records the current document, story and rule
 inventory. The initial full-tree run covered 64 documents. Later additions
 have their own source-bound checks below.
-The retained source maps cover all 63 PRD sections and all 473 original models.
+The retained source maps cover all 67 PRD subsections and all 473 original models.
 
 The frontend owns request identity, stale and unavailable reads, private draft
 recovery, route access and public projections. Backend models own account and
@@ -136,11 +136,26 @@ response. On-chain binding and reconciliation remain in the signer model.
 
 ## Proofs and checks
 
-The current proof inventory binds all 4,945 Slop obligations in 94
-proof-bearing specifications to completed verifier results. The template
-greeting adds one proved obligation. Each receipt is tied to the current
-transitive generated meaning and proof or to the exact complete source
-dependencies. The whole-tree check and legacy-equivalence review remain open.
+The active specification tree contains **297 documents** (285 active story/rule
+specs and 12 navigation-only indexes), **481 stories**, and **1,587 formal
+rules** catalogued in [spec-catalog.json](spec-catalog.json), with all **67 PRD
+subsections** mapped in [requirements.json](requirements.json). Handwritten
+Dafny proof files total **176** (141 under `spec/` and 35 under `apps/` and
+`packages/`), with **0** proof axioms, assumes or shortcuts, **90** `//@`
+verified TypeScript contracts (all 90 locked in `spec/lock.json`), and **0**
+unproved proof exceptions (`spec/lock.json#unproved` empty).
+
+The unit-level baseline receipts in
+[current-proof-coverage.json](validation/full-tree/current-proof-coverage.json)
+and the November `formal/*-verification.json` reports preserve the 14 November
+2026 specification-only baseline (`9fe3682f`: 104 specs, 94 Slop proof-bearing
+units + 1 scaffold unit, 4,946 proved obligations). The unmodified whole-tree
+`pnpm check` subsequently passed at develop `886ed0a8f` in CI run 47605505065:
+292 documents, and 29,751 obligations in 370 units (280 spec units + 90 `//@`
+source units) all proved, with no simulated-only exception (recorded under
+`wholeTreeCheck` in `current-proof-coverage.json` and `current-generation.json`).
+Later additions to the 297-spec tree require their own full `pnpm check` run,
+and the legacy-equivalence review remains open.
 [Current proof coverage](validation/full-tree/current-proof-coverage.json) · [Current generation and types](validation/full-tree/current-generation.json)
 
 The registry composition and project closure-consent receipts contain 14
@@ -395,7 +410,7 @@ reporting requirement.
 The structural inventory accounts for all 473 retained models, 5,800 legacy
 actions and 4,962 legacy scenarios. The detailed crosswalks map the reviewed
 subset to exact successor rules and record partial or missing semantics.
-The coverage audit and a newer whole-tree verification are still open.
+The coverage audit is still open; the whole-tree check at `886ed0a8f` is recorded above.
 [Structural inventory](validation/source-coverage/structural-inventory.json) · [Focused crosswalk](validation/source-coverage/focused-crosswalk.json) · [Settlement crosswalk](validation/source-coverage/settlement-crosswalk.json)
 
 ## Additional source refinements
@@ -482,19 +497,28 @@ The focused closure report covers those current inputs.
 
 ## Acceptance boundaries
 
-[requirements.json](requirements.json) retains and maps every PRD section.
-[model-map.json](model-map.json) retains each original model's source entries,
-state declarations, actions and named scenarios, with candidate successor specs.
-This inventory establishes traceability. Per-transition equivalence of every
-legacy model to its successor remains a separate review obligation.
+[requirements.json](requirements.json) retains and maps all 67 PRD subsections.
+[model-map.json](model-map.json) retains all 473 original models' source
+entries, state declarations, actions and named scenarios (53 with `noSuccessor`,
+of which 28 have 0 open gaps in [legacy-reconciliation.json](legacy-reconciliation.json)).
+[legacy-reconciliation.json](legacy-reconciliation.json) reconciles all 9,816
+legacy actions and scenarios (`5,892` `rule`, `1,867` `abstraction`, `2,057`
+open `gap`). Closing the remaining open legacy gaps requires per-transition
+spec additions, Dafny proofs, and conformance coverage.
 
-This branch contains the template and specification work. Application
-entry-point conformance, real provider and agent-client runs, database races,
-browser acceptance, chain qualification and deployment evidence follow the
-implementation phase. Their required outcomes are recorded in
+Product implementation is live across the workspace packages (`apps/*` and
+`packages/*`). At develop `886ed0a8f` (CI run 47605505065), the unmodified
+whole-tree `pnpm check` passed across all 292 documents and proved all 29,751
+obligations in 370 units (280 spec units + 90 `//@` source units) with 0
+simulated-only exceptions. Following subsequent additions to the 297-spec tree
+(285 active specs, 12 navigation-only indexes; 481 stories, 1,587 rules; 176
+`.proof.dfy` files), `spec/lock.json` holds 291 recorded specs and all 90 `//@`
+contracts with 0 unproved exceptions pending the next full `pnpm check` run.
+
+Remaining conformance drivers, open legacy gaps, and live external evidence
+(provider runs, multi-client agent-client release records, hosted EVM testnet
+failed-recipient and Solana devnet/mainnet qualification, first production SLOP
+buyback receipt, and maintainer MVP completion recording) remain governed by
 [the migration acceptance contract](../docs/migration.md#implementation-acceptance-contract).
-
-The user's specification review and `pnpm accept` remain outstanding.
-The template acceptance ledger has not accepted the new product rules.
-PRD STATE-01 through STATE-05 remain open wherever required equivalence or
-implementation evidence is pending.
+PRD STATE-01 through STATE-05 remain open until those equivalence, conformance,
+and live external evidence gates are complete.

@@ -475,7 +475,7 @@ const withOriginForbiddenNoStoreAndPointsUnavailable = {
 
 const withInvalidManifestV2 = {
   invalidManifestV2: { status: 422, error: "invalid_manifest", messageFrom: "message", headers: jsonNoStoreSlopProjectApiContract },
-  securitySplitRestricted: { status: 422, error: "security_split_restricted", message: "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception", headers: jsonNoStoreSlopProjectApiContract },
+  securitySplitRestricted: { status: 422, error: "security_split_restricted", messageFrom: "`A new bounty pays the researcher the whole award and charges its sponsor Slop's ${securityFeeOnTopBasisPoints / 100}% security fee on top`", headers: jsonNoStoreSlopProjectApiContract },
   securityContactsRestricted: { status: 422, error: "security_contacts_restricted", message: "A new bounty names its signed-in creator as its private-case contact and sponsor; verified owners can manage contacts after setup", headers: jsonNoStoreSlopProjectApiContract },
 } as const
 
@@ -833,6 +833,7 @@ export const getPointsXProfile = {
 export const postPointsXStart = {
   ...withOriginForbiddenNoStoreAndPointsUnavailable,
   xNotConfigured: { status: 503, error: "x_not_configured", headers: jsonNoStoreV2 },
+  publicVisibilityRequired: { status: 409, error: "public_visibility_required", headers: jsonNoStoreV2 },
 } as const
 
 export const postPointsXVisibility = {

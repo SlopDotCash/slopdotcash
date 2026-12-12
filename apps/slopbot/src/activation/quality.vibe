@@ -1,8 +1,8 @@
 // spec/slopbot/closureActivation.md, "An objective-quality receipt counts only when signed by the configured verifier key under the approved profile, bound to the exact subject and unexpired"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time"
 import * as Base64 from "effect/encoding/Base64"
-import { millisOf } from "@repo/platform/clock"
+import { isoNow, millisOf } from "@repo/platform/clock"
 import { ed25519Verify, sha256Hex, utf8 } from "@repo/platform/crypto"
-import { rows, sql } from "@repo/platform/d1"
+import { D1, rows, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { type Activation, type QualityReceipt, type QualityShadow, type QualitySubject, type QualityTrust, type ReceiptKind, objectiveCloseQualified, qualityWindowSeconds, receiptCounts } from "../../gen/slopbot__closureActivation.effect.vibe"
 import { comparisonFileLimit } from "../../gen/slopbot__review.effect.vibe"
@@ -275,6 +275,25 @@ export function citedReceipt(verdict: Verdict, receipts: ReadonlyArray<CountedRe
   const cited = receipts.find((counted) => counted.defect.id === verdict.objective_defect)
   if (cited === undefined || millisOf(cited.defect.expiresAt) <= nowMillis || !verdict.evidence.includes(cited.defect.evidence)) return undefined
   return verdict.rule_refs.some((ref) => ref.source === cited.defect.rule.source && ref.quote === cited.defect.rule.quote) ? cited : undefined
+}
+
+export interface QualityShadowInput {
+  readonly reviewKey: string
+  readonly repositoryId: number
+  readonly itemNodeId: string
+  readonly revision: string
+  readonly policyDigest: string
+  readonly profileSha256: string
+  readonly verifierKey: string
+  readonly defectId: string
+}
+
+export effect function recordQualityShadow(input: QualityShadowInput) {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT OR IGNORE INTO slopbot_quality_shadow
+      (review_key, repository_id, item_node_id, revision, policy_digest, profile_sha256, verifier_key, defect_id, created_at)
+    VALUES (${input.reviewKey}, ${input.repositoryId}, ${input.itemNodeId}, ${input.revision}, ${input.policyDigest},
+      ${input.profileSha256}, ${input.verifierKey}, ${input.defectId}, ${at})`)
 }
 
 export effect function shadowsFor(repositoryId: number, profile: string, verifierKey: string) {

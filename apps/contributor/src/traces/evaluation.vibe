@@ -1,0 +1,39 @@
+// spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
+import { D1, type Statement, decoded, sql } from "@repo/platform/d1"
+import { RegistryManifests } from "@repo/ports/backend"
+import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
+import { acceptsEvaluation } from "../../gen/backend__evaluationOptIn.effect.vibe"
+import { manifestOf } from "../publication/gate.vibe"
+
+export interface EvaluationAcceptance {
+  readonly revision: number
+  readonly accepted: boolean
+}
+
+schema Present {
+  readonly ok: number
+}
+
+function savedOf(manifest: unknown): SavedConsent {
+  const slopbot: unknown = typeof manifest === "object" && manifest !== null && "slopbot" in manifest ? manifest.slopbot : undefined
+  const saved: unknown = typeof slopbot === "object" && slopbot !== null && "evaluationRuns" in slopbot ? slopbot.evaluationRuns : undefined
+  return saved === true ? "Enabled" : saved === false ? "Disabled" : "Absent"
+}
+
+export effect function evaluationAcceptance(projectId: string) {
+  const project = try (try RegistryManifests).project(projectId)
+  if (project === undefined) return { revision: 0, accepted: false } satisfies EvaluationAcceptance
+  return { revision: project.revision, accepted: acceptsEvaluation(savedOf(try manifestOf(project))) } satisfies EvaluationAcceptance
+}
+
+effect function present(statement: Statement, what: string) {
+  return (try decoded(Present, try (try D1).all(statement), what)).length > 0
+}
+
+export effect function runKeyed(owner: string, key: string) {
+  return try present(sql`SELECT 1 AS ok FROM trace_runs WHERE github_user_id = ${owner} AND create_idempotency_key = ${key} LIMIT 1`, "keyed trace run")
+}
+
+export effect function markedEvaluation(runId: string) {
+  return try present(sql`SELECT 1 AS ok FROM evaluation_runs WHERE run_id = ${runId} LIMIT 1`, "evaluation mark")
+}

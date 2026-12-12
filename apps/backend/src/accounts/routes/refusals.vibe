@@ -16,8 +16,8 @@ export function bare(row: Row, fields: Readonly<Record<string, unknown>> = {}, h
   return json({ error: row.error, ...fields }, row.status, headers)
 }
 
-export function privateBare(row: Row, fields: Readonly<Record<string, unknown>> = {}) {
-  return bare(row, fields, privateNoStore)
+export function privateBare(row: Row, fields: Readonly<Record<string, unknown>> = {}, headers: Readonly<Record<string, string>> = {}) {
+  return bare(row, fields, { ...privateNoStore, ...headers })
 }
 
 export function privateJson(body: unknown, status = 200) {

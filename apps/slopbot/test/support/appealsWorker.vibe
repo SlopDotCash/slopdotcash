@@ -5,6 +5,7 @@ import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { answered, body, json, outbound } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
 import { settableClock } from "@repo/platform/testing/clock"
 import { worker } from "@repo/platform/worker"
 import { noticePorts } from "@repo/operations/live"
@@ -24,6 +25,8 @@ export interface Env {
   readonly ORBIO_API_KEY: string
   readonly SURPLUS_API_KEY: string
   readonly SLOPBOT_APP_USER_ID: string
+  readonly ADMIN_GITHUB_IDS?: string
+  readonly PROJECT_MODERATOR_GITHUB_IDS?: string
   readonly TEST_PROJECTS: string
 }
 
@@ -155,6 +158,7 @@ function services(env: Env) {
     Layer.provide(github({ authority: env.GITHUB_API, token: Redacted.make(env.GITHUB_TOKEN), userAgent: "slopbot-appeals-test" }), outbound),
     Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto)),
     Layer.provide(recordedJobs, base),
+    rolesFrom({ ADMIN_GITHUB_IDS: env.ADMIN_GITHUB_IDS ?? "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: env.PROJECT_MODERATOR_GITHUB_IDS ?? "18633264,202660855" }),
     noticePorts,
     Layer.succeed(Settings, { current: { appUserId: env.SLOPBOT_APP_USER_ID, trust: { verifierKey: "", profile: "" } } }),
   )

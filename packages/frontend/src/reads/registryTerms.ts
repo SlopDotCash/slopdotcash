@@ -1,4 +1,4 @@
-// spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"
 import type { RegisteredRepository, RepositoryRegistry } from "@repo/points/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
@@ -46,7 +46,12 @@ const Terms = Schema.Struct({
     fundingState: Schema.Literals(["committed", "external-opportunity", "pledged"]),
     cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
     payoutExclusions: Schema.optional(Schema.Array(Exclusion)),
-    externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.String, advertisedAmountDisplay: Schema.String })),
+    externalOpportunity: Schema.optional(Schema.Struct({
+      name: Schema.String,
+      advertisedAmountDisplay: Schema.String,
+      deadlineAt: Schema.optional(Schema.String),
+      founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Number })),
+    })),
     maintainerShare: Schema.optional(Schema.Number),
     maintainerShareHistory: Schema.optional(Schema.Array(Schema.Struct({ throughCycle: Schema.String, basisPoints: Schema.Number }))),
   }),
@@ -94,7 +99,7 @@ function manifestsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyArray<{ 
   });
 }
 
-/** The repositories a public snapshot is checked against: every registered repository in history, and the active listed ones as collection targets, in registry order. @throws {never} */
+/** @throws {never} */
 export function repositoryRegistryOf(boot: RegistryBoot): RepositoryRegistry {
   const historical = manifestsOf(historicalProjects(boot));
   const targets = manifestsOf(listedProjects(boot)).filter(({ manifest }) => manifest.status === "active");
@@ -115,7 +120,9 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   if (monthlyCapMinor === undefined || capMinors.some((minor) => minor === undefined)) return undefined;
   const common = { id, rewardStartAt: reward.rewardStartAt, repositories, payoutExclusions: reward.payoutExclusions ?? [] };
   if (reward.kind === "external-prize-share") {
-    return { ...common, reward: { kind: "external-prize-share", feeBasisPoints: reward.feeBasisPoints, opportunityName: reward.externalOpportunity?.name, advertisedAmountDisplay: reward.externalOpportunity?.advertisedAmountDisplay } };
+    const opportunity = reward.externalOpportunity;
+    const event = opportunity?.deadlineAt === undefined || opportunity.founderPledge === undefined ? undefined : { deadlineAt: opportunity.deadlineAt, founderGithubId: opportunity.founderPledge.githubId, pledgeBasisPoints: opportunity.founderPledge.basisPoints };
+    return { ...common, reward: { kind: "external-prize-share", feeBasisPoints: reward.feeBasisPoints, opportunityName: opportunity?.name, advertisedAmountDisplay: opportunity?.advertisedAmountDisplay, ...(event === undefined ? {} : { event }) } };
   }
   if (reward.fundingState === "external-opportunity" || reward.currency === null || reward.chain === null) return undefined;
   return {
@@ -140,7 +147,7 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   };
 }
 
-/** Every registered project's reward terms, retired ones included so past cycles still resolve; a record that is not a valid manifest is left out. @throws {never} */
+/** @throws {never} */
 export function projectTermsOf(boot: RegistryBoot): ReadonlyArray<ProjectTerms> {
   return historicalProjects(boot).flatMap((project) => {
     const terms = termsOf(project);

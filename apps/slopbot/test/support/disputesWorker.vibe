@@ -6,6 +6,7 @@ import { D1, d1, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { Caller, Unauthenticated, answered, body, json, outbound } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
 import { settableClock } from "@repo/platform/testing/clock"
 import { worker } from "@repo/platform/worker"
 import { noticePorts } from "@repo/operations/live"
@@ -167,6 +168,7 @@ function services(env: Env) {
     Layer.provide(githubApp({ appId: env.SLOPBOT_APP_ID, privateKey: Redacted.make(env.SLOPBOT_APP_PRIVATE_KEY), userAgent: "slopbot" }), outbound),
     Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto)),
     Layer.provide(recordedJobs, base),
+    rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }),
     noticePorts,
     anonymous,
     Layer.succeed(Settings, { current: { appUserId: env.SLOPBOT_APP_USER_ID, trust: { verifierKey: "", profile: "" } } }),

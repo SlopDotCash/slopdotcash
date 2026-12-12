@@ -1,4 +1,5 @@
-// spec/settlement/signer.md, "Story: Journal one binding intent and keep both possible winners"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature"; spec/settlement/signer.md, "Both possible winners stay retained"
+// spec/settlement/signer.md, "Story: Journal one binding intent and keep both possible winners"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature"; spec/settlement/signer.md, "Both possible winners stay retained"; spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"
+import { type Bindings, initial as authorityInitial, machineOver as authorityMachineOver } from "../../gen/settlement__bindingAuthority.effect.vibe"
 import { type Binding, type Event, apply, decodeEvent, decodeState, initial } from "../../gen/settlement__signer.effect.vibe"
 import { type Entries, JournalValueInvalid } from "./journal.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -48,13 +49,13 @@ export function withAttempt(record: BindingRecord, transactionId: string) {
 }
 
 export function authorityOf(record: BindingRecord, address: string) {
-  return record.authorities.indexOf(address.toLowerCase()) + 1
+  return record.authorities.lastIndexOf(address.toLowerCase()) + 1
 }
 
 export function withAuthority(record: BindingRecord, address: string) {
-  const known = authorityOf(record, address)
-  if (known > 0) return { record, authority: known }
-  const authorities = [...record.authorities, address.toLowerCase()]
+  const lowered = address.toLowerCase()
+  if (record.authorities[record.authorities.length - 1] === lowered) return { record, authority: record.authorities.length }
+  const authorities = [...record.authorities, lowered]
   return { record: { ...record, authorities }, authority: authorities.length }
 }
 
@@ -77,4 +78,9 @@ export effect function receiveBinding(entries: Entries, key: string, input: unkn
 
 export effect function observeBinding(entries: Entries, key: string) {
   return ((try loadBinding(entries, key)) ?? fresh()).state
+}
+
+export effect function bindingAuthoritySession(start: Bindings = authorityInitial) {
+  const held = try Ref.make<Bindings>(start)
+  return try authorityMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

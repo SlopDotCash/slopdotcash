@@ -152,6 +152,11 @@ effect function served() {
   return try executed()
 }
 
+export effect function sandboxSession() {
+  const held = try Ref.make(initial)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
 export const sandboxRoutes = HttpRouter.add("*", "*", served())
 
 export function sandboxWorker<Env extends ReleaseVars>(containers: (env: Env) => Layer.Layer<Containers>) {

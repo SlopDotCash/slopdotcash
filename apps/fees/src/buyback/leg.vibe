@@ -3,6 +3,7 @@ import type { Address, EvmRpc, Hex } from "@repo/platform/chain/evm"
 import { type SolanaRpc, base64Decode } from "@repo/platform/chain/solana"
 import { type BridgeOrder, type BridgeQuote, type Buyback, type Event, canDecide, canReportUnfilled, decisionOf, openSend, orderTermsValid, signs, spentInWindow } from "../../gen/fees__buyback.effect.vibe"
 import { unitsOf } from "../journal/codec.vibe"
+import { exactNumber } from "../evm/abi.ts"
 import { broadcast as broadcastEvm, attemptStatus, type FeeChain, feesPerGas, nativeCost, tokenBalance } from "../evm/client.vibe"
 import { approvalSettled } from "../evm/approval.vibe"
 import { type JupiterSettings, jupiterQuote } from "../jupiter/quote.vibe"
@@ -20,7 +21,7 @@ import { chainIds, circleUsdc, robinhoodUsdg } from "../runtime/pins.ts"
 import { type Leg, type Ledger, type SendRecord, type Terms, modelBalance } from "./codec.vibe"
 import { orderParties } from "./parties.ts"
 import { providerErrorLog } from "../kernels/providerFailure.ts"
-import { BuybackRefused, type Facts, ledgerOf, send, sendFloors } from "./store.vibe"
+import { BuybackRefused, type Facts, admitSend, ledgerOf, send, sendFloors } from "./store.vibe"
 import { type SignedFacts, big, signedFacts, tagOf } from "./send.vibe"
 
 module verified {
@@ -43,7 +44,7 @@ import { boundedSend, entitlement, fromAmount, remainingBudget, roundedDivision 
 
 const orderCeilingMicro = 1_000_000_000n
 const windowCeilingMicro = 5_000_000_000n
-const shareCeilingBps = 5_000n
+const shareCeilingBps = 10_000n
 
 export interface LegSettings {
   readonly runId: string
@@ -78,6 +79,12 @@ effect function refuse(event: Event["type"], issue: string) {
 effect function present<T>(value: T | undefined, event: Event["type"], issue: string) {
   if (value === undefined) throw new BuybackRefused({ event, issue })
   return value
+}
+
+effect function exact(value: bigint, event: Event["type"], what: string) {
+  const number = exactNumber(value)
+  if (number === undefined) throw new BuybackRefused({ event, issue: `${what} is outside the buyback model's exact range` })
+  return number
 }
 
 effect function step(running: Running, event: Event, facts: Facts = {}) {
@@ -117,7 +124,7 @@ effect function bridgeRequest(running: Running, settings: LegSettings, proposal:
 
 function costBps(amount: bigint, cost: bigint) {
   if (cost <= 0n || amount <= 0n) return 0
-  return Number(roundedDivision(cost * 10000n, amount, true))
+  return exactNumber(roundedDivision(cost * 10000n, amount, true)) ?? Number.MAX_SAFE_INTEGER
 }
 
 function smaller(a: bigint, b: bigint) {
@@ -152,7 +159,13 @@ effect function evmPriced(running: Running, settings: LegSettings, proposal: Evm
   const networkMicro = try nativeValue(network, dlnOrderGas * fees.maxFeePerGas, settings.kyber)
   if (feeMicro === undefined || networkMicro === undefined) return try refuse("decide", "Fixed bridge fee cannot be priced")
   const cost = order.giveAmount - order.takeAmount + feeMicro + networkMicro
-  const quote: BridgeQuote = { route: "RouteFound", amount: Number(order.giveAmount), takeAmount: Number(order.takeAmount), costBps: costBps(order.giveAmount, cost), nativeFee: Number(try unitsOf(order.nativeFee.toString(), network, "the bridge's fixed fee")) }
+  const quote: BridgeQuote = {
+    route: "RouteFound",
+    amount: try exact(order.giveAmount, "decide", "the bridge input amount"),
+    takeAmount: try exact(order.takeAmount, "decide", "the bridge output amount"),
+    costBps: costBps(order.giveAmount, cost),
+    nativeFee: try exact(try unitsOf(order.nativeFee.toString(), network, "the bridge's fixed fee"), "decide", "the bridge's fixed fee"),
+  }
   const summary = JSON.stringify({ provider: "debridge", orderId: order.orderId, takeAmount: order.takeAmount.toString(), takeChainId: String(chainIds.robinhood), receiver: order.receiver.toLowerCase(), nativeFee: order.nativeFee.toString(), nativeFeeMicro: feeMicro.toString(), networkFeeMicro: networkMicro.toString() })
   return { quote, summary }
 }
@@ -181,7 +194,7 @@ effect function approve(running: Running, settings: LegSettings, proposal: EvmOr
   if (!(try admissible(running, try bridgeRequest(running, settings, proposal, 1, quote, balance)))) return
   const floors = try floorOf(running)
   const wallet = try FeeWallet
-  const signed = try wallet.sign({ kind: "DlnApprove", network, nonceFloor: try big(String(floors.evm)), valueMicro: order.giveAmount, amount: order.giveAmount, takeAmount: order.takeAmount, nativeFee: order.nativeFee, preparation: try preparation(floors.ledger) }, () => Effect.void)
+  const signed = try wallet.sign({ kind: "DlnApprove", network, nonceFloor: try big(String(floors.evm)), valueMicro: order.giveAmount, amount: order.giveAmount, takeAmount: order.takeAmount, nativeFee: order.nativeFee, preparation: try preparation(floors.ledger) }, (ready) => admitSend(running.leg, "BridgeApprovalSend", running.runId, settings.native, ready))
   if (signed.family !== "evm") return try refuse("approveOrder", "a bridge approval is an EVM send")
   const tx = running.leg.names.number("tx", signed.txId)
   try step(running, { type: "approveOrder", request: try bridgeRequest(running, settings, proposal, tx, quote, balance) }, { summary, takeAmount: order.takeAmount.toString(), balance: balance.toString(), signed: signedFacts(settings.native, signed) })
@@ -201,7 +214,7 @@ effect function orderEvm(running: Running, settings: LegSettings) {
   const order = try recheckedEvmOrder(proposal)
   if (!(try admissible(running, try bridgeRequest(running, settings, proposal, 1, quote, balance)))) return
   const floors = try floorOf(running)
-  const signed = try (try FeeWallet).sign({ kind: "DlnCreateOrder", network, nonceFloor: try big(String(floors.evm)), valueMicro: amount, order, preparation: try preparation(floors.ledger) }, () => Effect.void)
+  const signed = try (try FeeWallet).sign({ kind: "DlnCreateOrder", network, nonceFloor: try big(String(floors.evm)), valueMicro: amount, order, preparation: try preparation(floors.ledger) }, (ready) => admitSend(running.leg, "BridgeOrderSend", running.runId, settings.native, ready))
   if (signed.family !== "evm") return try refuse("order", "an EVM bridge order is an EVM send")
   const tx = running.leg.names.number("tx", signed.txId)
   try step(running, { type: "order", request: try bridgeRequest(running, settings, proposal, tx, quote, balance) }, { terms: termsJson(order), balance: balance.toString(), signed: signedFacts(settings.native, signed) })
@@ -263,10 +276,10 @@ effect function solanaPriced(settings: LegSettings, draft: SolanaOrderDraft) {
   const cost = draft.intent.giveAmount - draft.order.takeAmount + feeMicro
   const quote: BridgeQuote = {
     route: "RouteFound",
-    amount: Number(draft.intent.giveAmount),
-    takeAmount: Number(draft.order.takeAmount),
+    amount: try exact(draft.intent.giveAmount, "decide", "the bridge input amount"),
+    takeAmount: try exact(draft.order.takeAmount, "decide", "the bridge output amount"),
     costBps: costBps(draft.intent.giveAmount, cost),
-    nativeFee: Number(try unitsOf(draft.nativeFee.toString(), "Solana", "the bridge's fixed fee")),
+    nativeFee: try exact(try unitsOf(draft.nativeFee.toString(), "Solana", "the bridge's fixed fee"), "decide", "the bridge's fixed fee"),
   }
   const summary = JSON.stringify({
     provider: "debridge",
@@ -296,7 +309,7 @@ effect function orderSolana(running: Running, settings: LegSettings, draft: Sola
     raw: draft.raw,
     lastValidBlockHeight: draft.lastValidBlockHeight,
     nativeFee: draft.nativeFee,
-  }, () => Effect.void)
+  }, (ready) => admitSend(running.leg, "BridgeOrderSend", running.runId, settings.native, ready))
   if (signed.family !== "solana") return try refuse("order", "a Solana bridge order is a Solana send")
   const tx = running.leg.names.number("tx", signed.txId)
   try step(running, { type: "order", request: solanaBridgeRequest(running, draft, tx, quote, balance) }, { terms: solanaTermsJson(draft), balance: balance.toString(), signed: solanaSignedFacts(settings, signed, draft.nativeFee, floors.solana) })
@@ -318,10 +331,11 @@ effect function evaluate(running: Running, settings: LegSettings) {
   if (owed === 0n) return
   const balance = solana ? (try solanaBalance(settings, usdc)) : try tokenBalance(usdc as Address, "finalized")
   const amount = try sendable(state, settings, owed, balance)
-  const probe: BridgeQuote = { route: "RouteFound", amount: Number(amount), takeAmount: Number(amount), costBps: 0, nativeFee: 0 }
+  const modelAmount = try exact(amount, "decide", "the bridge amount")
+  const probe: BridgeQuote = { route: "RouteFound", amount: modelAmount, takeAmount: modelAmount, costBps: 0, nativeFee: 0 }
   const facts: Facts = { balance: balance.toString() }
   if (decisionOf(state, probe).state !== "Quoted") return try decided(running, probe, facts)
-  const unrouted: BridgeQuote = { route: "NoRouteResult", amount: Number(amount), takeAmount: 0, costBps: 0, nativeFee: 0 }
+  const unrouted: BridgeQuote = { route: "NoRouteResult", amount: modelAmount, takeAmount: 0, costBps: 0, nativeFee: 0 }
   if (solana) {
     const solanaLayer = try present(settings.solana, "decide", "a Solana leg needs the Solana fee wallet services")
     const proposed = try Effect.provide(proposeSolanaOrder(amount, settings.receiver), solanaLayer)
@@ -343,7 +357,7 @@ effect function evaluate(running: Running, settings: LegSettings) {
 effect function settleEvm(running: Running, record: SendRecord, tx: number) {
   const status = try attemptStatus(record.txs.map((attempt) => attempt as Hex))
   if (status.kind !== "Landed") {
-    if (status.kind === "Unlanded" && record.state === "unknown") {
+    if (status.kind === "Unlanded" && !status.latestSeen && !(status.seen.length === 0 && record.nonce !== null && status.latestNonce > (try big(String(record.nonce))))) {
       const again = try broadcastEvm(record.latestRaw as Hex)
       try Effect.logInfo("fee_send_rebroadcast", { network: running.leg.network, txId: record.txs[record.txs.length - 1] ?? record.tx, accepted: again.kind === "Accepted" })
     }
@@ -389,7 +403,7 @@ effect function refundSolana(running: Running, settings: LegSettings, record: Se
   const solana = try present(settings.solana, "observeRefund", "a Solana refund needs the Solana fee wallet services")
   const filled = try Effect.provide(fill({ orderId: order.orderId, takeAmount: order.takeAmount, receiver: order.receiver }), robinhood)
   if (filled.kind !== "Cancelling") return { kind: "NotRefunded" } as const
-  if (running.state.orderPhase === "InTransit") try step(running, { type: "observeCancelling", cancellation: { order: running.state.order, height: Number(filled.height), finalized: true } })
+  if (running.state.orderPhase === "InTransit") try step(running, { type: "observeCancelling", cancellation: { order: running.state.order, height: try exact(filled.height, "observeCancelling", "the cancellation block height"), finalized: true } })
   return try Effect.provide(solanaRefund({ orderId: terms.orderId as Hex, giveAmount: order.giveAmount }, filled), solana)
 }
 
@@ -399,9 +413,10 @@ effect function refunds(running: Running, settings: LegSettings) {
   if (record === undefined) return
   const refund = running.leg.network === "Solana" ? try refundSolana(running, settings, record) : try refundEvm(record)
   if (refund.kind !== "Refunded") return
-  const amount = Number(refund.amount)
+  const amount = try exact(refund.amount, "observeRefund", "the refund amount")
+  const height = try exact(refund.height, "observeRefund", "the refund block height")
   const beneficiaryMatches = running.leg.network === "Solana" ? refund.beneficiary === running.wallet : refund.beneficiary.toLowerCase() === running.wallet.toLowerCase()
-  try step(running, { type: "observeRefund", refund: { order: running.state.order, amount, beneficiary: beneficiaryMatches ? "fees" : refund.beneficiary, height: Number(refund.height), finalized: true } }, { blockHash: refund.blockHash })
+  try step(running, { type: "observeRefund", refund: { order: running.state.order, amount, beneficiary: beneficiaryMatches ? "fees" : refund.beneficiary, height, finalized: true } }, { blockHash: refund.blockHash })
   try Effect.logInfo("fee_bridge_refunded", { network: running.leg.network, orderId: refund.orderId, amount: refund.amount.toString() })
   try step(running, { type: "closeOrder" })
 }
@@ -421,8 +436,9 @@ export effect function bridgeSolanaLeg(leg: Leg, settings: LegSettings) {
       if (record !== undefined) {
         const refund = try refundSolana(running, settings, record)
         if (refund.kind === "Refunded") {
-          const amount = Number(refund.amount)
-          try step(running, { type: "observeRefund", refund: { order: running.state.order, amount, beneficiary: refund.beneficiary === running.wallet ? "fees" : refund.beneficiary, height: Number(refund.height), finalized: true } }, { blockHash: refund.blockHash })
+          const amount = try exact(refund.amount, "observeRefund", "the refund amount")
+          const height = try exact(refund.height, "observeRefund", "the refund block height")
+          try step(running, { type: "observeRefund", refund: { order: running.state.order, amount, beneficiary: refund.beneficiary === running.wallet ? "fees" : refund.beneficiary, height, finalized: true } }, { blockHash: refund.blockHash })
           try Effect.logInfo("fee_bridge_refunded", { network: running.leg.network, orderId: refund.orderId, amount: refund.amount.toString() })
           try step(running, { type: "closeOrder" })
         }
@@ -434,10 +450,11 @@ export effect function bridgeSolanaLeg(leg: Leg, settings: LegSettings) {
       if (owed === 0n) return
       const balance = try solanaBalance(settings, usdc)
       const amount = try sendable(running.state, settings, owed, balance)
-      const probe: BridgeQuote = { route: "RouteFound", amount: Number(amount), takeAmount: Number(amount), costBps: 0, nativeFee: 0 }
+      const modelAmount = try exact(amount, "decide", "the bridge amount")
+      const probe: BridgeQuote = { route: "RouteFound", amount: modelAmount, takeAmount: modelAmount, costBps: 0, nativeFee: 0 }
       const facts: Facts = { balance: balance.toString() }
       if (decisionOf(running.state, probe).state !== "Quoted") return try decided(running, probe, facts)
-      const unrouted: BridgeQuote = { route: "NoRouteResult", amount: Number(amount), takeAmount: 0, costBps: 0, nativeFee: 0 }
+      const unrouted: BridgeQuote = { route: "NoRouteResult", amount: modelAmount, takeAmount: 0, costBps: 0, nativeFee: 0 }
       const solanaLayer = try present(settings.solana, "decide", "a Solana leg needs the Solana fee wallet services")
       const proposed = try Effect.provide(proposeSolanaOrder(amount, settings.receiver), solanaLayer)
       if (proposed.kind === "NoRoute") return try decided(running, unrouted, { ...facts, detail: proposed.detail })
@@ -481,12 +498,14 @@ export effect function arrivals(legs: ReadonlyArray<Leg>, settings: ArrivalSetti
       const { terms, order } = try termsOrder(record)
       const filled = try fill({ orderId: order.orderId, takeAmount: order.takeAmount, receiver: order.receiver })
       if (filled.kind === "Arrived" && phase === "InTransit") {
-        try step(running, { type: "observeArrival", arrival: { order: running.state.order, amount: Number(filled.amount), receiver: filled.receiver.toLowerCase() === settings.wallet.toLowerCase() ? "fees" : filled.receiver, height: Number(filled.height), finalized: true } }, { blockHash: filled.blockHash })
+        const amount = try exact(filled.amount, "observeArrival", "the arrival amount")
+        const height = try exact(filled.height, "observeArrival", "the arrival block height")
+        try step(running, { type: "observeArrival", arrival: { order: running.state.order, amount, receiver: filled.receiver.toLowerCase() === settings.wallet.toLowerCase() ? "fees" : filled.receiver, height, finalized: true } }, { blockHash: filled.blockHash })
         try Effect.logInfo("fee_bridge_arrived", { network: leg.network, orderId: terms.orderId, amount: terms.takeAmount })
         return try step(running, { type: "closeOrder" })
       }
       if (filled.kind === "Cancelling") {
-        if (phase === "InTransit") try step(running, { type: "observeCancelling", cancellation: { order: running.state.order, height: Number(filled.height), finalized: true } })
+        if (phase === "InTransit") try step(running, { type: "observeCancelling", cancellation: { order: running.state.order, height: try exact(filled.height, "observeCancelling", "the cancellation block height"), finalized: true } })
         try Effect.logInfo("fee_bridge_cancelling", { network: leg.network, orderId: terms.orderId, amount: record.amountIn })
       }
       if (canReportUnfilled(running.state, "Worker")) {

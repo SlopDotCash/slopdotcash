@@ -127,9 +127,9 @@ effect function savedMatches(vault: EvmVault, plan: Pick<EvmAwardBatchPlan, "sco
     schemaVersion: "2", projectId: scope.project, cycleId: scope.cycle, manifestSha256: scope.manifest, snapshotSha256: scope.snapshot, deployment: scope,
     award: { githubUserId: award.actor, login: "", sourceDigest: award.source.slice(2), gross: award.gross, fee: award.fee, net: (BigInt(award.gross) - BigInt(award.fee)).toString() } } satisfies CommitmentPlan)), catch: () => refused(batchAwardMessages.clarity) })
   const check = try Effect.try({ try: () => prepareOwnerAwardReservationBatch(scope, plan.awards.map((award) => award.actor), funded), catch: () => refused(batchAwardMessages.clarity) })
-  if (check === undefined) return false
-  const matches = Effect.try(() => ownerAwardBatchMatches(check.plan, scope, reviewedAwardCalls({ scope, awards: [...plan.awards] }), true, true)) catch () => false
-  return matches && JSON.stringify(check.calls) === JSON.stringify(plan.calls)
+  return check !== undefined
+    && ownerAwardBatchMatches(check.plan, scope, reviewedAwardCalls({ scope, awards: [...plan.awards] }), true, true)
+    && JSON.stringify(check.calls) === JSON.stringify(plan.calls)
 }
 
 export effect function checkEvmAwardBatch(connection: EvmConnection, vault: EvmVault, plan: EvmAwardBatchPlan, reference: string) {
@@ -140,14 +140,13 @@ export effect function checkEvmAwardBatch(connection: EvmConnection, vault: EvmV
   if (report.kind === "notSent") return { status: "failed", hash: "" } satisfies CheckedAwardBatch
   if (report.kind !== "landed" || report.hash === undefined || report.confirmed === undefined || !isTransactionHash(report.hash))
     return { status: "pending", hash: "" } satisfies CheckedAwardBatch
-  const confirmed = report.confirmed
   const found = try receiptState(connection, vault, report.hash, undefined, "transactionIndex")
   const prePromptBlock = try Effect.try({ try: () => BigInt(plan.prePromptBlock), catch: () => refused(batchAwardMessages.clarity) })
-  if (found === undefined || !found.canonical || !found.final || found.receipt.blockNumber <= prePromptBlock || found.success !== confirmed)
+  if (found === undefined || !found.canonical || !found.final || found.receipt.blockNumber <= prePromptBlock || found.success !== report.confirmed)
     return { status: "pending", hash: "" } satisfies CheckedAwardBatch
   if (!found.success) return { status: found.receipt.status === "0x0" ? "failed" : "pending", hash: report.hash } satisfies CheckedAwardBatch
   const awards = awardReservationsInReceipt(vault.vault, found.receipt)
-  const matched = Effect.try(() => awards !== undefined && ownerAwardBatchFinalized({ scope: plan.scope, awards: [...plan.awards] }, {
-    scope: plan.scope, requestMatches: true, canonical: found.canonical, atomic: confirmed, finalized: found.final, succeeded: found.success, awards })) catch () => false
+  const matched = awards !== undefined && ownerAwardBatchFinalized({ scope: plan.scope, awards: [...plan.awards] }, {
+    scope: plan.scope, requestMatches: true, canonical: found.canonical, atomic: report.confirmed, finalized: found.final, succeeded: found.success, awards })
   return { status: matched ? "finalized" : "pending", hash: report.hash } satisfies CheckedAwardBatch
 }

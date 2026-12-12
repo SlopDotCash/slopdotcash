@@ -1,6 +1,7 @@
-// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
-import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
+// spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizeSigner.md, "A refused list its writer corrects is decided again"
+import { REVIEWED_PRIZE_FACTORIES, REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedPrizeFactory, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { type Address, type Signature, SolanaRpc, base58Decode, solanaRpc } from "@repo/platform/chain/solana"
 import { nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, list, rows, sql } from "@repo/platform/d1"
@@ -8,20 +9,52 @@ import { GitHub } from "@repo/platform/github"
 import { Caller, Refused, body, handle, handleRaw, json } from "@repo/platform/http"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { type Bytes32, type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
+import { eventPool } from "../../gen/settlement__prizePots.effect.vibe"
 import { createPrizeCalldata, prizeCreatedIn, prizeVaultGetter } from "../chain/evm/prizeFactory.ts"
+import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
+import { prizeCreationsIn } from "../chain/solana/prize/creation.ts"
+import { pickSourceDigestSolana } from "../chain/solana/prize/tree.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
 import { DeploymentMismatch, verifyPrizeDeployment } from "../vault/evmTotals.vibe"
-import type { PinnedDeployment } from "../vault/pins.vibe"
-import { PrizeChain } from "./chainView.vibe"
+import { DeploymentRefused, type PinnedDeployment, type SolanaPrizePin } from "../vault/pins.vibe"
+import { verifySolanaPrize } from "../vault/solanaPrize.vibe"
+import { PrizeChain, type PrizeChainTarget } from "./chainView.vibe"
 import { PrizeDeploymentFields, PrizeDraftBody, type PrizePick, PrizePicksBody, PrizePot, PrizeRegistration, PrizeRegistrationBody, createPrizePot, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "./client.vibe"
-import { PICKS_MAX, isGitHubLogin, listedRepositoryIn, payoutDeadlineOf, pickReasonOk, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "./record.ts"
+import { prizeEvent, prizeFounders } from "./events.vibe"
+import { PICKS_MAX, type PrizeNetwork, isGitHubLogin, listedRepositoryIn, payoutDeadlineOf, pickReasonOk, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "./record.ts"
+
+export interface SolanaPrizePrograms {
+  readonly programs: ReadonlyArray<ReviewedSolanaPrizeProgram>
+  readonly genesis: string
+}
 
 export service PrizeFactories {
   readonly factories: ReadonlyArray<ReviewedPrizeFactory>
+  readonly solana?: SolanaPrizePrograms
 }
 
-export const PrizeFactoriesLive = Layer.succeed(PrizeFactories, { factories: REVIEWED_PRIZE_FACTORIES })
+export const PrizeFactoriesLive = Layer.succeed(PrizeFactories, { factories: REVIEWED_PRIZE_FACTORIES, solana: { programs: REVIEWED_SOLANA_PRIZE_PROGRAMS, genesis: NETWORKS["solana-mainnet"].genesisHash } })
+
+export type PrizeReview = { readonly kind: "evm"; readonly factory: ReviewedPrizeFactory } | { readonly kind: "solana"; readonly program: ReviewedSolanaPrizeProgram; readonly genesis: string }
+
+export effect function prizeReviews() {
+  const shape = try PrizeFactories
+  const solana = shape.solana
+  return [
+    ...shape.factories.map((factory) => ({ kind: "evm" as const, factory })),
+    ...solana === undefined ? [] : solana.programs.map((program) => ({ kind: "solana" as const, program, genesis: solana.genesis })),
+  ] satisfies ReadonlyArray<PrizeReview>
+}
+
+export effect function prizeReviewOf(network: string) {
+  return (try prizeReviews()).find((review) => (review.kind === "evm" ? review.factory.network : review.program.network) === network)
+}
+
+export function prizeChainTarget(row: { readonly network: PrizeNetwork; readonly vault: string; readonly rule: "split" | "picks"; readonly stated_amount: string }, review: PrizeReview): PrizeChainTarget | undefined {
+  if (review.kind === "solana") return row.network === "solana-mainnet" ? { network: row.network, vault: row.vault, programId: review.program.programId, genesis: review.genesis, rule: row.rule, statedAmount: row.stated_amount } : undefined
+  return row.network === "solana-mainnet" ? undefined : { network: row.network, vault: row.vault, factory: review.factory.factory, rule: row.rule, statedAmount: row.stated_amount }
+}
 
 schema PotRow {
   readonly id: string
@@ -30,7 +63,7 @@ schema PotRow {
   readonly title: string
   readonly description: string
   readonly repositories: string
-  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly network: "base-mainnet" | "robinhood-mainnet" | "solana-mainnet"
   readonly token: string
   readonly rule: "split" | "picks"
   readonly stated_amount: string
@@ -86,6 +119,10 @@ schema ExcludedRow {
 const ExcludedIds = Schema.fromJsonString(Schema.Array(Schema.String))
 const U32_MAX = 4_294_967_295
 const wholePattern = /^[1-9][0-9]*$/u
+
+schema WalletRow {
+  readonly wallet_address: string
+}
 
 schema GitHubUserId {
   readonly id: number
@@ -154,20 +191,22 @@ effect function createCallOf(row: PotRow, factory: ReviewedPrizeFactory) {
   return { to: factory.factory, data: createPrizeCalldata(terms) }
 }
 
-effect function chainOf(row: PotRow, factory: ReviewedPrizeFactory | undefined, fresh: boolean) {
-  if (row.status !== "registered" || row.vault === null || factory === undefined) return undefined
-  return (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: row.rule, statedAmount: row.stated_amount }, { fresh }) catch () => undefined
+effect function chainOf(row: PotRow, review: PrizeReview | undefined, fresh: boolean) {
+  if (row.status !== "registered" || row.vault === null || review === undefined) return undefined
+  const target = prizeChainTarget({ ...row, vault: row.vault }, review)
+  if (target === undefined) return undefined
+  return (try PrizeChain).read(target, { fresh }) catch () => undefined
 }
 
 const isSponsor = (row: PotRow, viewer: string | undefined) => viewer === String(row.sponsor_github_id)
 
 effect function potOf(row: PotRow, statuses: ReadonlyMap<string, string>, viewer: string | undefined, registry = false) {
-  const factory = (try PrizeFactories).factories.find((entry) => entry.network === row.network)
+  const review = try prizeReviewOf(row.network)
   const stored = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
   const sponsor = isSponsor(row, viewer)
-  const creatable = row.status === "draft" && factory !== undefined && sponsor && (try nowSeconds()) < row.window_end
-  const createCall = creatable && factory !== undefined ? try createCallOf(row, factory) : undefined
-  const chain = registry ? undefined : try chainOf(row, factory, sponsor)
+  const creatable = row.status === "draft" && review?.kind === "evm" && sponsor && (try nowSeconds()) < row.window_end
+  const createCall = creatable && review?.kind === "evm" ? try createCallOf(row, review.factory) : undefined
+  const chain = registry ? undefined : try chainOf(row, review, sponsor)
   const deployment = registry && row.deployment !== null ? try Schema.decodeUnknownEffect(StoredDeployment)(row.deployment) : undefined
   return {
     id: row.id,
@@ -203,8 +242,7 @@ effect function existing(actor: { readonly githubId: string }, row: PotRow) {
 }
 
 export effect function createPrizePotFor(actor: { readonly githubId: string; readonly login: string }, input: PrizeDraftBody) {
-  const factories = (try PrizeFactories).factories
-  if (factories.length === 0) throw notOpen
+  if ((try prizeReviews()).length === 0) throw notOpen
   if (!requestKeyPattern.test(input.requestKey)) throw refusal(422, "request_key", "The request key must be 8 to 80 letters, digits, dashes or underscores.")
   const earlier = try potByKey(input.requestKey)
   if (earlier !== undefined) return try existing(actor, earlier)
@@ -214,7 +252,7 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
     repositories: input.repositories,
     network: input.network,
     rule: input.rule,
-    token: (input.token ?? NETWORKS[input.network].assets[0].address).toLowerCase(),
+    token: input.network === "solana-mainnet" ? input.token ?? NETWORKS[input.network].assets[0].address : (input.token ?? NETWORKS[input.network].assets[0].address).toLowerCase(),
     statedAmount: input.statedAmount,
     windowStart: input.windowStart,
     windowEnd: input.windowEnd,
@@ -224,13 +262,13 @@ export effect function createPrizePotFor(actor: { readonly githubId: string; rea
   const now = try nowSeconds()
   const checked = prizeDraftProblem(draft, now)
   if (checked !== null) throw refusal(422, checked, `The prize ${checked.replaceAll("_", " ")} is not valid.`)
-  const factory = factories.find((entry) => entry.network === draft.network)
-  if (factory === undefined) throw notOpen
+  if ((try prizeReviewOf(draft.network)) === undefined) throw notOpen
   const repositories: Array<typeof StoredRepository.Type> = []
   for (const name of draft.repositories) repositories.push(try listedRepository(name))
   if (new Set(repositories.map((repository) => repository.githubId)).size !== repositories.length) throw refusal(422, "repositories", "The prize repositories is not valid.")
   const excludedIds = [actor.githubId]
   for (const login of draft.excludedLogins) excludedIds.push(try actorIdOf(login))
+  for (const founder of try prizeFounders(repositories.map((repository) => repository.projectId))) if (!excludedIds.includes(founder)) excludedIds.push(founder)
   const id = `p_${(try randomId()).replaceAll("-", "")}`
   const token = draft.token
   const createdAt = new Date(now * 1000).toISOString()
@@ -252,11 +290,25 @@ export effect function prizePotList(all: boolean) {
   const found = try rows(PotRow, all
     ? sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' ORDER BY window_end ASC, id ASC`
     : sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_end > ${now} ORDER BY registered_at DESC, id DESC LIMIT ${listLimit}`)
-  const projectIds: string[] = []
-  const stored = new Map<string, ReadonlyArray<StoredRepository>>()
+  return try listedPots(found, all)
+}
+
+export effect function eventPoolList(projectId: string) {
+  const event = try prizeEvent(projectId)
+  if (event === undefined) return { pots: [] }
+  const found = try rows(PotRow, sql`SELECT ${potColumns} FROM prize_pots WHERE status = 'registered' AND window_start = ${event.start} AND window_end = ${event.deadline} ORDER BY registered_at, id`)
+  const pools: PotRow[] = []
   for (const row of found) {
     const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
-    stored.set(row.id, repositories)
+    if (eventPool("Registered", row.rule, row.window_start, row.window_end, event.start, event.deadline, repositories.length > 0 && repositories.every((repository) => repository.projectId === projectId))) pools.push(row)
+  }
+  return try listedPots(pools.slice(0, listLimit), false)
+}
+
+effect function listedPots(found: ReadonlyArray<PotRow>, all: boolean) {
+  const projectIds: string[] = []
+  for (const row of found) {
+    const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
     for (const repository of repositories) projectIds.push(repository.projectId)
   }
   const statuses = try statusesOf(projectIds)
@@ -268,12 +320,12 @@ export effect function prizePotList(all: boolean) {
   return { pots }
 }
 
-
-type Creation = { readonly kind: "pending" } | { readonly kind: "mismatch" } | { readonly kind: "forgotten" } | { readonly kind: "matched"; readonly vault: string; readonly owner: string; readonly deployment: typeof PinnedDeployment.Type }
+type Creation = { readonly kind: "pending" } | { readonly kind: "mismatch" } | { readonly kind: "forgotten" } | { readonly kind: "stranger" } | { readonly kind: "matched"; readonly vault: string; readonly owner: string; readonly deployment: typeof PinnedDeployment.Type | SolanaPrizePin }
 
 const pending = { kind: "pending" } as const
 const mismatch = { kind: "mismatch" } as const
 const forgotten = { kind: "forgotten" } as const
+const stranger = { kind: "stranger" } as const
 
 effect function creationAt(row: PotRow, factory: ReviewedPrizeFactory, factories: ReadonlyArray<ReviewedPrizeFactory>, hash: `0x${string}`, storedFor: number) {
   const rpc = try EvmRpc
@@ -294,7 +346,7 @@ effect function creationAt(row: PotRow, factory: ReviewedPrizeFactory, factories
   const record = try Effect.try(() => ({ start: BigInt(row.window_start), end: BigInt(row.window_end), deadline: BigInt(row.payout_deadline), stated: BigInt(row.stated_amount) }))
   const same = facts.windowStart === record.start && facts.windowEnd === record.end && facts.payoutDeadline === record.deadline
     && facts.rule === row.rule && facts.token === row.token.toLowerCase() && stated === record.stated
-  if (!same) return mismatch satisfies Creation
+  if (!same || row.network === "solana-mainnet") return mismatch satisfies Creation
   const network = NETWORKS[row.network]
   const deployment = {
     network: row.network, chain: network.chain, chainId: String(network.chainId), projectId: row.id, vault: created.vault, asset: facts.token, owner: created.owner,
@@ -308,8 +360,9 @@ effect function creationAt(row: PotRow, factory: ReviewedPrizeFactory, factories
 effect function creationOf(row: PotRow, factory: ReviewedPrizeFactory, factories: ReadonlyArray<ReviewedPrizeFactory>, hash: `0x${string}`, storedFor: number) {
   const unavailable = refusal(503, "chain_unavailable", "The chain could not be read. Retry.")
   const urls = try (try PaymentNetworks).urls(row.network)
-  if (urls === undefined) throw unavailable
-  const chainId = try Effect.try(() => BigInt(NETWORKS[row.network].chainId))
+  const network = row.network
+  if (urls === undefined || network === "solana-mainnet") throw unavailable
+  const chainId = try Effect.try(() => BigInt(NETWORKS[network].chainId))
   const read = effect {
     provide evmRpc({ urls, chainId }) {
       return try creationAt(row, factory, factories, hash, storedFor)
@@ -318,31 +371,96 @@ effect function creationOf(row: PotRow, factory: ReviewedPrizeFactory, factories
   return read catch effect () => { throw unavailable }
 }
 
+effect function sponsorWallets(row: PotRow) {
+  const found = try rows(WalletRow, sql`SELECT wallet_address FROM effective_payment_wallet_claims WHERE github_user_id = ${String(row.sponsor_github_id)} AND chain = 'solana'`)
+  return new Set(found.map((wallet) => wallet.wallet_address))
+}
+
+effect function solanaCreationAt(row: PotRow, program: ReviewedSolanaPrizeProgram, signature: Signature, storedFor: number) {
+  const rpc = try SolanaRpc
+  const fetched = try rpc.transaction(signature, "finalized")
+  if (fetched === undefined) {
+    if (storedFor < forgetSeconds) return pending satisfies Creation
+    const [status] = try rpc.signatureStatuses([signature])
+    return status === undefined ? forgotten satisfies Creation : pending satisfies Creation
+  }
+  if (fetched.meta.err) return mismatch satisfies Creation
+  const at = try Effect.try(() => prizeAddresses(program.programId as Address))
+  const created = prizeCreationsIn(fetched, at).filter((creation) => creation.prizeId === row.prize_id)
+  const [creation] = created
+  if (creation === undefined || created.length !== 1) return mismatch satisfies Creation
+  if (!creation.signed || !(try sponsorWallets(row)).has(creation.owner)) return stranger satisfies Creation
+  const prize = try Effect.try(() => at.prize(creation.owner, creation.prizeId))
+  if (prize !== creation.prize) return mismatch satisfies Creation
+  const network = NETWORKS["solana-mainnet"]
+  const pin = {
+    chain: "solana", kind: "prize", network: "solana-mainnet", programId: program.programId, prize, owner: creation.owner, prizeId: row.prize_id,
+    mint: creation.mint, networkDomain: program.networkDomain, genesisHash: network.genesisHash, splitSigner: program.splitSigner,
+  } satisfies SolanaPrizePin
+  const facts = verifySolanaPrize(pin, [program]) catch effect (error) => match (error) {
+    when DeploymentRefused: undefined;
+    default: throw error;
+  }
+  if (facts === undefined) return mismatch satisfies Creation
+  const record = try Effect.try(() => ({ start: BigInt(row.window_start), end: BigInt(row.window_end), deadline: BigInt(row.payout_deadline), stated: BigInt(row.stated_amount) }))
+  const same = facts.windowStart === record.start && facts.windowEnd === record.end && facts.payoutDeadline === record.deadline
+    && facts.rule === row.rule && facts.mint === row.token && facts.statedAmount === record.stated
+  if (!same) return mismatch satisfies Creation
+  return { kind: "matched", vault: prize, owner: creation.owner, deployment: { ...pin, splitSigner: facts.splitSigner } } satisfies Creation
+}
+
+effect function solanaCreationOf(row: PotRow, program: ReviewedSolanaPrizeProgram, genesis: string, signature: Signature, storedFor: number) {
+  const unavailable = refusal(503, "chain_unavailable", "The chain could not be read. Retry.")
+  const urls = try (try PaymentNetworks).urls("solana-mainnet")
+  if (urls === undefined) throw unavailable
+  const read = effect {
+    provide solanaRpc({ urls, genesis }) {
+      return try solanaCreationAt(row, program, signature, storedFor)
+    }
+  }
+  return read catch effect () => { throw unavailable }
+}
+
+function creationHash(row: PotRow, given: string): string | undefined {
+  if (row.network === "solana-mainnet") return base58Decode(given)?.length === 64 ? given : undefined
+  return transactionPattern.test(given) ? given.toLowerCase() : undefined
+}
+
 export effect function registerPrizeVaultFor(actor: { readonly githubId: string; readonly login: string }, id: string, transactionHash: string | undefined) {
-  const factories = (try PrizeFactories).factories
-  if (factories.length === 0) throw notOpen
+  if ((try prizeReviews()).length === 0) throw notOpen
   const row = try potById(id)
   if (row === undefined) throw refusal(404, "not_found", "No prize pot has this id.")
   if (String(row.sponsor_github_id) !== actor.githubId) throw refusal(403, "not_sponsor", "Only the sponsor of this prize pot can register its vault.")
-  const factory = factories.find((entry) => entry.network === row.network)
-  if (factory === undefined) throw notOpen
+  const review = try prizeReviewOf(row.network)
+  if (review === undefined) throw notOpen
   if (row.status === "registered") return { kind: "pot" as const, pot: try viewOf(row, actor.githubId) }
-  const given = transactionHash ?? row.creation_tx ?? ""
-  if (!transactionPattern.test(given)) throw refusal(422, "transaction_hash", "Send the creation transaction hash.")
-  const hash = given.toLowerCase() as `0x${string}`
+  const hash = creationHash(row, transactionHash ?? row.creation_tx ?? "")
+  if (hash === undefined) throw refusal(422, "transaction_hash", "Send the creation transaction hash.")
   const db = try D1
   const now = try nowSeconds()
   const storedAt = row.creation_tx === hash && row.creation_sent_at !== null ? row.creation_sent_at : now
-  try db.run(sql`UPDATE prize_pots SET creation_tx = ${hash}, creation_sent_at = ${storedAt}, status = 'sent' WHERE id = ${id} AND status != 'registered'`)
-  const creation = try creationOf(row, factory, factories, hash, now - storedAt)
-  if (creation.kind === "pending") return { kind: "sent" as const }
-  if (creation.kind === "mismatch" || creation.kind === "forgotten") {
-    try db.run(sql`UPDATE prize_pots SET creation_tx = NULL, creation_sent_at = NULL, status = 'draft' WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+  if (transactionHash !== undefined || row.status !== "sent" || row.creation_sent_at === null) {
+    try db.run(sql`UPDATE prize_pots SET creation_tx = ${hash}, creation_sent_at = ${storedAt}, status = 'sent' WHERE id = ${id} AND status != 'registered'`)
+  }
+  const creation = review.kind === "solana"
+    ? try solanaCreationOf(row, review.program, review.genesis, hash as Signature, now - storedAt)
+    : try creationOf(row, review.factory, (try PrizeFactories).factories, hash as `0x${string}`, now - storedAt)
+  if (creation.kind === "mismatch" || creation.kind === "forgotten" || creation.kind === "stranger") {
+    const cleared = try db.run(sql`UPDATE prize_pots SET creation_tx = NULL, creation_sent_at = NULL, status = 'draft' WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+    if (cleared === 0) {
+      const saved = try potById(id)
+      if (saved === undefined) return try die(new Error("prize pot disappeared during registration"))
+      if (saved.status === "sent") return { kind: "sent" as const }
+      if (saved.status === "registered") return { kind: "pot" as const, pot: try viewOf(saved, actor.githubId) }
+    }
     if (creation.kind === "forgotten") throw refusal(422, "transaction_unknown", "The network does not know this creation transaction. Enter the hash of the transaction that created the vault.")
+    if (creation.kind === "stranger") throw refusal(422, "creation_wallet", "The creation was not signed by a Solana wallet registered to the sponsor.")
     throw refusal(422, "vault_mismatch", "The created vault does not match this prize pot.")
   }
-  const registeredAt = new Date((try nowSeconds()) * 1000).toISOString()
-  try db.run(sql`UPDATE prize_pots SET vault = ${creation.vault}, owner = ${creation.owner}, deployment = ${JSON.stringify(creation.deployment)}, status = 'registered', registered_at = ${registeredAt} WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+  if (creation.kind === "matched") {
+    const registeredAt = new Date((try nowSeconds()) * 1000).toISOString()
+    try db.run(sql`UPDATE prize_pots SET vault = ${creation.vault}, owner = ${creation.owner}, deployment = ${JSON.stringify(creation.deployment)}, status = 'registered', registered_at = ${registeredAt} WHERE id = ${id} AND status = 'sent' AND creation_tx = ${hash}`)
+  }
   const saved = try potById(id)
   if (saved === undefined) return try die(new Error("prize pot disappeared during registration"))
   if (saved.status === "sent") return { kind: "sent" as const }
@@ -364,8 +482,10 @@ effect function pickActor(name: string) {
   return { actorId: String(user.id), login: user.login }
 }
 
-effect function freeOf(row: PotRow & { readonly vault: string }, factory: ReviewedPrizeFactory) {
-  const view = (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: row.rule, statedAmount: row.stated_amount }, { fresh: true }) catch effect () => {
+effect function freeOf(row: PotRow & { readonly vault: string }, review: PrizeReview) {
+  const target = prizeChainTarget(row, review)
+  if (target === undefined) throw notOpen
+  const view = (try PrizeChain).read(target, { fresh: true }) catch effect () => {
     throw refusal(503, "chain_unavailable", "The chain could not be read. Retry.")
   }
   if (view.picksBatches === undefined) throw refusal(503, "chain_unavailable", "The chain could not be read. Retry.")
@@ -374,39 +494,48 @@ effect function freeOf(row: PotRow & { readonly vault: string }, factory: Review
 
 const rewritable = (list: PicksListRow) => list.status === "refused" && list.refusal !== "already_signed"
 
-effect function samePicks(list: PicksListRow, picks: ReadonlyArray<PrizePick>) {
+effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined) {
+  if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
+  if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) return true
+  const resolved = pickActor(pick.login.trim()) catch () => undefined
+  return resolved?.actorId === entry.actorId
+}
+
+effect function samePicks(list: PicksListRow, picks: ReadonlyArray<PrizePick>, ordered: boolean) {
   const stored = try Schema.decodeUnknownEffect(StoredPicks)(list.entries)
   if (stored.length !== picks.length) return false
+  const unused = new Set(picks.keys())
   for (const [index, entry] of stored.entries()) {
-    const pick = picks[index]
-    if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
-    if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) continue
-    const resolved = pickActor(pick.login.trim()) catch () => undefined
-    if (resolved?.actorId !== entry.actorId) return false
+    let found: number | undefined = undefined
+    for (const candidate of ordered ? [index] : [...unused]) {
+      if (found === undefined && (try pickMatches(entry, picks[candidate]))) found = candidate
+    }
+    if (found === undefined) return false
+    unused.delete(found)
   }
   return true
 }
 
-effect function storedAnswer(list: PicksListRow, picks: ReadonlyArray<PrizePick>) {
-  if (!(try samePicks(list, picks))) throw refusal(409, "picks_pending", "This batch already has different picks waiting. Follow that list, or submit them again only if Slop refuses it.")
+effect function storedAnswer(list: PicksListRow, picks: ReadonlyArray<PrizePick>, ordered: boolean) {
+  if (!(try samePicks(list, picks, ordered))) throw refusal(409, "picks_pending", "This batch already has different picks waiting. Follow that list, or submit them again only if Slop refuses it.")
   return { listId: list.id, status: list.status, created: false }
 }
 
 export effect function submitPrizePicksFor(actor: { readonly githubId: string; readonly login: string }, id: string, input: PrizePicksBody) {
-  const factories = (try PrizeFactories).factories
-  if (factories.length === 0) throw notOpen
+  if ((try prizeReviews()).length === 0) throw notOpen
   const row = try potById(id)
   if (row === undefined) throw refusal(404, "not_found", "No prize pot has this id.")
   if (String(row.sponsor_github_id) !== actor.githubId) throw refusal(403, "not_sponsor", "Only the sponsor of this prize pot can submit picks.")
-  const factory = factories.find((entry) => entry.network === row.network)
-  if (factory === undefined) throw notOpen
+  const review = try prizeReviewOf(row.network)
+  if (review === undefined) throw notOpen
   const vault = row.vault
   if (row.status !== "registered" || vault === null || row.rule !== "picks") throw refusal(422, "not_picks", "This prize pot is not a registered picks pot.")
   const batch = input.batch
   const wrongBatch = refusal(422, "wrong_batch", "This is not the next batch of picks.")
   const wholeBatch = Number.isInteger(batch) && batch >= 1 && batch <= U32_MAX
   const earlier = wholeBatch ? try picksList(row.network, vault, batch) : undefined
-  if (earlier !== undefined && !rewritable(earlier)) return try storedAnswer(earlier, input.picks)
+  const ordered = row.network !== "solana-mainnet"
+  if (earlier !== undefined && !rewritable(earlier)) return try storedAnswer(earlier, input.picks, ordered)
   const now = try nowSeconds()
   if (now < row.window_end) throw refusal(422, "window_open", "Picks open when the window ends.")
   if (now >= row.payout_deadline) throw refusal(422, "past_deadline", "The payout deadline has passed.")
@@ -415,15 +544,16 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
   const overBalance = refusal(422, "over_balance", "The picks must be positive and fit the vault's free balance.")
   if (input.picks.some((pick) => !wholePattern.test(pick.amount))) throw overBalance
   if (!wholeBatch) throw wrongBatch
-  const chain = try freeOf({ ...row, vault }, factory)
+  const chain = try freeOf({ ...row, vault }, review)
   if (batch !== chain.batches + 1) throw wrongBatch
   const actors: Array<{ readonly actorId: string; readonly login: string }> = []
   for (const pick of input.picks) actors.push(try pickActor(pick.login))
   const actorIds = actors.map((entry) => entry.actorId)
   const stored = try first(ExcludedRow, sql`SELECT excluded_actor_ids FROM prize_pots WHERE id = ${id}`)
-  const recordExcluded = try Schema.decodeUnknownEffect(ExcludedIds)(stored?.excluded_actor_ids ?? "[]")
+  const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  const recordExcluded = [...new Set([...(try Schema.decodeUnknownEffect(ExcludedIds)(stored?.excluded_actor_ids ?? "[]")), ...(try prizeFounders(repositories.map((repository) => repository.projectId)))])]
   const excluded = new Set<string>([...recordExcluded, ...TEAM_GITHUB_IDS])
-  if (actorIds.some((actorId) => excluded.has(actorId))) throw refusal(422, "excluded_actor", "The sponsor, a sponsor-listed account and the team cannot be picked.")
+  if (actorIds.some((actorId) => excluded.has(actorId))) throw refusal(422, "excluded_actor", "The sponsor, a sponsor-listed account, a prize founder and the team cannot be picked.")
   if (new Set(actorIds).size !== actorIds.length) throw refusal(422, "duplicate", "An account is picked more than once.")
   const amounts = try Effect.try(() => input.picks.map((pick) => BigInt(pick.amount)))
   const total = amounts.reduce((sum, amount) => sum + amount, 0n)
@@ -432,9 +562,10 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
     actorId: actors[index]?.actorId ?? "",
     login: actors[index]?.login ?? "",
     gross: String(amounts[index] ?? 0n),
-    sourceDigest: pickSourceDigest(vault as EvmAddress, batch, BigInt(actors[index]?.actorId ?? "0")),
+    sourceDigest: row.network === "solana-mainnet" ? pickSourceDigestSolana(vault as Address, batch, BigInt(actors[index]?.actorId ?? "0")) : pickSourceDigest(vault as EvmAddress, batch, BigInt(actors[index]?.actorId ?? "0")),
     reason: pick.reason.trim(),
   })))
+  if (!ordered) entries.sort((left, right) => left.sourceDigest < right.sourceDigest ? -1 : left.sourceDigest > right.sourceDigest ? 1 : 0)
   const listId = earlier?.id ?? `pl_${row.network}_${vault}_picks_${batch}`
   const createdAt = new Date(now * 1000).toISOString()
   const written = try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (${listId}, ${row.network}, ${vault}, 'picks', ${batch}, ${JSON.stringify(entries)}, ${JSON.stringify(recordExcluded)}, ${String(total)}, ${entries.length}, 'ready', ${createdAt})
@@ -442,7 +573,7 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
     WHERE prize_award_lists.status = 'refused' AND prize_award_lists.refusal <> 'already_signed'`)
   const saved = try picksList(row.network, vault, batch)
   if (saved === undefined) return try die(new Error("picks list was not saved"))
-  if (written === 0) return try storedAnswer(saved, input.picks)
+  if (written === 0) return try storedAnswer(saved, input.picks, ordered)
   return { listId: saved.id, status: saved.status, created: true }
 }
 
@@ -482,7 +613,10 @@ export const prizePotRoutes = Layer.mergeAll(
     return json({ listId: answer.listId, status: answer.status }, answer.created ? 201 : 200)
   }),
   handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
-  handle(prizePots, (input) => prizePotList(input.query.get("all") === "1")),
+  handle(prizePots, (input) => {
+    const project = input.query.get("project")
+    return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)
+  }),
   handle(prizePot, (input) => effect {
     const viewer = (try Caller).current() catch () => undefined
     return try prizePotRead(input.params.id ?? "", viewer?.githubId)

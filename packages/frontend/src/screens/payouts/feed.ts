@@ -70,7 +70,6 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
   return feed;
 }
 
-/** What `follow` last published on `runtime` for `key`, kept across a restart until it publishes again; it runs while a component shows it, and `publish` replaces it until the next restart. */
 export function useFeed<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key: string, follow: Follow<A, E, R>): Fed<A> & Pick<Feed<A>, "restart" | "publish"> {
   const feed = feedOf(runtime, key, follow);
   const shown = useSyncExternalStore(feed.subscribe, () => feed.shown, () => feed.shown);

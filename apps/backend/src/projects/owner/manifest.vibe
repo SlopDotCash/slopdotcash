@@ -1,9 +1,12 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { Refused } from "@repo/platform/http"
-import { type Project, prospectiveShare } from "../../../gen/backend__projects.effect.vibe"
+import { type Event as ProjectEvent, type Project, initial as initialProject, machineOver as projectMachineOver, ownerPledgeChange, prizeOpens, prospectiveShare } from "../../../gen/backend__projects.effect.vibe"
+import { securityFeeOnTopBasisPoints } from "../../../gen/settlement__money.ts"
 import { postProjects, putProjectsById } from "../../client/refusals.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 import { fieldsCompleteOf, monthOf, shareHistoryOf, shareOfReward } from "../store/codec.vibe"
 import { manifestOf } from "../store/rows.vibe"
+import { canonical, prizeTermsOf } from "./definition.ts"
 import { type Json, objectOf } from "./revisionChanges.ts"
 
 type Row = { readonly status: number; readonly error: string; readonly message?: string; readonly headers?: Readonly<Record<string, string>> }
@@ -48,8 +51,11 @@ function fundingCommitments(manifest: Json): ReadonlyArray<unknown> {
   return list(objectOf(manifest.funding)?.commitments)
 }
 
-export effect function newProjectRefusal(manifest: Json, actor: Creator, storedApplication: boolean) {
+export effect function newProjectRefusal(manifest: Json, actor: Creator, storedApplication: boolean, nowIso: string) {
   const reward = objectOf(manifest.reward) ?? {}
+  const prize = reward.kind === "external-prize-share"
+  const prizeTerms = prizeTermsOf(manifest)
+  const founder = Number(actor.githubId)
   const reviewBudget = reward.kind === "monthly-pool" ? objectOf(reward.reviewBudget) : undefined
   const skill = objectOf(manifest.skill)
   const reviewSkill = objectOf(manifest.reviewSkill)
@@ -69,13 +75,17 @@ export effect function newProjectRefusal(manifest: Json, actor: Creator, storedA
     [try fieldsComplete(manifest), "Complete the contribution rules that generate the project skills"],
     [authority?.state === "unverified" && authority.proof === null, "Repository receipt authority is added in a later revision with its proof"],
     [objectOf(terms?.receiptPolicy)?.state === "pending-authority-activation", "Receipt policy activates only after repository receipt authority"],
-    [terms?.externalPrize === null, "External prizes are not offered through self-service setup"],
+    [!prize || prizeTerms !== undefined, "An external prize records its deadline and the founder's pledge"],
+    [prizeTerms === undefined || prizeTerms.rulesRecorded, "An external prize records its rules with their SHA-256"],
+    [prizeTerms === undefined || prizeTerms.founder === founder, "The founder's pledge names the account that creates the project"],
+    [prizeTerms === undefined || prizeOpens(founder, Date.parse(nowIso), prizeTerms), "An external prize is created before its event starts"],
     [
-      reward.kind === "monthly-pool" &&
-        reward.paymentMode === "disabled" &&
-        reward.committedMinor === "0" &&
-        reward.fundingState === "pledged" &&
-        (reviewBudget === undefined || (storedApplication && reviewBudget.paymentMode === "disabled" && reviewBudget.committedMinor === "0" && reviewBudget.fundingState === "pledged")),
+      prize ||
+        (reward.kind === "monthly-pool" &&
+          reward.paymentMode === "disabled" &&
+          reward.committedMinor === "0" &&
+          reward.fundingState === "pledged" &&
+          (reviewBudget === undefined || (storedApplication && reviewBudget.paymentMode === "disabled" && reviewBudget.committedMinor === "0" && reviewBudget.fundingState === "pledged"))),
       "A new project may only pledge a monthly amount with payments disabled; a separate review budget is not offered",
     ],
     [reward.maintainerShareHistory === undefined, "A new project has no maintainer share history; set only the maintainer share"],
@@ -90,7 +100,7 @@ export effect function newProjectRefusal(manifest: Json, actor: Creator, storedA
   if (broken !== undefined) return broken[1] === "Root skill publication is retired; project skills are served at /projects/<id>/SKILL.md" ? refusal(putProjectsById.invalidManifestRootSkillPublicationIs) : broken[1] === "A new project is not catching up on reviews; start it from the project's settings once it is listed" ? refusal(postProjects.catchUpRefusedANewProjectIs) : invalidManifest(broken[1])
   if (program === undefined) return undefined
   const split = objectOf(program.split)
-  if (split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0) return refusal(postProjects.securitySplitRestricted)
+  if (split?.researcherBasisPoints !== 10000 || split.slopBasisPoints !== securityFeeOnTopBasisPoints) return refusal(postProjects.securitySplitRestricted, `A new bounty pays the researcher the whole award and charges its sponsor Slop's ${securityFeeOnTopBasisPoints / 100}% security fee on top`)
   const approvers = objectOf(program.approvers)
   const people = [...list(approvers?.technical), ...list(approvers?.financial), ...list(approvers?.dispute)].map((person) => objectOf(person) ?? {})
   const sponsor = objectOf(program.sponsor)
@@ -182,16 +192,33 @@ function withProspectiveShare(project: Project, before: Json, after: Json, nowIs
   return { ...after, maintainerShareHistory: history.map((entry) => ({ throughCycle: cycleText(entry.throughMonth), basisPoints: entry.basisPoints })) }
 }
 
-export function prospectiveFinancialChange(previous: Json, next: Json, nowIso: string, project: Project): Json | Refused {
+function withPledge(reward: Json, basisPoints: number): Json {
+  const external = objectOf(reward.externalOpportunity) ?? {}
+  return { ...reward, externalOpportunity: { ...external, founderPledge: { ...(objectOf(external.founderPledge) ?? {}), basisPoints } } }
+}
+
+function prizePledgeChange(previous: Json, next: Json, nowIso: string, by: number): Json | Refused {
+  const prior = prizeTermsOf(previous)
+  const following = prizeTermsOf(next)
   const before = objectOf(previous.reward) ?? {}
   const after = objectOf(next.reward) ?? {}
+  const others = (manifest: Json) => canonical([manifest.funding, manifest.escrow, manifest.rewardAsset, manifest.securityBounty])
+  if (prior === undefined || following === undefined || following.pledge === prior.pledge || others(previous) !== others(next) || canonical(withPledge(before, following.pledge)) !== canonical(after)) return refusal(putProjectsById.financialChangeRestricted, "Only the founder's pledge of an external prize changes through owner self-service")
+  if (!ownerPledgeChange(by, Date.parse(nowIso), prior, following)) return refusal(putProjectsById.financialChangeRestricted, by === prior.founder ? "The founder's pledge cannot be lowered once the event has started" : "Only the founder changes the founder's pledge")
+  return next
+}
+
+export function prospectiveFinancialChange(previous: Json, next: Json, nowIso: string, project: Project, by: number): Json | Refused {
+  const before = objectOf(previous.reward) ?? {}
+  const after = objectOf(next.reward) ?? {}
+  if (before.kind === "external-prize-share" && after.kind === "external-prize-share") return prizePledgeChange(previous, next, nowIso, by)
   if (before.kind !== "monthly-pool" || after.kind !== "monthly-pool") return financialRestricted(putProjectsById.financialChangeRestrictedOnlyAMonthlyReward)
   if (!sameValue(before.reviewBudget, after.reviewBudget)) return financialRestricted(putProjectsById.financialChangeRestrictedASeparateReviewBudget)
   if (!sameValue(previous.funding, next.funding)) return financialRestricted(putProjectsById.financialChangeRestrictedFundingRoutesDoNot)
   const previousEscrow = objectOf(chainEscrow(previous.escrow))
   const nextEscrow = objectOf(chainEscrow(next.escrow))
   if (!sameValue(previousEscrow?.deployments ?? [], nextEscrow?.deployments ?? [])) return financialRestricted(putProjectsById.financialChangeRestrictedUseVaultSetupTo)
-  const funded = before.fundingState === "committed" || positiveMinor(before.committedMinor) || before.paymentMode === "enabled" || list(objectOf(previous.escrow)?.deployments).length > 0 || list(objectOf(previous.funding)?.addresses).length > 0 || fundingCommitments(previous).length > 0
+  const funded = before.fundingState === "committed" || positiveMinor(before.committedMinor) || before.paymentMode === "enabled" || list(objectOf(previous.escrow)?.deployments).filter((entry) => objectOf(entry)?.kind !== "prize").length > 0 || list(objectOf(previous.funding)?.addresses).length > 0 || fundingCommitments(previous).length > 0
   if (funded && (!sameValue(previous.rewardAsset, next.rewardAsset) || !sameValue(previousEscrow, nextEscrow))) return financialRestricted(putProjectsById.financialChangeRestrictedAFundedProjectKeeps)
   const assetChanged = !sameValue(previous.rewardAsset, next.rewardAsset) || before.chain !== after.chain || before.currency !== after.currency
   if (!sameValue(before.maintainerShareHistory, after.maintainerShareHistory)) return refusal(putProjectsById.financialChangeRestrictedTheMaintainerShareHistory)
@@ -214,4 +241,14 @@ export function prospectiveFinancialChange(previous: Json, next: Json, nowIso: s
 
 export function nextUtcMonthStart(nowIso: string): string {
   return `${shiftPeriod(utcPeriod(nowIso), 1)}-01T00:00:00.000Z`
+}
+
+export effect function projectLifecycleSession(start: Project = initialProject) {
+  const held = try Ref.make(start)
+  const machine = try projectMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  return {
+    get: () => machine.get(),
+    send: (event: ProjectEvent, by: number) => machine.send(event, signedIn(by)),
+    receive: (input: unknown, by: number) => machine.receive(input, signedIn(by)),
+  }
 }

@@ -19,23 +19,14 @@ import type { FundingDeployment, FundingProject } from "./project.schema.ts";
 import { useFollowed } from "./VaultActions.tsx";
 
 export type VaultMonthLockProps = {
-  /** The project whose vault this is. */
   project: FundingProject;
-  /** The registered vault on one network. */
   deployment: FundingDeployment;
-  /** The UTC month, `YYYY-MM`, of the page's vault runtime. */
   period: string;
-  /** The vault's row in the cached finalized pool-funding read. */
   row: FundingVault;
-  /** The vault's free funds in the finalized totals snapshot, or null where it reports none. */
   free: bigint | null;
-  /** The vault asset's decimals from the totals snapshot. */
   decimals: number;
-  /** The wallet connected in the vault's funding form. */
   wallet: Connection | undefined;
-  /** The project's monthly amount: the smallest lock that funds a month. */
   monthlyMinor: bigint;
-  /** Called once a lock or release is included, to read the vault again. */
   onLocked: () => void;
 };
 

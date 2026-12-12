@@ -13,6 +13,5 @@ export const meta: ComponentMeta<ListItemProps> = {
       actions: <Button size="sm" variant="outline">Details</Button>,
     },
   },
-  // A list item belongs in a list.
   decorator: (story) => <ul>{story()}</ul>,
 };

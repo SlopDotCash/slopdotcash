@@ -6,12 +6,14 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { keccak256 } from "viem";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
+import { trimmedCharacters } from "../prizes/record.ts";
 
 export const SPLIT_REVIEW_SECONDS = 72n * 3600n;
 export const SPLIT_MARGIN_SECONDS = 24n * 3600n;
 export const BACKSTOP_SECONDS = 90n * 86400n;
 export const REASON_MIN = 20;
 export const REASON_MAX = 500;
+const reasonLengthOk = (length: number): boolean => length >= REASON_MIN && length <= REASON_MAX;
 
 export type PrizeRefusal =
   | "signer_not_split_signer"
@@ -51,11 +53,13 @@ export interface PrizeVaultView {
   readonly freeBalance: bigint;
 }
 
+export type PrizeTimingView = Pick<PrizeVaultView, "rule" | "windowEnd" | "payoutDeadline" | "finalizedTime" | "now" | "split" | "picksBatches">;
+
 export type PrizePrecheck = { readonly kind: "wait" } | { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "entries"; readonly awards: ReadonlyArray<PrizeAward>; readonly excluded: ReadonlyArray<bigint> };
 
 export type PrizeDecision = { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "sign"; readonly plan: PrizeListPlan };
 
-const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
+export const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
 const wait = { kind: "wait" } as const;
 
 /** @throws {never} */
@@ -72,7 +76,7 @@ function excludedIds(text: string): ReadonlyArray<bigint> | undefined {
 }
 
 /** @throws {never} */
-function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+function splitTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "wait" | undefined {
   const split = view.split;
   if (split === undefined || row.sequence <= split.round) return "wrong_round";
   if (row.sequence > split.round + 1) return "wait";
@@ -85,7 +89,7 @@ function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "w
 }
 
 /** @throws {never} */
-function picksTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+function picksTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "wait" | undefined {
   if (view.picksBatches === undefined || row.sequence <= view.picksBatches) return "wrong_batch";
   if (row.sequence > view.picksBatches + 1) return "wait";
   if (view.now >= view.payoutDeadline) return "past_deadline";
@@ -93,7 +97,7 @@ function picksTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "w
 }
 
 /** @throws {never} */
-export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePrecheck {
+export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePrecheck {
   if (row.kind !== view.rule) return refused("wrong_kind");
   if (view.finalizedTime < view.windowEnd) return wait;
   const timing = row.kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
@@ -103,7 +107,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePre
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
   if (row.kind === "picks") {
-    if (parsed.reasons.some((reason) => reason === undefined || reason.trim().length < REASON_MIN || reason.length > REASON_MAX)) return refused("reason_missing");
+    if (parsed.reasons.some((reason) => reason === undefined || !reasonLengthOk(trimmedCharacters(reason)))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
   return { kind: "entries", awards: parsed.awards, excluded };

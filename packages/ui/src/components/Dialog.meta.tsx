@@ -27,7 +27,6 @@ export const meta: ComponentMeta<DialogProps> = {
   play: {
     // spec/ui/controls.md, "A dialog takes focus when it opens, keeps it inside, and gives it back to its trigger when dismissed"
     Default: async () => {
-      // Focus goes back a moment after the dialog closes.
       const trigger = screen.getByRole("button", { name: "Delete" });
       trigger.focus();
       await userEvent.keyboard("{Enter}");

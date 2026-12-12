@@ -36,5 +36,8 @@
     "uqr": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "vibestack/studio/spec"
+  ]
 }

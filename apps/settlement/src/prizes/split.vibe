@@ -5,20 +5,22 @@ import { answered, handle, json, refuse } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { WindowLedger } from "@repo/ports/points"
+import type { Address } from "@repo/platform/chain/solana"
 import type { EvmAddress } from "../chain/evm/abi.ts"
 import { type PrizeSplitRun, prizeSplitsRoute } from "../client/operator.vibe"
 import { ReservedAwardFeedAccess } from "../operator/reservedAwards.vibe"
 import { backstopSeconds, cut, kept, splitStep, standingsView } from "../../gen/settlement__prizePots.effect.vibe"
 import { PrizeChain } from "./chainView.vibe"
+import { prizeFounders } from "./events.vibe"
 import { type PrizeStanding, prizeStandings } from "./client.vibe"
-import { PrizeFactories } from "./pots.vibe"
+import { prizeChainTarget, prizeReviewOf } from "./pots.vibe"
 import { estimateShare, proposedOrder, rankedWeights, splitList } from "./splitList.ts"
 
 const potsPerCall = 10
 
 schema SplitPotRow {
   readonly id: string
-  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly network: "base-mainnet" | "robinhood-mainnet" | "solana-mainnet"
   readonly vault: string | null
   readonly repositories: string
   readonly excluded_actor_ids: string
@@ -75,13 +77,16 @@ effect function windowOf(row: SplitPotRow, until: number, complete: boolean) {
 }
 
 effect function excludedOf(row: SplitPotRow) {
-  return new Set<string>([...TEAM_GITHUB_IDS, ...(try Schema.decodeUnknownEffect(StoredIds)(row.excluded_actor_ids))])
+  const repositories = try Schema.decodeUnknownEffect(StoredRepositories)(row.repositories)
+  return [...new Set([...(try Schema.decodeUnknownEffect(StoredIds)(row.excluded_actor_ids)), ...(try prizeFounders(repositories.map((repository) => repository.projectId)))])]
 }
+
+const barred = (excluded: ReadonlyArray<string>) => new Set<string>([...TEAM_GITHUB_IDS, ...excluded])
 
 effect function record(run: PrizeSplitRun) {
   const at = try isoNow()
   try (try D1).run(sql`INSERT INTO prize_split_runs (pot_id, outcome, round, recipients, cut, checked_at) VALUES (${run.id}, ${run.outcome}, ${run.round ?? null}, ${run.recipients ?? null}, ${run.cut ?? null}, ${at})
-    ON CONFLICT (pot_id) DO UPDATE SET outcome = excluded.outcome, round = excluded.round, recipients = excluded.recipients, cut = excluded.cut, checked_at = excluded.checked_at`)
+    ON CONFLICT (pot_id) DO UPDATE SET outcome = excluded.outcome, round = excluded.round, recipients = COALESCE(excluded.recipients, prize_split_runs.recipients), cut = COALESCE(excluded.cut, prize_split_runs.cut), checked_at = excluded.checked_at`)
   if (run.outcome !== "window_open") try Effect.logInfo("prize_split_step", { id: run.id, outcome: run.outcome, round: run.round ?? 0 })
   return run
 }
@@ -101,11 +106,12 @@ effect function scorePot(pot: SplitPotRow) {
   const vault = pot.vault ?? ""
   const row = { ...pot, vault }
   const base = { id: row.id, vault, network: row.network }
-  const factory = (try PrizeFactories).factories.find((entry) => entry.network === row.network)
-  if (factory === undefined) return try record({ ...base, outcome: "not_open" })
+  const review = try prizeReviewOf(row.network)
+  const target = review === undefined ? undefined : prizeChainTarget({ ...row, rule: "split" }, review)
+  if (target === undefined) return try record({ ...base, outcome: "not_open" })
   const now = try nowSeconds()
   if (now < row.window_end) return try record({ ...base, outcome: "window_open" })
-  const chain = (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: "split", statedAmount: row.stated_amount }, { fresh: true }) catch () => undefined
+  const chain = (try PrizeChain).read(target, { fresh: true }) catch () => undefined
   if (chain === undefined) return try record({ ...base, outcome: "waiting:chain" })
   const split = chain.split
   const round = split?.round ?? 0
@@ -117,18 +123,19 @@ effect function scorePot(pot: SplitPotRow) {
   const stepWith = (dataComplete: boolean, provisional: boolean) =>
     splitStep(now, row.window_end, chain.frozen, committed, round, closedRound, next?.status ?? "none", next?.refusal ?? "", dataComplete, provisional, freeSign)
   const early = stepWith(true, false)
-  if (early !== "WriteList" && early !== "RatingsPending") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
+  if (early !== "WriteList" && early !== "RatingsPending" && early !== "Unfunded") return try record({ ...base, outcome: stepOutcome[early] ?? early, round: round + 1 })
   const window = try windowOf(row, row.window_end, true)
   if (window.kind === "wait") return try record({ ...base, outcome: `waiting:${window.reason}`, round: round + 1 })
-  const excludedIds = try excludedOf(row)
+  const excluded = try excludedOf(row)
+  const excludedIds = barred(excluded)
   const step = stepWith(true, window.provisionalIds.some((id) => !excludedIds.has(id)))
   if (step !== "WriteList") return try record({ ...base, outcome: stepOutcome[step] ?? step, round: round + 1 })
-  const list = try Effect.try(() => splitList(row.vault as EvmAddress, free, window.weights, excludedIds))
+  const at = row.network === "solana-mainnet" ? { network: row.network, vault: row.vault as Address } : { network: row.network, vault: row.vault as EvmAddress }
+  const list = try Effect.try(() => splitList(at, free, window.weights, excludedIds))
   if (list === undefined) return try record({ ...base, outcome: "no_work", round: round + 1 })
   const sequence = round + 1
   const id = `pl_${row.network}_${row.vault}_split_${sequence}`
   const createdAt = try isoNow()
-  const excluded = try Schema.decodeUnknownEffect(StoredIds)(row.excluded_actor_ids)
   const written = try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (${id}, ${row.network}, ${row.vault}, 'split', ${sequence}, ${JSON.stringify(list.entries)}, ${JSON.stringify(excluded)}, ${String(list.total)}, ${list.entries.length}, 'ready', ${createdAt})
     ON CONFLICT (network, vault, kind, sequence) DO UPDATE SET entries = excluded.entries, excluded_actor_ids = excluded.excluded_actor_ids, total = excluded.total, count = excluded.count, status = 'ready', refusal = NULL, attestation = NULL, signer = NULL, signed_at = NULL, created_at = excluded.created_at
     WHERE prize_award_lists.status = 'refused' AND prize_award_lists.refusal IN ('over_balance', 'source_used')`)
@@ -183,7 +190,7 @@ export const PrizeSplitRoutes = HttpRouter.add("*", prizeSplitsRoute.path, answe
 effect function liveStandings(row: SplitPotRow, now: number) {
   const window = try windowOf(row, Math.min(now, row.window_end), false)
   if (window.kind === "wait") return { standings: [] as PrizeStanding[], waiting: window.reason }
-  const ranked = rankedWeights(window.weights, try excludedOf(row))
+  const ranked = rankedWeights(window.weights, barred(try excludedOf(row)))
   const shown = ranked.slice(0, kept(ranked.length))
   const total = shown.reduce((sum, weight) => sum + weight.points, 0)
   const stated = row.stated_amount

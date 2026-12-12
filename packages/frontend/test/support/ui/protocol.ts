@@ -17,6 +17,7 @@ export type Role =
   | "main"
   | "menuitem"
   | "navigation"
+  | "radio"
   | "region"
   | "status"
   | "switch"
@@ -111,7 +112,7 @@ export type Method = "GET" | "POST" | "PUT";
 
 export type Permission = "admin" | "maintain" | "write" | "triage" | "read" | "none";
 
-export type Bucket = "VETTING_EVIDENCE" | "PRIVATE_TRACES";
+export type Bucket = "VETTING_EVIDENCE" | "SECURITY_REPORTS" | "PRIVATE_TRACES";
 
 export interface Roles {
   readonly ADMIN_GITHUB_IDS: string;

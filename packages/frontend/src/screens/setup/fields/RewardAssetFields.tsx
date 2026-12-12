@@ -19,7 +19,6 @@ export type RewardAssetFieldsProps = {
 
 const networkMark = (chain: Chain) => <NetworkMark network={CHAIN_NAMES[chain]} size="sm" />;
 
-/** The same asset choices for monthly rewards and private bounties. */
 export function RewardAssetFields({ choice, onChange, error, networkFixed, compact = false, networkError, namePrefix = "" }: RewardAssetFieldsProps) {
   const fieldName = (name: string) => (namePrefix ? `${namePrefix}-${name}` : name);
   const network = rewardNetwork(choice.network);

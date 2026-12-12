@@ -104,9 +104,9 @@ export function plain(v: Json, carrying: (tag: string) => boolean): Json {
     const n = Number(v["#bigint"]);
     return Number.isSafeInteger(n) ? n : fail(`an instance holds the integer ${v["#bigint"]}, beyond 2^53, where TypeScript cannot hold it exactly`);
   }
-  if (Array.isArray(v["#set"])) return v["#set"].map(next).sort((a: Json, b: Json) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  if (Array.isArray(v["#set"])) return v["#set"].map((item: Json) => { const p = next(item); return { p, k: JSON.stringify(p) }; }).sort((a: { k: string }, b: { k: string }) => (a.k < b.k ? -1 : a.k > b.k ? 1 : 0)).map((x: { p: Json }) => x.p);
   if (Array.isArray(v["#tup"])) return v["#tup"].map(next);
-  if (Array.isArray(v["#map"])) return Object.fromEntries(v["#map"].map(([k, x]: [Json, Json]) => [String(typeof next(k) === "object" ? JSON.stringify(next(k)) : next(k)), next(x)]));
+  if (Array.isArray(v["#map"])) return Object.fromEntries(v["#map"].map(([k, x]: [Json, Json]) => { const key = next(k); return [String(typeof key === "object" ? JSON.stringify(key) : key), next(x)]; }));
   if (typeof v.tag === "string" && Object.keys(v).length === 2 && "value" in v) {
     const empty = Array.isArray(v.value?.["#tup"]) && !v.value["#tup"].length;
     return empty ? (carrying(v.tag) ? { tag: v.tag } : v.tag) : { tag: v.tag, value: next(v.value) };
@@ -144,9 +144,11 @@ export const derivedField = (rule: string) => rule[7].toLowerCase() + rule.slice
 
 /**
  * An instance in gen/<name>.ts: an interface of exactly its value, named after it, so that a compiler's message names
- * the instance and does not print it, and the constant of that type.
+ * the instance and does not print it, and the constant of that type. A proof has nothing to say of an instance, which
+ * the kind's rules checked at gen, and LemmaScript cannot read a tuple of records: it knows the type by a name alone
+ * and leaves the constant out.
  */
 export function instanceTs(name: string, value: Json, doc: string): string[] {
   const fields = Object.entries(value).map(([k, x]) => `readonly ${JSON.stringify(k)}: ${literalType(x)}`).join("; ");
-  return [``, `${doc}export interface ${instanceType(name)} { ${fields} }`, `${doc}export const ${name}: ${instanceType(name)} = ${JSON.stringify(value)};`];
+  return [``, `${doc}//@ declare-type ${instanceType(name)} = string`, `export interface ${instanceType(name)} { ${fields} }`, `${doc}//@ skip`, `export const ${name}: ${instanceType(name)} = ${JSON.stringify(value)};`];
 }

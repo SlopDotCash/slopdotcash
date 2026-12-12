@@ -15,5 +15,16 @@
     "randomWalks": 1000
   },
   "templateCheckScope": "Source-independent template tests and greeting driver. Verified separately before the final specification-only changes.",
-  "wholeTreeCheck": "Running separately. This report is generation and typechecking evidence."
+  "wholeTreeCheck": {
+    "status": "passed",
+    "commit": "886ed0a8f82d1a7083f3fc981059bbe76564ba31",
+    "run": "https://github.com/SlopDotCash/slopdotcash/actions/runs/47605505065",
+    "commands": [
+      "pnpm all build --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream",
+      "pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream"
+    ],
+    "generationAndTypes": "model passed for 292 documents and types passed for the root and 12 packages against the regenerated contract",
+    "record": "formal/validation/full-tree/current-proof-coverage.json, wholeTreeCheck",
+    "scope": "The checks above, at checkedCommit, are the earlier generation and typechecking evidence. The whole-tree run is at its own commit and does not re-certify checkedCommit."
+  }
 }

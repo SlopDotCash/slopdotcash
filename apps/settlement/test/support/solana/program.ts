@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { Effect } from "effect";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { type Address, type Blockhash, type Signature, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, addressOf, base64Encode, findPda } from "@repo/platform/chain/solana";
@@ -19,8 +19,11 @@ export interface Keypair {
   readonly seed: Uint8Array;
 }
 
-export interface EscrowChain extends AsyncDisposable {
+export interface ValidatorChain {
   readonly validator: Validator;
+}
+
+export interface EscrowChain extends AsyncDisposable, ValidatorChain {
   readonly program: Address;
   readonly payer: Keypair;
   readonly upgradeAuthority: Keypair;
@@ -57,7 +60,7 @@ function replaced(bytes: Uint8Array, from: Uint8Array, to: Uint8Array): Uint8Arr
   return copy;
 }
 
-function classicMint(authority: Address): Uint8Array {
+export function classicMint(authority: Address): Uint8Array {
   const data = new Uint8Array(82);
   data.set(u32le(1), 0);
   data.set(keyBytes(authority), 4);
@@ -67,7 +70,7 @@ function classicMint(authority: Address): Uint8Array {
   return data;
 }
 
-function tokenAccount(mint: Address, owner: Address, extensions: Uint8Array | undefined): Uint8Array {
+export function tokenAccount(mint: Address, owner: Address, extensions: Uint8Array | undefined): Uint8Array {
   const data = new Uint8Array(extensions === undefined ? 165 : 166 + extensions.length);
   data.set(keyBytes(mint), 0);
   data.set(keyBytes(owner), 32);
@@ -106,7 +109,7 @@ function prePledgeProject(owner: Address, mint: Address, bump: number): Uint8Arr
   return data;
 }
 
-function programAccounts(program: Address, authority: Address, code: Uint8Array) {
+export function programAccounts(program: Address, authority: Address, code: Uint8Array) {
   const data = programDataAddress(program);
   const header = new Uint8Array(45);
   header.set(u32le(3), 0);
@@ -170,12 +173,12 @@ export async function escrowChain(): Promise<EscrowChain> {
   }
 }
 
-async function blockhash(chain: EscrowChain): Promise<Blockhash> {
+async function blockhash(chain: ValidatorChain): Promise<Blockhash> {
   const latest = await chain.validator.rpc("getLatestBlockhash", [{ commitment: "finalized" }]) as { readonly value: { readonly blockhash: Blockhash } };
   return latest.value.blockhash;
 }
 
-export async function signedTransaction(chain: EscrowChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair>): Promise<Uint8Array> {
+export async function signedTransaction(chain: ValidatorChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair>): Promise<Uint8Array> {
   const compiled = compileLegacy({ payer: payer.address, blockhash: await blockhash(chain), instructions });
   if (compiled.kind === "refused") throw new Error(`The codec refused the transaction: ${compiled.issue}`);
   let wire = unsignedTransaction(compiled.message);
@@ -188,7 +191,7 @@ export async function signedTransaction(chain: EscrowChain, payer: Keypair, inst
   return wire;
 }
 
-export async function submitWire(chain: EscrowChain, wire: Uint8Array): Promise<Signature> {
+export async function submitWire(chain: ValidatorChain, wire: Uint8Array): Promise<Signature> {
   const signature = transactionId(wire);
   if (signature === undefined) throw new Error("The transaction has no fee payer signature");
   const sent = await chain.validator.rpc("sendTransaction", [base64Encode(wire), { encoding: "base64", preflightCommitment: "confirmed" }]);
@@ -198,22 +201,22 @@ export async function submitWire(chain: EscrowChain, wire: Uint8Array): Promise<
     const status = statuses.value[0];
     if (status && status.err !== null) throw new Error(`${signature} failed: ${JSON.stringify(status.err)}`);
     if (status?.confirmationStatus === "finalized") return signature;
-    await sleep(100);
+    await Effect.runPromise(Effect.sleep(100));
   }
   throw new Error(`${signature} was not finalized within 60 seconds`);
 }
 
-export async function submit(chain: EscrowChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []): Promise<Signature> {
+export async function submit(chain: ValidatorChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []): Promise<Signature> {
   return submitWire(chain, await signedTransaction(chain, payer, instructions, keys));
 }
 
-export async function simulated(chain: EscrowChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []): Promise<{ readonly err: unknown; readonly logs: ReadonlyArray<string> }> {
+export async function simulated(chain: ValidatorChain, payer: Keypair, instructions: ReadonlyArray<Instruction>, keys: ReadonlyArray<Keypair> = []): Promise<{ readonly err: unknown; readonly logs: ReadonlyArray<string> }> {
   const wire = await signedTransaction(chain, payer, instructions, keys);
   const answer = await chain.validator.rpc("simulateTransaction", [base64Encode(wire), { encoding: "base64", commitment: "finalized" }]) as { readonly value: { readonly err: unknown; readonly logs: ReadonlyArray<string> | null } };
   return { err: answer.value.err, logs: answer.value.logs ?? [] };
 }
 
-export async function finalizedTime(chain: EscrowChain): Promise<{ readonly slot: number; readonly time: number }> {
+export async function finalizedTime(chain: ValidatorChain): Promise<{ readonly slot: number; readonly time: number }> {
   const slot = await chain.validator.rpc("getSlot", [{ commitment: "finalized" }]) as number;
   const time = await chain.validator.rpc("getBlockTime", [slot]) as number;
   return { slot, time };

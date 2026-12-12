@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
-import { NewPrize, PrizeView, PrizesPage } from "../src/screens/prizes/index.ts";
+import { EventPools, NewPrize, PrizeView, PrizesPage } from "../src/screens/prizes/index.ts";
 import { PrizesLead } from "../src/screens/prizes/intro.tsx";
 import { accessible, named, shown, site } from "./support/ui/browser.ts";
 
@@ -66,7 +66,7 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings }) {
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings; projects?: ReadonlyArray<object>; pools?: Readonly<Record<string, ReadonlyArray<PrizePot>>> }) {
   const posted: Posted[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -76,7 +76,9 @@ function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations
     const account = state.account;
     if (path === "/api/v1/project-session") return json(200, { session: account === undefined ? null : { githubId: account.githubId, githubLogin: account.login, admin: false } });
     if (path === "/api/v1/projects")
-      return json(200, { schemaVersion: "1", projects: [{ id: "parser", name: "Parser", status: "active", listingTier: "community", repositories: [{ id: "acme/parser" }] }, { id: "lexer", name: "Lexer", status: "paused", listingTier: "community", repositories: [{ id: "acme/lexer" }] }] });
+      return json(200, { schemaVersion: "1", projects: [{ id: "parser", name: "Parser", status: "active", listingTier: "community", repositories: [{ id: "acme/parser" }] }, { id: "lexer", name: "Lexer", status: "paused", listingTier: "community", repositories: [{ id: "acme/lexer" }] }, ...(state.projects ?? [])] });
+    const project = new URL(request.url).searchParams.get("project");
+    if (path === "/api/v1/prizes" && project !== null) return json(200, { pots: state.pools?.[project] ?? [] });
     if (path === "/api/v1/prizes" && request.method === "GET") return json(200, { pots: state.pots.filter((pot) => pot.chain?.funded === true) });
     if (path === "/api/v1/prizes" && request.method === "POST") return json(201, potOf({ id: "pz_new", status: "draft", vault: undefined, owner: undefined, chain: undefined }));
     const attestation = /^\/api\/v1\/prizes\/(0x[0-9a-f]{40})\/attestation\/[a-z-]+$/u.exec(path);
@@ -157,12 +159,14 @@ afterAll(() => {
   environment.IS_REACT_ACT_ENVIRONMENT = previous;
 });
 
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
 describe("List funded prize pots", () => {
   it("an empty list sits under the explainer, and funded prizes show their terms", async () => {
     await render(blank, fakeBackend({ pots: [] }), (runtime) => <PrizesPage runtime={runtime} route={blank} />);
     await expect.element(text("No prizes are open yet.")).toBeVisible();
     await expect.element(page.getByRole("heading", { name: "Why prizes run through Slop", level: 2 })).toBeVisible();
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("For a split prize whose split has not been committed, leftover money stays locked until 90 days after the window ends, even if the payout deadline is sooner.");
+    expect(document.body.textContent?.replace(/\s+/gu, " ")).toContain("Money left over goes back to you, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.");
     expect(linkHref("See open prizes")).toBe("#open-prizes");
     for (const entry of opened.splice(0)) {
       await act(() => Promise.resolve(entry.root.unmount()));
@@ -183,6 +187,13 @@ describe("List funded prize pots", () => {
     expect(page.getByText("100 USDC on Base", { exact: true }).elements()).toHaveLength(2);
     expect(page.getByText("acme/parser, acme/lexer", { exact: true }).elements()).toHaveLength(2);
   });
+
+  it("a registered pot whose chain facts could not be read does not claim zero funding", async () => {
+    await openPot(fakeBackend({ pots: [potOf({ chain: undefined })] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    await expect.element(text("Not funded yet")).toBeVisible();
+    expect(page.getByText(/^Not funded yet:/u).elements()).toHaveLength(0);
+  });
 });
 
 // spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
@@ -198,7 +209,7 @@ describe("Create and fund a prize pot", () => {
     await expect.element(text("project paused")).toBeVisible();
     await expect.element(text("Live standings, not final. Amounts are set when the window closes and the data for it is complete.")).toBeVisible();
     await expect.element(text("No merged work in this window yet.")).toBeVisible();
-    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor after the payout deadline, less 2%.")).toBeVisible();
+    await expect.element(text("Deposits are not refunded. Unused money goes back to the sponsor, less 2%, after the payout deadline, or 90 days after the window ends for a split prize whose split has not been committed.")).toBeVisible();
     expect(page.getByRole("button", { name: "Create the vault" }).elements()).toHaveLength(0);
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
@@ -342,6 +353,16 @@ describe("Sponsor picks name their source", () => {
     expect(wallet.sent[0]?.to).toBe(vault);
   });
 
+  it("unread chain facts show no picks count and keep submission disabled", async () => {
+    const picks = potOf({ rule: "picks", windowEnd: now - day, chain: undefined });
+    await openPot(fakeBackend({ account: sponsor, pots: [picks] }));
+    await expect.element(page.getByRole("heading", { name: "Parser prize", level: 1 })).toBeVisible();
+    expect(document.body.textContent).not.toContain("Committed picks:");
+    await expect.element(text("The chain could not be read.")).toBeVisible();
+    await expect.element(button("Retry")).toBeVisible();
+    expect((button("Submit picks").element() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("a refused list stops the wait and shows why", async () => {
     const picks = potOf({ rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
     const backend = fakeBackend({ account: sponsor, pots: [picks] });
@@ -423,6 +444,55 @@ describe("Create a prize pot", () => {
     await userEvent.click(button("Create the prize"));
     await expect.poll(() => created).toEqual(["pz_new"]);
     expect(backend.posted.at(-1)?.body).toMatchObject({ network: "robinhood-mainnet", token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", statedAmount: "250500000000000000000" });
+  });
+
+  // spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+  it("an external prize's pages show its funded contributor pool apart from the outside prize, and its form fixes the repos and the event", async () => {
+    const start = now + 3600;
+    const deadline = start + 7 * day + 1800;
+    const reward = { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0", rewardStartAt: new Date(start * 1000).toISOString(), externalOpportunity: { name: "Cup", deadlineAt: new Date(deadline * 1000).toISOString(), founderPledge: { githubId: "9", basisPoints: 5000 } } };
+    const projects = [{ id: "cup", slug: "cup", name: "Cup", description: "A cup.", status: "active", listingTier: "community", steward: { displayName: "octo", github: { profileUrl: "https://github.com/octo" } }, links: { repository: "https://github.com/cup/one" }, repositories: [{ id: "cup/one" }, { id: "cup/two" }], reward }];
+    const event = { start, deadline };
+    const pool = potOf({ id: "pz_pool", title: "Cup pool", chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, split: { round: 1, proposedAt: now - day, reviewEndsAt: now + day, chunks: 1, committedChunks: 1, objected: false, voided: false } } });
+    const backend = fakeBackend({ account: sponsor, pots: [], projects, pools: { cup: [pool] } });
+    await render(blank, backend, (runtime) => <EventPools runtime={runtime} open={["base-mainnet"]} project={{ id: "cup", status: "active", event }} />);
+    await expect.element(page.getByRole("heading", { name: "Contributor pool", exact: true })).toBeVisible();
+    await expect.element(text("Paid by Slop from its own vault and split by merged work during the event. It is apart from the outside prize.")).toBeVisible();
+    expect(linkHref("Cup pool")).toBe("/prizes/pz_pool");
+    expect(linkHref("Deposits and payments")).toBe(`https://basescan.org/address/${vault}`);
+    await expect.element(text("Committed")).toBeVisible();
+    expect(linkHref("Fund the contributor pool")).toBe("/prizes/new?project=cup");
+    const close = async () => {
+      for (const entry of opened.splice(0)) {
+        await act(() => Promise.resolve(entry.root.unmount()));
+        await entry.runtime.dispose();
+      }
+    };
+    await close();
+
+    for (const [project, open] of [[{ id: "cup", status: "active", event: { start: now - 30 * day, deadline: now + day } }, ["base-mainnet"]], [{ id: "cup", status: "active", event }, []], [{ id: "parser", status: "active" }, ["base-mainnet"]]] as const) {
+      await render(blank, fakeBackend({ pots: [] }), (runtime) => <><p>Shown</p><EventPools runtime={runtime} open={open} project={project} /></>);
+      await expect.element(text("Shown")).toBeVisible();
+      await expect.poll(() => document.body.textContent).toBe("Shown");
+      await close();
+    }
+
+    const created: string[] = [];
+    await render({ ...blank, kind: "PrizeNew" }, backend, (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} projectId="cup" onCreated={(id) => created.push(id)} />);
+    await expect.element(page.getByText(/^This pool splits by merged work in Cup's event, .*: cup\/one, cup\/two\.$/u)).toBeVisible();
+    expect(page.getByRole("searchbox", { name: "Find a repo" }).elements()).toHaveLength(0);
+    expect(page.getByRole("radio", { name: "Sponsor picks winners" }).elements()).toHaveLength(0);
+    expect(page.getByLabelText("Window starts (UTC)").elements()).toHaveLength(0);
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Cup pool");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "Pays everyone whose work was merged.");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");
+    await userEvent.click(button("Create the prize"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    expect(backend.posted.at(-1)?.body).toMatchObject({ repositories: ["cup/one", "cup/two"], rule: "split", windowStart: start, windowEnd: deadline });
+    await close();
+
+    await render({ ...blank, kind: "PrizeNew" }, fakeBackend({ account: sponsor, pots: [], projects }), (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} projectId="parser" onCreated={(id) => created.push(id)} />);
+    await expect.element(page.getByRole("searchbox", { name: "Find a repo", exact: true })).toBeVisible();
   });
 
   it("the prizes page starts a prize only while a network is open", async () => {

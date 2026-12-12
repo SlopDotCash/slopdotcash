@@ -1,0 +1,575 @@
+// spec/settlement/usdInvoices.md, "Story: Record off-chain USD invoices, funding gaps, vault links and refunds"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { DeploymentTier } from "@repo/platform/config"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
+import { usdInvoiceRoutes } from "../src/invoices/routes.vibe"
+import {
+  completeInvoiceRefund,
+  depositAttribution,
+  issueUsdInvoice,
+  linkVaultFunding,
+  operatorInvoiceDetail,
+  operatorInvoiceList,
+  projectFundedByAttributions,
+  recordUsdPayment,
+  requestInvoiceRefund,
+  voidUsdInvoice,
+} from "../src/invoices/store.vibe"
+import { projectVaultDeposits } from "../src/public/deposits.vibe"
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const OPERATOR_ID = "9101"
+const MEMBER_ID = "9102"
+const VAULT = `0x${"4".repeat(40)}`
+const WRONG_PROJECT_VAULT = `0x${"5".repeat(40)}`
+const NON_STABLE_VAULT = `0x${"6".repeat(40)}`
+const TESTNET_VAULT = `0x${"7".repeat(40)}`
+const BASE_USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const BASE_SEPOLIA_USDC = "0x036cbd53842c5426634e7929541ec2318f3dcf7e"
+const NON_STABLE_TOKEN = `0x${"9".repeat(40)}`
+const TX_1 = `0x${"a".repeat(64)}`
+const TX_2 = `0x${"b".repeat(64)}`
+const TX_WRONG_AMOUNT = `0x${"c".repeat(64)}`
+const TX_WRONG_PROJECT = `0x${"d".repeat(64)}`
+const TX_NON_STABLE = `0x${"e".repeat(64)}`
+const TX_ORDINARY = `0x${"f".repeat(64)}`
+const TX_TESTNET = `0x${"1".repeat(64)}`
+
+interface HttpAnswer {
+  readonly status: number
+  readonly body: unknown
+  readonly cache: string | null
+}
+
+service InvoiceWorld {
+  readonly db: D1Database
+  readonly base: Layer.Layer<D1 | Experimental.Crypto.Crypto | DeploymentTier>
+  readonly production: Layer.Layer<D1 | Experimental.Crypto.Crypto | DeploymentTier>
+  setTime(iso: string): void!!
+  call(method: "GET" | "POST", path: string, body?: unknown, headers?: Readonly<Record<string, string>>): HttpAnswer!!
+}
+
+const Started = Layer.effect(InvoiceWorld, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-usd-invoices-test" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(Date.parse("2026-12-06T00:00:00.000Z"))
+  const served = worker({
+    services: (_env: object) => Layer.mergeAll(
+      d1(db),
+      webCrypto,
+      clock.layer,
+      Layer.succeed(DeploymentTier, { tier: "staging" }),
+      rolesFrom({ ADMIN_GITHUB_IDS: MEMBER_ID, PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: OPERATOR_ID }),
+      Layer.succeed(Caller, {
+        current: () => effect {
+          const request = try HttpServerRequest.HttpServerRequest
+          const githubId = request.headers["x-test-github-id"]
+          if (githubId === undefined) throw new Unauthenticated()
+          return { githubId, login: `user-${githubId}`, actorId: `actor-${githubId}` }
+        },
+      }),
+    ),
+    routes: usdInvoiceRoutes,
+  })
+  return {
+    db,
+    base: Layer.mergeAll(d1(db), webCrypto, Layer.succeed(DeploymentTier, { tier: "staging" })),
+    production: Layer.mergeAll(d1(db), webCrypto, Layer.succeed(DeploymentTier, { tier: "production" })),
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    call: (method, path, body, headers = {}) => effect {
+      const requestHeaders: Record<string, string> = { ...headers }
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
+        method,
+        headers: requestHeaders,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const parsed: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+      return { status: response.status, body: parsed, cache: response.headers.get("cache-control") }
+    },
+  }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) => {
+  it.effect("links a paid USD invoice to a finalized vault deposit with exact project, stablecoin and USD amount verification, exposes it in Funded by deposits and public attributions, enforces gap deadlines and refund exclusivity, and omits secret wire refs", () => effect {
+    const world = try InvoiceWorld
+    provide world.base {
+      try (try D1).batch([
+        sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${BASE_USDC}, 6, '5001000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('other-project', 'base-mainnet', 'base', ${WRONG_PROJECT_VAULT}, ${BASE_USDC}, 6, '5000000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${NON_STABLE_VAULT}, ${NON_STABLE_TOKEN}, 6, '5000000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-sepolia', 'base', ${TESTNET_VAULT}, ${BASE_SEPOLIA_USDC}, 6, '1000000000', '0', '0', '0', '0', '0', '101', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_1}, 0, ${VAULT}, '5000000000', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_WRONG_AMOUNT}, 0, ${VAULT}, '1000000', '100', '2026-12-06T00:04:00.000Z', '2026-12-06T00:04:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('other-project', 'base-mainnet', 'base', ${WRONG_PROJECT_VAULT}, ${TX_WRONG_PROJECT}, 0, ${WRONG_PROJECT_VAULT}, '5000000000', '100', '2026-12-06T00:04:30.000Z', '2026-12-06T00:04:40.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${NON_STABLE_VAULT}, ${TX_NON_STABLE}, 0, ${NON_STABLE_VAULT}, '5000000000', '100', '2026-12-06T00:04:45.000Z', '2026-12-06T00:04:50.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_ORDINARY}, 0, ${VAULT}, '1000000', '99', '2026-12-06T00:01:00.000Z', '2026-12-06T00:01:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-sepolia', 'base', ${TESTNET_VAULT}, ${TX_TESTNET}, 0, ${TESTNET_VAULT}, '1000000000', '101', '2026-12-06T00:05:30.000Z', '2026-12-06T00:05:40.000Z')`,
+      ])
+
+      try issueUsdInvoice({
+        id: 1,
+        invoiceNumber: "INV-2026-0001",
+        projectId: "eliza",
+        programmeKind: "sponsor-programme",
+        funderName: "Acme Foundation",
+        funderUrl: "https://acme.example",
+        amountCents: 500_000,
+        gapLimitSeconds: 3600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:00:00.000Z",
+      })
+
+      const rawWire = "wire-fedwire-secret-ref-98765"
+      const paid = try recordUsdPayment({
+        id: 1,
+        paymentRef: rawWire,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:02:00.000Z",
+      })
+      try same(paid.status, "PaidAwaitingFunding")
+      try same(paid.fundingDeadlineAt, "2026-12-06T01:02:00.000Z")
+
+      const beforeFunding = try projectFundedByAttributions("eliza", "2026-12-06T00:03:00.000Z")
+      try same(beforeFunding, [])
+      const beforeDepositLookup = try depositAttribution("base-mainnet", TX_1, 0)
+      try same(beforeDepositLookup, null)
+
+      const missingDeposit = try exit(linkVaultFunding({
+        id: 1,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_2, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:06:00.000Z",
+      }))
+      try same(missingDeposit._tag, "Failure")
+
+      const wrongAmountDeposit = try exit(linkVaultFunding({
+        id: 1,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_WRONG_AMOUNT, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:06:00.000Z",
+      }))
+      try same(wrongAmountDeposit._tag, "Failure")
+
+      const wrongProjectDeposit = try exit(linkVaultFunding({
+        id: 1,
+        deposit: { network: "base-mainnet", vault: WRONG_PROJECT_VAULT, txId: TX_WRONG_PROJECT, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:06:00.000Z",
+      }))
+      try same(wrongProjectDeposit._tag, "Failure")
+
+      const nonStableDeposit = try exit(linkVaultFunding({
+        id: 1,
+        deposit: { network: "base-mainnet", vault: NON_STABLE_VAULT, txId: TX_NON_STABLE, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:06:00.000Z",
+      }))
+      try same(nonStableDeposit._tag, "Failure")
+
+      const funded = try linkVaultFunding({
+        id: 1,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_1, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:06:00.000Z",
+      })
+      try same(funded.status, "VaultFunded")
+
+      const attributions = try projectFundedByAttributions("eliza", "2026-12-06T00:07:00.000Z")
+      try same(attributions.length, 1)
+      try same(attributions[0]?.funderName, "Acme Foundation")
+      try same(attributions[0]?.funderUrl, "https://acme.example")
+      try same(attributions[0]?.deposit.transactionId, TX_1)
+      try same(JSON.stringify(attributions).includes(rawWire), false)
+      try same(JSON.stringify(attributions).includes("payment_ref"), false)
+
+      const publicDeposits = try projectVaultDeposits("eliza", null)
+      const linkedDepositRow = publicDeposits.deposits.find((item) => item.transactionId === TX_1)
+      const ordinaryDepositRow = publicDeposits.deposits.find((item) => item.transactionId === TX_ORDINARY)
+      try same(linkedDepositRow?.invoiceAttribution, {
+        invoiceId: 1,
+        invoiceNumber: "INV-2026-0001",
+        programmeKind: "sponsor-programme",
+        funderName: "Acme Foundation",
+        funderUrl: "https://acme.example",
+        amountCents: 500_000,
+        currency: "USD",
+        fundedAt: "2026-12-06T00:06:00.000Z",
+      })
+      try same(ordinaryDepositRow?.invoiceAttribution, undefined)
+
+      const matchedDeposit = try depositAttribution("base-mainnet", TX_1, 0)
+      try same(matchedDeposit?.invoiceNumber, "INV-2026-0001")
+
+      const detail = try operatorInvoiceDetail(1, "2026-12-06T00:07:00.000Z")
+      try same(detail?.events.map((ev) => ev.eventType), ["issued", "payment_recorded", "vault_funded"])
+      try same(JSON.stringify(detail).includes(rawWire), false)
+
+      const refundAfterFund = try exit(requestInvoiceRefund({
+        id: 1,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:08:00.000Z",
+      }))
+      try same(refundAfterFund._tag, "Failure")
+
+      try issueUsdInvoice({
+        id: 2,
+        invoiceNumber: "INV-2026-0002",
+        projectId: "eliza",
+        programmeKind: "sponsor-programme",
+        funderName: "Duplicate Deposit Tester",
+        funderUrl: null,
+        amountCents: 500_000,
+        gapLimitSeconds: 600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:10:00.000Z",
+      })
+      try recordUsdPayment({
+        id: 2,
+        paymentRef: "wire-dup-2",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:11:00.000Z",
+      })
+
+      const dupDeposit = try exit(linkVaultFunding({
+        id: 2,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_1, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:12:00.000Z",
+      }))
+      try same(dupDeposit._tag, "Failure")
+
+      const expiredFunding = try exit(linkVaultFunding({
+        id: 2,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_2, eventIndex: 0, project: "eliza", amountCents: 500_000 },
+        verifyRecordedDeposit: false,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:25:00.000Z",
+      }))
+      try same(expiredFunding._tag, "Failure")
+
+      const opListOverdue = try operatorInvoiceList("2026-12-06T00:25:00.000Z")
+      const inv2 = opListOverdue.find((row) => row.id === 2)
+      try same(inv2?.gapOverdue, true)
+      try same(inv2?.withinGap, false)
+
+      const reqRefund = try requestInvoiceRefund({
+        id: 2,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:26:00.000Z",
+      })
+      try same(reqRefund.status, "RefundRequested")
+
+      const fundAfterRefundReq = try exit(linkVaultFunding({
+        id: 2,
+        deposit: { network: "base-mainnet", vault: VAULT, txId: TX_2, eventIndex: 0, project: "eliza", amountCents: 500_000 },
+        verifyRecordedDeposit: false,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:26:30.000Z",
+      }))
+      try same(fundAfterRefundReq._tag, "Failure")
+
+      const refunded = try completeInvoiceRefund({
+        id: 2,
+        refundRef: "wire-refund-secret-2",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:27:00.000Z",
+      })
+      try same(refunded.status, "Refunded")
+
+      try issueUsdInvoice({
+        id: 3,
+        invoiceNumber: "INV-2026-0003",
+        projectId: "eliza",
+        programmeKind: "prize-programme",
+        funderName: "Voided Funder",
+        funderUrl: null,
+        amountCents: 50_000,
+        gapLimitSeconds: 600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:30:00.000Z",
+      })
+      const voided = try voidUsdInvoice({
+        id: 3,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:31:00.000Z",
+      })
+      try same(voided.status, "Voided")
+
+      const payAfterVoid = try exit(recordUsdPayment({
+        id: 3,
+        paymentRef: "wire-too-late",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:32:00.000Z",
+      }))
+      try same(payAfterVoid._tag, "Failure")
+
+      try issueUsdInvoice({
+        id: 5,
+        invoiceNumber: "INV-2026-TESTNET",
+        projectId: "eliza",
+        programmeKind: "sponsor-programme",
+        funderName: "Staging Testnet Funder",
+        funderUrl: null,
+        amountCents: 100_000,
+        gapLimitSeconds: 3600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:33:00.000Z",
+      })
+      try recordUsdPayment({
+        id: 5,
+        paymentRef: "wire-testnet-5",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:33:30.000Z",
+      })
+      try linkVaultFunding({
+        id: 5,
+        deposit: { network: "base-sepolia", vault: TESTNET_VAULT, txId: TX_TESTNET, eventIndex: 0 },
+        verifyRecordedDeposit: true,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:34:00.000Z",
+      })
+
+      const stagingPublic = try projectFundedByAttributions("eliza", "2026-12-06T00:35:00.000Z")
+      try same(stagingPublic.map((row) => row.invoiceId), [5, 1])
+
+      const badUrl = try exit(issueUsdInvoice({
+        id: 4,
+        invoiceNumber: "INV-2026-0004",
+        projectId: "eliza",
+        programmeKind: "prize-programme",
+        funderName: "XSS Attempt",
+        funderUrl: "javascript:alert(1)",
+        amountCents: 10_000,
+        gapLimitSeconds: 600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:36:00.000Z",
+      }))
+      try same(badUrl._tag, "Failure")
+
+      const mutateTerminal = try exit((try D1).run(sql`UPDATE usd_invoices SET status = 'refunded' WHERE id = 1`))
+      try same(mutateTerminal._tag, "Failure")
+
+      const deleteInvoice = try exit((try D1).run(sql`DELETE FROM usd_invoices WHERE id = 1`))
+      try same(deleteInvoice._tag, "Failure")
+    }
+
+    provide world.production {
+      const prodPublic = try projectFundedByAttributions("eliza", "2026-12-06T00:35:00.000Z")
+      try same(prodPublic.map((row) => row.invoiceId), [1])
+    }
+  })
+
+  it.effect("guards operator invoice routes, inspects detail events, filters list, and serves public Funded by attributions without authentication", () => effect {
+    const world = try InvoiceWorld
+    try world.setTime("2026-12-06T01:00:00.000Z")
+
+    const anonOpList = try world.call("GET", "/api/v1/operator/usd-invoices")
+    try same(anonOpList.status, 401)
+    try same(anonOpList.cache, "private, no-store")
+
+    const memberIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Member", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": MEMBER_ID, origin: "https://slop.test" },
+    )
+    try same(memberIssue.status, 403)
+
+    const crossOriginIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Cross", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://evil.example" },
+    )
+    try same(crossOriginIssue.status, 403)
+
+    const missingOriginIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "NoOrigin", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID },
+    )
+    try same(missingOriginIssue.status, 403)
+
+    const nonJsonIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "TextPlain", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test", "content-type": "text/plain" },
+    )
+    try same(nonJsonIssue.status, 403)
+
+    const validOperatorIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 10, invoiceNumber: "INV-10", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Valid Funder", amountCents: 1000, gapLimitSeconds: 3600 },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
+    )
+    try same(validOperatorIssue.status, 201)
+    try same(validOperatorIssue.cache, "private, no-store")
+
+    const opDetail = try world.call("GET", "/api/v1/operator/usd-invoices/1", undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(opDetail.status, 200)
+    try same(opDetail.cache, "private, no-store")
+    const detailBody = opDetail.body as { readonly invoice: { readonly invoiceNumber: string }; readonly events: ReadonlyArray<{ readonly eventType: string }> }
+    try same(detailBody.invoice.invoiceNumber, "INV-2026-0001")
+    try same(detailBody.events.map((ev) => ev.eventType), ["issued", "payment_recorded", "vault_funded"])
+
+    const filteredList = try world.call("GET", "/api/v1/operator/usd-invoices?project=eliza&status=vault_funded", undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(filteredList.status, 200)
+    const filteredBody = filteredList.body as { readonly invoices: ReadonlyArray<{ readonly id: number }> }
+    try same(filteredBody.invoices.map((item) => item.id), [5, 1])
+
+    const publicRead = try world.call("GET", "/api/v1/payments/projects/eliza/invoice-attributions")
+    try same(publicRead.status, 200)
+    const payload = publicRead.body as { readonly projectId: string; readonly attributions: ReadonlyArray<{ readonly invoiceNumber: string }> }
+    try same(payload.projectId, "eliza")
+    try same(payload.attributions.map((item) => item.invoiceNumber), ["INV-2026-TESTNET", "INV-2026-0001"])
+
+    const postPublic = try world.call("POST", "/api/v1/payments/projects/eliza/invoice-attributions", {}, { origin: "https://slop.test" })
+    try same(postPublic.status, 405)
+  })
+
+  it.effect("rejects duplicate invoice numbers, concurrent duplicate invoice ids, and concurrent duplicate vault deposit links with 409 instead of 503", () => effect {
+    const world = try InvoiceWorld
+    try world.setTime("2026-12-06T01:05:00.000Z")
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    const seedIssue = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 15, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Seed Funder", amountCents: 1000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(seedIssue.status, 201)
+
+    const dupNumber = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 11, invoiceNumber: "INV-15", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Duplicate Number", amountCents: 1000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(dupNumber.status, 409)
+    try same((dupNumber.body as { readonly error?: string }).error, "usd_invoice_rejected")
+
+    provide world.base {
+      const missing11 = try operatorInvoiceDetail(11, "2026-12-06T01:05:00.000Z")
+      try same(missing11, null)
+    }
+
+    const concurrentIssue = try Effect.all([
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices",
+        { id: 12, invoiceNumber: "INV-12", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Concurrent Issue", amountCents: 2000, gapLimitSeconds: 3600 },
+        opHeaders,
+      ),
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices",
+        { id: 12, invoiceNumber: "INV-12", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Concurrent Issue", amountCents: 2000, gapLimitSeconds: 3600 },
+        opHeaders,
+      ),
+    ], { concurrency: "unbounded" })
+    try same([concurrentIssue[0].status, concurrentIssue[1].status].sort((a, b) => a - b), [201, 409])
+    const rejectedIssue = concurrentIssue.find((res) => res.status === 409)
+    try same((rejectedIssue?.body as { readonly error?: string } | undefined)?.error, "usd_invoice_rejected")
+
+    provide world.base {
+      const detail12 = try operatorInvoiceDetail(12, "2026-12-06T01:05:00.000Z")
+      try same(detail12?.events.map((ev) => ev.eventType), ["issued"])
+
+      try (try D1).batch([
+        sql`INSERT OR IGNORE INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${BASE_USDC}, 6, '5001000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:05:00.000Z', '2026-12-06T00:05:10.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_2}, 0, ${VAULT}, '5000000000', '102', '2026-12-06T01:01:00.000Z', '2026-12-06T01:01:10.000Z')`,
+      ])
+    }
+
+    const issue13 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 13, invoiceNumber: "INV-13", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Race Funder A", amountCents: 500_000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(issue13.status, 201)
+
+    const issue14 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 14, invoiceNumber: "INV-14", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Race Funder B", amountCents: 500_000, gapLimitSeconds: 3600 },
+      opHeaders,
+    )
+    try same(issue14.status, 201)
+
+    const pay13 = try world.call("POST", "/api/v1/operator/usd-invoices/13/payment", { paymentRef: "wire-race-13" }, opHeaders)
+    try same(pay13.status, 200)
+
+    const pay14 = try world.call("POST", "/api/v1/operator/usd-invoices/14/payment", { paymentRef: "wire-race-14" }, opHeaders)
+    try same(pay14.status, 200)
+
+    const concurrentFund = try Effect.all([
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices/13/vault-funding",
+        { network: "base-mainnet", vault: VAULT, transactionId: TX_2, eventIndex: 0 },
+        opHeaders,
+      ),
+      world.call(
+        "POST",
+        "/api/v1/operator/usd-invoices/14/vault-funding",
+        { network: "base-mainnet", vault: VAULT, transactionId: TX_2, eventIndex: 0 },
+        opHeaders,
+      ),
+    ], { concurrency: "unbounded" })
+    try same([concurrentFund[0].status, concurrentFund[1].status].sort((a, b) => a - b), [200, 409])
+    const rejectedFund = concurrentFund.find((res) => res.status === 409)
+    try same((rejectedFund?.body as { readonly error?: string } | undefined)?.error, "usd_invoice_rejected")
+
+    provide world.base {
+      const detail13 = try operatorInvoiceDetail(13, "2026-12-06T01:05:00.000Z")
+      const detail14 = try operatorInvoiceDetail(14, "2026-12-06T01:05:00.000Z")
+      const statuses = [detail13?.invoice.status, detail14?.invoice.status].sort()
+      try same(statuses, ["paid_awaiting_funding", "vault_funded"])
+      const fundedDetail = detail13?.invoice.status === "vault_funded" ? detail13 : detail14
+      const waitingDetail = detail13?.invoice.status === "paid_awaiting_funding" ? detail13 : detail14
+      try same(fundedDetail?.events.map((ev) => ev.eventType), ["issued", "payment_recorded", "vault_funded"])
+      try same(waitingDetail?.events.map((ev) => ev.eventType), ["issued", "payment_recorded"])
+    }
+  })
+})

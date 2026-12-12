@@ -1,12 +1,20 @@
 // spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"
 import { D1, type Statement, sql } from "@repo/platform/d1"
 import { protectedScope } from "@repo/points/live"
+import { type OctoberImport, initial, machineOver, october } from "../../gen/settlement__octoberImport.effect.vibe"
 import { holdsAll, guardQueries } from "../closeout/run.vibe"
 import { type compileOctoberProposal } from "./plan.ts"
 
 export error OctoberProposalRefused { message: string }
 
 type Proposal = ReturnType<typeof compileOctoberProposal>["proposal"]
+
+const octoberPeriodText = `${Math.trunc(october / 100)}-${String(october % 100).padStart(2, "0")}`
+
+export effect function octoberImport(start: OctoberImport = initial) {
+  const held = try Ref.make<OctoberImport>(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
 
 function exists(statement: Statement) {
   return sql`EXISTS (${statement})`
@@ -44,7 +52,7 @@ export function octoberStatements(proposal: Proposal, manifest: string, captured
   const { id, period, manifestSha256, sourceSnapshotSha256, grossBase, awards } = proposal
   const scope = sql`project_id = ${id} AND period = ${period}`
   const hasBase = exists(sql`SELECT 1 FROM monthly_reward_bases WHERE ${scope}`)
-  const exactHeader = exists(sql`SELECT 1 FROM monthly_reward_bases WHERE ${scope} AND manifest = ${manifest} AND manifest_sha256 = ${manifestSha256} AND source_snapshot_sha256 = ${sourceSnapshotSha256} AND cap_base = ${grossBase} AND recipient_count = ${awards.length} AND early_close_at IS NULL AND reviewed_october = 1`)
+  const exactHeader = exists(sql`SELECT 1 FROM monthly_reward_bases WHERE ${scope} AND period = ${octoberPeriodText} AND manifest = ${manifest} AND manifest_sha256 = ${manifestSha256} AND source_snapshot_sha256 = ${sourceSnapshotSha256} AND cap_base = ${grossBase} AND recipient_count = ${awards.length} AND early_close_at IS NULL AND reviewed_october = 1`)
   const packed = JSON.stringify(awards.map((award) => [award.githubUserId, award.login, award.grossBase, award.sourceDigest]))
   const exactCount = sql`(SELECT COUNT(*) FROM monthly_reward_base_rows WHERE ${scope}) = ${awards.length}`
   const exactRows = sql`NOT EXISTS (
@@ -53,7 +61,7 @@ export function octoberStatements(proposal: Proposal, manifest: string, captured
     )
   )`
   const readback = [exactHeader, exactCount, exactRows]
-  const fresh = octoberFreshness(proposal, manifest, eligibility)
+  const fresh = [sql`${period} = ${octoberPeriodText}`, ...octoberFreshness(proposal, manifest, eligibility)]
   const preflight = [...fresh.map((condition) => sql`${hasBase} OR ${condition}`), ...readback.map((condition) => sql`NOT ${hasBase} OR ${condition}`)]
   const writes = [
     ...guardQueries(preflight).map(requireSql),

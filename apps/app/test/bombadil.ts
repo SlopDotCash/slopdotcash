@@ -47,3 +47,22 @@ const fitsTheViewport = extract(({ document, window }) => document.documentEleme
 
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 export const noHorizontalScroll = always(() => fitsTheViewport.current);
+
+const brokenImages = extract(({ document }) =>
+  [...document.querySelectorAll("img")].filter((img) => img.complete && img.naturalWidth === 0).length,
+);
+
+// spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
+export const noBrokenImages = always(() => brokenImages.current === 0);
+
+const reducedMotionMoving = extract(({ document, window }) => {
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 0;
+  return [...document.querySelectorAll("*")].filter((el) => {
+    const style = window.getComputedStyle(el);
+    const transitions = style.transitionProperty !== "none" && style.transitionDuration.split(",").some((d) => parseFloat(d) > 0);
+    return style.animationName !== "none" || transitions;
+  }).length;
+});
+
+// spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring"
+export const reducedMotionStandsStill = always(() => reducedMotionMoving.current === 0);

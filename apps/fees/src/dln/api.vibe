@@ -62,7 +62,7 @@ function query(request: DlnRequest) {
 
 export effect function proposeDlnOrder(request: DlnRequest) {
   const url = `${dln.api}/dln/order/create-tx?${query(request).toString()}`
-  const response = HttpClient.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } })) catch effect (error) => {
+  const response = provideService(HttpClient.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } })), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect (error) => {
     throw new DlnUnavailable({ detail: errorText(`DLN request failed: ${String(error)}`) })
   }
   const bytes = boundedBytes(response, responseLimitBytes, "DLN") catch effect (error) => {
@@ -74,6 +74,7 @@ export effect function proposeDlnOrder(request: DlnRequest) {
   const ok = response.status >= 200 && response.status <= 299
   if (!ok || body?.errorId !== undefined) {
     const reason = errorText(`DLN ${String(body?.errorId ?? response.status).slice(0, 80)}: ${String(body?.errorMessage ?? "").slice(0, 160)}`).trim()
+    if (response.status === 401 || response.status === 403 || response.status === 408 || response.status === 429) throw new DlnUnavailable({ detail: reason })
     if (response.status >= 400 && response.status < 500) return { kind: "NoRoute", detail: reason } satisfies Proposed
     throw new DlnUnavailable({ detail: reason })
   }

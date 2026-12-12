@@ -1,0 +1,12 @@
+// spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/settlement/feeReplacement.md, "Each step raises both fee fields by at least 10% and at most 25%, within three times the original and the absolute ceiling"
+import { additionalReserve } from "../../gen/fees__conversion.effect.vibe"
+import { transactionCeilingOf } from "../../gen/fees__runtime.effect.vibe"
+import { type EvmNetwork, type Type2, wholeBig } from "../evm/abi.ts"
+import { weiOfMegawei } from "../kernels/verified.vibe"
+
+export function replacementCeiling(network: EvmNetwork, original: Pick<Type2, "gas" | "maxFeePerGas">): bigint {
+  const allowance = wholeBig(transactionCeilingOf(network) - additionalReserve(network)) ?? 0n
+  const perGas = weiOfMegawei(allowance / (original.gas > 0n ? original.gas : 1n))
+  const tripled = original.maxFeePerGas * 3n
+  return tripled < perGas ? tripled : perGas
+}

@@ -6,7 +6,7 @@ import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { Evidence, RelatedPullRequest } from "../src/value/evidence/types.vibe"
-import { type GroupRepository, acceptedCommitCarriers, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
+import { type GroupRepository, acceptedCommitCarriers, collectValueGroup, groupCarrierCommitLimit, groupSourceLimit } from "../src/value/workUnits/group.vibe"
 import { scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type World,
@@ -127,6 +127,94 @@ effect function withLaterMonthPull(world: World) {
   })
 }
 
+const laterMonthLargeNumber = 31
+
+effect function withLaterMonthLargePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "later-month-large", parents: [parent], message: `Later large step ${index}`, author: "grace", date: "2026-12-02T00:00:00Z", files: { [`later-large/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "later-month-large-merge", parents: [world.base, parent], message: `Merge pull request #${laterMonthLargeNumber}`, author: "grace", date: "2026-12-03T00:00:00Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: laterMonthLargeNumber,
+      author: "grace",
+      title: "Later large follow up",
+      createdAt: "2026-12-02T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-12-03T00:00:00Z",
+      mergeCommit: merge,
+      files: [{ path: "later-large/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
+const preStartLargeNumber = 32
+
+effect function withPreStartLargePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "pre-start-large", parents: [parent], message: `Pre-start large step ${index}`, author: "grace", date: "2026-11-03T00:00:00Z", files: { [`pre-start-large/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "pre-start-large-merge", parents: [world.base, parent], message: `Merge pull request #${preStartLargeNumber}`, author: "grace", date: "2026-11-04T00:00:00Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: preStartLargeNumber,
+      author: "grace",
+      title: "Pre-start large follow up",
+      createdAt: "2026-11-03T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-11-04T00:00:00Z",
+      mergeCommit: merge,
+      files: [{ path: "pre-start-large/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
+const carrierStartNumber = 100
+
+interface CarrierPull {
+  readonly number: number
+  readonly id: string
+  readonly merge: string
+}
+
+service CarrierWorld {
+  readonly carriers: ReadonlyArray<CarrierPull>
+}
+
+effect function withCarrierPulls(world: World) {
+  return try Effect.try(() => {
+    const carriers: CarrierPull[] = []
+    for (let index = 0; index < groupSourceLimit - 1; index += 1) {
+      const number = carrierStartNumber + index
+      const merge = world.fake.world.addCommit(repository, { branch: `carrier-merge-${number}`, parents: [world.base, world.first], message: `Merge pull request #${number}`, author: "ada", date: "2026-11-07T00:00:00Z", files: { "a.ts": texts["a.ts"] ?? "" } })
+      world.fake.world.addPull({
+        repo: repository,
+        number,
+        author: "ada",
+        title: `Carry a ${number}`,
+        createdAt: "2026-11-02T00:00:00Z",
+        headSha: world.first,
+        commits: [world.first],
+        mergedAt: "2026-11-07T00:00:00Z",
+        mergeCommit: merge,
+        files: [{ path: "a.ts", status: "added", additions: 1, deletions: 0, patch: patchOf("a.ts") }],
+      })
+      carriers.push({ number, id: world.fake.world.pull(repository, number).nodeId, merge })
+    }
+    return carriers
+  })
+}
+
 const octopusNumbers = [20, 21] as const
 
 interface Octopus {
@@ -158,13 +246,16 @@ const Started = Layer.unwrap(effect {
   try withBatchPull(world, earlyBatchNumber, "2026-11-04T23:59:56Z")
   try withStalePull(world)
   try withLaterMonthPull(world)
+  try withLaterMonthLargePull(world)
+  try withPreStartLargePull(world)
+  const carriers = try withCarrierPulls(world)
   const octopus = try withOctopusPulls(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
   if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
   const db = try promise(() => database(mf, "SLOPBOT_DB"))
-  return Layer.mergeAll(d1(db), webCrypto, githubOver(world), noRetainedCopies, acceptance, Layer.succeed(Journey, { world }), Layer.succeed(OctopusWorld, { octopus }))
+  return Layer.mergeAll(d1(db), webCrypto, githubOver(world), noRetainedCopies, acceptance, Layer.succeed(Journey, { world }), Layer.succeed(CarrierWorld, { carriers }), Layer.succeed(OctopusWorld, { octopus }))
 })
 
 effect function same(actual: unknown, expected: unknown) {
@@ -177,7 +268,7 @@ effect function historicalReference(world: World) {
   return reference
 }
 
-effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>, extraCarriers: ReadonlyArray<number>) {
+effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>, extraCarriers: ReadonlyArray<number>, start: number = startAt) {
   const [firstId, secondId] = world.pullIds
   const collected = try collectEvidence({ repository, number: 1, policy: registered(world) })
   const seed = { ...collected, relatedPullRequests: [...collected.relatedPullRequests, ...related] }
@@ -191,8 +282,31 @@ effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>
     { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
   ]))
   provide groupReadsOver() {
-    const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
+    const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, start, [groupRepository(world), otherProject])
     return group?.map(({ evidence }) => [evidence.pull.number, evidence.pull.node_id])
+  }
+}
+
+effect function groupedCarriers(world: World, carriers: ReadonlyArray<CarrierPull>, count: number, related: ReadonlyArray<RelatedPullRequest>) {
+  const [firstId, secondId] = world.pullIds
+  const used = carriers.slice(0, count)
+  const collected = try collectEvidence({ repository, number: 1, policy: registered(world) })
+  const seed = { ...collected, relatedPullRequests: [...collected.relatedPullRequests, ...related] }
+  const shapes = try Effect.try(() => [1, 2, ...used.map((carrier) => carrier.number)].map((number) => world.fake.represent.pull(repository, number)))
+  const [one, two] = shapes
+  try answerNext(world.fake, `/commits/${world.first}/pulls`, shapes)
+  try answerNext(world.fake, `/commits/${world.merged1}/pulls`, [one])
+  try answerNext(world.fake, `/commits/${world.second}/pulls`, [two])
+  try answerNext(world.fake, `/commits/${world.merged2}/pulls`, [two])
+  for (const [index, carrier] of used.entries()) try answerNext(world.fake, `/commits/${carrier.merge}/pulls`, [shapes[index + 2]])
+  try scriptCensus(world.fake, censusAnswer(world, [
+    { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
+    { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
+    ...used.map((carrier) => ({ id: carrier.id, number: carrier.number, mergedAt: "2026-11-07T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: carrier.merge, listed: [world.first], total: 1 })),
+  ]))
+  provide groupReadsOver() {
+    const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
+    return group?.map(({ evidence }) => evidence.pull.number)
   }
 }
 
@@ -225,6 +339,25 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
+  it.effect('A referenced pull request of another project is left out when the group already holds the source limit, and a further joining carrier still keeps it pending (spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it")', () => effect {
+    const { world } = try Journey
+    const { carriers } = try CarrierWorld
+    const reference: RelatedPullRequest = { id: "PR_kwDOother7", number: 7, url: "https://github.com/grace/other/pull/7", repository: "grace/other" }
+    const below = try groupedCarriers(world, carriers, groupSourceLimit - 3, [reference])
+    const atLimit = try groupedCarriers(world, carriers, groupSourceLimit - 2, [reference])
+
+    try same({ below: below?.length, atLimit: atLimit?.length }, { below: groupSourceLimit - 1, atLimit: groupSourceLimit })
+  })
+
+  it.effect('A joining carrier beyond the source limit still keeps the group pending (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const { world } = try Journey
+    const { carriers } = try CarrierWorld
+    const reference: RelatedPullRequest = { id: "PR_kwDOother7", number: 7, url: "https://github.com/grace/other/pull/7", repository: "grace/other" }
+    const above = try groupedCarriers(world, carriers, groupSourceLimit - 1, [reference])
+
+    try same(above, undefined)
+  })
+
   it.effect('A carrier with more than the commit limit, merged later or four seconds earlier, is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A carrier too large to read whole is left out")', () => effect {
     const { world } = try Journey
     const [firstId, secondId] = world.pullIds
@@ -252,6 +385,26 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const later = try grouped(world, [{ id: pull.nodeId, number: laterMonthNumber, url: `https://github.com/${repository}/pull/${laterMonthNumber}`, repository }], [])
 
     try same(later, [[1, firstId], [2, secondId]])
+  })
+
+  it.effect('A large pull request merged in another UTC month and found only by reference is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, laterMonthLargeNumber))
+    const later = try grouped(world, [{ id: pull.nodeId, number: laterMonthLargeNumber, url: `https://github.com/${repository}/pull/${laterMonthLargeNumber}`, repository }], [])
+    const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${laterMonthLargeNumber}/`)).length
+
+    try same({ later, evidenceReads }, { later: [[1, firstId], [2, secondId]], evidenceReads: 0 })
+  })
+
+  it.effect('A large pull request merged before the start in the same UTC month and found only by reference is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, preStartLargeNumber))
+    const preStart = try grouped(world, [{ id: pull.nodeId, number: preStartLargeNumber, url: `https://github.com/${repository}/pull/${preStartLargeNumber}`, repository }], [], millisOf("2026-11-04T12:00:00Z"))
+    const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${preStartLargeNumber}/`)).length
+
+    try same({ preStart, evidenceReads }, { preStart: [[1, firstId], [2, secondId]], evidenceReads: 0 })
   })
 
   it.effect('A pull request whose head is a parent of an octopus merge is accepted as written without the merge commit\'s files being read (spec/slopbot/valueEvidence.md, "A merge with more than two parents that has the head as a parent integrates that head")', () => effect {

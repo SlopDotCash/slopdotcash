@@ -180,7 +180,7 @@ function decideSpec(record: SecurityCase): ActionSpec {
   };
 }
 
-/** The form of one case action, or null when this case cannot take it here. @throws {never} */
+/** @throws {never} */
 export function actionSpec(action: string, record: SecurityCase): ActionSpec | null {
   switch (action) {
     case "verify-link":
@@ -352,14 +352,14 @@ export function fieldShown(field: FieldSpec, values: FieldValues): boolean {
   return field.when === undefined || field.when.values.includes(String(values[field.when.field]));
 }
 
-/** The case's actions this page can take, common decisions first and disclosure among them once it matters. @throws {never} */
+/** @throws {never} */
 export function orderedActions(record: SecurityCase, disclosureFirst: boolean): ReadonlyArray<string> {
   const available = record.allowedActions.filter((action) => actionSpec(action, record) !== null);
   const leading = (action: string) => primaryActions.includes(action) || (action === "disclosure" && disclosureFirst);
   return [...available.filter(leading), ...available.filter((action) => !leading(action))];
 }
 
-/** The body fields an action form sends, in the shapes the case route reads. @throws {never} */
+/** @throws {never} */
 export function actionFields(action: string, spec: ActionSpec, values: FieldValues): ActionFields {
   const fields: Record<string, unknown> = {};
   for (const field of spec.fields) {
@@ -371,8 +371,12 @@ export function actionFields(action: string, spec: ActionSpec, values: FieldValu
       const minor = decimalToMinor(String(value), field.decimals);
       if (minor === undefined) return { ok: false, message: `Enter the ${field.label.toLowerCase()} as a number.` };
       fields[field.name] = minor;
-    } else if ((field.kind === "text" || field.kind === "textarea") && field.optional && String(value).trim() === "") continue;
-    else fields[field.name] = value;
+    } else if (field.kind === "text" || field.kind === "textarea") {
+      const blank = typeof value !== "string" || value.trim() === "";
+      const required = !field.optional || (field.requiredWhen !== undefined && field.requiredWhen.values.includes(String(values[field.requiredWhen.field])));
+      if (blank && required) return { ok: false, message: `Enter the ${field.label.toLowerCase()}.` };
+      if (!blank) fields[field.name] = value;
+    } else fields[field.name] = value;
   }
   return { ok: true, fields };
 }

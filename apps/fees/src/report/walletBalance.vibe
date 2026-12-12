@@ -1,0 +1,41 @@
+// spec/fees/feeReport.md, "SLOP in the fee wallet names its verified finalized Robinhood block"
+import { isoAt } from "@repo/platform/clock"
+import { EvmRpc } from "@repo/platform/chain/evm"
+import { REVIEWED_FACTORIES } from "@repo/platform/chain/reviewed"
+import { PaymentRpc } from "@repo/settlement/live"
+import { freshFeeWalletBlock } from "../../gen/fees__feeReport.effect.vibe"
+import type { FinalizedFeeWalletBalance } from "../client/report.vibe"
+import { chainPreflight, feeChain, tokenBalance } from "../evm/client.vibe"
+import { slopToken } from "../runtime/pins.ts"
+
+const feeWallet = REVIEWED_FACTORIES.find((factory) => factory.network === "robinhood-mainnet")?.feeRecipient
+
+effect function readFinalizedBalance() {
+  try chainPreflight()
+  const rpc = try EvmRpc
+  const block = try rpc.head("finalized")
+  const blockTime = block.timestamp * 1000
+  const now = try Clock.currentTimeMillis
+  if (!freshFeeWalletBlock(blockTime, now)) return null
+  const amount = try tokenBalance(slopToken, { blockHash: block.hash, requireCanonical: true })
+  const canonical = try rpc.blockByNumber(block.number)
+  if (canonical?.number !== block.number || canonical.hash !== block.hash) return null
+  return {
+    amount: amount.toString(),
+    block: block.number.toString(),
+    blockHash: block.hash,
+    blockTime: try isoAt(blockTime),
+  } satisfies FinalizedFeeWalletBalance
+}
+
+export effect function finalizedFeeWalletBalance() {
+  const settings = try Effect.serviceOption(PaymentRpc)
+  const urls = Option.isSome(settings) ? settings.value.urls["robinhood-mainnet"] : undefined
+  if (feeWallet === undefined || urls === undefined) return null
+  const read = effect {
+    provide feeChain({ network: "Robinhood", wallet: feeWallet, urls, timeoutMs: 4_000 }) {
+      return try readFinalizedBalance()
+    }
+  }
+  return Effect.timeoutOrElse(read, { duration: "8 seconds", orElse: () => succeed(null) }) catch () => null
+}

@@ -569,10 +569,10 @@ pure def alwaysMonthStartsOfTheOrdinaryVault(s: Snapshots): bool =
 ### An ordinary vault read stores its month pledges, keeping the newest read of each month
 
 After an ordinary vault's observation is stored, the month pledges read with
-it at the same block are kept as [month pledges](./monthPledges.md) states:
-each month's row takes the read of the newest block, a closed pledge stays,
-and the vault's stored open total becomes the read's total, or no pledge
-support. A pledge read that failed, was refused or was not taken leaves the
+it are kept at the block they were read at, as [month pledges](./monthPledges.md)
+states: each month's row takes the read of the newest block, a closed pledge
+stays, and the vault's stored open total becomes the read's total when the
+read is at least as new as every stored row, or no pledge support. A pledge read that failed, was refused or was not taken leaves the
 stored rows and total unchanged; the counters still store. A private-bounty
 vault reads and records no pledges, and an observation that is not stored
 records none (development `backend/payments/vault-snapshots.ts`
@@ -583,8 +583,8 @@ records none (development `backend/payments/vault-snapshots.ts`
 pure def withMonthPledges(observation: Observation, s: Snapshots): Snapshots =
   if (observation.purpose == Ordinary)
     { ...s, pledges: P::storePledgeRead(s.pledges, observation.identity.network, observation.identity.vault,
-        observation.block, observation.monthPledges),
-      openPledged: P::storedTotalAfter(s.openPledged, observation.monthPledges) }
+        P::pledgeBlock(observation.monthPledges, observation.block), observation.monthPledges),
+      openPledged: P::totalAfterRead(s.openPledged, s.pledges, observation.identity.network, observation.identity.vault, observation.monthPledges) }
   else s
 pure def alwaysPledgesOfTheOrdinaryVault(s: Snapshots): bool =
   s.pledges.every(p => registered(s.ordinary.registration) and p.network == s.ordinary.registration.identity.network
@@ -599,9 +599,9 @@ pure def sometimesOpenPledgeStored(s: Snapshots): bool = s.openPledged.supported
 pure def sometimesClosedPledgeKept(s: Snapshots): bool = s.pledges.some(p => not(p.open) and M::positiveAmount(p.amount))
 pure val pledgeSample: P::ChainPledge = { period: 202612, amount: List(5), open: true }
 pure val pledgedRead: Observation = { ...ordinaryRead, block: List(2), observedAt: 2,
-  monthPledges: P::PledgesRead({ openPledged: List(5), pledges: List(pledgeSample) }) }
+  monthPledges: P::PledgesRead({ openPledged: List(5), pledges: List(pledgeSample), block: List(2) }) }
 pure val closedPledgeRead: Observation = { ...ordinaryRead, block: List(3), observedAt: 3,
-  monthPledges: P::PledgesRead({ openPledged: List(0), pledges: List({ ...pledgeSample, open: false }) }) }
+  monthPledges: P::PledgesRead({ openPledged: List(0), pledges: List({ ...pledgeSample, open: false }), block: List(3) }) }
 pure val unsupportedPledgeRead: Observation = { ...ordinaryRead, block: List(2), observedAt: 3, monthPledges: P::NoPledgeSupport }
 ```
 

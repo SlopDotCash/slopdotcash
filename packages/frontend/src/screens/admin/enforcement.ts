@@ -32,7 +32,7 @@ export function isEnforcementAction(value: string): value is EnforcementAction {
   return Object.hasOwn(actionLabels, value);
 }
 
-/** The decision on a confirmed malicious result also bans the maintainer. @throws {never} */
+/** @throws {never} */
 export function actionLabel(action: string, decision: boolean): string {
   if (!isEnforcementAction(action)) return action;
   return action === "ban" && decision ? "Ban project and maintainer" : actionLabels[action];
@@ -40,17 +40,17 @@ export function actionLabel(action: string, decision: boolean): string {
 
 /** @throws {never} */
 export function resultLabel(result: string): string {
-  return resultLabels[result] ?? result;
+  return Object.hasOwn(resultLabels, result) ? resultLabels[result] : result;
 }
 
 /** @throws {never} */
 export function appealLabel(appeal: string): string {
-  return appealLabels[appeal] ?? appeal;
+  return Object.hasOwn(appealLabels, appeal) ? appealLabels[appeal] : appeal;
 }
 
 /** @throws {never} */
 export function stateLabel(state: string): string {
-  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : "Banned";
+  return state === "clear" ? "No restriction" : state === "quarantined" ? "Quarantined" : state === "banned" ? "Banned" : state;
 }
 
 /** @throws {never} */
@@ -58,7 +58,7 @@ export function restrictionPresentation(state: string): Presentation {
   return state === "clear" ? { tone: "Positive", icon: "Check", label: stateLabel(state) } : { tone: state === "banned" ? "Negative" : "Caution", icon: state === "banned" ? "Ban" : "Alert", label: stateLabel(state) };
 }
 
-/** The actions a moderator may preview for this restriction; the server decides each one. @throws {never} */
+/** @throws {never} */
 export function availableActions(enforcement: Enforcement): ReadonlyArray<EnforcementAction> {
   const projectAppeal = enforcement.projectAppeal === "requested";
   const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (enforcement.appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
@@ -69,7 +69,7 @@ export function availableActions(enforcement: Enforcement): ReadonlyArray<Enforc
   return [...new Set([...accountActions, ...escalate, ...projectActions])];
 }
 
-/** Whether the action names the accounts it bans or reinstates. @throws {never} */
+/** @throws {never} */
 export function namesAccounts(action: EnforcementAction, decisionRequired: boolean): boolean {
   return (action === "ban" && decisionRequired) || action === "reinstate_accounts";
 }

@@ -420,6 +420,10 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
 
     if ((reviewRecord !== null || receiptArtifactMismatchSourceIds.has(source.id)) && invalidSourceIds.has(source.id)) continue
 
+    const visibleClients = lineValues(source.body, clientLine)
+      .map((value) => value.replace(/^`|`$/gu, "").trim())
+      .filter((value) => isExactClientIdentifier(value))
+    const visibleClient = visibleClients.length === 1 ? (visibleClients[0] ?? null) : null
     let visibleIndex = 0
     for (const line of declarationLines(source.body)) {
       const declarationLine = line.match(visibleModelsLine)
@@ -445,7 +449,7 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
           provider: declaration.provider,
           model,
           identifier,
-          client: null,
+          client: visibleClient,
           skillRevision: null,
           run: null,
           format: "visible-declaration",

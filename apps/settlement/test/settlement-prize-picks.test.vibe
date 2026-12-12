@@ -159,6 +159,12 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const sponsor = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "Sponsor", amount: "1", reason }] }))
       const listed = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "helper", amount: "1", reason }] }))
       const team = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "lalalune", amount: "1", reason }] }))
+      const manifest = JSON.stringify({ id: "event", reward: { kind: "external-prize-share", externalOpportunity: { founderPledge: { githubId: "702", basisPoints: 5000 } } } })
+      try (try D1).run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('event', 1, ${manifest}, ${"a".repeat(64)}, 'seed', '2026-08-01T00:00:00.000Z')`)
+      try (try D1).run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('event', 'active', 1, ${manifest}, ${"a".repeat(64)}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`)
+      try (try D1).run(sql`UPDATE prize_pots SET repositories = '[{"projectId":"event","fullName":"event/thing","githubId":"1"}]' WHERE id = ${pot.id}`)
+      const founder = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "second", amount: "1", reason }] }))
+      try (try D1).run(sql`UPDATE prize_pots SET repositories = '[]' WHERE id = ${pot.id}`)
       const duplicate = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "1", reason }, { login: "WINNER", amount: "2", reason }] }))
       const zero = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: "0", reason }] }))
       const over = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner", amount: String(funded), reason }, { login: "second", amount: "1", reason }] }))
@@ -168,7 +174,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       bench.clock.set(pot.payoutDeadline * 1000)
       const pastDeadline = try codeOf(SPONSOR, pot.id, body({}))
       const rows = try (try D1).all(sql`SELECT count(*) AS n FROM prize_award_lists`)
-      try same({ notPicks, windowOpen, stranger, wrongBatch, notUint, tooMany, none, shortReason, unknown, sponsor, listed, team, duplicate, zero, over, shapeFirst, amountFirst, objectionUsed: view.objectionUsed, pastDeadline, rows }, {
+      try same({ notPicks, windowOpen, stranger, wrongBatch, notUint, tooMany, none, shortReason, unknown, sponsor, listed, team, founder, duplicate, zero, over, shapeFirst, amountFirst, objectionUsed: view.objectionUsed, pastDeadline, rows }, {
         notPicks: "422 not_picks",
         windowOpen: "422 window_open",
         stranger: "403 not_sponsor",
@@ -181,6 +187,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         sponsor: "422 excluded_actor",
         listed: "422 excluded_actor",
         team: "422 excluded_actor",
+        founder: "422 excluded_actor",
         duplicate: "422 duplicate",
         zero: "422 over_balance",
         over: "422 over_balance",

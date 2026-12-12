@@ -69,9 +69,10 @@ function messageOf(error: RegistrationError, fallback: string): string {
   return error._tag === "SignedOut" || error.message === "" ? fallback : error.message
 }
 
-export effect function registerChain(chain: Chain, signer: WalletSigner, actorId: string, saved: ReadonlyArray<SavedWallet>) {
+export effect function registerChain(chain: Chain, signer: WalletSigner, actorId: string, saved: ReadonlyArray<SavedWallet>, claimOnly = false) {
   try checkActor(actorId)
-  const claim = call(registerWallet, { body: { chain, address: signer.address } }, options(actorId)) catch effect (failure) => { throw refusedBy(failure) }
+  const intent = claimOnly ? { claimOnly } : {}
+  const claim = call(registerWallet, { body: { chain, address: signer.address, ...intent } }, options(actorId)) catch effect (failure) => { throw refusedBy(failure) }
   try checkActor(actorId)
   const previous = saved.find((wallet) => wallet.chain === chain)
   let attempted = false
@@ -82,7 +83,7 @@ export effect function registerChain(chain: Chain, signer: WalletSigner, actorId
     const signature = try signer.sign(challenge.message)
     try checkActor(actorId)
     attempted = true
-    call(authorizeWallet, { body: { claimId: claim.claimId, challengeId: challenge.challengeId, signature } }, options(actorId)) catch effect (failure) => { throw refusedBy(failure) }
+    call(authorizeWallet, { body: { claimId: claim.claimId, challengeId: challenge.challengeId, signature, ...intent } }, options(actorId)) catch effect (failure) => { throw refusedBy(failure) }
     try checkActor(actorId)
     return claim.claimId
   }

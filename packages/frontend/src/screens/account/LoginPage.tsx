@@ -14,14 +14,12 @@ import { WalletSignIn, type WalletSignInProps } from "./WalletSignIn.tsx";
 import { signInWithWallet, watchWalletOffers } from "./walletAccess.vibe";
 
 export type LoginViewProps = Omit<JoinPointsProps, "session"> & {
-  /** The settled session: signed in shows the redirect in place of the sign-in. */
   session: JoinPointsProps["session"] | "signedIn";
   wallet?: WalletSignInProps;
 };
 
 const loginClass = cn(shell, "flex max-w-120 flex-1 flex-col gap-8 py-[clamp(2rem,8vh,6rem)] max-md:gap-6");
 
-/** The login page: GitHub sign-in, then the redirect to where the visitor was going. */
 export function LoginView({ session, wallet, ...join }: LoginViewProps) {
   return (
     <main className={loginClass} data-ui-reveal="">

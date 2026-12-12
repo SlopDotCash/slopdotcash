@@ -1,4 +1,4 @@
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, prizeStandings, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
@@ -11,6 +11,7 @@ export const prizeLimitBytes = 64 * 1024
 export const prizeFollowMs = 15_000
 
 export const potKey = (id: string) => `prize:${id}`
+export const eventPoolsKey = (projectId: string) => `event-pools:${projectId}`
 export const standingsKey = (id: string) => `prize-standings:${id}`
 
 function prizeServices(page: PageRuntime) {
@@ -37,6 +38,11 @@ export function prizeRuntime(page: PageRuntime): PrizeRuntime {
 
 export effect function loadPots() {
   return (try call(prizePots, {}, { limitBytes: prizeListLimitBytes })).pots
+}
+
+export effect function loadEventPools(projectId: string | undefined) {
+  if (projectId === undefined) return []
+  return (try call(prizePots, { query: { project: projectId } }, { limitBytes: prizeListLimitBytes })).pots
 }
 
 export effect function loadPot(id: string) {
@@ -96,7 +102,7 @@ export type PicksOutcome =
 
 effect function signedAttestation(pot: PrizePot, batch: number) {
   const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
-  return read !== undefined && read.kind === "picks" && read.sequence === batch ? read : undefined
+  return read !== undefined && "chunks" in read && read.kind === "picks" && read.sequence === batch ? read : undefined
 }
 
 export effect function waitPicks(actor: string, pot: PrizePot, batch: number, intervalMs: number) {

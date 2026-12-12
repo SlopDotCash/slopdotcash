@@ -1,9 +1,17 @@
 import { existsSync, globSync, readFileSync, realpathSync } from "node:fs"
 import { createRequire } from "node:module"
-import { dirname, join, matchesGlob, posix, resolve, sep } from "node:path"
+import { basename, dirname, join, matchesGlob, posix, relative, resolve, sep } from "node:path"
+import { loadConfig, workspaceGlobs, workspaceMemberDirs } from "./config.ts"
 import { designSystem } from "./design/eslint.ts"
 import { parseTokens } from "./design/tokens.ts"
-import { TOOL_IGNORE_DIRS } from "./skill-links.ts"
+import { IN_REPO_WORKTREES, TOOL_IGNORE_DIRS } from "./skill-links.ts"
+import {
+  classifyVersionDrift,
+  detectProjectVibestack,
+  formatVersionDiagnostic,
+  resolveLatestVersionSync,
+  type ProjectVibestackInfo,
+} from "./version-check.ts"
 
 interface SourcePos {
   readonly line: number
@@ -159,16 +167,17 @@ function canonicalPath(targetPath: string): string {
     return real
   }
   let current = dirname(abs)
-  const tail: string[] = [abs.slice(current.length === 1 ? 1 : current.length + 1)]
+  const tail: string[] = [basename(abs)]
   while (!existsSync(current)) {
     const parent = dirname(current)
     if (parent === current) return abs
-    tail.unshift(current.slice(parent.length === 1 ? 1 : parent.length + 1))
+    tail.unshift(basename(current))
     current = parent
   }
   let resolved = canonicalDirCache.get(current)
   if (resolved === undefined) {
     resolved = realpathSync(current)
+    if (canonicalDirCache.size > 10_000) canonicalDirCache.clear()
     canonicalDirCache.set(current, resolved)
   }
   return join(resolved, ...tail)
@@ -442,160 +451,8 @@ function parseOptions(options: WorkspaceBarrelsOptions): { readonly root: string
   return { root, ratchet: { exports: exportsMap, imports: importsMap } }
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
-  let quote: "'" | '"' | undefined
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (quote === '"') {
-      if (ch === "\\") i++
-      else if (ch === '"') quote = undefined
-    } else if (quote === "'") {
-      if (ch === "'" && text[i + 1] === "'") i++
-      else if (ch === "'") quote = undefined
-    } else if (ch === "'" || ch === '"') {
-      quote = ch
-    } else if (onChar(ch, i) === true) {
-      return
-    }
-  }
-}
-
-function stripYamlComment(line: string): string {
-  let cut = line.length
-  scanYamlUnquoted(line, (ch, i) => {
-    if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
-      cut = i
-      return true
-    }
-  })
-  return line.slice(0, cut)
-}
-
-function unquoteYamlScalar(raw: string): string {
-  const trimmed = raw.trim()
-  if (trimmed.length >= 2) {
-    if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
-      return trimmed.slice(1, -1).replace(/''/g, "'")
-    }
-    if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-      return trimmed.slice(1, -1)
-    }
-  }
-  return trimmed
-}
-
-function splitYamlFlowItems(flowBody: string): string[] {
-  const items: string[] = []
-  let start = 0
-  scanYamlUnquoted(flowBody, (ch, i) => {
-    if (ch === ",") {
-      const piece = unquoteYamlScalar(flowBody.slice(start, i))
-      if (piece) items.push(piece)
-      start = i + 1
-    }
-  })
-  const tail = unquoteYamlScalar(flowBody.slice(start))
-  if (tail) items.push(tail)
-  return items
-}
-
-function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
-  const lines = yamlText.split(/\r?\n/)
-  const patterns: string[] = []
-  let inPackages = false
-  let inFlow = false
-  let flowBuffer = ""
-
-  for (const rawLine of lines) {
-    const line = stripYamlComment(rawLine)
-    if (!inPackages) {
-      const header = /^packages\s*:(.*)$/.exec(line)
-      if (!header) continue
-      inPackages = true
-      const rest = header[1].trim()
-      if (rest.startsWith("[")) {
-        inFlow = true
-        flowBuffer = rest
-        const endIdx = flowBuffer.indexOf("]")
-        if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx))
-      }
-      continue
-    }
-
-    if (inFlow) {
-      flowBuffer += ` ${line.trim()}`
-      const endIdx = flowBuffer.indexOf("]")
-      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx))
-      continue
-    }
-
-    if (!line.trim()) continue
-    if (/^\S/.test(line)) break
-    const trimmed = line.trim()
-    if (trimmed.startsWith("[")) {
-      inFlow = true
-      flowBuffer = trimmed
-      const endIdx = flowBuffer.indexOf("]")
-      if (endIdx >= 0) return splitYamlFlowItems(flowBuffer.slice(1, endIdx))
-      continue
-    }
-    const itemMatch = /^-\s*(.+)$/.exec(trimmed)
-    if (itemMatch) {
-      const scalar = unquoteYamlScalar(itemMatch[1])
-      if (scalar) patterns.push(scalar)
-    }
-  }
-
-  return inPackages ? patterns : undefined
-}
-
-function normalizeWorkspacePatterns(rawPatterns: readonly string[]): WorkspaceGlobs {
-  const include: string[] = []
-  const exclude: string[] = []
-  const seenInclude = new Set<string>()
-  const seenExclude = new Set<string>()
-
-  for (const raw of rawPatterns) {
-    let body = raw.trim().replace(/\\/g, "/")
-    const negated = body.startsWith("!")
-    if (negated) body = body.slice(1).trim()
-    while (body.startsWith("./")) body = body.slice(2)
-    body = body.replace(/\/+$/, "")
-    if (!body || body === ".") continue
-    if (negated) {
-      if (!seenExclude.has(body)) {
-        seenExclude.add(body)
-        exclude.push(body)
-      }
-    } else if (!seenInclude.has(body)) {
-      seenInclude.add(body)
-      include.push(body)
-    }
-  }
-  return { include, exclude }
-}
-
 function parseWorkspaceGlobs(root: string): WorkspaceGlobs {
-  const yamlPath = join(root, "pnpm-workspace.yaml")
-  if (existsSync(yamlPath)) {
-    const parsed = parsePnpmWorkspacePackages(readFileSync(yamlPath, "utf8"))
-    if (parsed !== undefined) return normalizeWorkspacePatterns(parsed)
-  }
-  const rootPkgPath = join(root, "package.json")
-  if (existsSync(rootPkgPath)) {
-    try {
-      const rootPkg = JSON.parse(readFileSync(rootPkgPath, "utf8")) as { workspaces?: unknown }
-      const raw = Array.isArray(rootPkg.workspaces)
-        ? rootPkg.workspaces
-        : rootPkg.workspaces && typeof rootPkg.workspaces === "object" && Array.isArray((rootPkg.workspaces as { packages?: unknown }).packages)
-          ? (rootPkg.workspaces as { packages: unknown[] }).packages
-          : []
-      return normalizeWorkspacePatterns(raw.filter((item): item is string => typeof item === "string"))
-    } catch {
-      return { include: [], exclude: [] }
-    }
-  }
-  return { include: [], exclude: [] }
+  return workspaceGlobs(root)
 }
 
 function classifyExportsField(node: JsonNode | undefined): ExportsField {
@@ -1172,6 +1029,14 @@ export interface VibestackEslintPlugins {
   tailwind?: unknown
 }
 
+export interface VibestackVersionCheckOptions {
+  readonly major?: "notice" | "warn" | "off"
+  readonly zeroVerMajor?: boolean
+  readonly allowMajor?: number
+  readonly cacheFile?: string
+  readonly env?: Readonly<Record<string, string | undefined>>
+}
+
 export interface VibestackConfigOptions {
   root: string
   plugins: VibestackEslintPlugins
@@ -1185,38 +1050,50 @@ export interface VibestackConfigOptions {
   scheduled?: Record<string, number>
   allowExports?: Record<string, readonly string[]>
   allowImports?: Record<string, readonly string[]>
+  versionCheck?: boolean | VibestackVersionCheckOptions
   extra?: readonly FlatConfig[]
 }
 
 const DEFAULT_IGNORES = [
-  ...TOOL_IGNORE_DIRS.map((dir) => `**/${dir}/`),
+  ...TOOL_IGNORE_DIRS.filter((dir) => dir !== "gen").map((dir) => `**/${dir}/`),
   "**/generated/",
   "**/storybook-static/",
   "**/test/fixtures/",
   ".claude/",
+  `${IN_REPO_WORKTREES.muse}/`,
   ".lemmascript/",
   "_apalache-out/",
 ]
 
 const STACK_REF = 'AGENTS.md, "The stack"'
 const WRITING_REF = 'AGENTS.md, "Writing code"'
-const BANNED_PACKAGES = ["redux", "react-redux", "zustand", "mobx", "jotai", "recoil", "valtio", "xstate", "vue", "svelte", "jest"]
-const BANNED_SCOPES = ["reduxjs", "angular", "xstate", "vue", "sveltejs", "jest"]
+const TESTS_REF = 'AGENTS.md, "Tests"'
+/** A variable that holds a credential: its name ends in SECRET, PASSWORD or PRIVATE_KEY (STRIPE_SECRET_KEY, DB_PASSWORD), not PASSWORD_MIN_LENGTH. */
+const SECRET_NAME = /(?:^|_)(?:SECRET|PASSWORD|PRIVATE_KEY)(?:_KEY)?$/
+const BANNED_PACKAGES = ["redux", "react-redux", "zustand", "mobx", "jotai", "recoil", "valtio", "xstate", "vue", "svelte", "preact", "solid-js", "lit", "jest", "mocha", "ava"]
+const BANNED_SCOPES = ["reduxjs", "angular", "xstate", "vue", "sveltejs", "preact", "jest", "pulumi"]
 export const STACK_IMPORT_PATTERNS = [
   { regex: `^(?:@(?:${BANNED_SCOPES.join("|")})/|(?:${BANNED_PACKAGES.join("|")})(?:[/-]|$))`, message: `Not part of the stack: ${STACK_REF}.` },
+  { regex: "^@cloudflare/vite-plugin$", message: `Not part of the stack: deploy and run Workers locally with Alchemy (${STACK_REF}).` },
 ]
 
-const CITATION_RE = 'spec\\/\\S+\\.md, "(?:[^"]|"(?=[^\\s"\';),`])[^"]*")+"'
-const SUPPRESSIBLE_RE = String.raw`(?!code\/|barrel\/|machine\/|no-console\b)[\w@/-]+`
-const CITED_RE = new RegExp(String.raw`^\s*${CITATION_RE}(?:; ${CITATION_RE})*\s*$`)
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+const citedReFor = (specDir: string) => {
+  const citation = `${escapeRegex(specDir)}\\/\\S+\\.md, "(?:[^"]|"(?=[^\\s"';),\`])[^"]*")+"`
+  return new RegExp(String.raw`^\s*${citation}(?:; ${citation})*\s*$`)
+}
+const SUPPRESSIBLE_RE = String.raw`(?!code\/|barrel\/|machine\/|vibestack\/|no-console\b)[\w@/-]+`
 const SUPPRESSION_RE = new RegExp(String.raw`^ eslint-disable(?:-next-line|-line)? ${SUPPRESSIBLE_RE}(?:, ${SUPPRESSIBLE_RE})* -- \S`)
 const ALLOWED_INLINE_CONFIGS = [SUPPRESSION_RE, /^ eslint-enable\b/]
 const THROWS_TYPE_RE = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`
 const THROWS_DIRECTIVE_RE = new RegExp(String.raw`^\*(?:[\s*]*@throws \{[ \t]*${THROWS_TYPE_RE}(?:[ \t]*\|[ \t]*${THROWS_TYPE_RE})*[ \t]*\})+[\s*]*$`)
-const CODE_DIRECTIVES: Record<string, RegExp[]> = {
-  Line: [CITED_RE, SUPPRESSION_RE, /^@ (?:backend|requires|ensures|invariant|decreases|assert|pure|type|ghost)(?: |$)/, /^\/ <reference /, /^ @vitest-environment [\w-]+$/],
-  Block: [CITED_RE, ...ALLOWED_INLINE_CONFIGS, /^\*(?:[\s*]*@(?:model|design) \S+)+[\s*]*$/, THROWS_DIRECTIVE_RE],
-  Shebang: [/^/],
+const directivesFor = (specDir: string): Record<string, RegExp[]> => {
+  const cited = citedReFor(specDir)
+  return {
+    Line: [cited, SUPPRESSION_RE, /^@ (?:backend|requires|ensures|invariant|decreases|assert|pure|type|ghost)(?: |$)/, /^\/ <reference /, /^ @vitest-environment [\w-]+$/],
+    Block: [cited, ...ALLOWED_INLINE_CONFIGS, /^\*(?:[\s*]*@(?:model|design) \S+)+[\s*]*$/, THROWS_DIRECTIVE_RE],
+    Shebang: [/^/],
+  }
 }
 const ANY_INLINE_CONFIG_RE = /^\s*(?:eslint(?:-[a-z]+)*|exported|globals?)(?:\s|$)/i
 
@@ -1229,7 +1106,7 @@ function createGuardedParser(parser: EslintParser): EslintParser {
         ANY_INLINE_CONFIG_RE.test(comment.value) && !ALLOWED_INLINE_CONFIGS.some((form) => form.test(comment.value)))
       if (loose) {
         throw Object.assign(
-          new SyntaxError(`Inline config here is only "eslint-disable[-next-line|-line] <rule>, … -- <reason>", never for code/*, barrel/*, machine/* or no-console, and "eslint-enable" (${WRITING_REF}).`),
+          new SyntaxError(`Inline config here is only "eslint-disable[-next-line|-line] <rule>, … -- <reason>", never for code/*, barrel/*, machine/*, vibestack/* or no-console, and "eslint-enable" (${WRITING_REF}).`),
           { lineNumber: loose.loc.start.line, column: loose.loc.start.column + 1 },
         )
       }
@@ -1240,8 +1117,88 @@ function createGuardedParser(parser: EslintParser): EslintParser {
   return wrapped
 }
 
+/** Whether an expression is a number: one made from the item's index, `i` or `i + 1`, or one the type checker calls a number, `offset + i`. */
+const fromIndex = (v: any, index: string | undefined, numeric: (v: any) => boolean): boolean => (v?.type === "Literal" && typeof v.value === "number")
+  || (v?.type === "Identifier" && index !== undefined && v.name === index)
+  || (v?.type === "BinaryExpression" && /^[-+*]$/.test(v.operator) && fromIndex(v.left, index, numeric) && fromIndex(v.right, index, numeric))
+  || numeric(v)
+/** A `?` placeholder: `"?"`, or one numbered, `` `?${i + 1}` `` or `"?" + (i + 1)`. */
+const question = (v: any, index: string | undefined, numeric: (v: any) => boolean): boolean => (v?.type === "Literal" && v.value === "?")
+  || (v?.type === "TemplateLiteral" && v.quasis[0]?.value.cooked === "?" && v.quasis.slice(1).every((quasi: any) => quasi.value.cooked === "") && v.expressions.every((e: any) => fromIndex(e, index, numeric)))
+  || (v?.type === "BinaryExpression" && v.operator === "+" && question(v.left, index, numeric) && fromIndex(v.right, index, numeric))
+/** A function that makes a placeholder for each item, numbered, if at all, from its second parameter, the index. */
+const makesQuestion = (made: any, numeric: (v: any) => boolean) => {
+  if (!/^(?:Arrow)?Function(?:Expression)?$/.test(made?.type ?? "") || made.body === undefined) return false
+  const index = made.params?.[1]?.type === "Identifier" ? made.params[1].name : undefined
+  const body = made.body.type === "BlockStatement" ? (made.body.body.length === 1 && made.body.body[0].type === "ReturnStatement" ? made.body.body[0].argument : undefined) : made.body
+  return question(body, index, numeric)
+}
+/** A list of `?` placeholders joined: `ids.map(() => "?")`, `Array.from({ length }, () => "?")`, `Array(n).fill("?")` or `["?", "?"]`. */
+const placeholders = (n: any, numeric: (v: any) => boolean) => {
+  if (n?.type !== "CallExpression" || n.callee?.property?.name !== "join") return false
+  const list = n.callee.object
+  if (list?.type === "ArrayExpression") return list.elements.length > 0 && list.elements.every((element: any) => question(element, undefined, numeric))
+  if (list?.type !== "CallExpression") return false
+  const [first, second] = list.arguments ?? []
+  const method = list.callee?.property?.name
+  if (method === "fill") return question(first, undefined, numeric)
+  if (method === "from" && list.callee.object?.name === "Array") return makesQuestion(second, numeric)
+  return method === "map" && makesQuestion(first, numeric)
+}
+/** Calls that run a callback and throw away what it returns: an event listener, a timer, `forEach`. */
+const DISCARDS_RESULT = /^(?:addEventListener|forEach|setTimeout|setInterval|requestAnimationFrame|queueMicrotask|on|once)$/
+const FUNCTION = /^(?:Arrow)?Function(?:Expression|Declaration)$/
+/** Whether an expression's value is tested: negated, compared, a condition, or the left side of `&&`, `||` or `??`, directly or as the value of an enclosing `&&`, `||`, `??` or `?:`. */
+const tested = (e: any): boolean => {
+  const up = e.parent
+  if (up?.type === "ChainExpression" || up?.type === "TSNonNullExpression" || up?.type === "TSAsExpression") return tested(up)
+  if ((up?.type === "LogicalExpression" && up.right === e) || (up?.type === "ConditionalExpression" && up.test !== e) || (up?.type === "SequenceExpression" && up.expressions.at(-1) === e)) return tested(up)
+  return (up?.type === "UnaryExpression" && up.operator !== "void") || up?.type === "BinaryExpression" || (up?.type === "LogicalExpression" && up.left === e)
+    || (/^(?:(?:If|While|DoWhile)Statement|ConditionalExpression)$/.test(up?.type ?? "") && up.test === e)
+}
+/** Whether a function's caller throws away what it returns: a JSX or `on…` handler, a listener or timer, a promise's `finally`, or a `then` or `catch` whose own promise is thrown away. */
+const returnDropped = (fn: any): boolean => {
+  const caller = fn.parent
+  if (caller?.type === "JSXExpressionContainer") return true
+  if (caller?.type === "AssignmentExpression" && caller.right === fn && caller.left?.type === "MemberExpression" && /^on[a-z]+$/.test(caller.left.property?.name ?? "")) return true
+  if (caller?.type !== "CallExpression" || !caller.arguments.includes(fn)) return false
+  const name = (caller.callee?.type === "MemberExpression" ? caller.callee.property?.name : caller.callee?.name) ?? ""
+  if (DISCARDS_RESULT.test(name)) return true
+  if (caller.callee?.type !== "MemberExpression") return false
+  return name === "finally" || ((name === "then" || name === "catch") && dropped(caller))
+}
+/**
+ * Whether an expression's value, or the value its promise settles to, is thrown away: a statement, `void`, a
+ * test or comparison, a function whose caller drops what it returns, or a promise chain that does. A later `then` whose callback takes
+ * a parameter keeps the value; `catch` and `finally` pass it on.
+ */
+const dropped = (e: any): boolean => {
+  const up = e.parent
+  if (up?.type === "ExpressionStatement") return true
+  if (up?.type === "UnaryExpression" || up?.type === "BinaryExpression" || ((up?.type === "IfStatement" || up?.type === "WhileStatement" || up?.type === "DoWhileStatement") && up.test === e)) return true
+  if (up?.type === "ChainExpression" || up?.type === "AwaitExpression" || up?.type === "TSNonNullExpression" || up?.type === "TSAsExpression") return dropped(up)
+  if (up?.type === "LogicalExpression") return (up.operator === "&&" && up.left === e) || dropped(up)
+  if (up?.type === "ConditionalExpression") return up.test === e || dropped(up)
+  if (up?.type === "SequenceExpression") return up.expressions.at(-1) !== e || dropped(up)
+  if (up?.type === "ArrowFunctionExpression" && up.body === e) return returnDropped(up)
+  if (up?.type === "ReturnStatement") {
+    let fn = up.parent
+    while (fn && !FUNCTION.test(fn.type)) fn = fn.parent
+    return fn !== undefined && fn !== null && returnDropped(fn)
+  }
+  if (up?.type !== "MemberExpression" || up.object !== e || up.computed || up.parent?.type !== "CallExpression" || up.parent.callee !== up) return false
+  const method = up.property?.name
+  if (method === "catch" || method === "finally") return dropped(up.parent)
+  if (method !== "then") return false
+  const [kept] = up.parent.arguments
+  if (kept === undefined || (kept.type === "Identifier" && kept.name === "undefined") || (kept.type === "Literal" && kept.value === null)) return dropped(up.parent)
+  return FUNCTION.test(kept.type) && kept.params.length === 0
+}
+
 function createCodePlugin(root: string) {
   const canonicalRoot = canonicalPath(root)
+  const specDir = (() => { try { return loadConfig(canonicalRoot).spec.dir } catch { return "spec" } })()
+  const codeDirectives = directivesFor(specDir)
   const withinFunction = (node: AstNode | undefined): boolean =>
     Boolean(node) && (/Function/.test(String(node?.type ?? "")) || withinFunction(node?.parent as AstNode | undefined))
   const isDocComment = (context: any, comment: any) =>
@@ -1273,7 +1230,7 @@ function createCodePlugin(root: string) {
       return {
         Program(node: AstNode) {
           const invalid = context.sourceCode.getAllComments()
-            .filter((comment: any) => !(CODE_DIRECTIVES[comment.type] ?? []).some((directive) => directive.test(comment.value)) && !isDocComment(context, comment))
+            .filter((comment: any) => !(codeDirectives[comment.type] ?? []).some((directive) => directive.test(comment.value)) && !isDocComment(context, comment))
             .map((comment: any) => ({ loc: comment.loc, message: `No code comments: only spec citations and tool directives (${WRITING_REF}).` }))
           reportIfExcess(context, node, invalid, "commented")
         },
@@ -1304,6 +1261,7 @@ function createCodePlugin(root: string) {
           const parent = node.parent
           if (parent?.type === "ImportSpecifier" && parent.local === node && parent.imported?.name === node.name) return
           if (parent?.type === "Property" && parent.key === node && !parent.computed && !parent.shorthand && parent.parent?.type === "ObjectExpression") return
+          if ((parent?.type === "TSPropertySignature" || parent?.type === "TSMethodSignature") && parent.key === node && !parent.computed) return
           found.push({ node, message })
         },
         MemberExpression(node: any) {
@@ -1315,53 +1273,299 @@ function createCodePlugin(root: string) {
       }
     },
   }
-  return { rules: { comments: commentsRule, effects: effectsRule } }
+  const snapshotMatchers = new Set(["toMatchSnapshot", "toMatchInlineSnapshot", "toMatchFileSnapshot", "toHaveScreenshot", "toMatchScreenshot"])
+  const testsRule = {
+    meta: { type: "problem" as const, schema: [] },
+    create(context: any) {
+      if (!/(^|[\\/])test[\\/]/.test(relative(root, context.filename))) return {}
+      return {
+        CallExpression(node: any) {
+          const callee = node.callee
+          if (callee?.type !== "MemberExpression" || callee.computed || callee.property?.type !== "Identifier") return
+          if (snapshotMatchers.has(callee.property.name)) {
+            context.report({ node: callee.property, message: `No snapshots or screenshots: assert what a user can observe (${TESTS_REF}).` })
+          }
+          const argument = node.arguments?.[0]
+          const specifier = argument?.type === "ImportExpression" ? argument.source : argument
+          if (callee.object?.type === "Identifier" && callee.object.name === "vi" && /^(?:mock|doMock)$/.test(callee.property.name)
+            && specifier?.type === "Literal" && typeof specifier.value === "string" && /^(?:\.\.?)?\//.test(specifier.value)) {
+            context.report({ node: specifier, message: `No mocks of your own code: run it, and fake only a service at its network boundary (${TESTS_REF}).` })
+          }
+        },
+        ImportDeclaration(node: any) {
+          if (node.source?.value === "node:test") context.report({ node: node.source, message: `Tests run on Vitest, not node:test (${STACK_REF}).` })
+        },
+      }
+    },
+  }
+  const isEnv = (node: any): boolean => node?.type === "MemberExpression" && !node.computed && node.property?.name === "env"
+  const envObject = (node: any): boolean => node?.type === "Identifier" ? node.name === "env" : isEnv(node)
+  const secretsRule = {
+    meta: { type: "problem" as const, schema: [] },
+    create(context: any) {
+      const noDefault = (name: string, fallback: any) => {
+        if ((fallback?.type === "Literal" && typeof fallback.value === "string" && fallback.value !== "") || (fallback?.type === "TemplateLiteral" && fallback.quasis.some((q: any) => q.value.cooked))) {
+          context.report({ node: fallback, message: `No default for ${name}: a missing secret fails at startup instead of running with a known value.` })
+        }
+      }
+      return {
+        MemberExpression(node: any) {
+          const name = node.computed ? (node.property?.type === "Literal" ? node.property.value : undefined) : node.property?.name
+          if (typeof name === "string" && /^VITE_/.test(name) && SECRET_NAME.test(name) && isEnv(node.object) && node.object.object?.type === "MetaProperty") {
+            context.report({ node: node.property, message: "A VITE_ variable is compiled into the page anyone can read: keep the secret in the server's environment." })
+          }
+        },
+        LogicalExpression(node: any) {
+          const left = node.left
+          const name = left?.type !== "MemberExpression" ? undefined : left.computed ? (left.property?.type === "Literal" ? left.property.value : undefined) : left.property?.name
+          if ((node.operator === "??" || node.operator === "||") && typeof name === "string" && SECRET_NAME.test(name) && envObject(left.object)) noDefault(name, node.right)
+        },
+        VariableDeclarator(node: any) {
+          if (node.id?.type !== "ObjectPattern" || !envObject(node.init)) return
+          for (const property of node.id.properties) {
+            const name = property.key?.type === "Identifier" ? property.key.name : property.key?.value
+            if (property.value?.type === "AssignmentPattern" && typeof name === "string" && SECRET_NAME.test(name)) noDefault(name, property.value.right)
+          }
+        },
+      }
+    },
+  }
+  const named = (node: any, names: RegExp): boolean => node?.type === "Identifier" ? names.test(node.name)
+    : node?.type === "MemberExpression" && !node.computed && node.object?.type === "Identifier" && /^(?:window|globalThis|self)$/.test(node.object.name) && names.test(node.property?.name)
+  const text = (node: any): string | undefined => node?.type === "Literal" && typeof node.value === "string" ? node.value
+    : node?.type === "TemplateLiteral" ? node.quasis.map((quasi: any) => quasi.value.cooked ?? "").join("") : undefined
+  /** The values of a template or a `+` chain, each with the SQL written before it, earlier values standing as `?`. */
+  const sqlParts = (node: any): { sql: string; value: any }[] | undefined => {
+    if (node?.type !== "TemplateLiteral" && (node?.type !== "BinaryExpression" || node.operator !== "+")) return undefined
+    const parts: { sql: string; value: any }[] = []
+    let sql = ""
+    const walk = (n: any): void => {
+      if (n?.type === "BinaryExpression" && n.operator === "+") { walk(n.left); walk(n.right) }
+      else if (n?.type === "TemplateLiteral") n.quasis.forEach((quasi: any, i: number) => { sql += quasi.value.cooked ?? ""; if (i < n.expressions.length) walk(n.expressions[i]) })
+      else if (n?.type === "Literal" && typeof n.value === "string") sql += n.value
+      else { parts.push({ sql, value: n }); sql += "?" }
+    }
+    walk(node)
+    return parts
+  }
+  /** Where an interpolated value lands as data: in quotes, after a comparison or LIKE, or in an IN (…) or VALUES (…) list. A table or column name lands elsewhere. */
+  const VALUE_POSITION = /(?:['"%]|[=<>]|\bLIKE|\bIN\s*\(|\bVALUES\s*\()\s*$/i
+  /** Words that open parentheses of names, not data: a window, a subquery, a CTE, a view, an index or a table's columns. */
+  const NAMES_BEFORE = /^(?:OVER|USING|AS|KEY|UNIQUE|TABLE|INTO|EXISTS|ON|REFERENCES|VIEW|INDEX|SELECT|FROM|JOIN|BY|WITH|SET|WHERE|AND|OR)$/i
+  /** Whether the parentheses that open after `before` hold data: VALUES (…), IN (…), another row, or a row or call in a value position. */
+  const valueParen = (before: string): boolean => {
+    if (/(?:\bVALUES|\bIN|\)\s*,)\s*$/i.test(before)) return true
+    const call = /([A-Za-z_]\w*)\s*$/.exec(before)
+    if (call && NAMES_BEFORE.test(call[1]!)) return false
+    const outer = call ? before.slice(0, call.index) : before
+    return VALUE_POSITION.test(outer) || (/\(\s*$/.test(outer) && valueParen(outer.replace(/\(\s*$/, ""))) || inValueList(outer)
+  }
+  /** Whether a value after a comma is data: inside parentheses that hold data, not a select, order or column list. */
+  const inValueList = (sql: string): boolean => {
+    if (!/,\s*$/.test(sql)) return false
+    for (let i = sql.length - 1, depth = 0; i >= 0; i--) {
+      if (sql[i] === ")") depth++
+      else if (sql[i] === "(" && depth-- === 0) return !/^\s*SELECT\b/i.test(sql.slice(i + 1)) && valueParen(sql.slice(0, i))
+    }
+    return false
+  }
+  const hazardsRule = {
+    meta: { type: "problem" as const, schema: [] },
+    create(context: any) {
+      const inTest = /(^|[\\/])test[\\/]/.test(relative(root, context.filename))
+      const appSource = /(^|[\\/])apps[\\/][^\\/]+[\\/]src[\\/]/.test(relative(root, context.filename))
+      const services = context.sourceCode.parserServices
+      const checker = services?.program?.getTypeChecker()
+      const numeric = (v: any) => {
+        if (!checker || !services.esTreeNodeToTSNodeMap?.has(v)) return false
+        const type = checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(v))
+        return checker.isTypeAssignableTo(type, checker.getNumberType()) && !checker.isTypeAssignableTo(checker.getStringType(), type)
+      }
+      return {
+        ImportExpression(node: any) {
+          if (appSource && /^vibestack\/emulate(?:\/|$)/.test(text(node.source) ?? "")) {
+            context.report({ node: node.source, message: `An emulator stands in for a service in tests and the project CLI; an application's src/ talks to the real service (${TESTS_REF}).` })
+          }
+        },
+        CallExpression(node: any) {
+          const callee = node.callee
+          if (callee?.type !== "MemberExpression" || callee.computed) return
+          const method = callee.property?.name
+          const [first, second, third] = node.arguments ?? []
+          if (method === "postMessage" && named(callee.object, /^(?:parent|opener|top)$/) && text(second) === "*") {
+            context.report({ node: second, message: "postMessage to \"*\" hands the message to whatever page embeds or opened this one: name its origin." })
+          }
+          if (method === "open" && named(callee.object, /^window$/) && !/^_(?:self|parent|top)$/.test(text(second) ?? "")) {
+            const severed = third !== undefined && /noopener|noreferrer/.test(text(third) ?? "")
+            const keep = "keep the window it returns, test it, and set its opener to null unless the popup posts back to this page, as a sign-in popup does"
+            if (severed && tested(node)) {
+              context.report({ node: third, message: `window.open with "noopener" or "noreferrer" always returns null, so testing what it returns cannot tell a blocked popup: drop the option, ${keep}.` })
+            } else if ((third === undefined || (text(third) !== undefined && !severed)) && dropped(node)) {
+              const features = third?.type === "Literal" ? text(third) : undefined
+              const add = third === undefined || features === "" ? "pass \"noopener,noreferrer\" as its third argument"
+                : features === undefined ? "end its features with \",noopener,noreferrer\""
+                : `add noopener,noreferrer to its features: ${JSON.stringify(`${features},noopener,noreferrer`)}`
+              context.report({ node: callee.property, message: tested(node)
+                ? `window.open without "noopener" lets the opened page navigate this one, and with it window.open returns null, which this test would read as a blocked popup: ${keep}.`
+                : `window.open without "noopener" lets the opened page navigate this one: ${add}. A popup that posts back to this page, as a sign-in popup does, instead keeps the window it returns.` })
+            }
+          }
+          const receiver = callee.object?.type === "Identifier" ? callee.object.name : callee.object?.property?.name
+          const sql = method === "prepare" || (method === "exec" && /sql|db|database/i.test(receiver ?? ""))
+          const injected = sql ? sqlParts(first)?.find(({ sql: before, value }) => (VALUE_POSITION.test(before) || inValueList(before)) && !placeholders(value, numeric)) : undefined
+          if (injected) {
+            context.report({ node: injected.value, message: "SQL built by interpolation runs what the value says: write ? placeholders and pass the values as bindings." })
+          }
+        },
+        ThrowStatement(node: any) {
+          if (inTest) return
+          const made = node.argument
+          if ((made?.type === "NewExpression" || made?.type === "CallExpression") && /\bnot (?:yet )?implemented\b/i.test(text(made.arguments?.[0]) ?? "")) {
+            context.report({ node, message: "A stub is left: implement it, or remove what calls it." })
+          }
+        },
+      }
+    },
+  }
+  return { rules: { comments: commentsRule, effects: effectsRule, tests: testsRule, secrets: secretsRule, hazards: hazardsRule } }
 }
 
 /** Whether an import names a copy of the machine runtime, under any extension it resolves by: the rules hold every spelling to them. */
 const isRuntime = (source: unknown): source is string => typeof source === "string" && /(?:^|\/)_machine(?:\.[cm]?[jt]s)?$/.test(source)
 const MACHINE_REF = 'SPEC.md, "Proofs, receipts and senders"'
-const BRANDS = new Set(["Accepted", "Proven", "Receipt", "Sender"])
+const SECRETS_REF = 'SPEC.md, "Secrets"'
+const BRANDS = new Set(["Accepted", "Proven", "Receipt", "Sender", "Secret"])
+/** A type the spec names secret, as its generated module exports it (SPEC.md, "Secrets"). */
+const SECRET_TYPE = /^Secret[A-Z0-9_]/
+const CHECKS_REF = 'SPEC.md, "Checked values"'
+/** The type of the values a spec predicate `valid<Name>` held of, as its generated module exports it. */
+const CHECKED_TYPE = /^Valid[A-Z0-9_]/
+/** Whether an import is of a generated module, whose `Valid…` types are checks. */
+const isGenerated = (source: unknown): boolean => typeof source === "string" && /(?:^|\/)gen\/[^/]+$/.test(source)
+/** Where a value goes out as text: a log, or a string made of it. */
+const SPOKEN = /^(?:console|Console)\.\w+$|^Effect\.log\w*$|^String$/
+/** What makes text of a list or a record by its elements: a secret among them goes out with it. */
+const TEXT_OF = new Set(["join", "toString", "toLocaleString"])
+/** A declassify function that hands what a secret holds to one sink, which its name says: `declassifyToAuthorization`. */
+const RELEASE = /^declassifyTo[A-Z0-9_]/
+/** The modules that may call one, as `*.auth.*` alone makes a sender. */
+const EGRESS = /\.egress\.(?:[cm]?[jt]sx?|vibex?)$/
+/** Where released text never goes: a log or a string, a JSON body, an error. */
+const UNSAID = /^(?:console|Console)\.\w+$|^Effect\.(?:log|fail|die|annotate)\w*$|^(?:String|JSON\.stringify)$|(?:^|\.)\w*Error$/
+/** What passes a value on whole or as part of a larger one, rather than handing it to a function. */
+const CARRIES = new Set(["TemplateLiteral", "BinaryExpression", "LogicalExpression", "ConditionalExpression", "ArrayExpression", "ObjectExpression", "Property", "SpreadElement", "MemberExpression", "ChainExpression", "SequenceExpression", "AwaitExpression", "TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"])
 const SENDER_PARSERS = new Set(["parseSender", "decodeSender"])
 const REQUEST_NAMES = /^(?:req|request|body|payload|params|query|headers|form|input)$/i
 const REQUEST_READS = new Set(["json", "formData", "text"])
 
+const packageOfCache = new Map<string, string>()
 /** The directory of the package a file is in: the nearest above it with a package.json. */
 const packageOf = (file: string): string => {
-  for (let dir = dirname(file); ; dir = dirname(dir)) if (existsSync(join(dir, "package.json")) || dir === dirname(dir)) return dir
+  const start = dirname(file)
+  const cached = packageOfCache.get(start)
+  if (cached !== undefined) return cached
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "package.json")) || dir === dirname(dir)) {
+      if (packageOfCache.size > 10_000) packageOfCache.clear()
+      packageOfCache.set(start, dir)
+      return dir
+    }
+  }
 }
 
-/**
- * What only the types cannot hold the machine runtime to, which each package imports from its own gen/_machine.ts
- * (units.ts). A proof is made by generated code alone, and a sender by a module named `*.auth.*` alone; neither a
- * proof, a receipt nor a sender is asserted with `as`; `parseSender`, which reads the sender a stored log recorded,
- * is never given what a request carried; and a package imports no other package's copy, whose proofs and senders
- * its own would not accept.
- */
-function createMachinePlugin(root?: string) {
-  const canonicalRoot = root ? canonicalPath(root) : undefined
-  const imported = (node: any, name: string) => isRuntime(node.source?.value)
-    && (node.specifiers ?? []).find((specifier: any) => specifier.type === "ImportSpecifier" && (specifier.imported?.name ?? specifier.imported?.value) === name)
-  const namespaces = (node: any): string[] => isRuntime(node.source?.value)
-    ? (node.specifiers ?? []).filter((specifier: any) => specifier.type === "ImportNamespaceSpecifier").map((specifier: any) => specifier.local.name as string)
-    : []
-  const within = (node: any, visit: (inner: any) => boolean): boolean => {
-    if (!node || typeof node.type !== "string") return false
-    if (visit(node)) return true
-    return Object.entries(node).some(([key, value]) => key !== "parent" && (Array.isArray(value) ? value.some((item) => within(item, visit)) : within(value, visit)))
+function isPackageGenFile(base: string, cwd: string, filename: string): boolean {
+  const rel = relativePosixPath(base, cwd, filename)
+  if (rel && /^(?:(?:apps|packages)\/[^/]+\/)?gen\//.test(rel)) return true
+  if (!filename || filename === "<input>" || filename === "<text>") return false
+  const fileAbs = canonicalPath(resolve(cwd, filename))
+  const pkgDir = packageOf(fileAbs)
+  if (!existsSync(join(pkgDir, "package.json"))) return false
+  const pkgRel = toPosix(posix.relative(toPosix(pkgDir), toPosix(fileAbs)))
+  return pkgRel.startsWith("gen/")
+}
+
+const RUNTIME_BRAND_SYMBOLS = new Set(["Accepted", "Filed", "Receipt", "SignedIn"])
+const RUNTIME_SECRET_SYMBOLS = new Set(["Secret"])
+const RUNTIME_CHECKED_SYMBOLS = new Set(["Holds"])
+
+function createRuntimeTypeMatcher(
+  checker: any,
+  symbolNames: ReadonlySet<string>,
+): (type: any, maxDepth: number) => boolean {
+  const memo = new Map<object, Map<number, boolean>>()
+  const visiting = new Set<object>()
+  const inspect = (type: any, depth: number): boolean => {
+    if (!type || typeof type !== "object") return false
+    const cached = memo.get(type)?.get(depth)
+    if (cached !== undefined) return cached
+    if (visiting.has(type)) return false
+    visiting.add(type)
+    let found = false
+    try {
+      if (type.isUnion?.() || type.isIntersection?.()) {
+        found = (type.types ?? []).some((member: any) => inspect(member, depth))
+      } else {
+        const sym = type.getSymbol?.()
+        if (sym && symbolNames.has(sym.getName()) && (sym.declarations ?? []).some((d: any) => isRuntime(d.getSourceFile().fileName))) {
+          found = true
+        } else if ((type.getBaseTypes?.() ?? []).some((base: any) => inspect(base, depth))) {
+          found = true
+        } else if (depth > 0) {
+          for (const property of checker.getPropertiesOfType(type) as any[]) {
+            if (inspect(checker.getTypeOfSymbol(property), depth - 1)) { found = true; break }
+          }
+          if (!found) {
+            const numIdx = type.getNumberIndexType?.()
+            const strIdx = type.getStringIndexType?.()
+            if ((numIdx && inspect(numIdx, depth - 1)) || (strIdx && inspect(strIdx, depth - 1))) found = true
+          }
+        }
+      }
+    } finally {
+      visiting.delete(type)
+    }
+    if (found || visiting.size === 0) {
+      let byDepth = memo.get(type)
+      if (!byDepth) { byDepth = new Map(); memo.set(type, byDepth) }
+      byDepth.set(depth, found)
+    }
+    return found
   }
-  const only = (what: string, where: (file: string) => boolean, message: string) => ({
+  return inspect
+}
+
+function isRequireRuntime(node: any): boolean {
+  return node?.type === "CallExpression"
+    && !node.optional
+    && node.callee?.type === "Identifier"
+    && node.callee.name === "require"
+    && isRuntime(extractStaticString(node.arguments?.[0]))
+}
+
+const runtimeImportNamed = (node: any, name: string) => isRuntime(node.source?.value)
+  && (node.specifiers ?? []).find((specifier: any) => specifier.type === "ImportSpecifier" && (specifier.imported?.name ?? specifier.imported?.value) === name)
+
+const runtimeImportNamespaces = (node: any): string[] => isRuntime(node.source?.value)
+  ? (node.specifiers ?? []).filter((specifier: any) => specifier.type === "ImportNamespaceSpecifier").map((specifier: any) => specifier.local.name as string)
+  : []
+
+function createMachineOnlyRule(
+  canonicalRoot: string | undefined,
+  what: string,
+  where: (base: string, cwd: string, filename: string) => boolean,
+  message: string,
+) {
+  return {
     meta: { type: "problem" as const, schema: [] },
     create(context: any) {
-      // Where the file is in the project, never where the project is: a checkout under a directory named gen/ exempts nothing.
       const base = canonicalRoot ?? canonicalPath(context.cwd)
-      if (where(relativePosixPath(base, context.cwd, context.filename) ?? toPosix(context.filename).split("/").pop()!)) return {}
+      if (where(base, context.cwd, context.filename)) return {}
       const spaces = new Set<string>()
       return {
         ImportDeclaration(node: any) {
-          const named = imported(node, what)
+          const named = runtimeImportNamed(node, what)
           if (named) context.report({ node: named, message })
-          for (const name of namespaces(node)) spaces.add(name)
+          for (const name of runtimeImportNamespaces(node)) spaces.add(name)
         },
         ExportNamedDeclaration(node: any) {
           if (!isRuntime(node.source?.value)) return
@@ -1373,8 +1577,13 @@ function createMachinePlugin(root?: string) {
         ImportExpression(node: any) {
           if (isRuntime(extractStaticString(node.source))) context.report({ node, message })
         },
+        CallExpression(node: any) {
+          if (isRequireRuntime(node)) context.report({ node, message })
+        },
         VariableDeclarator(node: any) {
-          if (node.init?.type !== "Identifier" || !spaces.has(node.init.name) || node.id?.type !== "ObjectPattern") return
+          if (node.init?.type !== "Identifier" || !spaces.has(node.init.name)) return
+          if (node.id?.type === "Identifier") { spaces.add(node.id.name); return }
+          if (node.id?.type !== "ObjectPattern") return
           for (const prop of node.id.properties ?? []) {
             const key = prop.type === "Property" ? (prop.computed ? (prop.key?.type === "Literal" ? String(prop.key.value) : undefined) : prop.key?.name) : undefined
             if (key === what) context.report({ node: prop, message })
@@ -1385,9 +1594,29 @@ function createMachinePlugin(root?: string) {
         },
       }
     },
-  })
-  const proofsRule = only("prove", (file) => /(?:^|\/)gen\//.test(file), `Only generated code makes a proof: send or apply returns one for the event it accepted (${MACHINE_REF}).`)
-  const sendersRule = only("authenticated", (file) => /\.auth\.[cm]?[jt]sx?$|\.auth\.vibex?$/.test(file), `Only the host's sign-in makes a sender: call authenticated in a module named *.auth.ts or *.auth.vibe (${MACHINE_REF}).`)
+  }
+}
+
+/**
+ * What only the types cannot hold the machine runtime to, which each package imports from its own gen/_machine.ts
+ * (units.ts). A proof is made by generated code alone, and a sender by a module named `*.auth.*` alone; neither a
+ * proof, a receipt nor a sender is asserted with `as`; `parseSender`, which reads the sender a stored log recorded,
+ * is never given what a request carried; what a `declassifyTo<Sink>` function releases is named in a module named
+ * `*.egress.*` alone, and goes there into its sink alone; and a package imports no other package's copy, whose proofs
+ * and senders its own would not accept.
+ */
+function createMachinePlugin(root?: string) {
+  const canonicalRoot = root ? canonicalPath(root) : undefined
+  const within = (node: any, visit: (inner: any) => boolean): boolean => {
+    if (!node || typeof node.type !== "string") return false
+    if (visit(node)) return true
+    return Object.entries(node).some(([key, value]) => key !== "parent" && (Array.isArray(value) ? value.some((item) => within(item, visit)) : within(value, visit)))
+  }
+  const proofsRule = createMachineOnlyRule(canonicalRoot, "prove", (base, cwd, filename) => isPackageGenFile(base, cwd, filename), `Only generated code makes a proof: send or apply returns one for the event it accepted (${MACHINE_REF}).`)
+  const sendersRule = createMachineOnlyRule(canonicalRoot, "authenticated", (base, cwd, filename) => {
+    const file = relativePosixPath(base, cwd, filename) ?? toPosix(filename).split("/").pop()!
+    return /(?:^|\/)auth\.[cm]?[jt]sx?$|(?:^|\/)auth\.vibex?$|\.auth\.[cm]?[jt]sx?$|\.auth\.vibex?$/.test(file)
+  }, `Only the host's sign-in makes a sender: call authenticated in a module named auth.ts, auth.vibe, *.auth.ts or *.auth.vibe (${MACHINE_REF}).`)
   const castsRule = {
     meta: { type: "problem" as const, schema: [] },
     create(context: any) {
@@ -1396,17 +1625,70 @@ function createMachinePlugin(root?: string) {
       const branded = (type: any) => within(type, (inner) =>
         (inner.type === "TSTypeReference" && inner.typeName?.type === "Identifier" && brands.has(inner.typeName.name))
         || (inner.type === "TSQualifiedName" && inner.left?.type === "Identifier" && spaces.has(inner.left.name) && BRANDS.has(inner.right?.name)))
+      const secretNames = new Set<string>()
+      const secretType = (type: any) => within(type, (inner) =>
+        (inner.type === "TSTypeReference" && inner.typeName?.type === "Identifier" && (SECRET_TYPE.test(inner.typeName.name) || secretNames.has(inner.typeName.name)))
+        || (inner.type === "TSQualifiedName" && SECRET_TYPE.test(inner.right?.name ?? "")))
+      const services = context.sourceCode.parserServices
+      const checker = services?.program?.getTypeChecker()
+      const secretIn = checker ? createRuntimeTypeMatcher(checker, RUNTIME_SECRET_SYMBOLS) : undefined
+      const checkedIn = checker ? createRuntimeTypeMatcher(checker, RUNTIME_CHECKED_SYMBOLS) : undefined
+      const brandedIn = checker ? createRuntimeTypeMatcher(checker, RUNTIME_BRAND_SYMBOLS) : undefined
+      const typed = (node: any) => Boolean(checker && services.esTreeNodeToTSNodeMap?.has(node))
+      const holds = (node: any) => Boolean(secretIn && typed(node) && secretIn(checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(node)), 3))
+      const holdsType = (type: any) => Boolean(secretIn && typed(type) && secretIn(checker.getTypeFromTypeNode(services.esTreeNodeToTSNodeMap.get(type)), 3))
+      const brandedTo = (type: any) => branded(type) || Boolean(brandedIn && typed(type) && brandedIn(checker.getTypeFromTypeNode(services.esTreeNodeToTSNodeMap.get(type)), 3))
+      const checkNames = new Set<string>()
+      const checkSpaces = new Set<string>()
+      const checkType = (type: any) => within(type, (inner) =>
+        (inner.type === "TSTypeReference" && inner.typeName?.type === "Identifier" && checkNames.has(inner.typeName.name))
+        || (inner.type === "TSQualifiedName" && inner.left?.type === "Identifier" && ((checkSpaces.has(inner.left.name) && CHECKED_TYPE.test(inner.right?.name ?? "")) || (spaces.has(inner.left.name) && inner.right?.name === "Checked"))))
+      const checkedTo = (type: any) => checkType(type) || Boolean(checkedIn && typed(type) && checkedIn(checker.getTypeFromTypeNode(services.esTreeNodeToTSNodeMap.get(type)), 3))
+      const brandMessage = `A proof, a receipt or a sender is never asserted with \`as\`: each comes from the one function that makes it (${MACHINE_REF}).`
+      const checkMessage = `A checked value is never asserted with \`as\` or a type guard of the program's own: the spec's \`valid…\` predicate, which narrows to it, or its Schema gives it (${CHECKS_REF}).`
+      const secretMessage = `A secret is never asserted with \`as\`, nor spoken in a log or a string: it comes from a decode or a parse, and goes out only through the spec's declassify functions (${SECRETS_REF}).`
       const refuse = (node: any) => {
-        if (branded(node.typeAnnotation)) context.report({ node, message: `A proof, a receipt or a sender is never asserted with \`as\`: each comes from the one function that makes it (${MACHINE_REF}).` })
+        if (brandedTo(node.typeAnnotation)) context.report({ node, message: brandMessage })
+        else if (node.typeAnnotation?.type === "TSTypeReference" && node.typeAnnotation.typeName?.name === "const") return
+        else if (checkedTo(node.typeAnnotation)) context.report({ node, message: checkMessage })
+        else if (secretType(node.typeAnnotation) || holds(node.expression) || holdsType(node.typeAnnotation)) context.report({ node, message: secretMessage })
       }
+      const spoken = (node: any) => context.report({ node, message: secretMessage })
       return {
         ImportDeclaration(node: any) {
+          for (const specifier of node.specifiers ?? []) if (specifier.type === "ImportSpecifier" && SECRET_TYPE.test(specifier.imported?.name ?? specifier.imported?.value ?? "")) secretNames.add(specifier.local.name)
+          if (isGenerated(node.source?.value)) for (const specifier of node.specifiers ?? []) {
+            if (specifier.type === "ImportSpecifier" && CHECKED_TYPE.test(specifier.imported?.name ?? specifier.imported?.value ?? "")) checkNames.add(specifier.local.name)
+            if (specifier.type === "ImportNamespaceSpecifier") checkSpaces.add(specifier.local.name)
+          }
           if (!isRuntime(node.source?.value)) return
+          for (const specifier of node.specifiers ?? []) if (specifier.type === "ImportSpecifier" && (specifier.imported?.name ?? specifier.imported?.value) === "Checked") checkNames.add(specifier.local.name)
           for (const specifier of node.specifiers ?? []) if (specifier.type === "ImportSpecifier" && BRANDS.has(specifier.imported?.name ?? specifier.imported?.value)) brands.add(specifier.local.name)
-          for (const name of namespaces(node)) spaces.add(name)
+          for (const name of runtimeImportNamespaces(node)) spaces.add(name)
+        },
+        TSTypeAliasDeclaration(node: any) {
+          if (branded(node.typeAnnotation)) brands.add(node.id.name)
+          if (secretType(node.typeAnnotation)) secretNames.add(node.id.name)
+          if (checkType(node.typeAnnotation)) checkNames.add(node.id.name)
         },
         TSAsExpression: refuse,
         TSTypeAssertion: refuse,
+        TSTypePredicate(node: any) {
+          const target = node.typeAnnotation?.typeAnnotation ?? node.typeAnnotation
+          if (target && brandedTo(target)) context.report({ node, message: brandMessage })
+          else if (secretType(node.typeAnnotation) || (target && holdsType(target))) spoken(node)
+          else if (target && checkedTo(target)) context.report({ node, message: checkMessage })
+        },
+        CallExpression(node: any) {
+          if (checker && SPOKEN.test(context.sourceCode.getText(node.callee))) for (const argument of node.arguments) if (holds(argument)) spoken(argument)
+          if (node.callee?.type === "MemberExpression" && TEXT_OF.has(memberPropName(node.callee) ?? "") && holds(node.callee.object)) spoken(node.callee)
+        },
+        TemplateLiteral(node: any) {
+          for (const expression of node.expressions) if (holds(expression)) spoken(expression)
+        },
+        BinaryExpression(node: any) {
+          if (node.operator === "+") for (const side of [node.left, node.right]) if (holds(side)) spoken(side)
+        },
       }
     },
   }
@@ -1436,18 +1718,107 @@ function createMachinePlugin(root?: string) {
       }
     },
   }
+  const egressRule = {
+    meta: { type: "problem" as const, schema: [] },
+    create(context: any) {
+      const base = canonicalRoot ?? canonicalPath(context.cwd)
+      if (isPackageGenFile(base, context.cwd, context.filename)) return {}
+      const file = relativePosixPath(base, context.cwd, context.filename) ?? toPosix(context.filename).split("/").pop()!
+      const reported = new Set<number>()
+      const report = (node: any, message: string) => {
+        if (!reported.has(node.range[0])) context.report({ node, message })
+        reported.add(node.range[0])
+      }
+      const outside = (node: any, name: string) => report(node, `${name} hands what a secret holds to its sink: only a module named *.egress.ts or *.egress.vibe, which review reads, calls it (${SECRETS_REF}).`)
+      const refuse = (node: any, name: string) => report(node, `What ${name} releases goes straight into the call that sends it to its sink: never kept, returned or exported, nor given to a log, String, JSON.stringify or an error (${SECRETS_REF}).`)
+      const definition = (name: any) => {
+        let scope = context.sourceCode.getScope(name)
+        while (scope && !scope.set.has(name.name)) scope = scope.upper
+        const def = scope?.set.get(name.name).defs[0]
+        return def?.type === "FunctionName" ? def.node : def?.node.parent?.kind === "const" && def.node.id.type === "Identifier" ? def.node.init : undefined
+      }
+      const dotted = (node: any, seen = new Set<unknown>()): string | undefined => {
+        const at = node?.type === "ChainExpression" ? node.expression : node
+        const alias = at?.type === "Identifier" ? definition(at) : undefined
+        if (at?.type === "Identifier") return /^(?:Identifier|MemberExpression|ChainExpression)$/.test(alias?.type) && !seen.has(alias) ? dotted(alias, seen.add(alias)) : at.name
+        const object = at?.type === "MemberExpression" ? dotted(at.object, seen) : undefined
+        const property = object && memberPropName(at)
+        return property && (/^(?:globalThis|window|self)$/.test(object) ? property : `${object}.${property}`)
+      }
+      const says = (node: any): boolean => UNSAID.test(dotted(node) ?? "") || (node?.type === "CallExpression" && unsaid(node))
+      const unsaid = (call: any) => (call.type === "CallExpression" || call.type === "NewExpression") && (says(call.callee) || call.arguments.some((argument: any) => says(argument) && !/Error$/.test(dotted(argument) ?? "")))
+      const helper = (call: any, at: any) => {
+        const fn = call.type === "CallExpression" && call.callee.type === "Identifier" ? definition(call.callee) : undefined
+        if (!/Function/.test(fn?.type)) return undefined
+        const param = fn.params[call.arguments.indexOf(at)]
+        const own = param?.type === "AssignmentPattern" ? param.left : param
+        return { fn, variable: context.sourceCode.getDeclaredVariables(fn).find((variable: any) => variable.identifiers.includes(own)) }
+      }
+      const inside = (call: any, at: any, name: string, seen: Set<unknown>, back: any, each: (reference: any, seen: Set<unknown>, back: any) => void) => {
+        const local = helper(call, at)
+        if (!local || seen.has(call)) return local
+        if (!local.variable) {
+          refuse(at, name)
+          return local
+        }
+        const within = new Set(seen).add(call)
+        for (const reference of local.variable.references) if (reference.isRead()) each(reference.identifier, within, { fn: local.fn, call, back })
+        return local
+      }
+      const follow = (node: any, name: string, seen: Set<unknown>, back?: any) => {
+        for (let at = node; at.parent && !/Function/.test(at.type); at = at.parent)
+          if (at.parent.type === "ThrowStatement" || (at.parent.type === "YieldExpression" && at.parent.delegate && at.type === "NewExpression") || (unsaid(at.parent) && at.parent.arguments.includes(at))) return refuse(node, name)
+        let at = node
+        while (CARRIES.has(at.parent?.type) || (["CallExpression", "NewExpression"].includes(at.parent?.type) && at.parent.callee === at)) at = at.parent
+        const into = at.parent
+        if ((into?.type === "CallExpression" || into?.type === "NewExpression") && into.arguments.includes(at) && !/^Effect\.succeed\w*$/.test(dotted(into.callee) ?? "")) return void inside(into, at, name, seen, back, (reference, within, next) => follow(reference, name, within, next))
+        const fn = into?.type === "ReturnStatement" ? context.sourceCode.getAncestors(into).findLast((node: any) => /Function/.test(node.type)) : into?.body === at && into
+        if (back && fn === back.fn) return follow(back.call, name, seen, back.back)
+        if (into?.type !== "VariableDeclarator" || into.init !== at || into.id.type !== "Identifier" || into.parent?.parent?.type === "ExportNamedDeclaration") return refuse(node, name)
+        for (const variable of context.sourceCode.getDeclaredVariables(into)) {
+          if (seen.has(variable)) continue
+          seen.add(variable)
+          for (const reference of variable.references) if (reference.isRead()) follow(reference.identifier, name, seen, back)
+        }
+      }
+      const released = (node: any, name: string, seen = new Set<unknown>(), back?: any): unknown => {
+        if (node.parent?.type === "ImportSpecifier") return node.parent.local.name === name || refuse(node.parent, name)
+        const named = node.parent?.type === "MemberExpression" && node.parent.property === node ? node.parent : node
+        const call = named.parent
+        if (call?.type === "CallExpression" && call.callee === named) return follow(call, name, seen, back)
+        if (!["CallExpression", "NewExpression"].includes(call?.type) || !call.arguments.includes(named) || unsaid(call)) return refuse(named, name)
+        if (!inside(call, named, name, seen, back, (reference, within, next) => released(reference, name, within, next))) follow(call, name, seen, back)
+      }
+      const visit = (node: any, name: unknown) => {
+        if (typeof name === "string" && RELEASE.test(name)) (EGRESS.test(file) ? released : outside)(node, name)
+      }
+      return {
+        Identifier: (node: any) => visit(node, node.name),
+        Literal(node: any) {
+          if ([node.parent?.key, node.parent?.property, node.parent?.imported, node.parent?.local].includes(node)) visit(node, node.value)
+        },
+        TemplateLiteral(node: any) {
+          if ([node.parent?.key, node.parent?.property].includes(node)) visit(node, extractStaticString(node))
+        },
+      }
+    },
+  }
   const ownRule = {
     meta: { type: "problem" as const, schema: [] },
     create(context: any) {
       const refuse = (node: any) => {
-        const source = node.type === "ImportExpression" ? extractStaticString(node.source) : node.source?.value
+        const source = node.type === "ImportExpression"
+          ? extractStaticString(node.source)
+          : node.type === "CallExpression"
+            ? (isRequireRuntime(node) ? extractStaticString(node.arguments?.[0]) : undefined)
+            : node.source?.value
         if (!isRuntime(source) || (source.startsWith(".") && resolve(dirname(context.filename), source) === join(packageOf(context.filename), "gen", "_machine.ts"))) return
-        context.report({ node: node.source, message: `Import the machine runtime from this package's own gen/_machine.ts: a proof or a sender belongs to the package whose copy made it, and another's does not fit (${MACHINE_REF}).` })
+        context.report({ node: node.type === "CallExpression" ? node.arguments[0] : node.source, message: `Import the machine runtime from this package's own gen/_machine.ts: a proof or a sender belongs to the package whose copy made it, and another's does not fit (${MACHINE_REF}).` })
       }
-      return { ImportDeclaration: refuse, ExportNamedDeclaration: refuse, ExportAllDeclaration: refuse, ImportExpression: refuse }
+      return { ImportDeclaration: refuse, ExportNamedDeclaration: refuse, ExportAllDeclaration: refuse, ImportExpression: refuse, CallExpression: refuse }
     },
   }
-  return { rules: { proofs: proofsRule, senders: sendersRule, casts: castsRule, requests: requestsRule, own: ownRule } }
+  return { rules: { proofs: proofsRule, senders: sendersRule, casts: castsRule, requests: requestsRule, egress: egressRule, own: ownRule } }
 }
 
 /** The machine rules on `files`: what `vibestackConfig` applies to every script, for a project that writes its own config. */
@@ -1455,7 +1826,7 @@ export function machineRules(files: string[], root?: string): FlatConfig {
   return {
     files,
     plugins: { machine: createMachinePlugin(root) },
-    rules: { "machine/proofs": "error", "machine/senders": "error", "machine/casts": "error", "machine/requests": "error", "machine/own": "error" },
+    rules: { "machine/proofs": "error", "machine/senders": "error", "machine/casts": "error", "machine/requests": "error", "machine/egress": "error", "machine/own": "error" },
   }
 }
 
@@ -1520,6 +1891,132 @@ function createReactEntries(react: any, reactHooks: any, ignores: string[] = [])
   return scopeEntries(combined, ["**/*.tsx"], { ...(ignores.length ? { ignores } : {}), rules: deduped })
 }
 
+const ESLINT_CONFIG_FILES = ["eslint.config.{js,mjs,cjs,ts,mts,cts}"]
+const emittedMajorNotices = new Set<string>()
+
+const VERSION_RULE_SCHEMA = [{
+  type: "object",
+  properties: {
+    current: { type: "string" },
+    latest: { type: "string" },
+    mode: { type: "string" },
+    movingLatestUrl: { type: "boolean" },
+    zeroVerMajor: { type: "boolean" },
+    allowMajor: { type: "integer", minimum: 0 },
+    major: { type: "string", enum: ["notice", "warn", "off"] },
+  },
+  additionalProperties: false,
+}]
+
+function createVibestackVersionPlugin() {
+  const evaluate = (context: any) => {
+    const raw = (context.options?.[0] ?? {}) as {
+      current?: string
+      latest?: string
+      mode?: ProjectVibestackInfo["mode"]
+      movingLatestUrl?: boolean
+      zeroVerMajor?: boolean
+      allowMajor?: number
+      major?: "notice" | "warn" | "off"
+    }
+    if (!raw.current || !raw.latest) return undefined
+    const info: ProjectVibestackInfo = {
+      mode: raw.mode ?? "installed",
+      version: raw.current,
+      isLocalLink: false,
+      movingLatestUrl: Boolean(raw.movingLatestUrl),
+    }
+    const drift = classifyVersionDrift(raw.current, raw.latest, {
+      movingLatestUrl: raw.movingLatestUrl,
+      zeroVerMajor: raw.zeroVerMajor,
+      allowMajor: raw.allowMajor,
+    })
+    return { raw, info, drift, latest: raw.latest }
+  }
+  const reportAtTop = (context: any, node: AstNode, message: string) => {
+    context.report({ node, loc: { start: { line: 1, column: 0 }, end: { line: 1, column: 0 } }, message })
+  }
+  const versionRule = {
+    meta: { type: "problem" as const, schema: VERSION_RULE_SCHEMA },
+    create(context: any) {
+      return {
+        Program(node: AstNode) {
+          const checked = evaluate(context)
+          if (!checked) return
+          if (checked.drift === "minor-or-patch" || checked.drift === "moving-latest-url") {
+            reportAtTop(context, node, formatVersionDiagnostic(checked.drift, checked.info, checked.latest))
+            return
+          }
+          if (checked.drift === "major" && (checked.raw.major ?? "notice") === "notice") {
+            const key = `${checked.raw.current}->${checked.latest}`
+            if (!emittedMajorNotices.has(key)) {
+              emittedMajorNotices.add(key)
+              process.stderr.write(`warning [vibestack/version]: ${formatVersionDiagnostic("major", checked.info, checked.latest)}\n`)
+            }
+          }
+        },
+      }
+    },
+  }
+  const majorVersionRule = {
+    meta: { type: "suggestion" as const, schema: VERSION_RULE_SCHEMA },
+    create(context: any) {
+      return {
+        Program(node: AstNode) {
+          const checked = evaluate(context)
+          if (checked?.drift === "major") {
+            reportAtTop(context, node, formatVersionDiagnostic("major", checked.info, checked.latest))
+          }
+        },
+      }
+    },
+  }
+  return { rules: { version: versionRule, "major-version": majorVersionRule } }
+}
+
+function createVersionEntries(
+  root: string,
+  versionCheck: boolean | VibestackVersionCheckOptions | undefined,
+  tsPlugin: any,
+): FlatConfig[] {
+  if (versionCheck === false) return []
+  const info = detectProjectVibestack(root)
+  if (info.mode === "authoring" || info.mode === "none" || !info.version) return []
+  const opts: VibestackVersionCheckOptions = typeof versionCheck === "object" ? versionCheck : {}
+  const env = opts.env ?? process.env
+  if (info.isLocalLink && env.VIBESTACK_CHECK_VERSION !== "1" && !env.VIBESTACK_LATEST_VERSION) {
+    return []
+  }
+  const majorMode = opts.major ?? "notice"
+  const latest = resolveLatestVersionSync({ ...(opts.cacheFile ? { cacheFile: opts.cacheFile } : {}), env })
+  const ruleOptions: Record<string, unknown> = {
+    current: info.version,
+    latest: latest ?? "",
+    mode: info.mode,
+    movingLatestUrl: info.movingLatestUrl,
+    zeroVerMajor: Boolean(opts.zeroVerMajor),
+    major: majorMode,
+    ...(opts.allowMajor !== undefined ? { allowMajor: opts.allowMajor } : {}),
+  }
+  const rules: Record<string, unknown> = {
+    "vibestack/version": ["error", ruleOptions],
+    ...(majorMode === "warn" ? { "vibestack/major-version": ["warn", ruleOptions] } : {}),
+  }
+  const entry: FlatConfig = {
+    name: "vibestack/version",
+    files: ESLINT_CONFIG_FILES,
+    plugins: { vibestack: createVibestackVersionPlugin() },
+    rules,
+  }
+  if (tsPlugin?.parser && isEslintParser(tsPlugin.parser)) {
+    entry.languageOptions = {
+      parser: createGuardedParser(tsPlugin.parser),
+      parserOptions: { projectService: false, project: false, program: null, tsconfigRootDir: root },
+    }
+  }
+  return [entry]
+}
+
 const CODE_FILES = ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,vibe,vibex}"]
 const TS_FILES = ["**/*.{ts,tsx,mts,cts}"]
 const TAILWIND_IGNORES = ["**/test/**", "**/deploy/**", "**/*.config.ts", "**/alchemy.run.ts"]
@@ -1564,8 +2061,9 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
   const jsPlugin = plugins.js as any
   const tsPlugin = plugins.tseslint as any
   const vibeParser = plugins.vibelang as EslintParser | undefined
+  const genIgnores = [...new Set(["gen/", "apps/*/gen/", "packages/*/gen/", ...workspaceMemberDirs(root).map((d) => `${d}/gen/`)])]
   const entries: FlatConfig[] = [
-    { ignores: [...DEFAULT_IGNORES, ...(options.ignores ?? [])] },
+    { ignores: [...DEFAULT_IGNORES, ...genIgnores, ...(options.ignores ?? [])] },
     { linterOptions: { reportUnusedDisableDirectives: "error", reportUnusedInlineConfigs: "error" } },
     ...asConfigArray(jsPlugin?.configs?.recommended),
     ...(tsPlugin?.plugin ? [{ plugins: { "@typescript-eslint": tsPlugin.plugin } }] : []),
@@ -1576,6 +2074,8 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
     "no-restricted-imports": ["error", { patterns: STACK_IMPORT_PATTERNS }],
     "no-regex-spaces": "off",
     "no-warning-comments": ["error", { terms: ["todo", "fixme", "legacy", "deprecated"], location: "anywhere" }],
+    "no-eval": "error",
+    "no-new-func": "error",
   }
   const generalEntry: FlatConfig = { files: CODE_FILES, rules: generalRules }
   if (plugins.boundaries) {
@@ -1598,6 +2098,7 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
       "@typescript-eslint/no-unused-expressions": ["error", { allowShortCircuit: true, allowTernary: true }],
       "@typescript-eslint/no-floating-promises": ["error", { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["test", "describe", "it"] }] }],
       "@typescript-eslint/no-misused-promises": ["error", { checksVoidReturn: { arguments: false } }],
+      ...(tsPlugin?.configs?.recommendedTypeChecked ? { "@typescript-eslint/switch-exhaustiveness-check": "error" } : {}),
     },
   })
 
@@ -1617,10 +2118,15 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
     }))
   }
 
-  entries.push({
-    files: ["**/*.{schema,contract}.ts", "**/test/drivers/**", "**/*.vibe"],
-    rules: { "no-restricted-imports": ["error", { patterns: [...STACK_IMPORT_PATTERNS, { regex: "^react(?:-dom)?(?:/|$)", message: "Domain, contract, driver and shell code does not import React." }] }] },
-  })
+  const noReact = { regex: "^react(?:-dom)?(?:/|$)", message: "Domain, contract, driver and shell code does not import React." }
+  const noEmulator = { regex: "^vibestack/emulate(?:/|$)", message: `An emulator stands in for a service in tests and the project CLI; an application's src/ talks to the real service (${TESTS_REF}).` }
+  const shellFiles = ["**/*.{schema,contract}.ts", "**/test/drivers/**", "**/*.vibe"]
+  const appSource = ["apps/*/src/**", "**/apps/*/src/**"]
+  entries.push(
+    { files: shellFiles, rules: { "no-restricted-imports": ["error", { patterns: [...STACK_IMPORT_PATTERNS, noReact] }] } },
+    { files: appSource, ignores: shellFiles, rules: { "no-restricted-imports": ["error", { patterns: [...STACK_IMPORT_PATTERNS, noEmulator] }] } },
+    { files: appSource.flatMap((dir) => shellFiles.filter((glob) => !glob.includes("test/")).map((glob) => `${dir.slice(0, -2)}${glob}`)), rules: { "no-restricted-imports": ["error", { patterns: [...STACK_IMPORT_PATTERNS, noReact, noEmulator] }] } },
+  )
 
   if (plugins.react || plugins.reactHooks) {
     entries.push(...createReactEntries(plugins.react, plugins.reactHooks, untyped))
@@ -1682,12 +2188,13 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
       )
       entries.push({ files: ownVibe, languageOptions: { parser: createGuardedParser(vibeParser) } })
     }
-    entries.push({ files: own, plugins: { code: codePlugin }, rules: { "no-console": "error", "code/comments": ["error", { left: commented }], "code/effects": ["error", { left: scheduled }] } })
+    entries.push({ files: own, plugins: { code: codePlugin }, rules: { "no-console": "error", "code/comments": ["error", { left: commented }], "code/effects": ["error", { left: scheduled }], "code/tests": "error", "code/secrets": "error", "code/hazards": "error" } })
     if (uiPackage) {
       entries.push({ files: [`${uiPackage}/src/components/**`], ignores: ["**/*.meta.tsx"], rules: { "code/comments": ["error", { jsdoc: true, left: commented }] } })
     }
   }
 
+  entries.push(...createVersionEntries(root, options.versionCheck, tsPlugin))
   entries.push(...extra)
   return withWorkspaceBarrels(entries, { root, allowExports: options.allowExports, allowImports: options.allowImports })
 }

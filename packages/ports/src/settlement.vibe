@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Story: Public vault totals show the last finalized value, never a fabricated zero"; spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/settlement/directBounty.md, "Story: Authorize and retain each exact transfer of an approved direct award"; spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"
+// spec/settlement/vaultSnapshots.md, "Story: Public vault totals show the last finalized value, never a fabricated zero"; spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/settlement/directBounty.md, "Story: Authorize and retain each exact transfer of an approved direct award"; spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet"; spec/settlement/privateAward.md, "Direct payment actions require a current financial approver"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
 import type { Statement } from "@repo/platform/d1"
 import { route } from "@repo/platform/route"
 import type { Json, Network, ReadFailure, RegistryManifest } from "./backend.vibe"
@@ -347,4 +347,94 @@ export interface DirectPaymentView {
 export service DirectPayments {
   act(action: DirectPaymentAction, context: CaseContext, body: unknown, alongside: (detail: Json) => ReadonlyArray<Statement>): Json!(ReadFailure | DirectRefused | RecoveryRefused | SolanaPayerRefused)
   view(context: PaymentViewContext): DirectPaymentView!ReadFailure
+}
+
+export schema DirectTransfer {
+  readonly projectId: string
+  readonly contributionMonth: string
+  readonly githubUserId: string
+  readonly login: string
+  readonly network: string
+  readonly chain: PaymentChain
+  readonly recipient: string
+  readonly amountMicro: string
+  readonly transactionId: string
+  readonly blockTime: string
+}
+
+export schema AccountWallet {
+  readonly chain: PaymentChain
+  readonly claimId: string
+  readonly address: string
+  readonly authorized: boolean
+  readonly firstAuthorizedAt: string | null
+}
+
+export schema DeliveryState = "needs_wallet" | "ready" | "submitted" | "held" | "paid"
+
+export schema EvmPayoutBindingStatus = "pending" | "finalized" | "unavailable"
+
+export schema AccountPayment {
+  readonly id: string
+  readonly vault: string
+  readonly projectId: string
+  readonly network: string
+  readonly chain: PaymentChain
+  readonly contributionMonth: string | null
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly grossBase: string
+  readonly feeBase: string
+  readonly state: "reserved" | "paid"
+  readonly transactionId: string | null
+  readonly submittedTransactionId: string | null
+  readonly deliveryState: DeliveryState
+  readonly bindingStatus?: EvmPayoutBindingStatus
+  readonly netBase: string
+}
+
+export schema UnreservedAwardState = "underfunded" | "awaiting-reservation" | "conflict"
+
+export schema AccountMonthlyAward {
+  readonly projectId: string
+  readonly period: string
+  readonly network: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly grossBase: string
+  readonly feeBase: string
+  readonly netBase: string
+  readonly state: UnreservedAwardState
+  readonly chain: PaymentChain
+}
+
+export schema AccountBalance {
+  readonly chain: PaymentChain
+  readonly network: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly netBase: string
+}
+
+export schema WalletObservation {
+  readonly chain: PaymentChain
+  readonly address: string
+  readonly proofLevel: "profile_readme"
+  readonly sourceUrl: string
+  readonly observedAt: string
+}
+
+export schema PaymentsAccount {
+  readonly githubUserId: string
+  readonly wallets: ReadonlyArray<AccountWallet>
+  readonly payments: ReadonlyArray<AccountPayment>
+  readonly monthlyAwards: ReadonlyArray<AccountMonthlyAward>
+  readonly balances: ReadonlyArray<AccountBalance>
+  readonly directTransfers: ReadonlyArray<DirectTransfer>
+  readonly directTransfersPaged?: true
+  readonly walletObservations: ReadonlyArray<WalletObservation>
+}
+
+export service ContributorEarnings {
+  of(githubId: string): PaymentsAccount!ReadFailure
 }

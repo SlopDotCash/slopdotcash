@@ -17,11 +17,22 @@ lemma configure_ensures(p: Payment, purpose: Purpose, rail: PaymentRail, gross: 
       settlement__money_lawAddCommutative_ensures(after.principal, after.fee);
       settlement__money_lawEqualSymmetric_ensures(gross, settlement__money_addAmounts(after.principal, after.fee));
       settlement__money_lawEqualReflexive_ensures(after.fee);
+    } else if purpose.RaisedOrdinary? {
+      settlement__money_lawPoolAmountsValid_ensures(settlement__money_poolFeeRaisedFrom, gross);
+      settlement__money_lawPoolConservation_ensures(settlement__money_poolFeeRaisedFrom, gross);
+      settlement__money_lawAddCommutative_ensures(after.principal, after.fee);
+      settlement__money_lawEqualSymmetric_ensures(gross, settlement__money_addAmounts(after.principal, after.fee));
+      settlement__money_lawEqualReflexive_ensures(after.fee);
     } else if purpose.PrivateStandard? {
       settlement__money_lawPrivateAmountsValid_ensures(gross);
       settlement__money_lawFullPrivateConservation_ensures(gross);
       settlement__money_lawAddCommutative_ensures(after.principal, after.fee);
       settlement__money_lawEqualSymmetric_ensures(gross, settlement__money_addAmounts(after.principal, after.fee));
+      settlement__money_lawEqualReflexive_ensures(after.fee);
+      settlement__money_lawEqualReflexive_ensures(after.principal);
+    } else if purpose.PrivateSponsored? {
+      settlement__money_lawFullSponsoredGrossConservation_ensures(gross);
+      settlement__money_lawEqualSymmetric_ensures(settlement__money_addAmounts(after.principal, after.fee), gross);
       settlement__money_lawEqualReflexive_ensures(after.fee);
       settlement__money_lawEqualReflexive_ensures(after.principal);
     } else {

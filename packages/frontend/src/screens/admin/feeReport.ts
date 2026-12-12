@@ -34,7 +34,7 @@ function totalHolds(total: FeeConversionTotal): boolean {
   return total.network !== "" && total.token !== "" && total.targetToken !== "" && Number.isSafeInteger(total.conversions) && total.conversions > 0 && canonicalUint.test(total.amountIn) && canonicalUint.test(total.amountOut);
 }
 
-/** Whether every route names its target consistently and every total counts finalized conversions in exact base units. @throws {never} */
+/** @throws {never} */
 export function wellFormedReport(report: FeeReport): boolean {
   return report.routes.every(routeHolds) && report.totals.every(totalHolds);
 }
@@ -44,7 +44,7 @@ function tokenLabel(address: string): string {
   return `token ${address}`;
 }
 
-/** The output in the network's reviewed stablecoin decimals, else exact base units. @throws {never} */
+/** @throws {never} */
 export function convertedAmount(network: string, targetToken: string, amount: string): string {
   const chain = chainOf(network);
   const stablecoin = chain === undefined ? undefined : rewardNetwork(chain)?.stablecoin;
@@ -52,7 +52,7 @@ export function convertedAmount(network: string, targetToken: string, amount: st
   return reviewed ? `${formatBaseUnits({ value: BigInt(amount), decimals: stablecoin.decimals })} ${stablecoin.symbol}` : `${amount} base units of ${tokenLabel(targetToken)}`;
 }
 
-/** A long address as its first six and last four characters. @throws {never} */
+/** @throws {never} */
 export function shortAddress(address: string): string {
   return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
 }
@@ -62,7 +62,7 @@ function totalOf(total: FeeConversionTotal): ConversionTotal {
   return { token: total.token, tokenPreview: shortAddress(total.token), amountIn: total.amountIn, converted: convertedAmount(total.network, total.targetToken, total.amountOut), conversions: total.conversions };
 }
 
-/** Each network's target and its finalized live conversion totals; Robinhood Chain keeps what it receives and is never pending. @throws {never} */
+/** @throws {never} */
 export function networkConversions(report: FeeReport): ReadonlyArray<NetworkConversions> {
   return report.routes.map((route) => {
     const totals = report.totals.filter((total) => total.network === route.network).map(totalOf);

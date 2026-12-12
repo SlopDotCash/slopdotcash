@@ -1,4 +1,4 @@
-// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"
+// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger pages every finalized send and totals all finalized sends"
 import { type AnyRoute, type Method, route } from "@repo/platform/route"
 import { getAdminFeeConversions } from "./refusals.vibe"
 
@@ -128,7 +128,42 @@ export schema FeeConversionsReport {
   readonly claims: ClaimReport
 }
 
+export schema BurnLedgerLine {
+  readonly id: string
+  readonly kind: "bridge" | "buyback" | "burn"
+  readonly network: string
+  readonly token: string
+  readonly targetToken: string
+  readonly amountIn: string
+  readonly amountOut: string
+  readonly txId: string | null
+  readonly landedTxId: string | null
+  readonly finalizedAt: string
+  readonly orderId: string | null
+  readonly outcome: "arrived" | "refunded" | null
+}
+
+export schema FinalizedFeeWalletBalance {
+  readonly amount: string
+  readonly block: string
+  readonly blockHash: string
+  readonly blockTime: string
+}
+
+export schema BurnLedger {
+  readonly schemaVersion: "1"
+  readonly bought: string
+  readonly burned: string
+  readonly legs: ReadonlyArray<BuybackTotal>
+  readonly lines: ReadonlyArray<BurnLedgerLine>
+  readonly next: string | null
+  readonly balance: FinalizedFeeWalletBalance | null
+}
+
 export const feeConversionsPath = "/api/v1/admin/fee-conversions"
+
+export const burnLedgerPath = "/api/v1/buyback/ledger"
+export const burnLedgerHistoryPath = "/api/v1/buyback/ledger/history"
 
 function parity(row: { readonly status: number; readonly error: string; readonly message: string; readonly headers: Readonly<Record<string, string>> }) {
   return { status: row.status, code: row.error, message: row.message, headers: row.headers }
@@ -161,4 +196,8 @@ const otherMethods: ReadonlyArray<Method> = ["POST", "PUT", "DELETE"]
 
 export const otherFeeConversionMethods = otherMethods.map((method) => route({ method, path: feeConversionsPath, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "method_not_allowed", cache: "private", refusalHeaders: privateNoStore }))
 
-export const reportApi: ReadonlyArray<AnyRoute> = [feeConversions, ...otherFeeConversionMethods]
+export const burnLedger = route({ method: "GET", path: burnLedgerPath, access: "public", limitKib: 1, request: undefined, answer: BurnLedger, rejected: "not_found", cache: { browserSeconds: 60, edgeSeconds: 60 } })
+
+export const burnLedgerHistory = route({ method: "GET", path: burnLedgerHistoryPath, access: "public", limitKib: 1, request: undefined, answer: BurnLedger, rejected: "invalid_cursor", cache: { browserSeconds: 60, edgeSeconds: 60 } })
+
+export const reportApi: ReadonlyArray<AnyRoute> = [feeConversions, ...otherFeeConversionMethods, burnLedger, burnLedgerHistory]

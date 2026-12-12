@@ -252,6 +252,93 @@ pure val leftValues = Set(10, 30)
 pure val rightValues = Set(10, 30)
 ```
 
+### An external prize's standing freezes at its deadline and gives its founder nothing
+
+An external prize that records its deadline and its founder's pledge
+([registry](../backend/projects.md)) has one standing for its event, not one
+per month: its contributors are ranked on the accepted work (merged, or for
+an issue closed) from the event start up to, and not at or after, the
+deadline, whatever UTC months the event spans. Work in a repository added
+during the event counts from its published eligibility date. The snapshot must
+cover each repository eligible during the portion of the event it shows. The
+cycle page of every month the event overlaps, and the project's current view, show that same standing
+and its one pool, so the pool is shared once; a month outside the event has
+no prize standing. Work accepted at or after the deadline, and a penalty
+recorded then, change nobody's prize standing. The journal still records
+their Points as for any project, and they count against the contributor's
+monthly caps, so the caps and the Points an opportunity could still earn are
+those of the whole month.
+
+From the deadline on, the cycle pages of the event show its stored standing
+([rolling ledger](../points/window.md)), labelled "Final standing", once
+Slop has one: its contributors' Points and their parts of the pledged pool,
+which no later collection changes. A read of it that fails shows as failed
+and never as another standing. Until it is stored, and during the event, the
+standing is shown only while the collected snapshot holds the event from its
+start; without either, the event shows as not collected, never as a partial
+standing.
+
+The founder named by the pledge keeps the Points of their own work and earns
+no share of the pool from it: their standing weight is zero and they are
+shown as excluded as the project's owner. The contributor pool is the
+pledged share of the prize: the pledge's basis points of the million parts
+of the prize, from which Slop's fee is deducted as from any contributor
+award, and the rest split by weight. A prize without a recorded deadline or
+pledge keeps its earlier standing, the whole prize less the fee, per month.
+Nothing here pays or funds the outside prize: the share stays provisional,
+"External prize · not paid by Slop". A funded contributor pool of the event
+([prize pots](../settlement/prizePots.md)) is paid by Slop, and the project
+and cycle pages show it apart from that share.
+
+```quint
+type PrizeStandingShown = CollectedStanding | StoredStanding | StandingUnread | NotCollected
+pure def prizeStandingShown(now: int, deadline: int, read: bool, stored: bool, collected: bool): PrizeStandingShown =
+  if (now >= deadline and not(read)) StandingUnread
+  else if (now >= deadline and stored) StoredStanding
+  else if (collected) CollectedStanding
+  else NotCollected
+pure def lawAStoredStandingOutlivesTheCollection(now: int, deadline: int, collected: bool): bool =
+  now >= deadline implies prizeStandingShown(now, deadline, true, true, collected) == StoredStanding
+pure def lawNoStoredStandingIsShownDuringTheEvent(now: int, deadline: int, stored: bool, collected: bool): bool =
+  now < deadline implies prizeStandingShown(now, deadline, true, stored, collected) != StoredStanding
+type PrizeEntry = { contributor: str, acceptedAt: int, repositoryCountsFrom: int, points: int }
+type PrizeLimits = { startsAt: int, deadline: int, founder: str }
+pure val prizeParts = 1000000
+pure def countsForPrize(limits: PrizeLimits, acceptedAt: int, repositoryCountsFrom: int): bool =
+  limits.startsAt <= acceptedAt and repositoryCountsFrom <= acceptedAt and acceptedAt < limits.deadline
+pure def earnsFromPrize(limits: PrizeLimits, contributor: str): bool = contributor != limits.founder
+pure def prizeShownIn(limits: PrizeLimits, monthFrom: int, monthTo: int): bool = monthFrom < limits.deadline and limits.startsAt < monthTo
+pure def prizePoints(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str): int =
+  if (earnsFromPrize(limits, contributor))
+    prizeEntries.foldl(0, (total, e) => total + (if (e.contributor == contributor and countsForPrize(limits, e.acceptedAt, e.repositoryCountsFrom)) e.points else 0))
+  else 0
+pure def prizePointsShownIn(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str, monthFrom: int, monthTo: int): int =
+  if (prizeShownIn(limits, monthFrom, monthTo)) prizePoints(prizeEntries, limits, contributor) else 0
+pure def pledgedPoolParts(pledge: int): int = pledge * prizeParts / 10000
+pure def lawLateWorkLeavesThePrizeStanding(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str, late: PrizeEntry): bool =
+  late.acceptedAt >= limits.deadline implies prizePoints(prizeEntries.append(late), limits, contributor) == prizePoints(prizeEntries, limits, contributor)
+pure def lawWorkDoesNotCountBeforeItsRepository(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str, early: PrizeEntry): bool =
+  early.acceptedAt < early.repositoryCountsFrom implies prizePoints(prizeEntries.append(early), limits, contributor) == prizePoints(prizeEntries, limits, contributor)
+pure def lawFounderHasNoPrizeStanding(prizeEntries: List[PrizeEntry], limits: PrizeLimits): bool =
+  prizePoints(prizeEntries, limits, limits.founder) == 0
+pure def lawEveryMonthOfAnEventShowsOneStanding(prizeEntries: List[PrizeEntry], limits: PrizeLimits, contributor: str, monthFrom: int, monthTo: int, otherFrom: int, otherTo: int): bool =
+  (prizeShownIn(limits, monthFrom, monthTo) and prizeShownIn(limits, otherFrom, otherTo)) implies
+    prizePointsShownIn(prizeEntries, limits, contributor, monthFrom, monthTo) == prizePointsShownIn(prizeEntries, limits, contributor, otherFrom, otherTo)
+pure def lawPledgedPoolNeverExceedsThePrize(pledge: int): bool =
+  (pledge >= 0 and pledge <= 10000) implies (pledgedPoolParts(pledge) >= 0 and pledgedPoolParts(pledge) <= prizeParts)
+pure val limitsValues = Set({ startsAt: 2, deadline: 10, founder: "founder" }, { startsAt: 0, deadline: 1, founder: "ada" })
+pure val contributorValues = Set("ada", "founder")
+pure val lateValues = Set({ contributor: "ada", acceptedAt: 10, repositoryCountsFrom: 3, points: 3 }, { contributor: "founder", acceptedAt: 12, repositoryCountsFrom: 0, points: 5 })
+pure val earlyValues = Set({ contributor: "ada", acceptedAt: 4, repositoryCountsFrom: 6, points: 5 }, { contributor: "founder", acceptedAt: 0, repositoryCountsFrom: 1, points: 2 })
+pure val prizeEntriesValues = Set(List(), List({ contributor: "ada", acceptedAt: 9, repositoryCountsFrom: 9, points: 2 }, { contributor: "founder", acceptedAt: 5, repositoryCountsFrom: 0, points: 4 }),
+  List({ contributor: "ada", acceptedAt: 1, repositoryCountsFrom: 0, points: 7 }, { contributor: "ada", acceptedAt: 11, repositoryCountsFrom: 3, points: 7 }))
+pure val monthFromValues = Set(0, 6, 12)
+pure val monthToValues = Set(6, 12, 18)
+pure val otherFromValues = Set(0, 6, 12)
+pure val otherToValues = Set(6, 12, 18)
+pure val pledgeValues = Set(0, 1, 5000, 10000)
+```
+
 ## Story: Show a monthly amount only while the vault holds it
 
 ### Pool funding is Funded, Withdrawn or points only
@@ -265,7 +352,11 @@ Owed now is this month's amount plus last month's until last month's cutoff
 was funded on the 1st: the vaults' first finalized read of the month, within
 an hour of 00:00 UTC, held this month's amount plus last month's. A vault
 with no month start before this month was not there on the 1st, so once its
-first read of the month exists it counts by what it holds now, and last
+first read of the month exists it counts by what it holds now plus what was
+withdrawn from it since that read (never less than that read held; the
+reads keep no peak balance, so money withdrawn and deposited again counts each
+time, and such a vault can show Withdrawn instead of points only, both of which
+leave the pool unlisted), and last
 month's amount is owed only when some counted vault has a month start before
 this month (operator decisions, 2 December 2026: a pool whose vault is
 created mid-month is promised once it is funded; 11 December 2026: a deposit

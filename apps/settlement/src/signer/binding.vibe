@@ -8,7 +8,7 @@ import { type BindingState, type EvmAddress, U64_MAX, awardCall, bindingCall, by
 import { type SignedType2, contractSignature, readSignedType2 } from "../chain/evm/transactions.ts"
 import { bindCalldata, bindingDigest } from "../chain/evm/typedData.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
+import { awardFeeAccepted } from "../vault/policy.vibe"
 import { type Step, advance, attemptOf, authorityOf, fresh, loadBinding, withAttempt, withAuthority } from "../journal/bindings.vibe"
 import { type Entries, type Scope, within } from "../journal/journal.vibe"
 import { type PaymentTables, ordinaryTables } from "../journal/scopes.vibe"
@@ -147,7 +147,7 @@ effect function awardState(deployment: Deployment, authorization: AuthorizationR
   const gross = parseBaseUnits(authorization.grossBase)
   const fee = parseBaseUnits(authorization.feeBase)
   if (award === undefined || gross === undefined || fee === undefined || gross === 0n) throw held("Finalized award differs from approved ledger")
-  if (award.actor.toString() !== authorization.githubUserId || award.gross !== gross || award.fee !== fee || award.sourceDigest.slice(2) !== authorization.sourceDigest.toLowerCase() || !payoutFeeAccepted(gross, fee, deployment.bounty)) throw held("Finalized award differs from approved ledger")
+  if (award.actor.toString() !== authorization.githubUserId || award.gross !== gross || award.fee !== fee || award.sourceDigest.slice(2) !== authorization.sourceDigest.toLowerCase() || !awardFeeAccepted(deployment.review, gross, fee)) throw held("Finalized award differs from approved ledger")
   return award
 }
 

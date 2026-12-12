@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -13,15 +14,19 @@ import {
 } from "vibestack/alchemy";
 import {
   assertSlopStageIsolation,
+  attesterLogicalId,
   findReviewedConfig,
+  findServiceBinding,
   IDENTITY_DOMAINS,
   isServiceReleaseEnabled,
   loadPagesRoutes,
   loadReviewedConfigs,
+  selectAttesterConfigs,
   SITE_ORIGINS,
   verifyPinnedMigrationLedger,
   verifyReleaseManifest,
   type ReviewedConfig,
+  type ReviewedQueueConsumer,
   type SlopEnvironment,
 } from "./deploy/catalog.ts";
 import { resolveSlopStateLayer } from "./deploy/state.ts";
@@ -68,13 +73,45 @@ const localIdentityVars: Readonly<Record<string, string>> = {
   SLOP_ENVIRONMENT: "local",
   IDENTITY_ALLOW_LOOPBACK: "1",
   IDENTITY_PUBLIC_ORIGIN: "http://127.0.0.1:8787",
-  GITHUB_APP_CLIENT_ID: process.env.GITHUB_APP_CLIENT_ID ?? "local-dev-github-client-id",
-  GITHUB_APP_CLIENT_SECRET: process.env.GITHUB_APP_CLIENT_SECRET ?? "local-dev-github-client-secret",
-  IDENTITY_STATE_KEY:
-    process.env.IDENTITY_STATE_KEY ?? Buffer.alloc(32, 1).toString("base64url"),
-  IDENTITY_ASSERTION_KEY:
-    process.env.IDENTITY_ASSERTION_KEY ?? Buffer.alloc(32, 2).toString("base64url"),
+  GITHUB_APP_CLIENT_ID: "local-dev-github-client-id",
+  GITHUB_APP_CLIENT_SECRET: "local-dev-github-client-secret",
+  IDENTITY_STATE_KEY: Buffer.alloc(32, 1).toString("base64url"),
+  IDENTITY_ASSERTION_KEY: Buffer.alloc(32, 2).toString("base64url"),
 };
+
+let cachedLocalSlopbotPrivateKey: string | undefined;
+
+function localSlopbotPrivateKey(): string {
+  const configured = process.env.SLOPBOT_APP_PRIVATE_KEY?.trim();
+  if (configured) return configured;
+  cachedLocalSlopbotPrivateKey ??= generateKeyPairSync("rsa", { modulusLength: 2048 })
+    .privateKey.export({ format: "pem", type: "pkcs8" })
+    .toString();
+  return cachedLocalSlopbotPrivateKey;
+}
+
+function localSlopbotVars(): Record<string, string> {
+  const vars: Record<string, string> = {
+    SLOPBOT_APP_ID: process.env.SLOPBOT_APP_ID?.trim() || "1001",
+    SLOPBOT_APP_PRIVATE_KEY: localSlopbotPrivateKey(),
+    SLOPBOT_APP_USER_ID: process.env.SLOPBOT_APP_USER_ID?.trim() || "41000001",
+    SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
+    SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
+    SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
+    OPERATOR_FEED_TOKEN: process.env.OPERATOR_FEED_TOKEN?.trim() || "local-dev-operator-token-0123456789",
+  };
+  for (const key of [
+    "GITHUB_API_BASE_URL",
+    "ORBIO_BASE_URL",
+    "SURPLUS_BASE_URL",
+    "ORBIO_API_KEY",
+    "SURPLUS_API_KEY",
+  ] as const) {
+    const value = process.env[key]?.trim();
+    if (value) vars[key] = value;
+  }
+  return vars;
+}
 
 function workerVars(
   config: ReviewedConfig,
@@ -216,6 +253,21 @@ interface StackContext {
   readonly envName: "production" | "staging";
 }
 
+function queueConsumerSettings(
+  consumer: ReviewedQueueConsumer | undefined,
+): Cloudflare.Queues.ConsumerSettings | undefined {
+  if (!consumer) return undefined;
+  return {
+    ...(consumer.max_batch_size !== undefined ? { batchSize: consumer.max_batch_size } : {}),
+    ...(consumer.max_batch_timeout !== undefined
+      ? { maxWaitTimeMs: consumer.max_batch_timeout * 1000 }
+      : {}),
+    ...(consumer.max_retries !== undefined ? { maxRetries: consumer.max_retries } : {}),
+    ...(consumer.retry_delay !== undefined ? { retryDelay: consumer.retry_delay } : {}),
+    ...(consumer.max_concurrency !== undefined ? { maxConcurrency: consumer.max_concurrency } : {}),
+  };
+}
+
 function provisionDataResources(ctx: StackContext) {
   return Effect.gen(function* () {
     const pagesConfig = findReviewedConfig(ctx.reviewed, "app", "pages", ctx.tier);
@@ -229,6 +281,10 @@ function provisionDataResources(ctx: StackContext) {
       name: dbName,
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
 
+    const publicDataBucketName = ctx.isLocal
+      ? `slop-public-data-${ctx.stageTarget.stage}`
+      : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "PUBLIC_DATA")?.bucket_name ??
+        (ctx.isProduction ? "slop-public-data" : "slop-staging-public-data"));
     const tracesBucketName = ctx.isLocal
       ? `slop-traces-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "PRIVATE_TRACES")?.bucket_name ??
@@ -237,6 +293,10 @@ function provisionDataResources(ctx: StackContext) {
       ? `slop-blog-media-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "BLOG_MEDIA")?.bucket_name ??
         (ctx.isProduction ? "slop-blog-media" : "slop-staging-blog-media"));
+    const securityReportsBucketName = ctx.isLocal
+      ? `slop-security-reports-${ctx.stageTarget.stage}`
+      : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "SECURITY_REPORTS")?.bucket_name ??
+        (ctx.isProduction ? "slop-security-reports" : "slop-staging-security-reports"));
     const evidenceBucketName = ctx.isLocal
       ? `slop-evidence-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "VETTING_EVIDENCE")?.bucket_name ??
@@ -248,11 +308,17 @@ function provisionDataResources(ctx: StackContext) {
           ? "slop-vetting-evidence-backups"
           : "slop-staging-vetting-evidence-backups"));
 
+    const publicData = yield* Cloudflare.R2.Bucket("PublicData", {
+      name: publicDataBucketName,
+    }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const privateTraces = yield* Cloudflare.R2.Bucket("PrivateTraces", {
       name: tracesBucketName,
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const blogMedia = yield* Cloudflare.R2.Bucket("BlogMedia", {
       name: blogMediaBucketName,
+    }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
+    const securityReports = yield* Cloudflare.R2.Bucket("SecurityReports", {
+      name: securityReportsBucketName,
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const vettingEvidence = yield* Cloudflare.R2.Bucket("VettingEvidence", {
       name: evidenceBucketName,
@@ -280,8 +346,10 @@ function provisionDataResources(ctx: StackContext) {
 
     return {
       slopDb,
+      publicData,
       privateTraces,
       blogMedia,
+      securityReports,
       vettingEvidence,
       vettingEvidenceBackups,
       backupDlq,
@@ -299,7 +367,8 @@ function provisionCoreWorkers(
     const identityConfig = findReviewedConfig(ctx.reviewed, "backend", "identity", ctx.tier);
     const notifyConfig = findReviewedConfig(ctx.reviewed, "operations", "notify", ctx.tier);
     const backupConfig = findReviewedConfig(ctx.reviewed, "operations", "backup", ctx.tier);
-    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.tier);
+    const sandboxConfig = findReviewedConfig(ctx.reviewed, "security", "sandbox", ctx.tier);
+    const slopbotConfig = findReviewedConfig(ctx.reviewed, "slopbot", "slopbot", ctx.isLocal ? "Production" : ctx.tier);
 
     const backupWorker = yield* Cloudflare.Worker("VettingBackup", {
       name: ctx.isLocal ? `slop-backup-${ctx.stageTarget.stage}` : backupConfig.file.name,
@@ -320,17 +389,79 @@ function provisionCoreWorkers(
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
 
+    const backupConsumerConfig = backupConfig.file.queues?.consumers?.[0];
+    yield* Cloudflare.Queues.Consumer("VettingBackupConsumer", {
+      queueId: data.backupQueue.queueId,
+      scriptName: backupWorker.workerName,
+      deadLetterQueue: data.backupDlq.queueName,
+      settings: queueConsumerSettings(backupConsumerConfig),
+    }).pipe(Alchemy.AdoptPolicy.adopt(true));
+
+    const sandboxContainer = sandboxConfig.file.containers?.[0];
+    const sandboxClassName =
+      sandboxContainer?.class_name ??
+      sandboxConfig.file.durable_objects?.bindings?.[0]?.class_name ??
+      "OfflineSandbox";
+    const sandboxWorker = yield* Cloudflare.Worker("VettingSandbox", {
+      name: ctx.isLocal ? `slop-sandbox-${ctx.stageTarget.stage}` : sandboxConfig.file.name,
+      main: resolveWorkerScript(sandboxConfig),
+      bundle: false,
+      workersDev: ctx.isLocal,
+      compatibility: workerCompatibility(sandboxConfig),
+      observability: workerObservability(sandboxConfig),
+      env: {
+        ...workerVars(sandboxConfig),
+        RUNNER: ctx.isLocal
+          ? Cloudflare.DurableObject(sandboxClassName, { storage: "sqlite" })
+          : Cloudflare.Container("OfflineSandbox", {
+              className: sandboxClassName,
+              context: path.resolve(rootDir, "apps/security/sandbox"),
+              dockerfile: "Dockerfile",
+              maxInstances: sandboxContainer?.max_instances ?? 2,
+              instanceType: (sandboxContainer?.instance_type ??
+                "basic") as Cloudflare.Containers.ContainerApplication.InstanceType,
+            }),
+      },
+    }).pipe(Alchemy.AdoptPolicy.adopt(true));
+
     const slopbotQueue = ctx.isProduction
       ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
           name: slopbotConfig.file.queues?.producers?.[0]?.queue ?? "slopbot-jobs",
         }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
-      : undefined;
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsQueue", {
+            name: `slopbot-jobs-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
 
-    if (ctx.isProduction) {
-      yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
-        name: slopbotConfig.file.queues?.consumers?.[0]?.dead_letter_queue ?? "slopbot-jobs-dlq",
-      }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
-    }
+    const slopbotDlq = ctx.isProduction
+      ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
+          name: slopbotConfig.file.queues?.consumers?.[0]?.dead_letter_queue ?? "slopbot-jobs-dlq",
+        }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain())
+      : ctx.isLocal
+        ? yield* Cloudflare.Queues.Queue("SlopbotJobsDlq", {
+            name: `slopbot-jobs-dlq-${ctx.stageTarget.stage}`,
+          }).pipe(Alchemy.AdoptPolicy.adopt(true))
+        : undefined;
+
+    const notifyWorkerName = ctx.isLocal
+      ? `slop-notify-${ctx.stageTarget.stage}`
+      : notifyConfig.file.name;
+
+    const localMergeVerifierWorker = ctx.isLocal
+      ? yield* Cloudflare.Worker("LocalMergeVerifier", {
+          name: `slop-merge-verifier-${ctx.stageTarget.stage}`,
+          main: path.join(rootDir, "packages/platform/src/testing/emulate/localMergeVerifierWorker.mjs"),
+          bundle: false,
+          workersDev: true,
+          compatibility: workerCompatibility(slopbotConfig),
+          env: {
+            ...(process.env.SLOPBOT_EMULATE_URL?.trim()
+              ? { SLOPBOT_EMULATE_URL: process.env.SLOPBOT_EMULATE_URL.trim() }
+              : {}),
+          },
+        }).pipe(Alchemy.AdoptPolicy.adopt(true))
+      : undefined;
 
     const slopbotWorker = yield* Cloudflare.Worker("Slopbot", {
       name: ctx.isLocal ? `slop-slopbot-${ctx.stageTarget.stage}` : slopbotConfig.file.name,
@@ -346,14 +477,34 @@ function provisionCoreWorkers(
         ? { crons: [...slopbotConfig.file.triggers.crons] }
         : {}),
       env: {
-        ...workerVars(slopbotConfig),
+        ...workerVars(slopbotConfig, ctx.isLocal ? localSlopbotVars() : {}),
         SLOPBOT_DB: data.slopDb,
+        VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(
+          localMergeVerifierWorker ?? sandboxWorker,
+          findServiceBinding(slopbotConfig, "VALUE_MERGE_VERIFIER")?.entrypoint ?? "MergeVerifier",
+        ),
         ...(slopbotQueue ? { SLOPBOT_QUEUE: slopbotQueue } : {}),
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
 
+    if (slopbotQueue && slopbotDlq) {
+      const slopbotConsumerConfig = slopbotConfig.file.queues?.consumers?.[0];
+      yield* Cloudflare.Queues.Consumer("SlopbotJobsConsumer", {
+        queueId: slopbotQueue.queueId,
+        scriptName: slopbotWorker.workerName,
+        deadLetterQueue: slopbotDlq.queueName,
+        settings: queueConsumerSettings(slopbotConsumerConfig),
+      }).pipe(Alchemy.AdoptPolicy.adopt(true));
+      const slopbotDlqConsumerConfig = slopbotConfig.file.queues?.consumers?.[1];
+      yield* Cloudflare.Queues.Consumer("SlopbotJobsDlqConsumer", {
+        queueId: slopbotDlq.queueId,
+        scriptName: slopbotWorker.workerName,
+        settings: queueConsumerSettings(slopbotDlqConsumerConfig) ?? { batchSize: 1, maxRetries: 0 },
+      }).pipe(Alchemy.AdoptPolicy.adopt(true));
+    }
+
     const notifyWorker = yield* Cloudflare.Worker("Notify", {
-      name: ctx.isLocal ? `slop-notify-${ctx.stageTarget.stage}` : notifyConfig.file.name,
+      name: notifyWorkerName,
       main: resolveWorkerScript(notifyConfig),
       bundle: false,
       workersDev: ctx.isLocal,
@@ -369,6 +520,12 @@ function provisionCoreWorkers(
         ADMIN_EMAIL: data.adminEmail,
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
+
+    if (findServiceBinding(slopbotConfig, "SLOP_NOTIFY")) {
+      yield* slopbotWorker.bind("SLOP_NOTIFY", {
+        bindings: [{ type: "service", name: "SLOP_NOTIFY", service: notifyWorker.workerName }],
+      });
+    }
 
     const startLimiter = identityConfig.file.ratelimits?.find(
       (r) => r.name === "IDENTITY_START_LIMITER",
@@ -391,7 +548,14 @@ function provisionCoreWorkers(
       env: {
         ...workerVars(identityConfig, ctx.isLocal ? localIdentityVars : {}),
         IDENTITY_DB: data.slopDb,
-        SLOP_NOTIFY: notifyWorker,
+        REPORTING_READINESS: Cloudflare.WorkerEntrypoint(
+          slopbotWorker,
+          findServiceBinding(identityConfig, "REPORTING_READINESS")?.entrypoint ??
+            "ReportingReadinessRefresher",
+        ),
+        ...(ctx.isLocal || findServiceBinding(identityConfig, "SLOP_NOTIFY")
+          ? { SLOP_NOTIFY: notifyWorker }
+          : {}),
         IDENTITY_START_LIMITER: Cloudflare.Workers.RateLimit("IDENTITY_START_LIMITER", {
           namespaceId: Number(startLimiter?.namespace_id ?? "81001"),
           simple: {
@@ -409,7 +573,7 @@ function provisionCoreWorkers(
       },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
 
-    return { backupWorker, slopbotWorker, notifyWorker, identityWorker };
+    return { backupWorker, sandboxWorker, slopbotWorker, notifyWorker, identityWorker, slopbotQueue, slopbotDlq };
   });
 }
 
@@ -418,12 +582,38 @@ function provisionScheduledWorkers(
   slopDb: Effect.Success<ReturnType<typeof provisionDataResources>>["slopDb"],
 ) {
   return Effect.gen(function* () {
-    const deployedNames: Array<typeof referralConfig.file.name | Alchemy.Input<string>> = [];
+    const deployedNames: Array<Alchemy.Input<string>> = [];
     if (ctx.isLocal) return deployedNames;
 
     const feeConverterConfig = findReviewedConfig(ctx.reviewed, "fees", "feeConverter", ctx.tier);
     const referralConfig = findReviewedConfig(ctx.reviewed, "settlement", "referralAccrual", ctx.tier);
     const paymentsConfig = findReviewedConfig(ctx.reviewed, "settlement", "payments", ctx.tier);
+
+    const attestersByName = new Map<string, Cloudflare.Worker>();
+    if (isServiceReleaseEnabled("PaymentAttesters", ctx.tier)) {
+      for (const attesterConfig of selectAttesterConfigs(ctx.reviewed, ctx.tier)) {
+        const journalClass =
+          attesterConfig.file.durable_objects?.bindings?.[0]?.class_name ?? "PaymentSignerJournal";
+        const attester = yield* Cloudflare.Worker(attesterLogicalId(attesterConfig), {
+          name: attesterConfig.file.name,
+          main: resolveWorkerScript(attesterConfig),
+          bundle: false,
+          workersDev: false,
+          compatibility: workerCompatibility(attesterConfig),
+          observability: workerObservability(attesterConfig),
+          ...(attesterConfig.file.triggers?.crons
+            ? { crons: [...attesterConfig.file.triggers.crons] }
+            : {}),
+          env: {
+            ...workerVars(attesterConfig),
+            PAYMENTS_DB: slopDb,
+            JOURNAL: Cloudflare.DurableObject(journalClass, { storage: "sqlite" }),
+          },
+        }).pipe(Alchemy.AdoptPolicy.adopt(true));
+        attestersByName.set(attesterConfig.file.name, attester);
+        deployedNames.push(attester.workerName);
+      }
+    }
 
     if (isServiceReleaseEnabled("FeeConverter", ctx.tier)) {
       const feeConverter = yield* Cloudflare.Worker("FeeConverter", {
@@ -475,6 +665,16 @@ function provisionScheduledWorkers(
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
     deployedNames.push(referralAccrual.workerName);
 
+    const evmExecutorService = findServiceBinding(paymentsConfig, "EVM_PAYMENT_EXECUTOR")?.service;
+    const solanaExecutorService = findServiceBinding(
+      paymentsConfig,
+      "SOLANA_PAYMENT_EXECUTOR",
+    )?.service;
+    const evmExecutor = evmExecutorService ? attestersByName.get(evmExecutorService) : undefined;
+    const solanaExecutor = solanaExecutorService
+      ? attestersByName.get(solanaExecutorService)
+      : undefined;
+
     const paymentsDispatcher = yield* Cloudflare.Worker("PaymentsDispatcher", {
       name: paymentsConfig.file.name,
       main: resolveWorkerScript(paymentsConfig),
@@ -483,7 +683,12 @@ function provisionScheduledWorkers(
       compatibility: workerCompatibility(paymentsConfig),
       observability: workerObservability(paymentsConfig),
       ...(paymentsConfig.file.triggers?.crons ? { crons: [...paymentsConfig.file.triggers.crons] } : {}),
-      env: { ...workerVars(paymentsConfig), PAYMENTS_DB: slopDb },
+      env: {
+        ...workerVars(paymentsConfig),
+        PAYMENTS_DB: slopDb,
+        ...(evmExecutor ? { EVM_PAYMENT_EXECUTOR: evmExecutor } : {}),
+        ...(solanaExecutor ? { SOLANA_PAYMENT_EXECUTOR: solanaExecutor } : {}),
+      },
     }).pipe(Alchemy.AdoptPolicy.adopt(true));
     deployedNames.push(paymentsDispatcher.workerName);
 
@@ -500,6 +705,11 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const stageName = yield* Alchemy.Stage;
     const stageTarget = resolveStage({ stage: stageName, cwd: rootDir });
+    if (stageTarget.kind === "preview") {
+      throw new Error(
+        `Unsupported preview stage "${stageTarget.stage}": preview stages must not adopt or mutate reviewed staging or production resources`,
+      );
+    }
     const reviewed = loadReviewedConfigs(rootDir);
     const isProduction = stageTarget.kind === "production";
     const isLocal = stageTarget.kind === "dev" || stageTarget.kind === "test";
@@ -539,11 +749,19 @@ export default Alchemy.Stack(
         env: {
           ...workerVars(pagesConfig, { SLOP_ENVIRONMENT: "local" }),
           SLOP_DB: data.slopDb,
+          PUBLIC_DATA: data.publicData,
           PRIVATE_TRACES: data.privateTraces,
           BLOG_MEDIA: data.blogMedia,
+          SECURITY_REPORTS: data.securityReports,
           VETTING_EVIDENCE: data.vettingEvidence,
           SLOP_IDENTITY: core.identityWorker,
           SLOPBOT: core.slopbotWorker,
+          SLOPBOT_VALUE_IMPORT: Cloudflare.WorkerEntrypoint(
+            core.slopbotWorker,
+            findServiceBinding(pagesConfig, "SLOPBOT_VALUE_IMPORT")?.entrypoint ??
+              "HistoricalValuePublisher",
+          ),
+          VETTING_SANDBOX: core.sandboxWorker,
           SLOP_NOTIFY: core.notifyWorker,
         },
       }).pipe(Alchemy.AdoptPolicy.adopt(true));
@@ -563,15 +781,27 @@ export default Alchemy.Stack(
         environment: envName,
         url: localSite.url,
         identityUrl: core.identityWorker.url,
+        slopbotUrl: core.slopbotWorker.url,
         workers: {
           backup: core.backupWorker.workerName,
+          sandbox: core.sandboxWorker.workerName,
           slopbot: core.slopbotWorker.workerName,
           notify: core.notifyWorker.workerName,
           identity: core.identityWorker.workerName,
         },
+        buckets: {
+          publicData: data.publicData.bucketName,
+          privateTraces: data.privateTraces.bucketName,
+          blogMedia: data.blogMedia.bucketName,
+          securityReports: data.securityReports.bucketName,
+          vettingEvidence: data.vettingEvidence.bucketName,
+          vettingEvidenceBackups: data.vettingEvidenceBackups.bucketName,
+        },
         queues: {
           backup: data.backupQueue.queueName,
           backupDlq: data.backupDlq.queueName,
+          ...(core.slopbotQueue ? { slopbot: core.slopbotQueue.queueName } : {}),
+          ...(core.slopbotDlq ? { slopbotDlq: core.slopbotDlq.queueName } : {}),
         },
         migrations: migrationLedger.count,
         assetHash: assets.hash,
@@ -579,8 +809,15 @@ export default Alchemy.Stack(
       };
     }
 
+    const executePagesPublish = process.env.SLOP_ALCHEMY_PAGES_PUBLISH === "1";
+    const expectedManifestSha256 = process.env.SLOP_RELEASE_MANIFEST_SHA256?.trim();
+    if (executePagesPublish && (!bundleDir || !expectedManifestSha256)) {
+      throw new Error(
+        "SLOP_ALCHEMY_PAGES_PUBLISH=1 requires SLOP_RELEASE_BUNDLE and SLOP_RELEASE_MANIFEST_SHA256",
+      );
+    }
     const manifest = bundleDir
-      ? verifyReleaseManifest(bundleDir, process.env.SLOP_RELEASE_MANIFEST_SHA256)
+      ? verifyReleaseManifest(bundleDir, expectedManifestSha256, envName)
       : undefined;
 
     const pagesProject = yield* Cloudflare.Pages.Project("SlopPages", {
@@ -594,6 +831,7 @@ export default Alchemy.Stack(
       projectName: pagesProject.name,
       workerNames: [
         core.backupWorker.workerName,
+        core.sandboxWorker.workerName,
         core.slopbotWorker.workerName,
         core.notifyWorker.workerName,
         core.identityWorker.workerName,
@@ -603,7 +841,7 @@ export default Alchemy.Stack(
       manifestSha256: manifest?.sha256 ?? assets.hash,
       bundleDir,
       receiptsDir,
-      execute: process.env.SLOP_ALCHEMY_PAGES_PUBLISH === "1",
+      execute: executePagesPublish,
     });
 
     const siteUrl = SITE_ORIGINS[tier];

@@ -1,0 +1,58 @@
+// spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"
+import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
+import { D1, type Statement, allChunked, list, sql } from "@repo/platform/d1"
+import type { PullRequestOutcome } from "@repo/ports/contributor"
+import { type OutcomeKind, type PullOutcome, shownOutcome, wellFormedOutcome } from "../../gen/contributor__traceServer.effect.vibe"
+import { type PullRequestOutcomeShown, StoredPullOutcome } from "./codec.vibe"
+
+const kinds: Readonly<Record<StoredPullOutcome, OutcomeKind>> = { merged: "OutcomeMerged", closed: "OutcomeClosed", reopened: "OutcomeReopened" }
+const commitPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u
+
+schema OutcomeRow {
+  readonly run_id: string
+  readonly pull_request_node_id: string
+  readonly outcome: StoredPullOutcome
+  readonly occurred_at: string
+  readonly merge_commit_sha: string | null
+}
+
+export const lastOpenedJoin: Statement = sql`LEFT JOIN run_progress_events last_opened ON last_opened.id = (SELECT event.id FROM run_progress_events event
+  WHERE event.run_id = run.id AND event.kind = 'pull_request_opened' AND event.source = 'agent' AND (event.github_object_id IS NOT NULL OR event.github_url IS NOT NULL)
+  ORDER BY event.occurred_at DESC, event.id DESC LIMIT 1)`
+
+export interface OpenedRun {
+  readonly runId: string
+  readonly node: string | null
+}
+
+function pullOutcomeOf(node: string, outcome: StoredPullOutcome, occurredAt: string, mergeCommitSha: string | null): PullOutcome {
+  const millis = millisOf(occurredAt)
+  return { node, kind: kinds[outcome], occurredAt: Number.isFinite(millis) ? Math.floor(millis / 1000) : -1, mergeCommit: mergeCommitSha ?? "" }
+}
+
+export effect function recordOutcome(outcome: PullRequestOutcome) {
+  const recorded = pullOutcomeOf(outcome.pullRequestNodeId, outcome.outcome, outcome.occurredAt, outcome.mergeCommitSha)
+  const commitValid = outcome.mergeCommitSha === null || commitPattern.test(outcome.mergeCommitSha)
+  if (!wellFormedOutcome(recorded) || !commitValid || outcome.deliveryId === "") return 0
+  const occurredAt = try isoAt(recorded.occurredAt * 1000)
+  const at = try isoNow()
+  return try (try D1).run(sql`INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at)
+    SELECT DISTINCT run.id, run.github_user_id, ${recorded.node}, ${outcome.outcome}, ${occurredAt}, ${outcome.mergeCommitSha}, ${outcome.deliveryId}, ${at}
+    FROM trace_runs run JOIN run_progress_events opened ON opened.run_id = run.id AND opened.github_user_id = run.github_user_id
+    WHERE run.github_user_id = ${outcome.authorGithubId} AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id = ${recorded.node}
+    ON CONFLICT DO NOTHING`)
+}
+
+export effect function shownOutcomes(runs: ReadonlyArray<OpenedRun>) {
+  const runIds = new Set(runs.flatMap((run) => run.node === null ? [] : [run.runId]))
+  const found = try allChunked(OutcomeRow, [...runIds], (ids) => sql`SELECT run_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha
+    FROM trace_pull_request_outcomes WHERE run_id IN ${list(ids)} ORDER BY recorded_at, rowid`)
+  const byRun = Map.groupBy(found, (row) => row.run_id)
+  const shown: Array<PullRequestOutcomeShown | null> = []
+  for (const run of runs) {
+    const picked = shownOutcome((byRun.get(run.runId) ?? []).filter((row) => row.pull_request_node_id === run.node)
+      .map((row) => pullOutcomeOf(row.pull_request_node_id, row.outcome, row.occurred_at, row.merge_commit_sha)))
+    shown.push(picked.kind === "OutcomeReopened" ? null : { outcome: picked.kind === "OutcomeMerged" ? "merged" : "closed", at: try isoAt(picked.occurredAt * 1000), mergeCommitSha: picked.mergeCommit === "" ? null : picked.mergeCommit })
+  }
+  return shown
+}

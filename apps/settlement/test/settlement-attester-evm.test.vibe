@@ -10,16 +10,17 @@ import { type Account, anvil, forward, refuseMainnet, rpcFaults, serve } from "@
 import { frozenCopy } from "@repo/platform/testing/frozen"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { isoAt, isoNow } from "@repo/platform/clock"
-import { encodeFunctionData, parseAbi, stringToHex } from "viem"
-import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, awardId, evmAddress, escrowGetter } from "../src/chain/evm/abi.ts"
+import { type Hex, encodeFunctionData, parseAbi, stringToHex } from "viem"
+import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, awardId, evmAddress, escrowGetter, factoryAbi } from "../src/chain/evm/abi.ts"
 import { commitAwardCalldata, payCalldata } from "../src/chain/evm/actions.ts"
 import { decodeEscrowLogs } from "../src/chain/evm/events.ts"
 import { bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { loadBinding } from "../src/journal/bindings.vibe"
 import { type Entries, createJournal, journaled, ordinaryScope } from "../src/journal/journal.vibe"
+import { securityFeeOnTopBase, sponsoredReservedBase } from "../src/kernels/fees.ts"
 import { attesterPlan } from "../src/programs/deployments.vibe"
 import { bindDestinations, failureKind, ordinaryTables, paymentWalletMessage } from "../src/signer/binding.vibe"
-import { AttesterConfig, activation, attesterConfig } from "../src/signer/evm.vibe"
+import { Attempt, AttesterConfig, activation, attesterConfig } from "../src/signer/evm.vibe"
 import { type EscrowStack, FEE_RECIPIENT, escrowStack, word } from "./support/evm/deploy.ts"
 
 service Bench {
@@ -114,9 +115,9 @@ const Started = Layer.effect(Bench, effect {
   return { escrow, db, journalPath, vault, project, pins: try Effect.try(() => JSON.stringify([pin])) }
 })
 
-effect function configured(stack: string, rpcUrl: string, pins: string) {
+effect function configured(stack: string, rpcUrl: string, pins: string, signer?: Account) {
   const { escrow } = try Bench
-  const key = escrow.roles.authority.privateKey
+  const key = (signer ?? escrow.roles.authority).privateKey
   const urls = try Effect.try(() => JSON.stringify({ [network]: rpcUrl, "robinhood-mainnet": rpcUrl, "base-sepolia": rpcUrl }))
   return try attesterConfig({ SIGNER_STACK: stack, PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key, TEST_SIGNER_PRIVATE_KEY: key }, pins)
 }
@@ -222,6 +223,37 @@ effect function mined() {
   const { escrow } = try Bench
   try promise(() => escrow.chain.mine())
   try finalize()
+}
+
+effect function runAs(authority: Account) {
+  const { escrow, pins } = try Bench
+  const identityAuthority = try lower(authority)
+  const reviewed = try Effect.try(() => JSON.parse(pins) as ReadonlyArray<Readonly<Record<string, unknown>>>)
+  const pinned = try Effect.try(() => JSON.stringify(reviewed.map((pin) => ({ ...pin, identityAuthority }))))
+  const config = try configured("production", escrow.chain.url, pinned, authority)
+  return try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+}
+
+effect function rotateTo(next: Account) {
+  const { escrow } = try Bench
+  const propose = try Effect.try(() => encodeFunctionData({ abi: factoryAbi, functionName: "proposeIdentityAuthority", args: [next.address] }))
+  try promise(() => escrow.send(escrow.roles.registrar.address, escrow.factory, propose))
+  const execute = try Effect.try(() => encodeFunctionData({ abi: factoryAbi, functionName: "executeIdentityAuthorityRotation" }))
+  try promise(() => escrow.send(escrow.roles.donor.address, escrow.factory, execute))
+}
+
+effect function signedThenRotated(actor: string, signer: Account, next: Account) {
+  const { escrow } = try Bench
+  try automine(false)
+  try runAs(signer)
+  const [signed] = try bindingsOf(actor)
+  const attempt = try Schema.decodeUnknownEffect(Attempt)(try attemptOf(signed?.key ?? ""))
+  try promise(() => escrow.chain.rpc("anvil_dropTransaction", [attempt.transactionId]))
+  try automine(true)
+  try rotateTo(next)
+  const landed = try promise(() => escrow.sendRaw(attempt.rawTransaction as Hex))
+  try finalize()
+  return landed.status
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -406,5 +438,140 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       journaled: [forgedBindings.length, expiringBindings.length],
       authorityUnchanged: onChain.toLowerCase().endsWith(escrow.roles.authority.address.slice(2).toLowerCase()),
     }, { outcome: [4, 1, 0], journaled: [0, 0], authorityUnchanged: true })
+  })
+
+  it.effect(`An EVM attester pin with feeMode charged-on-top verifies purpose-2 vaults, accepts 15%-on-top awards, and refuses charged-on-top on ordinary pins (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top")`, () => effect {
+    const { escrow, pins } = try Bench
+    const owner = try lower(escrow.roles.owner)
+    const sponsoredProject = "22222222-3333-4444-8555-666666666666"
+    const sponsoredVault = try promise(() => escrow.createVault({ owner, projectId: word(0x5108n), asset: escrow.dollar, purpose: "SponsoredBountyPurpose" }))
+    try promise(() => escrow.fund(sponsoredVault, 10_000n, escrow.roles.owner.address))
+    const researcher = try claim(108, escrow.roles.recipient)
+    const sourceDigest = word(0xb108n)
+    const id = try Effect.try(() => awardId(escrow.chainId, sponsoredVault, sourceDigest))
+    const principal = 1_000n
+    const fee = securityFeeOnTopBase(principal)
+    const gross = sponsoredReservedBase(principal)
+    const commitData = try Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 108n, award: principal, sourceDigest }))
+    try promise(() => escrow.send(escrow.roles.owner.address, sponsoredVault, commitData))
+    try seeded([sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (${id}, ${sponsoredProject}, ${researcher.actor}, ${network}, 'base', ${sponsoredVault}, ${escrow.dollar}, 6, ${gross.toString()}, ${fee.toString()}, ${sourceDigest.slice(2)}, 'reserved', ${try isoNow()})`])
+    const seconds = Math.floor((try Clock.currentTimeMillis) / 1000) + 30 * 86_400
+    const expiresAt = try Effect.try(() => BigInt(seconds))
+    const destination = try lower(researcher.wallet)
+    const typedData = try Effect.try(() => bindingTypedData({ chainId: escrow.chainId, vault: sponsoredVault }, { actor: 108n, destination, expectedVersion: 0n, claimDigest: `0x${researcher.claimDigest}` as Bytes32, expiresAt }))
+    const signature = try promise(() => escrow.signTypedData(researcher.wallet.address, typedData))
+    try seeded([sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at) VALUES (${researcher.claimId}, ${researcher.actor}, ${network}, ${sponsoredVault}, '8453', '0', ${expiresAt.toString()}, ${signature.toLowerCase()}, ${try isoNow()})`])
+    try finalize()
+
+    const sponsoredPin = {
+      network,
+      chain: "base",
+      chainId: "8453",
+      projectId: sponsoredProject,
+      vault: sponsoredVault,
+      asset: escrow.dollar,
+      owner,
+      identityAuthority: try lower(escrow.roles.authority),
+      feeRecipient: FEE_RECIPIENT,
+      deploymentTransaction: try creation(escrow, sponsoredVault),
+      sourceCommit,
+      codeSha256: try codeDigest(escrow, sponsoredVault),
+      factory: escrow.factory,
+      factoryCodeSha256: try codeDigest(escrow, escrow.factory),
+      registrar: try lower(escrow.roles.registrar),
+      gasCeiling: "500000",
+      bindingDelaySeconds: "0",
+      evmUpgrade: try upgradeReview(escrow),
+      payoutPolicy: "security-bounty",
+      feeMode: "charged-on-top",
+    }
+    const basePins = try Effect.try(() => JSON.parse(pins) as ReadonlyArray<Readonly<Record<string, unknown>>>)
+    const invalidOrdinary = try Effect.try(() => JSON.stringify(basePins.map((pin) => ({ ...pin, feeMode: "charged-on-top" }))))
+    const invalidConfig = try configured("production", escrow.chain.url, invalidOrdinary)
+    const ordinaryRefused = attested(invalidConfig, bindDestinations(ordinaryScope, ordinaryTables)) catch (error) => error._tag === "DeploymentRefused" ? error.reason : failureKind(error)
+    const sponsoredConfig = try configured("production", escrow.chain.url, try Effect.try(() => JSON.stringify([sponsoredPin])))
+    const bound = try attested(sponsoredConfig, bindDestinations(ordinaryScope, ordinaryTables))
+    try same({
+      ordinaryRefused,
+      submitted: bound.submitted.length,
+      failed: bound.failed,
+    }, {
+      ordinaryRefused: "Invalid fee mode for payout policy",
+      submitted: 1,
+      failed: 0,
+    })
+  })
+
+  it.effect(`An identity authority rotated out and back signs the binding again under its new term (spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")`, () => effect {
+    const { escrow } = try Bench
+    const returning = escrow.roles.authority
+    const interim = escrow.chain.accounts[9] ?? escrow.roles.donor
+    const contributor = try claim(110, escrow.roles.recipient)
+    try award(contributor, 0xb110n, 900n)
+    try consent(contributor, escrow.roles.recipient, 30 * 86_400)
+    try finalize()
+    const firstTerm = try signedThenRotated(contributor.actor, returning, interim)
+    const interimTerm = try signedThenRotated(contributor.actor, interim, returning)
+    try run()
+    const [restored] = try bindingsOf(contributor.actor)
+    try finalize()
+    try run()
+    const [settled] = try bindingsOf(contributor.actor)
+    const first = try lower(returning)
+    const second = try lower(interim)
+    try same({
+      reverted: [firstTerm, interimTerm],
+      authorities: restored?.record.authorities,
+      authority: restored?.record.state.authority,
+      signedAuthority: restored?.record.state.signedAuthority,
+      settled: settled?.record.state.phase,
+    }, { reverted: ["reverted", "reverted"], authorities: [first, second, first], authority: 3, signedAuthority: 3, settled: "Bound" })
+  })
+
+  it.effect(`A sponsored bounty vault pinned by the release attester plan from the registry keeps its charged-on-top fee mode, so its 15%-on-top award binds (spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester")`, () => effect {
+    const { escrow } = try Bench
+    const owner = try lower(escrow.roles.owner)
+    const sponsoredProject = "33333333-4444-4555-8666-777777777777"
+    const sponsoredVault = try promise(() => escrow.createVault({ owner, projectId: word(0x5109n), asset: escrow.dollar, purpose: "SponsoredBountyPurpose" }))
+    try promise(() => escrow.fund(sponsoredVault, 10_000n, escrow.roles.owner.address))
+    const researcher = try claim(109, escrow.roles.recipient)
+    const sourceDigest = word(0xb109n)
+    const id = try Effect.try(() => awardId(escrow.chainId, sponsoredVault, sourceDigest))
+    const principal = 1_000n
+    const fee = securityFeeOnTopBase(principal)
+    const gross = sponsoredReservedBase(principal)
+    const commit = try Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 109n, award: principal, sourceDigest }))
+    try promise(() => escrow.send(escrow.roles.owner.address, sponsoredVault, commit))
+    try seeded([sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (${id}, ${sponsoredProject}, ${researcher.actor}, ${network}, 'base', ${sponsoredVault}, ${escrow.dollar}, 6, ${gross.toString()}, ${fee.toString()}, ${sourceDigest.slice(2)}, 'reserved', ${try isoNow()})`])
+    const seconds = Math.floor((try Clock.currentTimeMillis) / 1000) + 30 * 86_400
+    const expiresAt = try Effect.try(() => BigInt(seconds))
+    const destination = try lower(researcher.wallet)
+    const typedData = try Effect.try(() => bindingTypedData({ chainId: escrow.chainId, vault: sponsoredVault }, { actor: 109n, destination, expectedVersion: 0n, claimDigest: `0x${researcher.claimDigest}` as Bytes32, expiresAt }))
+    const signature = try promise(() => escrow.signTypedData(researcher.wallet.address, typedData))
+    try seeded([sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at) VALUES (${researcher.claimId}, ${researcher.actor}, ${network}, ${sponsoredVault}, '8453', '0', ${expiresAt.toString()}, ${signature.toLowerCase()}, ${try isoNow()})`])
+    try finalize()
+
+    const deployment = {
+      network, vault: sponsoredVault, programId: null, upgradeAuthority: null, projectPda: null, networkDomain: null, asset: escrow.dollar, owner,
+      identityAuthority: try lower(escrow.roles.authority), feeRecipient: FEE_RECIPIENT, deploymentTransaction: try creation(escrow, sponsoredVault), sourceCommit,
+      codeSha256: try codeDigest(escrow, sponsoredVault), bindingDelaySeconds: "0", rotationDelaySeconds: null, factory: escrow.factory,
+      factoryCodeSha256: try codeDigest(escrow, escrow.factory), registrar: try lower(escrow.roles.registrar), evmUpgrade: try upgradeReview(escrow),
+    }
+    const settlement = { schemaVersion: "1", effectiveCycle: "2026-12", chain: "base", feeBasisPoints: 1500, withdrawalFeeBasisPoints: 200, feeMode: "charged-on-top", deployments: [deployment] }
+    const snapshot = { projects: [{ id: sponsoredProject, status: "active", securityBounty: { settlement } }] }
+    const planSchema = Schema.Array(Schema.Struct({ network: Schema.String, security: Schema.Array(Schema.Unknown) }))
+    const plan = try Schema.decodeUnknownEffect(planSchema)(try attesterPlan(snapshot, false))
+    const security = plan.find((entry) => entry.network === network)?.security ?? []
+    const config = try configured("production", escrow.chain.url, try Effect.try(() => JSON.stringify(security)))
+    const bound = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
+    try same({
+      pinned: security.map((pin) => [(pin as Readonly<Record<string, unknown>>).payoutPolicy, (pin as Readonly<Record<string, unknown>>).feeMode]),
+      candidates: bound.candidates,
+      submitted: bound.submitted.length,
+    }, {
+      pinned: [["security-bounty", "charged-on-top"]],
+      candidates: 1,
+      submitted: 1,
+    })
   })
 })

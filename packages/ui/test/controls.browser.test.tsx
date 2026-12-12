@@ -1,6 +1,3 @@
-// What only a browser shows of spec/ui/index.md: each control kind's primitive in every `Shown`, compared
-// with `moves` and `showsRing`; the heights controls are laid out at; and the 44px square each control is hit in,
-// on the design tokens in Chromium.
 import "@repo/design-system/fonts";
 import "@repo/design-system/theme.css";
 import "../styles.css";
@@ -27,7 +24,6 @@ async function show(node: ReactNode) {
   await act(() => Promise.resolve(root!.render(node)));
   return host;
 }
-/** Presses or releases the mouse at the middle of `element`, as a person's pointer does. */
 async function mouse(type: "mousePressed" | "mouseReleased", element: Element) {
   const box = element.getBoundingClientRect();
   await cdp().send("Input.dispatchMouseEvent", { type, x: box.left + box.width / 2, y: box.top + box.height / 2, button: "left", clickCount: 1 });
@@ -116,7 +112,6 @@ it('locks the page with external styles when a dialog opens and stands still und
   expect(scroll()).toBe(before.scroll);
 });
 
-/** The primitive of each kind (spec/ui/index.md, "Each control kind has one primitive, and every component has stories"), as a page would show it. */
 const samples: Record<ControlKind, ReactNode> = {
   Action: <Button size="sm">Save</Button>,
   Text: <Input aria-label="Name" />,
@@ -139,13 +134,11 @@ const samples: Record<ControlKind, ReactNode> = {
 };
 const kinds = Object.keys(samples) as ControlKind[];
 
-/** The focusable controls under `host`; a hidden file input is reached and hit through the label that holds it. */
 const controls = (host: Element) =>
   [...host.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")]
     .filter((element) => element.getAttribute("aria-hidden") !== "true")
     .map((element) => (element.matches(".sr-only") ? element.closest("label")! : element));
 
-/** The elements under `host` that transition or animate. */
 const moving = (host: Element) =>
   [host, ...host.querySelectorAll("*")].filter((element) => {
     const style = getComputedStyle(element);
@@ -153,7 +146,6 @@ const moving = (host: Element) =>
     return style.animationName !== "none" || transitions;
   });
 
-/** Every motion and focus, in an order that reaches each focus from another. */
 const states: [Motion, Focus][] = [
   ["FullMotion", "KeyboardFocus"], ["FullMotion", "Unfocused"], ["FullMotion", "PointerFocus"],
   ["ReducedMotion", "PointerFocus"], ["ReducedMotion", "Unfocused"], ["ReducedMotion", "KeyboardFocus"],
@@ -168,12 +160,10 @@ it("shows each control kind as `moves` and `showsRing` say, in every motion and 
     const control = controls(host)[0];
     const unfocused = getComputedStyle(control).boxShadow;
 
-    /** Brings the page to `shown`, then says what it shows. */
     const bring = async (shown: Shown) => {
       await motion(shown.motion === "ReducedMotion" ? "reduce" : "no-preference");
       (document.activeElement as HTMLElement | null)?.blur();
       if (shown.focus === "KeyboardFocus") { start.focus(); await userEvent.keyboard("{Tab}"); }
-      // Pressed on the control and released away from it: focused by the pointer, and never activated.
       if (shown.focus === "PointerFocus") { await mouse("mousePressed", control); await mouse("mouseReleased", away); }
       const style = getComputedStyle(control);
       return { still: moving(host).length === 0, ring: style.boxShadow !== unfocused, outline: style.outlineStyle };
@@ -187,7 +177,7 @@ it("shows each control kind as `moves` and `showsRing` say, in every motion and 
   }
 });
 
-// spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring": the indicators that are not controls
+// spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring"
 it("stands the spinner, the skeleton and an unknown progress still under reduced motion, and moves them otherwise", async () => {
   const host = await show(<><Spinner /><Skeleton /><Progress aria-label="Upload" value={null} /></>);
   const indicators = () => [host.querySelector("svg")!, host.querySelector("[aria-hidden].h-4")!, host.querySelector("[role=progressbar] > div")!]
@@ -218,7 +208,6 @@ it("can hit every control anywhere in a 44px square centered on it", async () =>
   for (const [name, node] of [...kinds.map((kind) => [kind, samples[kind]] as const), ...Object.entries(others)]) {
     await show(<>{node}</>);
     for (const control of controls(document.body).filter((element) => !element.matches("[role=region]"))) {
-      // Where around the control a pointer reaches it, every 2px: a box at least 44px each way, hit throughout.
       const box = control.getBoundingClientRect();
       const hits: (readonly [number, number])[] = [];
       for (let dx = -40; dx <= 40; dx += 2) for (let dy = -40; dy <= 40; dy += 2) {

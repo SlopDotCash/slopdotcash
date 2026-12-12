@@ -31,7 +31,7 @@ type Outcome = "accepted" | "refused";
 
 const project = "remediation-conformance";
 const repository = "slop-test/remediation";
-const mf = startWorker({ d1: { SLOP_DB: "remediation-conformance" }, r2: ["PRIVATE_TRACES"] });
+const mf = startWorker({ d1: { SLOP_DB: "remediation-conformance" }, r2: ["SECURITY_REPORTS"] });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
@@ -88,7 +88,7 @@ await db.batch([
 
 const pending: Array<Promise<unknown>> = [];
 const execution: ExecutionContext = { waitUntil: (work) => { pending.push(work); } };
-const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "PRIVATE_TRACES")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
+const services = Layer.mergeAll(d1(db), webCrypto, reportBucket(await storage(mf, "SECURITY_REPORTS")), clock.layer, receiptNotices, ports, Layer.provide(privateRoute({ apiKey: undefined }), Layer.merge(outbound, webCrypto)), Layer.succeed(Execution, { context: execution }), reportDepositSettings("off"));
 const runtime = ManagedRuntime.make(Layer.provideMerge(Layer.mergeAll(caseActionHandlersLive, awardClearancesLive, SubmissionFeeRatesLive, ProjectParticipationLive), services));
 type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
 

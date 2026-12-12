@@ -14,15 +14,16 @@ import type { Binding, Dispatch, DispatchRequest, Receipt, Target } from "../../
 import type { Vault } from "../../gen/settlement__vault.ts";
 import type { Bytes32, EvmAddress } from "../../src/chain/evm/abi.ts";
 import { fromAmount, toAmount } from "../../src/kernels/amounts.ts";
-import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, privateSplitPossible } from "../../src/kernels/fees.ts";
+import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, poolFeeBase, privateSplitPossibleBase, securityFeeOnTopBase } from "../../src/kernels/fees.ts";
 import { type Leased, acquire, ambiguous, capture, prepare, recordSuccess, releaseAuthorized } from "../../src/payments/dispatch.vibe";
 import { indexPaymentEvent, obligationState } from "../../src/payments/ledger.vibe";
 import { ownToken } from "../../src/payments/obligation.vibe";
 import { EvidenceRefused } from "../../src/payments/terms.vibe";
-import { createEvmFixture, hexAddress, hexHash, insertWalletAuthorization, paymentPorts, routedFetcher, seedApprovedBounty, seedVaultSnapshot } from "../support/payments/rpc.ts";
+import { createEvmFixture, hexAddress, hexHash, insertWalletAuthorization, paymentPorts, routedFetcher, seedApprovedBounty, seedRewardMonth, seedVaultSnapshot } from "../support/payments/rpc.ts";
 
 type Outcome = "accepted" | "refused";
 
+const RAISED_MONTH = 202701;
 const PROJECT = "composition-conformance";
 const NETWORK = "base-mainnet" as const;
 const CHAIN = "base" as const;
@@ -32,6 +33,7 @@ const EPOCH = Date.UTC(2031, 0, 1);
 const AT = new Date(EPOCH).toISOString();
 const ORDINARY_RPC = "https://ordinary-rpc.conformance.invalid";
 const BOUNTY_RPC = "https://bounty-rpc.conformance.invalid";
+const SPONSORED_RPC = "https://sponsored-rpc.conformance.invalid";
 
 const NO_BINDING: Binding = { claim: "", digest: "", address: "" };
 const NO_TARGET: Target = { scope: "Ordinary", network: "Base", project: "", vault: "", obligation: 0, actor: 0, asset: "", decimals: 0, sourceDigest: "", termsDigest: "" };
@@ -83,6 +85,7 @@ const INITIAL_DISPATCH: Dispatch = {
 
 const ordinaryFixture = createEvmFixture({ projectId: PROJECT, network: NETWORK, chain: CHAIN, chainId: 8453n, scope: "Ordinary", vault: VAULT, asset: ASSET, decimals: 9, rpcUrl: ORDINARY_RPC });
 const bountyFixture = createEvmFixture({ projectId: PROJECT, network: NETWORK, chain: CHAIN, chainId: 8453n, scope: "PrivateBounty", vault: VAULT, asset: ASSET, decimals: 9, rpcUrl: BOUNTY_RPC });
+const sponsoredFixture = createEvmFixture({ projectId: PROJECT, network: NETWORK, chain: CHAIN, chainId: 8453n, scope: "PrivateBounty", feeMode: "charged-on-top", vault: VAULT, asset: ASSET, decimals: 9, rpcUrl: SPONSORED_RPC });
 
 const clock = settableClock(EPOCH);
 const memory = openMemoryD1(readMigrations());
@@ -138,7 +141,7 @@ const runtime = ManagedRuntime.make(Layer.provideMerge(
     d1(db),
     webCrypto,
     clock.layer,
-    outboundVia(routedFetcher({ [ORDINARY_RPC]: ordinaryFixture.fetcher, [BOUNTY_RPC]: bountyFixture.fetcher })),
+    outboundVia(routedFetcher({ [ORDINARY_RPC]: ordinaryFixture.fetcher, [BOUNTY_RPC]: bountyFixture.fetcher, [SPONSORED_RPC]: sponsoredFixture.fetcher })),
   ),
 ));
 
@@ -148,6 +151,19 @@ const digestToReal = new Map<string, string>();
 const realToDigest = new Map<string, string>();
 const txToReal = new Map<string, Bytes32>();
 const realToTx = new Map<string, string>();
+
+function sponsoredPrincipalBase(gross: bigint): bigint {
+  return (gross * 10000n) / 11500n;
+}
+
+function sponsoredFeeFromGrossBase(gross: bigint): bigint {
+  return securityFeeOnTopBase(sponsoredPrincipalBase(gross));
+}
+
+function sponsoredSplitPossibleBase(gross: bigint): boolean {
+  const principal = sponsoredPrincipalBase(gross);
+  return principal > 0n && principal + securityFeeOnTopBase(principal) === gross;
+}
 
 function realAddress(model: string): EvmAddress {
   const known = addressToReal.get(model);
@@ -206,7 +222,12 @@ function sameBinding(left: Binding, right: Binding): boolean {
   return left.claim === right.claim && left.digest === right.digest && left.address === right.address;
 }
 
+function ordinaryPoolFee(gross: bigint): bigint {
+  return poolFeeBase(gross, world.purpose === "RaisedOrdinary" ? RAISED_MONTH : 0);
+}
+
 function fixture() {
+  if (world.rail === "SponsoredBountyVault") return sponsoredFixture;
   return world.rail === "StandardBountyVault" ? bountyFixture : ordinaryFixture;
 }
 
@@ -246,14 +267,15 @@ async function dispatched(event: Event): Promise<Outcome> {
     if (!validAmount(event.gross)) return "refused";
     const gross = fromAmount(event.gross);
     if (gross <= 0n || !validTarget(event.target) || event.target.vault !== "vault" || event.target.asset !== "asset") return "refused";
-    const ordinaryMatch = event.purpose === "Ordinary" && event.rail === "OrdinaryVault";
-    const bountyMatch = event.purpose === "PrivateStandard" && event.rail === "StandardBountyVault" && privateSplitPossible(gross);
-    if (!ordinaryMatch && !bountyMatch) return "refused";
+    const ordinaryMatch = (event.purpose === "Ordinary" || event.purpose === "RaisedOrdinary" && poolFeeBase(gross, RAISED_MONTH) !== ordinaryFeeBase(gross)) && event.rail === "OrdinaryVault";
+    const bountyMatch = event.purpose === "PrivateStandard" && event.rail === "StandardBountyVault" && privateSplitPossibleBase(gross);
+    const sponsoredMatch = event.purpose === "PrivateSponsored" && event.rail === "SponsoredBountyVault" && sponsoredSplitPossibleBase(gross);
+    if (!ordinaryMatch && !bountyMatch && !sponsoredMatch) return "refused";
     world.configured = true;
     world.purpose = event.purpose;
     world.rail = event.rail;
     world.gross = [...event.gross];
-    world.target = { ...event.target, scope: event.rail === "StandardBountyVault" ? "PrivateBounty" : "Ordinary" };
+    world.target = { ...event.target, scope: event.rail === "StandardBountyVault" || event.rail === "SponsoredBountyVault" ? "PrivateBounty" : "Ordinary" };
     return "accepted";
   }
 
@@ -262,8 +284,8 @@ async function dispatched(event: Event): Promise<Outcome> {
     const gross = fromAmount(world.gross);
     if (world.deposited < gross || world.target.actor <= 0 || world.target.obligation <= 0) return "refused";
     const active = fixture();
-    const isBounty = world.rail === "StandardBountyVault";
-    const fee = isBounty ? bountyFeeBase(gross) : ordinaryFeeBase(gross);
+    const isBounty = world.rail === "StandardBountyVault" || world.rail === "SponsoredBountyVault";
+    const fee = world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryPoolFee(gross);
     const obligationId = hexHash(`composition:obligation:${world.target.obligation}:${world.target.scope}`);
     const sourceDigest = hexHash(`composition:source:${world.target.sourceDigest}:${world.target.obligation}`);
     const reserveTx = hexHash(`composition:reserve:${world.target.obligation}`);
@@ -284,6 +306,7 @@ async function dispatched(event: Event): Promise<Outcome> {
         at: AT,
       });
     }
+    if (world.purpose === "RaisedOrdinary") await seedRewardMonth(db, { projectId: PROJECT, period: "2027-01", network: NETWORK, vault: VAULT, sourceDigest: sourceDigest.slice(2), actor: String(world.target.actor), gross, fee, at: AT });
     active.addCommitted({ txHash: reserveTx, blockNumber: 1n, logIndex: 0, obligationId, actor: BigInt(world.target.actor), gross, fee, sourceDigest });
     const exit = await runtime.runPromiseExit(indexPaymentEvent(active.deployment, { kind: "reserved", transactionId: reserveTx, eventIndex: 0, obligationId }));
     if (Exit.isFailure(exit)) {
@@ -445,9 +468,8 @@ async function observed(): Promise<Settlement> {
     };
     if (!world.configured) return { vault, payment: INITIAL_PAYMENT, delivery: INITIAL_DISPATCH };
     const gross = fromAmount(world.gross);
-    const isBounty = world.rail === "StandardBountyVault";
-    const fee = toAmount(isBounty ? bountyFeeBase(gross) : ordinaryFeeBase(gross));
-    const principal = toAmount(isBounty ? bountyResearcherBase(gross) : ordinaryNetBase(gross));
+    const fee = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredFeeFromGrossBase(gross) : world.rail === "StandardBountyVault" ? bountyFeeBase(gross) : ordinaryPoolFee(gross));
+    const principal = toAmount(world.rail === "SponsoredBountyVault" ? sponsoredPrincipalBase(gross) : world.rail === "StandardBountyVault" ? bountyResearcherBase(gross) : gross - ordinaryPoolFee(gross));
     return {
       vault,
       payment: {
@@ -530,6 +552,7 @@ export const driver: Driver & AsyncDisposable = {
     memory.reset();
     ordinaryFixture.clearReceipts();
     bountyFixture.clearReceipts();
+    sponsoredFixture.clearReceipts();
     world = fresh();
     clock.set(EPOCH);
   },
@@ -541,7 +564,40 @@ export const driver: Driver & AsyncDisposable = {
   },
 };
 
-export const options: Options = {
+// spec/settlement/money.md, "Every amount contains only integer limbs from zero through 999"
+function shortest(amount: Amount): Amount {
+  let length = amount.length;
+  while (length > 1 && amount[length - 1] === 0) length -= 1;
+  return length === amount.length ? amount : amount.slice(0, length);
+}
+
+function shortestAmounts(state: Settlement): Settlement {
+  const { payment, vault } = state;
+  return {
+    ...state,
+    payment: {
+      ...payment,
+      gross: shortest(payment.gross),
+      principal: shortest(payment.principal),
+      fee: shortest(payment.fee),
+      observedPrincipal: shortest(payment.observedPrincipal),
+      observedFee: shortest(payment.observedFee),
+    },
+    vault: {
+      ...vault,
+      reservations: vault.reservations.map((reservation) => ({ ...reservation, amount: shortest(reservation.amount) })),
+      settled: vault.settled.map((record) => ({ ...record, amount: shortest(record.amount) })),
+      free: shortest(vault.free),
+      reserved: shortest(vault.reserved),
+      paid: shortest(vault.paid),
+      refunded: shortest(vault.refunded),
+      deposited: shortest(vault.deposited),
+    },
+  };
+}
+
+export const options: Options<Settlement> = {
+  view: shortestAmounts,
   keys: ["composition"],
   walks: 8,
   steps: 14,

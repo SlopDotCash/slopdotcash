@@ -53,7 +53,7 @@ export function shiftMonth(period: string, months: number): string {
   }
 }
 
-/** The monthly award navigator also honors the recorded Eliza October cap when public history is empty. @throws {never} */
+/** @throws {never} */
 export function monthBounds(projectId: string, publicMonths: ReadonlyArray<string>, nowMs: number, cycleCaps?: FundingReward["cycleCaps"]): MonthBounds {
   const months = [...new Set(publicMonths.filter((month) => parsePeriod(month) !== undefined))].sort();
   const firstPeriod = formatPeriod(FIRST_PERIOD);
@@ -72,7 +72,7 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   };
 }
 
-/** Every month from `first` through `last`, oldest first. @throws {never} */
+/** @throws {never} */
 export function monthsBetween(first: string, last: string): ReadonlyArray<string> {
   const months: string[] = [];
   for (let month = first; month <= last && months.length < 1200; month = shiftMonth(month, 1)) {
@@ -87,12 +87,12 @@ export function commitmentKey(projectId: string, period: string): string {
   return `${storageKeys.awardCommitment.key}${projectId}:${period}`;
 }
 
-/** The months whose award commitment this browser saved and has not settled. @throws {never} */
+/** @throws {never} */
 export function savedCommitmentMonths(storage: SlotStorage | undefined, projectId: string, months: ReadonlyArray<string>): ReadonlyArray<string> {
   return months.filter((month) => readText(storage, commitmentKey(projectId, month)) !== null);
 }
 
-/** Base units as a plain decimal an owner can edit, without grouping. @throws {never} */
+/** @throws {never} */
 export function editableUnits(base: string, decimals: number | null): string {
   if (decimals === null) return base;
   try {
@@ -111,7 +111,7 @@ export function parsedGross(text: string, decimals: number | null): ParsedGross 
   return parsed.kind === "Parsed" ? { kind: "Parsed", base: parsed.amount.toString() } : { kind: "Refused", message: decimalRefusalMessage[parsed.reason](decimals) };
 }
 
-/** Formats exact base units in the month's asset, or names them as base units while the asset is unknown. @throws {never} */
+/** @throws {never} */
 export function amountText(asset: MonthlyAsset | null): (base: string) => string {
   return (base) => {
     if (asset === null) return `${base} token base units`;
@@ -140,10 +140,11 @@ export function secondsOf(iso: string | null): number {
 
 /** @throws {never} */
 export function isoOf(seconds: number): string {
-  return new Date(seconds * 1000).toISOString();
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
 }
 
-/** A saved amount below the proposed amount is a cut. @throws {never} */
+/** @throws {never} */
 export function isCut(parsed: ParsedGross, proposed: string): boolean {
   return parsed.kind === "Parsed" && BigInt(parsed.base) < BigInt(proposed);
 }
@@ -182,12 +183,12 @@ function look(display: AwardDisplay): Omit<Presentation, "label"> {
   }
 }
 
-/** A frozen award's decision, funding and settlement as one state, never paid without finality. @throws {never} */
+/** @throws {never} */
 export function awardPresentation(state: MonthlyAwardState): Presentation {
   return { ...look(paymentDisplay(awardFacts[state])), label: awardLabels[state] };
 }
 
-/** The award a saved commitment call asks the vault to reserve: decoded with the escrow ABI and kept only when it re-encodes to the exact saved call. @throws {never} */
+/** @throws {never} */
 export function savedAward(plan: OwnerPlan | undefined): SavedAward | undefined {
   if (plan?.kind !== "evmCall") return undefined;
   try {

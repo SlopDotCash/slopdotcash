@@ -1,13 +1,16 @@
 // spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { isoAt } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
-import { RegistryManifests } from "@repo/ports/backend"
+import { RegistryManifests, Restrictions } from "@repo/ports/backend"
 import { FeeOutcome } from "@repo/ports/slopbot"
 import { feeSettingAbsent, feeSettingOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { type FeeFacts, canDispatch, feeDispatchBatch } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
+import { effectivePlan } from "../../gen/slopbot__marketplace.effect.vibe"
+import { activeInstallation } from "../installation/store.vibe"
 import { feeJob, send } from "../jobs/job.vibe"
+import { GateOnlyRepoRow, accountSubscription, gateOnlyProjectId, gateOnlySettingOf } from "../marketplace/store.vibe"
 import { parsedManifest, publishedWays, stepped, storedSettingOf } from "./gate.vibe"
-import { StoredGate, SubmissionFeeMode, askLeaseMillis, claimCheck, gateModel, paidUndecided } from "./store.vibe"
+import { StoredGate, SubmissionFeeMode, askLeaseMillis, claimDueCheck, gateModel, paidUndecided } from "./store.vibe"
 
 export interface FeeCheckItem {
   readonly repositoryId: number
@@ -42,10 +45,38 @@ export effect function feeCheckWanted(item: FeeCheckItem, unmarkedOnly: boolean 
 effect function projectSettings() {
   const settings = new Map<string, ReturnType<typeof storedSettingOf>>()
   const registry = try RegistryManifests
-  const current = try registry.current()
+  const [current, gateOnly] = try.all [
+    registry.current(),
+    rows(GateOnlyRepoRow, sql`SELECT repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at FROM slopbot_gate_only_repositories WHERE enabled = 1`),
+  ]
   for (const registered of current) {
     const manifest = parsedManifest(registered.manifest) catch () => undefined
     settings.set(registered.projectId, storedSettingOf(manifest))
+  }
+  const restrictions = try Restrictions
+  const accountIds = [...new Set(gateOnly.map((row) => row.account_id))]
+  const installationIds = [...new Set(gateOnly.map((row) => row.installation_id))]
+  const [accountStates, installStates] = try.all [
+    Effect.forEach(
+      accountIds,
+      (accountId) => effect {
+        const [subscription, standing] = try.all [accountSubscription(accountId), restrictions.account(String(accountId))]
+        return [accountId, effectivePlan(subscription) !== "NoPlan" && !standing.banned] as const
+      },
+      { concurrency: 4 },
+    ),
+    Effect.forEach(
+      installationIds,
+      (installationId) => Effect.map(activeInstallation(installationId), (active) => [installationId, active] as const),
+      { concurrency: 4 },
+    ),
+  ]
+  const accountActive = new Map(accountStates)
+  const installActive = new Map(installStates)
+  for (const row of gateOnly) {
+    if (accountActive.get(row.account_id) === true && installActive.get(row.installation_id) === true) {
+      settings.set(gateOnlyProjectId(row.repository_id), gateOnlySettingOf(row))
+    }
   }
   return settings
 }
@@ -74,7 +105,7 @@ export effect function dispatchFeeChecks() {
     const facts: FeeFacts = { mode, contractPublished: true, feeSetting: settings.get(row.project_id) ?? feeSettingAbsent, settingSince: 0, openedAt: 0, exemption: "ExemptionUnknown", mayAsk: false }
     if (!canDispatch(model, facts)) continue
     try stepped(model, { type: "dispatch", facts })
-    try claimCheck({ repositoryId: row.repository_id, number: row.pull_number }, later)
+    if (!(try claimDueCheck({ repositoryId: row.repository_id, number: row.pull_number }, { updatedAt: row.updated_at, nextCheckAt: row.next_check_at }, later))) continue
     try send(feeJob({ deliveryId: `fee:${row.repository_id}:${row.pull_number}:${at}`, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_number }))
     sent += 1
   }

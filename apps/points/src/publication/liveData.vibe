@@ -88,10 +88,13 @@ effect function contentAddressedPart(binding: R2Bucket, path: string) {
 }
 
 export effect function liveDataResponse(binding: R2Bucket | undefined, request: globalThis.Request) {
-  if (binding === undefined || (request.method !== "GET" && request.method !== "HEAD")) return undefined
   const url = new URL(request.url)
   const path = url.pathname
   if (!isDataPath(path)) return undefined
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return dataResponse(JSON.stringify({ error: "method_not_allowed" }), 405, { ...servedHeaders, "content-type": "application/json; charset=utf-8", allow: "GET, HEAD" })
+  }
+  if (binding === undefined) return undefined
   const live = try liveGeneration(binding)
   const named = live?.files.find((file) => file.path === path)
   const part = named === undefined && live !== undefined ? try contentAddressedPart(binding, path) : undefined

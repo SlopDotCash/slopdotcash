@@ -3030,10 +3030,10 @@
      "key": "securitySplitRestricted",
      "status": 422,
      "error": "security_split_restricted",
-     "message": "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception",
+     "message": "A new bounty pays the researcher the whole award and charges its sponsor Slop's 15% security fee on top",
      "body": {
       "error": "security_split_restricted",
-      "message": "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception"
+      "message": "A new bounty pays the researcher the whole award and charges its sponsor Slop's 15% security fee on top"
      },
      "headers": {
       "cache-control": "no-store",
@@ -14053,10 +14053,10 @@
      "key": "securitySplitRestricted",
      "status": 422,
      "error": "security_split_restricted",
-     "message": "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception",
+     "message": "A new bounty pays the researcher the whole award and charges its sponsor Slop's 15% security fee on top",
      "body": {
       "error": "security_split_restricted",
-      "message": "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception"
+      "message": "A new bounty pays the researcher the whole award and charges its sponsor Slop's 15% security fee on top"
      },
      "headers": {
       "cache-control": "no-store",

@@ -1,13 +1,13 @@
-// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "Each fee rate is named once"
 import { defaultMinor, keepFeeLabel, keptAfterClosedDays, refundUndecidedDays, stableDecimals } from "@repo/backend/client";
 import { REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS, REPORT_DEPOSIT_REFUND_SILENT_DAYS, REPORT_DEPOSIT_SWITCHED_ON, REPORT_DEPOSIT_USD_MINOR } from "@repo/security/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { PAYOUT_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
 import { cn, ExternalLink, PageHeader, shell } from "@repo/ui";
 import { Ban, BookOpen, CalendarCheck, CircleSlash, FolderPlus, GitPullRequest, HandCoins, ListChecks, type LucideIcon, Search, ShieldCheck, Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
 import { maxShareBasisPoints } from "../../../gen/settlement__maintainerShare.ts";
+import { payoutFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import {
   STANDING_DEPOSIT_OPEN_CAP,
   STANDING_DEPOSIT_STRIKE_WINDOW_DAYS,
@@ -132,7 +132,6 @@ const depositAsked = REPORT_DEPOSIT_SWITCHED_ON
 
 const formula = ["Your points", "÷", "Project points", "×", "Funded pool", "=", "Your share"];
 
-/** How Slop works: the contributor and maintainer paths, Points, penalties, payment stages and questions. */
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
@@ -230,7 +229,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="What is a Point worth?">
               <p>
-                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. The {PAYOUT_FEE_BASIS_POINTS / 100}% fee comes off the share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
+                No fixed amount. Your share of a month is the funded pool times your Points divided by all Points on that project in that UTC month, so it moves as more work is merged and scored until the month locks, 72 hours after it ends. The {payoutFeeBasisPoints / 100}% fee comes off the share. A pool paid in a project&apos;s own token pays in that token; Slop does not convert it or give it a dollar value.
               </p>
             </Answer>
             <Answer question="Who decides how big my work is?">
@@ -244,6 +243,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
+              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays owed until it is, and nothing is forfeited.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>
@@ -344,6 +344,15 @@ export function HowItWorksPage() {
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>
+              </p>
+            </Answer>
+            <Answer question="What is the proving ground pilot?">
+              <p>
+                Projects may opt in to judge paid model evaluation runs, labelled <code className="font-mono">slopbot:evaluation</code> and kept out of ordinary Points. Opted-in projects, sample sizes and payment terms are published on the{" "}
+                <a className={link} href="/proving-ground">
+                  Proving ground
+                </a>
+                {" "}page.
               </p>
             </Answer>
           </div>

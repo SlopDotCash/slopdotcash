@@ -71,6 +71,7 @@ const withOriginForbidden = {
   vaultSetupUnavailableSaveTheUSDCBounty: { status: 422, error: "vault_setup_unavailable", message: "Save the USDC bounty terms before setting up a bounty vault.", headers: jsonNoStoreSlopProjectApiContract },
   vaultAlreadyRegisteredThisProjectAlreadyHas: { status: 409, error: "vault_already_registered", message: "This project already has a registered bounty vault.", headers: jsonNoStoreSlopProjectApiContract },
   vaultSetupUnavailableSaveTheMonthlyReward: { status: 422, error: "vault_setup_unavailable", message: "Save the monthly reward policy before setting up a vault.", headers: jsonNoStoreSlopProjectApiContract },
+  sponsoredVaultUnavailable: { status: 422, error: "sponsored_vault_unavailable", message: "This bounty charges its sponsor Slop's security fee on top of each award. Vault setup cannot create that sponsored bounty vault yet, and the 75/25 bounty vault cannot pay these terms.", headers: jsonNoStoreSlopProjectApiContract },
 } as const
 
 const withOriginForbiddenPrivateNoStoreAndFundingVaultNotFoundV10 = {

@@ -1,6 +1,6 @@
 // spec/slopbot/budgetBlocks.md, "Only the current claim owner records an immutable block"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
-import { RowMismatch, decoded, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { Job as CronJob } from "@repo/platform/worker"
 import { type BudgetState, type Denial, NotAState, apply, decodeState, heldBack, noBlock } from "../../gen/slopbot__budgetBlocks.effect.vibe"
@@ -12,6 +12,8 @@ schema ClaimRow { status: string; claim_token: string | null; lease_expires_at: 
 schema BlockRow { id: number; claim_token: string; job_json: string; retry_at: string; dispatched: number }
 
 schema DueRow { review_key: string }
+
+schema RetryAtRow { retry_at: string | null }
 
 export interface Claim {
   readonly reviewKey: string
@@ -62,7 +64,7 @@ function budget(reviewKey: string): Aggregate<Budget, NotAState | RowMismatch, n
   return {
     name: `slopbot budget blocks of ${reviewKey}`,
     version: sql`SELECT coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || installation_id FROM slopbot_reviews WHERE review_key = ${reviewKey}), '')
-      || '|' || coalesce((SELECT group_concat(b.id || ':' || (d.block_id IS NOT NULL), ',') FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey}), '')
+      || '|' || (SELECT count(*) || ':' || coalesce(max(b.id), 0) || ':' || count(d.block_id) || ':' || coalesce(max(d.block_id), 0) FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey})
       || '|' || coalesce((SELECT account_login || ':' || coalesce(suspended_at, '-') || ':' || coalesce(removed_at, '-') || ':' || coalesce(source_updated_at, '-') FROM slopbot_installations WHERE ${installation}), '') AS version`,
     reads: [
       sql`SELECT status, claim_token, lease_expires_at, installation_id FROM slopbot_reviews WHERE review_key = ${reviewKey}`,
@@ -76,6 +78,7 @@ function budget(reviewKey: string): Aggregate<Budget, NotAState | RowMismatch, n
 function identifiers(job: ReviewJob) {
   return {
     kind: "review",
+    ...(job.qualityCommentId === undefined ? {} : { qualityCommentId: job.qualityCommentId }),
     deliveryId: job.deliveryId,
     installationId: job.installationId,
     repositoryId: job.repositoryId,
@@ -94,6 +97,12 @@ export effect function budgetBlockedUntil(reviewKey: string) {
   const state = try budgetState(reviewKey)
   if (!heldBack(state)) return undefined
   return try isoAt(state.current.retryAt)
+}
+
+export effect function activeBudgetBlockUntil() {
+  const at = try isoNow()
+  const found = try first(RetryAtRow, sql`SELECT max(retry_at) AS retry_at FROM slopbot_budget_blocks WHERE retry_at > ${at}`)
+  return found?.retry_at ?? undefined
 }
 
 export effect function recordBudgetBlock(claim: Claim, job: ReviewJob, denial: Denial) {
@@ -139,20 +148,49 @@ export effect function recordBudgetDispatch(reviewKey: string) {
   })
 }
 
+const inFlightResumes = new Set<string>()
+
 effect function resumeOne(reviewKey: string) {
-  try sendBudgetResume(reviewKey)
-  try recordBudgetDispatch(reviewKey)
-  return 1
+  if (inFlightResumes.has(reviewKey)) return 0
+  inFlightResumes.add(reviewKey)
+  return try ensuring(
+    effect {
+      const { state, block } = (try load(budget(reviewKey))).state
+      try apply(state, { type: "sendResume" })
+      const job = try parseJob(block?.job ?? "")
+      try send(job)
+      try recordBudgetDispatch(reviewKey)
+      return 1
+    },
+    sync(() => {
+      inFlightResumes.delete(reviewKey)
+    }),
+  )
 }
 
 export effect function resumeBudgetBlocks() {
+  const due = try dueBudgetBlocks()
+  const results = try Effect.forEach(
+    due,
+    (reviewKey) => effect {
+      return resumeOne(reviewKey) catch effect (error) => {
+        if (error._tag === "Rejected" || error._tag === "Conflict" || error._tag === "ConstraintViolation") return { sent: 0, failure: undefined as unknown }
+        try Effect.logError("slopbot budget resume failed", { reviewKey, failure: error._tag })
+        return { sent: 0, failure: error as unknown }
+      }
+    },
+    { concurrency: 4 },
+  )
   let sent = 0
-  for (const reviewKey of try dueBudgetBlocks()) {
-    sent += resumeOne(reviewKey) catch effect (error) => {
-      if (error._tag === "Rejected") return 0
-      throw error
+  let failure: unknown = undefined
+  for (const result of results) {
+    if (typeof result === "number") sent += result
+    else {
+      sent += result.sent
+      if (result.failure !== undefined) failure = result.failure
     }
   }
+  if (failure !== undefined) throw failure as never
   return sent
 }
 

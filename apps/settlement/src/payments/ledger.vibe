@@ -1,4 +1,4 @@
-// spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"; spec/settlement/paymentInvestigation.md, "A later authorization of the same destination clears the hold as paid"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/composition.md, "A verified deposit can fund a walletless award"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/privateAward.md, "A finalized vault payout records the obligation paid, settles its hold and notifies the case"
+// spec/settlement/paymentInvestigation.md, "A matching finalized payout is paid if its destination is authorized, otherwise held for investigation"; spec/settlement/paymentInvestigation.md, "A later authorization of the same destination clears the hold as paid"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/composition.md, "A verified deposit can fund a walletless award"; spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/privateAward.md, "A finalized vault payout records the obligation paid, settles its hold and notifies the case"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, type Statement, first, rows, sql } from "@repo/platform/d1"
@@ -7,8 +7,9 @@ import { Wallets } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
 import { type Event as SettlementEvent, type Settlement, apply as applySettlement } from "../../gen/settlement__composition.effect.vibe"
 import { type Event as InvestigationEvent, type Investigation, type PaidEvent, apply as applyInvestigation, canReindex } from "../../gen/settlement__paymentInvestigation.effect.vibe"
-import { equalAmounts, legacyFloorFeeAmount, ordinaryFeeAmount } from "../../gen/settlement__money.effect.vibe"
-import { payoutAmountsAccepted } from "../kernels/fees.ts"
+import { equalAmounts, legacyFloorFeeAmount, ordinaryFeeAmount, poolFeeRaisedFrom } from "../../gen/settlement__money.effect.vibe"
+import { rewardMonthOf } from "./chainAwards.vibe"
+import { modeFeeAccepted } from "../kernels/fees.ts"
 import { maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { type ObligationRows, type PaidRecord, type Projection, type Reservation, obligationAggregate, paymentTermsOf, payoutOf, project, receiptOf, reservationOf, unreservedSettlement } from "./obligation.vibe"
 import { type EventReference, type FinalizedPaymentEvent, type PaymentDeployment, type VaultAsset, bindingOf, limbs, networkOf, refused, sameAddress, sameEvidence, sameStoredAsset, storedEvidence } from "./terms.vibe"
@@ -52,6 +53,7 @@ schema HeldRow {
 }
 
 export effect function vaultAsset(deployment: PaymentDeployment) {
+  if (deployment.family === "evm" && deployment.asset !== undefined) return deployment.asset
   const row = try first(SnapshotRow, sql`SELECT asset_address, asset_decimals FROM vault_snapshots WHERE project_id = ${deployment.projectId} AND network = ${deployment.network} AND vault = ${deployment.vault}`)
   if (row === undefined) throw refused("Finalized vault asset snapshot required")
   return { address: row.asset_address, decimals: row.asset_decimals } satisfies VaultAsset
@@ -103,7 +105,7 @@ effect function decideReserved(deployment: PaymentDeployment, asset: VaultAsset,
   const reservation = { obligationId: event.obligationId, githubUserId: event.githubUserId, gross: event.gross, fee: event.fee, sourceDigest: event.sourceDigest } satisfies Reservation
   const projection = try projectionFor(deployment, asset, event.githubUserId)
   const unreserved = try unreservedSettlement(projection, reservation)
-  const configured = try settled(unreserved, { type: "configure", ...paymentTermsOf(deployment.scope), gross: try limbs(event.gross), target: unreserved.payment.target })
+  const configured = try settled(unreserved, { type: "configure", ...paymentTermsOf(deployment.scope, event.gross, event.fee, deployment.feeMode), gross: try limbs(event.gross), target: unreserved.payment.target })
   const reserved = try settled(configured, { type: "reserve" })
   const wallet = projection.effective
   const delivered = wallet === undefined ? reserved : try settled(reserved, { type: "updateDelivery", update: { tag: "SetWallet", ...bindingOf(deployment.chain, wallet) } })
@@ -237,9 +239,11 @@ effect function legacyFloorFee(gross: bigint, fee: bigint) {
 
 effect function recordFinalized(deployment: PaymentDeployment, event: FinalizedPaymentEvent) {
   const bounty = deployment.scope === "PrivateBounty"
+  const onTop = bounty && deployment.feeMode === "charged-on-top"
   if (!/^[1-9][0-9]*$/u.test(event.githubUserId) || !/^[a-f0-9]{64}$/u.test(event.sourceDigest)) throw refused("Chain event mismatch")
-  if (!bounty && event.kind === "reserved" && event.gross > 0n && event.net === event.gross - event.fee && (try legacyFloorFee(event.gross, event.fee))) return held("LegacyFloorFee", Number(event.blockNumber))
-  if (event.kind === "reserved" && !payoutAmountsAccepted(event.gross, event.fee, event.net, bounty, maxBaseUnitsForChain(event.chain))) throw refused("Chain event mismatch")
+  const month = bounty || event.kind !== "reserved" ? 0 : try rewardMonthOf(deployment.network, deployment.vault, event.sourceDigest)
+  if (!bounty && event.kind === "reserved" && month < poolFeeRaisedFrom && event.gross > 0n && event.net === event.gross - event.fee && (try legacyFloorFee(event.gross, event.fee))) return held("LegacyFloorFee", Number(event.blockNumber))
+  if (event.kind === "reserved" && !(event.gross > 0n && event.gross <= maxBaseUnitsForChain(event.chain) && event.gross === event.fee + event.net && modeFeeAccepted(onTop, bounty, event.gross, event.fee, month))) throw refused("Chain event mismatch")
   const asset = try vaultAsset(deployment)
   if (bounty) try authorizeBounty(event, asset)
   return try settleObligation(deployment, asset, event.obligationId, { event, evidence: storedEvidence(event, asset) })

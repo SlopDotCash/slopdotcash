@@ -363,7 +363,8 @@ export effect function noteSavedCreation(id: string, code: string) {
 }
 
 export effect function stateOf(scope: SnapshotScope, registry: RegistryPart, requests: ReadonlyArray<RequestRow>, repeats: ReadonlyMap<string, number> = new Map(), monthPledges?: SessionPledges) {
-  const found = try rows(SnapshotRow, sql`SELECT network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, reserved_principal, reserved_fees, accrued_fees, reserved, block_number, block_time, observed_at, open_pledged_gross FROM vault_snapshots WHERE project_id = ${scope.projectId}`)
+  const openPledgedGross = registered(registry.ordinary) ? sql`open_pledged_gross` : sql`NULL AS open_pledged_gross`
+  const found = try rows(SnapshotRow, sql`SELECT network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, reserved_principal, reserved_fees, accrued_fees, reserved, block_number, block_time, observed_at, ${openPledgedGross} FROM vault_snapshots WHERE project_id = ${scope.projectId}`)
   const starts = try rows(MonthStartRow, sql`SELECT network, vault, period, free_balance, total_gross_withdrawn, block_time FROM vault_month_starts WHERE project_id = ${scope.projectId} ORDER BY rowid`)
   const monthStarts: MonthStart[] = []
   for (const row of starts) monthStarts.push(try monthStartOfRow(row))
@@ -433,8 +434,12 @@ effect function pledgeWrites(scope: SnapshotScope, before: Snapshots, accepted: 
   const block = amountText(observation.block)
   const observedAt = try isoAt(observation.observedAt * 1000)
   const stored = sql`SELECT 1 FROM vault_snapshots WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`
+  const pledgeRead = deployment(accepted, "Ordinary").observation.monthPledges
+  const pledgeBlock = pledgeRead.tag === "PledgesRead" ? amountText(pledgeRead.block) : undefined
   const statements: Statement[] = [
-    sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`,
+    pledgeBlock === undefined
+      ? sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt}`
+      : sql`UPDATE vault_snapshots SET open_pledged_gross = ${accepted.openPledged.supported ? amountText(accepted.openPledged.amount) : null} WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND block_number = ${block} AND observed_at = ${observedAt} AND NOT EXISTS (SELECT 1 FROM vault_month_pledges WHERE project_id = ${scope.projectId} AND network = ${network} AND vault = ${observation.identity.vault} AND CAST(block_number AS INTEGER) > CAST(${pledgeBlock} AS INTEGER))`,
   ]
   for (const pledge of accepted.pledges.filter((candidate) => !before.pledges.some((existing) => samePledgeRow(existing, candidate)))) {
     const pledgeNetwork = try networkOf(pledge.network)

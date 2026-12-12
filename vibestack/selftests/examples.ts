@@ -3,12 +3,70 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
+import { act } from "../action.ts";
 import { entry, recall, store } from "../cache.ts";
+import { parseIrJson } from "../gen/types.ts";
+import { modules } from "../parse.ts";
+import { generated, readSpecs } from "../pipeline.ts";
 import { bin, exec } from "../run.ts";
+import { harnessFiles, simulate } from "../simulate.ts";
 import { sha } from "../util.ts";
 import { isolatedInstalls } from "./install.ts";
 
 const EXAMPLES = "vibestack/examples";
+
+export async function verifySimulatorParity(label: string, root: string, quint: string): Promise<{ typechecked: number; simulated: number }> {
+  const apart = (files: Record<string, { text: string }>) => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(root, "apart-")));
+    for (const [file, { text }] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    }
+    return dir;
+  };
+  const traces = (dir: string, prefix = "") => Object.fromEntries(fs.readdirSync(dir)
+    .filter((f) => f.startsWith(prefix) && f.endsWith(".itf.json"))
+    .map((f) => [f.slice(prefix.length), fs.readFileSync(path.join(dir, f), "utf8").replace(/"description":"[^"]*","timestamp":\d+/, "")]));
+  const memory = { root, fresh: true, used: new Set<string>() };
+  const specs = readSpecs(root);
+  fs.mkdirSync(path.join(root, "gen"), { recursive: true });
+  for (const spec of specs) fs.writeFileSync(path.join(root, "gen", `${spec.name}.qnt`), spec.qnt);
+  const checked = await Promise.all(specs.map(async (spec) => {
+    const files = modules(spec, specs);
+    const args = ["typecheck", "--out", "ir.json", `${spec.name}.qnt`];
+    const dir = apart(files);
+    const [cli, worker] = await Promise.all([
+      exec(quint, args, dir),
+      act(memory, "simulator", args, { tempPrefix: "vibestack-typecheck-" }, files),
+    ]);
+    const irText = worker.files["ir.json"];
+    assert.deepEqual([worker.status, irText === fs.readFileSync(path.join(dir, "ir.json"), "utf8")], [cli.status, true], `${label}: ${spec.name}`);
+    return { spec, ir: parseIrJson(irText) };
+  }));
+  const models = new Map();
+  const prepared = [];
+  for (const { spec, ir } of checked) {
+    const model = generated(root, spec, ir, models);
+    prepared.push({ spec, model });
+  }
+  const counts = await Promise.all(prepared.map(async ({ spec, model }) => {
+    if (!model.harness.includes("val inv")) return { typechecked: 1, simulated: 0 };
+    const harness = { memory, model, files: harnessFiles(spec, specs, model) };
+    const run = await simulate(harness, "inv", 5, 50);
+    const main = `${model.name}.run.qnt`;
+    const reference = apart(harness.files);
+    const said = await exec(quint, ["run", main, ...run.again.split(` gen/${main} `)[1].split(" "), "--n-traces", "5", "--out-itf", "cli-{seq}.itf.json"], reference);
+    assert.equal(said.status, run.broken ? 1 : 0, `${label}: ${spec.name}: ${said.stderr}`);
+    const written = traces(path.join(root, `gen/traces/${model.name}.inv.step`));
+    assert.ok(Object.keys(written).length > 0, `${label}: ${spec.name}`);
+    assert.deepEqual(written, traces(reference, "cli-"), `${label}: ${spec.name}: ${run.again}`);
+    return { typechecked: 1, simulated: 1 };
+  }));
+  return {
+    typechecked: counts.reduce((sum, item) => sum + item.typechecked, 0),
+    simulated: counts.reduce((sum, item) => sum + item.simulated, 0),
+  };
+}
 
 // The examples are the tools' own subjects: checked here, where the tools test themselves, and never by an application
 // built on them, whose check reaches only its own packages and whose installed toolchain carries no example.
@@ -74,6 +132,16 @@ if (import.meta.main) describe("the standalone examples", { concurrency: Math.mi
       assert.equal(installed.status, 0, installed.stdout + installed.stderr);
       const checked = await exec(pnpm, ["check", "--frozen"], example);
       assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`.trim().split("\n").slice(-80).join("\n"));
+      if (fs.existsSync(path.join(example, "emulators/manifest.json"))) {
+        const emuStatus = await exec(pnpm, ["exec", "vibestack", "emulate", "status", "--json"], example);
+        assert.equal(emuStatus.status, 0, `${emuStatus.stdout}${emuStatus.stderr}`);
+        const parsed = JSON.parse(emuStatus.stdout) as { ok?: boolean; summary?: { stale?: number } };
+        assert.equal(parsed.ok, true, `${name} emulate status: ${emuStatus.stdout}`);
+        assert.equal(parsed.summary?.stale, 0, `${name} has stale emulators: ${emuStatus.stdout}`);
+        const emuAudit = await exec(pnpm, ["exec", "vibestack", "emulate", "audit", "--json"], example);
+        assert.equal(emuAudit.status, 0, `${emuAudit.stdout}${emuAudit.stderr}`);
+        assert.equal((JSON.parse(emuAudit.stdout) as { ok?: boolean }).ok, true, `${name} emulate audit: ${emuAudit.stdout}`);
+      }
       if (receipt && key) completed.push({ name, key, memory, receipt });
     });
 });

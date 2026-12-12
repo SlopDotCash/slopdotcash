@@ -168,3 +168,29 @@ lemma SmallAmountPositive(n: int)
   assert sa[..2] == sa[..1] + [sa[1]];
   assert sa[..1] == [] + [sa[0]];
 }
+
+lemma lawLateWorkLeavesThePrizeStanding_ensures(prizeEntries: seq<PrizeEntry>, limits: PrizeLimits, contributor: string, late: PrizeEntry)
+  ensures (lawLateWorkLeavesThePrizeStanding(prizeEntries, limits, contributor, late) == true)
+{
+  if late.acceptedAt >= limits.deadline && earnsFromPrize(limits, contributor) {
+    ProofLib.FoldLeftAppend(
+      (total: int, e: PrizeEntry) => (total + (if ((e.contributor == contributor) && countsForPrize(limits, e.acceptedAt, e.repositoryCountsFrom)) then e.points else 0)),
+      0,
+      prizeEntries,
+      late
+    );
+  }
+}
+
+lemma lawWorkDoesNotCountBeforeItsRepository_ensures(prizeEntries: seq<PrizeEntry>, limits: PrizeLimits, contributor: string, early: PrizeEntry)
+  ensures (lawWorkDoesNotCountBeforeItsRepository(prizeEntries, limits, contributor, early) == true)
+{
+  if early.acceptedAt < early.repositoryCountsFrom && earnsFromPrize(limits, contributor) {
+    ProofLib.FoldLeftAppend(
+      (total: int, e: PrizeEntry) => (total + (if ((e.contributor == contributor) && countsForPrize(limits, e.acceptedAt, e.repositoryCountsFrom)) then e.points else 0)),
+      0,
+      prizeEntries,
+      early
+    );
+  }
+}

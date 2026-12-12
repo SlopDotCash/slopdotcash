@@ -1,4 +1,5 @@
 // spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"
+import { isAddress } from "@repo/platform/chain/solana";
 import { type ProviderFailure, sanitizeProviderFailure } from "../kernels/providerFailure.ts";
 import { jsonValue } from "../solana/bytes.ts";
 import { candidateAccepted, keptCount } from "./feeTailBounds.ts";
@@ -198,7 +199,7 @@ function loggedEvents(message: ReadonlyArray<unknown>): ReadonlyArray<unknown> {
 /** @throws {never} */
 export function publicAddress(network: TailNetwork | undefined, value: unknown): value is string {
   if (network === undefined || typeof value !== "string") return false;
-  return network === "solana" ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u.test(value) : /^0x[a-fA-F0-9]{40}$/u.test(value);
+  return network === "solana" ? isAddress(value) : /^0x[a-fA-F0-9]{40}$/u.test(value);
 }
 
 /** @throws {never} */

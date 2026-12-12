@@ -10162,9 +10162,15 @@
           "note": "Test macro chaining validateCursor, observeContexts, observeAccess, observeRows and publish; the successor's read then complete transitions carry the composed behaviour."
         },
         "readFailure": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "A storage read failure while reading contexts/rows/manifest is not modelled; add a transition to Unavailable (500 on the queue route) that never publishes an empty queue."
+          "defs": [
+            "canFailStorage",
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "lawStorageFailureNeverShowsAQueue"
+          ],
+          "note": "A failed D1 row read or registry manifest read moves the read to Unavailable with status 500 and no item; the browser shows retry feedback, never a ready empty queue."
         },
         "recordCompletion": {
           "status": "rule",
@@ -10340,9 +10346,16 @@
           "note": "A missing or inactive installation is unavailable, not denial."
         },
         "numericContinuationVisitsRemainingPrTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "The spec states that cursor parsing and the ordered page of up to 25 results lie outside the projection; add the multi-pull-request page with numeric continuation cursor and a law that continuation visits each remaining pull request once."
+          "defs": [
+            "pageOf",
+            "nextOf",
+            "remainingAfter",
+            "lawContinuationVisitsEachRemainingOnce",
+            "lawPageHoldsOnlyRemainingKeys"
+          ],
+          "note": "The ordered page keyed by project rank, numeric repository ID and pull request number takes up to 25 keys after the cursor; each remaining key is on the page or after the next cursor, never both."
         },
         "observedPermissionDoesNotPromiseContinuousAuthorityTest": {
           "status": "rule",
@@ -10371,9 +10384,15 @@
           "note": "A later resolving completion of the same pull request closes the older gap."
         },
         "rowReadFailureDoesNotPublishEmptyQueueTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "A row read failure must not publish an empty queue; add a storage-failure transition to Unavailable with 500 (direct) and a law that it publishes no item."
+          "defs": [
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "lawStorageFailureNeverShowsAQueue",
+            "sometimesStorageUnavailable"
+          ],
+          "note": "A row read failure is a 500 on the queue route with no item; lawStorageFailureNeverShowsAQueue proves the browser never displays it as an empty queue."
         },
         "runningSiblingKeepsEarliestWaitingRetryTest": {
           "status": "rule",
@@ -36583,9 +36602,14 @@
           "note": "A change written after both a competing change and the cutoff refuses with cutoff_passed, not allocations_changed: the refusal reason checks the cutoff before the read sequence, and the change itself is refused by changeAllowed."
         },
         "cutoffPrecedesFrozenMonthRefusalTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/settlement/monthly.md",
-          "note": "The successor refuses the write but models no refusal reason, so the API contract that cutoff_passed takes precedence over allocations_changed for a frozen month is lost; add a typed adjust refusal reason with the development precedence (registry, project_changed, account_banned, cutoff_passed, allocations_changed)."
+          "defs": [
+            "changeRefusal",
+            "lawCutoffPrecedesStaleRead",
+            "changeAllowed"
+          ],
+          "note": "A change written after both freeze and cutoff refuses with cutoff_passed, not allocations_changed: changeRefusal checks the cutoff (ChangeAfterCutoff) before sequence or frozen-phase refusal, and changeAllowed refuses the write."
         },
         "delayedEnableCannotOvertakeOptOutTest": {
           "status": "rule",
@@ -39400,9 +39424,14 @@
           "note": "Losing ownership or local authority ends the attempt without a call, and every fallback call needs a fresh checkedCurrent check."
         },
         "historicalMetadata": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
-          "note": "Add a rule that a retained assessment whose API producer route has since been retired stays readable (exactProducer judged against the record's own producer, not the current route) and that reading it creates no call, charge or receipt; today exactProducer is an unconstrained observation flag."
+          "defs": [
+            "admittedProducer",
+            "decision",
+            "lawRetiredProducerReadsAsCurrent"
+          ],
+          "note": "The reader judges the producer the record itself names against the append-only list of every producer ever admitted, retired API routes included; adding or retiring a route never changes the decision on an admitted record."
         },
         "missingOrbio": {
           "status": "rule",
@@ -39486,9 +39515,15 @@
           "note": "A FailedCall advances to the next provider and a later ValidResult is retained; the order is now Surplus Sonnet, Surplus Terra, then Orbio Sonnet."
         },
         "retiredProducerHistoryStillReadsTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueHistory.md",
-          "note": "No successor rule states that a record from a retired API route remains readable and reusable without minting a receipt or authorizing a new call; add a law over decision/exactProducer for retired producers."
+          "defs": [
+            "admittedProducer",
+            "lawRetiredProducerReadsAsCurrent",
+            "lawUnadmittedProducerIsNeverReused",
+            "mayReuseCurrent"
+          ],
+          "note": "A complete assessed or unresolved record from a retired but admitted producer is reused, so reading it starts no provider call, charge or receipt; slopbot-inference-former-step.test.vibe reads a retired Surplus Claude Sonnet 5.5 record as current with no new call. A producer never admitted refuses the read."
         },
         "subscriptionNeverClaimsApiReceiptTest": {
           "status": "rule",
@@ -42215,9 +42250,14 @@
       },
       "scenarios": {
         "capturedClockAtExpiryIsRefusedTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/slopbot/valueRequests.md",
-          "note": "valueRequests.finish uses only the execution clock; add a caller-captured timestamp parameter to canFinish requiring capturedAt < leaseUntil (and retryAt computed from it), so a finish whose captured time is at or past expiry is refused even while the execution clock is still within the lease."
+          "defs": [
+            "canFinish",
+            "liveClaim",
+            "lawFinishAtOrAfterExpiryRefused"
+          ],
+          "note": "The store reads its clock when it records the outcome, after the consumer reached it, so that clock is never earlier than any time the consumer captured; a finish at or after the lease expiry is refused, and retry and update times come from the same clock."
         },
         "completedHasNoCurrentLeaseTest": {
           "status": "rule",

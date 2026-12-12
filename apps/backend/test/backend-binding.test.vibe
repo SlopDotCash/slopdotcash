@@ -30,10 +30,16 @@ const solanaWallet = {
   jwk: JSON.stringify({ kty: "OKP", crv: "Ed25519", d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" }),
   address: "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z",
 }
+const prizeWallet = {
+  jwk: JSON.stringify({ kty: "OKP", crv: "Ed25519", d: "nxdkPCBo0lfGCD9Xk3GgW6ccTzM69BcsZ52nOEJ_LM8", x: "Gs3FECfr5gvxUFBmUcZAxJTc89N1PVELg7WmnJCSsEs" }),
+  address: "2odasVoLk5JogLmfFh1zpLD5XmtESnnyvRHHG6UoybFQ",
+}
+const solanaPrize = "Sysvar1nstructions1111111111111111111111111"
 const attesterAddress = "586Z7H2vpX9qNhN2T4e9Utugie3ogjbxzGaMtM3E6HR5"
 
 const rpcCalls: string[] = []
 const attested: Array<{ readonly path: string; readonly key: string | null; readonly body: unknown }> = []
+const prizeAttested: Array<{ readonly path: string; readonly key: string | null; readonly body: unknown }> = []
 const prepared: { transaction: string } = { transaction: "" }
 let completions = 0
 
@@ -61,11 +67,15 @@ const attester: Handler = async (request) => {
   return jsonAnswer(completions > 0 ? { transactionId: "binding-transaction-1" } : { transactionId: "binding-transaction-1", transaction: prepared.transaction })
 }
 
+const prizeAttester: Handler = async (request) => {
+  const path = new URL(request.url).pathname
+  prizeAttested.push({ path, key: request.headers.get("idempotency-key"), body: await request.json() })
+  if (path.endsWith("/complete-bind")) return jsonAnswer({ transactionId: "prize-binding-1" })
+  return jsonAnswer({ transactionId: "prize-binding-1", transaction: prepared.transaction, attesterSignature: "c2lnbmF0dXJl" })
+}
+
 const net = internet({ rpc: { [rpcOrigin]: rpcFor("0x14a34"), [mainnetOrigin]: rpcFor("0x2105") } })
 
-// The wallet routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,
   config: "test/support/backendRoutes/vite.config.ts",
@@ -74,10 +84,10 @@ const Backend = areaLayer({
   vars: {
     ADMIN_GITHUB_IDS: "7",
     PROJECT_MODERATOR_GITHUB_IDS: "",
-    PAYMENT_NETWORKS: JSON.stringify(["base-sepolia", "base-mainnet", "solana-devnet"]),
+    PAYMENT_NETWORKS: JSON.stringify(["base-sepolia", "base-mainnet", "solana-devnet", "solana-mainnet"]),
     PAYMENT_RPC_URLS: JSON.stringify({ "base-sepolia": rpcOrigin, "base-mainnet": mainnetOrigin }),
   },
-  services: { SOLANA_IDENTITY_ATTESTER: attester, SECURITY_SOLANA_IDENTITY_ATTESTER: attester, ASSETS: () => new Response("Not found", { status: 404 }) },
+  services: { SOLANA_IDENTITY_ATTESTER: attester, SECURITY_SOLANA_IDENTITY_ATTESTER: attester, PRIZE_SOLANA_IDENTITY_ATTESTER: prizeAttester, ASSETS: () => new Response("Not found", { status: 404 }) },
   internet: net,
 })
 
@@ -158,11 +168,11 @@ effect function evmWallet(member: Session, key: string) {
   return { claimId, authorized: outcome(authorized) }
 }
 
-effect function solanaWalletClaim(member: Session) {
-  const registered = try pay(member, "register", { chain: "solana", address: solanaWallet.address })
+effect function solanaWalletClaim(member: Session, wallet = solanaWallet) {
+  const registered = try pay(member, "register", { chain: "solana", address: wallet.address })
   const claimId = text(registered, "claimId")
   const challenged = try pay(member, "challenge", { claimId })
-  const signature = base64Encode(try ed25519Sign(Redacted.make(solanaWallet.jwk), utf8(text(challenged, "message"))))
+  const signature = base64Encode(try ed25519Sign(Redacted.make(wallet.jwk), utf8(text(challenged, "message"))))
   const authorized = try pay(member, "authorize", { claimId, challengeId: text(challenged, "challengeId"), signature })
   return { claimId, authorized: outcome(authorized) }
 }
@@ -179,9 +189,9 @@ effect function consentDigest(answer: Answer, domain?: { readonly name: string; 
   })
 }
 
-effect function bindingTransaction(walletSigned: boolean) {
+effect function bindingTransaction(walletSigned: boolean, wallet = solanaWallet) {
   const attesterKey = address(attesterAddress)
-  const walletKey = address(solanaWallet.address)
+  const walletKey = address(wallet.address)
   const system = address("11111111111111111111111111111111")
   const blockhash = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
   if (attesterKey === undefined || walletKey === undefined || system === undefined || !isBlockhash(blockhash)) return try die(new Error("the binding fixture keys are not addresses"))
@@ -194,7 +204,7 @@ effect function bindingTransaction(walletSigned: boolean) {
   } as const
   const messageBytes = encodeMessage(message)
   if (messageBytes === undefined) return try die(new Error("the binding fixture message does not encode"))
-  const walletSignature = walletSigned ? try ed25519Sign(Redacted.make(solanaWallet.jwk), messageBytes) : new Uint8Array(64)
+  const walletSignature = walletSigned ? try ed25519Sign(Redacted.make(wallet.jwk), messageBytes) : new Uint8Array(64)
   const wire = encodeTransaction({ signatures: [new Uint8Array(64).fill(9), walletSignature], message })
   if (wire === undefined) return try die(new Error("the binding fixture transaction does not encode"))
   return base64Encode(wire)
@@ -335,6 +345,42 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         ["/v1/complete-bind", "binding-attempt-1", { ...payment, transaction: signed }],
         ["/v1/pay", "binding-attempt-1", payment],
       ],
+    })
+  })
+
+  it.effect('a Solana prize consent goes to the prize attester and an escrow one to the escrow attester (spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const area = try Area
+    const prizeId = `0x${"7".repeat(64)}`
+    const deployment = JSON.stringify({ chain: "solana", kind: "prize", network: "solana-mainnet", programId, prize: solanaPrize, owner: attesterAddress, prizeId, mint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", networkDomain, genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", splitSigner: attesterAddress })
+    try area.sql(`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, creation_tx, vault, owner, deployment, status, created_at, registered_at)
+      VALUES ('p_solana', 'binding-prize-0003', 9, 'sponsor', 'A prize', 'A prize for contributors in the window.', '[]', 'solana-mainnet', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'picks', '500000000', 1, 2, 3, ?, ?, ?, ?, ?, 'registered', '2026-12-11T00:00:00.000Z', '2026-12-11T00:00:00.000Z')`, prizeId, "5".repeat(88), solanaPrize, attesterAddress, deployment)
+    const member = try signIn("307")
+    const wallet = try solanaWalletClaim(member, prizeWallet)
+    const obligation = "7".repeat(64)
+    const claimDigest = (try area.sql("SELECT record_sha256 FROM wallet_claims WHERE id = ?", wallet.claimId))[0]?.record_sha256
+    try area.sql("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (?, 'p_solana', '307', 'solana-mainnet', 'solana', ?, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000', '20', ?, 'reserved', '2026-12-11T00:00:00.000Z')", obligation, solanaPrize, "8".repeat(64))
+    try area.sql("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('prize-attempt-1', ?, ?, '2026-12-11T00:00:01.000Z', NULL, 'prepared')", obligation, wallet.claimId)
+    prepared.transaction = try bindingTransaction(false, prizeWallet)
+    const escrowCalls = attested.length
+    const prepare = try pay(member, "solana-bind/prepare", { obligationId: obligation })
+    const signed = try bindingTransaction(true, prizeWallet)
+    const completed = try pay(member, "solana-bind/complete", { obligationId: obligation, transaction: signed })
+    const payment = { obligationId: obligation, network: "solana-mainnet", vault: solanaPrize, githubUserId: "307", claimId: wallet.claimId, claimDigest, destination: prizeWallet.address, idempotencyKey: "prize-attempt-1" }
+    try same({
+      wallet: wallet.authorized,
+      prepare: [prepare.status, prepare.body],
+      completed: [completed.status, completed.body],
+      prizeAttested: prizeAttested.map((call) => [call.path, call.key, call.body]),
+      escrowCalls: attested.length - escrowCalls,
+    }, {
+      wallet: [200, null],
+      prepare: [200, { transactionId: "prize-binding-1", transaction: prepared.transaction, attesterSignature: "c2lnbmF0dXJl", bindingContext: { vault: solanaPrize, programId, projectPda: solanaPrize, networkDomain, githubUserId: "307", destination: prizeWallet.address, claimDigest } }],
+      completed: [200, { transactionId: "prize-binding-1" }],
+      prizeAttested: [
+        ["/v1/prize/bind", "prize-attempt-1", payment],
+        ["/v1/prize/complete-bind", "prize-attempt-1", { ...payment, transaction: signed }],
+      ],
+      escrowCalls: 0,
     })
   })
 

@@ -1,4 +1,6 @@
-// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+import { isSignature } from "@repo/platform/chain/solanaWire";
+import { basisPointsScale, poolFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
 import type { JsonFetcher } from "./agg.ts";
 
@@ -8,7 +10,6 @@ export const MERGE_URL = "https://slop.cash/api/v1/merge-activity";
 export const RECEIPTS_PAGE = "https://slop.cash/receipts";
 export const SETTLE_MS = 30 * 60 * 1000;
 export const MAX_PAGES = 50;
-export const FEE_BPS = 200n;
 
 export type RpcCaller = (url: string, method: string, params: ReadonlyArray<unknown>) => Promise<unknown>;
 
@@ -59,7 +60,6 @@ const ACTOR = /^[1-9]\d{0,15}$/u;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u;
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/u;
 const EVM_TX = /^0x[0-9a-f]{64}$/u;
-const SOL_TX = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/u;
 const DIGITS = /^\d{1,40}$/u;
 
 interface RawRecord {
@@ -93,9 +93,10 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
   return frac === "00" ? whole : `${whole}.${frac}`;
 }
 
-export function feeOn(net: bigint | number | string): bigint {
-  const n = BigInt(net);
-  return (n * FEE_BPS + (10000n - FEE_BPS) - 1n) / (10000n - FEE_BPS);
+export function feeOn(net: bigint | number | string, month: string | null): bigint {
+  const rate = BigInt(poolFeeBasisPoints(Number(month?.replace("-", "") ?? 0)));
+  const kept = BigInt(basisPointsScale) - rate;
+  return (BigInt(net) * rate + kept - 1n) / kept;
 }
 
 export interface VaultPayment {
@@ -216,6 +217,7 @@ export interface ReceiptItem {
   readonly fee: string;
   readonly feeExact: boolean;
   readonly recipients: ReadonlyArray<{
+    readonly githubUserId?: string;
     readonly login: string | null;
     readonly received: string;
     readonly transactions: ReadonlyArray<{ readonly id: string; readonly url: string }>;
@@ -276,6 +278,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   }
   const out: ReceiptItem[] = [];
   const anchors = new Set<string>();
+  const reservedAnchors = new Set(previous.map((r) => r.anchor).filter((a) => a !== ""));
   const keys = [...groups.keys()].sort((a, b) => {
     const fa = (groups.get(a) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
     const fb = (groups.get(b) ?? []).map((p) => p.indexedAt).sort()[0] ?? "";
@@ -342,22 +345,29 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       entry.minor += p.net;
       if (!entry.txs.includes(p.tx)) entry.txs.push(p.tx);
     }
-    const people = [...byActor.values()].sort((a, b) =>
+    const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
-    const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
+    const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net, p.month), 0n);
     const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
-    const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
+    const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net, p.month), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
     const feeExact = tot !== undefined && !privateRecords && tot.fees === publicFees;
-    const ownMinor = own.reduce((sum, p) => sum + p.net, 0n);
+    const finalOwn = own.filter(isFinal);
+    const ownMinor = finalOwn.reduce((sum, p) => sum + p.net, 0n);
     let anchor = prev?.anchor;
     if (anchor === undefined || anchor === "" || anchors.has(anchor)) {
+      const taken = (candidate: string) => anchors.has(candidate) || reservedAnchors.has(candidate);
       anchor = `${projectId}-${month}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}`;
-      if (anchors.has(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}`;
+      if (taken(anchor)) anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}`;
+      let suffix = 2;
+      while (taken(anchor)) {
+        anchor = `${projectId}-${month}-${network}-${symbol.toLowerCase()}-${suffix}`;
+        suffix += 1;
+      }
     }
     anchors.add(anchor);
     const projectName = asRecord(project)?.name;
@@ -379,11 +389,12 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       fee: amount(feeMinor, decimals),
       feeExact,
       recipients: people.map((r) => ({
+        ...(r.login === null ? {} : { githubUserId: r.actor }),
         login: r.login,
         received: amount(r.minor, decimals),
         transactions: r.txs.map((t) => ({ id: t, url: net.tx + t })),
       })),
-      own: own.length > 0 ? { payments: own.length, total: amount(ownMinor, decimals) } : null,
+      own: finalOwn.length > 0 ? { payments: finalOwn.length, total: amount(ownMinor, decimals) } : null,
       privateRecords,
       reserved: tot !== undefined ? (tot.reserved > 0n ? amount(tot.reserved, decimals) : null) : (prev?.reserved ?? null),
       firstSentAt: sortedTimes[0] ?? nowIso,
@@ -392,7 +403,28 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       merges: prev !== undefined ? (prev.merges ?? null) : mergeFigures(merges.get(projectId), nowIso),
     });
   }
-  return out;
+  return heldOnLatest(out);
+}
+
+export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<ReceiptItem> {
+  const heldKey = (item: ReceiptItem): string | null =>
+    typeof item.projectId === "string" &&
+    typeof item.network === "string" &&
+    typeof item.assetAddress === "string" &&
+    typeof item.month === "string"
+      ? `${item.projectId}|${assetKey(item.network, item.assetAddress)}`
+      : null;
+  const latestByAsset = new Map<string, ReceiptItem>();
+  for (const item of items) {
+    const key = heldKey(item);
+    if (key === null) continue;
+    const latest = latestByAsset.get(key);
+    if (latest === undefined || item.month > latest.month) latestByAsset.set(key, item);
+  }
+  return items.map((item) => {
+    const key = heldKey(item);
+    return key === null || latestByAsset.get(key) === item ? item : { ...item, reserved: null };
+  });
 }
 
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {
@@ -420,7 +452,7 @@ export async function chainFinal(rpcCall: RpcCaller, network: string, tx: string
   if (net === undefined) return false;
   try {
     if (net.kind === "solana") {
-      if (!SOL_TX.test(tx)) return false;
+      if (!isSignature(tx)) return false;
       const got = asRecord(await rpcCall(net.rpc, "getSignatureStatuses", [[tx], { searchTransactionHistory: true }]));
       const values = Array.isArray(got?.value) ? got.value : [];
       const status = asRecord(values[0]);
@@ -483,7 +515,7 @@ export async function loadReceipts(
         continue;
       }
       const theirs = await walk(fetchJson, `${PAY_API}/actors/${actor}/vault-payments`);
-      if (theirs === null) continue;
+      if (theirs === null) throw new Error("recipient payment record unreadable");
       const login = typeof c.login === "string" && LOGIN.test(c.login) ? c.login : null;
       for (const p of theirs) {
         const pr = asRecord(p);

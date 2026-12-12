@@ -201,20 +201,34 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
   let deletions = 0;
   let oldRemaining = 0;
   let newRemaining = 0;
+  let oldEnd = 0;
+  let newEnd = 0;
   let hunks = 0;
   for (const line of lines.slice(1)) {
-    const hunk = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@(?:.*)$/u.exec(line);
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(line);
     if (hunk) {
       if (oldRemaining || newRemaining) return null;
-      oldRemaining = Number(hunk[1] ?? 1);
-      newRemaining = Number(hunk[2] ?? 1);
+      const oldStart = Number(hunk[1]);
+      oldRemaining = Number(hunk[2] ?? 1);
+      const newStart = Number(hunk[3]);
+      newRemaining = Number(hunk[4] ?? 1);
       if (
+        !Number.isSafeInteger(oldStart) ||
+        !Number.isSafeInteger(newStart) ||
+        !Number.isSafeInteger(oldStart + oldRemaining) ||
+        !Number.isSafeInteger(newStart + newRemaining) ||
+        (oldRemaining > 0 && oldStart < 1) ||
+        (newRemaining > 0 && newStart < 1) ||
+        oldStart < oldEnd ||
+        newStart < newEnd ||
         !Number.isSafeInteger(oldRemaining) ||
         !Number.isSafeInteger(newRemaining) ||
         (oldPath === "/dev/null" && oldRemaining !== 0) ||
         (newPath === "/dev/null" && newRemaining !== 0)
       )
         return null;
+      oldEnd = oldStart + oldRemaining;
+      newEnd = newStart + newRemaining;
       hunks++;
       continue;
     }
@@ -232,7 +246,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
     } else return null;
     if (oldRemaining < 0 || newRemaining < 0) return null;
   }
-  if (!hunks || oldRemaining || newRemaining) return null;
+  if (!hunks || oldRemaining || newRemaining || additions + deletions === 0) return null;
   return { path, additions, deletions };
 }
 

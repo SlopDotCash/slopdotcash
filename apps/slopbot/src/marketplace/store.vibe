@@ -1,0 +1,329 @@
+// spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
+import { isoNow } from "@repo/platform/clock"
+import { D1, type NonEmpty, RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
+import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
+import { Restrictions } from "@repo/ports/backend"
+import { type StoredFeeSetting, feeSettingAbsent, feeSettingValid } from "../../gen/backend__submissionFeeSettings.effect.vibe"
+import { defaultMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
+import { type AccountKind, type PurchaseEvent, type Subscription, NotAState, applies, apply, canDeliver, decodeState, gateOnlyRequiresDeposit, gateOnlyScope, initial } from "../../gen/slopbot__marketplace.effect.vibe"
+import { type EffectiveScope, type MarketplacePlan, type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
+import { installationState } from "../installation/store.vibe"
+import { type RepositoryRef, observe } from "../scope/facts.vibe"
+import type { MarketplaceAccount, PurchaseMetadata } from "./payload.vibe"
+
+export schema MarketplaceAccountRow {
+  readonly account_id: number
+  readonly account_login: string
+  readonly account_type: "User" | "Organization"
+  readonly plan_id: number | null
+  readonly plan_name: string | null
+  readonly plan_tier: "none" | "free" | "paid_org"
+  readonly pending_plan_tier: "none" | "free" | "paid_org"
+  readonly billing_cycle: "monthly" | "yearly" | null
+  readonly unit_count: number
+  readonly on_free_trial: number
+  readonly cancelled_at: string | null
+  readonly effective_at: number
+  readonly next_billing_date: string | null
+  readonly created_at: string
+  readonly updated_at: string
+}
+
+schema MarketplaceDeliveryRow {
+  readonly delivery_id: string
+}
+
+schema CountRow {
+  readonly n: number
+}
+
+export schema GateOnlyRepoRow {
+  readonly repository_id: number
+  readonly installation_id: number
+  readonly account_id: number
+  readonly owner: string
+  readonly repo: string
+  readonly enabled: number
+  readonly amount_minor: string
+  readonly enabled_since: string
+  readonly standing_deposits: number
+  readonly updated_at: string
+}
+
+export interface NumberedDelivery {
+  readonly deliveryId: string
+  readonly number: number
+}
+
+export interface PurchaseChange {
+  readonly accountId: number
+  readonly account: MarketplaceAccount | undefined
+  readonly deliveryId: string
+  readonly event: PurchaseEvent
+  readonly metadata: PurchaseMetadata
+}
+
+export interface GateOnlyEnrollment {
+  readonly repositoryId: number
+  readonly installationId: number
+  readonly accountId: number
+  readonly owner: string
+  readonly repo: string
+  readonly amountMinor?: string
+  readonly standingDeposits?: boolean
+}
+
+export interface GateOnlyObservationResult {
+  readonly scope: EffectiveScope
+  readonly requiresDeposit: boolean
+  readonly repoRow: typeof GateOnlyRepoRow.Type | undefined
+  readonly feeSetting: StoredFeeSetting
+  readonly projectId: string
+}
+
+export error InvalidGateOnlyFeeSetting { readonly amountMinor: string }
+
+const amountPattern = /^[1-9][0-9]{0,15}$/u
+
+const storedToPlan: Readonly<Record<"none" | "free" | "paid_org", MarketplacePlan>> = {
+  none: "NoPlan",
+  free: "FreePlan",
+  paid_org: "PaidOrgPlan",
+}
+
+const planToStored: Readonly<Record<MarketplacePlan, "none" | "free" | "paid_org">> = {
+  NoPlan: "none",
+  FreePlan: "free",
+  PaidOrgPlan: "paid_org",
+}
+
+export function gateOnlyProjectId(repositoryId: number): string {
+  return `gate-only:${repositoryId}`
+}
+
+export function gateOnlySettingOf(row: typeof GateOnlyRepoRow.Type | undefined): StoredFeeSetting {
+  if (row === undefined) return feeSettingAbsent
+  const wellFormed = amountPattern.test(row.amount_minor) && Number.isSafeInteger(Number(row.amount_minor))
+  return {
+    present: true,
+    exactShape: true,
+    enabled: row.enabled === 1,
+    amountGiven: true,
+    amountWellFormed: wellFormed,
+    amountMinor: wellFormed ? Number(row.amount_minor) : 0,
+  }
+}
+
+function ids(deliveries: NonEmpty<NumberedDelivery>) {
+  const [firstDelivery, ...restDeliveries] = deliveries
+  return list([firstDelivery.deliveryId, ...restDeliveries.map((entry) => entry.deliveryId)])
+}
+
+function subscriptionVersion(accountId: number, deliveries: NonEmpty<NumberedDelivery>): Statement {
+  return sql`(coalesce((SELECT account_login || ':' || account_type || ':' || plan_tier || ':' || pending_plan_tier || ':' || coalesce(cancelled_at, '-') || ':' || effective_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}), '') || '|' || coalesce((SELECT group_concat(delivery_id, ',') FROM (SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid)), ''))`
+}
+
+function subscriptionReads(accountId: number, deliveries: NonEmpty<NumberedDelivery>): ReadonlyArray<Statement> {
+  return [
+    sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`,
+    sql`SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid`,
+  ]
+}
+
+effect function subscriptionOf(rows: ReadonlyArray<Rows>, deliveries: ReadonlyArray<NumberedDelivery>) {
+  const [row] = try decoded(MarketplaceAccountRow, rows[0] ?? [], "slopbot marketplace account")
+  const processed = (try decoded(MarketplaceDeliveryRow, rows[1] ?? [], "slopbot marketplace deliveries"))
+    .flatMap((found) => deliveries.filter((entry) => entry.deliveryId === found.delivery_id).map((entry) => entry.number))
+  if (row === undefined) return { ...initial, processed } satisfies Subscription
+  const accountType: AccountKind = row.account_type === "Organization" ? "OrgAccount" : "UserAccount"
+  return {
+    known: true,
+    activePlan: storedToPlan[row.plan_tier],
+    pendingPlan: storedToPlan[row.pending_plan_tier],
+    accountType,
+    cancelled: row.cancelled_at !== null,
+    effectiveAt: row.effective_at,
+    processed,
+    failures: 0,
+  } satisfies Subscription
+}
+
+function upsertActive(account: MarketplaceAccount, plan: MarketplacePlan, effectiveAt: number, meta: PurchaseMetadata, at: string) {
+  const tier = planToStored[plan]
+  const trial = meta.onFreeTrial ? 1 : 0
+  return sql`INSERT INTO slopbot_marketplace_accounts
+      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at)
+    VALUES (${account.id}, ${account.login}, ${account.type}, ${meta.planId}, ${meta.planName}, ${tier}, 'none', ${meta.billingCycle}, ${meta.unitCount}, ${trial}, NULL, ${effectiveAt}, ${meta.nextBillingDate}, ${at}, ${at})
+    ON CONFLICT(account_id) DO UPDATE SET
+      account_login = excluded.account_login,
+      account_type = excluded.account_type,
+      plan_id = excluded.plan_id,
+      plan_name = excluded.plan_name,
+      plan_tier = excluded.plan_tier,
+      pending_plan_tier = 'none',
+      billing_cycle = excluded.billing_cycle,
+      unit_count = excluded.unit_count,
+      on_free_trial = excluded.on_free_trial,
+      cancelled_at = NULL,
+      effective_at = excluded.effective_at,
+      next_billing_date = excluded.next_billing_date,
+      updated_at = excluded.updated_at
+    WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at
+       OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at
+           AND slopbot_marketplace_accounts.cancelled_at IS NULL
+           AND slopbot_marketplace_accounts.pending_plan_tier = excluded.plan_tier)`
+}
+
+function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: string) {
+  return sql`INSERT INTO slopbot_marketplace_accounts
+      (account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at)
+    VALUES (${account.id}, ${account.login}, ${account.type}, NULL, NULL, 'none', 'none', NULL, 0, 0, ${at}, ${effectiveAt}, NULL, ${at}, ${at})
+    ON CONFLICT(account_id) DO UPDATE SET
+      account_login = excluded.account_login,
+      plan_id = NULL,
+      plan_name = NULL,
+      plan_tier = 'none',
+      pending_plan_tier = 'none',
+      cancelled_at = excluded.cancelled_at,
+      effective_at = excluded.effective_at,
+      next_billing_date = NULL,
+      updated_at = excluded.updated_at
+    WHERE slopbot_marketplace_accounts.effective_at < excluded.effective_at
+       OR (slopbot_marketplace_accounts.effective_at = excluded.effective_at AND slopbot_marketplace_accounts.cancelled_at IS NULL)`
+}
+
+function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string) {
+  const tier = planToStored[pendingPlan]
+  return sql`UPDATE slopbot_marketplace_accounts
+    SET account_login = ${login}, pending_plan_tier = ${tier}, effective_at = ${effectiveAt}, updated_at = ${at}
+    WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}
+      AND NOT (${tier} <> 'none' AND effective_at = ${effectiveAt} AND plan_tier = ${tier})`
+}
+
+function purchaseWrites(change: PurchaseChange, before: Subscription, at: string): ReadonlyArray<Statement> {
+  const { account, event, metadata } = change
+  if (account === undefined || !event.validTime || !applies(before, event)) return []
+  switch (event.kind) {
+    case "Purchased":
+    case "Changed":
+      return [upsertActive(account, event.plan, event.effectiveAt, metadata, at)]
+    case "Cancelled":
+      return [upsertCancelled(account, event.effectiveAt, at)]
+    case "PendingChange":
+      return [updatePending(account.id, account.login, event.pendingPlan, event.effectiveAt, at)]
+    case "PendingChangeCancelled":
+      return [updatePending(account.id, account.login, "NoPlan", event.effectiveAt, at)]
+    case "OtherPurchaseAction":
+      return []
+  }
+}
+
+function deliveryWrite(change: PurchaseChange, at: string): Statement {
+  return sql`INSERT OR IGNORE INTO slopbot_marketplace_deliveries (delivery_id, account_id, action, effective_at, processed_at)
+    VALUES (${change.deliveryId}, ${change.account?.id ?? null}, ${change.metadata.actionName}, ${change.event.validTime ? change.event.effectiveAt : null}, ${at})`
+}
+
+effect function decodedSubscription(rows: ReadonlyArray<Rows>, deliveries: ReadonlyArray<NumberedDelivery>) {
+  return try decodeState(try subscriptionOf(rows, deliveries))
+}
+
+function aggregate(accountId: number, deliveries: NonEmpty<NumberedDelivery>): Aggregate<Subscription, NotAState | RowMismatch, never> {
+  return {
+    name: `slopbot marketplace subscription ${accountId}`,
+    version: sql`SELECT ${subscriptionVersion(accountId, deliveries)} AS version`,
+    reads: subscriptionReads(accountId, deliveries),
+    decode: (rows) => decodedSubscription(rows, deliveries),
+  }
+}
+
+export effect function deliverPurchase(change: PurchaseChange, deliveries: NonEmpty<NumberedDelivery>) {
+  return try update(aggregate(change.accountId, deliveries), (before) => effect {
+    const after = try apply(before, { type: "deliver", e: change.event })
+    const at = try isoNow()
+    const writes: Statement[] = []
+    if (canDeliver(before, change.event)) {
+      writes.push(...purchaseWrites(change, before, at))
+      if (change.event.validTime || !change.event.hasAccount) writes.push(deliveryWrite(change, at))
+    }
+    return { value: after, writes } satisfies Decision<Subscription>
+  })
+}
+
+export effect function subscriptionState(accountId: number, deliveries: NonEmpty<NumberedDelivery>) {
+  return (try load(aggregate(accountId, deliveries))).state
+}
+
+export effect function marketplaceDeliveryProcessed(deliveryId: string) {
+  const row: typeof MarketplaceDeliveryRow.Type | undefined = try first(MarketplaceDeliveryRow, sql`SELECT delivery_id FROM slopbot_marketplace_deliveries WHERE delivery_id = ${deliveryId}`)
+  return row !== undefined
+}
+
+export effect function recordAccountlessDelivery(deliveryId: string, actionName: string) {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT OR IGNORE INTO slopbot_marketplace_deliveries (delivery_id, account_id, action, effective_at, processed_at)
+    VALUES (${deliveryId}, NULL, ${actionName}, NULL, ${at})`)
+}
+
+export effect function activeMarketplaceInstalls() {
+  const row: typeof CountRow.Type | undefined = try first(CountRow, sql`SELECT COUNT(*) AS n FROM slopbot_marketplace_accounts WHERE cancelled_at IS NULL AND plan_tier <> 'none'`)
+  return row?.n ?? 0
+}
+
+export effect function accountSubscription(accountId: number) {
+  const row = try first(MarketplaceAccountRow, sql`SELECT account_id, account_login, account_type, plan_id, plan_name, plan_tier, pending_plan_tier, billing_cycle, unit_count, on_free_trial, cancelled_at, effective_at, next_billing_date, created_at, updated_at FROM slopbot_marketplace_accounts WHERE account_id = ${accountId}`)
+  return try subscriptionOf([row === undefined ? [] : [row]], [])
+}
+
+export effect function enrollGateOnlyRepository(input: GateOnlyEnrollment) {
+  const amountMinor = input.amountMinor ?? String(defaultMinor)
+  const wellFormed = amountPattern.test(amountMinor) && Number.isSafeInteger(Number(amountMinor))
+  const setting: StoredFeeSetting = {
+    present: true,
+    exactShape: true,
+    enabled: true,
+    amountGiven: true,
+    amountWellFormed: wellFormed,
+    amountMinor: wellFormed ? Number(amountMinor) : 0,
+  }
+  if (!feeSettingValid(setting)) throw new InvalidGateOnlyFeeSetting({ amountMinor })
+  const at = try isoNow()
+  const standing = input.standingDeposits === false ? 0 : 1
+  try (try D1).run(sql`INSERT INTO slopbot_gate_only_repositories
+      (repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at)
+    VALUES (${input.repositoryId}, ${input.installationId}, ${input.accountId}, ${input.owner}, ${input.repo}, 1, ${amountMinor}, ${at}, ${standing}, ${at})
+    ON CONFLICT(repository_id) DO UPDATE SET
+      installation_id = excluded.installation_id,
+      account_id = excluded.account_id,
+      owner = excluded.owner,
+      repo = excluded.repo,
+      enabled = 1,
+      amount_minor = excluded.amount_minor,
+      enabled_since = CASE WHEN slopbot_gate_only_repositories.enabled = 0 THEN excluded.enabled_since ELSE slopbot_gate_only_repositories.enabled_since END,
+      standing_deposits = excluded.standing_deposits,
+      updated_at = excluded.updated_at`)
+  return at
+}
+
+export effect function disableGateOnlyRepository(repositoryId: number) {
+  const at = try isoNow()
+  try (try D1).run(sql`UPDATE slopbot_gate_only_repositories SET enabled = 0, updated_at = ${at} WHERE repository_id = ${repositoryId}`)
+}
+
+export effect function gateOnlyRepository(repositoryId: number) {
+  const row: typeof GateOnlyRepoRow.Type | undefined = try first(GateOnlyRepoRow, sql`SELECT repository_id, installation_id, account_id, owner, repo, enabled, amount_minor, enabled_since, standing_deposits, updated_at FROM slopbot_gate_only_repositories WHERE repository_id = ${repositoryId}`)
+  return row
+}
+
+export effect function observeGateOnly(ref: RepositoryRef, installationId: number, visibility: Visibility, tokenReadsRepository: boolean) {
+  const projectId = gateOnlyProjectId(ref.repositoryId)
+  const observed = try observe(ref)
+  const repoRow = try gateOnlyRepository(ref.repositoryId)
+  const feeSetting = gateOnlySettingOf(repoRow)
+  const install = try installationState(installationId, [{ deliveryId: `gate-only-install:${installationId}`, number: 0 }])
+  const subscription = repoRow === undefined ? initial : try accountSubscription(repoRow.account_id)
+  const standing = repoRow === undefined ? { banned: true } : try (try Restrictions).account(String(repoRow.account_id))
+  const boundInstall = repoRow !== undefined && repoRow.installation_id === installationId
+  const scope = gateOnlyScope(subscription, observed.observation, install, tokenReadsRepository && boundInstall, visibility, feeSetting, standing.banned)
+  const requiresDeposit = gateOnlyRequiresDeposit(subscription, observed.observation, install, tokenReadsRepository && boundInstall, visibility, feeSetting, standing.banned)
+  return { scope, requiresDeposit, repoRow, feeSetting, projectId } satisfies GateOnlyObservationResult
+}

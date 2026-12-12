@@ -1,15 +1,10 @@
 // spec/contracts/solanaEscrow.md, "Simulation samples cover admitted and refused assets, windows, allocations and signers"; spec/contracts/solanaEscrow.md, "Block time is positive"
-// A solana-test-validator 2.1.21 that runs the compiled slop-escrow program from a genesis this fixture writes, so that
-// the cluster clock is exactly the spec's `now`: the validator's own wall-clock votes are older than the genesis time,
-// the clock never goes back, and so it stays at the genesis creation time.
-// Moving the clock, or writing an account no instruction can create (an earlier build's project, a mint with given
-// extensions), restarts the validator from a new genesis that holds every account the old one had.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { type KeyObject, createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { isAbsolute, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { scheduler } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sbfBuild } from "@repo/platform/testing/chains";
@@ -32,14 +27,16 @@ import {
 
 export { ASSOCIATED_TOKEN_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type Address };
 
+export const sleep = (ms: number): Promise<void> => scheduler.wait(ms);
+
 export const SOLANA_VERSION = "2.1.21";
+export const EPOCH_SLOTS = 32;
 export const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111" as Address;
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111" as Address;
 const RENT_SYSVAR = "SysvarRent111111111111111111111111111111111" as Address;
 const CLOCK_SYSVAR = "SysvarC1ock11111111111111111111111111111111" as Address;
-/** A program that is neither token program: the owner of a mint of `OtherProgram`. */
 export const OTHER_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr" as Address;
 const NATIVE_MINT = "So11111111111111111111111111111111111111112" as Address;
 const MEMO_V1 = "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo" as Address;
@@ -49,7 +46,6 @@ export const roles = ["deployer", "owner", "upgrader", "attester", "rotator", "o
 export type Role = (typeof roles)[number];
 export const isRole = (name: unknown): name is Role => roles.some((role) => role === name);
 
-/** Raised for an event the chain cannot be sent: the check counts it as refused. */
 export class Unrepresentable extends Error {}
 
 const solanaRoot = fileURLToPath(new URL("../../solana/", import.meta.url));
@@ -87,7 +83,6 @@ export interface Keypair {
 
 const pkcs8 = Buffer.from("302e020100300506032b657004220420", "hex");
 
-/** A keypair fixed by its label, so a restarted validator and a later walk see the same addresses. */
 export function keypair(label: string): Keypair {
   const seed = sha256(utf8(`slop-solana-conformance:${label}`));
   const secret = createPrivateKey({ key: Buffer.concat([pkcs8, seed]), format: "der", type: "pkcs8" });
@@ -224,17 +219,12 @@ const keypairFile = (key: Keypair) => JSON.stringify([...key.seed, ...key.public
 
 export interface Chain extends AsyncDisposable {
   readonly keys: Readonly<Record<Role, Keypair>>;
-  /** The compiled current program and the earlier build that stands in for it until `upgradeProgram`. */
   readonly current: Uint8Array;
   readonly legacy: Uint8Array;
-  /** Accounts every genesis carries: the SPL programs the test validator's own genesis holds. */
   readonly base: ReadonlyArray<GenesisAccount>;
   rpc(method: string, params?: ReadonlyArray<unknown>): Promise<unknown>;
-  /** Stops any running validator and starts one whose genesis holds exactly `accounts`, at block time `time`. */
   boot(time: number, accounts: ReadonlyArray<GenesisAccount>): Promise<void>;
-  /** Every account a restart must carry: the program's, the loader's, both token programs' and these. */
   dump(also: ReadonlyArray<Address>): Promise<GenesisAccount[]>;
-  /** Sends one transaction paid by the deployer; true when it executed, false when the cluster refused it. */
   send(instructions: ReadonlyArray<Instruction>, signers: ReadonlyArray<Keypair>): Promise<boolean>;
   accounts(addresses: ReadonlyArray<Address>): Promise<ReadonlyArray<GenesisAccount | undefined>>;
   programAccounts(owner: Address, filters: ReadonlyArray<unknown>): Promise<GenesisAccount[]>;
@@ -248,7 +238,6 @@ function decoded(address: Address, raw: unknown): GenesisAccount | undefined {
   return { address, lamports: BigInt(lamports), owner: owner as Address, data: bytes, executable };
 }
 
-/** solana-genesis reads a map of base64 accounts (JSON is YAML). */
 const primordial = (accounts: ReadonlyArray<GenesisAccount>) =>
   JSON.stringify(Object.fromEntries(accounts.map((account) => [account.address, {
     balance: Number(account.lamports),
@@ -274,10 +263,6 @@ async function traceTools() {
   return { validator, genesis };
 }
 
-/**
- * The test validator votes with its vote account's own keypair, where solana-genesis makes the identity the voter.
- * The bootstrap vote account is therefore the test validator's genesis one, with this fixture's keys in it.
- */
 async function templateVote(ledger: string): Promise<GenesisAccount> {
   const genesis = new Uint8Array(await readFile(join(ledger, "genesis.bin")));
   const keyOfFile = async (name: string) => new Uint8Array(JSON.parse(await readFile(join(ledger, name), "utf8"))).slice(32, 64);
@@ -377,7 +362,6 @@ export async function launch(): Promise<Chain> {
     throw new Error("the validator did not become ready within 600 seconds");
   };
 
-  // The SPL programs come from the test validator's own genesis, as an ordinary run of it would hold them.
   const template = join(directory, "template");
   await mkdir(template);
   generation++;
@@ -457,11 +441,6 @@ export async function launch(): Promise<Chain> {
     };
   };
 
-  /**
-   * The transaction's outcome once confirmed, or undefined once it can no longer land: its blockhash has expired and
-   * not even a processed status exists. The blockhash is read before the status, so a transaction processed in the
-   * meantime is seen.
-   */
   const confirmed = async (signature: string, recent: Blockhash): Promise<boolean | undefined> => {
     for (let attempt = 0; attempt < 3000; attempt++) {
       const valid = (await rpc("isBlockhashValid", [recent, { commitment: "processed" }])) as { value: boolean };
@@ -476,7 +455,6 @@ export async function launch(): Promise<Chain> {
 
   const send = async (instructions: ReadonlyArray<Instruction>, signers: ReadonlyArray<Keypair>): Promise<boolean> => {
     for (const signer of signers) byAddress.set(signer.address, signer);
-    // A distinct compute limit makes each transaction unique, so a repeated event is never "already processed".
     const unique: Instruction = { program: COMPUTE_BUDGET, accounts: [], data: concat(Uint8Array.of(2), u32le(1_400_000 - (nonce++ % 200_000))) };
     for (let attempt = 0; attempt < 5; attempt++) {
       const recent = await blockhash();
@@ -496,7 +474,6 @@ export async function launch(): Promise<Chain> {
         await rpc("sendTransaction", [base64Encode(wire), { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 10 }]);
       } catch (error) {
         if (!(error instanceof RpcError)) throw error;
-        // -32002: the preflight simulation failed, which is the program refusing the transaction.
         if (error.failure.code === -32002 && !/Blockhash not found/u.test(error.failure.message)) return false;
         if (/Blockhash not found/u.test(error.failure.message)) continue;
         throw error;
@@ -520,7 +497,7 @@ export async function launch(): Promise<Chain> {
       "--faucet-pubkey", bootstrap.faucet.address, "--faucet-lamports", "500000000000000000",
       "--bootstrap-validator-lamports", "500000000000", "--bootstrap-validator-stake-lamports", "1000000000000000",
       "--creation-time", new Date(time * 1000).toISOString(), "--cluster-type", "development",
-      "--target-tick-duration", "5000", "--hashes-per-tick", "sleep", "--ticks-per-slot", "8",
+      "--target-tick-duration", "2000", "--hashes-per-tick", "sleep", "--ticks-per-slot", "8", "--slots-per-epoch", String(EPOCH_SLOTS),
       "--max-genesis-archive-unpacked-size", "1073741824", "--primordial-accounts-file", file,
     ], { timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
     await rm(file, { force: true });
@@ -542,8 +519,6 @@ export async function launch(): Promise<Chain> {
   const dump = async (also: ReadonlyArray<Address>) => {
     const owned = (await Promise.all([PROGRAM, LOADER, TOKEN_PROGRAM, TOKEN_2022_PROGRAM].map((owner) => programAccounts(owner, [])))).flat();
     const extra = (await accounts(also)).flatMap((account) => (account === undefined ? [] : [account]));
-    // A program's data records the slot it was deployed in; a new genesis starts at slot 0, where a later slot would
-    // keep the program invisible.
     return [...owned, ...extra].map((account) => {
       if (account.owner !== LOADER || account.data.length < 13 || readU32(account.data, 0) !== 3) return account;
       const data = new Uint8Array(account.data);
@@ -572,7 +547,6 @@ export async function launch(): Promise<Chain> {
   };
 }
 
-/** The upgradeable loader's accounts: the program, its data holding `elf` with `authority`, and a staged buffer. */
 export function programAccounts(elf: Uint8Array, authority: Address, staged: Uint8Array, buffer: Address, bufferAuthority: Address): GenesisAccount[] {
   const pointer = concat(u32le(2), keyBytes(PROGRAM_DATA));
   const data = concat(u32le(3), u64le(0n), Uint8Array.of(1), keyBytes(authority), elf);
@@ -584,14 +558,12 @@ export function programAccounts(elf: Uint8Array, authority: Address, staged: Uin
   ];
 }
 
-/** The upgradeable loader's `Upgrade`: the buffer's bytes replace the program's, signed by its upgrade authority. */
 export const upgradeInstruction = (buffer: Address, spill: Address, authority: Address): Instruction => ({
   program: LOADER,
   accounts: [meta(PROGRAM_DATA, true), meta(PROGRAM, true), meta(buffer, true), meta(spill, true), meta(RENT_SYSVAR, false), meta(CLOCK_SYSVAR, false), meta(authority, false, true)],
   data: u32le(3),
 });
 
-/** The upgradeable loader's `SetAuthority`, with no successor making the account immutable. */
 export const setAuthorityInstruction = (account: Address, authority: Address, successor: Address | undefined): Instruction => ({
   program: LOADER,
   accounts: [meta(account, true), meta(authority, false, true), ...(successor === undefined ? [] : [meta(successor, false)])],

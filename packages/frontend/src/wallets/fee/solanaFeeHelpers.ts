@@ -24,6 +24,7 @@ export function encodeBase58Bytes(bytes: Uint8Array): string {
   if (bytes.length === 0) return "";
   let zeros = 0;
   while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  if (zeros === bytes.length) return "1".repeat(zeros);
   const digits: number[] = [0];
   for (let i = zeros; i < bytes.length; i++) {
     let carry = bytes[i] ?? 0;

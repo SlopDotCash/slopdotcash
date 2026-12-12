@@ -87,8 +87,9 @@ function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
-  const extraRoute = extraRouteOf(segments.length === 0 ? "/" : `/${segments.join("/")}`)
-  const extra = extraRoute?.kind === "Blog" ? extraRouteHead(extraRoute) : undefined
+  const normalizedPath = segments.length === 0 ? "/" : `/${segments.join("/")}`
+  const extraRoute = extraRouteOf(normalizedPath)
+  const extra = extraRoute === undefined ? undefined : extraRouteHead(extraRoute)
   const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extra.canonical
   if (canonical === undefined || canonical === homeAddress) return undefined
   const base: Array<Replacement> = [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]]

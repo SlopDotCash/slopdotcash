@@ -41,5 +41,9 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    ".github/workflows/vetting-controller.yml",
+    "spec"
+  ]
 }

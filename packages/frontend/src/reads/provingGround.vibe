@@ -1,0 +1,178 @@
+// spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { type EvaluationPullRequest, EvaluationPullRequestsAnswer, type EvaluationResult, type ResultCounts, countResult, evaluationPullRequestsRoute, evaluationResult, joinedResult, noResults } from "@repo/contributor/client"
+import { ProjectReviewFunds, projectReviewFunds } from "@repo/settlement/client"
+import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
+import { fetchBounded } from "../platform/bounded.vibe"
+import { type RegistryProject, bootedRegistry, listedProjects } from "./registry.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export const pilotTargetProjects = 5
+const feedLimitBytes = 2 * 1024 * 1024
+const reviewFundLimitBytes = 512 * 1024
+const maxFeedPages = 50
+
+export interface PublishedReviewFundTerms {
+  readonly fundId: string
+  readonly sponsorName: string
+  readonly network: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly feePerDecisionBase: string
+  readonly maintainerCapBase: string
+  readonly monthlyBudgetBase: string
+  readonly effectiveFromPeriod: string
+}
+
+export type ProvingGroundPaymentTerms =
+  | { readonly kind: "published"; readonly funds: ReadonlyArray<PublishedReviewFundTerms> }
+  | { readonly kind: "none" }
+  | { readonly kind: "unavailable" }
+
+export interface ProvingGroundProject {
+  readonly id: string
+  readonly slug: string
+  readonly name: string
+  readonly repositories: ReadonlyArray<string>
+  readonly evaluationPullRequests: number
+  readonly evaluationRuns: number
+  readonly results: ResultCounts | null
+  readonly paymentTerms: ProvingGroundPaymentTerms
+}
+
+export interface ProvingGroundView {
+  readonly optedInProjects: ReadonlyArray<ProvingGroundProject>
+  readonly totalEvaluationPullRequests: number
+  readonly totalEvaluationRuns: number
+  readonly feedAvailable: boolean
+  readonly feedTruncated: boolean
+  readonly feedPath: string
+}
+
+function recordOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined
+}
+
+function optedInEvaluation(project: RegistryProject): boolean {
+  return recordOf(project.slopbot)?.evaluationRuns === true
+}
+
+function projectRepositories(project: RegistryProject): ReadonlyArray<string> {
+  const list = Array.isArray(project.repositories) ? project.repositories : []
+  return list.flatMap((entry) => {
+    const id = recordOf(entry)?.id
+    return typeof id === "string" && id.trim() !== "" ? [id] : []
+  })
+}
+
+effect function readEvaluationFeed() {
+  const rows: EvaluationPullRequest[] = []
+  let cursor: string | null = null
+  for (let page = 0; page < maxFeedPages; page += 1) {
+    const url = cursor === null ? evaluationPullRequestsRoute.path : `${evaluationPullRequestsRoute.path}?cursor=${encodeURIComponent(cursor)}`
+    const body = try fetchBounded(url, feedLimitBytes, "The evaluation pull request feed")
+    const answer = Schema.decodeUnknownEffect(EvaluationPullRequestsAnswer)(body) catch effect () => {
+      throw new Unreadable({ message: "The evaluation pull request feed is not in the expected shape." })
+    }
+    rows.push(...answer.evaluations)
+    if (answer.nextCursor === null) return { rows, truncated: false }
+    if (answer.nextCursor === cursor) throw new Unreadable({ message: "The evaluation pull request feed repeated a pagination cursor." })
+    cursor = answer.nextCursor
+  }
+  return { rows, truncated: true }
+}
+
+effect function readProjectPaymentTerms(projectId: string) {
+  const url = projectReviewFunds.path.replace(":id", encodeURIComponent(projectId))
+  const body = fetchBounded(url, reviewFundLimitBytes, "The project review fund terms") catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404) return null
+    return undefined
+  }
+  if (body === null) return { kind: "none" } satisfies ProvingGroundPaymentTerms
+  if (body === undefined) return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
+  const answer = Schema.decodeUnknownEffect(ProjectReviewFunds)(body) catch effect () => undefined
+  if (answer === undefined) return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
+  const funds: PublishedReviewFundTerms[] = []
+  for (const entry of answer.funds) {
+    const terms = entry.currentTerms
+    if (terms === null) continue
+    const fee = parseBaseUnits(terms.feePerDecisionBase)
+    const cap = parseBaseUnits(terms.maintainerCapBase)
+    const budget = parseBaseUnits(terms.monthlyBudgetBase)
+    if (!Number.isSafeInteger(entry.fund.assetDecimals) || entry.fund.assetDecimals < 0 || entry.fund.assetDecimals > 36 || fee === undefined || cap === undefined || budget === undefined) {
+      return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
+    }
+    if (fee === 0n) continue
+    funds.push({
+      fundId: entry.fund.fundId,
+      sponsorName: entry.fund.sponsorName,
+      network: entry.fund.network,
+      assetAddress: entry.fund.assetAddress,
+      assetDecimals: entry.fund.assetDecimals,
+      feePerDecisionBase: terms.feePerDecisionBase,
+      maintainerCapBase: terms.maintainerCapBase,
+      monthlyBudgetBase: terms.monthlyBudgetBase,
+      effectiveFromPeriod: terms.effectiveFromPeriod,
+    })
+  }
+  return funds.length === 0 ? ({ kind: "none" } satisfies ProvingGroundPaymentTerms) : ({ kind: "published", funds } satisfies ProvingGroundPaymentTerms)
+}
+
+function resultsOf(rows: ReadonlyArray<EvaluationPullRequest>): ResultCounts | null {
+  const byPull = new Map<string, EvaluationResult>()
+  for (const { pullRequestNodeId, outcome } of rows) {
+    if (outcome === undefined) return null
+    const result = evaluationResult(outcome?.outcome ?? "")
+    byPull.set(pullRequestNodeId, joinedResult(byPull.get(pullRequestNodeId) ?? result, result))
+  }
+  return [...byPull.values()].reduce(countResult, noResults)
+}
+
+export effect function loadProvingGround() {
+  const boot = try bootedRegistry()
+  if (boot.error !== undefined) throw new Unreadable({ message: boot.error })
+  const optedIn = listedProjects(boot).filter(optedInEvaluation)
+  const feed = readEvaluationFeed() catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404 && optedIn.length === 0) return { rows: [], truncated: false }
+    return undefined
+  }
+  const byProjectPrs = new Map<string, Set<string>>()
+  const byProjectRuns = new Map<string, Set<string>>()
+  const allPrs = new Set<string>()
+  const allRuns = new Set<string>()
+  for (const row of feed?.rows ?? []) {
+    const prs = byProjectPrs.get(row.projectId) ?? new Set<string>()
+    prs.add(row.pullRequestNodeId)
+    byProjectPrs.set(row.projectId, prs)
+    allPrs.add(row.pullRequestNodeId)
+    const runs = byProjectRuns.get(row.projectId) ?? new Set<string>()
+    runs.add(row.runId)
+    byProjectRuns.set(row.projectId, runs)
+    allRuns.add(row.runId)
+  }
+  const optedInProjects: ProvingGroundProject[] = []
+  for (const project of optedIn) {
+    const id = typeof project.id === "string" ? project.id : undefined
+    const slug = typeof project.slug === "string" ? project.slug : id
+    const name = typeof project.name === "string" ? project.name : id
+    if (id === undefined || slug === undefined || name === undefined) continue
+    const paymentTerms = try readProjectPaymentTerms(id)
+    optedInProjects.push({
+      id,
+      slug,
+      name,
+      repositories: projectRepositories(project),
+      evaluationPullRequests: byProjectPrs.get(id)?.size ?? 0,
+      evaluationRuns: byProjectRuns.get(id)?.size ?? 0,
+      results: feed === undefined ? null : resultsOf(feed.rows.filter((row) => row.projectId === id)),
+      paymentTerms,
+    })
+  }
+  return {
+    optedInProjects,
+    totalEvaluationPullRequests: allPrs.size,
+    totalEvaluationRuns: allRuns.size,
+    feedAvailable: feed !== undefined,
+    feedTruncated: feed?.truncated ?? false,
+    feedPath: evaluationPullRequestsRoute.path,
+  } satisfies ProvingGroundView
+}

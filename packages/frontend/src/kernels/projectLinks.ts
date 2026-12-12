@@ -29,11 +29,15 @@ const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "twitter.com"
 
 const schemePattern = /^[a-z][a-z0-9+.-]*:/iu;
 
+const httpsAddressPattern = /^https:\/\/[^/\\]/iu;
+
 const xError = "Enter an X handle such as @slopcash, or its x.com link.";
 
-const withScheme = (text: string) => (schemePattern.test(text) ? text : `https://${text}`);
+const hostPortPattern = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+:\d+(?:[/?#]|$)/iu;
 
-/** An X account as an owner types it (`@handle`, `handle`, or an x.com or twitter.com profile link), stored as `https://x.com/<handle>`; empty is none. @throws {never} */
+const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
+
+/** @throws {never} */
 export function normalizeXInput(input: string): LinkInput {
   const text = input.trim();
   if (text === "") return { ok: true, value: null };
@@ -54,7 +58,7 @@ export function normalizeXInput(input: string): LinkInput {
   return profile ? { ok: true, value: `https://x.com/${name}` } : { ok: false, error: xError };
 }
 
-/** A website as an owner types it: a bare domain gains `https://`; another scheme, credentials or a `#section` are refused; empty is none. @throws {never} */
+/** @throws {never} */
 export function normalizeWebsiteInput(input: string): LinkInput {
   const text = input.trim();
   if (text === "") return { ok: true, value: null };
@@ -62,24 +66,25 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   const parsed = URL.parse(value);
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
-  const refused = value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !parsed.hostname.includes(".") || /\s/u.test(value);
+  const hostname = parsed.hostname.replace(/\.$/u, "");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
-/** The handle of a stored `https://x.com/<handle>` link, else null. @throws {never} */
+/** @throws {never} */
 export function xHandle(url: string | undefined): string | null {
   const parsed = url ? URL.parse(url) : null;
   const name = parsed?.pathname.slice(1) ?? "";
   return parsed?.origin === "https://x.com" && xHandlePattern.test(name) ? name : null;
 }
 
-/** A stored X link as the owner's form shows it: `@handle`, else the stored text. @throws {never} */
+/** @throws {never} */
 export function xInputValue(url: string | undefined): string {
   const handle = xHandle(url);
   return handle ? `@${handle}` : (url ?? "");
 }
 
-/** `links` with the website and X account set or removed; every other named link stays as it was. @throws {never} */
+/** @throws {never} */
 export function withOwnerLinks(links: Readonly<Record<string, string>>, website: string | null, x: string | null): Record<string, string> {
   const rest = Object.entries(links).filter(([name]) => name !== "website" && name !== "x");
   return Object.fromEntries<string>([...rest, ...(website ? ([["website", website]] as const) : []), ...(x ? ([["x", x]] as const) : [])]);
@@ -104,13 +109,13 @@ function vaultNetwork(project: ChainProject, deployment: VaultDeployment): Vault
   return [{ network: network.testnet ? `${CHAIN_NAMES[network.chain]} testnet` : CHAIN_NAMES[network.chain], symbol }];
 }
 
-/** The networks of the recorded vaults (monthly pool, then private bounty), each once, with its asset symbol when every vault on it agrees. @throws {never} */
+/** @throws {never} */
 export function projectChains(project: ChainProject): ProjectChain[] {
   const deployments = [...(project.escrow?.deployments ?? []), ...(project.securityBounty?.settlement?.deployments ?? [])];
   return projectNetworks(deployments.flatMap((deployment) => vaultNetwork(project, deployment))).map(({ network, symbol }) => ({ name: network, symbol: symbol === "" ? null : symbol }));
 }
 
-/** A website as the project page shows it: host without `www.`, then the path unless it is `/`, then the query. @throws {never} */
+/** @throws {never} */
 export function websiteLabel(url: string): string {
   const parsed = URL.parse(url);
   if (parsed === null) return url;

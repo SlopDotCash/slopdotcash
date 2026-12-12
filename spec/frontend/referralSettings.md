@@ -82,11 +82,12 @@ pure def sometimesFailedPreservesLink(s: Settings): bool = s.notice == SaveFaile
 
 ### The claim surface renders only for an enabled program whose posting is activated
 
-The owner deferred referrals from launch on 27 October 2026: the accrual
-mode stays off and the program flag false. The claim surface of
-`src/ReferralClaims.tsx` renders only when the server reports the program
-enabled and the [referral program](../settlement/referrals.md) has reached
-its activated posting mode; otherwise it is absent, with no disabled control
+The owner deferred referrals from launch on 27 October 2026, and only the
+owner's activation of the `Posting` mode ends the deferral. The claim surface
+of `src/ReferralClaims.tsx` renders only when the server reports the program
+enabled, which it does once an accrual file filed in `Posting` mode exists,
+and the [referral program](../settlement/referrals.md) has reached its
+activated posting mode; otherwise it is absent, with no disabled control
 or placeholder. A new account or a sign-out hides it until the program is
 observed again. Modelling the claim lifetime (its lock, storage failure and
 late result, retained as `ui_referral_claim_lifetime`) is deferred until the

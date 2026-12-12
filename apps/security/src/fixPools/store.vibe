@@ -1,0 +1,797 @@
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"; spec/security/fixPools.md, "Opening and monthly rollovers require fresh finalized vault funds from the funding observer"; spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"; spec/security/fixPools.md, "Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify"; spec/security/fixPools.md, "Privacy, budget conservation, slot integrity and permanence hold in every reachable state"
+import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { ConstraintViolation, D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
+import type { Event, FeeMode, FixProgramme, FixSlot, FundingSnapshot } from "../../gen/security__fixPools.ts"
+import { NotAState, Rejected, Schemas, apply, decodeState, declassifyPublishedFinding, earlierRecord, emptySlot, fundingObserver, initial, noFunds } from "../../gen/security__fixPools.effect.vibe"
+import { githubNumber } from "../privacy/reads.vibe"
+import { signedIn } from "../sender.auth.vibe"
+import {
+  type FixPoolFeeModeText,
+  type FixPoolKindText,
+  type PrivateFixSlotView,
+  type PublicFixProgrammeView,
+  type PublicFixSlotView,
+  feeModeToText,
+  fixAwardShares,
+  kindToText,
+  limbsToMinor,
+  minorToLimbs,
+  reservedMinorForShares,
+  stageToText,
+  statusToText,
+  textToFeeMode,
+  textToKind,
+  textToStage,
+  textToStatus,
+  textToVisibility,
+  validCanonicalMinor,
+  validGithubId,
+  validPositiveMinor,
+  validProgrammeId,
+  validSha256Hex,
+  validVulnerabilityId,
+  visibilityToText,
+} from "./types.ts"
+
+export error FixPoolRefused {
+  status: number
+  code: string
+  message: string
+}
+
+schema ProgrammeRow {
+  id: string
+  project_id: string
+  kind: string
+  status: string
+  fee_mode: string
+  asset: string
+  pool_budget_minor: string
+  default_award_minor: string
+  monthly_budget_minor: string
+  monthly_price_minor: string
+  active_month: number
+  month_spend_minor: string
+  committed_minor: string
+  open_reserved_minor: string
+  funding_finalized: number
+  funding_observed_at: string | null
+  funding_asset: string
+  funding_free_minor: string
+  sponsor_github_id: string
+  reviewer_github_ids: string
+  revision: number
+}
+
+schema MonthRow {
+  month: number
+}
+
+schema PublicSlotRow {
+  id: string
+  slot_index: number
+  fixed_award_minor: string
+  fix_stage: string
+  visibility: string
+  accepted_month: number
+  settled_receipt_id: string | null
+  public_finding_sha256: string | null
+  disclosed_finding: string | null
+}
+
+schema FullSlotRow {
+  id: string
+  slot_index: number
+  private_finding: string
+  finding_sha256: string
+  fixed_award_minor: string
+  fix_stage: string
+  visibility: string
+  fix_author_github_id: string | null
+  submitted_patch_sha256: string | null
+  accepted_patch_sha256: string | null
+  accepted_by_github_id: string | null
+  accepted_month: number
+  settled_receipt_id: string | null
+  revision: number
+}
+
+schema IdRow {
+  id: string
+}
+
+export interface ConfigureFixProgrammeInput {
+  readonly id: string
+  readonly projectId: string
+  readonly sponsorGithubId: string
+  readonly reviewerGithubIds: ReadonlyArray<string>
+  readonly kind: FixPoolKindText
+  readonly feeMode: FixPoolFeeModeText
+  readonly asset: string
+  readonly poolBudgetMinor: string
+  readonly defaultAwardMinor: string
+  readonly monthlyBudgetMinor: string
+  readonly monthlyPriceMinor: string
+  readonly idempotencyKey: string
+}
+
+export interface ObserveFundingInput {
+  readonly programmeId: string
+  readonly observerId: number
+  readonly finalized: boolean
+  readonly observedAtMs: number
+  readonly asset: string
+  readonly freeMinor: string
+  readonly idempotencyKey: string
+}
+
+export interface RegisterVulnerabilityInput {
+  readonly programmeId: string
+  readonly vulnerabilityId: string
+  readonly slotIndex: number
+  readonly reviewerGithubId: string
+  readonly privateFinding: string
+  readonly fixedAwardMinor: string
+  readonly idempotencyKey: string
+}
+
+export interface SubmitFixInput {
+  readonly programmeId: string
+  readonly slotIndex: number
+  readonly fixerGithubId: string
+  readonly patchSha256: string
+  readonly idempotencyKey: string
+}
+
+export interface ReviewFixInput {
+  readonly programmeId: string
+  readonly slotIndex: number
+  readonly reviewerGithubId: string
+  readonly patchSha256: string
+  readonly idempotencyKey: string
+}
+
+export interface SettlePayoutInput {
+  readonly programmeId: string
+  readonly slotIndex: number
+  readonly observerId: number
+  readonly receiptId: string
+  readonly grossMinor: string
+  readonly finalized: boolean
+  readonly idempotencyKey: string
+}
+
+interface LoadedProgramme {
+  readonly row: ProgrammeRow
+  readonly slots: ReadonlyArray<FullSlotRow>
+  readonly reviewers: ReadonlyArray<string>
+  readonly digests: ReadonlyMap<string, number>
+  readonly receipts: ReadonlyMap<string, number>
+  readonly model: FixProgramme
+}
+
+const minIdempotencyLength = 8
+const maxIdempotencyLength = 128
+const maxFindingBytes = 65_536
+
+effect function refuse(status: number, code: string, message: string): never!FixPoolRefused {
+  throw new FixPoolRefused({ status, code, message })
+}
+
+function validIdempotencyKey(value: string): boolean {
+  return value.length >= minIdempotencyLength && value.length <= maxIdempotencyLength
+}
+
+function intern(table: Map<string, number>, key: string | null): number {
+  if (key === null || key === "") return 0
+  const existing = table.get(key)
+  if (existing !== undefined) return existing
+  const next = table.size + 1
+  table.set(key, next)
+  return next
+}
+
+function nextIdFor(table: ReadonlyMap<string, number>, key: string): number {
+  return table.get(key) ?? table.size + 1
+}
+
+effect function parseReviewers(text: string): ReadonlyArray<string>!RowMismatch {
+  const parsed = try Effect.try({
+    try: () => JSON.parse(text) as unknown,
+    catch: () => new RowMismatch({ text: "security_fix_programmes.reviewer_github_ids", issue: "not JSON" }),
+  })
+  if (!Array.isArray(parsed) || !parsed.every((item) => typeof item === "string" && validGithubId(item))) {
+    throw new RowMismatch({ text: "security_fix_programmes.reviewer_github_ids", issue: "invalid reviewer list" })
+  }
+  return parsed
+}
+
+function uniqueSortedNumbers(ids: ReadonlyArray<string>): number[] {
+  const seen = new Set<number>()
+  for (const id of ids) {
+    const parsed = githubNumber(id)
+    if (parsed > 0) seen.add(parsed)
+  }
+  return [...seen].sort((a, b) => a - b)
+}
+
+effect function decodeSecretFinding(text: string) {
+  return Schema.decodeUnknownEffect(Schemas.SecretFinding)(text) catch effect () => {
+    return try refuse(400, "invalid_finding", "private finding text is invalid")
+  }
+}
+
+effect function slotModelOf(slot: FullSlotRow | undefined, digests: Map<string, number>, receipts: Map<string, number>) {
+  if (slot === undefined) return emptySlot
+  const stage = textToStage[slot.fix_stage as keyof typeof textToStage]
+  const visibility = textToVisibility[slot.visibility as keyof typeof textToVisibility]
+  if (stage === undefined || visibility === undefined) {
+    throw new RowMismatch({ text: "security_fix_vulnerabilities", issue: "unknown stage or visibility" })
+  }
+  const secretFinding = try decodeSecretFinding(slot.private_finding)
+  return {
+    finding: secretFinding,
+    findingDigest: intern(digests, slot.finding_sha256),
+    fixedAward: minorToLimbs(slot.fixed_award_minor),
+    stage,
+    visibility,
+    fixAuthor: slot.fix_author_github_id === null ? 0 : githubNumber(slot.fix_author_github_id),
+    submittedDigest: intern(digests, slot.submitted_patch_sha256),
+    acceptedDigest: intern(digests, slot.accepted_patch_sha256),
+    acceptedMonth: slot.accepted_month,
+    settledReceipt: intern(receipts, slot.settled_receipt_id),
+  } satisfies FixSlot
+}
+
+effect function loadProgramme(programmeId: string) {
+  const row = try first(
+    ProgrammeRow,
+    sql`SELECT id, project_id, kind, status, fee_mode, asset, pool_budget_minor, default_award_minor, monthly_budget_minor, monthly_price_minor, active_month, month_spend_minor, committed_minor, open_reserved_minor, funding_finalized, funding_observed_at, funding_asset, funding_free_minor, sponsor_github_id, reviewer_github_ids, revision FROM security_fix_programmes WHERE id = ${programmeId}`,
+  )
+  if (row === undefined) return try refuse(404, "programme_not_found", "fix programme not found")
+  const monthRows = try rows(MonthRow, sql`SELECT month FROM security_fix_programme_months WHERE programme_id = ${programmeId} ORDER BY month`)
+  const slotRows = try rows(
+    FullSlotRow,
+    sql`SELECT id, slot_index, private_finding, finding_sha256, fixed_award_minor, fix_stage, visibility, fix_author_github_id, submitted_patch_sha256, accepted_patch_sha256, accepted_by_github_id, accepted_month, settled_receipt_id, revision FROM security_fix_vulnerabilities WHERE programme_id = ${programmeId} ORDER BY slot_index`,
+  )
+  const kind = textToKind[row.kind as keyof typeof textToKind]
+  const status = textToStatus[row.status as keyof typeof textToStatus]
+  const feeMode = textToFeeMode[row.fee_mode as keyof typeof textToFeeMode]
+  if (kind === undefined || status === undefined || feeMode === undefined) {
+    throw new RowMismatch({ text: "security_fix_programmes", issue: "invalid enum column" })
+  }
+  const reviewers = try parseReviewers(row.reviewer_github_ids)
+  const digests = new Map<string, number>()
+  const receipts = new Map<string, number>()
+  const firstRow = slotRows.find((item) => item.slot_index === 1)
+  const secondRow = slotRows.find((item) => item.slot_index === 2)
+  const observedAtMs = row.funding_observed_at === null ? 0 : millisOf(row.funding_observed_at)
+  const nowMs = try Clock.currentTimeMillis
+  const clockMs = Math.max(nowMs, observedAtMs, initial.clockMs)
+  const funds: FundingSnapshot = row.funding_observed_at === null
+    ? noFunds
+    : { finalized: row.funding_finalized === 1, observedAt: observedAtMs, asset: row.funding_asset, free: minorToLimbs(row.funding_free_minor) }
+  const candidate: FixProgramme = {
+    project: row.project_id,
+    kind,
+    status,
+    feeOnTop: feeMode === "SponsorOnTop15",
+    feeMode,
+    asset: row.asset,
+    poolBudget: minorToLimbs(row.pool_budget_minor),
+    defaultAward: minorToLimbs(row.default_award_minor),
+    monthlyBudget: minorToLimbs(row.monthly_budget_minor),
+    monthlyPrice: minorToLimbs(row.monthly_price_minor),
+    activeMonth: row.active_month,
+    monthSpend: minorToLimbs(row.month_spend_minor),
+    monthsRecorded: monthRows.map((entry) => entry.month),
+    committed: minorToLimbs(row.committed_minor),
+    openReserved: minorToLimbs(row.open_reserved_minor),
+    funds,
+    clockMs,
+    revision: row.revision,
+    sponsor: githubNumber(row.sponsor_github_id),
+    reviewers: uniqueSortedNumbers(reviewers),
+    first: try slotModelOf(firstRow, digests, receipts),
+    second: try slotModelOf(secondRow, digests, receipts),
+  }
+  const model = decodeState(candidate) catch effect (error) => {
+    if (error instanceof NotAState) throw new RowMismatch({ text: "security_fix_programmes", issue: "stored state breaks invariants" })
+    throw error
+  }
+  return { row, slots: slotRows, reviewers, digests, receipts, model } satisfies LoadedProgramme
+}
+
+effect function stepModel(state: FixProgramme, event: Event, by: number, code: string, message: string) {
+  return apply(state, event, signedIn(by)) catch effect (error) => {
+    if (error instanceof Rejected) return try refuse(409, code, message)
+    throw error
+  }
+}
+
+effect function runBatch(statements: ReadonlyArray<ReturnType<typeof sql>>, conflictCode: string, conflictMessage: string) {
+  return (try D1).batch(statements) catch effect (error) => {
+    if (error instanceof ConstraintViolation) return try refuse(409, conflictCode, conflictMessage)
+    throw error
+  }
+}
+
+effect function configureInternal(input: ConfigureFixProgrammeInput, historicalRecorderId?: number) {
+  if (!validProgrammeId(input.id)) return try refuse(400, "invalid_programme_id", "programme id must start with sfp_")
+  if (!validGithubId(input.sponsorGithubId)) return try refuse(400, "invalid_sponsor", "sponsor github id must be positive")
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (input.reviewerGithubIds.length === 0 || !input.reviewerGithubIds.every(validGithubId)) {
+    return try refuse(400, "invalid_reviewers", "at least one valid reviewer github id is required")
+  }
+  if (!validCanonicalMinor(input.poolBudgetMinor) || !validPositiveMinor(input.defaultAwardMinor) || !validCanonicalMinor(input.monthlyBudgetMinor) || !validCanonicalMinor(input.monthlyPriceMinor)) {
+    return try refuse(400, "invalid_amount", "programme amounts must be canonical integer minor units")
+  }
+  const kind = textToKind[input.kind]
+  const feeMode: FeeMode = textToFeeMode[input.feeMode]
+  if (historicalRecorderId === undefined && feeMode !== "SponsorOnTop15") {
+    return try refuse(400, "fee_mode_unapproved", "new security fix pools and continuous monthly programmes charge the 15% security fee on top")
+  }
+  if (historicalRecorderId !== undefined && historicalRecorderId !== earlierRecord) {
+    return try refuse(403, "recorder_only", "only the registry history recorder may record an earlier 75/25 programme")
+  }
+  const sponsor = githubNumber(input.sponsorGithubId)
+  const reviewerNumbers = uniqueSortedNumbers(input.reviewerGithubIds)
+  const uniqueReviewers = reviewerNumbers.map((id) => String(id))
+  const draftState: FixProgramme = { ...initial, sponsor, reviewers: reviewerNumbers }
+  const startState = historicalRecorderId === undefined
+    ? draftState
+    : try stepModel(draftState, { type: "recordEarlierProgramme" }, historicalRecorderId, "cannot_record_earlier_programme", "only an unpublished draft may record an earlier programme")
+  const next = try stepModel(
+    startState,
+    {
+      type: "configure",
+      project: input.projectId,
+      kind,
+      feeMode,
+      asset: input.asset,
+      poolBudget: minorToLimbs(input.poolBudgetMinor),
+      defaultAward: minorToLimbs(input.defaultAwardMinor),
+      monthlyBudget: minorToLimbs(input.monthlyBudgetMinor),
+      monthlyPrice: minorToLimbs(input.monthlyPriceMinor),
+    },
+    sponsor,
+    "invalid_programme_terms",
+    "fix programme terms violate fee split or budget rules",
+  )
+  const at = try isoNow()
+  const detail = JSON.stringify({ kind: input.kind, feeMode: input.feeMode, asset: input.asset })
+  try runBatch(
+    [
+      sql`INSERT INTO security_fix_programmes (id, project_id, kind, status, fee_mode, asset, pool_budget_minor, default_award_minor, monthly_budget_minor, monthly_price_minor, active_month, month_spend_minor, committed_minor, open_reserved_minor, funding_finalized, funding_observed_at, funding_asset, funding_free_minor, sponsor_github_id, reviewer_github_ids, revision, created_at, updated_at) VALUES (${input.id}, ${next.project}, ${kindToText[next.kind]}, ${statusToText[next.status === "Draft" ? "Paused" : next.status]}, ${feeModeToText[next.feeMode]}, ${next.asset}, ${limbsToMinor(next.poolBudget)}, ${limbsToMinor(next.defaultAward)}, ${limbsToMinor(next.monthlyBudget)}, ${limbsToMinor(next.monthlyPrice)}, ${next.activeMonth}, ${limbsToMinor(next.monthSpend)}, ${limbsToMinor(next.committed)}, ${limbsToMinor(next.openReserved)}, 0, NULL, '', '0', ${input.sponsorGithubId}, ${JSON.stringify(uniqueReviewers)}, ${next.revision}, ${at}, ${at})`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${input.id}, ${next.revision}, 'configure', ${input.sponsorGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "programme_exists",
+    "fix programme already exists or idempotency key conflicts",
+  )
+  return try readPublicFixProgramme(input.id)
+}
+
+export effect function configureFixProgramme(input: ConfigureFixProgrammeInput) {
+  return try configureInternal(input)
+}
+
+export effect function recordEarlierFixProgramme(input: ConfigureFixProgrammeInput, recorderId: number) {
+  return try configureInternal(input, recorderId)
+}
+
+export effect function observeFixProgrammeFunding(input: ObserveFundingInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validCanonicalMinor(input.freeMinor)) return try refuse(400, "invalid_amount", "funding free balance must be canonical integer minor units")
+  if (input.observerId !== fundingObserver) return try refuse(403, "observer_only", "only the server funding observer may record vault snapshots")
+  const loaded = try loadProgramme(input.programmeId)
+  const snapshot: FundingSnapshot = {
+    finalized: input.finalized,
+    observedAt: input.observedAtMs,
+    asset: input.asset,
+    free: minorToLimbs(input.freeMinor),
+  }
+  const next = try stepModel(loaded.model, { type: "observeFunding", snapshot }, input.observerId, "stale_funding_observation", "funding snapshot must advance monotonically and not lie in the future")
+  const observedIso = try isoAt(next.funds.observedAt)
+  const at = try isoNow()
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET funding_finalized = ${next.funds.finalized ? 1 : 0}, funding_observed_at = ${observedIso}, funding_asset = ${next.funds.asset}, funding_free_minor = ${limbsToMinor(next.funds.free)}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+    ],
+    "stale_revision",
+    "fix programme changed while recording funding snapshot",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "fix programme changed while recording funding snapshot")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function openFixProgramme(programmeId: string, sponsorGithubId: string, idempotencyKey: string) {
+  if (!validIdempotencyKey(idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  const loaded = try loadProgramme(programmeId)
+  const by = githubNumber(sponsorGithubId)
+  const next = try stepModel(loaded.model, { type: "openProgramme" }, by, "cannot_open_programme", "opening requires sponsor authority and fresh finalized vault funds covering the default award")
+  const at = try isoNow()
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET status = 'open', revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'open', ${sponsorGithubId}, ${idempotencyKey}, '{}', ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "programme revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function pauseFixProgramme(programmeId: string, sponsorGithubId: string, idempotencyKey: string) {
+  if (!validIdempotencyKey(idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  const loaded = try loadProgramme(programmeId)
+  const by = githubNumber(sponsorGithubId)
+  const next = try stepModel(loaded.model, { type: "pauseProgramme" }, by, "cannot_pause_programme", "only the sponsor may pause an open programme")
+  const at = try isoNow()
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET status = 'paused', revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'pause', ${sponsorGithubId}, ${idempotencyKey}, '{}', ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "programme revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function closeFixProgramme(programmeId: string, sponsorGithubId: string, idempotencyKey: string) {
+  if (!validIdempotencyKey(idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  const loaded = try loadProgramme(programmeId)
+  const by = githubNumber(sponsorGithubId)
+  const next = try stepModel(loaded.model, { type: "closeProgramme" }, by, "cannot_close_programme", "only the sponsor may close an open or paused programme")
+  const at = try isoNow()
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET status = 'closed', revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'close', ${sponsorGithubId}, ${idempotencyKey}, '{}', ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "programme revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function openContinuousMonth(programmeId: string, sponsorGithubId: string, month: number, idempotencyKey: string) {
+  if (!validIdempotencyKey(idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!Number.isSafeInteger(month) || month <= 0) return try refuse(400, "invalid_month", "month must be a positive integer")
+  const loaded = try loadProgramme(programmeId)
+  const by = githubNumber(sponsorGithubId)
+  const next = try stepModel(loaded.model, { type: "openMonth", month }, by, "cannot_open_month", "opening a continuous month requires sponsor authority, an open continuous programme, a strictly newer month, and fresh finalized funds covering the monthly budget")
+  const at = try isoNow()
+  const observedIso = loaded.row.funding_observed_at ?? at
+  const detail = JSON.stringify({ month })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET active_month = ${next.activeMonth}, month_spend_minor = '0', revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`INSERT INTO security_fix_programme_months (programme_id, month, monthly_budget_minor, monthly_price_minor, opened_by_github_id, funding_observed_at, opened_at) VALUES (${loaded.row.id}, ${month}, ${loaded.row.monthly_budget_minor}, ${loaded.row.monthly_price_minor}, ${sponsorGithubId}, ${observedIso}, ${at})`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'open-month', ${sponsorGithubId}, ${idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "month_conflict",
+    "continuous month already recorded or revision conflict",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "programme revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function registerKnownVulnerability(input: RegisterVulnerabilityInput) {
+  if (!validVulnerabilityId(input.vulnerabilityId)) return try refuse(400, "invalid_vulnerability_id", "vulnerability id must start with sfv_")
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validPositiveMinor(input.fixedAwardMinor)) return try refuse(400, "invalid_amount", "fixed award must be positive integer minor units")
+  const trimmedFinding = input.privateFinding.trim()
+  const byteLength = new TextEncoder().encode(input.privateFinding).length
+  if (trimmedFinding.length === 0 || byteLength > maxFindingBytes) {
+    return try refuse(400, "invalid_finding", "private finding must be non-empty and at most 65536 bytes")
+  }
+  const loaded = try loadProgramme(input.programmeId)
+  const by = githubNumber(input.reviewerGithubId)
+  const findingSha256 = try sha256Hex(input.privateFinding)
+  const findingDigest = nextIdFor(loaded.digests, findingSha256)
+  const secretFinding = try decodeSecretFinding(input.privateFinding)
+  const next = try stepModel(
+    loaded.model,
+    {
+      type: "registerVulnerability",
+      slotId: input.slotIndex,
+      finding: secretFinding,
+      findingDigest,
+      award: minorToLimbs(input.fixedAwardMinor),
+    },
+    by,
+    "cannot_register_vulnerability",
+    "registering a known vulnerability requires reviewer authority, an open slot, and a valid fixed award within budget",
+  )
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, vulnerabilityId: input.vulnerabilityId, fixedAwardMinor: input.fixedAwardMinor })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`INSERT INTO security_fix_vulnerabilities (id, programme_id, slot_index, private_finding, finding_sha256, fixed_award_minor, fix_stage, visibility, fix_author_github_id, submitted_patch_sha256, accepted_patch_sha256, accepted_by_github_id, accepted_month, settled_receipt_id, revision, created_at, updated_at) VALUES (${input.vulnerabilityId}, ${loaded.row.id}, ${input.slotIndex}, ${input.privateFinding}, ${findingSha256}, ${input.fixedAwardMinor}, 'open', 'private', NULL, NULL, NULL, NULL, 0, NULL, 1, ${at}, ${at})`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'register-vulnerability', ${input.reviewerGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+      sql`INSERT INTO security_fix_pool_access_log (programme_id, vulnerability_id, actor_github_id, actor_role, access_kind, created_at) VALUES (${loaded.row.id}, ${input.vulnerabilityId}, ${input.reviewerGithubId}, 'reviewer', 'write', ${at})`,
+    ],
+    "slot_conflict",
+    "slot already occupied or revision conflict",
+  )
+  if (results[0]?.changes !== 1) return try refuse(409, "stale_revision", "programme revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function submitVulnerabilityFix(input: SubmitFixInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validGithubId(input.fixerGithubId)) return try refuse(400, "invalid_actor", "fixer github id must be positive")
+  if (!validSha256Hex(input.patchSha256)) return try refuse(400, "invalid_patch_digest", "patch digest must be 64 lowercase hex characters")
+  const loaded = try loadProgramme(input.programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === input.slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const by = githubNumber(input.fixerGithubId)
+  const patchDigest = nextIdFor(loaded.digests, input.patchSha256)
+  const next = try stepModel(loaded.model, { type: "submitFix", slotId: input.slotIndex, patchDigest }, by, "cannot_submit_fix", "fix submission requires an open programme and an open vulnerability slot")
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, patchSha256: input.patchSha256 })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET fix_stage = 'fix-submitted', fix_author_github_id = ${input.fixerGithubId}, submitted_patch_sha256 = ${input.patchSha256}, revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'submit-fix', ${input.fixerGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "stale_revision", "programme or slot revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function rejectVulnerabilityFix(programmeId: string, slotIndex: number, reviewerGithubId: string, idempotencyKey: string) {
+  if (!validIdempotencyKey(idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  const loaded = try loadProgramme(programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const by = githubNumber(reviewerGithubId)
+  const next = try stepModel(loaded.model, { type: "rejectFix", slotId: slotIndex }, by, "cannot_reject_fix", "rejecting a candidate fix requires reviewer authority on a submitted fix")
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET fix_stage = 'open', fix_author_github_id = NULL, submitted_patch_sha256 = NULL, revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'reject-fix', ${reviewerGithubId}, ${idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "stale_revision", "programme or slot revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function acceptVulnerabilityFix(input: ReviewFixInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validSha256Hex(input.patchSha256)) return try refuse(400, "invalid_patch_digest", "patch digest must be 64 lowercase hex characters")
+  const loaded = try loadProgramme(input.programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === input.slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const by = githubNumber(input.reviewerGithubId)
+  const patchDigest = nextIdFor(loaded.digests, input.patchSha256)
+  const next = try stepModel(loaded.model, { type: "acceptFix", slotId: input.slotIndex, patchDigest }, by, "cannot_accept_fix", "accepting a fix requires an independent reviewer, matching patch digest, fresh finalized funds, and remaining budget")
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, patchSha256: input.patchSha256, fixedAwardMinor: slotRow.fixed_award_minor, acceptedMonth: next.activeMonth })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET committed_minor = ${limbsToMinor(next.committed)}, open_reserved_minor = ${limbsToMinor(next.openReserved)}, month_spend_minor = ${limbsToMinor(next.monthSpend)}, revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET fix_stage = 'fix-accepted', accepted_patch_sha256 = ${input.patchSha256}, accepted_by_github_id = ${input.reviewerGithubId}, accepted_month = ${next.activeMonth}, revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'accept-fix', ${input.reviewerGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "stale_revision", "programme or slot revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function shipVulnerabilityFix(input: ReviewFixInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validSha256Hex(input.patchSha256)) return try refuse(400, "invalid_patch_digest", "patch digest must be 64 lowercase hex characters")
+  const loaded = try loadProgramme(input.programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === input.slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const by = githubNumber(input.reviewerGithubId)
+  const shippedDigest = nextIdFor(loaded.digests, input.patchSha256)
+  const next = try stepModel(loaded.model, { type: "shipFix", slotId: input.slotIndex, shippedDigest }, by, "cannot_ship_fix", "shipping requires reviewer authority and an accepted fix with matching digest")
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, shippedDigest: input.patchSha256 })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET fix_stage = 'shipped', revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'ship-fix', ${input.reviewerGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "stale_revision", "programme or slot revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function discloseVulnerabilityFinding(input: ReviewFixInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validSha256Hex(input.patchSha256)) return try refuse(400, "invalid_patch_digest", "approved digest must be 64 lowercase hex characters")
+  const loaded = try loadProgramme(input.programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === input.slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const by = githubNumber(input.reviewerGithubId)
+  const approvedDigest = nextIdFor(loaded.digests, input.patchSha256)
+  const next = try stepModel(loaded.model, { type: "discloseFinding", slotId: input.slotIndex, approvedDigest }, by, "cannot_disclose_before_ship", "a known vulnerability stays private until its accepted fix has shipped and disclosure is approved")
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, approvedDigest: input.patchSha256 })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET visibility = 'disclosed', revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision}`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'disclose-finding', ${input.reviewerGithubId}, ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "stale_revision",
+    "programme revision or idempotency key conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "stale_revision", "programme or slot revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function settleVulnerabilityPayout(input: SettlePayoutInput) {
+  if (!validIdempotencyKey(input.idempotencyKey)) return try refuse(400, "invalid_idempotency_key", "idempotency key length must be 8 to 128")
+  if (!validPositiveMinor(input.grossMinor)) return try refuse(400, "invalid_amount", "payout gross must be positive integer minor units")
+  if (input.receiptId.trim() === "") return try refuse(400, "invalid_receipt", "payout receipt id is required")
+  if (input.observerId !== fundingObserver) return try refuse(403, "observer_only", "only the server funding observer may settle payouts")
+  const loaded = try loadProgramme(input.programmeId)
+  const slotRow = loaded.slots.find((item) => item.slot_index === input.slotIndex)
+  if (slotRow === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const receipt = nextIdFor(loaded.receipts, input.receiptId)
+  const next = try stepModel(
+    loaded.model,
+    {
+      type: "settleFixPayout",
+      slotId: input.slotIndex,
+      payout: { receipt, gross: minorToLimbs(input.grossMinor), finalized: input.finalized },
+    },
+    input.observerId,
+    "cannot_settle_payout",
+    "payout settlement requires finalized exact-amount evidence for an unsettled accepted fix",
+  )
+  const at = try isoNow()
+  const detail = JSON.stringify({ slotIndex: input.slotIndex, receiptId: input.receiptId, grossMinor: input.grossMinor })
+  const results = try runBatch(
+    [
+      sql`UPDATE security_fix_programmes SET open_reserved_minor = ${limbsToMinor(next.openReserved)}, funding_free_minor = ${limbsToMinor(next.funds.free)}, revision = ${next.revision}, updated_at = ${at} WHERE id = ${loaded.row.id} AND revision = ${loaded.row.revision}`,
+      sql`UPDATE security_fix_vulnerabilities SET settled_receipt_id = ${input.receiptId}, revision = revision + 1, updated_at = ${at} WHERE id = ${slotRow.id} AND revision = ${slotRow.revision} AND settled_receipt_id IS NULL`,
+      sql`INSERT INTO security_fix_pool_events (programme_id, programme_revision, kind, actor_github_id, idempotency_key, detail, created_at) VALUES (${loaded.row.id}, ${next.revision}, 'settle-payout', 'funding-observer', ${input.idempotencyKey}, ${detail}, ${at})`,
+    ],
+    "payout_already_settled",
+    "payout already settled or revision conflict",
+  )
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) return try refuse(409, "payout_already_settled", "payout already settled or revision conflict")
+  return try readPublicFixProgramme(loaded.row.id)
+}
+
+export effect function readPublicFixProgramme(programmeId: string) {
+  const row = try first(
+    ProgrammeRow,
+    sql`SELECT id, project_id, kind, status, fee_mode, asset, pool_budget_minor, default_award_minor, monthly_budget_minor, monthly_price_minor, active_month, month_spend_minor, committed_minor, open_reserved_minor, funding_finalized, funding_observed_at, funding_asset, funding_free_minor, sponsor_github_id, reviewer_github_ids, revision FROM security_fix_programmes WHERE id = ${programmeId}`,
+  )
+  if (row === undefined) return try refuse(404, "programme_not_found", "fix programme not found")
+  const monthRows = try rows(MonthRow, sql`SELECT month FROM security_fix_programme_months WHERE programme_id = ${programmeId} ORDER BY month`)
+  const slotRows = try rows(
+    PublicSlotRow,
+    sql`SELECT id, slot_index, fixed_award_minor, fix_stage, visibility, accepted_month, settled_receipt_id, CASE WHEN fix_stage = 'shipped' AND visibility = 'disclosed' THEN finding_sha256 ELSE NULL END AS public_finding_sha256, CASE WHEN fix_stage = 'shipped' AND visibility = 'disclosed' THEN private_finding ELSE NULL END AS disclosed_finding FROM security_fix_vulnerabilities WHERE programme_id = ${programmeId} ORDER BY slot_index`,
+  )
+  const kind = textToKind[row.kind as keyof typeof textToKind]
+  const status = textToStatus[row.status as keyof typeof textToStatus]
+  const feeMode = textToFeeMode[row.fee_mode as keyof typeof textToFeeMode]
+  if (kind === undefined || status === undefined || feeMode === undefined) {
+    throw new RowMismatch({ text: "security_fix_programmes", issue: "invalid stored programme enum" })
+  }
+  const slots: Array<PublicFixSlotView> = []
+  for (const slot of slotRows) {
+    const shares = fixAwardShares(slot.fixed_award_minor, feeMode)
+    const stage = textToStage[slot.fix_stage as keyof typeof textToStage]
+    const visibility = textToVisibility[slot.visibility as keyof typeof textToVisibility]
+    if (shares === undefined || stage === undefined || visibility === undefined) {
+      throw new RowMismatch({ text: "security_fix_vulnerabilities", issue: "invalid stored slot" })
+    }
+    const secret = try decodeSecretFinding(slot.disclosed_finding ?? "")
+    const modelSlot: FixSlot = { ...emptySlot, finding: secret, stage, visibility }
+    const published = declassifyPublishedFinding(modelSlot)
+    slots.push({
+      id: slot.id,
+      slotIndex: slot.slot_index,
+      fixedAwardMinor: slot.fixed_award_minor,
+      reservedMinor: reservedMinorForShares(shares, feeMode),
+      shares,
+      stage: stageToText[stage],
+      visibility: visibilityToText[visibility],
+      acceptedMonth: slot.accepted_month,
+      settledReceiptId: slot.settled_receipt_id,
+      findingSha256: published === "" ? null : slot.public_finding_sha256,
+      disclosedFinding: published === "" ? null : published,
+    })
+  }
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    kind: kindToText[kind],
+    status: statusToText[status],
+    feeMode: feeModeToText[feeMode],
+    asset: row.asset,
+    poolBudgetMinor: row.pool_budget_minor,
+    defaultAwardMinor: row.default_award_minor,
+    monthlyBudgetMinor: row.monthly_budget_minor,
+    monthlyPriceMinor: row.monthly_price_minor,
+    activeMonth: row.active_month,
+    monthSpendMinor: row.month_spend_minor,
+    monthsRecorded: monthRows.map((entry) => entry.month),
+    committedMinor: row.committed_minor,
+    openReservedMinor: row.open_reserved_minor,
+    fundingFinalized: row.funding_finalized === 1,
+    fundingObservedAt: row.funding_observed_at,
+    fundingAsset: row.funding_asset,
+    fundingFreeMinor: row.funding_free_minor,
+    revision: row.revision,
+    slots,
+  } satisfies PublicFixProgrammeView
+}
+
+export effect function listPublicFixProgrammes(projectId?: string) {
+  const found = projectId === undefined
+    ? try rows(IdRow, sql`SELECT id FROM security_fix_programmes ORDER BY created_at DESC, id ASC`)
+    : try rows(IdRow, sql`SELECT id FROM security_fix_programmes WHERE project_id = ${projectId} ORDER BY created_at DESC, id ASC`)
+  const views: Array<PublicFixProgrammeView> = []
+  for (const entry of found) {
+    views.push(try readPublicFixProgramme(entry.id))
+  }
+  return views
+}
+
+export effect function readPrivateVulnerability(programmeId: string, slotIndex: number, actorGithubId: string) {
+  if (!validGithubId(actorGithubId)) return try refuse(403, "forbidden", "private vulnerability access requires verified authority")
+  const loaded = try loadProgramme(programmeId)
+  const isSponsor = loaded.row.sponsor_github_id === actorGithubId
+  const isReviewer = loaded.reviewers.includes(actorGithubId)
+  if (!isSponsor && !isReviewer) {
+    return try refuse(403, "forbidden", "private vulnerability details are restricted to current programme authority")
+  }
+  const slot = loaded.slots.find((item) => item.slot_index === slotIndex)
+  if (slot === undefined) return try refuse(404, "slot_not_found", "known vulnerability slot not found")
+  const shares = fixAwardShares(slot.fixed_award_minor, loaded.model.feeMode)
+  const stage = textToStage[slot.fix_stage as keyof typeof textToStage]
+  const visibility = textToVisibility[slot.visibility as keyof typeof textToVisibility]
+  if (shares === undefined || stage === undefined || visibility === undefined) {
+    throw new RowMismatch({ text: "security_fix_vulnerabilities", issue: "invalid stored slot" })
+  }
+  const role = isReviewer ? "reviewer" : "sponsor"
+  const at = try isoNow()
+  try (try D1).run(
+    sql`INSERT INTO security_fix_pool_access_log (programme_id, vulnerability_id, actor_github_id, actor_role, access_kind, created_at) VALUES (${loaded.row.id}, ${slot.id}, ${actorGithubId}, ${role}, 'read', ${at})`,
+  )
+  return {
+    id: slot.id,
+    slotIndex: slot.slot_index,
+    fixedAwardMinor: slot.fixed_award_minor,
+    reservedMinor: reservedMinorForShares(shares, loaded.model.feeMode),
+    shares,
+    stage: stageToText[stage],
+    visibility: visibilityToText[visibility],
+    findingSha256: slot.finding_sha256,
+    privateFinding: slot.private_finding,
+    fixAuthorGithubId: slot.fix_author_github_id,
+    submittedPatchSha256: slot.submitted_patch_sha256,
+    acceptedPatchSha256: slot.accepted_patch_sha256,
+    acceptedByGithubId: slot.accepted_by_github_id,
+    acceptedMonth: slot.accepted_month,
+    settledReceiptId: slot.settled_receipt_id,
+  } satisfies PrivateFixSlotView
+}

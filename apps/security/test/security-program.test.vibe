@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import type { ExecutionContext } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { d1, sql } from "@repo/platform/d1"
+import { RowMismatch, d1, sql } from "@repo/platform/d1"
 import { Refused, outbound } from "@repo/platform/http"
 import { rolesFrom } from "@repo/platform/roles"
 import { Execution } from "@repo/platform/worker"
@@ -237,17 +237,17 @@ function funding(answer: Published) {
   return (answer.securityBounty as { readonly funding: unknown }).funding
 }
 
-function standardTerms(status: string) {
+function onTopTerms(status: string) {
   const { fundingPolicy: _afterApproval, ...terms } = fullTerms()
   return {
-    ...terms, status, split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" },
+    ...terms, status, split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" },
     capacity: { awards: 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." }, settlement: draftVault,
   }
 }
 
 effect function programChanges(program: Program.Shape) {
-  const draft = standardTerms("draft")
-  const opened = standardTerms("open")
+  const draft = onTopTerms("draft")
+  const opened = onTopTerms("open")
   program.funds.current = undefined
   const unfunded = try published(change(steward, "program-draft", draft, opened))
   program.funds.current = vault("1500000")
@@ -258,6 +258,11 @@ effect function programChanges(program: Program.Shape) {
   const unchanged = try published(change(steward, "program-draft", opened, opened))
   const approvedByConfigured = try published(change(configured, "slopdotcash", undefined, fullTerms()))
   const newFullAward = try published(change(steward, "program-new", undefined, fullTerms(), true))
+  const newStandard = try published(change(steward, "program-new", undefined, { ...fullTerms(), split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" } }, true))
+  try storedRevisions(program.world, "program-unpublished", [draft])
+  const draftEdited = try published(change(steward, "program-unpublished", draft, { ...draft, capacity: { ...draft.capacity, awards: 4 } }))
+  try storedRevisions(program.world, "program-republished", [draft, onTopTerms("paused")])
+  const returnedToDraft = try published(change(steward, "program-republished", onTopTerms("paused"), draft))
   try same({
     unfunded,
     prefunded: typeof prefunded === "string" ? prefunded : { status: (prefunded.securityBounty as { readonly status: unknown }).status, funding: (funding(prefunded) as { readonly state: unknown }).state },
@@ -265,6 +270,9 @@ effect function programChanges(program: Program.Shape) {
     unchanged: typeof unchanged === "string" ? unchanged : (unchanged.securityBounty as { readonly status: unknown }).status,
     approvedByConfigured: typeof approvedByConfigured === "string" ? approvedByConfigured : funding(approvedByConfigured),
     newFullAward,
+    newStandard,
+    draftEdited: typeof draftEdited === "string" ? draftEdited : (draftEdited.securityBounty as { readonly status: unknown }).status,
+    returnedToDraft,
   }, {
     unfunded: "FundingUnavailable",
     prefunded: { status: "open", funding: "verified-available" },
@@ -273,6 +281,81 @@ effect function programChanges(program: Program.Shape) {
     unchanged: "open",
     approvedByConfigured: { state: "pledged" },
     newFullAward: "NewSplitRestricted",
+    newStandard: "NewSplitRestricted",
+    draftEdited: "draft",
+    returnedToDraft: "A published bounty program cannot return to draft; close it instead",
+  })
+}
+
+function standardTerms(status: string) {
+  return { ...onTopTerms(status), split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } }
+}
+
+effect function earlierProgram(program: Program.Shape) {
+  program.funds.current = undefined
+  const paused = standardTerms("paused")
+  const revised = try published(change(steward, "intake-unpaid", paused, { ...paused, capacity: { ...paused.capacity, awards: 4 } }))
+  const switchedByOwner = try published(change(steward, "intake-unpaid", paused, onTopTerms("paused")))
+  const switchedByAdministrator = try published(change(administrator, "intake-unpaid", paused, onTopTerms("paused")))
+  const history = try programOf("intake-unpaid")
+  try same({
+    revised: typeof revised === "string" ? revised : (revised.securityBounty as { readonly split: unknown }).split,
+    switchedByOwner, switchedByAdministrator,
+    recorded: { feeOnTop: history.program.feeOnTop, split: history.program.offer.split, published: history.program.revision > 0 },
+  }, {
+    revised: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+    switchedByOwner: "SplitRestricted",
+    switchedByAdministrator: "SplitRestricted",
+    recorded: { feeOnTop: false, split: "StandardSplit", published: true },
+  })
+}
+
+effect function kept(projectId: string, next: unknown) {
+  const port = try SecurityProgramPublication
+  return Effect.map(port.keepsFeeMode({ projectId, next: manifestOf(projectId, next) }), () => "Kept") catch effect (error) => {
+    if (error instanceof ProgramRefused) return error.kind
+    throw error
+  }
+}
+
+effect function storedRevisions(world: World, projectId: string, terms: ReadonlyArray<unknown>) {
+  const at = new Date(Date.now() - 1000).toISOString()
+  const statements = terms.map((securityBounty, index) => world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,?,?,?,'Program terms',?,'administrator',?)")
+    .bind(projectId, index + 1, JSON.stringify(manifestOf(projectId, securityBounty)), String(index + 1).repeat(64), administrator, at))
+  try promise(() => world.db.batch(statements))
+}
+
+effect function feeModeKept(program: Program.Shape) {
+  const { world } = program
+  program.funds.current = undefined
+  const administratorOnEarlier = try kept("intake-unpaid", onTopTerms("paused"))
+  const administratorKeepsEarlier = try kept("intake-unpaid", { ...standardTerms("paused"), capacity: { ...standardTerms("paused").capacity, awards: 5 } })
+  const administratorNewStandard = try kept("program-admin-new", standardTerms("open"))
+  const administratorNewOnTop = try kept("program-admin-new", onTopTerms("open"))
+  try storedRevisions(world, "program-on-top", [onTopTerms("draft"), onTopTerms("open")])
+  const administratorOnTop = try kept("program-on-top", standardTerms("open"))
+  const administratorToDraft = try kept("program-on-top", onTopTerms("draft"))
+  const administratorNewDraft = try kept("program-admin-new", onTopTerms("draft"))
+  const onTopHistory = try programOf("program-on-top")
+  try storedRevisions(world, "program-switched", [standardTerms("draft"), onTopTerms("open")])
+  const switched = Effect.map(programOf("program-switched"), () => "Read") catch effect (error) => {
+    if (error instanceof RowMismatch) return error.issue
+    throw error
+  }
+  try same({
+    administratorOnEarlier, administratorKeepsEarlier, administratorNewStandard, administratorNewOnTop, administratorOnTop, administratorToDraft, administratorNewDraft,
+    onTop: { feeOnTop: onTopHistory.program.feeOnTop, split: onTopHistory.program.offer.split },
+    switched,
+  }, {
+    administratorOnEarlier: "SplitRestricted",
+    administratorKeepsEarlier: "Kept",
+    administratorNewStandard: "NewSplitRestricted",
+    administratorNewOnTop: "Kept",
+    administratorOnTop: "SplitRestricted",
+    administratorToDraft: "InvalidManifest",
+    administratorNewDraft: "Kept",
+    onTop: { feeOnTop: true, split: "FeeOnTop" },
+    switched: "changes whether the program charges the security fee on top",
   })
 }
 
@@ -455,10 +538,24 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }
   })
 
-  it.effect('A draft opens prefunded from its own fresh finalized vault, only an administrator changes the split, a configured administrator approves a full award and a program is never deleted (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
+  it.effect('A draft opens prefunded from its own fresh finalized vault, only an administrator changes the split, a configured administrator approves a full award and a program is never deleted or returned to draft once published (spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
     const program = try Program
     provide shellOf(program) {
       try programChanges(program)
+    }
+  })
+
+  it.effect('A program recorded before the fee-on-top decision keeps its 75/25 split through revisions and nobody switches it (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
+    const program = try Program
+    provide shellOf(program) {
+      try earlierProgram(program)
+    }
+  })
+
+  it.effect('An administrator revision keeps the fee mode, a new program charges the fee on top and the history refuses a stored switch (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
+    const program = try Program
+    provide shellOf(program) {
+      try feeModeKept(program)
     }
   })
 

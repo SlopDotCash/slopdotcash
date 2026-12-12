@@ -1,5 +1,9 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
+import { millisOf } from "@repo/platform/clock"
 import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
+import { closedReviewsCredit } from "../../../gen/points__reviews.effect.vibe"
+import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
+import { reviewExclusionReason } from "../../kernels/scoring/reviewBody.ts"
 import type { Collection } from "../../collect/run/pipeline.vibe"
 import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
 import type { CoverageSource } from "./inputs.vibe"
@@ -116,10 +120,26 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
 
 export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: ReadonlyArray<CoverageSource>): ReadonlyArray<AssemblyHold> {
   const held = new Set(holds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
-  return sources
-    .filter((source) => held.has(source.id))
-    .map((source) => ({ pullRequestId: source.id, repository: source.repository, occurredAt: source.acceptedAt }))
-    .sort((left, right) => left.pullRequestId < right.pullRequestId ? -1 : left.pullRequestId > right.pullRequestId ? 1 : 0)
+  const listed: AssemblyHold[] = []
+  for (const source of sources) {
+    if (!held.has(source.id)) continue
+    const times = new Set([source.acceptedAt])
+    const acceptedAt = millisOf(source.acceptedAt)
+    const reviewMonths = source.merged !== undefined || (acceptedAt >= valuePolicyAt && closedReviewsCredit(source.author?.id ?? "", source.closedBy?.id ?? ""))
+    if (!source.externalPrize && reviewMonths && Number.isFinite(acceptedAt)) {
+      for (const review of source.reviews) {
+        const submitted = review.submittedAt === null ? -1 : millisOf(review.submittedAt)
+        if (!Number.isFinite(submitted) || submitted < valuePolicyAt) continue
+        const reason = reviewExclusionReason(
+          { author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount },
+          { author: source.author, mergedAt: acceptedAt, externalPrize: source.externalPrize },
+        )
+        if (reason === "qualifies" && review.submittedAt !== null) times.add(review.submittedAt)
+      }
+    }
+    for (const occurredAt of times) listed.push({ pullRequestId: source.id, repository: source.repository, occurredAt })
+  }
+  return listed.sort((left, right) => left.pullRequestId < right.pullRequestId ? -1 : left.pullRequestId > right.pullRequestId ? 1 : left.occurredAt < right.occurredAt ? -1 : left.occurredAt > right.occurredAt ? 1 : 0)
 }
 
 export effect function assembleHolding<A, E, R>(collection: Collection, run: (collection: Collection) => A!E!R) {

@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { gitText, systemGit } from "@repo/platform/git"
 import { verifyCarrierAlias } from "../src/value/workUnits/carrierAlias.vibe"
+import { verifyDistinctCarrier } from "../src/value/workUnits/carrierDistinct.vibe"
 import { carrierPatchLines, verifyCarrierLines } from "../src/value/workUnits/carrierLines.vibe"
 import { verifyPriorCarrierAliases } from "../src/value/workUnits/carrierPrior.vibe"
 
@@ -88,6 +89,87 @@ effect function nativeHistory(root: string, baseSha: string, headSha: string) {
   })
   return { baseSha, headSha, commitCount: commits.length, commits }
 }
+
+it.effect('Keep the independently accepted award when a diverged carrier cancels its submitted component (spec/points/reviewedHistory.md, "An owner recipient correction redistributes an unchanged October pool by the reviewed weights")', () => effect {
+  provide gitServices {
+    const root = try openGit()
+    const common = try commit(root, "before\n")
+    try command(root, "switch", "-qc", "contribution")
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const componentPath = path.join(root, "component.txt")
+    try fs.writeFileString(componentPath, "separately awarded\n")
+    try command(root, "add", "component.txt")
+    try command(root, "commit", "-qm", "Independently accepted commit")
+    const component = try command(root, "rev-parse", "HEAD")
+    try fs.remove(componentPath)
+    try command(root, "add", "-u", "component.txt")
+    const head = try commit(root, "independent tail\n")
+
+    try command(root, "switch", "-q", "main")
+    try fs.writeFileString(path.join(root, "unrelated.txt"), "declared base\n")
+    try command(root, "add", "unrelated.txt")
+    try command(root, "commit", "-qm", "Declared base moved away from contributor")
+    const declared = try command(root, "rev-parse", "HEAD")
+    try fs.writeFileString(path.join(root, "unrelated.txt"), "integration parent\n")
+    try command(root, "add", "unrelated.txt")
+    try command(root, "commit", "-qm", "Integration parent advanced again")
+    const firstParent = try command(root, "rev-parse", "HEAD")
+    try command(root, "merge", "--no-ff", "-qm", "Accept the independent tail", "contribution")
+    const accepted = try command(root, "rev-parse", "HEAD")
+
+    const carrier = { id: "PR_carrier", number: 39, mergedAt: "2026-10-11T21:44:35.000Z", headSha: head, acceptedSha: accepted }
+    const prior = { id: "PR_component", number: 40, mergedAt: "2026-10-11T21:44:37.000Z", headSha: component, acceptedSha: component }
+    const preserved = { ...prior, awards: [{ key: "a".repeat(64), revisionId: "b".repeat(64), amount: 30, occurredAt: prior.mergedAt }] }
+    const contributor = { node_id: "MDQ6VXNlcjM4MjUwNTA=", login: "tail-author", type: "User" }
+    const other = { node_id: "MDQ6VXNlcjUyOTkwMzE=", login: "component-author", type: "User" }
+    const history = try nativeHistory(root, firstParent, head)
+    const proofInput = {
+      target: { repositoryNodeId: "R_fixture", carrier, acceptedSha: accepted },
+      submittedBaseSha: declared,
+      officialMerges: [carrier, prior],
+      earlierPositive: { baselineDigest: "c".repeat(64), baselineRevisionCount: 1, sources: [], laterCandidates: [preserved] },
+      history: { ...history, commits: history.commits.map((row) => row.sha === component
+        ? { ...row, author: { nodeId: other.node_id, type: other.type } } : row) },
+      authors: new Map([[head, contributor], [component, other]]),
+    }
+    const proof = try verifyDistinctCarrier(root, proofInput)
+    try fs.writeFileString(path.join(root, "unrelated.txt"), "unsubmitted outer edit\n")
+    try command(root, "add", "unrelated.txt")
+    const tree = try command(root, "write-tree")
+    const extra = try command(root, "commit-tree", tree, "-p", firstParent, "-p", head, "-m", "Unsubmitted outer edit")
+    const extraCarrier = { ...carrier, acceptedSha: extra }
+    const extraRefusal = verifyDistinctCarrier(root, { ...proofInput,
+      target: { ...proofInput.target, carrier: extraCarrier, acceptedSha: extra },
+      officialMerges: [extraCarrier, prior],
+    }) catch (error) => error._tag
+    const missingAward = verifyDistinctCarrier(root, { ...proofInput,
+      earlierPositive: { ...proofInput.earlierPositive, laterCandidates: [] },
+    }) catch (error) => error._tag
+    const wrongBase = verifyDistinctCarrier(root, { ...proofInput, submittedBaseSha: component }) catch (error) => error._tag
+    try command(root, "restore", "--source=HEAD", "--staged", "--worktree", "--", "unrelated.txt")
+    try command(root, "switch", "-qc", "overlap", component)
+    const overlapHead = try commit(root, "independent tail\n", "Keep the separately awarded component")
+    try command(root, "switch", "-qc", "overlap-main", firstParent)
+    try command(root, "merge", "--no-ff", "-qm", "Accept overlapping component", "overlap")
+    const overlapSha = try command(root, "rev-parse", "HEAD")
+    const overlapCarrier = { ...carrier, headSha: overlapHead, acceptedSha: overlapSha }
+    const overlapRefusal = verifyDistinctCarrier(root, { ...proofInput,
+      target: { ...proofInput.target, carrier: overlapCarrier, acceptedSha: overlapSha },
+      history: try nativeHistory(root, firstParent, overlapHead),
+      officialMerges: [overlapCarrier, prior],
+    }) catch (error) => error.reason
+    try Effect.try(() => {
+      assert.notEqual(firstParent, declared)
+      assert.notEqual(firstParent, common)
+      assert.equal(proof.residualLines, 2)
+      assert.deepEqual(proof.proof.recipients, [{ actor: { id: contributor.node_id, login: contributor.login }, weight: "2" }])
+      assert.deepEqual(proof.retained, [preserved])
+      assert.deepEqual([extraRefusal, missingAward, wrongBase], Array(3).fill("CarrierLineProofUnavailable"))
+      assert.equal(overlapRefusal, "Native carrier prefix was not canceled on disjoint paths")
+    })
+  }
+}, 30_000)
 
 it.effect('Bind duplicate edits to the first actual carrier ingress (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
   provide gitServices {

@@ -11,6 +11,7 @@ import { reportingProgramsLive } from "../src/receipt/program.vibe"
 const project = "notice-access"
 const caseId = "sc_notice_access_1"
 const appealedCaseId = "sc_notice_access_2"
+const claimedCaseId = "sc_notice_access_3"
 const reporter = "9300000001"
 const maintainer = "9300000002"
 const stranger = "9300000003"
@@ -86,11 +87,19 @@ function caseRow(id: string, ghsa: string, appeal: "none" | "open") {
       'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', ${appeal}, 1, ${seededAt}, ${seededAt})`
 }
 
+function claimedCaseRow(id: string, ghsa: string) {
+  return sql`INSERT INTO security_cases (id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id,
+      receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at)
+    VALUES (${id}, ${project}, 'slop-test/notice-access', ${ghsa}, ${reporter}, 'reporter', 'claimed', ${seededAt}, NULL, NULL,
+      'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ${seededAt}, ${seededAt})`
+}
+
 const seeded = [
   sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${project}, 1, ${manifest}, ${"a".repeat(64)}, 'Listed', ${seededAt})`,
   sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${project}, 'active', 1, ${manifest}, ${"a".repeat(64)}, ${seededAt}, ${seededAt})`,
   caseRow(caseId, "GHSA-aaaa-bbbb-cccc", "none"),
   caseRow(appealedCaseId, "GHSA-dddd-eeee-ffff", "open"),
+  claimedCaseRow(claimedCaseId, "GHSA-gggg-hhhh-jjjj"),
 ]
 
 effect function outcome(githubId: string, id = caseId) {
@@ -113,13 +122,16 @@ layer(shell, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       moderatorDuringOutage: try outcome(moderator),
       moderatorDuringOutageOnAppeal: try outcome(moderator, appealedCaseId),
       missingCase: try outcome(outage, "sc_notice_access_missing"),
+      reporterOnClaimed: try outcome(reporter, claimedCaseId),
+      maintainerOnClaimed: try outcome(maintainer, claimedCaseId),
+      strangerOnClaimed: try outcome(stranger, claimedCaseId),
     }
     try db.run(sql`DROP TABLE security_case_members`)
     const storage = { maintainer: try outcome(maintainer), outage: try outcome(outage) }
     try same(
       { before, storage },
       {
-        before: { maintainer: "allowed", stranger: "denied", outage: "AuthorityUnavailable", moderatorDuringOutage: "AuthorityUnavailable", moderatorDuringOutageOnAppeal: "allowed", missingCase: "denied" },
+        before: { maintainer: "allowed", stranger: "denied", outage: "AuthorityUnavailable", moderatorDuringOutage: "AuthorityUnavailable", moderatorDuringOutageOnAppeal: "allowed", missingCase: "denied", reporterOnClaimed: "allowed", maintainerOnClaimed: "allowed", strangerOnClaimed: "denied" },
         storage: { maintainer: "DatabaseFailure", outage: "DatabaseFailure" },
       },
     )

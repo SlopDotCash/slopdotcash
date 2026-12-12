@@ -1,19 +1,26 @@
 import { layer } from "@effect/vitest"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
+import { CallerLive } from "@repo/backend/caller"
 import { SubmissionFeeRatesLive } from "@repo/backend/live"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { millisOf } from "@repo/platform/clock"
+import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { rolesFrom } from "@repo/platform/roles"
 import { serve } from "@repo/platform/testing/chains"
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
 import { internet } from "@repo/platform/testing/internet"
+import { signedUp } from "@repo/platform/testing/members"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { area, pages } from "@repo/platform/worker"
 import { ReportDepositsLive } from "@repo/security/live"
 import { SubmissionFeeItemsLive } from "@repo/slopbot/live"
 import { burnAddress, feeWallet, networkTerms, noToken } from "../gen/backend__submissionFeeTerms.ts"
+import { standingDepositApi, standingDepositPath, standingDepositWithdrawPath } from "../src/client/standingDeposit.vibe"
 import { submissionFeeApi } from "../src/client/submissionFee.vibe"
 import { SubmissionFeeRoutes } from "../src/submissionFee/routes.vibe"
+import { StandingDepositRoutes } from "../src/submissionFee/standingRoutes.vibe"
+import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK, standingDepositAmount, standingDepositItem } from "../src/submissionFee/standingTerms.ts"
 import { type SolanaPayEnv, type SolanaPayOverrides, solanaSubmissionFeeDeployment } from "../src/submissionFee/solanaPay.vibe"
 import { SOLANA_SUBMISSION_FEE_KEPT_TO, SOLANA_SUBMISSION_FEE_MINT, SOLANA_SUBMISSION_FEE_NETWORK, SOLANA_SUBMISSION_FEE_PROGRAM_ID, SOLANA_SUBMISSION_FEE_SWITCHED_ON, associatedUsdcAccount } from "../src/submissionFee/solanaProgram.ts"
 import { createFakeSolanaLedger, solanaAddressFromHex, solanaFeeRpc } from "./support/solanaFeeFake.ts"
@@ -248,7 +255,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
       sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at) VALUES (5150, 1, 'acme', ${pullItem}, '2000000', '2026-12-05T10:00:00.000Z')`,
       sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at, paid_at, paid_network, paid_deposit_id) VALUES (5150, 2, 'acme', ${paidItem}, '2000000', '2026-12-05T10:00:00.000Z', '2026-12-05T10:05:00.000Z', 'base-mainnet', 1)`,
     ])
-    effect function postSolana(body: unknown, payEnv?: SolanaPayEnv, overrides?: SolanaPayOverrides) {
+    effect function postSolana(body: unknown, payEnv?: SolanaPayEnv, overrides?: SolanaPayOverrides, clientHeaders: Readonly<Record<string, string>> = {}) {
       const site = pages({
         areas: [area({ name: "fees", api: submissionFeeApi, routes: SubmissionFeeRoutes, provides: Layer.empty })],
         services: (env: Env) => Layer.mergeAll(
@@ -260,11 +267,11 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         ),
         assets: "ASSETS",
       })
-      const request = try orDie(Effect.try(() => new WebRequest(`${origin}/api/v1/submission-fee/solana`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } })))
+      const request = try orDie(Effect.try(() => new WebRequest(`${origin}/api/v1/submission-fee/solana`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...clientHeaders } })))
       const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
       const bodyText = try promise(() => response.text())
       const parsed: unknown = try orDie(Effect.try(() => JSON.parse(bodyText) as unknown))
-      return { status: response.status, body: parsed }
+      return { status: response.status, body: parsed, retryAfter: response.headers.get("retry-after") }
     }
     const offDefault = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1" })
     const offOverride = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1" }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, { switchedOn: false })
@@ -290,6 +297,119 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         alreadyPaid: [422, "fee_already_paid"],
         review: [200, "2000000", payer, "1"],
         check: [200, { status: "finalized" }],
+      },
+    )
+    interface Refusal {
+      readonly status: number
+      readonly retryAfter: string | null
+      readonly error: string | null
+    }
+    const refused = (attempt: number) => postSolana({ step: "review", repositoryId: 5150, pullNumber: 7, wallet: payer, nonce: String(attempt) }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, undefined, { "cf-connecting-ip": "203.0.113.7" })
+    const entry = (answer: { readonly status: number; readonly retryAfter: string | null; readonly body: unknown }): Refusal => ({ status: answer.status, retryAfter: answer.retryAfter, error: (answer.body as { readonly error?: string }).error ?? null })
+    const limited: Array<Refusal> = []
+    for (const attempt of Array.from({ length: 22 }, (_, index) => index)) limited.push(entry(try refused(attempt)))
+    world.clock.advance(500)
+    const halfSecondIn = entry(try refused(22))
+    world.clock.advance(59_000)
+    const lastHalfSecond = entry(try refused(23))
+    world.clock.advance(500)
+    const windowOver = entry(try refused(24))
+    try same(
+      {
+        beforeLimit: limited.slice(0, 20).every((entry) => entry.status === 404 && entry.retryAfter === null),
+        limited: limited.slice(20),
+        insideWindow: [halfSecondIn, lastHalfSecond],
+        windowOver,
+      },
+      {
+        beforeLimit: true,
+        limited: [
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+        ],
+        insideWindow: [
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+          { status: 429, retryAfter: "1", error: "rate_limited" },
+        ],
+        windowOver: { status: 404, retryAfter: null, error: "not_found" },
+      },
+    )
+  }))
+
+  it.effect('Standing deposit routes gate on session, quote and ask round 1 from the active SLOP rate, update unpaid quotes in place, cancel unpaid rows, and request withdrawal once for paid rows (spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger")', () => Effect.scoped(effect {
+    const world = try opened("fees-submission-fee-reads-standing")
+    const contributor = "9500000011"
+    const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
+    try Effect.provide(signedUp([contributor], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf }), Layer.mergeAll(d1(world.db), webCrypto))
+    effect function standingRequest(path: string, options: { readonly method?: string; readonly as?: string } = {}) {
+      const site = pages({
+        areas: [area({ name: "standing", api: standingDepositApi, routes: StandingDepositRoutes, provides: Layer.empty })],
+        services: (env: Env) => Layer.mergeAll(
+          Layer.provideMerge(Layer.mergeAll(CallerLive, SubmissionFeeRatesLive), Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }))),
+          world.clock.layer,
+        ),
+        assets: "ASSETS",
+      })
+      const method = options.method ?? "GET"
+      const headers: Record<string, string> = {
+        ...options.as === undefined ? {} : { cookie: `__Host-slop_points=${tokenOf(options.as)}` },
+        ...method === "POST" ? { "content-type": "application/json", origin } : {},
+      }
+      const request = try orDie(Effect.try(() => new WebRequest(`${origin}${path}`, { method, headers, ...method === "POST" ? { body: "{}" } : {} })))
+      const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
+      const text = try promise(() => response.text())
+      const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
+      return { status: response.status, body }
+    }
+    const anonymous = try standingRequest(standingDepositPath)
+    const noRateRead = try standingRequest(standingDepositPath, { as: contributor })
+    const noRateAsk = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    try seed(world, [rate("2026-12-04T00:00:00.000Z", "75")])
+    const askedFirst = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    try seed(world, [rate("2026-12-05T00:00:00.000Z", "80")])
+    const askedUpdated = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    const cancelled = try standingRequest(standingDepositWithdrawPath, { method: "POST", as: contributor })
+    const withdrawEmpty = try standingRequest(standingDepositWithdrawPath, { method: "POST", as: contributor })
+    const askedRound2 = try standingRequest(standingDepositPath, { method: "POST", as: contributor })
+    const round2Item = standingDepositItem(Number(contributor), 2) ?? ""
+    const round2Amount = standingDepositAmount("80") ?? ""
+    const slop = way(STANDING_DEPOSIT_NETWORK, "SLOP", round2Amount).token
+    try seed(world, [
+      sql`INSERT INTO submission_fee_deposits (network, deposit_id, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, accepted, state)
+        VALUES (${STANDING_DEPOSIT_LEDGER}, 41, ${round2Item}, '0xpayer', ${slop}, ${round2Amount}, ${burnAddress}, '0xstandingtx', 200, '2026-12-05T12:00:00.000Z', '2026-12-05T12:00:00.000Z', 1, 'open')`,
+      sql`UPDATE standing_deposits SET paid_at = '2026-12-05T12:00:00.000Z', paid_network = ${STANDING_DEPOSIT_LEDGER}, paid_deposit_id = 41 WHERE item = ${round2Item}`,
+    ])
+    const paidRead = try standingRequest(standingDepositPath, { as: contributor })
+    const requestedWithdraw = try standingRequest(standingDepositWithdrawPath, { method: "POST", as: contributor })
+    const doubleWithdraw = try standingRequest(standingDepositWithdrawPath, { method: "POST", as: contributor })
+    const depositOf = (res: { readonly body: unknown }) => (res.body as { readonly deposit?: { readonly round: number; readonly item: string; readonly amount: string; readonly withdrawRequestedAt: string | null; readonly paid: { readonly depositId: number; readonly finalized: boolean } | null } | null }).deposit
+    const errorOf = (res: { readonly body: unknown }) => (res.body as { readonly error?: string }).error
+    try same(
+      {
+        anonymous: [anonymous.status, errorOf(anonymous)],
+        noRateRead: [noRateRead.status, (noRateRead.body as { readonly deployed: boolean; readonly contract: string | null; readonly quote: string | null; readonly deposit: unknown }).deployed, (noRateRead.body as { readonly contract: string | null }).contract, (noRateRead.body as { readonly quote: string | null }).quote],
+        noRateAsk: [noRateAsk.status, errorOf(noRateAsk)],
+        askedFirst: [askedFirst.status, depositOf(askedFirst)?.round, depositOf(askedFirst)?.item, depositOf(askedFirst)?.amount],
+        askedUpdated: [askedUpdated.status, depositOf(askedUpdated)?.round, depositOf(askedUpdated)?.amount],
+        cancelled: [cancelled.status, depositOf(cancelled)],
+        withdrawEmpty: [withdrawEmpty.status, errorOf(withdrawEmpty)],
+        askedRound2: [askedRound2.status, depositOf(askedRound2)?.round, depositOf(askedRound2)?.item],
+        paidRead: [paidRead.status, depositOf(paidRead)?.paid?.depositId, depositOf(paidRead)?.paid?.finalized],
+        requestedWithdraw: [requestedWithdraw.status, depositOf(requestedWithdraw)?.withdrawRequestedAt !== null],
+        doubleWithdraw: [doubleWithdraw.status, errorOf(doubleWithdraw)],
+      },
+      {
+        anonymous: [401, "unauthorized"],
+        noRateRead: [200, true, STANDING_DEPOSIT_CONTRACT, null],
+        noRateAsk: [409, "no_rate"],
+        askedFirst: [200, 1, standingDepositItem(Number(contributor), 1), standingDepositAmount("75")],
+        askedUpdated: [200, 1, round2Amount],
+        cancelled: [200, null],
+        withdrawEmpty: [409, "no_deposit"],
+        askedRound2: [200, 2, round2Item],
+        paidRead: [200, 41, true],
+        requestedWithdraw: [200, true],
+        doubleWithdraw: [409, "already_requested"],
       },
     )
   }))

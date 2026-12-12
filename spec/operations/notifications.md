@@ -8,7 +8,10 @@ pinned sources are migrations `0024`, `0029`, `0030`, `0033`, `0063`, `0065`,
 `notification_escalation`, `notification_admin_fanout` and `api_mail_delivery`.
 
 A notice is one row per source change and recipient, written in the same
-transaction as its source change. Its email delivery is a row of the security
+transaction as its source change. A scheduled reminder is a source of its
+own: the payments run's [reminder of a waiting award](../settlement/reservedAwardsFeed.md)
+writes one `AwardReserved` notice per award, keyed by the award, with no
+change to the award itself. Its email delivery is a row of the security
 outbox (private case notices and report receipts) or the activity outbox
 (every other kind, optional except wallet changes). The `by` sender is the
 authenticated GitHub actor. `AccessCheck` is the verdict of the current case

@@ -1,0 +1,150 @@
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { atprotoDefaults, startEmulatedBox } from "@repo/platform/testing/emulate"
+import { capture, recordUrl } from "../src/tangled/award.vibe"
+import { charterCopy, completedTickets, handleOf } from "../src/tangled/read.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.live(
+  'Tangled completedTickets, PLC handleOf, and Wayback capture handle gzipped happy paths, transient 500 retries, permanent outages, malformed JSON, and unsafe Wayback redirects cleanly (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const fastRetry = ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_VALUE_FEED_RETRY_DELAYS_MS: "1,1" }))
+    const netLayer = Layer.mergeAll(box.nodeFetchLayer("points-faults"), webCrypto, fastRetry)
+
+    provide netLayer {
+      const ticketsOk = try completedTickets(charterCopy)
+      const handleOk = try handleOf(atprotoDefaults.aliceDid)
+
+      try promise(() => box.controls.tangled.armFault({
+        path: "/xrpc/org.tangled.repo.listPulls",
+        status: 500,
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const retriedOk = try completedTickets(charterCopy)
+
+      try promise(() => box.controls.tangled.armFault({
+        path: "/xrpc/org.tangled.repo.listPulls",
+        status: 503,
+        remaining: 5,
+        namespace: "points-faults",
+      }))
+      const permanentOutage = completedTickets(charterCopy) catch (error) => error._tag
+      try promise(() => box.controls.tangled.clearFaults("points-faults"))
+
+      try promise(() => box.controls.tangled.armFault({
+        path: "/xrpc/org.tangled.repo.listPulls",
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: "{bad-json",
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const malformedJson = completedTickets(charterCopy) catch (error) => error._tag
+
+      const targetUrl = recordUrl(charterCopy, 1)
+      const savePath = `/save/${targetUrl.split("?")[0] ?? targetUrl}`
+      const capturedOk = try capture(targetUrl)
+
+      try promise(() => box.controls.tangled.armFault({
+        path: savePath,
+        status: 500,
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const wayback500 = capture(targetUrl) catch (error) => error._tag
+
+      try promise(() => box.controls.tangled.armFault({
+        path: savePath,
+        status: 429,
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const wayback429 = capture(targetUrl) catch (error) => error._tag
+
+      try promise(() => box.controls.tangled.armFault({
+        path: savePath,
+        status: 302,
+        headers: { location: "https://evil.example/web/20261212000000/https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:g4d6talndgqrt5rwhbehx3cs%2Forg.tangled.track.ticket%2F1" },
+        remaining: 1,
+        namespace: "points-faults",
+      }))
+      const waybackOffOrigin = capture(targetUrl) catch (error) => error._tag
+
+      try Effect.try(() => box.servers.tangled.setReplayMode(targetUrl, "other-capture", "points-faults"))
+      const waybackOtherCapture = capture(targetUrl) catch (error) => error._tag
+      try Effect.try(() => box.servers.tangled.setReplayMode(targetUrl, "same-capture", "points-faults"))
+      const waybackSameCaptureOk = try capture(targetUrl)
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          ticketCount: ticketsOk.length,
+          firstTicketHead: ticketsOk[0]?.head,
+          handleOk,
+          retriedCount: retriedOk.length,
+          permanentOutage,
+          malformedJson,
+          capturedPrefix: capturedOk.archiveUrl.startsWith("https://web.archive.org/web/20261212000000/"),
+          capturedHashLength: capturedOk.contentSha256.length,
+          wayback500,
+          wayback429,
+          waybackOffOrigin,
+          waybackOtherCapture,
+          waybackSameCaptureOk: waybackSameCaptureOk.contentSha256 === capturedOk.contentSha256,
+        },
+        {
+          ticketCount: 1,
+          firstTicketHead: "a".repeat(40),
+          handleOk: "alice.bsky.social",
+          retriedCount: 1,
+          permanentOutage: "ValueFeedUnavailable",
+          malformedJson: "FeedRefused",
+          capturedPrefix: true,
+          capturedHashLength: 64,
+          wayback500: "CaptureFailed",
+          wayback429: "CaptureFailed",
+          waybackOffOrigin: "CaptureFailed",
+          waybackOtherCapture: "CaptureFailed",
+          waybackSameCaptureOk: true,
+        },
+      )
+    }
+  },
+)
+
+it.live(
+  'Tangled completedTickets lists only the completed tickets when the emulated Tangled copy also holds open and closed ones, across pages (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "points-listed"
+    const ticket = (number: number, state: string) => ({
+      ticket: number,
+      author: `did:plc:${"t".repeat(24)}`,
+      title: `Ticket ${number}`,
+      targetBranch: "main",
+      state,
+      createdAt: "2026-12-04T00:00:00Z",
+      heads: [{ head: String(number).repeat(40).slice(0, 40), createdAt: "2026-12-04T00:05:00Z" }],
+    })
+    for (const [number, state] of [[2, "open"], [3, "closed"], [4, "completed"], [5, "open"], [6, "completed"], [7, "completed"]] as const) {
+      try Effect.try(() => box.servers.tangled.seedTicket(ticket(number, state), namespace))
+    }
+    provide Layer.mergeAll(box.nodeFetchLayer(namespace), webCrypto) {
+      const listed = try completedTickets(charterCopy)
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try same(listed.map((each) => each.ticket), [1, 4, 6, 7])
+    }
+  },
+)

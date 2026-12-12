@@ -14,29 +14,17 @@ import { censusMatches, type MembershipFacts } from "./profile.ts";
 export type JoinStatus = "loading" | "unavailable" | "absent" | "ready";
 
 export type ProfilePointsProps = {
-  /** The login asked for. */
   login: string;
-  /** The contributor's actor id, once a record names it. */
   actorId?: string;
-  /** The profile census. */
   census: Shown<ProfileIndex>;
-  /** The Points journal, whose members confirm a login. */
   history: Shown<StandingHistory>;
-  /** The signed-in member, when this is their own profile. */
   own: MembershipFacts | undefined;
-  /** The public membership looked up by login. */
   joined: MembershipFacts | undefined;
-  /** Where the membership lookup is. */
   joinStatus: JoinStatus;
-  /** The member's connected X profile, read once an actor is known. */
   x?: Shown<XProfile | null>;
-  /** Shows the identity header from the census record. */
   showIdentity?: boolean;
-  /** No score record names the login, so no Points record either means no contributor. */
   notFoundWhenUnrecorded?: boolean;
-  /** Sections shown between the record and the payments. */
   children?: ReactNode;
-  /** The awards and payments section. */
   payments?: ReactNode;
 };
 
@@ -53,7 +41,6 @@ function XBadge({ x }: { x: Shown<XProfile | null> | undefined }) {
   return null;
 }
 
-/** A contributor's record without Points figures: identity, X account, pull requests and payments; a contributor no source records is not found. */
 export function ProfilePoints({ login, actorId, census, history, own, joined, joinStatus, x, showIdentity = false, notFoundWhenUnrecorded = false, children, payments }: ProfilePointsProps) {
   const wanted = login.toLowerCase();
   const ready = history.value !== undefined;

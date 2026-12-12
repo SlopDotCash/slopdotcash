@@ -1,7 +1,9 @@
-// spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/frontend/projections.md, "The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"
+// spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/frontend/projections.md, "The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/frontend/walletConsent.md, "A claim connects one wallet of the award's family and never replaces a confirmed address"; spec/frontend/walletConsent.md, "A claim signs the binding only for the address confirmed on the award's network"; spec/frontend/walletConsent.md, "Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address"
 import { millisOf } from "@repo/platform/clock"
+import { type Chain, chainFamily } from "@repo/settlement/kernels/networks"
 import { type AccountPayment, type AccountWallet, type AllocationRecipient, type ContributorAllocation, type PaymentsAccount, contributorAllocation, contributorAllocationUrl } from "@repo/settlement/client"
 import type { ReadStatus } from "../../../gen/frontend__requests.ts"
+import { type ClaimableWallet, claimAccepts, claimRegisters, claimReview } from "../../../gen/frontend__walletConsent.effect.vibe"
 import { type AllocationFile, type AllocationRow, type AllocationWallet, allocationRow } from "../../../gen/frontend__projections.ts"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { type PayoutsRead, loadPayouts } from "../../flows/account/payouts.vibe"
@@ -9,8 +11,11 @@ import { fetchBoundedBytes } from "../../platform/bounded.vibe"
 import { untilTime } from "../../platform/clock.vibe"
 import { BrowserSession } from "../../session/browserSession.vibe"
 import { actorNumber } from "../../session/session.vibe"
-import { type BindingView, PayoutBinding, type ReservedPayment, payoutBinding } from "../../wallets/core/binding.vibe"
-import { WalletChoice, type WalletOffer, walletChoiceServices } from "../../wallets/core/discovery.vibe"
+import { type BindingView, PayoutBinding, type ReservedPayment, payoutBinding, shortAddress, walletChains } from "../../wallets/core/binding.vibe"
+import { type Family, WalletChoice, type WalletOffer, walletChoiceServices } from "../../wallets/core/discovery.vibe"
+import { connectEvm } from "../../wallets/core/evm.vibe"
+import { AccountChanged, RegistrationFailed, SignedOut, accountChangedMessage, checkActor, evmSigner, familyChains, registerChain, solanaSigner } from "../../wallets/core/registration.vibe"
+import { connectSolana } from "../../wallets/core/solana.vibe"
 
 export type { BindingView, WalletOffer }
 
@@ -123,15 +128,22 @@ function makeConsentRuntime(page: PageRuntime, actorId: string, savedWallet: str
 
 const consents = new WeakMap<PageRuntime, Map<string, ConsentRuntime>>()
 
-export function consentRuntime(page: PageRuntime, actorId: string, claim: AccountWallet): ConsentRuntime {
+function keptRuntime(page: PageRuntime, key: string, actorId: string, savedWallet: string): ConsentRuntime {
   const keyed = consents.get(page) ?? new Map<string, ConsentRuntime>()
   consents.set(page, keyed)
-  const key = [actorId, claim.chain, claim.claimId, claim.address].join("\n")
   const known = keyed.get(key)
   if (known !== undefined) return known
-  const made = makeConsentRuntime(page, actorId, claim.address)
+  const made = makeConsentRuntime(page, actorId, savedWallet)
   keyed.set(key, made)
   return made
+}
+
+export function consentRuntime(page: PageRuntime, actorId: string, claim: AccountWallet): ConsentRuntime {
+  return keptRuntime(page, [actorId, claim.chain, claim.claimId, claim.address].join("\n"), actorId, claim.address)
+}
+
+export function claimRuntime(page: PageRuntime, actorId: string, chain: Chain): ConsentRuntime {
+  return keptRuntime(page, [actorId, chain, "claim"].join("\n"), actorId, "")
 }
 
 export effect function watchOffers(show: (offers: ReadonlyArray<WalletOffer>) => void!!) {
@@ -161,4 +173,62 @@ export effect function authorize(payment: ReservedPayment, actorId: string, offe
 
 export effect function closeConsent() {
   return try (try PayoutBinding).close()
+}
+
+const claimFailed = "Claim failed. Your award stays reserved."
+
+function comparable(address: string, family: Family): string {
+  return family === "evm" ? address.toLowerCase() : address
+}
+
+function claimable(wallets: ReadonlyArray<AccountWallet>, family: Family): ClaimableWallet[] {
+  return wallets.map((wallet) => ({ chain: walletChains[wallet.chain], address: comparable(wallet.address, family), confirmed: wallet.authorized }))
+}
+
+export function claimTarget(payment: AccountPayment, wallets: ReadonlyArray<AccountWallet>): string | undefined {
+  const chains = familyChains(chainFamily(payment.chain))
+  return wallets.find((wallet) => wallet.authorized && chains.includes(wallet.chain))?.address
+}
+
+effect function registryWallets(actorId: string) {
+  const read = try loadPayouts(true)
+  if (read.kind === "signedOut") throw new SignedOut()
+  if (read.kind === "failed") throw read.accountChanged ? new AccountChanged({ message: accountChangedMessage }) : new RegistrationFailed({ message: read.message })
+  if (read.account.githubUserId !== actorId) throw new AccountChanged({ message: accountChangedMessage })
+  return read.account.wallets
+}
+
+export effect function claimAward(payment: AccountPayment, actorId: string, offer: number) {
+  const binding = try PayoutBinding
+  const family = chainFamily(payment.chain)
+  const awardChain = walletChains[payment.chain]
+  const chains = familyChains(family)
+  const registered = effect {
+    try checkActor(actorId)
+    const beforeConnect = try registryWallets(actorId)
+    const hasSaved = beforeConnect.some((wallet) => chains.includes(wallet.chain) && wallet.authorized)
+    const chosen = family === "evm" ? evmSigner(try connectEvm(offer, hasSaved)) : solanaSigner(try connectSolana(offer))
+    const address = comparable(chosen.address, family)
+    const wallets = try registryWallets(actorId)
+    const saved = wallets.filter((wallet) => chains.includes(wallet.chain))
+    const held = claimable(wallets, family)
+    if (!claimAccepts(awardChain, held, address)) throw new RegistrationFailed({ message: `Wrong address. Connect ${shortAddress(claimTarget(payment, wallets) ?? "")}.` })
+    for (const chain of chains) {
+      if (claimRegisters(awardChain, held, address, walletChains[chain])) try registerChain(chain, chosen, actorId, saved, true)
+    }
+    const refreshed = try registryWallets(actorId)
+    const confirmed = refreshed.find((wallet) => wallet.chain === payment.chain && wallet.authorized)
+    const confirmedAddress = claimAccepts(awardChain, claimable(refreshed, family), address) ? comparable(confirmed?.address ?? "", family) : ""
+    return { claimId: confirmed?.claimId ?? "", address: claimReview(confirmedAddress, address) }
+  } catch (error) => ({ error })
+  const shown = try binding.view()
+  if ("error" in registered) {
+    const failed = registered.error
+    if (failed._tag === "SignedOut") return { ...shown, accessLost: "signedOut" } satisfies BindingView
+    if (failed._tag === "AccountChanged") return { ...shown, accessLost: "accountChanged" } satisfies BindingView
+    return { ...shown, problem: failed.message === "" ? claimFailed : failed.message } satisfies BindingView
+  }
+  if (registered.address === "") return { ...shown, problem: claimFailed } satisfies BindingView
+  const claim: AccountWallet = { chain: payment.chain, claimId: registered.claimId, address: registered.address, authorized: true, firstAuthorizedAt: null }
+  return try authorize(reservedPayment(payment, claim), actorId, offer)
 }

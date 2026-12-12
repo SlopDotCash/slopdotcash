@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database } from "@repo/platform/bindings"
 import type { Hex } from "@repo/platform/chain/evm"
 import { webCrypto } from "@repo/platform/crypto"
@@ -16,9 +17,9 @@ import { emptyRoot, initial } from "../gen/settlement__referralPublication.effec
 import { readSignedType2 } from "../src/chain/evm/transactions.ts"
 import { fileClosedMonths } from "../src/referrals/accrualJobs.vibe"
 import { openBook, programSetup } from "../src/referrals/accrual.vibe"
-import { ReferralProgram, controlled, decodeProgram } from "../src/referrals/config.vibe"
+import { ReferralProgram, type ReferralVars, controlled, decodeProgram } from "../src/referrals/config.vibe"
 import { refreshClaimCache } from "../src/referrals/claimCache.vibe"
-import { type Deployment, ReferralDeployment, decodeDeployment } from "../src/referrals/distributor.vibe"
+import { type Deployment, type PosterVars, ReferralDeployment, decodeDeployment } from "../src/referrals/distributor.vibe"
 import { buildTree } from "../src/referrals/merkle.ts"
 import { postNextRoot, reconcilePosts } from "../src/referrals/posting.vibe"
 import { commit, openLedger, sessionOf } from "../src/referrals/publication.vibe"
@@ -83,10 +84,7 @@ function ports(bench: Benched, wallet: string) {
 
 function programLayer(mode: string) {
   return Layer.effect(ReferralProgram, effect {
-    const decoded = try decodeProgram({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: mode === "Posting" ? "DryRun" : mode })
-    if (mode !== "Posting" || decoded.mode === "Off") return { program: decoded }
-    const control = try controlled([{ event: { type: "dryRun" }, by: "owner" }, { event: funding(2_000_000), by: "owner" }, { event: watcher, by: "owner" }, { event: { type: "activate" }, by: "owner" }])
-    return { program: { mode: "Posting" as const, control, ledger: decoded.ledger } }
+    return { program: try decodeProgram({ ...reviewedVars, ...recordedEvidence, REFERRAL_ACCRUAL_MODE: mode }) }
   })
 }
 
@@ -228,15 +226,28 @@ function funding(amount: number) {
 
 const watcher = { type: "startWatcher" as const, watcher: { operator: "watcher", heartbeatBlock: 3 } }
 
-effect function activated(amount: number) {
-  const control = controlled([{ event: { type: "dryRun" }, by: "owner" }, { event: funding(amount), by: "owner" }, { event: watcher, by: "owner" }, { event: { type: "activate" }, by: "owner" }]) catch effect (error) => error._tag
-  return typeof control === "string" ? control : control.mode
+const recordedEvidence = { REFERRAL_FUNDING_EVIDENCE: JSON.stringify(funding(2_000_000).funding), REFERRAL_WATCHER_EVIDENCE: JSON.stringify(watcher.watcher) }
+
+effect function configured(vars: ReferralVars) {
+  const decoded = decodeProgram(vars) catch (error) => error._tag === "ConfigInvalid" ? `${error.name} ${error.issue}` : error._tag
+  return typeof decoded === "string" ? decoded : decoded.mode
 }
 
-layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+effect function shipped(name: string) {
+  const text = try (try FileSystem.FileSystem).readFileString(new URL(`../wrangler/${name}`, import.meta.url).pathname)
+  const file = try Effect.try(() => JSON.parse(text) as { readonly vars: ReferralVars & PosterVars })
+  const deployment = try decodeDeployment(file.vars)
+  return { mode: try configured(file.vars), network: deployment?.network ?? "none", poster: deployment?.poster ?? "none" }
+}
+
+effect function activated(evidence: Partial<Record<"REFERRAL_FUNDING_EVIDENCE" | "REFERRAL_WATCHER_EVIDENCE", string>>) {
+  return try configured({ ...reviewedVars, ...recordedEvidence, ...evidence, REFERRAL_ACCRUAL_MODE: "Posting" })
+}
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
   it.effect('Posting is refused without each recorded activation fact and funding other than 2,000,000 tokens, Off posts nothing and DryRun signs no root on either network (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
     const { deployment } = try Bench
-    const posting = decodeProgram({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: "Posting" }) catch effect (error) => error._tag
+    const posting = try configured({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: "Posting" })
     const dryRun = try decodeProgram({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: "DryRun" })
     const off = try post({ mode: "Off" })
     const reviewed = try controlled([{ event: { type: "dryRun" }, by: "owner" }, { event: funding(2_000_000), by: "owner" }, { event: watcher, by: "owner" }, { event: { type: "activate" }, by: "owner" }])
@@ -250,10 +261,21 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
       ["watcherOperating", { ...reviewed, watcherOperating: false }],
       ["independentWatcher", { ...reviewed, watcher: reviewed.poster }],
     ] as const) dropped[fact] = try sign(control, mainnet, journaled)
+    const fundingRefused = "REFERRAL_FUNDING_EVIDENCE must be the passed proposal's finalized transfer of the 2,000,000-token pool"
+    const watcherRefused = "REFERRAL_WATCHER_EVIDENCE must name an operator other than the root poster and a heartbeat block"
+    const postingRefused = "REFERRAL_ACCRUAL_MODE Posting requires the recorded funding line and an independent root watcher"
     try same({
       posting,
-      underfunded: try activated(1_999_999),
-      overfunded: try activated(2_000_001),
+      recorded: try activated({}),
+      underfunded: try activated({ REFERRAL_FUNDING_EVIDENCE: JSON.stringify(funding(1_999_999).funding) }),
+      overfunded: try activated({ REFERRAL_FUNDING_EVIDENCE: JSON.stringify(funding(2_000_001).funding) }),
+      pending: try activated({ REFERRAL_FUNDING_EVIDENCE: JSON.stringify({ ...funding(2_000_000).funding, outcome: "ProposalPending" }) }),
+      unfunded: try activated({ REFERRAL_FUNDING_EVIDENCE: "" }),
+      unwatched: try activated({ REFERRAL_WATCHER_EVIDENCE: "" }),
+      posterWatches: try activated({ REFERRAL_WATCHER_EVIDENCE: JSON.stringify({ operator: reviewed.poster, heartbeatBlock: 3 }) }),
+      malformed: try activated({ REFERRAL_WATCHER_EVIDENCE: "{" }),
+      dryRunRecorded: try configured({ ...reviewedVars, ...recordedEvidence, REFERRAL_ACCRUAL_MODE: "DryRun" }),
+      shipped: { production: try shipped("referralAccrual.production.jsonc"), staging: try shipped("referralAccrual.staging.jsonc") },
       reviewed: reviewed.mode,
       dropped,
       complete: try sign(reviewed, mainnet, journaled),
@@ -261,9 +283,20 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
       dryRunTestnet: try sign(dryRun.control, deployment, { ...journaled, network: "RobinhoodTestnet" }),
       off,
     }, {
-      posting: "ConfigInvalid",
-      underfunded: "Rejected",
-      overfunded: "Rejected",
+      posting: postingRefused,
+      recorded: "Posting",
+      underfunded: fundingRefused,
+      overfunded: fundingRefused,
+      pending: fundingRefused,
+      unfunded: postingRefused,
+      unwatched: postingRefused,
+      posterWatches: watcherRefused,
+      malformed: "REFERRAL_WATCHER_EVIDENCE is not a JSON evidence record",
+      dryRunRecorded: "DryRun",
+      shipped: {
+        production: { mode: "DryRun", network: "RobinhoodMainnet", poster: "0x000000000000000000000000000000000000dead" },
+        staging: { mode: "Off", network: "none", poster: "none" },
+      },
       reviewed: "Posting",
       dropped: {
         reactivationApproved: "posting is not activated for this network",
@@ -312,7 +345,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
     })
   }, 180_000)
 
-  it.effect(`A filed root is never sent in DryRun, and a root whose broadcast is lost in Posting is resent from its journalled bytes, finalizes and is claimed (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount")`, () => effect {
+  it.effect(`A filed root is never sent in DryRun, a DryRun reconcile neither resends a lost root nor broadcasts a journaled one, and a root whose broadcast is lost in Posting is resent from its journalled bytes, finalizes and is claimed (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount")`, () => effect {
     const { chain, clock } = try Bench
     try payRange(31)
     const filed = try file()
@@ -322,6 +355,13 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
     const lossy = try served([{ method: "eth_sendRawTransaction", fault: "http500" }])
     const lost = try post({ url: lossy.url })
     const [journaled] = try rows("SELECT p.state, p.reason IS NOT NULL AS reasoned, p.raw_tx, p.tx_id, p.evm_nonce, g.maximum_wei > 0 AS reserved, g.actual_wei FROM referral_root_posts p JOIN referral_post_gas g ON g.post_id = p.id")
+    const dryUncertain = try served([])
+    const unresent = try reconcileOnce({ mode: "DryRun", url: dryUncertain.url })
+    const uncertainPhase = (try ledger()).phase
+    try rows("UPDATE referral_root_posts SET reason = NULL WHERE state = 'unknown'")
+    const dryJournaled = try served([])
+    const unbroadcast = try reconcileOnce({ mode: "DryRun", url: dryJournaled.url })
+    const journaledPhase = (try ledger()).phase
     const resent = try reconcileOnce()
     const finalized = try reconcileOnce()
     const txId = String(journaled?.tx_id ?? "")
@@ -341,6 +381,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
       lost,
       journaled: { state: journaled?.state, reasoned: journaled?.reasoned, nonce: journaled?.evm_nonce, reserved: journaled?.reserved, actual: journaled?.actual_wei },
       fired: [...new Set(lossy.fired.map((entry) => `${entry.method}:${entry.fault}`))],
+      dryUncertain: { unresent, sent: dryUncertain.methods.filter((method) => method === "eth_sendRawTransaction").length, phase: uncertainPhase },
+      dryJournaled: { unbroadcast, sent: dryJournaled.methods.filter((method) => method === "eth_sendRawTransaction").length, phase: journaledPhase },
       resent,
       finalized,
       onChain: onChain === journaled?.raw_tx,
@@ -356,6 +398,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
       lost: { status: "in_flight" },
       journaled: { state: "unknown", reasoned: 1, nonce: 0, reserved: 1, actual: null },
       fired: ["eth_sendRawTransaction:http500"],
+      dryUncertain: { unresent: { status: "in_flight" }, sent: 0, phase: "Uncertain" },
+      dryJournaled: { unbroadcast: { status: "in_flight" }, sent: 0, phase: "Journaled" },
       resent: { status: "in_flight" },
       finalized: { status: "nothing_to_post" },
       onChain: true,

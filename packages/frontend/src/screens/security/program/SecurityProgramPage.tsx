@@ -9,7 +9,8 @@ import { useView } from "../../account/useView.ts";
 import { bountyPrompt } from "../../funding/awards/BountyIntroduction.tsx";
 import { AgentPrompt } from "../../home/AgentPrompt.tsx";
 import { ProjectNav } from "../../projects/ProjectNav.tsx";
-import { retryOnce, run, useOnce } from "../../../app/hooks.ts";
+import { retryOnce, run, usePrivateOnce } from "../../../app/hooks.ts";
+import { securityBountyStatusAt } from "../../../kernels/rewardSummary.ts";
 import { programShares } from "./amounts.ts";
 import { IntakePanel } from "./IntakePanel.tsx";
 import { AwardTerms, ScopeTerms, TrustTerms } from "./ProgramTerms.tsx";
@@ -27,20 +28,14 @@ const programStatus: Readonly<Record<ProgramTerms["status"], StatusProps["presen
 
 export type SecurityProgramViewProps = {
   project: ProgramProject;
-  /** The origin the page was reached at, which the agent prompt names the skill by. */
   origin: string;
-  /** The revision the owner just published from this page. */
   revision?: number;
-  /** The private report section: Slop's intake and GitHub's private route. */
   intake: ReactNode;
-  /** The owner's program settings, shown below the report for a maintainer. */
   settings?: ReactNode;
-  /** The project's section tabs, shown unless the project is a bounty-only listing. */
   nav?: ReactNode;
   onCopy: (text: string) => Promise<void>;
 };
 
-/** A revision published from this page, applied in place to the terms above it. */
 export type PublishedProgram = { readonly revision: number; readonly manifest: unknown };
 
 const pageClass = cn(shell, "flex flex-1 flex-col gap-8 pt-9 pb-18");
@@ -76,7 +71,6 @@ function Unpublished({ project, revision, intake, settings, nav }: Omit<Security
   );
 }
 
-/** A project's security page: its published bounty terms, the agent setup and the private report path. */
 export function SecurityProgramView({ project, origin, revision, intake, settings, nav, onCopy }: SecurityProgramViewProps) {
   const terms = project.securityBounty;
   if (terms === undefined) return <Unpublished project={project} revision={revision} intake={intake} settings={settings} nav={nav} />;
@@ -99,7 +93,7 @@ export function SecurityProgramView({ project, origin, revision, intake, setting
           <MetricGrid className="w-full max-w-136">
             <Metric label="Bounty" value={programShares(terms)?.gross ?? "—"} />
           </MetricGrid>
-          <Status presentation={programStatus[terms.status]} />
+          <Status presentation={programStatus[securityBountyStatusAt({ status: terms.status, closesAt: terms.capacity.closesAt })]} />
         </div>
       </div>
       {terms.rewardMode === "bounty-only" ? null : nav}
@@ -141,17 +135,15 @@ function ProgramFailed({ read, onRetry }: { read: Exclude<ProgramRead, { kind: "
   );
 }
 
-/** The owner's settings below the report path; `onPublished` applies a newly published revision to this page in place. */
 export type SettingsSlot = (project: ProgramProject, onPublished: (published: PublishedProgram) => void) => ReactNode;
 
 type Shown = { readonly projectId: string; readonly revision: number; readonly project: ProgramProject | undefined };
 
-/** `/projects/:slug/security` in the page runtime: the project from the registry, its intake readiness and the reporter's draft. */
 export function SecurityProgramPage({ runtime, route, settings }: PageProps & { settings?: SettingsSlot }) {
   const section = programRuntime(runtime);
   const [published, setPublished] = useState<Shown | null>(null);
   const key = `program:${route.projectId}`;
-  const read = useOnce(section, key, () => loadProgram(route.projectId));
+  const read = usePrivateOnce(section, key, () => loadProgram(route.projectId));
   if (read.status === "running")
     return (
       <main className={pageClass} aria-busy="true">
@@ -186,7 +178,7 @@ export function SecurityProgramPage({ runtime, route, settings }: PageProps & { 
 }
 
 function Intake({ section, project, form }: { section: ProgramRuntime; project: ProgramProject; form: ReactNode }) {
-  useOnce(section, `readiness:${project.id}`, () => checkReadiness(project.id));
+  usePrivateOnce(section, `readiness:${project.id}`, () => checkReadiness(project.id));
   const readiness = useView(section, watchReadiness) ?? { status: "checking" as const };
   const shown = readiness.status === "checking" || readiness.projectId === project.id ? readiness : { status: "checking" as const };
   return <IntakePanel readiness={shown} project={project} form={form} onCheck={() => void run(section, checkReadiness(project.id))} />;

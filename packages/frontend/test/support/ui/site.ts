@@ -268,7 +268,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
     script,
     assets,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE", "BLOG_MEDIA"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "BLOG_MEDIA"],
     vars: {
       ...roles,
       SLOP_ENVIRONMENT: "production",

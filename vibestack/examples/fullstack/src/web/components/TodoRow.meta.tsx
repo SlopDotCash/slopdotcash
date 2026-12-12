@@ -1,5 +1,5 @@
 import { visible } from "../../../gen/client.ts";
-import type { ComponentMeta } from "../../../../../stories/meta.ts";
+import type { ComponentMeta } from "vibestack/stories";
 import type { TodoRowProps } from "./TodoRow.tsx";
 import { offline, synced } from "./clients.ts";
 

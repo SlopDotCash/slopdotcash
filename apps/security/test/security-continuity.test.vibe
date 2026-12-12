@@ -1,0 +1,94 @@
+import { assert, it } from "@effect/vitest"
+import { enrollmentOf } from "../gen/operations__notifications.effect.vibe"
+import { staff } from "../gen/security__cases.effect.vibe"
+import { awardReceipt, awardTerms } from "../gen/settlement__privateAward.effect.vibe"
+import { walletOne } from "../gen/settlement__paymentDispatch.effect.vibe"
+import { continuityRun, continuitySend } from "../src/cases/continuity.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+const confirmed = {
+  finding: "Confirmed" as const,
+  severity: "Critical" as const,
+  loss: "VerifiedPotential" as const,
+  inScope: true,
+  rootCause: 1,
+  duplicateOf: 0,
+  declareRelated: false,
+  spam: false,
+}
+
+const replacedStaff = { ...staff, epoch: 2, technical: [8], financial: [6], moderators: [9] }
+
+it.effect('Closing the reporter account withdraws email consent while preserving reserved obligations and completing payment (spec/security/continuity.md, "Story: Keep every private case and obligation through account and role changes"; spec/security/continuity.md, "Account closure withdraws email consent and keeps the case and its obligations")', () => effect {
+  const run = try continuityRun()
+  try continuitySend(run, { type: "deposit", amount: [4], asset: "asset", receipt: 1, finalized: true }, 1)
+  try continuitySend(run, { type: "observeFunds", observedAt: 2 }, 1)
+  try continuitySend(run, { type: "replaceRoles", snapshot: staff }, 1)
+  try continuitySend(run, { type: "receive", id: 1, source: "SlopReceived", terms: awardTerms, reportVersion: 1 }, 1)
+  try continuitySend(run, { type: "decide", id: 1, checkedEpoch: 1, version: 1, decision: confirmed }, 2)
+  try continuitySend(run, { type: "showAmounts", id: 1, checkedEpoch: 1, gross: [4] }, 2)
+  const reserved = try continuitySend(run, { type: "decideAward", id: 1, checkedEpoch: 1, amount: [4] }, 2)
+  const closed = try continuitySend(run, { type: "closeReporter", session: 1, confirmation: "octo" }, 1)
+  try continuitySend(run, { type: "updateDelivery", update: { tag: "SetWallet", claim: walletOne.claim, digest: walletOne.digest, address: walletOne.address } }, 1)
+  const paid = try continuitySend(run, { type: "reconcile", evidence: awardReceipt(1) }, 1)
+  const reporterEnrollment = enrollmentOf(closed.award.inbox, 1)
+  try same(
+    {
+      reservedPhase: reserved.award.settlement.payment.phase,
+      closedBeforePaid: closed.closedBeforePaid,
+      closedPhase: closed.award.settlement.payment.phase,
+      activityConsent: reporterEnrollment.preference.activity,
+      securityConsent: reporterEnrollment.preference.security,
+      noticesKept: closed.award.inbox.notices.length >= reserved.award.inbox.notices.length,
+      paidPhase: paid.award.settlement.payment.phase,
+    },
+    {
+      reservedPhase: "VaultReserved",
+      closedBeforePaid: true,
+      closedPhase: "VaultReserved",
+      activityConsent: false,
+      securityConsent: false,
+      noticesKept: true,
+      paidPhase: "Paid",
+    },
+  )
+})
+
+it.effect('Replacing the entire authority role set revokes triagers while preserving commitments and completing payout (spec/security/continuity.md, "Story: Keep every private case and obligation through account and role changes"; spec/security/continuity.md, "A transfer or role loss replaces the roles and keeps every commitment")', () => effect {
+  const run = try continuityRun()
+  try continuitySend(run, { type: "deposit", amount: [4], asset: "asset", receipt: 1, finalized: true }, 1)
+  try continuitySend(run, { type: "observeFunds", observedAt: 2 }, 1)
+  try continuitySend(run, { type: "replaceRoles", snapshot: staff }, 1)
+  try continuitySend(run, { type: "receive", id: 1, source: "SlopReceived", terms: awardTerms, reportVersion: 1 }, 1)
+  try continuitySend(run, { type: "assignTriager", id: 1, checkedEpoch: 1, actor: 10 }, 2)
+  try continuitySend(run, { type: "decide", id: 1, checkedEpoch: 1, version: 1, decision: confirmed }, 2)
+  try continuitySend(run, { type: "showAmounts", id: 1, checkedEpoch: 1, gross: [4] }, 2)
+  const reserved = try continuitySend(run, { type: "decideAward", id: 1, checkedEpoch: 1, amount: [4] }, 2)
+  const rotated = try continuitySend(run, { type: "replaceRoles", snapshot: replacedStaff }, 1)
+  try continuitySend(run, { type: "updateDelivery", update: { tag: "SetWallet", claim: walletOne.claim, digest: walletOne.digest, address: walletOne.address } }, 1)
+  const paid = try continuitySend(run, { type: "reconcile", evidence: awardReceipt(1) }, 1)
+  const caseAfter = rotated.award.bounty.first
+  try same(
+    {
+      changedAfterCommit: rotated.changedAfterCommit,
+      epoch: caseAfter.authority.epoch,
+      triagersAfter: caseAfter.triagers,
+      revokedTriagers: caseAfter.revokedTriagers,
+      holdsKept: JSON.stringify(rotated.award.bounty.holds) === JSON.stringify(reserved.award.bounty.holds),
+      awardKept: caseAfter.award,
+      paidPhase: paid.award.settlement.payment.phase,
+    },
+    {
+      changedAfterCommit: true,
+      epoch: 2,
+      triagersAfter: [],
+      revokedTriagers: [10],
+      holdsKept: true,
+      awardKept: "Approved",
+      paidPhase: "Paid",
+    },
+  )
+})

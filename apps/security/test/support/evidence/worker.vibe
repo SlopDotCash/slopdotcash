@@ -18,7 +18,7 @@ import { faults, faultyBucket } from "./faults.ts"
 interface Env {
   readonly SLOP_DB: D1Database
   readonly VETTING_EVIDENCE: R2Bucket
-  readonly PRIVATE_TRACES: R2Bucket
+  readonly SECURITY_REPORTS: R2Bucket
   readonly EVIDENCE_BACKUPS: R2Bucket
   readonly VETTING_RESULT_PUBLIC_KEYS: string
   readonly ADMIN_GITHUB_IDS: string
@@ -119,7 +119,7 @@ export default worker({
     d1(env.SLOP_DB),
     webCrypto,
     evidenceBucket(faultyBucket(env.VETTING_EVIDENCE, env.SLOP_DB, plan)),
-    reportBucket(env.PRIVATE_TRACES),
+    reportBucket(env.SECURITY_REPORTS),
     Layer.succeed(Backups, { binding: env.EVIDENCE_BACKUPS }),
     rolesFrom(env),
     Layer.provide(serviceAuth(env.VETTING_RESULT_PUBLIC_KEYS), webCrypto),

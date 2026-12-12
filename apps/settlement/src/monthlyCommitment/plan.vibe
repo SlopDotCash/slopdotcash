@@ -1,4 +1,4 @@
-// spec/settlement/monthlyCommitment.md, "The first authorization records the frozen funded allocation once"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project"
+// spec/settlement/monthlyCommitment.md, "The first authorization records the frozen funded allocation once"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { address } from "@repo/platform/chain/solana"
 import { sha256Hex } from "@repo/platform/crypto"
 import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
@@ -258,7 +258,7 @@ export effect function preparePlan(request: AttestationRequest, options: PlanOpt
   const held = solana || options.retainEvmSources !== true ? try chainAwards(request.network, deployment.vault) : new Map<string, ChainAward>()
   const committable = eligible.filter((award) => {
     const chain = held.get(award.sourceDigest)
-    return chain === undefined || holdsAward(chain, award)
+    return chain === undefined || holdsAward(chain, award, period)
   })
   if (committable.length === 0) throw refuse("empty_allocation", "No eligible award needs a chain commitment.")
   const total = committable.reduce((sum, award) => sum + (parseBaseUnits(award.grossBase) ?? 0n), 0n)

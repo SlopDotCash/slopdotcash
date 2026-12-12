@@ -21,11 +21,145 @@ const tokenShape = /^[A-Za-z0-9_]{16,512}$/u
 
 export type Credential = (Redacted.Redacted<string> | undefined)!GitHubFailure
 
+export interface RetryOptions {
+  readonly maxRetries: number
+  readonly baseDelayMs?: number
+  readonly maxDelayMs?: number
+  readonly maxRetryAfterSeconds?: number
+}
+
+export const defaultReadRetry: RetryOptions = {
+  maxRetries: 2,
+  baseDelayMs: 200,
+  maxDelayMs: 5_000,
+  maxRetryAfterSeconds: 5,
+}
+
+export const noRetry: RetryOptions = {
+  maxRetries: 0,
+}
+
+const transientStatuses: ReadonlySet<number> = new Set([502, 503, 504])
+
+export function isReadOnlyGraphQLQuery(query: string): boolean {
+  let index = 0
+  let depth = 0
+  let parenDepth = 0
+  let inFragment = false
+  let pendingQuery = false
+  let sawOperationBlock = false
+  const length = query.length
+  while (index < length) {
+    const ch = query[index] ?? ""
+    if (ch === "#") {
+      while (index < length && query[index] !== "\n" && query[index] !== "\r") index += 1
+      continue
+    }
+    if (ch === "\"") {
+      if (query.slice(index, index + 3) === "\"\"\"") {
+        index += 3
+        let closed = false
+        while (index < length) {
+          if (query[index] === "\\" && query.slice(index + 1, index + 4) === "\"\"\"") {
+            index += 4
+            continue
+          }
+          if (query.slice(index, index + 3) === "\"\"\"") {
+            index += 3
+            closed = true
+            break
+          }
+          index += 1
+        }
+        if (!closed) return false
+      } else {
+        index += 1
+        let closed = false
+        while (index < length) {
+          const current = query[index]
+          if (current === "\n" || current === "\r") return false
+          if (current === "\\") {
+            const escaped = query[index + 1]
+            if (escaped === undefined || escaped === "\n" || escaped === "\r") return false
+            index += 2
+            continue
+          }
+          if (current === "\"") {
+            index += 1
+            closed = true
+            break
+          }
+          index += 1
+        }
+        if (!closed) return false
+      }
+      continue
+    }
+    if (ch === "(") {
+      parenDepth += 1
+      index += 1
+      continue
+    }
+    if (ch === ")") {
+      parenDepth -= 1
+      if (parenDepth < 0) return false
+      index += 1
+      continue
+    }
+    if (ch === "{") {
+      if (depth === 0 && parenDepth === 0) {
+        if (inFragment) inFragment = false
+        else {
+          pendingQuery = false
+          sawOperationBlock = true
+        }
+      }
+      depth += 1
+      index += 1
+      continue
+    }
+    if (ch === "}") {
+      depth -= 1
+      if (depth < 0) return false
+      index += 1
+      continue
+    }
+    if (ch === "$") {
+      index += 1
+      while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
+      continue
+    }
+    if (depth === 0 && parenDepth === 0 && /[A-Za-z_]/u.test(ch)) {
+      const start = index
+      while (index < length && /[A-Za-z0-9_]/u.test(query[index] ?? "")) index += 1
+      const token = query.slice(start, index)
+      if (token === "mutation" || token === "subscription") return false
+      if (token === "query" && !inFragment) pendingQuery = true
+      else if (token === "fragment" && !pendingQuery) inFragment = true
+      continue
+    }
+    index += 1
+  }
+  return depth === 0 && parenDepth === 0 && !inFragment && !pendingQuery && sawOperationBlock
+}
+
+function isRetryableRead(call: Call): boolean {
+  if (call.method === "GET") return true
+  if (call.method !== "POST") return false
+  const pathname = URL.parse(call.url)?.pathname
+  if (pathname === undefined || (pathname !== "/graphql" && !pathname.endsWith("/graphql"))) return false
+  const payload = call.json
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return false
+  const query = (payload as Readonly<Record<string, unknown>>).query
+  return typeof query === "string" && isReadOnlyGraphQLQuery(query)
+}
+
 export interface Exchange {
   readonly client: HttpClient.HttpClient
   readonly authority: string
   readonly userAgent: string
   readonly timeoutMs: number
+  readonly retry?: RetryOptions
 }
 
 export type WriteMethod = "POST" | "PATCH" | "PUT" | "DELETE"
@@ -80,6 +214,7 @@ export interface GitHubOptions {
   readonly userAgent: string
   readonly anonymousRetry?: AnonymousRetry
   readonly timeoutMs?: number
+  readonly retry?: RetryOptions
 }
 
 export interface Settings {
@@ -88,6 +223,7 @@ export interface Settings {
   readonly userAgent: string
   readonly anonymousRetry?: AnonymousRetry
   readonly timeoutMs: number
+  readonly retry?: RetryOptions
 }
 
 interface Session {
@@ -205,7 +341,7 @@ function continues(first: URL, current: URL, next: URL) {
   return following !== null && pageNumber.test(following) && Number(following) === Number(page ?? "1") + 1
 }
 
-export effect function exchanged(exchange: Exchange, call: Call, limitBytes: number) {
+effect function exchangedOnce(exchange: Exchange, call: Call, limitBytes: number) {
   const path = pathOf(call.url)
   return timeout(effect {
     const response = try followed(exchange, call)
@@ -216,6 +352,44 @@ export effect function exchanged(exchange: Exchange, call: Call, limitBytes: num
   }
 }
 
+effect function retryWaitMs(error: GitHubFailure, attempt: number, retry: RetryOptions) {
+  const baseDelayMs = Math.max(1, retry.baseDelayMs ?? 200)
+  const maxDelayMs = Math.max(baseDelayMs, retry.maxDelayMs ?? 5_000)
+  const maxRetryAfterSeconds = Math.max(0, retry.maxRetryAfterSeconds ?? 5)
+  const exponential = Math.min(maxDelayMs, baseDelayMs * 2 ** attempt)
+  const jitter = try Random.nextIntBetween(0, Math.max(1, Math.floor(exponential / 4)) + 1)
+  if (error._tag === "GitHubUnavailable") {
+    return error.status === undefined || transientStatuses.has(error.status) ? Math.min(maxDelayMs, exponential + jitter) : undefined
+  }
+  if (error._tag === "RateLimited" && (error.status === 429 || error.secondary)) {
+    if (error.retryAfterSeconds !== undefined) {
+      if (error.retryAfterSeconds > maxRetryAfterSeconds) return undefined
+      return Math.max(0, error.retryAfterSeconds * 1_000) + jitter
+    }
+    if (error.wait === undefined || error.wait > maxRetryAfterSeconds * 1_000) return undefined
+    return error.wait + jitter
+  }
+  return undefined
+}
+
+export effect function exchanged(exchange: Exchange, call: Call, limitBytes: number) {
+  const retry = exchange.retry
+  if (!isRetryableRead(call) || retry === undefined || retry.maxRetries <= 0) {
+    return try exchangedOnce(exchange, call, limitBytes)
+  }
+  for (let attempt = 0; ; attempt += 1) {
+    const outcome = try exit(exchangedOnce(exchange, call, limitBytes))
+    if (Exit.isSuccess(outcome)) return outcome.value
+    const failure = Cause.findErrorOption(outcome.cause)
+    if (Option.isNone(failure)) return try Effect.failCause(outcome.cause)
+    const error = failure.value
+    if (attempt >= retry.maxRetries) throw error
+    const waitMs = try retryWaitMs(error, attempt, retry)
+    if (waitMs === undefined) throw error
+    try Effect.sleep(Duration.millis(waitMs))
+  }
+}
+
 export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpClient.HttpClient> {
   return Layer.effect(GitHub, effect {
     const exchange: Exchange = {
@@ -223,6 +397,7 @@ export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpC
       authority: settings.authority,
       userAgent: settings.userAgent,
       timeoutMs: settings.timeoutMs,
+      ...(settings.retry === undefined ? {} : { retry: settings.retry }),
     }
     const base = settings.authority.replace(/\/+$/u, "")
 
@@ -320,5 +495,6 @@ export function github(options: GitHubOptions) {
     userAgent: options.userAgent,
     ...(options.anonymousRetry === undefined ? {} : { anonymousRetry: options.anonymousRetry }),
     timeoutMs: options.timeoutMs ?? defaultTimeoutMs,
+    ...(options.retry === undefined ? {} : { retry: options.retry }),
   })
 }

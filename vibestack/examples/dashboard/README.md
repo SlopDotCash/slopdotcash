@@ -3,7 +3,7 @@
 Tasks in a shared spreadsheet, edited by hand and through a chat dashboard.
 
 ```sh
-pnpm install --ignore-workspace   # here, after `pnpm install` at the repository root for the tools
+pnpm install --ignore-workspace
 pnpm check                        # model, proofs, types (vibelang --noEmit), tests and review
 pnpm test                         # the journeys alone: vitest run
 pnpm build                        # vibelang: JavaScript in dist/

@@ -159,5 +159,11 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "apps/app",
+    "packages/contracts",
+    "skills",
+    "spec/app"
+  ]
 }

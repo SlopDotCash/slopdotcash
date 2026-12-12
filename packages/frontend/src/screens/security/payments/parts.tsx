@@ -16,7 +16,6 @@ export const sendPresentations = {
 
 export type SendState = keyof typeof sendPresentations;
 
-/** What the payment slot keeps after a payment action: sent and waiting for finality, or verified from finalized evidence. */
 export const paymentNotices = {
   submitted: { tone: "Caution", icon: "Clock", label: "Submitted" },
   verified: { tone: "Positive", icon: "Check", label: "Verified" },
@@ -30,7 +29,6 @@ export function PaymentNotice({ notice }: { notice: Presentation | null }) {
   ) : null;
 }
 
-/** What the last action refused, with a way to read the current case when the case changed under it. */
 export function ActionOutcome({ error, stale, onRefresh }: Outcome & { onRefresh: () => void }) {
   return error ? (
     <Alert

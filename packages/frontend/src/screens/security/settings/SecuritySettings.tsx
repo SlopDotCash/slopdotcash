@@ -91,7 +91,6 @@ export type SecuritySettingsProps = {
   onPublished: (published: PublishedProgram) => void;
 };
 
-/** `#security-settings`: the steward's bounty controls, loaded only once opened and only for current project authority. */
 export function SecuritySettings({ runtime, projectId, onPublished }: SecuritySettingsProps) {
   const shown = useSession(runtime);
   if (shown?.view.status !== "signedIn") return null;
@@ -99,7 +98,6 @@ export function SecuritySettings({ runtime, projectId, onPublished }: SecuritySe
   return <Settings key={`${projectId}:${githubId}`} runtime={runtime} projectId={projectId} actor={{ githubId, githubLogin }} onPublished={onPublished} />;
 }
 
-/** `/projects/:slug/security` with the steward's bounty settings below the report path. */
 export function SecurityProgramWithSettings({ runtime, route }: PageProps) {
   return <SecurityProgramPage runtime={runtime} route={route} settings={(project, onPublished) => <SecuritySettings runtime={runtime} projectId={project.id} onPublished={onPublished} />} />;
 }

@@ -13,11 +13,10 @@ import { digest, u64 } from "../chain/solana/bytes.ts"
 import { payAward } from "../chain/solana/instructions.ts"
 import { awardAddress, awardId, bindingAddress, vetoAddress } from "../chain/solana/pda.ts"
 import { type Instruction, compileLegacy, transactionId, unsignedTransaction, withSignature } from "../chain/solana/transactions.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { networkPays } from "../kernels/poolFacts.ts"
 import { DeploymentUnverified, type VerifiedDeployment, verifiedDeployment } from "../owner/solanaDeployment.vibe"
 import { broadcastSolana, finalizedAccount, finalizedProject, statusOf } from "../chain/solana/reads.vibe"
-import type { SolanaDeployment } from "../vault/policy.vibe"
+import { type SolanaDeployment, awardFeeAccepted } from "../vault/policy.vibe"
 import { AttemptRefused } from "./attempts.vibe"
 import { reserveSolanaSend, solanaMaximum, solanaReservationId } from "./budget.vibe"
 import { type SolanaKeeperConfig, chainOfGenesis } from "./config.vibe"
@@ -63,9 +62,10 @@ export schema SolanaAttempt {
   readonly transactionId: string
   readonly lastValidBlockHeight: number
   readonly generation: number
+  readonly failures?: number
 }
 
-export type RelayKind = "Payment" | "Monthly"
+export type RelayKind = "Payment" | "Monthly" | "Prize"
 
 interface RelayWording {
   readonly collision: string
@@ -79,7 +79,10 @@ interface RelayWording {
 const WORDING: Readonly<Record<RelayKind, RelayWording>> = {
   Payment: { collision: "Idempotency collision", unfinalized: "Existing transaction failed; reconcile before retry", journal: "Journal collision", disappeared: "Expired attempt disappeared from durable journal", tooLarge: "Transaction too large", kept: "expired" },
   Monthly: { collision: "Monthly journal collision", unfinalized: "Monthly failure is not finalized", journal: "Monthly journal collision", disappeared: "Monthly attempt disappeared", tooLarge: "Monthly transaction too large", kept: "retired" },
+  Prize: { collision: "Prize journal collision", unfinalized: "Prize failure is not finalized", journal: "Prize journal collision", disappeared: "Prize attempt disappeared", tooLarge: "Prize transaction too large", kept: "retired" },
 }
+
+export const PRIZE_SEND_FAILED = "prize_send_failed"
 
 export interface Relay<E, R> {
   readonly key: string
@@ -87,6 +90,8 @@ export interface Relay<E, R> {
   readonly kind: RelayKind
   readonly retired?: string
   readonly fields?: { readonly obligationId: string; readonly network: string; readonly vault: string }
+  readonly rentBytes?: number
+  readonly retries?: number
   renew(): void!E!R
 }
 
@@ -113,6 +118,13 @@ export effect function observedSolanaChain(config: SolanaKeeperConfig, deploymen
   const raw = try jsonRpc({ urls: solanaUrls(config), timeoutMs: 20_000, maxBytes: 1024 })
   const genesis = try raw.call("getGenesisHash", [], Schema.String)
   if (genesis !== config.genesis || genesis !== deployment.genesisHash) throw new KeeperRefused({ message: "Wrong Solana RPC genesis" })
+  return chainOfGenesis(genesis) ?? config.chain
+}
+
+export effect function observedSolanaPrizeChain(config: SolanaKeeperConfig) {
+  const raw = try jsonRpc({ urls: solanaUrls(config), timeoutMs: 20_000, maxBytes: 1024 })
+  const genesis = try raw.call("getGenesisHash", [], Schema.String)
+  if (genesis !== config.genesis) throw new KeeperRefused({ message: "Wrong Solana RPC genesis" })
   return chainOfGenesis(genesis) ?? config.chain
 }
 
@@ -152,7 +164,7 @@ effect function readSolanaAttempt(tx: SqlTx, key: string) {
   return Schema.decodeUnknownEffect(SolanaAttempt)(found) catch effect () => { throw new RecordInvalid({ key }) }
 }
 
-effect function broadcastAttempt(context: SolanaContext, attempt: SolanaAttempt) {
+effect function broadcastAttempt(context: SolanaScope, attempt: SolanaAttempt) {
   const raw = base64Decode(attempt.raw)
   if (raw === undefined || raw[0] !== 1) throw refused("Journaled transaction is malformed")
   const group = solanaReservationId(raw.subarray(65))
@@ -167,17 +179,20 @@ effect function broadcastAttempt(context: SolanaContext, attempt: SolanaAttempt)
   return try broadcastSolana(attempt, announce)
 }
 
-export effect function sendSolana<E, R>(context: SolanaContext, relay: Relay<E, R>, instructions: ReadonlyArray<Instruction>) {
+export effect function sendSolana<E, R>(context: SolanaScope, relay: Relay<E, R>, instructions: ReadonlyArray<Instruction>) {
   const said = WORDING[relay.kind]
   const signer = context.config.signer
   const rpc = try SolanaRpc
   const existing = try inTransaction((tx) => readSolanaAttempt(tx, relay.key))
   let expired: SolanaAttempt | undefined = undefined
+  let failures = existing?.failures ?? 0
   if (existing !== undefined) {
     if (existing.fingerprint !== relay.fingerprint) throw refused(said.collision)
     const status = try statusOf(existing.transactionId)
     if (status !== undefined && !status.failed) return existing.transactionId
     if (status !== undefined && !status.finalized) throw refused(said.unfinalized)
+    if (status !== undefined) failures += 1
+    if (relay.retries !== undefined && failures > relay.retries) throw refused(PRIZE_SEND_FAILED)
     if (status === undefined && (try rpc.blockHeight("finalized")) <= existing.lastValidBlockHeight) return try broadcastAttempt(context, existing)
     try relay.renew()
     expired = existing
@@ -188,9 +203,10 @@ export effect function sendSolana<E, R>(context: SolanaContext, relay: Relay<E, 
   if (compiled.kind !== "compiled" || unsigned === undefined) throw refused(said.tooLarge)
   const message = compiled.bytes
   const group = solanaReservationId(message)
-  const maximum = try solanaMaximum(message, signer)
+  const maximum = try solanaMaximum(message, signer, relay.rentBytes)
   const millis = try Clock.currentTimeMillis
   const retired = expired
+  const failed = failures
   const attempt = try withGroup(context.core, group, Math.floor(millis / 1000), 1, (state, found, tx) => effect {
     if (relay.retired !== undefined && (try record(tx, relay.retired)) !== undefined) throw refused("Attempt retired before signing")
     const current = try readSolanaAttempt(tx, relay.key)
@@ -206,7 +222,8 @@ export effect function sendSolana<E, R>(context: SolanaContext, relay: Relay<E, 
     if (raw === undefined || id === undefined || raw.length > MAX_TRANSACTION_BYTES) throw refused(said.tooLarge)
     const next = try reserveSolanaSend(tx, state, context, group, maximum, id, millis)
     const generation = relay.kind === "Payment" ? latest.lastValidBlockHeight : (current?.generation ?? 0) + 1
-    const candidate = { ...relay.fields, fingerprint: relay.fingerprint, raw: base64Encode(raw), transactionId: id, lastValidBlockHeight: latest.lastValidBlockHeight, generation } satisfies SolanaAttempt
+    const counted = relay.retries === undefined ? {} : { failures: current === undefined ? 0 : failed }
+    const candidate = { ...relay.fields, ...counted, fingerprint: relay.fingerprint, raw: base64Encode(raw), transactionId: id, lastValidBlockHeight: latest.lastValidBlockHeight, generation } satisfies SolanaAttempt
     try keep(tx, relay.key, candidate)
     return { state: next, hashes: [id], value: candidate } satisfies GroupWork<SolanaAttempt>
   })
@@ -224,7 +241,7 @@ effect function readSolanaAward(context: SolanaContext, obligationId: string, gi
   const read = decodeAward(try finalizedAccount(awardAddress(verified.program, verified.project, id)), verified.program)
   const award = read.kind === "decoded" ? read.value : undefined
   if (award === undefined || award.gross === 0n || awardId(verified.project, award.source) !== id || award.project !== verified.project || award.actor !== actor
-    || !payoutFeeAccepted(award.gross, award.fee, deployment.scope === "security-bounty") || award.principal + award.fee !== award.gross)
+    || !awardFeeAccepted(deployment, award.gross, award.fee) || award.principal + award.fee !== award.gross)
     throw refused("Finalized award mismatch")
   const bound = try finalizedAccount(bindingAddress(verified.program, verified.project, actor))
   const binding = bound === undefined ? undefined : decodeBinding(bound, verified.program)

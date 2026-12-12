@@ -133,6 +133,8 @@ module actionsSimulation {
   export interface Shape {
     readonly collect?: string | null
     readonly collectedAt?: string
+    readonly lost?: boolean
+    readonly memo?: string
     readonly restore?: string
     readonly published?: boolean
     readonly dataPublished?: boolean
@@ -152,6 +154,8 @@ module actionsSimulation {
     readonly prepareDoneAfter?: { readonly id: number; readonly reads: number }
     readonly liveFrom?: { readonly read: number; readonly coverageEnd: string }
     readonly unavailableOnce?: string
+    readonly startsAfterInProgressRead?: number
+    readonly unlistedReads?: number
   }
 
   export interface World {
@@ -192,7 +196,7 @@ module actionsSimulation {
       {
         name: "Prepare checked browser bundle",
         status: prepare,
-        conclusion: prepare !== "completed" ? null : shape.collect === "failure" ? "failure" : "success",
+        conclusion: prepare !== "completed" ? null : shape.collect === "failure" || shape.lost === true ? "failure" : "success",
         steps: [
           { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, started_at: "2026-11-19T00:30:00Z", completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
           { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: "2026-11-19T10:00:00Z" },
@@ -205,6 +209,7 @@ module actionsSimulation {
         steps: [{ name: "Publish the release's data generation", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
       },
     ]
+    if (shape.memo !== undefined) list.push({ name: "Restore the previous trusted collection memo", status: "completed", conclusion: shape.memo })
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
     if (shape.dataPublished !== undefined) list.push({ name: "Publish collected data without a code release", status: "completed", conclusion: shape.dataPublished ? "success" : "failure", steps: [{ name: "Publish the collected data generation", status: "completed", conclusion: shape.dataPublished ? "success" : "failure" }] })
     return list
@@ -216,8 +221,10 @@ module actionsSimulation {
     let nextId = 900
     let jobReads = 0
     let liveReads = 0
+    let unlisted = options.unlistedReads ?? 0
     let unavailable = options.unavailableOnce
     const runs = new Map((options.runs ?? []).map((run) => [run.id, run]))
+    const monthlyRuns = new Map((options.monthly ?? []).map((run) => [run.id, run]))
     const pending = new Map<number, Outcome>()
     const afterRerun = new Map<number, boolean>()
     const jobs = new Map(Object.entries(options.jobs ?? {}).map(([id, list]) => [Number(id), list]))
@@ -281,14 +288,24 @@ module actionsSimulation {
         }
         const listed = /^\/actions\/workflows\/([\w.-]+)\/runs$/u.exec(path)
         if (listed !== null) {
-          const source = listed[1] === "monthly-rewards.yml" ? (options.monthly ?? []) : [...runs.values()]
+          const source = listed[1] === "monthly-rewards.yml" ? [...monthlyRuns.values()] : [...runs.values()]
           const event = url.searchParams.get("event")
+          const status = url.searchParams.get("status")
           const created = url.searchParams.get("created")
           const [from, to] = created === null ? [] : created.split("..")
           const listedRuns = source
-            .filter((run) => (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
+            .filter((run) => (status === null || run.status === status) && (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-          return json({ workflow_runs: listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30)) })
+          const page = listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30))
+          if (status === "in_progress" && options.startsAfterInProgressRead !== undefined) {
+            const starting = runs.get(options.startsAfterInProgressRead) ?? monthlyRuns.get(options.startsAfterInProgressRead)
+            if (starting !== undefined && source.some((run) => run.id === starting.id)) {
+              const started = { ...starting, status: "in_progress", conclusion: null }
+              if (runs.has(started.id)) runs.set(started.id, started)
+              if (monthlyRuns.has(started.id)) monthlyRuns.set(started.id, started)
+            }
+          }
+          return json({ workflow_runs: page })
         }
         const one = /^\/actions\/runs\/(\d+)(\/jobs|\/artifacts)?$/u.exec(path)
         if (one !== null) {
@@ -300,6 +317,10 @@ module actionsSimulation {
           }
           if (one[2] === "/artifacts") return json({ artifacts: options.artifacts?.[id] ?? [] })
           const current = runs.get(id)
+          if (pending.has(id) && unlisted > 0) {
+            unlisted -= 1
+            return json({ message: "Not Found" }, 404)
+          }
           if (current === undefined) return json({ message: "Not Found" }, 404)
           const finishing = pending.get(id)
           if (finishing !== undefined) {
@@ -679,7 +700,7 @@ import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
 import { BundleRefused } from "../src/release/manifest/inventory.vibe"
-import { canonicalSnapshot, consistentRegistry, githubDigest, publishedRegistryPath, registrySnapshotPath } from "../src/release/run/collect.vibe"
+import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, releaseRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
 import { DataOptionsRefused, releaseCoverage } from "../src/release/coverage/options.vibe"
@@ -795,21 +816,21 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ body: { pots: [{ ...pot, deployment }, { ...pot, id: "p_two" }] } })],
     ]))
-    const snapshot = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, fetchImpl)
+    const snapshot = try provideService(releaseRegistry(origin), FetchHttpClient.Fetch, fetchImpl)
     const text = canonicalSnapshot(snapshot, "2026-12-07T00:00:00.000Z") ?? ""
     const before = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
       [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ status: 404, body: { error: "not_found" } })],
     ]))
-    const routeless = try provideService(consistentRegistry(origin), FetchHttpClient.Fetch, before.fetchImpl)
+    const routeless = try provideService(releaseRegistry(origin), FetchHttpClient.Fetch, before.fetchImpl)
     const routelessText = canonicalSnapshot(routeless, "2026-12-07T00:00:00.000Z") ?? ""
     const failing = recordFetch(new Map<string, () => { readonly status?: number; readonly body: unknown }>([
       [`${origin}/api/v1/projects`, () => ({ body: { schemaVersion: "1", projects: [], restrictions: [] } })],
       [`${origin}/api/v1/project-revisions`, () => ({ body: { schemaVersion: "1", revisions: [] } })],
       [`${origin}/api/v1/prizes?all=1`, () => ({ status: 503, body: { error: "unavailable" } })],
     ]))
-    const refused = provideService(consistentRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
+    const refused = provideService(releaseRegistry(origin), FetchHttpClient.Fetch, failing.fetchImpl) catch (error) => String((error as { readonly message?: unknown }).message)
     try Effect.try(() => assert.deepStrictEqual({ prizes: (JSON.parse(text) as { readonly prizes: unknown }).prizes, seen, routeless: (JSON.parse(routelessText) as { readonly prizes: unknown }).prizes, refused }, {
       prizes: [{ id: "p_one", deployment }],
       seen: [`${origin}/api/v1/projects`, `${origin}/api/v1/project-revisions`, `${origin}/api/v1/prizes?all=1`],
@@ -1310,7 +1331,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
@@ -1338,6 +1359,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       resumedAgain: try followed(failedRun(1), { collect: "failure", restore: "success" }),
       noCheckpoint: try followed(failedRun(1), { collect: "failure" }, []),
       expiredCheckpoint: try followed(failedRun(1), { collect: "failure" }, [{ name: "leaderboard-discussions-1", expired: true }]),
+      lostWithCheckpoint: try followed(failedRun(1), { lost: true }),
+      lostWithoutCheckpoint: try followed(failedRun(1), { lost: true }, []),
+      lostAfterResume: try followed(failedRun(1), { lost: true, restore: "success" }),
+      thirdLostToday: try followed(failedRun(3), { lost: true }, [], [[failedRun(1), { lost: true }], [failedRun(2), { lost: true }]]),
       secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
       thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
       yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
@@ -1357,14 +1382,22 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const started = try daily({ live: fresh }, ["start"])
     const waited = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null })], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, prepareDoneAfter: { id: 5, reads: 3 }, live: fresh }, ["start"])
     const collecting = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, live: fresh }, ["start"])
+    const besideRelease = (memo: string) => daily({ runs: [actionRun(6, { status: "in_progress", conclusion: null })], jobs: { 6: actionJobs({ prepare: "in_progress", collect: null, memo }) }, live: fresh }, ["start"])
+    const publishOnly = try besideRelease("skipped")
+    const freshRelease = try besideRelease("success")
     const queued = try daily({ runs: [actionRun(6, { status: "queued", conclusion: null })], live: fresh }, ["start"])
+    const collectingBuried = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null, event: "push", created_at: "2026-11-19T01:00:00Z" }), ...Array.from({ length: 30 }, (_, index) => actionRun(100 + index, { created_at: "2026-11-19T06:00:00Z" }))], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, live: fresh }, ["start"])
     const monthly = try daily({ monthly: [actionRun(7, { status: "in_progress", path: ".github/workflows/monthly-rewards.yml" })], live: fresh }, ["start"])
+    const queuedStarts = try daily({ runs: [actionRun(9, { status: "queued", conclusion: null })], jobs: { 9: actionJobs({ prepare: "in_progress" }) }, startsAfterInProgressRead: 9, live: fresh }, ["start"])
+    const monthlyQueuedStarts = try daily({ monthly: [actionRun(10, { status: "queued", conclusion: null, path: ".github/workflows/monthly-rewards.yml" })], startsAfterInProgressRead: 10, live: fresh }, ["start"])
     const prepared = try daily({ runs: [actionRun(8, { status: "in_progress", conclusion: null })], jobs: { 8: actionJobs({ prepare: "completed" }) }, live: fresh }, ["start"])
     const staleStart = try daily({ live: stale }, ["start"])
     const unreadable = try daily({}, ["start"])
     const retriedStart = try daily({ live: fresh, unavailableOnce: "/actions/workflows/monthly-rewards.yml/runs" }, ["start"])
     const publishedAgain = try daily({ runs: [actionRun(1, { event: "push" })], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, { conclusion: "success", published: true }] }, ["follow-up", "1"])
     const withoutRunId = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, returnRunId: false }, ["follow-up", "1"])
+    const listedLate = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 2 }, ["follow-up", "1"])
+    const neverListed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 100 }, ["follow-up", "1"])
     const threeSuperseded = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, superseded, superseded] }, ["follow-up", "1"])
     const recovered = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: true }] }, ["follow-up", "1"])
     const failedTwice = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: false }] }, ["follow-up", "1"])
@@ -1378,14 +1411,21 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       started: { code: started.code, dispatched: started.world.dispatched, credentials: [...new Set(started.world.credentials)] },
       waited: count(waited),
       collecting: count(collecting),
+      publishOnly: count(publishOnly),
+      freshRelease: count(freshRelease),
+      collectingBuried: count(collectingBuried),
       queued: count(queued),
       monthly: count(monthly),
+      queuedStarts: count(queuedStarts),
+      monthlyQueuedStarts: count(monthlyQueuedStarts),
       prepared: count(prepared),
       staleStart: count(staleStart),
       unreadable: count(unreadable),
       retriedStart: { ...count(retriedStart), retried: retriedStart.world.retried },
       publishedAgain: { code: publishedAgain.code, dispatched: publishedAgain.world.dispatched },
       withoutRunId: count(withoutRunId),
+      listedLate: count(listedLate),
+      neverListed: count(neverListed),
       threeSuperseded: count(threeSuperseded),
       recovered: count(recovered),
       failedTwice: count(failedTwice),
@@ -1404,6 +1444,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         resumedAgain: { code: 0, dispatched: ["fresh"] },
         noCheckpoint: { code: 0, dispatched: ["fresh"] },
         expiredCheckpoint: { code: 0, dispatched: ["fresh"] },
+        lostWithCheckpoint: { code: 0, dispatched: ["resume"] },
+        lostWithoutCheckpoint: { code: 0, dispatched: ["fresh"] },
+        lostAfterResume: { code: 0, dispatched: ["fresh"] },
+        thirdLostToday: none,
         secondFailureToday: { code: 0, dispatched: ["fresh"] },
         thirdFailureToday: none,
         yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
@@ -1423,14 +1467,21 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       started: { code: 0, dispatched: [fast], credentials: ["Bearer ghs_dailyCollectionFallback0000"] },
       waited: { code: 0, dispatched: 1, reruns: [] },
       collecting: { code: 0, dispatched: 0, reruns: [] },
+      publishOnly: { code: 0, dispatched: 1, reruns: [] },
+      freshRelease: { code: 0, dispatched: 0, reruns: [] },
+      collectingBuried: { code: 0, dispatched: 0, reruns: [] },
       queued: { code: 0, dispatched: 0, reruns: [] },
       monthly: { code: 0, dispatched: 0, reruns: [] },
+      queuedStarts: { code: 0, dispatched: 0, reruns: [] },
+      monthlyQueuedStarts: { code: 0, dispatched: 0, reruns: [] },
       prepared: { code: 0, dispatched: 1, reruns: [] },
       staleStart: { code: 1, dispatched: 1, reruns: [] },
       unreadable: { code: 1, dispatched: 1, reruns: [] },
       retriedStart: { code: 0, dispatched: 1, reruns: [], retried: ["/actions/workflows/monthly-rewards.yml/runs"] },
       publishedAgain: { code: 0, dispatched: [publishing, publishing] },
       withoutRunId: { code: 0, dispatched: 1, reruns: [] },
+      listedLate: { code: 0, dispatched: 1, reruns: [] },
+      neverListed: { code: 1, dispatched: 1, reruns: [] },
       threeSuperseded: { code: 1, dispatched: 3, reruns: [] },
       recovered: { code: 0, dispatched: 1, reruns: [900] },
       failedTwice: { code: 1, dispatched: 1, reruns: [900] },
@@ -1659,13 +1710,35 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       transactionId: txHash,
       indexedAt: "2026-11-02T00:00:00.000Z",
     }))
-    const fee = try Effect.try(() => feeOn(100000000n))
+    const fee = try Effect.try(() => feeOn(100000000n, "2026-10"))
     const computedReceipts = parsedPayment === null ? [] : try Effect.try(() => receiptsFrom({
       payments: [parsedPayment],
       recipients: new Map([["pay-1", { actor: "55555", login: "alice" }]]),
       projects: new Map([["feed", { id: "feed", name: "Feed", steward: { github: { type: "User", actorId: "99999" } } }]]),
       totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 100000000n, fees: fee, reserved: 0n }]]),
       confirmed: new Set([`base-mainnet:${txHash}`]),
+      now: new Date("2026-11-02T01:00:00.000Z"),
+    }))
+    const ownTx = `0x${"cd".repeat(32)}`
+    const pendingOwnTx = `0x${"ef".repeat(32)}`
+    const ownPayment = (id: string, netBase: string, transactionId: string) => payment({
+      id,
+      projectId: "feed",
+      network: "base-mainnet",
+      contributionMonth: "2026-10",
+      assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      assetDecimals: 6,
+      netBase,
+      transactionId,
+      indexedAt: "2026-11-02T00:00:00.000Z",
+    })
+    const ownPayments = [parsedPayment, ownPayment("pay-2", "30000000", ownTx), ownPayment("pay-3", "50000000", pendingOwnTx)]
+    const ownReceipts = ownPayments.some((p) => p === null) ? [] : try Effect.try(() => receiptsFrom({
+      payments: ownPayments.flatMap((p) => p === null ? [] : [p]),
+      recipients: new Map([["pay-1", { actor: "55555", login: "alice" }], ["pay-2", { actor: "99999", login: "steward" }], ["pay-3", { actor: "99999", login: "steward" }]]),
+      projects: new Map([["feed", { id: "feed", name: "Feed", steward: { github: { type: "User", actorId: "99999" } } }]]),
+      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n, "2026-10") + feeOn(50000000n, "2026-10"), reserved: 0n }]]),
+      confirmed: new Set([`base-mainnet:${txHash}`, `base-mainnet:${ownTx}`]),
       now: new Date("2026-11-02T01:00:00.000Z"),
     }))
     const lbSample = {
@@ -1678,6 +1751,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       attributions: [{ provider: "anthropic", model: "claude-sonnet-4-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" }, run: { client: "claude-code" } }],
     }
     const models = try Effect.try(() => aggregateModels(lbSample))
+    const inheritedModels = try Effect.try(() => aggregateModels({ ledger: lbSample.ledger, attributions: [{ provider: "constructor", model: "gpt-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" } }, { provider: "__proto__", model: "glm-5", sourceId: "pr-1", artifactId: "pr-1", actor: { id: "1" } }] }))
     const leaderboard = try Effect.try(() => aggregateLeaderboard(lbSample))
     const amountFormatting = try Effect.try(() => [amount(245000000n, 6), amount(382440000n, 6), amount(500000n, 6)])
 
@@ -1690,8 +1764,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       kept: keptReceipts.map((item) => [item.anchor, item.total, item.url]),
       isRecordChecks: [isRecord(previous), isRecord({ builtAt: "x" }), isRecord(null), isRecord([])],
       receipts: computedReceipts.map((r) => [r.anchor, r.total, r.fee, r.feeExact, r.contributors, r.url]),
+      ownReceipts: ownReceipts.map((r) => [r.total, r.own]),
       amountFormatting,
       leaderboardCounts: [leaderboard.contributors, leaderboard.mergedPullRequests, models.totals.mergedPullRequestsWithModel, models.top[0]?.key],
+      inheritedModelKeys: inheritedModels.top.map((row) => row.key).sort(),
     }, {
       skipped: ["skipped", 0, false, "record: skipped (SLOP_RECORD_BUILD is not 1)"],
       prev: ["previous", previous],
@@ -1704,8 +1780,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       ],
       isRecordChecks: [true, false, false, false],
       receipts: [["feed-2026-10", "100", "2.04", true, 1, "https://slop.cash/receipts#feed-2026-10"]],
+      ownReceipts: [["100", { payments: 1, total: "30" }]],
       amountFormatting: ["245", "382.44", "0.50"],
       leaderboardCounts: [1, 1, 1, "anthropic/claude-sonnet-4.5"],
+      inheritedModelKeys: ["__proto__/glm-5", "constructor/gpt-5"],
     })
   }))
 })

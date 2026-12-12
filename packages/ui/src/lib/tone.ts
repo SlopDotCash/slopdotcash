@@ -1,9 +1,5 @@
 import type { Tone } from "../../gen/designSystem.ts";
 
-/**
- * The utilities of each tone's role, written out so Tailwind sees them: `text` for a word or icon, `fill` for a
- * bar, `alert` for the `Alert` variant that frames it. Emphasis is never a status, so no alert carries it.
- */
 // spec/designSystem/index.md, "Each tone is a role that is readable as text"
 export const tones = {
   Neutral: { text: "text-muted-foreground", fill: "bg-muted-foreground", alert: "neutral" },

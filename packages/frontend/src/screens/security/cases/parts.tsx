@@ -20,7 +20,6 @@ export function CaseFact({ term, children }: { term: ReactNode; children: ReactN
   );
 }
 
-/** An icon control named by what it starts again. */
 export function RetryButton({ busy = false, label, onRetry }: { busy?: boolean; label: string; onRetry: () => void }) {
   return (
     <Button variant="ghost" size="icon" className="self-start" aria-label={label} title={label} disabled={busy} onClick={onRetry}>
@@ -29,7 +28,6 @@ export function RetryButton({ busy = false, label, onRetry }: { busy?: boolean; 
   );
 }
 
-/** An icon that carries a short explanation as its name and tooltip. */
 export function InfoTip({ text }: { text: string }) {
   return (
     <span role="img" aria-label={text} title={text} className="inline-flex text-muted-foreground">
@@ -38,7 +36,6 @@ export function InfoTip({ text }: { text: string }) {
   );
 }
 
-/** A failed refresh: the loaded view stays and is marked stale. */
 export function StaleNotice({ error, onRetry }: { error: string; onRetry: () => void }) {
   return (
     <p role="alert" className="flex items-center gap-2">

@@ -1,0 +1,122 @@
+// spec/slopbot/marketplace.md, "Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+const marketplaceListingPath = "/api/v1/slopbot/marketplace"
+const marketplaceRepositoriesPath = "/api/v1/slopbot/marketplace/repositories"
+
+schema MarketplacePlanView {
+  readonly slug: string
+  readonly name: string
+  readonly tier: "FreePlan" | "PaidOrgPlan"
+  readonly monthlyPriceInCents: number
+  readonly allowedAccounts: ReadonlyArray<"User" | "Organization">
+  readonly coversPrivateRepositories: boolean
+  readonly minActiveInstalls: number
+  readonly poolParticipation: false
+  readonly pointsPayout: false
+}
+
+schema MarketplaceManifestView {
+  readonly name: string
+  readonly url: string
+  readonly hook_attributes: {
+    readonly url: string
+    readonly active: true
+  }
+  readonly public: true
+  readonly default_permissions: {
+    readonly contents: "read"
+    readonly issues: "write"
+    readonly metadata: "read"
+    readonly pull_requests: "write"
+  }
+  readonly default_events: ReadonlyArray<string>
+}
+
+export schema MarketplaceListingAnswer {
+  readonly schema: "slopbot-marketplace-v1"
+  readonly activeInstalls: number
+  readonly paidPlanInstallThreshold: number
+  readonly paidTierUnlocked: boolean
+  readonly plans: ReadonlyArray<MarketplacePlanView>
+  readonly appManifest: MarketplaceManifestView
+}
+
+export schema GateOnlyRepositoryConfig {
+  readonly repositoryId: number
+  readonly installationId: number
+  readonly accountId: number
+  readonly repository: string
+  readonly enabled: boolean
+  readonly amountMinor: string | null
+  readonly enabledSince: string | null
+  readonly standingDeposits: boolean
+  readonly plan: "NoPlan" | "FreePlan" | "PaidOrgPlan"
+  readonly scope: "ScopeUnregistered" | "ScopeContributor" | "ScopeSecurityOnly" | "ScopeReversalOnly" | "ScopeGateOnly"
+  readonly requiresDeposit: boolean
+  readonly poolParticipation: false
+  readonly pointsPayout: false
+}
+
+export schema GateOnlyEnrollRequest {
+  readonly repository: string
+  readonly repositoryId: number
+  readonly amountMinor?: string
+  readonly standingDeposits?: boolean
+}
+
+const privateNoStore = { "cache-control": "private, no-store" } as const
+
+export const marketplaceListing = route({
+  method: "GET",
+  path: marketplaceListingPath,
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: MarketplaceListingAnswer,
+  rejected: "marketplace_unavailable",
+  cache: "no-store",
+})
+
+export const marketplaceRepositoryRead = route({
+  method: "GET",
+  path: marketplaceRepositoriesPath,
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: GateOnlyRepositoryConfig,
+  rejected: "marketplace_unavailable",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const marketplaceRepositoryPut = route({
+  method: "PUT",
+  path: marketplaceRepositoriesPath,
+  access: "sessionWrite",
+  limitKib: 4,
+  request: GateOnlyEnrollRequest,
+  answer: GateOnlyRepositoryConfig,
+  rejected: "marketplace_unavailable",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const marketplaceRepositoryDelete = route({
+  method: "DELETE",
+  path: marketplaceRepositoriesPath,
+  access: "sessionWrite",
+  limitKib: 1,
+  request: undefined,
+  answer: GateOnlyRepositoryConfig,
+  rejected: "marketplace_unavailable",
+  cache: "private",
+  refusalHeaders: privateNoStore,
+})
+
+export const marketplaceApi: ReadonlyArray<AnyRoute> = [
+  marketplaceListing,
+  marketplaceRepositoryRead,
+  marketplaceRepositoryPut,
+  marketplaceRepositoryDelete,
+]

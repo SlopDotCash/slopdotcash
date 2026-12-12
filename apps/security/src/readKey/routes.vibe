@@ -30,6 +30,7 @@ schema KeyActorRow {
 
 const lastUsedStepMs = 60 * 60 * 1000
 const readKeyRouteSet: ReadonlySet<string> = new Set(SECURITY_READ_KEY_ROUTES)
+const bearerSecret = /^bearer (\S+)$/iu
 
 function apiParts(url: string): ReadonlyArray<string> {
   const path = new URL(url, "http://security.invalid").pathname
@@ -64,10 +65,8 @@ export effect function securityReadKeyActor() {
   if (request.method !== "GET") return undefined
   const parts = apiParts(request.originalUrl)
   if (parts.length < 1 || parts.length > 2 || !readKeyRouteSet.has(parts[0] ?? "")) return undefined
-  const header = request.headers.authorization ?? ""
-  if (!header.startsWith("Bearer ")) return undefined
-  const secret = header.slice("Bearer ".length)
-  if (!SECURITY_READ_KEY_PATTERN.test(secret)) return undefined
+  const secret = bearerSecret.exec(request.headers.authorization ?? "")?.[1]
+  if (secret === undefined || !SECURITY_READ_KEY_PATTERN.test(secret)) return undefined
   const hash = try sha256Hex(secret)
   const row = try first(KeyActorRow, sql`SELECT m.actor_id, m.github_id, m.login, k.last_used_at FROM security_read_keys k JOIN points_members m ON m.github_id = k.github_id WHERE k.key_sha256 = ${hash} AND k.revoked_at IS NULL AND m.closed_at IS NULL`)
   if (row === undefined) return undefined

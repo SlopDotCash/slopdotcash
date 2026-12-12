@@ -45,6 +45,7 @@ const isoBmffVideoBrands: ReadonlySet<string> = new Set([
   "iso2", "iso3", "iso4", "iso5", "iso6", "isom", "mp41", "mp42", "qt  ",
 ]);
 const isoVideoCodecs: ReadonlySet<string> = new Set(["av01", "avc1", "avc3", "hev1", "hvc1", "vp09"]);
+const isoBmffVideoOnlyBrands: ReadonlySet<string> = new Set(["M4V ", "M4VH", "M4VP"]);
 const jpegFrameMarkers: ReadonlySet<number> = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const pngDepths: ReadonlyMap<number, ReadonlySet<number>> = new Map([
   [0, new Set([1, 2, 4, 8, 16])],
@@ -76,7 +77,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const view = viewOf(bytes);
   let offset = 8;
   let width = 0;
-  let hasIdat = false;
+  let idatBytes = 0;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -84,7 +85,18 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) {
-      return !complete && type === "IDAT" && width > 0 && bytes.length - dataStart >= 256 ? image : null;
+      if (
+        complete ||
+        width === 0 ||
+        length > 0x7fffffff ||
+        type === "IHDR" ||
+        (type === "IEND" && length !== 0) ||
+        !/^[A-Za-z]{4}$/.test(type)
+      ) {
+        return null;
+      }
+      const availableIdat = type === "IDAT" ? Math.min(length, bytes.length - dataStart) : 0;
+      return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
     if (offset === 8) {
@@ -103,13 +115,13 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     } else if (type === "IHDR") {
       return null;
     } else if (type === "IDAT") {
-      if (length > 0) hasIdat = true;
+      if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
-      return length === 0 && hasIdat && chunkEnd === bytes.length ? image : null;
+      return length === 0 && idatBytes > 0 && chunkEnd === bytes.length ? image : null;
     }
     offset = chunkEnd;
   }
-  return !complete && hasIdat ? image : null;
+  return !complete && idatBytes >= 256 ? image : null;
 }
 
 function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
@@ -181,34 +193,48 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const canvasHeight = little16(bytes, 8);
   if (!usefulImageDimensions(canvasWidth, canvasHeight)) return null;
   let offset = 13 + colorTableBytes(bytes[10] ?? 0);
-  let hasImagePayload = false;
+  let imagePayloadBytes = 0;
+  const partialAccepted = (): Dimensions | null => (!complete && imagePayloadBytes >= 256 ? image : null);
   while (offset < bytes.length) {
     const marker = bytes[offset];
-    if (marker === 0x3b) return hasImagePayload && offset + 1 === bytes.length ? image : null;
+    if (marker === 0x3b) return imagePayloadBytes >= 256 && offset + 1 === bytes.length ? image : null;
     if (marker === 0x21) {
-      if (offset + 2 > bytes.length) return null;
+      if (offset + 2 > bytes.length) return partialAccepted();
       const extension = gifSubBlocks(bytes, offset + 2);
-      if (!extension.complete) return null;
+      if (!extension.complete) return partialAccepted();
       offset = extension.offset;
       continue;
     }
-    if (marker !== 0x2c || offset + 10 > bytes.length) return null;
+    if (marker !== 0x2c) return null;
+    if (offset + 10 > bytes.length) {
+      if (offset + 3 <= bytes.length && little16(bytes, offset + 1) >= canvasWidth) return null;
+      if (offset + 5 <= bytes.length && little16(bytes, offset + 3) >= canvasHeight) return null;
+      if (offset + 7 <= bytes.length) {
+        const partialWidth = little16(bytes, offset + 5);
+        if (partialWidth === 0 || little16(bytes, offset + 1) + partialWidth > canvasWidth) return null;
+      }
+      if (offset + 9 <= bytes.length) {
+        const partialHeight = little16(bytes, offset + 7);
+        if (partialHeight === 0 || little16(bytes, offset + 3) + partialHeight > canvasHeight) return null;
+      }
+      return partialAccepted();
+    }
     const left = little16(bytes, offset + 1);
     const top = little16(bytes, offset + 3);
     const width = little16(bytes, offset + 5);
     const height = little16(bytes, offset + 7);
     if (width === 0 || height === 0 || left + width > canvasWidth || top + height > canvasHeight) return null;
     const codeSizeOffset = offset + 10 + colorTableBytes(bytes[offset + 9] ?? 0);
-    if (codeSizeOffset >= bytes.length) return null;
+    if (codeSizeOffset >= bytes.length) return partialAccepted();
     const codeSize = bytes[codeSizeOffset] ?? 0;
     if (codeSize < 2 || codeSize > 8) return null;
     const imageData = gifSubBlocks(bytes, codeSizeOffset + 1);
-    if (imageData.payloadBytes === 0) return null;
-    hasImagePayload ||= imageData.payloadBytes >= 256;
-    if (!imageData.complete) return !complete && hasImagePayload ? image : null;
+    if (imageData.payloadBytes === 0) return imageData.complete ? null : partialAccepted();
+    imagePayloadBytes += imageData.payloadBytes;
+    if (!imageData.complete) return partialAccepted();
     offset = imageData.offset;
   }
-  return !complete && hasImagePayload ? image : null;
+  return partialAccepted();
 }
 
 function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
@@ -219,9 +245,12 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
-  let hasImagePayload = false;
+  let hasStillPayload = false;
+  let anmfPayloadBytes = 0;
+  const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, offset + 4);
+    if (!/^[ -~]{4}$/.test(type)) return null;
     const size = view.getUint32(offset + 4, true);
     const dataStart = offset + 8;
     const dataEnd = dataStart + size;
@@ -235,16 +264,24 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
-      hasImagePayload = available >= 256;
+      hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
-      hasImagePayload = available >= 256;
+      hasStillPayload ||= available >= 256;
+    } else if (type === "ANMF" && available >= 16) {
+      anmfPayloadBytes += available;
     }
-    if (paddedEnd > bytes.length) return !complete && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+    if (paddedEnd > bytes.length) {
+      return !complete && hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
+    }
     offset = paddedEnd;
   }
-  return offset === bytes.length && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+  if (offset < bytes.length) {
+    if (complete) return null;
+    if (!/^[ -~]+$/.test(ascii(bytes, offset, Math.min(offset + 4, bytes.length)))) return null;
+  }
+  return hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
 }
 
 interface IsoBox {
@@ -291,6 +328,19 @@ function isoChild(boxes: ReadonlyArray<IsoBox> | null, type: string): IsoBox | n
   return boxes?.find((box) => box.type === type) ?? null;
 }
 
+function isoAvailableChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<IsoBox> | null {
+  const boxes: IsoBox[] = [];
+  let offset = start;
+  while (offset + 8 <= end) {
+    const box = isoBox(bytes, offset, end, false);
+    if (box === null) return null;
+    if (box.truncated) break;
+    boxes.push(box);
+    offset = box.end;
+  }
+  return boxes;
+}
+
 function isoTrackIsVideo(bytes: Uint8Array, trak: IsoBox): boolean {
   const mdia = isoChild(isoChildren(bytes, trak.payloadStart, trak.end), "mdia");
   if (mdia === null) return false;
@@ -318,28 +368,51 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   if (first?.type !== "ftyp" || first.truncated || first.end - first.payloadStart < 8 || (first.end - first.payloadStart) % 4 !== 0) return null;
   const brands = [ascii(bytes, first.payloadStart, first.payloadStart + 4)];
   for (let offset = first.payloadStart + 8; offset + 4 <= first.end; offset += 4) brands.push(ascii(bytes, offset, offset + 4));
-  if (!brands.some((brand) => isoBmffVideoBrands.has(brand))) return null;
+  if (!brands.some((brand) => isoBmffVideoBrands.has(brand) || isoBmffVideoOnlyBrands.has(brand))) return null;
+  const hasVideoBrandClaim = brands.some((brand) => isoVideoCodecs.has(brand) || isoBmffVideoOnlyBrands.has(brand));
+  const view = viewOf(bytes);
   let offset = first.end;
   let moov: IsoBox | null = null;
-  let hasMediaPayload = false;
+  let mediaPayloadBytes = 0;
   while (offset + 8 <= bytes.length) {
     const box = isoBox(bytes, offset, bytes.length, complete);
-    if (box === null) return null;
-    if (box.type === "moov") {
-      if (box.truncated) return null;
-      moov = box;
+    if (box === null) {
+      if (
+        !complete &&
+        moov !== null &&
+        mediaPayloadBytes >= 1024 &&
+        view.getUint32(offset) === 1 &&
+        offset + 16 > bytes.length &&
+        /^[ -~]{4}$/.test(ascii(bytes, offset + 4, offset + 8))
+      ) {
+        break;
+      }
+      return null;
     }
-    if (box.type === "mdat") hasMediaPayload ||= box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024;
+    if (box.type === "moov") moov = box;
+    if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
-      if (box.type !== "mdat") return null;
-      break;
+      if (complete) return null;
+      if (box.type === "mdat" || box.type === "moov") break;
+      if (moov !== null && mediaPayloadBytes >= 1024 && /^[ -~]{4}$/.test(box.type)) break;
+      return null;
     }
     offset = box.end;
   }
   if (complete && offset !== bytes.length) return null;
-  if (moov === null || !hasMediaPayload) return null;
-  const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
-  return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;
+  if (mediaPayloadBytes < 1024) return null;
+  if (moov !== null && !moov.truncated) {
+    const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
+    return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;
+  }
+  if (complete) return null;
+  if (moov !== null) {
+    const children = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd);
+    if (children === null) return null;
+    const tracks = children.filter((box) => box.type === "trak");
+    if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
+  }
+  return hasVideoBrandClaim ? video : null;
 }
 
 interface Vint {
@@ -398,11 +471,27 @@ function ebmlElement(bytes: Uint8Array, offset: number, limit: number): EbmlElem
   return { availableEnd: Math.min(end, limit), end, id: identifier.id, payloadStart, truncated: !size.unknown && end > limit };
 }
 
-function ebmlChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<EbmlElement> | null {
+function ebmlFieldLength(first: number | undefined, longest: number): number | null {
+  if (first === undefined || first === 0) return null;
+  let length = 1;
+  while (length <= longest && (first & (0x80 >> (length - 1))) === 0) length += 1;
+  return length > longest ? null : length;
+}
+
+function ebmlHeaderCut(bytes: Uint8Array, offset: number): boolean {
+  const idLength = ebmlFieldLength(bytes[offset], 4);
+  if (idLength === null) return false;
+  if (offset + idLength >= bytes.length) return true;
+  const sizeLength = ebmlFieldLength(bytes[offset + idLength], 8);
+  return sizeLength !== null && offset + idLength + sizeLength > bytes.length;
+}
+
+function ebmlChildren(bytes: Uint8Array, start: number, end: number, complete = true): ReadonlyArray<EbmlElement> | null {
   const elements: EbmlElement[] = [];
   let offset = start;
   while (offset < end) {
     const element = ebmlElement(bytes, offset, end);
+    if (element === null && !complete && ebmlHeaderCut(bytes, offset)) break;
     if (element === null || element.payloadStart > end) return null;
     elements.push(element);
     if (element.truncated || element.end <= offset) break;
@@ -434,26 +523,26 @@ function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   });
 }
 
-function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement): boolean {
-  return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd) ?? []).some((child) => {
+function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
+  return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
     if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
     if (child.id !== "a0") return false;
-    const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd)?.find((element) => element.id === "a1");
+    const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
     return block !== undefined && block.availableEnd - block.payloadStart >= 256;
   });
 }
 
-function webmMetadata(bytes: Uint8Array): Dimensions | null {
+function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const header = ebmlElement(bytes, 0, bytes.length);
   if (header?.id !== "1a45dfa3" || header.truncated) return null;
   const docType = ebmlChildren(bytes, header.payloadStart, header.end)?.find((element) => element.id === "4282");
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (segment?.id !== "18538067") return null;
-  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd);
+  const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
-  const cluster = children?.find((element) => element.id === "1f43b675");
-  if (tracks === undefined || cluster === undefined || !webmClusterHasPayload(bytes, cluster)) return null;
+  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
+  if (tracks === undefined || !hasClusterPayload) return null;
   return webmHasVideoTrack(bytes, tracks) ? video : null;
 }
 
@@ -464,7 +553,7 @@ export function mediaKind(bytes: Uint8Array, complete: boolean): MediaKind | nul
     jpegMetadata(bytes, complete) ??
     gifMetadata(bytes, complete) ??
     webpMetadata(bytes, complete) ??
-    webmMetadata(bytes) ??
+    webmMetadata(bytes, complete) ??
     isoBmffVideoMetadata(bytes, complete)
   )?.kind ?? null;
 }

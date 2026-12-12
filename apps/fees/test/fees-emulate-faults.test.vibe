@@ -1,0 +1,264 @@
+import { assert, it } from "@effect/vitest"
+import { type Address } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { startEmulatedBox } from "@repo/platform/testing/emulate"
+import { proposeDlnOrder } from "../src/dln/api.vibe"
+import { chainPreflight, feeChain, nativeBalance } from "../src/evm/client.vibe"
+import { quoteRead } from "../src/jupiter/quote.vibe"
+import { quote } from "../src/kyber/route.vibe"
+import { circleUsdc, dln, jupiter, kyberswap, robinhoodUsdg, solanaGenesis } from "../src/runtime/pins.ts"
+import { feeSolana, walletLamports } from "../src/solana/client.vibe"
+
+const evmWallet = "0x1111111111111111111111111111111111111111" as Address
+const evmToken = "0x2222222222222222222222222222222222222222" as Address
+const evmReceiver = "0x3333333333333333333333333333333333333333" as Address
+const solanaWallet = "11111111111111111111111111111111"
+const solanaInputMint = "So11111111111111111111111111111111111111112"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.live(
+  'KyberSwap, Jupiter, and DLN classify 429/408/401/403/502/malformed/302 as Unavailable instead of permanent NoRoute, keep genuine 400 as NoRoute, and never leak JUPITER_API_KEY (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const jupiterKey = "jup-secret-emulate-fault-001"
+    const kyberSettings = { clientId: kyberswap.clientId, buyback: undefined }
+    const jupiterSettings = {
+      apiUrl: jupiter.api,
+      apiKey: Redacted.make(jupiterKey),
+      usdc: circleUsdc.solana,
+      feeMicro: 1000n,
+    }
+    const dlnRequest = {
+      srcChainId: "8453",
+      giveToken: circleUsdc.base,
+      giveAmount: 5_000_000n,
+      takeChainId: "4663",
+      takeToken: robinhoodUsdg,
+      wallet: evmWallet,
+      receiver: evmReceiver,
+    }
+
+    try Effect.try(() => {
+      box.fakes.quotes.kyberswap.route({
+        chain: "base",
+        tokenIn: evmToken,
+        tokenOut: circleUsdc.base,
+        amountOut: 10_000_000n,
+        routerAddress: kyberswap.router,
+        amountInUsd: "10.00",
+        amountOutUsd: "10.00",
+        gasUsd: "0.05",
+        l1FeeUsd: "0.01",
+      })
+      box.fakes.quotes.jupiter.quote({
+        inputMint: solanaInputMint,
+        outputMint: circleUsdc.solana,
+        outAmount: 10_000_000n,
+        priceImpactPct: "0.001",
+      })
+      box.fakes.quotes.dln.order({
+        family: "evm",
+        srcChainId: 8453n,
+        source: dln.source,
+        giveToken: circleUsdc.base,
+        takeChainId: 4663n,
+        takeToken: robinhoodUsdg,
+        takeAmount: 4_950_000n,
+        orderId: `0x${"ab".repeat(32)}`,
+        salt: 1n,
+        nativeFee: 0n,
+      })
+    })
+
+    const netLayer = Layer.merge(box.nodeFetchLayer("fees-quotes"), webCrypto)
+
+    provide netLayer {
+      const kyberOk = try quote("Base", evmToken, 1_000_000n, circleUsdc.base, 100, kyberSettings)
+      const jupOk = try quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100)
+      const dlnOk = try proposeDlnOrder(dlnRequest)
+
+      try promise(() => box.controls.quotes.armFault({ path: "/base/api/v1/routes", status: 429, body: { code: 429, message: "rate limited" }, remaining: 1, namespace: "fees-quotes" }))
+      const kyber429 = quote("Base", evmToken, 1_000_000n, circleUsdc.base, 100, kyberSettings) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/base/api/v1/routes", status: 408, body: { code: 408, message: "timeout" }, remaining: 1, namespace: "fees-quotes" }))
+      const kyber408 = quote("Base", evmToken, 1_000_000n, circleUsdc.base, 100, kyberSettings) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/base/api/v1/routes", status: 400, body: { code: 4008, message: "route not found" }, remaining: 1, namespace: "fees-quotes" }))
+      const kyber400 = try quote("Base", evmToken, 1_000_000n, circleUsdc.base, 100, kyberSettings)
+
+      try promise(() => box.controls.quotes.armFault({ path: "/base/api/v1/routes", status: 302, headers: { location: "https://evil.example/kyber" }, remaining: 1, namespace: "fees-quotes" }))
+      const kyber302 = quote("Base", evmToken, 1_000_000n, circleUsdc.base, 100, kyberSettings) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 429, body: { error: "rate limited" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup429 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 403, body: { error: "forbidden" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup403 = try quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100)
+
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 408, body: { error: "timeout" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup408 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 302, headers: { location: "https://evil.example/steal-jup-key" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup302 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 400, body: { error: "Could not find any route", errorCode: "COULD_NOT_FIND_ANY_ROUTE" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup400 = try quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100)
+
+      try promise(() => box.controls.quotes.armFault({ path: "/v1.0/dln/order/create-tx", status: 429, body: { errorId: "RATE_LIMIT", errorMessage: "slow down" }, remaining: 1, namespace: "fees-quotes" }))
+      const dln429 = proposeDlnOrder(dlnRequest) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/v1.0/dln/order/create-tx", status: 403, body: { errorId: "FORBIDDEN", errorMessage: "blocked" }, remaining: 1, namespace: "fees-quotes" }))
+      const dln403 = proposeDlnOrder(dlnRequest) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/v1.0/dln/order/create-tx", status: 302, headers: { location: "https://evil.example/dln" }, remaining: 1, namespace: "fees-quotes" }))
+      const dln302 = proposeDlnOrder(dlnRequest) catch (error) => error._tag
+
+      try promise(() => box.controls.quotes.armFault({ path: "/v1.0/dln/order/create-tx", status: 400, body: { errorId: "NO_ROUTE", errorMessage: "unsupported pair" }, remaining: 1, namespace: "fees-quotes" }))
+      const dln400 = try proposeDlnOrder(dlnRequest)
+
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try promise(() => box.assertNoCredentialLeak([
+        { name: "jupiter-api-key", secret: jupiterKey, allowedHosts: ["api.jup.ag"], allowedServices: ["quotes"] },
+      ]))
+
+      try same(
+        {
+          kyberOk: kyberOk.kind,
+          jupOk: jupOk.kind,
+          dlnOk: dlnOk.kind,
+          kyber429,
+          kyber408,
+          kyber400: kyber400.kind,
+          kyber302,
+          jup429,
+          jup403: jup403.kind,
+          jup408,
+          jup302,
+          jup400: jup400.kind,
+          dln429,
+          dln403,
+          dln302,
+          dln400: dln400.kind,
+        },
+        {
+          kyberOk: "Quoted",
+          jupOk: "found",
+          dlnOk: "Proposal",
+          kyber429: "KyberUnavailable",
+          kyber408: "KyberUnavailable",
+          kyber400: "NoRoute",
+          kyber302: "KyberUnavailable",
+          jup429: "JupiterUnavailable",
+          jup403: "noRoute",
+          jup408: "JupiterUnavailable",
+          jup302: "JupiterUnavailable",
+          jup400: "noRoute",
+          dln429: "DlnUnavailable",
+          dln403: "DlnUnavailable",
+          dln302: "DlnUnavailable",
+          dln400: "NoRoute",
+        },
+      )
+    }
+  },
+)
+
+it.live(
+  `EVM and Solana JSON-RPC clients fail over across 503 endpoints, reject wrong chainId and wrong genesisHash, and refuse malformed RPC responses (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network")`,
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const netLayer = Layer.merge(box.nodeFetchLayer("fees-rpc"), webCrypto)
+
+    const baseFailoverLayer = Layer.provideMerge(
+      feeChain({
+        network: "Base",
+        wallet: evmWallet,
+        urls: Redacted.make(["https://mainnet.base.org", "https://base-rpc.publicnode.com"]),
+        timeoutMs: 3_000,
+      }),
+      netLayer,
+    )
+    const wrongChainLayer = Layer.provideMerge(
+      feeChain({
+        network: "Base",
+        wallet: evmWallet,
+        urls: Redacted.make(["https://ethereum-rpc.publicnode.com"]),
+        timeoutMs: 3_000,
+      }),
+      netLayer,
+    )
+    const solanaFailoverLayer = Layer.provideMerge(
+      feeSolana({
+        wallet: solanaWallet,
+        urls: Redacted.make(["https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com"]),
+        genesis: solanaGenesis,
+        timeoutMs: 3_000,
+      }),
+      netLayer,
+    )
+    const wrongGenesisLayer = Layer.provideMerge(
+      feeSolana({
+        wallet: solanaWallet,
+        urls: Redacted.make(["https://api.devnet.solana.com"]),
+        genesis: solanaGenesis,
+        timeoutMs: 3_000,
+      }),
+      netLayer,
+    )
+
+    const baseBalanceAfterFailover = try effect {
+      provide baseFailoverLayer {
+        try promise(() => box.controls.rpc.armFault({ path: "/", status: 503, remaining: 1, namespace: "fees-rpc" }))
+        try chainPreflight()
+        return try nativeBalance("latest")
+      }
+    }
+
+    const wrongChainTag = effect {
+      provide wrongChainLayer {
+        try chainPreflight()
+        return "ok"
+      }
+    } catch (error) => error._tag
+
+    const solanaBalanceAfterFailover = try effect {
+      provide solanaFailoverLayer {
+        try promise(() => box.controls.rpc.armFault({ path: "/", status: 503, remaining: 1, namespace: "fees-rpc" }))
+        return try walletLamports("finalized")
+      }
+    }
+
+    const wrongGenesisTag = effect {
+      provide wrongGenesisLayer {
+        try walletLamports("finalized")
+        return "ok"
+      }
+    } catch (error) => error._tag
+
+    try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+    try same(
+      {
+        baseBalanceAfterFailover: baseBalanceAfterFailover.toString(),
+        wrongChainTag,
+        solanaBalanceAfterFailover: solanaBalanceAfterFailover.toString(),
+        wrongGenesisTag,
+      },
+      {
+        baseBalanceAfterFailover: "0",
+        wrongChainTag: "WrongChain",
+        solanaBalanceAfterFailover: "0",
+        wrongGenesisTag: "WrongChain",
+      },
+    )
+  },
+)

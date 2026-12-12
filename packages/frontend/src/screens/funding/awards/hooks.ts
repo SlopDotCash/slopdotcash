@@ -1,6 +1,7 @@
 // spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { useState, useSyncExternalStore } from "react";
+import { messageOf } from "../../../app/hooks.ts";
 import { run, type Settled } from "../vault/hooks.ts";
 import { type AwardsRuntime, type AwardsServices, followAwards, type MonthlyOwnerView, type WalletOffer, watchAwardOffers, watchMonth } from "./awards.vibe";
 
@@ -36,7 +37,6 @@ function streamed<A>(initial: A, start: (publish: (value: A) => void) => () => v
 const views = new WeakMap<AwardsRuntime, Store<MonthlyOwnerView | undefined>>();
 const offers = new WeakMap<AwardsRuntime, Store<ReadonlyArray<WalletOffer>>>();
 
-/** The month's owner view as the last read, save or finalization returned it; the clock that opens and closes its windows runs while it is shown. */
 export function useMonthView(runtime: AwardsRuntime): MonthlyOwnerView | undefined {
   const store =
     views.get(runtime) ??
@@ -48,7 +48,6 @@ export function useMonthView(runtime: AwardsRuntime): MonthlyOwnerView | undefin
   return useSyncExternalStore(store.subscribe, () => store.shown, () => store.shown);
 }
 
-/** The wallets the browser offers now, in discovery order. */
 export function useAwardOffers(runtime: AwardsRuntime): ReadonlyArray<WalletOffer> {
   const store =
     offers.get(runtime) ??
@@ -62,6 +61,7 @@ export function useAwardOffers(runtime: AwardsRuntime): ReadonlyArray<WalletOffe
 
 interface Following {
   account: number | undefined;
+  stop: (() => void) | undefined;
   shown: Settled<MonthlyOwnerView | undefined>;
   readonly listeners: Set<() => void>;
   readonly subscribers: Map<number, (notify: () => void) => () => void>;
@@ -72,7 +72,7 @@ const following = new WeakMap<AwardsRuntime, Following>();
 function followingOf(runtime: AwardsRuntime): Following {
   const known = following.get(runtime);
   if (known) return known;
-  const made: Following = { account: undefined, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
+  const made: Following = { account: undefined, stop: undefined, shown: { status: "running" }, listeners: new Set(), subscribers: new Map() };
   following.set(runtime, made);
   return made;
 }
@@ -90,23 +90,29 @@ function subscriberFor(runtime: AwardsRuntime, entry: Following, account: number
     if (entry.account !== account) {
       entry.account = account;
       publish(entry, { status: "running" });
-      void run(runtime, followAwards(account, githubId)).then((done) => {
-        if (entry.account === account) publish(entry, done.ok ? { status: "done", value: done.value } : { status: "failed", message: done.message });
+      const fiber = runtime.runFork(followAwards(account, githubId));
+      entry.stop = () => fiber.interruptUnsafe();
+      fiber.addObserver((exit) => {
+        if (Exit.isSuccess(exit)) publish(entry, { status: "done", value: exit.value });
+        else if (!Cause.hasInterruptsOnly(exit.cause)) publish(entry, { status: "failed", message: messageOf(exit.cause) });
       });
     }
-    return () => entry.listeners.delete(notify);
+    return () => {
+      entry.listeners.delete(notify);
+      if (entry.listeners.size > 0) return;
+      entry.stop?.();
+      entry.account = undefined;
+    };
   };
   entry.subscribers.set(account, subscribe);
   return subscribe;
 }
 
-/** Follows the signed-in account on this month's page: each change of account starts a new page lifetime and reads the month again. */
 export function useFollowedMonth(runtime: AwardsRuntime, account: number, githubId: string): Settled<MonthlyOwnerView | undefined> {
   const entry = followingOf(runtime);
   return useSyncExternalStore(subscriberFor(runtime, entry, account, githubId), () => entry.shown, () => entry.shown);
 }
 
-/** One owner action at a time on the month: busy while it runs, then its error. */
 export function useAwardAction(runtime: AwardsRuntime) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

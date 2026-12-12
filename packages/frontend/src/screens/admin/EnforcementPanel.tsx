@@ -22,7 +22,6 @@ export type EnforcementPanelProps = {
 
 type Review = { readonly reviewed: Reviewed; readonly key: string };
 
-/** Quarantine, ban and reinstatement of one project: each needs a reason and an evidence reference, shows the server's preview and records only on confirm. */
 export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDone }: EnforcementPanelProps) {
   const enforcement = project.enforcement;
   const actions = availableActions(enforcement);
