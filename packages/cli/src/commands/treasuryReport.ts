@@ -43,7 +43,8 @@ export const treasuryReportCommand = defineCommand({
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
     const calendar = await import("@repo/settlement/kernels/calendar");
-    if (flags.month === undefined || calendar.parsePeriod(flags.month) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
+    const monthText = flags.month?.trim();
+    if (monthText === undefined || calendar.parsePeriod(monthText) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
     let localRegistryText: string | undefined;
     if (flags.registry !== undefined) {
       const read = readLocalFile(ctx.cwd, "--registry", flags.registry, maxPublicJsonBytes);
@@ -52,7 +53,7 @@ export const treasuryReportCommand = defineCommand({
     }
     const kernel = await import("@repo/settlement/kernels/treasuryReport");
     try {
-      const month = kernel.reportMonth(flags.month);
+      const month = kernel.reportMonth(monthText);
       const registry = kernel.parseTreasuryRegistry(
         localRegistryText === undefined
           ? await readJson(origin, kernel.treasuryRegistryPath)
