@@ -634,6 +634,10 @@ function extractStaticString(node: unknown): string | undefined {
   if (ast.type === "TSAsExpression" || ast.type === "TSSatisfiesExpression" || ast.type === "TSNonNullExpression" || ast.type === "TSTypeAssertion") {
     return extractStaticString(ast.expression)
   }
+  if (ast.type === "SequenceExpression") {
+    const expressions = ast.expressions as readonly unknown[] | undefined
+    return expressions && expressions.length > 0 ? extractStaticString(expressions[expressions.length - 1]) : undefined
+  }
   return undefined
 }
 
@@ -666,6 +670,10 @@ function extractDynamicPrefix(node: unknown): string | undefined {
   }
   if (ast.type === "TSAsExpression" || ast.type === "TSSatisfiesExpression" || ast.type === "TSNonNullExpression" || ast.type === "TSTypeAssertion") {
     return extractDynamicPrefix(ast.expression)
+  }
+  if (ast.type === "SequenceExpression") {
+    const expressions = ast.expressions as readonly unknown[] | undefined
+    return expressions && expressions.length > 0 ? extractDynamicPrefix(expressions[expressions.length - 1]) : undefined
   }
   return undefined
 }
