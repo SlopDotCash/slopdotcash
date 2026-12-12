@@ -542,6 +542,13 @@ console.log("pyright 1.1.400");
     fs.writeFileSync(stderrScript, `console.error('openjdk version "21.0.1" 2023-10-17');\n`);
     expect(await probeToolVersion(process.execPath, [stderrScript], root)).toBe('openjdk version "21.0.1" 2023-10-17');
 
+    const preambleScript = path.join(root, "preamble-probe.mjs");
+    fs.writeFileSync(
+      preambleScript,
+      `console.error("Picked up JAVA_TOOL_OPTIONS: -Xmx512m");\nconsole.error('openjdk version "21.0.1" 2023-10-17');\n`,
+    );
+    expect(await probeToolVersion(process.execPath, [preambleScript], root)).toBe('openjdk version "21.0.1" 2023-10-17');
+
     const bannerScript = path.join(root, "banner-probe.mjs");
     fs.writeFileSync(bannerScript, `console.log("\\n------------------------------------------------------------\\nGradle 8.5\\n------------------------------------------------------------");\n`);
     expect(await probeToolVersion(process.execPath, [bannerScript], root)).toBe("Gradle 8.5");

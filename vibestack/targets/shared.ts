@@ -232,7 +232,14 @@ function buildToolProbeKey(exe: string, args: readonly string[], cwd: string): {
 }
 
 function versionLine(output: string): string | undefined {
-  return output.split("\n").map((line) => line.trim()).find((line) => /[0-9A-Za-z]/u.test(line));
+  // Skip JVM option preambles ("Picked up JAVA_TOOL_OPTIONS: ...", also
+  // _JAVA_OPTIONS / JDK_JAVA_OPTIONS): they precede `java -version` output on
+  // stderr and stay identical across a JDK upgrade, so pinning one would
+  // leave the fingerprint unchanged.
+  return output
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => /[0-9A-Za-z]/u.test(line) && !/^Picked up \S+:/u.test(line));
 }
 
 export async function probeToolVersion(
