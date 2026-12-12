@@ -159,7 +159,7 @@ function findSubdirVitestConfig(absFile: string, ownerDir: string): string | und
   let dir = path.dirname(path.resolve(absFile));
   while (dir !== resolvedOwner) {
     const rel = path.relative(resolvedOwner, dir);
-    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
+    if (!rel || (rel === ".." || rel.startsWith(".." + path.sep)) || path.isAbsolute(rel)) return undefined;
     for (const name of SUBDIR_VITEST_CONFIG_NAMES) {
       const candidate = path.join(dir, name);
       if (fs.existsSync(candidate)) return candidate;

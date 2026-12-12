@@ -189,6 +189,13 @@ describe("qa/runners parsers and selection", () => {
     });
 
     expect(() => assertPathWithinRoot(root, "../outside.py")).toThrow(/escapes project root/i);
+    // A directory whose name merely begins with two dots is inside the root, not an escape from it.
+    fs.mkdirSync(path.join(root, "..foo"), { recursive: true });
+    fs.writeFileSync(path.join(root, "..foo", "test_inside.py"), "def test_inside(): pass\n");
+    expect(assertPathWithinRoot(root, "..foo/test_inside.py")).toBe(fs.realpathSync(path.join(root, "..foo", "test_inside.py")));
+    const dotdotGradlew = path.join(root, "..foo", "gradlew");
+    fs.writeFileSync(dotdotGradlew, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    expect(resolveSafeGradlewPath(root, path.join(root, "..foo"))).toBe(fs.realpathSync(dotdotGradlew));
     expect(() => assertPathWithinRoot(root, "/etc/passwd")).toThrow(/must be relative/i);
 
     const gradlewPath = path.join(root, "android", "gradlew");

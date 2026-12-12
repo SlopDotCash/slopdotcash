@@ -91,13 +91,13 @@ export function assertPathWithinRoot(root: string, relFile: string): string {
   const canonicalRoot = fs.realpathSync(path.resolve(root));
   const abs = path.resolve(canonicalRoot, relFile);
   const rel = path.relative(canonicalRoot, abs);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (!rel || (rel === ".." || rel.startsWith(".." + path.sep)) || path.isAbsolute(rel)) {
     throw new Error(`QA test path escapes project root: ${relFile}`);
   }
   if (fs.existsSync(abs)) {
     const realAbs = fs.realpathSync(abs);
     const realRel = path.relative(canonicalRoot, realAbs);
-    if (!realRel || realRel.startsWith("..") || path.isAbsolute(realRel)) {
+    if (!realRel || (realRel === ".." || realRel.startsWith(".." + path.sep)) || path.isAbsolute(realRel)) {
       throw new Error(`QA test path escapes project root via symlink: ${relFile}`);
     }
     return realAbs;
@@ -109,7 +109,7 @@ export function resolveSafeGradlewPath(root: string, ownerDir: string): string |
   const canonicalRoot = fs.realpathSync(path.resolve(root));
   const canonicalOwner = fs.realpathSync(path.resolve(ownerDir));
   const ownerRel = path.relative(canonicalRoot, canonicalOwner);
-  if (ownerRel.startsWith("..") || path.isAbsolute(ownerRel)) {
+  if ((ownerRel === ".." || ownerRel.startsWith(".." + path.sep)) || path.isAbsolute(ownerRel)) {
     throw new Error(`Gradle owner directory escapes project root: ${ownerDir}`);
   }
 
@@ -128,10 +128,10 @@ export function resolveSafeGradlewPath(root: string, ownerDir: string): string |
   const relToRoot = path.relative(canonicalRoot, realGradlew);
   if (
     !relToOwner
-    || relToOwner.startsWith("..")
+    || (relToOwner === ".." || relToOwner.startsWith(".." + path.sep))
     || path.isAbsolute(relToOwner)
     || !relToRoot
-    || relToRoot.startsWith("..")
+    || (relToRoot === ".." || relToRoot.startsWith(".." + path.sep))
     || path.isAbsolute(relToRoot)
   ) {
     throw new Error(`Gradle wrapper escapes repository containment: ${gradlew}`);

@@ -482,7 +482,7 @@ function checkManifest(root: string, hasNode: boolean): DoctorCheck {
       const normalized = rel.replaceAll("\\", "/");
       const full = path.resolve(resolvedRoot, rel);
       const relative = path.relative(resolvedRoot, full);
-      if (!normalized || normalized.startsWith("/") || relative.startsWith("..") || path.isAbsolute(relative)) {
+      if (!normalized || normalized.startsWith("/") || (relative === ".." || relative.startsWith(".." + path.sep)) || path.isAbsolute(relative)) {
         return { name: "manifest", status: "fail", detail: `.agents/.vibestack-manifest.json contains unsafe path "${rel}"` };
       }
       const stat = fs.lstatSync(full, { throwIfNoEntry: false });

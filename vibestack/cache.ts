@@ -1686,7 +1686,7 @@ function resolveSharedCas(root: string): SharedCasInfo {
               const relPkg = path.relative(dir, start);
               const localDir = localCache(root);
               const relCache = path.relative(path.resolve(root), localDir);
-              if (!relCache.startsWith("..") && !path.isAbsolute(relCache)) {
+              if (relCache !== ".." && !relCache.startsWith(".." + path.sep) && !path.isAbsolute(relCache)) {
                 fallbackMainCache = path.join(mainRoot, relPkg, relCache);
               }
             }
