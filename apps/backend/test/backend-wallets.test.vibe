@@ -222,6 +222,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const recovery = { githubActorId: "202", githubLogin: "member-202", address: bravo.address, observedAt, sourceBodySha256: "a".repeat(64), supersedesClaimId: first }
     const paddedActor = try trace("operator/wallet-claims", operator, { ...recovery, githubActorId: "0202" })
     const hyphenLogin = try trace("operator/wallet-claims", operator, { ...recovery, githubLogin: "member-202-" })
+    const doubleHyphenLogin = try trace("operator/wallet-claims", operator, { ...recovery, githubLogin: "member--202" })
     const notOperator = try trace("operator/wallet-claims", contributor, recovery)
     const future = try trace("operator/wallet-claims", operator, { ...recovery, observedAt: try isoAt(nowMillis + 3_600_000) })
     const recovered = try trace("operator/wallet-claims", operator, recovery)
@@ -239,7 +240,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       possession: [firstChallenge.status, outcome(forgedSigner), field(forgedSigner, "message"), outcome(burned), secondChallenge.status, attested.status, field(attested, "state"), repeated.status, field(repeated, "state"), field(proven, "state"), proven.headers["cache-control"]],
       unsignable: [offCurveClaim.status, outcome(unsignable)],
       smallOrder: [smallOrderClaim.status, smallOrderChallenge.status, outcome(smallOrderForged), field(smallOrderForged, "message")],
-      operator: [outcome(paddedActor), outcome(hyphenLogin), outcome(notOperator), outcome(future), recovered.status, field(recovered, "source"), field(recovered, "supersedesClaimId"), replayed.status, text(replayed, "claimId") === text(recovered, "claimId"), outcome(conflict)],
+      operator: [outcome(paddedActor), outcome(hyphenLogin), outcome(doubleHyphenLogin), outcome(notOperator), outcome(future), recovered.status, field(recovered, "source"), field(recovered, "supersedesClaimId"), replayed.status, text(replayed, "claimId") === text(recovered, "claimId"), outcome(conflict)],
       kept: [field(keptProof, "state"), field(keptProof, "challengeId") === field(proven, "challengeId"), field(keptProof, "signature") === field(proven, "signature"), text(newest, "claimId") === text(recovered, "claimId")],
       authorizations,
       audits,
@@ -250,7 +251,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       possession: [201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid", [409, "possession_challenge_unavailable"], 201, 201, "proven", 200, "proven", "proven", "public, max-age=60, must-revalidate"],
       unsignable: [201, [409, "address_not_signable"]],
       smallOrder: [201, 201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid"],
-      operator: [[400, "invalid_request"], [400, "invalid_request"], [403, "forbidden"], [400, "invalid_request"], 201, "d1_registry", first, 200, true, [409, "claim_conflict"]],
+      operator: [[400, "invalid_request"], [400, "invalid_request"], [400, "invalid_request"], [403, "forbidden"], [400, "invalid_request"], 201, "d1_registry", first, 200, true, [409, "claim_conflict"]],
       kept: ["proven", true, true, true],
       authorizations: [],
       audits: [
