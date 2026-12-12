@@ -75,7 +75,9 @@ effect function instructionsFor(verified: VerifiedDeployment, intent: FundingInt
 }
 
 export effect function fundingMessage(verified: VerifiedDeployment, intent: FundingIntent, blockhash: Blockhash) {
-  return try walletMessage(intent.wallet, blockhash, try instructionsFor(verified, intent))
+  const message = try walletMessage(intent.wallet, blockhash, try instructionsFor(verified, intent))
+  if (intent.operation !== "deposit" || verified.asset.kind !== "Token") return message
+  return { ...message, tokenDeposit: { ...verified.asset, decimals: verified.decimals, vault: verified.vault, gross: intent.gross } }
 }
 
 effect function takesPledgedFunds(verified: VerifiedDeployment, payer: Address, instructions: ReadonlyArray<Instruction>) {
