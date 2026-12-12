@@ -38,7 +38,7 @@ import { Machine as EmailActions } from "../gen/frontend__emailAction.effect.vib
 import { readEntry } from "../gen/frontend__snapshotCache.effect.vibe"
 import { decideDispute, listDisputes, openDispute, readDispute } from "../src/flows/account/disputes.vibe"
 import { emailLayer, emailMessages, EmailPreferences } from "../src/flows/account/email.vibe"
-import { Inbox, inboxLayer, inboxMessages, type InboxView, unreadKeys } from "../src/flows/account/inbox.vibe"
+import { Inbox, inboxLayer, inboxMessages, type InboxView } from "../src/flows/account/inbox.vibe"
 import { referralLayer, referralMessages, ReferralName } from "../src/flows/account/referral.vibe"
 import { discardManifestDraft, restoredManifestDraft, saveManifestDraft, submitManifest } from "../src/flows/projects/admin.vibe"
 import { cancelProjectApplication, checkProjectSetup, createProject, publishRevision, requireEditorActor, setupList } from "../src/flows/projects/api.vibe"
@@ -2653,7 +2653,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         world.useCookie(readerToken)
         try browser.observe("load")
         const loaded = try readyFor(inbox.changes, reader)
-        const unread = loaded.page === undefined ? [] : unreadKeys(loaded.page)
+        const unread = (loaded.page?.notifications ?? []).filter((notice) => notice.readAt === null).map((notice) => notice.eventKey)
         const session = try Session
         const shownBefore = try session.view()
         const inboxSeen = try recorded(inbox.changes)
