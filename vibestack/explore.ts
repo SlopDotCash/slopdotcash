@@ -605,26 +605,36 @@ async function bombadil(root: string, bombadilExe: string, origin: string, how: 
   return r.stopped ? { kind: "failed", why: r.stopped, output: `${r.stdout}${r.stderr}`.trim().split("\n").slice(-40).join("\n") } : explored(r.status, r.stdout, r.stderr, "reproduce" in how);
 }
 
-function newestMtimeIn(dir: string, limitMs: number): boolean {
+function newestMtimeIn(dir: string, limitMs: number, seen: Set<string> = new Set()): boolean {
   const dirStat = fs.statSync(dir, { throwIfNoEntry: false });
   if (dirStat && dirStat.mtimeMs > limitMs) return false;
+  let real: string;
+  try { real = fs.realpathSync(dir); } catch { return true; }
+  if (seen.has(real)) return true;
+  seen.add(real);
   let entries: fs.Dirent[];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return true; }
   for (const entry of entries) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".cache" || entry.name === ".spec-cache" || entry.name === ".turbo") continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!newestMtimeIn(full, limitMs)) return false;
-    } else if (entry.isFile()) {
-      const stat = fs.statSync(full, { throwIfNoEntry: false });
-      if (stat && stat.mtimeMs > limitMs) return false;
+    // A symlinked source is still a build input: judge it by its target, and a
+    // link whose target is gone leaves the dist unable to match the sources.
+    const stat = entry.isSymbolicLink() ? fs.statSync(full, { throwIfNoEntry: false }) : undefined;
+    if (entry.isSymbolicLink() && !stat) return false;
+    if (entry.isDirectory() || stat?.isDirectory()) {
+      if (!newestMtimeIn(full, limitMs, seen)) return false;
+    } else if (entry.isFile() || stat?.isFile()) {
+      const fileStat = stat ?? fs.statSync(full, { throwIfNoEntry: false });
+      if (fileStat && fileStat.mtimeMs > limitMs) return false;
     }
   }
   return true;
 }
 
+const VITE_CONFIGS = ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", "vite.config.cts", "vite.config.cjs"];
+
 function viteConfigHasDevHooks(root: string): boolean {
-  for (const name of ["vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs"]) {
+  for (const name of VITE_CONFIGS) {
     const full = path.join(root, name);
     try {
       const text = fs.readFileSync(full, "utf8");
@@ -641,7 +651,7 @@ export function isFreshDist(root: string): boolean {
   const distStat = fs.statSync(distIndex, { throwIfNoEntry: false });
   if (!distStat?.isFile()) return false;
   const distMtime = distStat.mtimeMs;
-  for (const name of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", ".env", ".env.local", ".env.development", ".env.production"]) {
+  for (const name of ["index.html", "package.json", "tsconfig.json", ...VITE_CONFIGS, ".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local"]) {
     const stat = fs.statSync(path.join(root, name), { throwIfNoEntry: false });
     if (stat && stat.mtimeMs > distMtime) return false;
   }
