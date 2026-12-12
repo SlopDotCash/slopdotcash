@@ -630,6 +630,7 @@ pure def checkerHears(n: CheckNotice): bool = audienceOf(n) == ToChecker or audi
 pure def lawWindowNoticesReachTheirParty(n: CheckNotice): bool =
   requesterHears(DeliveryLanded) and requesterHears(ClaimAwaitingAssignment) and requesterHears(DepositNotAdmitted)
     and checkerHears(CheckAssigned) and checkerHears(DisputeOpened) and audienceOf(DisputeEscalated) == ToModerators
+pure def alwaysNoNoticeBeforeRequest(c: HumanCheck): bool = c.phase == Empty implies c.notices.length() == 0
 pure def stepNoticesOnlyGrow(before: HumanCheck, after: HumanCheck): bool =
   after.notices.length() >= before.notices.length()
     and before.notices.every(n => after.notices.includes(n))
@@ -774,7 +775,8 @@ pure def observeResolution(c: HumanCheck, refund: bool, eventKey: int, finalized
     notices: if (resolvedAsDecided(c, refund)) c.notices else c.notices.append(ResolutionNotAsDecided) }
   if (refund)
     { ...seenNow, phase: Refunded, resolution: DisputeUpheld, escrowHeld: 0, requesterRefunded: c.escrowHeld,
-      checkerStrikeRecorded: resolvedAsDecided(c, refund) and c.checker > 0 and c.decision.moderator > 0 }
+      checkerStrikeRecorded: resolvedAsDecided(c, refund) and c.checker > 0 and c.decision.moderator > 0
+        and not(c.decision.byBot) }
   else releaseEscrow(ByResolution, DisputeRejected, seenNow)
 pure def lawResolverSignsOnlyARecordedDecision(c: HumanCheck): bool =
   canSignResolution(c) implies (c.phase == Disputed and c.decision.decided)
@@ -808,7 +810,7 @@ pure def alwaysRolesDistinct(c: HumanCheck): bool =
     and ((c.phase == Requested or c.phase == Open) implies (c.checker == 0 and c.checkerWallet == ""))
 pure def alwaysStrikeOnlyOnUpheldDispute(c: HumanCheck): bool =
   c.checkerStrikeRecorded iff (c.resolution == DisputeUpheld and c.checker > 0 and resolvedAsDecided(c, true)
-    and c.decision.moderator > 0)
+    and c.decision.moderator > 0 and not(c.decision.byBot))
 pure def alwaysDecisionRecordedWithItsSource(c: HumanCheck): bool =
   c.decision.decided implies
     (if (c.decision.byRule) c.decision.byBot and c.decision.model == "" and c.decision.provider == ""
