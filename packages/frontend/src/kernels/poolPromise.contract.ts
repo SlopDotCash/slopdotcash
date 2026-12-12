@@ -36,7 +36,6 @@ export const anOwnerPromiseTellsAShortVaultFromAnUnreadOneAndNeverFundsThePool =
   [{ honorSystem: true, read: "PoolCurrent", vaults: [] }, ["Promised · Vault funding unverified", "PointsOnly", "$250/mo · Promised · Vault funding unverified"]],
   [{ honorSystem: true, read: "PoolFailed", vaults: [vaultOf(249_999_999n)] }, ["Promised · Vault funding unverified", "PointsOnly", "$250/mo · Promised · Vault funding unverified"]],
   [{ honorSystem: false, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)] }, ["", "PointsOnly", "$250/mo · Configured · Not vaulted"]],
-  // a recorded vault spelled with a 0X prefix is the same vault the read came back for: read and short, not unread
   [{ honorSystem: true, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)], recordedVault: `0X${vault.slice(2)}` }, ["Promised · Not vaulted", "PointsOnly", "$250/mo · Promised · Not vaulted"]],
   [{ honorSystem: true, read: "PoolCurrent", vaults: [vaultOf(250_000_000n)], recordedVault: `0X${vault.slice(2)}` }, ["", "PoolFunded", "$250/mo · Vaulted"]],
 ], shown);
