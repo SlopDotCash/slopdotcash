@@ -14410,7 +14410,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "dc1cf2f994ff2349408093a88f387553543f142162725e367885c672a19482ee",
+      "sha256": "4db8cfd3937f552bb3b50af75a2f71eb677f0e62c88d785272427403078e288b",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14705,6 +14705,7 @@
             "homeStandingsView",
             "standingsShown",
             "lawOldStandingsAreHidden",
+            "lawFutureCollectionIsHidden",
             "lawUnknownCollectionHidesTheSection",
             "lawOnlyACurrentReadIsShown",
             "lawNoPublicContributorHidesTheSection",

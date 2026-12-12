@@ -574,11 +574,23 @@ const standingsSummary = (collectedThrough?: string | null) => ({
   ...(collectedThrough === undefined ? {} : { collectedThrough }),
 });
 
+const summaryAnswers = async () => (await site.answered()).filter((sent) => sent.method === "GET" && sent.path === summaryPath).length;
+
 async function homeAfterSummary() {
-  const before = await readsOf((path) => path === summaryPath);
+  const before = await summaryAnswers();
   expect((await site.open("/")).status).toBe(200);
   await shown(contributorHeading).toMatchObject({ visible: true });
-  await expect.poll(() => readsOf((path) => path === summaryPath), { timeout: journeyMs }).toBe(before + 1);
+  await expect.poll(summaryAnswers, { timeout: journeyMs }).toBe(before + 1);
+}
+
+async function homeHidesSummary(body: unknown) {
+  await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
+  await homeAfterSummary();
+  await shown(topContributors).toMatchObject({ visible: true });
+  await site.serve(summaryPath, 200, body);
+  await homeAfterSummary();
+  await shown(named("region", "Projects")).toMatchObject({ visible: true });
+  await shown(topContributors).toMatchObject({ count: 0 });
 }
 
 // spec/frontend/presentation.md, "Story: See who is contributing now on Home"; spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
@@ -601,13 +613,14 @@ describe("See who is contributing now on Home", () => {
     await accessible();
     await site.restore();
 
-    for (const stale of [standingsSummary(hoursAgo(36)), standingsSummary(null), standingsSummary("2026-12-06 12:05:00"), standingsSummary()]) {
-      await site.serve(summaryPath, 200, stale);
-      await homeAfterSummary();
-      await shown(named("region", "Projects")).toMatchObject({ visible: true });
-      await shown(topContributors).toMatchObject({ count: 0 });
+    const inexact = hoursAgo(1).replace(/\.\d{3}Z$/u, "Z");
+    for (const hidden of [standingsSummary(hoursAgo(36)), standingsSummary(hoursAgo(-1 / 6)), standingsSummary(null), standingsSummary(inexact), standingsSummary()]) {
+      await homeHidesSummary(hidden);
     }
 
+    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
     await site.allow(`^503 GET ${summaryPath}$`, "^console Failed to load resource: the server responded with a status of 503");
     await site.fail("GET", summaryPath, 503, "Points temporarily unavailable");
     await homeAfterSummary();
@@ -861,10 +874,12 @@ describe("Read public standings without the owners' own", () => {
   // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
   it("Home ranks the summary the journal publishes", async () => {
     const { summary } = await publishPoints();
-    const published = JSON.parse(summary) as { readonly collectedThrough?: string | null };
-    const collectedThrough = published.collectedThrough ?? "2026-10-01T00:00:00.000Z";
-    await site.serve(summaryPath, 200, { ...published, collectedThrough });
-    await site.clock(new Date(Date.parse(collectedThrough) + 30.5 * 3_600_000).toISOString());
+    const published: unknown = JSON.parse(summary);
+    const collectedThrough = typeof published === "object" && published !== null && "collectedThrough" in published ? published.collectedThrough : undefined;
+    const collectedAt = typeof collectedThrough === "string" ? Date.parse(collectedThrough) : Number.NaN;
+    expect(Number.isFinite(collectedAt)).toBe(true);
+    await site.serve(summaryPath, 200, published);
+    await site.clock(new Date(collectedAt + 30.5 * 3_600_000).toISOString());
     await homeAfterSummary();
     await shown(topContributors).toMatchObject({ visible: true });
     const text = await textOf(topContributors);

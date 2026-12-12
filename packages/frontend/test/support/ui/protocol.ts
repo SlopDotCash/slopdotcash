@@ -210,6 +210,7 @@ export type Op =
   | { readonly kind: "outbound"; readonly host: string; readonly path: string; readonly status: number; readonly body: unknown }
   | { readonly kind: "asked"; readonly host: string }
   | { readonly kind: "sent" }
+  | { readonly kind: "answered" }
   | { readonly kind: "verifications" }
   | { readonly kind: "sql"; readonly text: string; readonly params: ReadonlyArray<string | number | null> }
   | { readonly kind: "popups" }
@@ -278,6 +279,7 @@ export interface Results {
   readonly outbound: null;
   readonly asked: ReadonlyArray<string>;
   readonly sent: ReadonlyArray<Sent>;
+  readonly answered: ReadonlyArray<Sent>;
   readonly verifications: ReadonlyArray<Verification>;
   readonly sql: ReadonlyArray<Row>;
   readonly popups: number;

@@ -647,6 +647,9 @@ pure def standingsShown(standings: HomeStandingsView): bool = match standings { 
 pure def lawOldStandingsAreHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
   nowMs - collectedAtMs >= standingsFreshMs
     implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
+pure def lawFutureCollectionIsHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
+  collectedAtMs - nowMs > standingsClockSkewMs
+    implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
 pure def lawUnknownCollectionHidesTheSection(status: R::ReadStatus, nowMs: int, publicContributors: int): bool =
   not(standingsShown(homeStandingsView(status, CollectionUnknown, nowMs, publicContributors)))
 pure def lawOnlyACurrentReadIsShown(status: R::ReadStatus, collected: CollectedThrough, nowMs: int, publicContributors: int): bool =
@@ -661,7 +664,7 @@ pure def lawShownAgeStaysUnderTheLimit(ageMs: int): bool =
   ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 36 | MinutesAgo(m) => m.minutes < 60 })
 pure val statusValues = Set(R::Current, R::Stale, R::Loading, R::Failed, R::Invalid, R::Empty)
 pure val collectedValues = Set(CollectionUnknown, CollectedAt({ atMs: 0 }), CollectedAt({ atMs: 129000000 }), CollectedAt({ atMs: 129900000 }))
-pure val collectedAtMsValues = Set(0, 1000000, 129000000, 129600000, 129900000)
+pure val collectedAtMsValues = Set(0, 1000000, 129000000, 129600000, 129900000, 129900001, 130200000)
 pure val nowMsValues = Set(0, 129600000, 129600001)
 pure val publicContributorsValues = Set(0, 1, 12)
 pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 86400000, 129599999)
