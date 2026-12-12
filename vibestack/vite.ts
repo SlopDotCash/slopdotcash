@@ -509,7 +509,7 @@ export function vibelangHmrGuard(options: VibelangHmrGuardOptions = {}): Plugin 
             }
             return result;
           } catch (error) {
-            if (isVibe && revAtStart === env.compileRev) env.lastVibeFailed = true;
+            if (plain && revAtStart === env.compileRev) env.lastVibeFailed = true;
             throw error;
           }
         });
