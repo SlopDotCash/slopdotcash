@@ -186,9 +186,9 @@ export function reviewedPrizeFactory(network: string): ReviewedPrizeFactory | un
 export const REVIEWED_SOLANA_PROGRAMS: ReadonlyArray<ReviewedSolanaProgram> = [
   {
     network: "solana-mainnet",
-    sourceCommit: "c9564479a65523756fd2998e04d192be3f88579a",
+    sourceCommit: "f489a679aea1ece4b54a5ed1154774b73cae06d8",
     programId: "7E5ZRh5y6Xgg7k3kdS75CMiTE2efoq9PqNWR5fCVDavQ",
-    codeSha256: "f250228d87493c024737de9dea4290ed0d28ed777eaddf17b874d493b77274a6",
+    codeSha256: "acbf80a759a3ee33794e0fc51d4cd5cddaa72a040da2849555761044550084e3",
     upgradeAuthority: "EmMRRFhjZmr2SN5RdhV98WPnUhgJxKMoE1itSwUsU8tr",
     identityAuthority: "Eq6tYrPnkhj3hLmSZUL9xUWjkZ3Y5j3naBAJyQyKMYzS",
     feeRecipient: "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY",
