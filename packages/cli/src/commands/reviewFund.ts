@@ -42,6 +42,15 @@ export const reviewFundCommand = defineCommand({
     if (action !== "list" && action !== "report" && action !== "receipt") {
       return { ok: false, message: "Pass a subcommand: list, report, or receipt.", exitCode: 2 };
     }
+    if (action === "list" && flags.fund !== undefined) {
+      return { ok: false, message: "--fund only takes effect with report or receipt.", exitCode: 2 };
+    }
+    if (action === "list" && flags.month !== undefined) {
+      return { ok: false, message: "--month only takes effect with report or receipt.", exitCode: 2 };
+    }
+    if (action !== "receipt" && flags.sequence !== undefined) {
+      return { ok: false, message: "--sequence only takes effect with receipt.", exitCode: 2 };
+    }
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
     const project = flags.project?.trim() ?? "";
