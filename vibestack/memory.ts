@@ -393,8 +393,17 @@ export function withPreload(env: NodeJS.ProcessEnv, preload: string): NodeJS.Pro
 
 /** Pure. `NODE_OPTIONS` without the import of the module at `url`, so the processes a task starts do not load it again. */
 export function withoutPreload(options: string | undefined, url: string): string | undefined {
-  const path = (specifier: string) => { try { return new URL(specifier).pathname; } catch { return specifier; } };
-  const kept = (options ?? "").split(/\s+/).filter((option) => option && !(option.startsWith("--import=") && path(option.slice("--import=".length)) === path(url)));
+  const path = (specifier: string) => {
+    try { return decodeURIComponent(new URL(specifier).pathname); } catch { return specifier; }
+  };
+  const tokens = (options ?? "").split(/\s+/).filter(Boolean);
+  const kept: string[] = [];
+  for (let at = 0; at < tokens.length; at++) {
+    const option = tokens[at]!;
+    if (option.startsWith("--import=") && path(option.slice("--import=".length)) === path(url)) continue;
+    if (option === "--import" && tokens[at + 1] !== undefined && path(tokens[at + 1]!) === path(url)) { at++; continue; }
+    kept.push(option);
+  }
   return kept.length ? kept.join(" ") : undefined;
 }
 
