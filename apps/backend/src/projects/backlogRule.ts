@@ -92,6 +92,16 @@ export function backlogRuleStarted(nowMs: number): boolean {
   return nowMs >= ruleFromMs;
 }
 
+const rowInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
+function isRowInstant(value: string): boolean {
+  if (!rowInstant.test(value)) return false;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const canonical = parsed.toISOString();
+  return value.includes(".") ? canonical === value : `${canonical.slice(0, 19)}Z` === value;
+}
+
 export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined, nowMs: number): BacklogFigures | null {
   if (rows === undefined) return null;
   let waiting = 0;
@@ -100,7 +110,8 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
   for (const row of rows) {
     const observed = Date.parse(row.observedAt);
     if (
-      !Number.isFinite(observed)
+      !isRowInstant(row.observedAt)
+      || observed > nowMs
       || nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
@@ -111,7 +122,8 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     const merged = row.lastMergedAt;
     if (
       merged !== null
-      && !Number.isNaN(Date.parse(merged))
+      && isRowInstant(merged)
+      && Date.parse(merged) <= nowMs
       && (lastMergedAt === null || Date.parse(merged) > Date.parse(lastMergedAt))
     ) {
       lastMergedAt = merged;
