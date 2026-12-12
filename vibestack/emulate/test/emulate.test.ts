@@ -863,6 +863,36 @@ describe("emulate/registry", () => {
     expect(after.covered).toHaveLength(4);
   });
 
+  it("does not let lookalike hosts inherit a known service's coverage in the audit", () => {
+    const root = makeTempDir("vs-emu-lookalike-");
+    const srcDir = path.join(root, "apps", "app", "src");
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(srcDir, "clients.ts"),
+      [
+        'const real = "https://api.openai.com/v1/chat";',
+        'const lookalike = "https://evilopenai.com/v1/chat";',
+        'const other = "https://notstripe.com/v1/charges";',
+        "export { real, lookalike, other };",
+      ].join("\n"),
+    );
+    saveManifest(root, {
+      version: 1,
+      entries: ["openai", "stripe"].map((service) => ({
+        service,
+        kind: "http",
+        provider: "vibestack-custom",
+        baseUrlEnv: `${service.toUpperCase()}_BASE_URL`,
+        files: [],
+        status: "unverified",
+        contractHash: "",
+      })),
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual(["evilopenai", "notstripe"]);
+    expect(audit.covered.map((s) => s.service)).toContain("openai");
+  });
+
   it("wraps a Fetch-compatible (@emulators/core style) handler with control plane and fault injection", async () => {
     let calls = 0;
     const wrapped = await wrapEmulateService({
