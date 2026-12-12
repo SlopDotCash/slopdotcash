@@ -209,11 +209,17 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const otherList = try harness.request("/pages/octo?perPage=2")
     try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?type=owner&page=3&per_page=2" }) })
     const skipped = try harness.request("/pages/octo?perPage=2")
+    try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?page=2&per_page=2" }) })
+    const unfiltered = try harness.request("/pages/octo?perPage=2")
+    try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?type=owner&page=2&per_page=100" }) })
+    const resized = try harness.request("/pages/octo?perPage=2")
     const searched = try harness.request(`/search?perPage=2&q=${encodeURIComponent("repo:octo/tool-1 is:issue")}`)
     const refused = { status: 200, body: { failure: "GitHubMalformed", path: "/users/octo/repos?type=owner", issue: "a next page link is not a continuation of this list" } }
     try Effect.try(() => assert.deepStrictEqual({
       otherList,
       skipped,
+      unfiltered,
+      resized,
       searched,
       drifterRead: at(harness.seen, "/users/drifter/repos").length - drifterBefore,
       octoRead: at(harness.seen, "/users/octo/repos").length - octoBefore,
@@ -221,9 +227,11 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }, {
       otherList: refused,
       skipped: refused,
+      unfiltered: refused,
+      resized: refused,
       searched: { status: 200, body: { numbers: [...harness.issues].sort((a, b) => a - b) } },
       drifterRead: 0,
-      octoRead: 2,
+      octoRead: 4,
       searchPages: [null, "2"],
     }))
   })
