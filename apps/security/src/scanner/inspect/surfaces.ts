@@ -145,6 +145,8 @@ export const ANT_BUILD_XML = /(?:^|\/)build\.xml$/iu;
 export const GYP_SOURCE = new RegExp(String.raw`\.(?:${GYP_EXTENSION})$`, "iu");
 export const CMAKE_SOURCE = /(?:^|\/)cmakelists\.txt$|\.cmake$/iu;
 const CARGO_CONFIG = /(?:^|\/)\.cargo\/config(?:\.toml)?$/u;
+const AUTOMATION_CONFIG =
+  /(?:^|\/)(?:\.github\/workflows\/[^/]+\.ya?ml|action\.ya?ml|\.gitlab\/(?:ci\/(?:[^/]+\/)*[^/]+|[^/]+)\.ya?ml|\.circleci\/[^/]+\.ya?ml|\.buildkite\/[^/]+\.(?:ya?ml|json)|\.woodpecker\/[^/]+\.ya?ml|\.azure-pipelines\/(?:[^/]+\/)*[^/]+\.ya?ml|\.gitlab-ci\.ya?ml|\.travis\.ya?ml|\.woodpecker\.ya?ml|\.drone\.ya?ml|\.?appveyor\.ya?ml|azure-pipelines\.ya?ml|bitbucket-pipelines\.ya?ml|cloudbuild\.(?:ya?ml|json)|\.pre-commit-config\.ya?ml)$/u;
 const SOURCE_EXTENSIONS =
   /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|kts|swift|c|cc|cpp|h|hpp|cs|php|sh|bash|zsh|ps1|psm1|bat|cmd|lua|pl|r|scala|sol|move|vue|svelte|astro|toml|ya?ml|json|gradle|nix|mk)$/iu;
 export const EXECUTABLE_BINARIES = /\.(?:node|wasm|so|dylib|dll|exe|jar|pyc|class|bin|a|o)$/iu;
@@ -202,6 +204,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     rubyManifest ||
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
+    AUTOMATION_CONFIG.test(lower) ||
     BUILD_RECIPE.test(lower) ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
