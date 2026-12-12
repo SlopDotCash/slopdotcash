@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cacheDirectory, type ResolvedOwnerConfig } from "../config.ts";
-import { exec, formatStamp, onPath, writeWhole } from "../run.ts";
+import { exec, formatStamp, onPath, quoteCmdArg, writeWhole } from "../run.ts";
 import type { TestProfile } from "../testing/profile.ts";
 import { fileDigest } from "../util.ts";
 import type { ReplayRequest, StageOutcome } from "./types.ts";
@@ -444,9 +444,14 @@ export function resolveCargoTargetExecutable(
     : path.join(targetDir, profileDir, `${parsed.binName}${ext}`);
 }
 
-function shellQuoteArg(arg: string): string {
-  if (process.platform === "win32") {
-    return /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
+/** One word of the direct command, quoted for the shell that will read it; undefined when cmd.exe cannot carry it. */
+export function shellQuoteArg(arg: string, platform: string = process.platform): string | undefined {
+  if (platform === "win32") {
+    try {
+      return quoteCmdArg(arg);
+    } catch {
+      return undefined;
+    }
   }
   return /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
 }
@@ -483,7 +488,8 @@ export async function resolveDirectCargoCommand(
   }
   const candidate = executable ?? resolveCargoTargetExecutable(parsed, cwd, env);
   if (!fs.existsSync(candidate)) return undefined;
-  return [shellQuoteArg(candidate), ...parsed.binArgs.map(shellQuoteArg)].join(" ");
+  const words = [candidate, ...parsed.binArgs].map((arg) => shellQuoteArg(arg));
+  return words.some((word) => word === undefined) ? undefined : words.join(" ");
 }
 
 export function finishVerifyOutcome(
