@@ -33,6 +33,7 @@ import {
   redactPayload,
   redactStringSecrets,
   redactUrl,
+  readPnpmWorkspaceDirs,
   RequestLog,
   resolveManifestStatus,
   runEmulateCommand,
@@ -1792,6 +1793,47 @@ describe("emulate/hardening", () => {
     const missingRequired = diffShapes(expectedMerged, extractShape([{ detail: "only-optional" }]));
     expect(missingRequired.ok).toBe(false);
     expect(missingRequired.issues.some((i) => i.kind === "missing-key" && i.path === "$[].id")).toBe(true);
+  });
+
+  it("reads flow-style and column-zero pnpm workspace packages in the emulator audit", () => {
+    const root = makeTempDir("vs-emu-ws-forms-");
+    fs.mkdirSync(path.join(root, "libs", "api", "src"), { recursive: true });
+    fs.mkdirSync(path.join(root, "libs", "legacy", "src"), { recursive: true });
+    fs.mkdirSync(path.join(root, "apps", "foo", "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "libs", "api", "src", "client.ts"),
+      'export const live = "https://api.cerebras.ai/v1/chat/completions";\n',
+    );
+    fs.writeFileSync(
+      path.join(root, "libs", "legacy", "src", "old.ts"),
+      'export const excluded = "https://api.slack.com/api/chat.postMessage";\n',
+    );
+    fs.writeFileSync(
+      path.join(root, "apps", "foo", "src", "app.ts"),
+      'export const outside = "https://api.stripe.com/v1/charges";\n',
+    );
+
+    // Flow sequence: the declared libs workspace is audited, the excluded
+    // legacy package and the undeclared apps tree are not.
+    fs.writeFileSync(root + "/pnpm-workspace.yaml", "packages: ['libs/*', '!libs/legacy']\n");
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["libs/api"]);
+    expect(auditExternalServices(root).uncovered.map((s) => s.service)).toEqual(["cerebras"]);
+
+    // Column-zero block items and a multi-line flow sequence read the same.
+    fs.writeFileSync(root + "/pnpm-workspace.yaml", "packages:\n- 'libs/*'\n- '!libs/legacy'\n");
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["libs/api"]);
+    fs.writeFileSync(root + "/pnpm-workspace.yaml", 'packages: [\n  "libs/*",\n  "!libs/legacy",\n]\n');
+    expect(readPnpmWorkspaceDirs(root)).toEqual(["libs/api"]);
+
+    // An explicitly empty list declares no workspace packages, so the audit
+    // must not fall back to scanning apps/packages.
+    fs.writeFileSync(root + "/pnpm-workspace.yaml", "packages: []\n");
+    expect(readPnpmWorkspaceDirs(root)).toEqual([]);
+    expect(auditExternalServices(root).uncovered).toEqual([]);
+
+    // A workspace file with no packages key still falls back.
+    fs.writeFileSync(root + "/pnpm-workspace.yaml", "catalog:\n  react: ^19.0.0\n");
+    expect(readPnpmWorkspaceDirs(root)).toBeUndefined();
   });
 
   it("rejects contract path traversal, strips block comments, reads pnpm-workspace.yaml, respects ignoreHosts/ignoreDirs, and hardens emulate CLI", async () => {
