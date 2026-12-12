@@ -663,7 +663,8 @@ export async function loadAll(
     .map(aggregateProject)
     .sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.name.localeCompare(b.name));
 
-  const snaps: Record<string, CycleSnapshotCounts> = Object.assign(Object.create(null), options.cycleSnapshots ?? {});
+  const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
+  Object.setPrototypeOf(snaps, null);
   if (options.fetchCycleSnapshots === true) {
     for (const c of cycleDocs) {
       const key = c.sourceSnapshotSha256;
@@ -674,7 +675,8 @@ export async function loadAll(
       );
     }
   }
-  const usedSnaps: Record<string, CycleSnapshotCounts> = Object.create(null);
+  const usedSnaps: Record<string, CycleSnapshotCounts> = {};
+  Object.setPrototypeOf(usedSnaps, null);
   for (const c of cycleDocs) {
     const snap = Object.hasOwn(snaps, c.sourceSnapshotSha256) ? snaps[c.sourceSnapshotSha256] : undefined;
     if (c.sourceSnapshotSha256 !== "" && snap !== undefined) {
