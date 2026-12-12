@@ -415,6 +415,47 @@ describe("lintPolyglotOwner (Solidity linter)", () => {
   });
 });
 
+describe("lintPolyglotOwner (symlinked source files)", () => {
+  it("lints a symlinked source file in every language, and still ignores broken and directory links", async () => {
+    const outside = makeProject("vs-lint-link-out-", {
+      "Vault.sol": "contract Vault { function bad() external { require(tx.origin == msg.sender); } }\n",
+      "Clean.sol": "contract Clean {}\n",
+      "lib.rs": "pub unsafe fn bad() { let _ = unsafe { std::mem::transmute::<u8, i8>(1) }; }\n",
+      "app.py": "import os\nos.system('echo hi')\n",
+    });
+    const link = (target: string, at: string, type: "file" | "junction" = "file") => {
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.symlinkSync(target, at, type);
+    };
+    const sol = makeProject("vs-lint-link-sol-", {});
+    link(path.join(outside, "Vault.sol"), path.join(sol, "src/Vault.sol"));
+    const solRes = await lintPolyglotOwner(sol, "solidity");
+    expect(solRes.ok).toBe(false);
+    expect(solRes.issues.map((i) => `${i.file}:${i.rule}`)).toEqual(["src/Vault.sol:solidity/tx-origin"]);
+
+    const rs = makeProject("vs-lint-link-rs-", { "Cargo.toml": '[package]\nname = "x"\nversion = "0.1.0"\n' });
+    link(path.join(outside, "lib.rs"), path.join(rs, "src/lib.rs"));
+    const rsRes = await lintPolyglotOwner(rs, "rust");
+    expect(rsRes.ok).toBe(false);
+    expect(rsRes.issues.some((i) => i.file === "src/lib.rs" && i.rule === "rust/unsafe")).toBe(true);
+
+    const py = makeProject("vs-lint-link-py-", {});
+    link(path.join(outside, "app.py"), path.join(py, "app.py"));
+    const pyRes = await lintPolyglotOwner(py, "python");
+    expect(pyRes.ok).toBe(false);
+    expect(pyRes.issues.some((i) => i.file === "app.py" && i.rule === "python/safety")).toBe(true);
+
+    const clean = makeProject("vs-lint-link-clean-", {});
+    link(path.join(outside, "Clean.sol"), path.join(clean, "src/Clean.sol"));
+    link(path.join(outside, "missing.sol"), path.join(clean, "src/Gone.sol"));
+    link(outside, path.join(clean, "src/Dir.sol"), "junction");
+    link(outside, path.join(clean, "src/linked"), "junction");
+    const cleanRes = await lintPolyglotOwner(clean, "solidity");
+    expect(cleanRes.ok).toBe(true);
+    expect(cleanRes.issues).toEqual([]);
+  });
+});
+
 describe("checkPolyglotTestFiles (static test rules across Rust and Python)", () => {
   const SPEC_MD = [
     "# Counter",
