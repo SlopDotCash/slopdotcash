@@ -297,6 +297,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const firstRow = rows[0];
     if (firstRow === undefined || firstRow.month === null) continue;
     const { projectId, month, network, asset, decimals } = firstRow;
+    if (rows.some((p) => p.decimals !== decimals)) continue;
     const net = networkOf(network);
     if (net === undefined) continue;
     const project = projects.get(projectId);
