@@ -153,7 +153,7 @@ export const listBlogPosts = route({
   request: undefined,
   answer: BlogPostList,
   rejected: "invalid_request",
-  cache: { browserSeconds: 60, edgeSeconds: 60, staleSeconds: 300 },
+  cache: "no-store",
 })
 
 export const getBlogPost = route({
@@ -164,7 +164,7 @@ export const getBlogPost = route({
   request: undefined,
   answer: BlogPostAnswer,
   rejected: "not_found",
-  cache: { browserSeconds: 60, edgeSeconds: 60, staleSeconds: 300 },
+  cache: "no-store",
 })
 
 export const blogPlayer = route({
