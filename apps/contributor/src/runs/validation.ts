@@ -63,7 +63,7 @@ export function validIsoTimestamp(value: unknown): value is string {
 
 /** @throws {never} */
 export function validGithubUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !httpsAddressPattern.test(value) || !URL.canParse(value)) return false;
+  if (typeof value !== "string" || /[\s\\]/u.test(value) || !httpsAddressPattern.test(value) || !URL.canParse(value)) return false;
   const authority = value.replace(/[\t\n\r]/gu, "").replace(/^[^:]*:[/\\]*/u, "").split(/[/?#\\]/u, 1)[0] ?? "";
   if (authority.includes("@")) return false;
   const url = new URL(value);

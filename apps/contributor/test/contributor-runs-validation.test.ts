@@ -33,4 +33,11 @@ describe("runs validation repository and githubUrl guards", () => {
     }
     expect(validGithubUrl("HTTPS://github.com/o/r/pull/1")).toBe(true);
   });
+
+  it('rejects githubUrl spellings the URL parser would silently rewrite (spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload")', () => {
+    for (const value of ["https://github.com\\owner\\repo", "https://github.com/owner/repo ", "https://github.com/owner/re\tpo", "https://github.com/owner/repo\n"]) {
+      expect(validGithubUrl(value)).toBe(false);
+    }
+    expect(validGithubUrl("https://github.com/owner/repo")).toBe(true);
+  });
 });
