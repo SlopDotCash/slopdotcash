@@ -2276,7 +2276,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     id: `PRR_${index + 1}`, kind: "review", number: 1, title: "Review of pull request 1", url: `${repositoryUrl}/pull/1#pullrequestreview-${index + 11}`,
   }))
   const leaders = [leader(1, alice, 36, 12, 0, [2, 1, 0], 6), leader(2, bob, 0, 0, 27, [0, 0, 3])]
-  const debit = { id: "PR_3:penalty", actor: alice, repository: repositoryId, occurredAt: "2026-10-22T00:00:00.000Z", category: "unreviewable-change", tableVersion: "slopbot-penalties-v1", debitThirds: 6, source: pull(3) }
+  const debit = { id: "PR_3:penalty", actor: alice, repository: repositoryId, occurredAt: "2026-10-22T00:00:00.000Z", category: "spam", tableVersion: "slopbot-penalties-v1", debitThirds: 3, source: pull(3) }
+  const secondDebit = { id: "PR_4:penalty", actor: alice, repository: repositoryId, occurredAt: "2026-10-23T00:00:00.000Z", category: "spam", tableVersion: "slopbot-penalties-v1", debitThirds: 3, source: pull(4) }
 
   const snapshot = {
     schemaVersion,
@@ -2313,7 +2314,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       { pullRequestId: "PR_2", repository: repositoryId, pullRequestNumber: 2, status: "assessed", recordDigest: assessedDigest },
     ],
     reviewExclusions: [],
-    penalties: [debit],
+    penalties: [debit, secondDebit],
     paymentReviewBasis: {
       policy: paymentReviewPolicy,
       effectiveAt: paymentReviewPolicyAt,

@@ -5,8 +5,7 @@ import { RegistryManifests } from "@repo/ports/backend"
 import type { RetainedCommitCredit } from "@repo/ports/points"
 import { type Registry, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
 import type { PublishedPenalty } from "../../client/snapshot/schema.vibe"
-import { valueScoringApprovedHistoryFrom } from "../../client/snapshot/schema.vibe"
-import { categories as penaltyCategories } from "../../collect/feeds/penalties.vibe"
+import { penaltyCategories, publishedPenaltyDebitThirds, valueScoringApprovedHistoryFrom } from "../../client/snapshot/schema.vibe"
 import { type PullTextSource, pullRequestBodySource, pullRequestTextSources } from "../../collect/evidence/artifacts.vibe"
 import type { IssueRecord, PullRequestRecord, ReviewRecord } from "../../collect/merged/hydrate.vibe"
 import type { MergedOutcome, OutcomeCommit, Review as WireReview } from "../../collect/merged/wire.vibe"
@@ -443,8 +442,9 @@ effect function publishedPenalties(collection: Collection, closed: ReadonlyArray
   for (const record of collection.penalties) {
     const version = tableVersion.exec(record.tableVersion)
     const category = Object.hasOwn(penaltyCategories, record.category) ? penaltyCategories[record.category] : undefined
-    if (!/^[1-9][0-9]*$/u.test(record.authorGithubId) || !/^[a-z_]{1,40}$/u.test(record.category) || version === null || category === undefined
-      || !Number.isSafeInteger(record.debitThirds) || record.debitThirds < 1 || !Number.isFinite(millisOf(record.recordedAt)) || record.period !== record.recordedAt.slice(0, 7)) {
+    if (!/^[1-9][0-9]*$/u.test(record.authorGithubId) || version === null || category === undefined
+      || publishedPenaltyDebitThirds(record.category, record.tableVersion) !== record.debitThirds
+      || !Number.isFinite(millisOf(record.recordedAt)) || record.period !== record.recordedAt.slice(0, 7)) {
       throw new AssemblyRefused({ message: "Penalty feed record is malformed" })
     }
     if (seen.has(record.itemNodeId)) throw new AssemblyRefused({ message: "Penalty feed repeats a pull request" })

@@ -19,7 +19,7 @@ import {
   type RepositoryRegistry, type ReviewExclusion, type ScoreEvent, type ScoreOpportunity, type SourceMetadata, type TraceQualificationRecord, type ValueAssessmentSupersession, type WorkItem,
   actionabilities, candidateExclusions, claimSources, coverageStatuses, evidenceCategories, evidenceWeights, externalPlatforms, externalSourceNumber,
   materialTestAdditions, materialTestChurn, minValueMergeThirds, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt,
-  priorities, publishedRepositoryKeys, pullRequestOutcomeStates, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoringRuleIds, scoreV2EffectiveAt,
+  priorities, publishedPenaltyDebitThirds, publishedRepositoryKeys, pullRequestOutcomeStates, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoringRuleIds, scoreV2EffectiveAt,
   scoreWindowDays, traceDoublingEffectiveAt, usageNeutralEvidencePolicyAt, valueCoverageStatuses, valueScoringApprovedHistoryFrom, verificationWindowDays,
 } from "./schema.vibe"
 
@@ -504,7 +504,7 @@ function penaltiesProblem(registry: Registry, penalties: ReadonlyArray<Published
     const shape = oneOf(penalty.repository, repositoryIds, `${path}.repository`) ?? iso(penalty.occurredAt, `${path}.occurredAt`)
     if (shape !== undefined) return shape
     if (millis(penalty.occurredAt) < millis(from) || millis(penalty.occurredAt) > millis(to)) return `${path}.occurredAt is outside the snapshot window`
-    const fields = nonEmpty(penalty.category, `${path}.category`) ?? nonEmpty(penalty.tableVersion, `${path}.tableVersion`) ?? positiveInteger(penalty.debitThirds, `${path}.debitThirds`)
+    const fields = (publishedPenaltyDebitThirds(penalty.category, penalty.tableVersion) === penalty.debitThirds ? undefined : `${path}.debitThirds does not match the published penalty table`)
       ?? nonEmpty(penalty.source.id, `${path}.source.id`) ?? nonEmpty(penalty.source.title, `${path}.source.title`) ?? positiveInteger(penalty.source.number, `${path}.source.number`)
     if (fields !== undefined) return fields
     const rawSource = at(raw, index, "source")
@@ -530,8 +530,8 @@ function penaltyHistoryProblem(snapshot: LeaderboardSnapshot, raw: unknown, proj
     const reversal = row.reversedAt === null
       ? row.reversal !== null
       : !exactIsoTime(row.reversedAt) || row.reversedAt < row.recordedAt || row.reversedAt > through || !["appeal_upheld", "maintainer_reopen"].includes(row.reversal ?? "")
-    if (!projectIds.includes(row.projectId) || !/^[A-Za-z0-9_=-]{1,100}$/u.test(row.itemNodeId) || !/^[1-9][0-9]*$/u.test(row.authorGithubId) || !/^[a-z_]{1,40}$/u.test(row.category)
-      || !/^slopbot-penalties-v[1-9][0-9]*$/u.test(row.tableVersion) || !Number.isSafeInteger(row.debitThirds) || row.debitThirds < 1 || !Number.isSafeInteger(row.debitThirds * 10)
+    if (!projectIds.includes(row.projectId) || !/^[A-Za-z0-9_=-]{1,100}$/u.test(row.itemNodeId) || !/^[1-9][0-9]*$/u.test(row.authorGithubId)
+      || publishedPenaltyDebitThirds(row.category, row.tableVersion) !== row.debitThirds
       || !exactIsoTime(row.recordedAt) || row.period !== row.recordedAt.slice(0, 7) || row.recordedAt > through || reversal) {
       return "Invalid penalty history record"
     }

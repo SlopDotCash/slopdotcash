@@ -1,8 +1,8 @@
 // spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"
-import type { PenaltyHistoryRecord } from "../../client/snapshot/schema.vibe"
+import { type PenaltyHistoryRecord, penaltyCategories, publishedPenaltyDebitThirds } from "../../client/snapshot/schema.vibe"
 import { type Penalties, type PenaltyRow, type ReversalReason, decodeState } from "../../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../../gen/points__periods.effect.vibe"
-import { type Category, moderatorReview } from "../../../gen/slopbot__categories.effect.vibe"
+import { moderatorReview } from "../../../gen/slopbot__categories.effect.vibe"
 import { instantOf } from "../../kernels/records/instants.ts"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
 import { PenaltyPage, PenaltyRow as PublishedRow, historyOrigin, maximumPageRecords, penaltiesPath, penaltiesVersion, penaltyHistoryVersion } from "@repo/ports/slopbot"
@@ -20,19 +20,6 @@ export type PenaltyRead =
 export interface PenaltyState {
   readonly penalties: ReadonlyArray<PenaltyFeedRecord>
   readonly history: ReadonlyArray<PenaltyHistoryRecord> | null
-}
-
-export const categories: Readonly<Record<string, Category>> = {
-  none: "NoFinding",
-  spam: "Spam",
-  scam: "Scam",
-  empty: "EmptyItem",
-  duplicate: "Duplicate",
-  out_of_scope: "OutOfScope",
-  busywork: "Busywork",
-  missing_evidence: "MissingEvidence",
-  gaming: "Gaming",
-  low_quality: "LowQuality",
 }
 
 const reversals: Readonly<Record<string, ReversalReason>> = {
@@ -89,9 +76,7 @@ function recordValid(row: PenaltyHistoryRecord, projectIds: ReadonlyArray<string
   return projectIds.includes(row.projectId)
     && /^[A-Za-z0-9_=-]{1,100}$/u.test(row.itemNodeId)
     && /^[1-9][0-9]*$/u.test(row.authorGithubId)
-    && Object.hasOwn(categories, row.category)
-    && /^slopbot-penalties-v[1-9][0-9]*$/u.test(row.tableVersion)
-    && Number.isSafeInteger(row.debitThirds) && row.debitThirds >= 1 && Number.isSafeInteger(row.debitThirds * 10)
+    && publishedPenaltyDebitThirds(row.category, row.tableVersion) === row.debitThirds
     && canonicalInstant(row.recordedAt) && row.period === row.recordedAt.slice(0, 7)
     && (through === undefined || row.recordedAt <= through)
     && reversed
@@ -100,6 +85,7 @@ function recordValid(row: PenaltyHistoryRecord, projectIds: ReadonlyArray<string
 export effect function assertPenaltyHistory(records: ReadonlyArray<PenaltyHistoryRecord>, projectIds: ReadonlyArray<string>, through?: string) {
   const seen = new Set<string>()
   for (const row of records) {
+    if (publishedPenaltyDebitThirds(row.category, row.tableVersion) !== row.debitThirds) try refuse("Penalty history breaks the published penalty table")
     if (!recordValid(row, projectIds, through)) try refuse(recordRefused)
     const key = `${row.projectId}\u0000${row.itemNodeId}`
     if (seen.has(key)) try refuse("Penalty history repeats a pull request")
@@ -128,7 +114,7 @@ effect function instantFrom(iso: string) {
 }
 
 effect function ledgerRow(record: PenaltyHistoryRecord, project: number) {
-  const category = Object.hasOwn(categories, record.category) ? categories[record.category] : undefined
+  const category = Object.hasOwn(penaltyCategories, record.category) ? penaltyCategories[record.category] : undefined
   const version = /^slopbot-penalties-v([1-9][0-9]*)$/u.exec(record.tableVersion)
   const actor = Number(record.authorGithubId)
   if (category === undefined || version === null || !Number.isSafeInteger(actor) || actor <= 0) return try refuse(recordRefused)
