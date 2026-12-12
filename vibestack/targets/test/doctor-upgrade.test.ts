@@ -812,3 +812,16 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("vibestack device CLI -- separator (run266)", () => {
+  it("reads arguments after -- as positional, not as flags", async () => {
+    const dir = makeTempDir("vs-device-sep-");
+    const help = await runSpecCli(["device", "--", "--help"], dir);
+    expect(help.code).toBe(2);
+    expect(help.stdout).not.toContain("usage: vibestack device");
+    expect(help.stderr).toContain("not an existing project directory");
+    const extra = await runSpecCli(["device", "--", dir, "--json"], dir);
+    expect(extra.code).toBe(2);
+    expect(extra.stderr).toContain("unexpected argument: --json");
+  });
+});
