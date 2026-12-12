@@ -10,6 +10,15 @@ const timestamp = Schema.String.check(
   Schema.makeFilter((text: string) => instantOf(text) !== null),
 );
 const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
+const sourceUrl = Schema.String.check(
+  Schema.isMaxLength(2048),
+  Schema.makeFilter((value: string) => {
+    if (/[\s\\]/u.test(value)) return false;
+    const parsed = URL.parse(value);
+    if (parsed === null || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") return false;
+    return parsed.hostname.replace(/\.$/u, "").split(".").every((label) => label !== "");
+  }, { expected: "an https source address without credentials or an empty host label" }),
+);
 const amount = Schema.Int;
 
 export const Category = Schema.Literals([
@@ -40,7 +49,7 @@ export const Award = Schema.Struct({
   amount,
   occurredAt: timestamp,
   sourceId: text(256),
-  sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
+  sourceUrl,
   workUnitId: text(300),
   provisional: Schema.Boolean,
 });
