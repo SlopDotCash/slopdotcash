@@ -129,12 +129,22 @@ function casefoldPath(path: string): string {
   return path.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u00df", "ss").replaceAll("\u03c2", "\u03c3");
 }
 
+const windowsDeviceSegment = /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/iu;
+
+function windowsUnsafeSegment(segment: string): boolean {
+  const control = [...segment].some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code < 32 || code === 127;
+  });
+  return segment.endsWith(".") || segment.endsWith(" ") || control || /[<>:"|?*]/u.test(segment) || windowsDeviceSegment.test(segment);
+}
+
 function safeTemplatePath(path: string): string | undefined {
   if (path.length === 0) return undefined;
   const normalized = path.replaceAll("\\", "/");
   if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
+  if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || windowsUnsafeSegment(segment))) return undefined;
   if (reservedTemplatePaths.some((reserved) => casefoldPath(reserved) === casefoldPath(normalized))) return undefined;
   return normalized;
 }
