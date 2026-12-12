@@ -8,4 +8,5 @@ export const humanCheckWrites = [
   "human_check_cursors",
   "human_check_readings",
   "human_check_decisions",
+  "human_check_steps",
 ] as const;
