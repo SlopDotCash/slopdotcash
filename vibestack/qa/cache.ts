@@ -5,6 +5,7 @@ import path from "node:path";
 import { loadConfig, OWNER_MANIFEST_FILES } from "../config.ts";
 import { DEFAULT_MANIFEST_PATH } from "../emulate/registry.ts";
 import { stampsMatchRestored } from "../installed.ts";
+import { tryLock } from "../memory.ts";
 import { isStd, located, readSpecs, specFiles, type Spec } from "../parse.ts";
 import { dependencies } from "../review.ts";
 import { formatStamp, writeWhole } from "../run.ts";
@@ -2218,7 +2219,6 @@ function receiptsPath(root: string): string {
   return path.join(path.resolve(root), QA_RECEIPTS_FILE);
 }
 
-const RECEIPTS_LOCK_STALE_MS = 10_000;
 const RECEIPTS_LOCK_TIMEOUT_MS = 5_000;
 const LOCK_SLEEP_BUF = new Int32Array(new SharedArrayBuffer(4));
 
@@ -2228,39 +2228,17 @@ function withReceiptsLock<T>(root: string, fn: () => T): T {
   fs.mkdirSync(dir, { recursive: true });
   const lockFile = path.join(dir, "receipts.lock");
   const deadline = Date.now() + RECEIPTS_LOCK_TIMEOUT_MS;
-  let acquired = false;
-
-  while (!acquired) {
-    try {
-      const fd = fs.openSync(lockFile, "wx");
+  for (;;) {
+    const held = tryLock(lockFile);
+    if (typeof held === "function") {
       try {
-        fs.writeSync(fd, `${process.pid}\n`);
+        return fn();
       } finally {
-        fs.closeSync(fd);
+        held();
       }
-      acquired = true;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EEXIST") throw error;
-      const stat = fs.statSync(lockFile, { throwIfNoEntry: false });
-      if (stat && Date.now() - stat.mtimeMs > RECEIPTS_LOCK_STALE_MS) {
-        fs.rmSync(lockFile, { force: true });
-        continue;
-      }
-      if (Date.now() >= deadline) {
-        fs.rmSync(lockFile, { force: true });
-        break;
-      }
-      Atomics.wait(LOCK_SLEEP_BUF, 0, 0, 10);
     }
-  }
-
-  try {
-    return fn();
-  } finally {
-    if (acquired) {
-      fs.rmSync(lockFile, { force: true });
-    }
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for the qa receipts lock: ${lockFile} is held by process ${held}`);
+    Atomics.wait(LOCK_SLEEP_BUF, 0, 0, 10);
   }
 }
 

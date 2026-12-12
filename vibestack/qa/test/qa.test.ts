@@ -1390,3 +1390,29 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ranTestFiles).toEqual([]);
   });
 });
+
+describe("qa receipts lock", () => {
+  it("does not delete a live holder's lock or record without it", () => {
+    const root = makeProject({ "package.json": JSON.stringify({ name: "qa-lock-fixture", type: "module" }) });
+    const lockFile = path.join(root, ".cache/qa/receipts.lock");
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, `${process.pid}\n`);
+    expect(() => recordQaReceipt(root, { storyId: "s1", fingerprint: "fp", status: "pass", branch: "main" })).toThrow(/receipts lock/u);
+    expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid}\n`);
+    expect(fs.existsSync(path.join(root, QA_RECEIPTS_FILE))).toBe(false);
+  }, 20_000);
+
+  it("takes over a dead holder's lock without waiting for it to age", () => {
+    const root = makeProject({ "package.json": JSON.stringify({ name: "qa-lock-fixture", type: "module" }) });
+    const lockFile = path.join(root, ".cache/qa/receipts.lock");
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    const dead = spawnSync(process.execPath, ["-e", ""]);
+    fs.writeFileSync(lockFile, `${dead.pid}\n`);
+    const started = Date.now();
+    const receipt = recordQaReceipt(root, { storyId: "s1", fingerprint: "fp", status: "pass", branch: "main" });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(receipt.status).toBe("pass");
+    expect(fs.existsSync(lockFile)).toBe(false);
+    expect(readQaReceipts(root).branches["main"]?.["s1"]?.status).toBe("pass");
+  }, 20_000);
+});
