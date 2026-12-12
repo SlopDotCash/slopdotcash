@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, makeIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,70 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+
+  it("resolves GNU and BSD make include directives transitively", () => {
+    const included = makeIncludedPaths([
+      {
+        path: "Makefile",
+        bytes: bytes(
+          [
+            "include mk/defs.inc mk/rules.txt # shared rules",
+            "-include optional.inc",
+            "sinclude silent.inc",
+            "include mk/cont.inc \\",
+            "  mk/more.inc",
+            '.include "mk/bsd.inc"',
+            "include sub/../mk/up.inc",
+          ].join("\n"),
+        ),
+      },
+      { path: "mk/defs.inc", bytes: bytes("include nested.inc\n") },
+      { path: "mk/nested.inc", bytes: bytes("") },
+      { path: "mk/rules.txt", bytes: bytes("") },
+      { path: "optional.inc", bytes: bytes("") },
+      { path: "silent.inc", bytes: bytes("") },
+      { path: "mk/cont.inc", bytes: bytes("") },
+      { path: "mk/more.inc", bytes: bytes("") },
+      { path: "mk/bsd.inc", bytes: bytes("") },
+      { path: "mk/up.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "mk/bsd.inc",
+      "mk/cont.inc",
+      "mk/defs.inc",
+      "mk/more.inc",
+      "mk/nested.inc",
+      "mk/rules.txt",
+      "mk/up.inc",
+      "optional.inc",
+      "silent.inc",
+    ]);
+  });
+  it("does not resolve make include words in recipes, define blocks, comments or variables", () => {
+    const included = makeIncludedPaths([
+      {
+        path: "GNUmakefile",
+        bytes: bytes(
+          [
+            "all:",
+            "\tinclude recipe.inc",
+            "define TEMPLATE",
+            "include defined.inc",
+            "endef",
+            "# include commented.inc",
+            "include $(GENERATED)",
+            '.include <sys.inc>',
+            "include real.inc",
+          ].join("\n"),
+        ),
+      },
+      { path: "recipe.inc", bytes: bytes("") },
+      { path: "defined.inc", bytes: bytes("") },
+      { path: "commented.inc", bytes: bytes("") },
+      { path: "sys.inc", bytes: bytes("") },
+      { path: "real.inc", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["real.inc"]);
   });
 });
