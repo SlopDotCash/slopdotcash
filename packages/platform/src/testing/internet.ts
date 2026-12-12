@@ -29,6 +29,24 @@ export const providerHosts = ["api.surplusintelligence.ai", "api.orbio.so"] as c
 export const quoteHosts = ["aggregator-api.kyberswap.com", "api.jup.ag", "lite-api.jup.ag", "dln.debridge.finance"] as const;
 
 /** @throws {never} */
+function rpcHandler(entries: ReadonlyArray<readonly [string, Handler]>, url: URL): Handler | undefined {
+  for (const [prefix, handle] of entries) {
+    let base: URL;
+    try {
+      base = new URL(prefix);
+    } catch {
+      continue;
+    }
+    if (url.origin !== base.origin) continue;
+    const basePath = base.pathname.replace(/\/+$/u, "");
+    if (basePath !== "" && url.pathname !== basePath && !url.pathname.startsWith(`${basePath}/`)) continue;
+    if (base.search !== "" && url.search !== base.search && !url.search.startsWith(`${base.search}&`)) continue;
+    return handle;
+  }
+  return undefined;
+}
+
+/** @throws {never} */
 export function internet(options: InternetOptions = {}): Internet {
   const requests: Outbound[] = [];
   const unexpected: Outbound[] = [];
@@ -47,7 +65,8 @@ export function internet(options: InternetOptions = {}): Internet {
       const url = new URL(request.url);
       const seen = { method: request.method, url: request.url, host: url.host };
       requests.push(seen);
-      const handle = rpc.find(([prefix]) => request.url.startsWith(prefix))?.[1] ?? named.get(url.host);
+      const credentialed = url.username !== "" || url.password !== "";
+      const handle = credentialed ? undefined : rpcHandler(rpc, url) ?? (url.protocol === "https:" ? named.get(url.host) : undefined);
       if (handle !== undefined) return handle(request);
       unexpected.push(seen);
       return new Response(`no fake answers ${url.host}`, { status: 599 });
