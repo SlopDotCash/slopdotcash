@@ -200,6 +200,9 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (marker === 0x3b) return imagePayloadBytes >= 256 && offset + 1 === bytes.length ? image : null;
     if (marker === 0x21) {
       if (offset + 2 > bytes.length) return partialAccepted();
+      const label = bytes[offset + 1];
+      const fixedBlockSize = label === 0xf9 ? 4 : label === 0xff ? 11 : label === 0x01 ? 12 : null;
+      if (fixedBlockSize !== null && offset + 2 < bytes.length && bytes[offset + 2] !== fixedBlockSize) return null;
       const extension = gifSubBlocks(bytes, offset + 2);
       if (!extension.complete) return partialAccepted();
       offset = extension.offset;

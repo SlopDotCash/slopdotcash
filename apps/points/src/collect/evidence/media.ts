@@ -358,6 +358,9 @@ export function gifMedia(bytes: Uint8Array, complete: boolean): Media {
     }
     if (marker === 33) {
       if (offset + 2 > bytes.length) return none();
+      const label = byteAt(bytes, offset + 1);
+      const fixedBlockSize = label === 249 ? 4 : label === 255 ? 11 : label === 1 ? 12 : -1;
+      if (fixedBlockSize >= 0 && byteAt(bytes, offset + 2) !== fixedBlockSize) return none();
       const extension = subBlocks(bytes, offset + 2);
       if (!extension.complete) return none();
       offset = extension.offset;
