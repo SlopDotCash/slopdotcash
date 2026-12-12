@@ -231,6 +231,17 @@ function buildToolProbeKey(exe: string, args: readonly string[], cwd: string): {
   return { memKey, diskKey };
 }
 
+function versionLine(output: string): string | undefined {
+  // Skip JVM option preambles ("Picked up JAVA_TOOL_OPTIONS: ...", also
+  // _JAVA_OPTIONS / JDK_JAVA_OPTIONS): they precede `java -version` output on
+  // stderr and stay identical across a JDK upgrade, so pinning one would
+  // leave the fingerprint unchanged.
+  return output
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => /[0-9A-Za-z]/u.test(line) && !/^Picked up \S+:/u.test(line));
+}
+
 export async function probeToolVersion(
   exe: string | undefined,
   args: string[],
@@ -252,12 +263,13 @@ export async function probeToolVersion(
   const task = (async () => {
     try {
       const r = await exec(exe, args, cwd);
-      const version = r.status === 0 ? r.stdout.trim().split("\n")[0] : undefined;
-      toolVersionCache.set(memKey, version);
-      if (version && cacheFile && diskKey) writeDiskToolVersion(cacheFile, diskKey, version);
+      const version = r.status === 0 ? versionLine(r.stdout) ?? versionLine(r.stderr) : undefined;
+      if (version !== undefined) {
+        toolVersionCache.set(memKey, version);
+        if (cacheFile && diskKey) writeDiskToolVersion(cacheFile, diskKey, version);
+      }
       return version;
     } catch {
-      toolVersionCache.set(memKey, undefined);
       return undefined;
     } finally {
       toolVersionInFlight.delete(memKey);

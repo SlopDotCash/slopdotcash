@@ -533,6 +533,44 @@ console.log("pyright 1.1.400");
     expect(fs.readFileSync(counterPath, "utf8")).toBe("1");
   });
 
+  it("reads a tool version printed to stderr or after a banner, and does not remember a failed or empty probe", async () => {
+    const root = makeProject({
+      "vibestack.json": JSON.stringify({ defaults: { lang: "python" } }),
+      "counter.txt": "0",
+    });
+    const stderrScript = path.join(root, "stderr-probe.mjs");
+    fs.writeFileSync(stderrScript, `console.error('openjdk version "21.0.1" 2023-10-17');\n`);
+    expect(await probeToolVersion(process.execPath, [stderrScript], root)).toBe('openjdk version "21.0.1" 2023-10-17');
+
+    const preambleScript = path.join(root, "preamble-probe.mjs");
+    fs.writeFileSync(
+      preambleScript,
+      `console.error("Picked up JAVA_TOOL_OPTIONS: -Xmx512m");\nconsole.error('openjdk version "21.0.1" 2023-10-17');\n`,
+    );
+    expect(await probeToolVersion(process.execPath, [preambleScript], root)).toBe('openjdk version "21.0.1" 2023-10-17');
+
+    const bannerScript = path.join(root, "banner-probe.mjs");
+    fs.writeFileSync(bannerScript, `console.log("\\n------------------------------------------------------------\\nGradle 8.5\\n------------------------------------------------------------");\n`);
+    expect(await probeToolVersion(process.execPath, [bannerScript], root)).toBe("Gradle 8.5");
+
+    const counterPath = path.join(root, "counter.txt");
+    const flakyScript = path.join(root, "flaky-probe.mjs");
+    fs.writeFileSync(
+      flakyScript,
+      `import fs from "node:fs";
+const n = Number(fs.readFileSync(${JSON.stringify(counterPath)}, "utf8")) + 1;
+fs.writeFileSync(${JSON.stringify(counterPath)}, String(n));
+if (n === 1) process.exit(1);
+if (n === 2) process.exit(0);
+console.log("tool 2.0.0");
+`,
+    );
+    expect(await probeToolVersion(process.execPath, [flakyScript], root)).toBeUndefined();
+    expect(await probeToolVersion(process.execPath, [flakyScript], root)).toBeUndefined();
+    expect(await probeToolVersion(process.execPath, [flakyScript], root)).toBe("tool 2.0.0");
+    expect(fs.readFileSync(counterPath, "utf8")).toBe("3");
+  });
+
   it("excludes Rust/Python tests and drivers from nonTsExploreInputs while tracking app sources and bombadil spec", () => {
     expect(isExploreExcludedPath("crates/vaultbound/tests/gameplay.rs")).toBe(true);
     expect(isExploreExcludedPath("tests/integration.rs")).toBe(true);
