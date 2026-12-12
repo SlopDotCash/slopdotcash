@@ -119,8 +119,8 @@ export async function configPlan(input, runtime) {
 }
 
 /**
- * Every Project account of the program. A project is pinned only when it has the
- * current layout and its fee recipient equals the Config fee recipient; the
+ * Every Project account of the program. A project is pinned when its layout is
+ * 332 bytes or current and its fee recipient equals the Config fee recipient; the
  * adapter refuses every other project.
  */
 export async function listProjects(input, runtime) {
@@ -165,7 +165,7 @@ export async function listProjects(input, runtime) {
           mint: base58(data.subarray(168, 200)),
           pinned:
             pinned !== null &&
-            data.length === PROJECT_SIZE &&
+            [LEGACY_PROJECT_SIZES[1], PROJECT_SIZE].includes(data.length) &&
             feeRecipient === pinned.feeRecipient.toBase58(),
           migrationRequired: LEGACY_PROJECT_SIZES.includes(data.length),
         };
