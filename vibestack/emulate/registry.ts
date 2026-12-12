@@ -607,26 +607,29 @@ const KNOWN_SDK_TO_SERVICE: Readonly<Record<string, string>> = {
   "firebase-admin": "firebase",
 };
 
-const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
-  [/openai\.com$/i, "openai"],
-  [/anthropic\.com$/i, "anthropic"],
-  [/cerebras\.ai$/i, "cerebras"],
-  [/stripe\.com$/i, "stripe"],
-  [/slack\.com$/i, "slack"],
-  [/telegram\.org$/i, "telegram"],
-  [/cartesia\.ai$/i, "cartesia"],
-  [/maps\.googleapis\.com$/i, "google-maps"],
-  [/maps\.google\.com$/i, "google-maps"],
-  [/connectivitycheck\.gstatic\.com$/i, "connectivity-check"],
-  [/googleapis\.com$/i, "google"],
-  [/twilio\.com$/i, "twilio"],
-  [/resend\.com$/i, "resend"],
-  [/elevenlabs\.io$/i, "elevenlabs"],
-  [/deepgram\.com$/i, "deepgram"],
-  [/cloudflare\.com$/i, "cloudflare"],
-  [/github\.com$/i, "github"],
-  [/linear\.app$/i, "linear"],
+const KNOWN_HOST_TO_SERVICE: readonly [string, string][] = [
+  ["openai.com", "openai"],
+  ["anthropic.com", "anthropic"],
+  ["cerebras.ai", "cerebras"],
+  ["stripe.com", "stripe"],
+  ["slack.com", "slack"],
+  ["telegram.org", "telegram"],
+  ["cartesia.ai", "cartesia"],
+  ["maps.googleapis.com", "google-maps"],
+  ["maps.google.com", "google-maps"],
+  ["connectivitycheck.gstatic.com", "connectivity-check"],
+  ["googleapis.com", "google"],
+  ["twilio.com", "twilio"],
+  ["resend.com", "resend"],
+  ["elevenlabs.io", "elevenlabs"],
+  ["deepgram.com", "deepgram"],
+  ["cloudflare.com", "cloudflare"],
+  ["github.com", "github"],
+  ["linear.app", "linear"],
 ];
+
+const hostIsOrUnder = (lowerHost: string, domain: string): boolean =>
+  lowerHost === domain || lowerHost.endsWith(`.${domain}`);
 
 const IGNORED_URL_HOSTS = new Set([
   "localhost",
@@ -826,11 +829,11 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
 function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
-  if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
+  if (hostIsOrUnder(lower, "googleapis.com") && pathname.includes("/maps")) {
     return "google-maps";
   }
-  for (const [regex, service] of KNOWN_HOST_TO_SERVICE) {
-    if (regex.test(lower)) return service;
+  for (const [domain, service] of KNOWN_HOST_TO_SERVICE) {
+    if (hostIsOrUnder(lower, domain)) return service;
   }
   const labels = lower.split(".").filter(Boolean);
   if (labels.length >= 2) {
