@@ -367,7 +367,7 @@ export function aggregateCycle(
     })
     .filter((id): id is string => id !== null);
   let settlement: CycleSettlementSummary | null = null;
-  if (st !== null && st.status === "paid") {
+  if (st !== null && asString(st.status).trim() === "paid") {
     const paid = asArray(st.recipients)
       .map(asRecord)
       .filter((r): r is RawRecord => {
@@ -377,7 +377,7 @@ export function aggregateCycle(
       });
     settlement = {
       settledAt: asString(st.settledAt),
-      chain: asString(st.chain),
+      chain: asString(st.chain).trim(),
       paidUsdc: paid.reduce((sum, r) => sum + usdc(r.paidMinor), 0),
       transfers: paid.length,
     };
@@ -386,8 +386,8 @@ export function aggregateCycle(
     projectId,
     month,
     files,
-    kind: asString(pr.kind),
-    status: asString(pr.status),
+    kind: asString(pr.kind).trim(),
+    status: asString(pr.status).trim(),
     generatedAt: asString(pr.generatedAt),
     approvedAt: asNullableString(pr.approvedAt),
     reviewEndsAt: asNullableString(asRecord(pr.review)?.endsAt),
