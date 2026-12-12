@@ -230,7 +230,7 @@
     "packages/contracts/solana/scripts/config-plan.mjs": "0b7ae7948196f7fc70a16fe8bd1a78f1b7b231724249ba2f4d8ff77f583a11de",
     "packages/contracts/solana/scripts/deploy-testnet.sh": "cfbc35a572b7dd1c7f2bcc084de57cd4c20a54d5a7028d290ad4ae8795f38300",
     "packages/contracts/solana/scripts/failure-evidence.mjs": "68a46e76510aa92b4d0c7a989d13b9e3d94376acbadab006582223710e448efe",
-    "packages/contracts/solana/scripts/owner-plan.mjs": "478a65d4e919c8fa31a7df1699d04d484cc3451a47873aa3e4412f1d5d8eea6d",
+    "packages/contracts/solana/scripts/owner-plan.mjs": "cbc0fc6618f106464929f5d34465278f976fcdbed8132d8be6cfe4bd4b86df10",
     "packages/contracts/solana/scripts/prepare-test-program.mjs": "9dba7d98dc30fb592ad493ca69b9f17b31f38e9fca6480d2bb13872bae5c9d66",
     "packages/contracts/solana/scripts/run-test-stage.sh": "adaade297256078ebeea26ac1f3f094b02885bcfced64175e2b09bae7d82c8f5",
     "packages/frontend/src/agent-logos/chatgpt.svg": "7bf33a04816361a20318a29ffb1c1d3abc44330166eb5de2f1104d97f3e62493",
