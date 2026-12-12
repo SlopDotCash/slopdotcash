@@ -1,7 +1,7 @@
 // spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"
 import { NETWORKS } from "./networks.ts";
 
-export type PrizeNetworkKey = "base-mainnet" | "robinhood-mainnet";
+export type PrizeNetworkKey = "base-mainnet" | "robinhood-mainnet" | "solana-mainnet";
 
 export interface PrizeToken {
   readonly address: string;
@@ -13,6 +13,7 @@ export interface PrizeToken {
 const PROJECT_TOKENS: Readonly<Record<PrizeNetworkKey, ReadonlyArray<Omit<PrizeToken, "stablecoin">>>> = {
   "base-mainnet": [],
   "robinhood-mainnet": [{ address: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", symbol: "SLOP", decimals: 18 }],
+  "solana-mainnet": [],
 };
 
 /** @throws {never} */
@@ -23,8 +24,10 @@ export function prizeTokensOf(network: PrizeNetworkKey): ReadonlyArray<PrizeToke
 
 /** @throws {never} */
 export function prizeTokenOf(network: string, address: string): PrizeToken | undefined {
-  if (network !== "base-mainnet" && network !== "robinhood-mainnet") return undefined;
-  return prizeTokensOf(network).find((token) => token.address === address.toLowerCase());
+  if (!Object.hasOwn(PROJECT_TOKENS, network)) return undefined;
+  const key = network as PrizeNetworkKey;
+  const wanted = key === "solana-mainnet" ? address : address.toLowerCase();
+  return prizeTokensOf(key).find((token) => token.address === wanted);
 }
 
 /** @throws {never} */

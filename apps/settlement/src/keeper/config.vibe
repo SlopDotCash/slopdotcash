@@ -4,6 +4,8 @@ import type { Chain, OverrideKind } from "../../gen/settlement__keeperRpc.effect
 import { type Address as SolanaAddress, address as solanaAddress } from "@repo/platform/chain/solana"
 import { type Bytes32, type EvmAddress, bytes32, evmAddress } from "../chain/evm/abi.ts"
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
+import { REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { prizeSplitReviewSeconds } from "../../gen/settlement__keeperScan.effect.vibe"
 import { positiveBudgetFits } from "../kernels/budget.ts"
 import { FIRST_PERIOD, type Period, cutoffAt, parsePeriod, periodEndSeconds } from "../kernels/calendar.ts"
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
@@ -39,11 +41,26 @@ interface ConfigCommon {
   readonly schedule: MonthlySchedule
 }
 
-export interface PrizeVaultEntry {
+export interface EvmPrizeVaultEntry {
   readonly network: NetworkKey
   readonly vault: EvmAddress
   readonly owner: EvmAddress
   readonly prizeId: Bytes32
+}
+
+export interface SolanaPrizeVaultEntry {
+  readonly network: "solana-mainnet"
+  readonly prize: SolanaAddress
+  readonly owner: SolanaAddress
+  readonly prizeId: Bytes32
+}
+
+export type PrizeVaultEntry = EvmPrizeVaultEntry | SolanaPrizeVaultEntry
+
+export const SOLANA_PRIZE_COMMIT_GRACE_SECONDS = 86_400n
+
+export function isSolanaPrizeVault(entry: PrizeVaultEntry): entry is SolanaPrizeVaultEntry {
+  return "prize" in entry
 }
 
 export interface EvmKeeperConfig extends ConfigCommon {
@@ -51,7 +68,7 @@ export interface EvmKeeperConfig extends ConfigCommon {
   readonly chainId: bigint
   readonly base: boolean
   readonly signer: EvmAddress
-  readonly prizeVaults: ReadonlyArray<PrizeVaultEntry>
+  readonly prizeVaults: ReadonlyArray<EvmPrizeVaultEntry>
   readonly prizeVaultsFromSite: string | undefined
   readonly prizeReviews: ReadonlyArray<ReviewedPrizeFactory>
 }
@@ -60,6 +77,12 @@ export interface SolanaKeeperConfig extends ConfigCommon {
   readonly family: "solana"
   readonly genesis: string
   readonly signer: SolanaAddress
+  readonly prizeVaults: ReadonlyArray<SolanaPrizeVaultEntry>
+  readonly prizeVaultsFromSite: string | undefined
+  readonly prizeReviews: ReadonlyArray<ReviewedSolanaPrizeProgram>
+  readonly prizePerRun: number
+  readonly prizeReviewSeconds: bigint
+  readonly prizeCommitGraceSeconds: bigint
 }
 
 export type KeeperConfig = EvmKeeperConfig | SolanaKeeperConfig
@@ -94,10 +117,11 @@ schema OperatorConfiguration {
   readonly monthlySchedule?: ScheduleText
   readonly prizeVaults?: ReadonlyArray<PrizeVaultText>
   readonly prizeVaultsFromSite?: string
+  readonly prizePerRun?: number
 }
 
 const LOOPBACK = ["127.0.0.1", "localhost"]
-const PRIZE_NETWORKS: ReadonlyArray<NetworkKey> = ["base-mainnet", "robinhood-mainnet"]
+const PRIZE_NETWORKS: ReadonlyArray<NetworkKey> = ["base-mainnet", "robinhood-mainnet", "solana-mainnet"]
 const ACCOUNT = /^0x[0-9a-fA-F]{40}$/u
 const WORD = /^0x[0-9a-fA-F]{64}$/u
 const SCHEDULE_INVALID = 'MONTHLY_PAYMENT_SCHEDULE must be {"firstPeriod":"YYYY-MM","cutoffSecondsAfterPeriodEnd":<positive integer>}'
@@ -152,11 +176,19 @@ export effect function prizeVaultsOf(texts: ReadonlyArray<PrizeVaultText>) {
   const entries: PrizeVaultEntry[] = []
   for (const text of texts) {
     const network = text.network
+    const prizeId = WORD.test(text.prizeId) ? bytes32(text.prizeId.toLowerCase()) : undefined
+    if (!isNetworkKey(network) || !PRIZE_NETWORKS.includes(network) || prizeId === undefined) throw invalid("Invalid prize vault")
+    if (network === "solana-mainnet") {
+      const prize = solanaAddress(text.vault)
+      const owner = solanaAddress(text.owner)
+      if (prize === undefined || owner === undefined || entries.some((entry) => "prize" in entry && entry.prize === prize)) throw invalid("Invalid prize vault")
+      entries.push({ network, prize, owner, prizeId })
+      continue
+    }
     const vault = ACCOUNT.test(text.vault) ? evmAddress(text.vault.toLowerCase()) : undefined
     const owner = ACCOUNT.test(text.owner) ? evmAddress(text.owner.toLowerCase()) : undefined
-    const prizeId = WORD.test(text.prizeId) ? bytes32(text.prizeId.toLowerCase()) : undefined
-    if (!isNetworkKey(network) || !PRIZE_NETWORKS.includes(network) || vault === undefined || owner === undefined || prizeId === undefined) throw invalid("Invalid prize vault")
-    if (entries.some((entry) => entry.network === network && entry.vault === vault)) throw invalid("Invalid prize vault")
+    if (vault === undefined || owner === undefined) throw invalid("Invalid prize vault")
+    if (entries.some((entry) => "vault" in entry && entry.network === network && entry.vault === vault)) throw invalid("Invalid prize vault")
     entries.push({ network, vault, owner, prizeId })
   }
   return entries
@@ -204,6 +236,8 @@ export effect function keeperConfig(text: string | undefined, override: string |
   const gas = try budgetOf(operator.gas)
   const prizeVaults = try prizeVaultsOf(operator.prizeVaults ?? [])
   if (prizeVaults.some((entry) => entry.network !== operator.network)) throw invalid("A prize vault must be on the keeper's network")
+  const prizePerRun = operator.prizePerRun ?? operator.perRun
+  if (!Number.isSafeInteger(prizePerRun) || prizePerRun < 1) throw invalid("Select a positive prize per-run bound")
   if (!Number.isSafeInteger(operator.perRun) || operator.perRun < 1 || (operator.projectIds.length === 0 && prizeVaults.length === 0 && operator.prizeVaultsFromSite === undefined) || new Set(operator.projectIds).size !== operator.projectIds.length)
     throw invalid("Select projects and a positive per-run bound")
   const kind = overrideKind(override)
@@ -223,16 +257,21 @@ export effect function keeperConfig(text: string | undefined, override: string |
     replacementActivated: operator.replacementActivated === true,
     schedule,
   } satisfies ConfigCommon
+  const prizeVaultsFromSite = operator.prizeVaultsFromSite === undefined ? undefined : try originOf(operator.prizeVaultsFromSite, isLoopback(rpcUrl))
   if (facts.family === "solana") {
-    if (prizeVaults.length > 0 || operator.prizeVaultsFromSite !== undefined) throw invalid("Prize vaults are served on EVM networks only")
     const signer = solanaAddress(operator.signer)
     if (signer === undefined) throw invalid("Invalid operator Solana address")
-    return { ...common, family: "solana", genesis: facts.genesisHash, signer } satisfies KeeperConfig
+    const solanaPrizes = prizeVaults.filter(isSolanaPrizeVault)
+    return {
+      ...common, family: "solana", genesis: facts.genesisHash, signer, prizeVaults: solanaPrizes, prizeVaultsFromSite, prizeReviews: REVIEWED_SOLANA_PRIZE_PROGRAMS,
+      prizePerRun, prizeReviewSeconds: widen(prizeSplitReviewSeconds), prizeCommitGraceSeconds: SOLANA_PRIZE_COMMIT_GRACE_SECONDS,
+    } satisfies KeeperConfig
   }
+  if (operator.prizePerRun !== undefined) throw invalid("A prize per-run bound applies to Solana prizes only")
   const signer = /^0x[0-9a-fA-F]{40}$/u.test(operator.signer) ? evmAddress(operator.signer.toLowerCase()) : undefined
   if (signer === undefined) throw invalid("Invalid operator EVM address")
-  const prizeVaultsFromSite = operator.prizeVaultsFromSite === undefined ? undefined : try originOf(operator.prizeVaultsFromSite, isLoopback(rpcUrl))
-  return { ...common, family: "evm", chainId: widen(facts.chainId), base: facts.chain === "base", signer, prizeVaults, prizeVaultsFromSite, prizeReviews: REVIEWED_PRIZE_FACTORIES } satisfies KeeperConfig
+  const evmPrizes = prizeVaults.filter((entry): entry is EvmPrizeVaultEntry => !isSolanaPrizeVault(entry))
+  return { ...common, family: "evm", chainId: widen(facts.chainId), base: facts.chain === "base", signer, prizeVaults: evmPrizes, prizeVaultsFromSite, prizeReviews: REVIEWED_PRIZE_FACTORIES } satisfies KeeperConfig
 }
 
 export function keeperMode(text: string | undefined): KeeperMode {

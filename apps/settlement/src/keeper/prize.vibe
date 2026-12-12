@@ -12,7 +12,7 @@ import { type PrizeVaultFacts, verifyPrizeDeployment } from "../vault/evmTotals.
 import type { EvmDeployment } from "../vault/policy.vibe"
 import { type KeeperScope, type SendContext, fingerprintOf, readAttempt, reasonOf, retireReverted, signNewAttempt } from "./attempts.vibe"
 import { reconcileGas } from "./budget.vibe"
-import type { PrizeVaultEntry } from "./config.vibe"
+import type { EvmPrizeVaultEntry as PrizeVaultEntry } from "./config.vibe"
 import type { KeeperResult } from "./diagnostics.vibe"
 import { readPermissionlessPayment, submitPermissionlessPayment, submitSigned } from "./pay.vibe"
 import { KeeperRefused, publicJson, siteOrigin } from "./registry.vibe"

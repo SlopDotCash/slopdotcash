@@ -21,7 +21,8 @@ reviewed prize factory is published for it.
 
 A draft has a title of 4 to 80 characters and a description of 20 to 2,000
 characters, both plain text; 1 to 20 distinct repositories written as
-`owner/name`; a network of `base-mainnet` or `robinhood-mainnet`; a rule of
+`owner/name`; a network of `base-mainnet`, `robinhood-mainnet` or
+`solana-mainnet`; a rule of
 `split` or `picks`; a token that is the network's stablecoin or a reviewed
 project token on that network (see "A pot pays in the network's stablecoin or
 a reviewed project token"); a stated amount of 100 to 10,000,000 whole tokens
@@ -53,7 +54,9 @@ reviewed list for its network, which records each token's address, symbol and
 decimals; any other address is refused as `token`. The list starts with SLOP
 on Robinhood Chain. A token joins the list only together with the registrar
 allowing it on that network's prize factory, since the factory refuses a
-prize in any other token. The stated amount, deposits, awards and the 2%
+prize in any other token. On `solana-mainnet` the only token is USDC, named by
+its mint exactly as written (a base58 address is case-sensitive), and the list
+holds no project token there. The stated amount, deposits, awards and the 2%
 taken from money returned to the sponsor are all in the pot's own token, and
 the pot's pages show amounts in that token's decimals and symbol (operator
 decision, 10 December 2026).
@@ -143,9 +146,12 @@ pure def ruleCode(rule: str): int = if (rule == "split") 0 else 1
 A record is `draft` until the sponsor sends the creation transaction, `sent`
 once its hash is stored, and `registered` once the vault, its owner and the
 pinned deployment have been read at a finalized block through the reviewed
-factory. The vault address is unique across records. No write route answers
-while no reviewed prize factory exists for the network: it answers 409
-`prizes_not_open`. A repeated creation request with the same
+factory. On `solana-mainnet` the vault is the prize account of the reviewed
+`slop-prize` program and the reviewed program takes the factory's place. The
+vault address is unique across records. No write route answers while no
+reviewed prize factory, or on Solana no reviewed prize program, exists for the
+network: it answers 409 `prizes_not_open`, so a Solana draft is refused until
+a program is reviewed. A repeated creation request with the same
 request key from the same sponsor answers the record it made; the key is
 refused for any other account. The creation transaction of a draft is shown
 only to its sponsor and only while prizes are open on its network, and only
@@ -185,7 +191,17 @@ end, payout deadline, rule, token and stated amount must equal the record's.
 Anything else answers 422 `vault_mismatch` and returns the record to `draft`
 without a stored hash. A registered record stores the vault, its owner and the
 pinned deployment, whose project id is the record id and whose identity
-authority and split signer are the vault's live ones. If the stored hash was
+authority and split signer are the vault's live ones. On `solana-mainnet` the
+hash is the creation transaction's base58 signature, 64 bytes decoded, kept as
+written. The finalized transaction must have succeeded and carry a
+`create_prize` instruction of the reviewed program for the record's `prizeId`
+whose owner signed it and is a Solana wallet registered to the sponsor; a
+creation by any other wallet answers 422 `creation_wallet` and returns the
+record to `draft` without a stored hash. The prize account it derives must
+verify against the reviewed program, and its window, payout deadline, rule,
+mint and stated amount must equal the record's, or the answer is 422
+`vault_mismatch` as above. The record then stores the prize address as its
+vault and a Solana prize pin as its deployment. If the stored hash was
 replaced while the creation was being read, the answer is the record as it now
 stands.
 
@@ -213,6 +229,10 @@ and none from an origin that answers 404 for that read; wallet binding consent s
 registered prize vault as a prize deployment; and a keeper given the site
 origin serves every registered pot on its network, each still verified against
 the reviewed factory before use.
+On every prize network the prize attester's run, before its bindings, records
+each finalized committed award of a registered pot whose deployment verifies,
+frozen or not, as a reserved payout of that pot the contributor can authorize,
+and marks it paid once the chain records its payment.
 
 ```quint
 pure def servedPrize(status: PotStatus, hasDeployment: bool): bool =
