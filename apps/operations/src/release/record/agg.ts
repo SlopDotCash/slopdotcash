@@ -289,6 +289,34 @@ export function aggregateLeaderboard(lbInput: unknown) {
   };
 }
 
+
+const BLOCK_TIME = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})$/u;
+
+// Date.parse rolls an impossible date over (Feb 30 becomes Mar 2) instead of
+// refusing it, so the written components must round-trip before the parsed
+// instant is trusted. A zone-less or non-ISO spelling names no instant either.
+function blockTimeInstant(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = BLOCK_TIME.exec(value);
+  if (match === null) return null;
+  const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] =
+    match.slice(1, 7).map((part) => Number(part ?? "0"));
+  const zone = match[7] ?? "Z";
+  if (zone !== "Z" && zone !== "z" && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
+  const written = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
+  written.setUTCFullYear(year);
+  const real =
+    written.getUTCFullYear() === year &&
+    written.getUTCMonth() === month - 1 &&
+    written.getUTCDate() === day &&
+    written.getUTCHours() === hour &&
+    written.getUTCMinutes() === minute &&
+    written.getUTCSeconds() === second;
+  if (!real) return null;
+  const time = Date.parse(value.replace(/t/i, "T").replace(/z$/i, "Z"));
+  return Number.isFinite(time) ? time : null;
+}
+
 export function aggregateDisclosure(dInput: unknown) {
   const d = asRecord(dInput) ?? {};
   const totals = asRecord(d.totals) ?? {};
@@ -303,8 +331,8 @@ export function aggregateDisclosure(dInput: unknown) {
   // Order by instant, not spelling: block times may carry different zone
   // offsets, so text order can name the later transfer as the first.
   const times = paidRows
-    .map((row) => Date.parse(asString(asRecord(row.observed)?.blockTime)))
-    .filter((time) => Number.isFinite(time))
+    .map((row) => blockTimeInstant(asRecord(row.observed)?.blockTime))
+    .filter((time): time is number => time !== null)
     .sort((a, b) => a - b)
     .map((time) => new Date(time).toISOString());
   return {
