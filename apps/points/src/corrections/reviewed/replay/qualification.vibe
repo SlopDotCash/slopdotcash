@@ -2,8 +2,9 @@
 import type { Journal } from "../../../kernels/records/canonical.ts"
 import { validateSnapshot } from "../../../client/snapshot/validate.vibe"
 import { type HistoricalPacket, refusal } from "../packet.vibe"
-import { type HistoricalAssessmentScope, assertHistoricalAssessmentFreshness, readHistoricalAssessmentCatalog } from "../audit/catalog.vibe"
-import { classifyHistoricalAssessmentScope } from "../audit/reconcile.vibe"
+import { type HistoricalAssessmentScope, assertHistoricalAssessmentFreshness, historicalAssessmentFreshness, readHistoricalAssessmentCatalog } from "../audit/catalog.vibe"
+import { canonicalJson, classifyHistoricalAssessmentScope, onlyLaterAssessmentRoots } from "../audit/reconcile.vibe"
+import { capturedCut, sealedCut } from "../audit/run.vibe"
 import { historicalEvidence } from "./bindings.vibe"
 import type { HistoricalReplayReceipt } from "./receipt.vibe"
 import { type ReplayContext, verifyHistoricalClosedReviews, verifyHistoricalValueReplay } from "./value.vibe"
@@ -32,7 +33,8 @@ export effect function verifyHistoricalReplayQualification(packet: HistoricalPac
   }
   const catalog = try readHistoricalAssessmentCatalog(scope, { jointThrough: donor.jointThrough, legacyThrough: donor.legacyThrough })
   const { heads } = catalog
-  const classified = try classifyHistoricalAssessmentScope(catalog, audit, scope.projectId, historicalEvidence(integrationBranch !== undefined && integrationBranch !== "" ? { baseline, integrationBranch } : undefined, scope.projectId))
+  const evidence = historicalEvidence(integrationBranch !== undefined && integrationBranch !== "" ? { baseline, integrationBranch } : undefined, scope.projectId)
+  const classified = try classifyHistoricalAssessmentScope(catalog, audit, scope.projectId, evidence)
   const { receipt } = classified
   try holds(heads.enforcementGeneration === donor.enforcementGeneration && heads.jointScopedCount === donor.jointRecords && heads.legacyRepoCount === donor.legacyRecords &&
     receipt.scope.sourceAuditSha256 === donor.sourceDigest && receipt.receiptSha256 === donor.receiptDigest && receipt.status === donor.status,
@@ -46,6 +48,24 @@ export effect function verifyHistoricalReplayQualification(packet: HistoricalPac
   const closedReviews = try verifyHistoricalClosedReviews(snapshot === null ? null : (try validateSnapshot(packet.valueSnapshot, context.registry)), receipt, catalog)
   const qualified = try verifyHistoricalValueReplay(packet, baseline, receipt, packet.valueSnapshot, closedReviews, context)
   try holds(qualified === qualification, "Reviewed value projection differs from the trusted qualification")
+  if (receipt.status === "no-scoped-active-assessments") {
+    if (try historicalAssessmentFreshness(scope, heads)) return { heads, closedReviews, receipt }
+    const current = try readHistoricalAssessmentCatalog(scope)
+    const { heads: latest } = current
+    const authority = context.project.authority
+    const databaseId = "repositoryId" in authority ? authority.repositoryId : undefined
+    try holds(latest.enforcementGeneration === heads.enforcementGeneration && latest.d1PointsCount === heads.d1PointsCount &&
+      latest.d1PointsDigest === heads.d1PointsDigest && latest.registryRevision === heads.registryRevision &&
+      latest.registryManifestSha256 === heads.registryManifestSha256, "Historical assessment checkpoint changed")
+    const checked = try classifyHistoricalAssessmentScope(current, audit, scope.projectId, evidence)
+    try holds(checked.receipt.status === receipt.status && checked.receipt.records.length === 0 && checked.receipt.blockers.length === 0 &&
+      checked.receipt.scope.sourceAuditSha256 === receipt.scope.sourceAuditSha256 &&
+      canonicalJson(checked.receipt.emptyLegacyClosures) === canonicalJson(receipt.emptyLegacyClosures) &&
+      onlyLaterAssessmentRoots(catalog, current, packet, databaseId), "Historical assessment scope changed")
+    const captured = try capturedCut(checked, latest, true)
+    try sealedCut(captured, try historicalAssessmentFreshness(scope, latest))
+    return { heads: latest, closedReviews, receipt }
+  }
   try assertHistoricalAssessmentFreshness(scope, heads)
   return { heads, closedReviews, receipt }
 }

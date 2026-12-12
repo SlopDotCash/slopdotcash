@@ -241,6 +241,10 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
     if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
+    if (c === "#" && word === "" && !quoted && !redirect) {
+      while (i + 1 < command.length && command[i + 1] !== "\n") i++;
+      continue;
+    }
     word += c;
   }
   endSegment();

@@ -155,6 +155,10 @@ describe("version-check semver, cache, and project detection", () => {
 
     writeVersionCache(cacheFile, { failedAt: now - 1000 });
     expect(resolveLatestVersionSync({ cacheFile, env: {}, now, allowNetwork: false })).toBeUndefined();
+
+    const future = Date.now() + 10 * 365 * 24 * 60 * 60 * 1000;
+    writeVersionCache(cacheFile, { latest: "0.3.8", checkedAt: future, failedAt: future });
+    expect(readVersionCache(cacheFile)).toEqual({ latest: "0.3.8" });
   });
 });
 

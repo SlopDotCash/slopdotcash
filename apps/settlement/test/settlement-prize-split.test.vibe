@@ -252,6 +252,28 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('pots that throw while scoring are recorded failed and rotate, so ten of them cannot starve a healthy pot (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const db = try D1
+      const bad: string[] = []
+      for (let index = 0; index < 10; index += 1) {
+        const pot = try splitPot(0)
+        try db.run(sql`UPDATE prize_pots SET excluded_actor_ids = '[bad', window_end = window_end - 60 WHERE id = ${pot.id}`)
+        bad.push(pot.id)
+      }
+      const healthy = try splitPot(0)
+      try closeWindow(healthy.windowEnd)
+      answer = weights(4)
+      const first = try scorePrizeSplits()
+      const second = try scorePrizeSplits()
+      assert.deepStrictEqual(
+        [first.length, first.every((run) => run.outcome === "failed"), first.some((run) => run.id === healthy.id), second.find((run) => run.id === healthy.id)?.outcome],
+        [10, true, false, "written"],
+      )
+    }
+  })
+
   it.effect('the operator route is not found without the key (spec/settlement/prizePots.md, "A list is written only once the window is over and its data is complete")', () => effect {
     const bench = try Bench
     const route = worker({ services: (env: { readonly DB: D1Database }) => Layer.mergeAll(d1(env.DB), bench.layer, reservedAwardFeedAccess("k".repeat(40))), routes: PrizeSplitRoutes })

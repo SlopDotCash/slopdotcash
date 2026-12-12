@@ -1433,18 +1433,18 @@
     },
     {
       "path": "spec/backend/email.md",
-      "sha256": "402a98bbd8396e23586fa91e56b67d2d9db547df5a79b80d93fce9ed1685e529",
+      "sha256": "218edba37342180c03a37c4738ec6b40fa6674777e1495bb1a8fc603ff516111",
       "module": "backend__email",
       "stories": [
         {
           "heading": "Story: Verify a notification address and choose consent",
-          "line": 30
+          "line": 32
         }
       ],
       "rules": [
         {
           "heading": "Story: Verify a notification address and choose consent / A verification request records the requested consent and is idempotent per request key",
-          "line": 36,
+          "line": 38,
           "definitions": [
             "VerificationDelivery",
             "Verification",
@@ -1473,7 +1473,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Delivery of the verification mail has its own state",
-          "line": 109,
+          "line": 111,
           "definitions": [
             "canMarkDelivery",
             "markDelivery"
@@ -1481,7 +1481,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Verification is account-bound, single-use, unexpired and applies the consent requested with it",
-          "line": 127,
+          "line": 129,
           "definitions": [
             "revisionOf",
             "verificationByToken",
@@ -1492,7 +1492,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Consent changes are compare-and-set and enabling binds the exact destination version",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "SecurityChoice",
             "ConsentOutcome",
@@ -1507,7 +1507,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Unsubscribe withdraws both categories only for the destination version its token was issued for",
-          "line": 193,
+          "line": 195,
           "definitions": [
             "canIssueUnsubscribe",
             "issueUnsubscribe",
@@ -1520,7 +1520,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Account closure withdraws both consents and cancels pending verification",
-          "line": 223,
+          "line": 225,
           "definitions": [
             "closeEnrollment",
             "wellFormed",
@@ -1530,7 +1530,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Simulation samples exercise replay, rate limits, stale versions and revisions",
-          "line": 263,
+          "line": 265,
           "definitions": [
             "sampleRequested",
             "sampleVerified",
@@ -1557,11 +1557,11 @@
         },
         {
           "target": "../operations/notifications.md",
-          "line": 17
+          "line": 19
         },
         {
           "target": "../operations/notifications.md",
-          "line": 22
+          "line": 24
         }
       ]
     },
@@ -2896,7 +2896,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "0163c92c5242d4bfcbc34da05bed83ca7af94c484d6377d6af6976a1a5f39f1d",
+      "sha256": "d7d7679533a0da61ddf3d07eb8c383ff01c27820edfb3d9ce2232e18ebd2dda4",
       "module": "backend__projects",
       "stories": [
         {
@@ -2905,11 +2905,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 326
+          "line": 333
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 839
+          "line": 846
         }
       ],
       "rules": [
@@ -2985,7 +2985,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 203,
+          "line": 210,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -2999,7 +2999,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 256,
+          "line": 263,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3011,7 +3011,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 277,
+          "line": 284,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3024,7 +3024,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 309,
+          "line": 316,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3032,7 +3032,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 328,
+          "line": 335,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3060,7 +3060,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 464,
+          "line": 471,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3074,7 +3074,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 498,
+          "line": 505,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3093,7 +3093,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 558,
+          "line": 565,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3107,7 +3107,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 599,
+          "line": 606,
           "definitions": [
             "appendable",
             "facts2",
@@ -3122,7 +3122,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 636,
+          "line": 643,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3130,7 +3130,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 660,
+          "line": 667,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3144,7 +3144,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 702,
+          "line": 709,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3163,7 +3163,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 774,
+          "line": 781,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3178,7 +3178,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 841,
+          "line": 848,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3197,7 +3197,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 965,
+          "line": 972,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3210,7 +3210,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 994,
+          "line": 1001,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3221,7 +3221,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1020,
+          "line": 1027,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3280,79 +3280,79 @@
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 235
+          "line": 242
         },
         {
           "target": "../frontend/projections.md",
-          "line": 238
+          "line": 245
         },
         {
           "target": "../settlement/money.md",
-          "line": 314
+          "line": 321
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 335
+          "line": 342
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 338
+          "line": 345
         },
         {
           "target": "./intakeCap.md",
-          "line": 339
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 339
-        },
-        {
-          "target": "./evaluationOptIn.md",
-          "line": 340
-        },
-        {
-          "target": "../points/seasons.md",
-          "line": 341
-        },
-        {
-          "target": "./closureConsent.md",
           "line": 346
         },
         {
-          "target": "../frontend/projectLinks.md",
-          "line": 352
+          "target": "./submissionFeeSettings.md",
+          "line": 346
+        },
+        {
+          "target": "./evaluationOptIn.md",
+          "line": 347
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 348
         },
         {
           "target": "./closureConsent.md",
-          "line": 354
+          "line": 353
+        },
+        {
+          "target": "../frontend/projectLinks.md",
+          "line": 359
+        },
+        {
+          "target": "./closureConsent.md",
+          "line": 361
         },
         {
           "target": "./projectComposition.md",
-          "line": 382
+          "line": 389
         },
         {
           "target": "../frontend/views.md",
-          "line": 522
+          "line": 529
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 525
+          "line": 532
         },
         {
           "target": "./projectComposition.md",
-          "line": 670
+          "line": 677
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 724
+          "line": 731
         },
         {
           "target": "../security/program.md",
-          "line": 728
+          "line": 735
         },
         {
           "target": "./projectComposition.md",
-          "line": 784
+          "line": 791
         }
       ]
     },
@@ -14433,7 +14433,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "4db8cfd3937f552bb3b50af75a2f71eb677f0e62c88d785272427403078e288b",
+      "sha256": "eb791bb7ed51ce682a56f4237e24a0678f0e72fb17151f9355fef033a6e9d01b",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14445,36 +14445,40 @@
           "line": 107
         },
         {
-          "heading": "Story: Complete project setup with explicit independent readiness",
+          "heading": "Story: Read the Inbox like an email inbox",
           "line": 157
         },
         {
+          "heading": "Story: Complete project setup with explicit independent readiness",
+          "line": 406
+        },
+        {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 314
+          "line": 563
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 360
+          "line": 609
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 416
+          "line": 665
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 467
+          "line": 716
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 491
+          "line": 740
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 548
+          "line": 797
         },
         {
           "heading": "Story: See who is contributing now on Home",
-          "line": 592
+          "line": 841
         }
       ],
       "rules": [
@@ -14546,8 +14550,107 @@
           ]
         },
         {
+          "heading": "Story: Read the Inbox like an email inbox / Each notice kind belongs to one of three Inbox categories",
+          "line": 174,
+          "definitions": [
+            "NoticeCategory",
+            "InboxFilter",
+            "InboxRow",
+            "moneyKinds",
+            "reviewKinds",
+            "noticeCategory",
+            "inboxShows",
+            "shownCount",
+            "lawEveryNoticePassesOneCategoryFilter",
+            "lawUnreadFilterShowsOnlyUnread",
+            "lawAllFilterShowsEveryNotice",
+            "lawCaseNoticesAreReviews",
+            "lawReviewReminderIsAReview",
+            "rowValues",
+            "inboxFilterValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / Marking read takes only the unread notices the filter shows",
+          "line": 229,
+          "definitions": [
+            "marksWholePage",
+            "shownUnreadKeys",
+            "lawMarkingSkipsHiddenRows",
+            "lawMarkingSkipsReadRows",
+            "lawMarkingTakesShownUnreadRows"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order",
+          "line": 248,
+          "definitions": [
+            "DaySection",
+            "InboxSection",
+            "minutesPerDay",
+            "daySections",
+            "daysBack",
+            "daySection",
+            "sectionRank",
+            "sectionRows",
+            "inboxSections",
+            "lawOlderNoticeNeverSitsInANewerSection",
+            "lawSameDayIsToday",
+            "lawFutureNoticeIsToday",
+            "lawSectionBundlesKeepTheSectionRows",
+            "dayValues",
+            "nowMinuteValues",
+            "atMinuteValues",
+            "earlierMinuteValues",
+            "rowsValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / A run of rows from one sender with one subject inside a section reads as one bundle",
+          "line": 307,
+          "definitions": [
+            "NoticeBundle",
+            "BundleRun",
+            "noBundle",
+            "unreadMark",
+            "newBundle",
+            "joinRun",
+            "bundleRun",
+            "bundleKeys",
+            "bundleUnread",
+            "rowsUnread",
+            "lawBundlesKeepEveryRowInOrder",
+            "lawBundlesKeepEveryUnreadMark",
+            "lawNoBundleIsEmpty",
+            "lawAwaitingNoticeStartsItsOwnRow",
+            "lawAwaitingNoticeStandsAlone",
+            "sofarValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / A row's age reads as now, minutes or hours for a day and then as its date",
+          "line": 356,
+          "definitions": [
+            "AgeUnit",
+            "NoticeAge",
+            "noticeAge",
+            "lawAgeIsNeverNegative",
+            "lawRecentAgeIsWithinADay"
+          ]
+        },
+        {
+          "heading": "Story: Read the Inbox like an email inbox / Opening an unread row marks only that notice read and never acknowledges it",
+          "line": 379,
+          "definitions": [
+            "readOnOpen",
+            "lawOpeningMarksOnlyThatNotice",
+            "lawOpeningAReadRowWritesNothing",
+            "lawOpeningAnUnreadRowReadsIt"
+          ]
+        },
+        {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 159,
+          "line": 408,
           "definitions": [
             "SetupPresentation",
             "honorSystemDefault",
@@ -14592,7 +14695,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 275,
+          "line": 524,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -14608,7 +14711,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 316,
+          "line": 565,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -14619,7 +14722,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 342,
+          "line": 591,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -14630,7 +14733,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 362,
+          "line": 611,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -14647,7 +14750,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 422,
+          "line": 671,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -14666,7 +14769,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 472,
+          "line": 721,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -14676,7 +14779,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 496,
+          "line": 745,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -14696,7 +14799,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 553,
+          "line": 802,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -14715,7 +14818,7 @@
         },
         {
           "heading": "Story: See who is contributing now on Home / Home shows the top ten public contributors only while the standings were collected within the last 36 hours",
-          "line": 599,
+          "line": 848,
           "definitions": [
             "UpdatedAgo",
             "HomeStandingsView",
@@ -14751,28 +14854,36 @@
       ],
       "references": [
         {
+          "target": "../operations/notifications.md",
+          "line": 163
+        },
+        {
+          "target": "../operations/notifications.md",
+          "line": 382
+        },
+        {
           "target": "./projections.md",
-          "line": 166
+          "line": 415
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 179
+          "line": 428
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 184
+          "line": 433
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 186
+          "line": 435
         },
         {
           "target": "./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
-          "line": 612
+          "line": 861
         },
         {
           "target": "./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history",
-          "line": 622
+          "line": 871
         }
       ]
     },
@@ -43139,7 +43250,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "d98fae8a6ecc81637b798fcb6479f3ae78902cb6e7d897be2e6e5a7be0c1fd6e",
+      "sha256": "db0c399d3eaca8873a9a8a7de70ec1903a258d8ad9ffaaea845ec3031bf81cba",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -43148,15 +43259,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 325
+          "line": 329
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 591
+          "line": 595
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 792
+          "line": 796
         }
       ],
       "rules": [
@@ -43203,7 +43314,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 155,
+          "line": 159,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -43214,7 +43325,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 184,
+          "line": 188,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -43227,7 +43338,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
-          "line": 225,
+          "line": 229,
           "definitions": [
             "allowanceReserve",
             "claimCost",
@@ -43244,7 +43355,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
-          "line": 276,
+          "line": 280,
           "definitions": [
             "storedLimitBytes",
             "keptDays",
@@ -43260,7 +43371,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 327,
+          "line": 331,
           "definitions": [
             "PullRead",
             "Admission",
@@ -43280,7 +43391,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 416,
+          "line": 420,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -43309,7 +43420,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 518,
+          "line": 522,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -43318,7 +43429,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 553,
+          "line": 557,
           "definitions": [
             "targetOf",
             "parked",
@@ -43335,7 +43446,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 593,
+          "line": 597,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -43369,7 +43480,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 674,
+          "line": 678,
           "definitions": [
             "keyA",
             "keyValues",
@@ -43404,7 +43515,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 798,
+          "line": 802,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -43439,15 +43550,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 343
+          "line": 347
         },
         {
           "target": "./valueInference.md",
-          "line": 348
+          "line": 352
         },
         {
           "target": "./valueInference.md",
-          "line": 358
+          "line": 362
         }
       ]
     },

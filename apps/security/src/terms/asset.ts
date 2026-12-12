@@ -25,9 +25,10 @@ export function limbsOf(base: string): number[] {
 export function awardSplit(grossMinor: string, split: AwardSplit): SplitOutcome {
   if (!baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const gross = BigInt(grossMinor);
+  const canonicalGross = gross.toString();
   if (split === "FeeOnTop")
-    return gross > 0n ? { kind: "split", shares: { grossMinor, researcherMinor: grossMinor, slopMinor: feeOnTop(gross).toString() } } : { kind: "indivisible", message: "gross amount must be positive integer minor units" };
+    return gross > 0n ? { kind: "split", shares: { grossMinor: canonicalGross, researcherMinor: canonicalGross, slopMinor: feeOnTop(gross).toString() } } : { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const full = split === "FullAward";
   if (!splitPossible(gross, full)) return { kind: "indivisible", message: "gross amount must be divisible by four minor units so the 75/25 split is exact" };
-  return { kind: "split", shares: { grossMinor, researcherMinor: researcherShare(gross, full).toString(), slopMinor: platformShare(gross, full).toString() } };
+  return { kind: "split", shares: { grossMinor: canonicalGross, researcherMinor: researcherShare(gross, full).toString(), slopMinor: platformShare(gross, full).toString() } };
 }
