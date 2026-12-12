@@ -76,6 +76,7 @@ it('refuses two projects listing one permanent repository id under different pat
   expect(registryProblem([first, appendedDuplicate], true)).toMatch(/duplicate repository github ids/);
   expect(registryProblem([first, nodeDuplicate], true)).toMatch(/duplicate repository node ids/);
   expect(registryProblem([first, distinct], true)).toBeUndefined();
-  expect(registryProblem([first, renamed, distinct])).toBeUndefined();
-  expect(registryProblem([first, renamed, distinct], true)).toBeUndefined();
+  const unrelated = project("gamma-demo", "owner/gamma", "5101", "R_5101");
+  expect(registryProblem([first, renamed, unrelated])).toBeUndefined();
+  expect(registryProblem([first, renamed, unrelated], true)).toBeUndefined();
 });
