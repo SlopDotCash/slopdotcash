@@ -31,10 +31,6 @@ export function mailVia(binding: SendEmail, envelope: (mail: OutgoingMail) => Em
 
 export error SenderInvalid
 
-export error PilotMisconfigured { channel: Channel }
-
-export error DispatchFailed { channel: Channel }
-
 effect function lostOwnership<A, E, R>(step: A!E!R) {
   return step catch effect (error) => match (error) {
     when Rejected: undefined;
@@ -123,14 +119,4 @@ export effect function dispatchChannel(channel: Channel) {
   if (pilot.kind !== "on") return pilot.kind
   try dispatch(channel, pilot, settings.from, releaseFor(settings, channel))
   return "dispatched" as const
-}
-
-export effect function drain() {
-  const settings = try NotifySettings
-  const security = try exit(dispatchChannel("security"))
-  const activity = try exit(dispatchChannel("activity"))
-  if (settings.security.kind === "misconfigured") throw new PilotMisconfigured({ channel: "security" })
-  if (settings.activity.kind === "misconfigured") throw new PilotMisconfigured({ channel: "activity" })
-  if (Exit.isFailure(security)) throw new DispatchFailed({ channel: "security" })
-  if (Exit.isFailure(activity)) throw new DispatchFailed({ channel: "activity" })
 }

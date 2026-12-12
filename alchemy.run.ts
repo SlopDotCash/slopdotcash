@@ -289,6 +289,10 @@ function provisionDataResources(ctx: StackContext) {
       ? `slop-traces-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "PRIVATE_TRACES")?.bucket_name ??
         (ctx.isProduction ? "slop-private-traces" : "slop-staging-traces"));
+    const blogMediaBucketName = ctx.isLocal
+      ? `slop-blog-media-${ctx.stageTarget.stage}`
+      : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "BLOG_MEDIA")?.bucket_name ??
+        (ctx.isProduction ? "slop-blog-media" : "slop-staging-blog-media"));
     const securityReportsBucketName = ctx.isLocal
       ? `slop-security-reports-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "SECURITY_REPORTS")?.bucket_name ??
@@ -309,6 +313,9 @@ function provisionDataResources(ctx: StackContext) {
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const privateTraces = yield* Cloudflare.R2.Bucket("PrivateTraces", {
       name: tracesBucketName,
+    }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
+    const blogMedia = yield* Cloudflare.R2.Bucket("BlogMedia", {
+      name: blogMediaBucketName,
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const securityReports = yield* Cloudflare.R2.Bucket("SecurityReports", {
       name: securityReportsBucketName,
@@ -341,6 +348,7 @@ function provisionDataResources(ctx: StackContext) {
       slopDb,
       publicData,
       privateTraces,
+      blogMedia,
       securityReports,
       vettingEvidence,
       vettingEvidenceBackups,
@@ -743,6 +751,7 @@ export default Alchemy.Stack(
           SLOP_DB: data.slopDb,
           PUBLIC_DATA: data.publicData,
           PRIVATE_TRACES: data.privateTraces,
+          BLOG_MEDIA: data.blogMedia,
           SECURITY_REPORTS: data.securityReports,
           VETTING_EVIDENCE: data.vettingEvidence,
           SLOP_IDENTITY: core.identityWorker,
@@ -783,6 +792,7 @@ export default Alchemy.Stack(
         buckets: {
           publicData: data.publicData.bucketName,
           privateTraces: data.privateTraces.bucketName,
+          blogMedia: data.blogMedia.bucketName,
           securityReports: data.securityReports.bucketName,
           vettingEvidence: data.vettingEvidence.bucketName,
           vettingEvidenceBackups: data.vettingEvidenceBackups.bucketName,

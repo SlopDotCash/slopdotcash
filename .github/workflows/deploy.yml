@@ -1151,6 +1151,17 @@ jobs:
             echo "::error::Unexpected slop-staging production_branch: ${branch}"
             exit 1
           fi
+      - name: Create the staging blog media bucket when it is missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          wrangler=apps/operations/node_modules/.bin/wrangler
+          if ! "$wrangler" r2 bucket info slop-staging-blog-media; then
+            created=$("$wrangler" r2 bucket create slop-staging-blog-media 2>&1) || grep -q 'already exists' <<< "$created" || { echo "$created"; exit 1; }
+            echo "$created"
+          fi
       - name: Publish and verify isolated staging
         id: publish
         env:
@@ -1435,6 +1446,19 @@ jobs:
           converter_secrets="$RUNNER_TEMP/slop-fee-converter-secrets.json"
           apps/operations/node_modules/.bin/wrangler secret list --name slop-fee-converter --format=json > "$converter_secrets"
           node "$BUNDLE/apps/fees/dist/programs/main.js" preflight apps/fees/wrangler/feeConverter.production.jsonc "$converter_secrets"
+
+      - name: Create the production blog media bucket when it is missing
+        if: steps.release-input.outputs.superseded != 'true' && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          wrangler=apps/operations/node_modules/.bin/wrangler
+          if ! "$wrangler" r2 bucket info slop-blog-media; then
+            created=$("$wrangler" r2 bucket create slop-blog-media 2>&1) || grep -q 'already exists' <<< "$created" || { echo "$created"; exit 1; }
+            echo "$created"
+          fi
 
       - name: Publish and verify the production release
         if: steps.release-input.outputs.superseded != 'true' && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''

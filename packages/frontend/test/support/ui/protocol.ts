@@ -37,6 +37,7 @@ export interface Upload {
   readonly name: string;
   readonly mimeType: string;
   readonly bytes: ReadonlyArray<number>;
+  readonly sizeBytes?: number;
 }
 
 export interface Shown {
@@ -221,6 +222,7 @@ export type Op =
   | { readonly kind: "wheel"; readonly dx: number; readonly dy: number }
   | { readonly kind: "scrollEnd" }
   | { readonly kind: "reveal"; readonly target: Target }
+  | { readonly kind: "title" }
   | { readonly kind: "back" }
   | { readonly kind: "forward" }
   | { readonly kind: "stamp"; readonly value: string }
@@ -289,6 +291,7 @@ export interface Results {
   readonly wheel: null;
   readonly scrollEnd: number;
   readonly reveal: null;
+  readonly title: string;
   readonly back: null;
   readonly forward: null;
   readonly stamp: null;

@@ -11,6 +11,9 @@
 /verification/ /how-it-works 301
 /login / 200
 /login/ / 200
+/blog / 200
+/blog/ / 200
+/blog/* / 200
 /admin / 200
 /admin/ / 200
 /admin/* / 200

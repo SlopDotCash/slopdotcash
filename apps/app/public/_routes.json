@@ -10,6 +10,8 @@
     "/secure-your-repo/",
     "/prizes",
     "/prizes/*",
+    "/blog",
+    "/blog/*",
     "/proving-ground",
     "/proving-ground/",
     "/sponsor-programmes",
