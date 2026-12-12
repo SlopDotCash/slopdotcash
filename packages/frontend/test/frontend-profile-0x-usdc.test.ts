@@ -6,7 +6,7 @@ const vaultPayment = {
   id: "base-mainnet:0x0a:3",
   projectId: "slop",
   network: "base-mainnet",
-  chain: "base",
+  chain: "base" as const,
   contributionMonth: "2026-10",
   assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
   assetDecimals: 6,
