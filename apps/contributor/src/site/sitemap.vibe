@@ -3,7 +3,7 @@ import { CycleIndex } from "@repo/ports/settlement"
 import type { Route } from "../../gen/app.effect.vibe"
 import { type PublishedCycle, type SitemapProject, sitemapRoutes } from "../../gen/contributor__publication.effect.vibe"
 import { canonicalPath } from "../../gen/frontend__routes.effect.vibe"
-import { publicSiteOrigin } from "../render/fields.ts"
+import { isCycleId, isProjectId, publicSiteOrigin } from "../render/fields.ts"
 import { type SiteFile, refused, textFile, utf8Text } from "./sources.vibe"
 
 schema SitemapManifest {
@@ -50,6 +50,7 @@ effect function sitemapProjects(location: string) {
     throw refused("the registry snapshot has an unexpected shape")
   }
   for (const project of registry.projects) {
+    if (!isProjectId(project.slug)) throw refused(`Project ${project.id} slug is not a project name`)
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw refused(`Project ${project.id} reward amounts are not minor units`)
     }
@@ -72,6 +73,9 @@ effect function sitemapProjects(location: string) {
 effect function publishedCycles(location: string) {
   const index = Schema.decodeUnknownEffect(CycleIndex)(try jsonFile(location, "the cycle index"), { onExcessProperty: "error" }) catch effect () => {
     throw refused("the cycle index has unexpected or missing fields")
+  }
+  if (index.cycles.some((entry) => !isProjectId(entry.projectId) || !isCycleId(entry.cycleId))) {
+    throw refused("the cycle index entry does not name a project cycle")
   }
   if (!exactUtc.test(index.generatedAt) || !Number.isFinite(Date.parse(index.generatedAt)) || new Date(index.generatedAt).toISOString() !== index.generatedAt) {
     throw refused("cycle index.generatedAt is not a UTC timestamp")
