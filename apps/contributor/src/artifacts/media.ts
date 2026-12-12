@@ -245,6 +245,8 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let hasStillPayload = false;
   let anmfPayloadBytes = 0;
   const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
@@ -258,16 +260,21 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const available = Math.max(0, Math.min(dataEnd, bytes.length) - dataStart);
     const at = (index: number) => bytes[dataStart + index] ?? 0;
     if (type === "VP8X" && available >= 10) {
-      width = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
-      height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      canvasWidth = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
+      canvasHeight = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
+      width = canvasWidth;
+      height = canvasHeight;
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "ANMF" && available >= 16) {
       anmfPayloadBytes += available;

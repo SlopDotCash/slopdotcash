@@ -396,6 +396,8 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 12;
   let width = 0;
   let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let hasPayload = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
@@ -408,16 +410,21 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
     if (tag === vp8x && available >= 10) {
-      width = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
-      height = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
+      canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
+      canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
+      if (hasPayload && (width !== canvasWidth || height !== canvasHeight)) return none();
+      width = canvasWidth;
+      height = canvasHeight;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;
       height = Math.floor(bits / 16384) % 16384 + 1;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
     }
     if (paddedEnd > bytes.length) {
