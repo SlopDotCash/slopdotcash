@@ -1106,6 +1106,45 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+function tomlArrayEnd(buffer: string): number {
+  let quote = "";
+  for (let i = 0; i < buffer.length; i++) {
+    const ch = buffer[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "]") return i;
+  }
+  return -1;
+}
+
+function tomlStrings(slice: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < slice.length; i++) {
+    const quote = slice[i]!;
+    if (quote !== "\"" && quote !== "'") continue;
+    let value = "";
+    for (i++; i < slice.length && slice[i] !== quote; i++) {
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      else value += slice[i];
+    }
+    if (value) values.push(value);
+  }
+  return values;
+}
+
 function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
   const lines = text.split(/\r?\n/);
   let inSection = false;
@@ -1113,7 +1152,7 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   let buf = "";
   const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
+    const line = stripTomlComment(rawLine);
     const trimmed = line.trim();
     if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
       inSection = sectionRe.test(trimmed);
@@ -1123,19 +1162,15 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
     if (!collecting) {
       const m = keyRe.exec(line);
       if (!m) continue;
-      buf = m[1];
+      buf = m[1]!;
+      if (!buf.trimStart().startsWith("[")) return [];
       collecting = true;
     } else {
       buf += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
-      const slice = buf.slice(0, closeIdx + 1);
-      const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
-      }
-      return out;
+    const closeIdx = tomlArrayEnd(buf);
+    if (collecting && closeIdx >= 0) {
+      return tomlStrings(buf.slice(0, closeIdx + 1));
     }
   }
   return [];
