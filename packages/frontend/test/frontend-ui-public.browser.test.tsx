@@ -509,9 +509,11 @@ describe("Pick a project from the Featured and Community", () => {
     await shown(community).toMatchObject({ count: 0 });
     await site.click(named("radio", "All projects", { within: projects }));
     await shown(named("link", nameOf(unpaid), { exact: false, within: community })).toMatchObject({ visible: true });
+    const funded = named("radio", "Funded", { within: projects });
     await site.press("ArrowLeft");
+    await shown(funded).toMatchObject({ focused: true });
     await site.press("Space");
-    await shown(named("radio", "Funded", { within: projects })).toMatchObject({ focused: true, checked: true });
+    await shown(funded).toMatchObject({ focused: true, checked: true });
     await shown(community).toMatchObject({ count: 0 });
   });
 
