@@ -1244,8 +1244,25 @@ function extractPythonImports(
     root,
   ])];
 
+  const logicalLines: string[] = [];
+  let pending = "";
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    const part = rawLine.replace(/#.*$/, "").trim();
+    if (!pending && !/^(?:from|import)\s/.test(part)) {
+      logicalLines.push(part);
+      continue;
+    }
+    const continued = part.endsWith("\\");
+    const piece = continued ? part.slice(0, -1).trimEnd() : part;
+    pending = pending ? `${pending} ${piece}` : piece;
+    const depth = [...pending].reduce((n, ch) => n + (ch === "(" ? 1 : ch === ")" ? -1 : 0), 0);
+    if (depth > 0 || continued) continue;
+    logicalLines.push(pending);
+    pending = "";
+  }
+  if (pending) logicalLines.push(pending);
+
+  for (const line of logicalLines) {
     if (!line) continue;
 
     const relFrom = /^from\s+(\.+)([A-Za-z0-9_.]*)\s+import\s+(.+)$/.exec(line);
