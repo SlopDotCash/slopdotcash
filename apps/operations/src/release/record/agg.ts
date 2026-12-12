@@ -162,6 +162,7 @@ export function aggregateModels(lbInput: unknown) {
   }
 
   const mergedIds = new Set<string>();
+  const seenReviews = new Set<string>();
   const mergedWithModel = new Set<string>();
   const mergedWithSigned = new Set<string>();
   let acceptedReviews = 0;
@@ -173,8 +174,12 @@ export function aggregateModels(lbInput: unknown) {
     const sourceId = asString(asRecord(e.source)?.id);
     const actorId = asString(asRecord(e.actor)?.id);
     if (isPr) mergedIds.add(sourceId);
-    else if (e.category === "substantive-review") acceptedReviews += 1;
-    else continue;
+    else if (e.category === "substantive-review") {
+      const reviewKey = `${sourceId}\0${actorId}`;
+      if (sourceId === "" || seenReviews.has(reviewKey)) continue;
+      seenReviews.add(reviewKey);
+      acceptedReviews += 1;
+    } else continue;
     const own = ((isPr ? byArtifact : bySource).get(sourceId) ?? []).filter(
       (a) => asRecord(a.actor)?.id === actorId,
     );
@@ -248,6 +253,7 @@ export function aggregateLeaderboard(lbInput: unknown) {
   const lb = asRecord(lbInput) ?? {};
   const cats: Record<string, number> = {};
   const merged = new Set<string>();
+  const seenReviews = new Set<string>();
   for (const entry of asArray(lb.ledger)) {
     const e = asRecord(entry);
     if (e === null) continue;
@@ -256,6 +262,12 @@ export function aggregateLeaderboard(lbInput: unknown) {
     if (category === "merged-pull-request") {
       merged.add(asString(asRecord(e.source)?.id));
       continue;
+    }
+    if (category === "substantive-review") {
+      const sourceId = asString(asRecord(e.source)?.id);
+      const reviewKey = `${sourceId}\0${asString(asRecord(e.actor)?.id)}`;
+      if (sourceId === "" || seenReviews.has(reviewKey)) continue;
+      seenReviews.add(reviewKey);
     }
     cats[category] = (cats[category] ?? 0) + 1;
   }
