@@ -40,6 +40,11 @@ export function internet(options: InternetOptions = {}): Internet {
   serve(providerHosts, options.providers);
   serve(quoteHosts, options.quotes);
   const rpc = Object.entries(options.rpc ?? {});
+  const atPrefix = (url: string, prefix: string): boolean => {
+    if (!url.startsWith(prefix)) return false;
+    const next = url[prefix.length];
+    return next === undefined || prefix.endsWith("/") || next === "/" || next === "?" || next === "#" || next === "&";
+  };
   return {
     requests,
     unexpected,
@@ -47,7 +52,7 @@ export function internet(options: InternetOptions = {}): Internet {
       const url = new URL(request.url);
       const seen = { method: request.method, url: request.url, host: url.host };
       requests.push(seen);
-      const handle = rpc.find(([prefix]) => request.url.startsWith(prefix))?.[1] ?? named.get(url.host);
+      const handle = rpc.find(([prefix]) => atPrefix(request.url, prefix))?.[1] ?? named.get(url.host);
       if (handle !== undefined) return handle(request);
       unexpected.push(seen);
       return new Response(`no fake answers ${url.host}`, { status: 599 });
