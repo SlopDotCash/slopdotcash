@@ -1859,10 +1859,12 @@ function scopeEntries(entries: readonly FlatConfig[], files: string[], extra: Pa
       entry.settings as Record<string, unknown> | undefined,
       extra.settings as Record<string, unknown> | undefined,
     )
+    const mergedIgnores = [...new Set([...(entry.ignores ?? []), ...(extra.ignores ?? [])])]
     return {
       ...entry,
       ...extra,
       files,
+      ...(mergedIgnores.length ? { ignores: mergedIgnores } : {}),
       rules: { ...((entry.rules as Record<string, unknown> | undefined) ?? {}), ...((extra.rules as Record<string, unknown> | undefined) ?? {}) },
       ...(mergedSettings ? { settings: mergedSettings } : {}),
     }

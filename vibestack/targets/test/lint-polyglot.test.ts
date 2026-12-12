@@ -803,3 +803,30 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stackWarn?.detail).toContain("flask");
   });
 });
+
+describe("run264 scoped entry ignores", () => {
+  it("keeps a scoped config entry's own ignores beside the preset ignores", () => {
+    const root = makeProject("vs-scope-ignores-", {
+      "package.json": JSON.stringify({ name: "scope-app", type: "module", private: true }),
+    });
+    const entries = vibestackConfig({
+      root,
+      plugins: {
+        refresh: {
+          configs: {
+            vite: [{ ignores: ["**/generated/**"], rules: { "react-refresh/only-export-components": "warn" } }],
+          },
+        },
+      },
+      own: ["apps/**"],
+      untyped: [],
+      versionCheck: false,
+    });
+    const refresh = entries.find(
+      (entry) => Array.isArray(entry.files) && entry.files.includes("apps/**/*.tsx")
+        && Object.hasOwn(entry.rules ?? {}, "react-refresh/only-export-components"),
+    );
+    expect(refresh?.ignores).toContain("**/generated/**");
+    expect(refresh?.ignores).toContain("**/test/**");
+  });
+});
