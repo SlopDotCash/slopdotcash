@@ -17,20 +17,24 @@ const GENERATED = ".cache/generated/tests";
 const TESTS = ["test/**/*.test.{ts,tsx,vibe}", "generated/stories/stories.test.tsx"];
 const BROWSER = ["test/**/*.browser.test.{ts,tsx,vibe}", "generated/stories/stories.browser.test.tsx"];
 
-function wantsBrowserProject(argv: readonly string[]): boolean {
+export function wantsBrowserProject(argv: readonly string[]): boolean {
   if (!argv.some((arg) => /vitest/i.test(arg))) return true;
+  let explicit: boolean | undefined;
+  let projectWants = false;
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
-    if (arg === "--browser" || arg.startsWith("--browser=") || arg.startsWith("--browser.")) return true;
-    if (arg === "--project" || arg === "-p") {
+    const arg = argv[i]!;
+    if (arg === "--browser") explicit = true;
+    else if (arg.startsWith("--browser=")) explicit = arg.slice("--browser=".length) !== "false";
+    else if (arg.startsWith("--browser.")) explicit = !/^--browser\.enabled=false$/.test(arg);
+    else if (arg === "--project" || arg === "-p") {
       const value = argv[++i];
-      if (value && value !== "node" && value !== "!browser") return true;
+      if (value && value !== "node" && value !== "!browser") projectWants = true;
     } else if (arg.startsWith("--project=") || arg.startsWith("-p=")) {
       const value = arg.slice(arg.indexOf("=") + 1);
-      if (value && value !== "node" && value !== "!browser") return true;
+      if (value && value !== "node" && value !== "!browser") projectWants = true;
     }
   }
-  return false;
+  return explicit ?? projectWants;
 }
 
 const CONDITIONS = new Set(["node", "import", "require", "module-sync", "module", "development", "default"]);

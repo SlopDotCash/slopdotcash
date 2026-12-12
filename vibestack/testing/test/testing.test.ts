@@ -12,7 +12,7 @@ import { loadConfigFromFile } from "vite";
 import { deterministic, effectDriver, encodesStably, fuzz, holds, idempotent, invariant, inverse, planModel, roundTrips, runModel } from "../index.ts";
 import { tests as checkTests } from "../check.ts";
 import { generateTests } from "../generate.ts";
-import { project } from "../vitest.ts";
+import { project, wantsBrowserProject } from "../vitest.ts";
 import { testInputs, testReceipt } from "../../util.ts";
 import { Lamps, lamps } from "./fixture/good/src/lamps.ts";
 import { Shape, Tree, User, UserId } from "./fixture/good/src/user.schema.ts";
@@ -545,5 +545,15 @@ it("built", () => expect([kit.transformed, shell.transformed, shell.state === st
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("wantsBrowserProject explicit disable", () => {
+  it("does not enable the browser project when the flag disables it", () => {
+    expect(wantsBrowserProject(["vitest", "run", "--browser=false"])).toBe(false);
+    expect(wantsBrowserProject(["vitest", "run", "--browser.enabled=false"])).toBe(false);
+    expect(wantsBrowserProject(["vitest", "run", "--browser"])).toBe(true);
+    expect(wantsBrowserProject(["vitest", "run", "--browser.name=chromium"])).toBe(true);
+    expect(wantsBrowserProject(["vitest", "run", "--project=browser", "--browser=false"])).toBe(false);
   });
 });
