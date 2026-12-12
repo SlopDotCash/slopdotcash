@@ -201,7 +201,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
 );
 
 export const DOWNLOAD =
-  /(?:\b(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|aria2c|axel)\b|\bStart-BitsTransfer\b(?![^\n]*-TransferType\s+["']?Upload\b)|\bcertutil(?:\.exe)?\b[^\n]*?-urlcache\b|\bbitsadmin\b(?![^\n]*\/upload\b)[^\n]*?\/transfer\b)[^\n]*?(https?:\/\/[^\s"'`)|]+)|\b(?:fetch|urlopen|requests\.get|https?\.get)\s*\(\s*["'`](https?:\/\/[^"'`]+)["'`]/giu;
+  /(?:\b(?:curl|wget|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|aria2c|axel)\b|\bStart-BitsTransfer\b(?!(?:[^\r\n]|[\\`^][ \t]*\r?\n)*?-TransferType\s+["']?Upload\b)|\bcertutil(?:\.exe)?\b(?:[^\r\n]|[\\`^][ \t]*\r?\n)*?-urlcache\b|\bbitsadmin\b(?!(?:[^\r\n]|[\\`^][ \t]*\r?\n)*?\/upload\b)(?:[^\r\n]|[\\`^][ \t]*\r?\n)*?\/transfer\b)(?:[^\r\n]|[\\`^][ \t]*\r?\n)*?(https?:\/\/[^\s"'`)|]+)|\b(?:fetch|urlopen|requests\.get|https?\.get)\s*\(\s*["'`](https?:\/\/[^"'`]+)["'`]/giu;
 
 /** @throws {never} */
 function lineOf(text: string, index: number): number {
