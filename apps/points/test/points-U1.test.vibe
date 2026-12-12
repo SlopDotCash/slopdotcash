@@ -23,6 +23,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
     const firstText = revisionText(first)
     const relinked = try rewritten(first, { previous: first.sourceDigest })
     const moved = try rewritten(first, { previous: first.id, award: { ...first.award, occurredAt: "2024-01-01T00:00:00.000Z" } })
+    const future = try rewritten(first, { previous: first.id, award: { ...first.award, occurredAt: "2027-06-01T00:00:00.000Z" } })
     const ordered = journal.revisions.filter((revision) => {
       const occurred = instantOf(revision.award.occurredAt)
       const recorded = instantOf(revision.recordedAt)
@@ -35,6 +36,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
       try outcome(text.replace(firstText, `${firstText},${firstText}`)),
       try outcome(text.replace(firstText, relinked.text)),
       try outcome(text.replace(firstText, `${firstText},${moved.text}`)),
+      try outcome(text.replace(firstText, `${firstText},${future.text}`)),
     ]
     try Effect.try(() => assert.deepStrictEqual({
       revisions: journal.revisions.length,
@@ -56,6 +58,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         `RevisionMismatch ${first.id} duplicate`,
         `RevisionMismatch ${relinked.id} previous`,
         `RevisionMismatch ${moved.id} moved`,
+        `RevisionMismatch ${future.id} award`,
       ],
     }))
   })
