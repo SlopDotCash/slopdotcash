@@ -281,7 +281,7 @@ export function inboxMime(mail: InboxMime): string {
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
   const deliveryId = stripControls(mail.deliveryId);
-  const attempt = decimal(mail.attempt);
+  const attempt = Number.isInteger(mail.attempt) && mail.attempt >= 0 ? decimal(mail.attempt) : "invalid";
   const body = quotedPrintable(mail.text);
   const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
   const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
