@@ -254,7 +254,7 @@ function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): voi
   list(scope.sourceRevisions, "scope.sourceRevisions", 1, 20, (entry, field) => {
     const source = record(entry, field);
     exactKeys(source, ["commit", "repository"], field);
-    if (!repositoryIds.includes(String(source.repository).toLowerCase())) fail(`${field}.repository`, "must be one of the project repositories");
+    if (typeof source.repository !== "string" || !repositoryIds.includes(source.repository.toLowerCase())) fail(`${field}.repository`, "must be one of the project repositories");
     text(source.commit, `${field}.commit`, 40, 40, /^[0-9a-f]{40}$/u);
   });
   list(scope.deployments, "scope.deployments", 0, 50, (entry, field) => {
@@ -319,7 +319,7 @@ function validateContacts(terms: Fields, repositoryIds: ReadonlyArray<string>): 
   const intake = record(terms.intake, "intake");
   exactKeys(intake, ["kind", "repository"], "intake");
   if (intake.kind !== "github-private-vulnerability-reporting") fail("intake.kind", "must be GitHub private vulnerability reporting");
-  if (!repositoryIds.includes(String(intake.repository).toLowerCase())) fail("intake.repository", "must be one of the project repositories");
+  if (typeof intake.repository !== "string" || !repositoryIds.includes(intake.repository.toLowerCase())) fail("intake.repository", "must be one of the project repositories");
   const targets = record(terms.responseTargets, "responseTargets");
   exactKeys(targets, ["acknowledgeHours", "triageBusinessDays", "updateIntervalDays"], "responseTargets");
   integer(targets.acknowledgeHours, "responseTargets.acknowledgeHours", 1, 336);
@@ -347,8 +347,8 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   exactKeys(terms, [...keys, ...(terms.settlement === undefined ? [] : ["settlement"]), ...(terms.fundingPolicy === undefined ? [] : ["fundingPolicy"])], "");
   if (terms.version !== "1") fail("version");
   if (typeof terms.status !== "string" || !Object.hasOwn(statuses, terms.status)) fail("status");
-  if (!rewardModes.includes(String(terms.rewardMode))) fail("rewardMode");
-  if (!eligibilities.includes(String(terms.eligibility))) fail("eligibility");
+  if (typeof terms.rewardMode !== "string" || !rewardModes.includes(terms.rewardMode)) fail("rewardMode");
+  if (typeof terms.eligibility !== "string" || !eligibilities.includes(terms.eligibility)) fail("eligibility");
   if (terms.fundingPolicy !== undefined && terms.fundingPolicy !== "after-approval") fail("fundingPolicy");
   const split = record(terms.split, "split");
   exactKeys(split, ["researcherBasisPoints", "slopBasisPoints"], "split");
