@@ -44,6 +44,7 @@ import {
 } from "@solana/spl-token";
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
 import * as prize from "../integration/prize.mjs";
+import { readPlanInput } from "./plan-input.mjs";
 
 /** The binding delay every deployment fixes: 0, as on Base and Robinhood Chain. */
 export const BINDING_DELAY_SECONDS = 0;
@@ -803,7 +804,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     throw new Error(
       `Usage: node scripts/prize-plan.mjs ${Object.keys(MODES).join("|")} prize-input.json`,
     );
-  const input = JSON.parse(readFileSync(file, "utf8"));
+  const input = readPlanInput(file);
   const runtime = {
     rpcUrl: process.env.SLOP_SOLANA_RPC_URL,
     expectedGenesis: process.env.SLOP_SOLANA_GENESIS,

@@ -14,7 +14,7 @@ if [[ ! -f .local/payer.json ]]; then
   solana-keygen new --no-bip39-passphrase --silent --outfile .local/payer.json >/dev/null
 fi
 npm ci --ignore-scripts --legacy-peer-deps
-node --test --test-reporter=spec integration/prize-bytes.unit.mjs integration/prize-plan.unit.mjs
+node --test --test-reporter=spec integration/prize-bytes.unit.mjs integration/prize-plan.unit.mjs integration/plan-input.unit.mjs
 rpc_port=${SLOP_PRIZE_RPC_PORT:-19099}
 faucet_port=$((rpc_port + 41))
 dynamic_ports="$((rpc_port + 2))-$((rpc_port + 31))"
