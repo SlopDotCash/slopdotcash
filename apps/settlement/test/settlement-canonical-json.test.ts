@@ -40,6 +40,8 @@ describe("canonicalJson", () => {
         boxed: canonicalJson(new Number(1)) !== canonicalJson({}) && canonicalJson(new Number(1)) !== canonicalJson(new Number(2)),
         error: canonicalJson(new Error("boom")) !== canonicalJson({}) && canonicalJson(new Error("boom")) !== canonicalJson(new Error("bam")),
         bytes: canonicalJson(new Uint8Array([1, 2])) !== canonicalJson({ 0: 1, 1: 2 }) && canonicalJson(new Uint8Array([1, 2])) !== canonicalJson(new Uint8Array([1, 3])),
+        boxedSymbol: canonicalJson(Object(Symbol("a"))) !== canonicalJson(Object(Symbol("b"))),
+        boxedBigInt: canonicalJson(Object(1n)) !== canonicalJson(Object(2n)),
       },
       {
         bigint: true,
@@ -54,6 +56,8 @@ describe("canonicalJson", () => {
         boxed: true,
         error: true,
         bytes: true,
+        boxedSymbol: true,
+        boxedBigInt: true,
       },
     );
   });
