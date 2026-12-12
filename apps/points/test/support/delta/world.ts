@@ -1,0 +1,86 @@
+// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"
+import type { Fetcher } from "@repo/platform/bindings";
+import { served } from "../catchup3-e1/world.ts";
+import { type Seeded, repository } from "../u5/github.ts";
+
+export interface LogEntry {
+  readonly seq: number;
+  readonly event: string;
+  readonly action: string;
+  readonly repositoryNodeId: string;
+  readonly repository: string;
+  readonly itemNumber: number;
+  readonly nodeIds: ReadonlyArray<string>;
+  readonly receivedAt: string;
+}
+
+export interface DeltaWorld {
+  readonly events: LogEntry[];
+  logDown: boolean;
+  openCountBumps: number;
+  readonly fetcher: Fetcher;
+}
+
+interface GraphqlBody { readonly query: string }
+
+/** @throws {never} */
+export function deltaWorld(world: Seeded): DeltaWorld {
+  const inner = served(world).fetcher;
+  const state: DeltaWorld = {
+    events: [],
+    logDown: false,
+    openCountBumps: 0,
+    fetcher: {
+      fetch: async (request) => {
+        const url = new URL(request.url);
+        if (url.hostname === "slopbot.slop.cash" && url.pathname === "/v1/github-events") {
+          if (state.logDown) return new Response("down", { status: 503 });
+          const after = Number(url.searchParams.get("after") ?? "0");
+          const newest = state.events.reduce((most, event) => Math.max(most, event.seq), 0);
+          return new Response(JSON.stringify({ events: state.events.filter((event) => event.seq > after), newest }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        if (state.openCountBumps > 0 && request.method === "POST" && url.pathname.endsWith("/graphql")) {
+          const body = (await request.clone().json()) as GraphqlBody;
+          if (body.query.includes("LeaderboardOpenPullRequestReferences")) {
+            state.openCountBumps -= 1;
+            const response = await inner.fetch(request);
+            const payload = (await response.json()) as { data: { repository: { pullRequests: { totalCount: number } } } };
+            payload.data.repository.pullRequests.totalCount += 1;
+            return new Response(JSON.stringify(payload), { status: response.status, headers: { "content-type": "application/json" } });
+          }
+        }
+        return inner.fetch(request);
+      },
+    },
+  };
+  return state;
+}
+
+/** @throws {Error} */
+export function touch(world: Seeded, number: number, at: string): void {
+  world.fake.world.touch(world.fake.world.item(repository, number), at);
+}
+
+/** @throws {Error} */
+export function closeQuietly(world: Seeded, number: number, closedAt: string): void {
+  const item = world.fake.world.item(repository, number) as { state: string; closedAt: string | null };
+  item.state = "closed";
+  item.closedAt = closedAt;
+}
+
+/** @throws {Error} */
+export function openItems(world: Seeded): { readonly pull: number; readonly issue: number } {
+  const pull = world.fake.world.addPull({ repo: repository, author: "linus", title: "Open change", commits: [world.commits.linus], headSha: world.commits.linus, headRef: "open" });
+  const issue = world.fake.world.addIssue({ repo: repository, author: "grace", title: "Open issue" });
+  return { pull, issue };
+}
+
+/** @throws {Error} */
+export function mergedPull(world: Seeded, title: string, mergedAt: string): number {
+  return world.fake.world.addPull({ repo: repository, author: "grace", title, mergedAt, commits: [world.commits.grace], headSha: world.commits.grace, headRef: title.toLowerCase().replaceAll(" ", "-") });
+}
+
+/** @throws {never} */
+export function nodeIdOf(world: Seeded, number: number): string {
+  return world.fake.world.findRepo(repository)?.items.get(number)?.nodeId ?? "";
+}

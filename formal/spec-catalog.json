@@ -20790,7 +20790,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "672a204ef381bd4d11f97b6d4932a5efe3700a5b2a0e1e46ace14a4466cef3d0",
+      "sha256": "cb32af5dbe2424e9e290664fab80ac1b16aa686d61ca956c13dbbdacb5e536ab",
       "module": "points__census",
       "stories": [
         {
@@ -21049,6 +21049,20 @@
             "lawMatchingFreshBaseIsUsable",
             "lawOldBaseIsNeverUsable",
             "ageMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
+          "line": 610,
+          "definitions": [
+            "deltaLookbackMs",
+            "changedSinceMs",
+            "ListingOutcome",
+            "listingOutcome",
+            "lawLookbackPrecedesTheBase",
+            "lawListingRepeatsOnlyOnce",
+            "lawUnchangedCountCompletes",
+            "producedAtMsValues"
           ]
         }
       ],

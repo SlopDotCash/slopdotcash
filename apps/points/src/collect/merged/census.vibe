@@ -7,8 +7,8 @@ import { type CommitLineLoader, completeOutcomeCommits } from "./commits.vibe"
 import { selectDetailed } from "./detailSelection.ts"
 import { ActorNode, MergedRecordInvalid, type MergedOutcome, type NodeReference, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
 
-export type SearchQualifier = "closed" | "merged"
-export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged"
+export type SearchQualifier = "closed" | "merged" | "updated"
+export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
 
 export interface SearchTarget {
   readonly owner: string
@@ -129,6 +129,7 @@ export interface SearchCensus<E, R> {
   readonly commitLines: CommitLineLoader<E, R>
   readonly repositoryNodeId: string | null
   readonly pageSize?: number
+  readonly seen?: Set<string>
 }
 
 effect function completedReferences<E, R>(references: ReadonlyArray<NodeReference>, census: SearchCensus<E, R>) {
@@ -153,7 +154,11 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
   const pageSize = census.pageSize ?? graphqlPageSize
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > graphqlPageSize) throw new MergedRecordInvalid({ message: "Initial search page size must be an integer from 1 to 100" })
   return try collectSearch({
-    read: (range, after) => searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize),
+    read: (range, after) => effect {
+      const page = try searchPage(census.target, census.qualifier, census.kindQualifier, census.expectedKind, range, after, pageSize)
+      for (const node of page.nodes) census.seen?.add(node.id)
+      return page
+    },
     id: (reference: NodeReference) => reference.id,
     stats: census.stats,
   }, census.fromMs, census.toMs, (leaf) => completedReferences(leaf, census))

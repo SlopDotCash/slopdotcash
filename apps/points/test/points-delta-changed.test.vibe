@@ -1,0 +1,248 @@
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import type { Fetcher } from "@repo/platform/bindings"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
+import { type DecodedBase, decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import { changedSince } from "../src/collect/delta/changed.vibe"
+import { dirtyList } from "../src/collect/delta/dirty.vibe"
+import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { windowBounds } from "../src/window/window.vibe"
+import { acceptedReviewHistoryJson, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { type DeltaWorld, closeQuietly, deltaWorld, mergedPull, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
+import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
+
+error NoCollection { message: string }
+
+const rule = 'spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"'
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+const minute = 60_000
+const iso = (millis: number) => new Date(millis).toISOString()
+const after = (minutes: number) => iso(start + minutes * minute)
+
+function outbound(fetcher: Fetcher, world: Seeded) {
+  const via = outboundVia(fetcher)
+  return Layer.mergeAll(via, Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via))
+}
+
+function collectionLayers(world: Seeded, collections: Array<Collection>) {
+  const via = outboundVia(served(world).fetcher)
+  return Layer.mergeAll(
+    via,
+    Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via),
+    Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), via),
+    Layer.succeed(ValueInputs, {
+      load: (census: ValueCensus) => Effect.succeed({
+        valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+        jointValueDecisions: [],
+        valueActors: [],
+        retainedCommitCredits: [],
+        attributionHolds: [],
+        heldWorkUnits: [],
+      }),
+    }),
+    Layer.provide(Layer.effect(SnapshotAssembly, effect {
+      const real = try SnapshotAssembly
+      return { assemble: (collection: Collection) => effect {
+        collections.push(collection)
+        return try real.assemble(collection)
+      } }
+    }), snapshotAssembly),
+  )
+}
+
+effect function collectedBase(world: Seeded) {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped()
+  try fs.makeDirectory(`${directory}/data`, { recursive: true })
+  try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+  const collections: Collection[] = []
+  const request = { registryPath: `${directory}/registry.json`, cutoffMs: start, dataRoot: directory, output: `${directory}/leaderboard.json` }
+  provide collectionLayers(world, collections) {
+    try collectSnapshot(request)
+  }
+  const collection = collections.at(-1)
+  if (collection === undefined) throw new NoCollection({ message: "the base run assembled no collection" })
+  return try decodeBase(try encodeBase(collection, {
+    producedAt: iso(start),
+    cutoffAt: iso(start),
+    lastFullAt: iso(start),
+    mode: "full",
+    codeDigest: "code",
+    rulesDigest: "rules",
+    registryDigest: "registry",
+    eventLogSeq: 3,
+    dirty: [],
+  }))
+}
+
+effect function delta(world: Seeded, log: DeltaWorld, base: DecodedBase, cutoffMs = start + 60 * minute) {
+  const dirty = dirtyList()
+  const bounds = try windowBounds(cutoffMs)
+  provide outbound(log.fetcher, world) {
+    const changed = try changedSince(base, bounds, repositoryRegistry(world) as RepositoryRegistry, dirty)
+    return { changed, dirty: dirty.ids() }
+  }
+}
+
+function layers(world: Seeded) {
+  return Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world))
+}
+
+effect function check(assertions: () => void) {
+  try Effect.try(assertions)
+}
+
+describe(`Find what changed since the base (${rule})`, () => {
+  it.live("an item updated since the base is found by search and pulls in pull requests sharing its commits; an untouched merge is not read", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try collectedBase(world)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const { changed } = try delta(world, deltaWorld(world), base)
+        try check(() => {
+          assert.isTrue(changed.nodeIds.has(world.ids.stacked))
+          assert.isTrue(changed.nodeIds.has(world.ids.paired))
+          assert.isFalse(changed.nodeIds.has(world.ids.bulk))
+          assert.strictEqual(changed.sources.search, 1)
+          assert.strictEqual(changed.sources.units, 1)
+        })
+      })
+    }
+  })
+
+  it.live("an event names a pull request the search missed, matched by repository node id even under another name; an unreadable log leaves the run on the other sources", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try collectedBase(world)
+        const log = deltaWorld(world)
+        log.events.push(
+          { seq: 2, event: "pull_request", action: "edited", repositoryNodeId: world.repositoryNodeId, repository: "ada/old-widgets", itemNumber: world.pulls.closed, nodeIds: [], receivedAt: after(5) },
+          { seq: 4, event: "pull_request", action: "edited", repositoryNodeId: world.repositoryNodeId, repository: "ada/old-widgets", itemNumber: world.pulls.bulk, nodeIds: [], receivedAt: after(5) },
+          { seq: 5, event: "issue_comment", action: "created", repositoryNodeId: "R_elsewhere", repository: repository, itemNumber: world.pulls.paired, nodeIds: ["PR_elsewhere"], receivedAt: after(6) },
+        )
+        const read = try delta(world, log, base)
+        log.logDown = true
+        const down = try delta(world, log, base)
+        try check(() => {
+          assert.isTrue(read.changed.nodeIds.has(world.ids.bulk))
+          assert.isFalse(read.changed.nodeIds.has(world.ids.closed))
+          assert.isFalse(read.changed.nodeIds.has(world.ids.paired))
+          assert.isFalse(read.changed.nodeIds.has("PR_elsewhere"))
+          assert.strictEqual(read.changed.sources.search, 0)
+          assert.deepStrictEqual([read.changed.logSeq, read.changed.sources.logRead], [5, true])
+          assert.deepStrictEqual([down.changed.logSeq, down.changed.sources.logRead, down.changed.sources.log, down.changed.nodeIds.size], [3, false, 0, 0])
+        })
+      })
+    }
+  })
+
+  it.live("a pull request open in the base and closed since, absent from the updated search, is found by the open list and the closed search; a new open issue is found too", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const base = try collectedBase(world)
+        const issue = try Effect.try(() => world.fake.world.addIssue({ repo: repository, author: "grace", title: "Opened since" }))
+        try Effect.try(() => closeQuietly(world, open.pull, after(20)))
+        const { changed } = try delta(world, deltaWorld(world), base)
+        const pullId = nodeIdOf(world, open.pull)
+        try check(() => {
+          assert.deepStrictEqual([changed.sources.search, changed.sources.open], [0, 2])
+          assert.isTrue(changed.nodeIds.has(pullId))
+          assert.isTrue(changed.nodeIds.has(nodeIdOf(world, issue)))
+          assert.isFalse(changed.nodeIds.has(nodeIdOf(world, open.issue)))
+          assert.deepStrictEqual(changed.newClosed.map((reference) => reference.id), [pullId])
+          assert.strictEqual(changed.open[0]?.complete, true)
+        })
+      })
+    }
+  })
+
+  it.live("every id on the base's dirty list is read again", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try collectedBase(world)
+        const { changed } = try delta(world, deltaWorld(world), { ...base, dirty: [world.ids.bulk] })
+        try check(() => {
+          assert.deepStrictEqual([...changed.nodeIds], [world.ids.bulk])
+          assert.strictEqual(changed.sources.dirty, 1)
+        })
+      })
+    }
+  })
+
+  it.live("editing one member of a joint unit pulls in all members, and a changed pull request pulls in a merge whose body reverts it", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const collected = try collectedBase(world)
+        const { work, value } = collected.collection
+        const reverting = { ...collected, collection: { ...collected.collection, work: { ...work, outcomes: work.outcomes.map((outcome) => outcome.id === world.ids.bulk ? { ...outcome, body: `Reverts #${world.pulls.closed}` } : outcome) } } }
+        const joint = { ...collected, collection: { ...collected.collection, value: { ...value, jointValueDecisions: [{ sourceId: world.ids.bulk, decision: { status: "assessed", record: { sources: [{ id: world.ids.bulk }, { id: world.ids.closed }] } } }] } } }
+        try Effect.try(() => touch(world, world.pulls.closed, after(10)))
+        const viaJoint = try delta(world, deltaWorld(world), joint)
+        const viaRevert = try delta(world, deltaWorld(world), reverting)
+        const plain = try delta(world, deltaWorld(world), collected)
+        try check(() => {
+          assert.isTrue(viaJoint.changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(viaRevert.changed.nodeIds.has(world.ids.bulk))
+          assert.isFalse(plain.changed.nodeIds.has(world.ids.bulk))
+          assert.isTrue(plain.changed.nodeIds.has(world.ids.closed))
+        })
+      })
+    }
+  })
+
+  it.live("pull requests merged since the base and up to the cutoff are new, a later one is not, and base merges before the window's start leave it", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try collectedBase(world)
+        const inside = try Effect.try(() => mergedPull(world, "Merged inside", after(10)))
+        const later = try Effect.try(() => mergedPull(world, "Merged later", after(120)))
+        const edge = try delta(world, deltaWorld(world), base)
+        const moved = try delta(world, deltaWorld(world), base, start + 33 * day)
+        try check(() => {
+          assert.deepStrictEqual(edge.changed.newMerged.map((reference) => reference.id), [nodeIdOf(world, inside)])
+          assert.strictEqual(edge.changed.newMerged[0]?.outcome?.mergedAt, after(10))
+          assert.isTrue(edge.changed.nodeIds.has(nodeIdOf(world, later)))
+          assert.deepStrictEqual(edge.changed.leftWindow.size, 0)
+          assert.deepStrictEqual([...moved.changed.leftWindow], [world.ids.bulk])
+        })
+      })
+    }
+  })
+
+  it.live("an open count that changes twice during listing does not fail the run: the ids read are kept and the repository's open set goes on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const base = try collectedBase(world)
+        const log = deltaWorld(world)
+        log.openCountBumps = 1
+        const once = try delta(world, log, base)
+        log.openCountBumps = 2
+        const twice = try delta(world, log, base)
+        try check(() => {
+          assert.deepStrictEqual([once.changed.open[0]?.complete, once.dirty], [true, []])
+          assert.strictEqual(twice.changed.open[0]?.complete, false)
+          assert.deepStrictEqual(twice.dirty, [nodeIdOf(world, open.issue), nodeIdOf(world, open.pull)].sort())
+          assert.isTrue(twice.changed.open[0]?.pullRequests.has(nodeIdOf(world, open.pull)))
+        })
+      })
+    }
+  })
+})
