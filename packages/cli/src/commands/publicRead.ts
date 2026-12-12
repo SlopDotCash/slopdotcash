@@ -77,7 +77,7 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder("utf-8").decode(joined);
+  return new TextDecoder("utf-8", { fatal: true }).decode(joined);
 }
 
 export async function readJson(origin: string, pathname: string, maxBytes = maxPublicJsonBytes): Promise<unknown> {
