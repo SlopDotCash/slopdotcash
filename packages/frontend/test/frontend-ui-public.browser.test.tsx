@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
-import { promiseNoticeText } from "../gen/frontend__projections.ts";
+import { noRankedContributorsText, promiseNoticeText, unlistedShareText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RegisteredRepository, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
 import { formatRewardMinor } from "../src/kernels/assetText.ts";
@@ -553,6 +553,82 @@ describe("Pick a project from the Featured and Community 2", () => {
   });
 });
 
+const summaryPath = "/data/points-summary.json";
+const topContributors = named("region", "Top contributors");
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const summaryContributors = [
+  { actor: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "renamed-owner" }, total: 9500 },
+  { actor: { id: "U_lalalune", login: "LalaLune" }, total: 9000 },
+  { actor: { id: "U_shawmakesmagic", login: "shawmakesmagic" }, total: 8000 },
+  { actor: { id: "U_top_ada", login: "top-ada" }, total: 700 },
+  { actor: { id: "U_top_grace", login: "top-grace" }, total: 700 },
+  ...Array.from({ length: 10 }, (_, index) => ({ actor: { id: `U_top_${String(index + 1).padStart(2, "0")}`, login: `top-${String(index + 1).padStart(2, "0")}` }, total: 600 - index * 10 })),
+];
+const standingsSummary = (collectedThrough?: string | null) => ({
+  schemaVersion: "1",
+  ruleVersion: "slop-points-v1",
+  generatedAt: new Date().toISOString(),
+  indexDigest: "a".repeat(64),
+  totals: { contributors: summaryContributors.length, points: summaryContributors.reduce((sum, entry) => sum + entry.total, 0) },
+  contributors: summaryContributors,
+  ...(collectedThrough === undefined ? {} : { collectedThrough }),
+});
+
+const summaryAnswers = async () => (await site.answered()).filter((sent) => sent.method === "GET" && sent.path === summaryPath).length;
+
+async function homeAfterSummary() {
+  const before = await summaryAnswers();
+  expect((await site.open("/")).status).toBe(200);
+  await shown(contributorHeading).toMatchObject({ visible: true });
+  await expect.poll(summaryAnswers, { timeout: journeyMs }).toBe(before + 1);
+}
+
+async function homeHidesSummary(body: unknown) {
+  await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
+  await homeAfterSummary();
+  await shown(topContributors).toMatchObject({ visible: true });
+  await site.serve(summaryPath, 200, body);
+  await homeAfterSummary();
+  await shown(named("region", "Projects")).toMatchObject({ visible: true });
+  await shown(topContributors).toMatchObject({ count: 0 });
+}
+
+// spec/frontend/presentation.md, "Story: See who is contributing now on Home"; spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
+describe("See who is contributing now on Home", () => {
+  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
+  it("Home ranks the top ten without the owners while fresh", async () => {
+    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(5.5)));
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
+    const text = await textOf(topContributors);
+    expect([text.includes("Updated 5 h ago"), text.includes("LalaLune"), /shawmakesmagic/iu.test(text), text.includes("top-10"), text.includes("top-08")]).toEqual([true, false, false, false, true]);
+    await shown(named("link", "top-", { exact: false, within: topContributors })).toMatchObject({ count: 10 });
+    await shown(named("link", "top-ada", { within: topContributors })).toMatchObject({ href: "/contributors/top-ada" });
+    expect([/1\s*top-ada/u.test(text), /1\s*top-grace/u.test(text), /3\s*top-01/u.test(text), text.indexOf("top-grace") < text.indexOf("top-01")]).toEqual([true, true, true, true]);
+    await shown(named("link", "All contributors", { within: topContributors })).toMatchObject({ visible: true, href: "/points" });
+    await shown(named("button", "Next page", { within: topContributors })).toMatchObject({ count: 0 });
+    expect((await site.box(projects))?.top ?? Number.POSITIVE_INFINITY).toBeLessThan((await site.box(topContributors))?.top ?? Number.NEGATIVE_INFINITY);
+    await accessible();
+    await site.view(390, 844, false);
+    await accessible();
+    await site.restore();
+
+    const inexact = hoursAgo(1).replace(/\.\d{3}Z$/u, "Z");
+    for (const hidden of [standingsSummary(hoursAgo(36)), standingsSummary(hoursAgo(-1 / 6)), standingsSummary(null), standingsSummary(inexact), standingsSummary()]) {
+      await homeHidesSummary(hidden);
+    }
+
+    await site.serve(summaryPath, 200, standingsSummary(hoursAgo(1)));
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
+    await site.allow(`^503 GET ${summaryPath}$`, "^console Failed to load resource: the server responded with a status of 503");
+    await site.fail("GET", summaryPath, 503, "Points temporarily unavailable");
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ count: 0 });
+    await shown(named("button", "Retry points")).toMatchObject({ count: 0 });
+  });
+});
+
 // spec/frontend/presentation.md, "Story: Choose the contributor or maintainer journey on Home"; spec/ui/copy.md, "Story: Copy a value and know whether it worked"
 describe("Choose the contributor or maintainer journey on Home", () => {
   // spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/presentation.md, "Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt"; spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
@@ -737,6 +813,79 @@ async function profileOf(leader: PublishedActor) {
   await site.open(`/contributors/${leader.login}`);
   await shown(heading(leader.login)).toMatchObject({ visible: true });
 }
+
+// spec/frontend/projections.md, "Story: Read public standings without the owners' own accounts"
+describe("Read public standings without the owners' own", () => {
+  // spec/frontend/projections.md, "A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+  it("an open month's leaderboard lists no owner", async () => {
+    const { primary, leaders } = await publishPoints("whole", { rewardStartAt: "2026-09-01T00:00:00.000Z" });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-10-01T00:00:00.000Z", cycles: [] });
+    expect(leaders.some((leader) => leader.login === "lalalune")).toBe(true);
+    await site.open(`/cycles/${primary.projectId}/2026-09`);
+    const allocation = named("region", "September 2026");
+    await shown(allocation).toMatchObject({ visible: true });
+    const text = await textOf(allocation);
+    expect([/lalalune/iu.test(text), /#3\s+NubsCarson\b[^#]*\b2\.93%/u.test(text)]).toEqual([false, true]);
+    await shown({ text: unlistedShareText, exact: true, within: allocation }).toMatchObject({ visible: true });
+    await accessible();
+  });
+
+  // spec/frontend/projections.md, "A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+  it("a prize pot's month lists its standings with the owners and no note", async () => {
+    const { primary, leaders } = await publishPoints("whole", {
+      kind: "external-prize-share",
+      fundingState: "external-opportunity",
+      rewardStartAt: "2026-09-01T00:00:00.000Z",
+      externalOpportunity: { name: "Open prize", advertisedAmountDisplay: "Undisclosed" },
+    });
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: "2026-10-01T00:00:00.000Z", cycles: [] });
+    expect(leaders.some((leader) => leader.login === "lalalune")).toBe(true);
+    await site.open(`/cycles/${primary.projectId}/2026-09`);
+    const allocation = named("region", "September 2026");
+    await shown(allocation).toMatchObject({ visible: true });
+    expect(/#\d+\s+lalalune\b/iu.test(await textOf(allocation))).toBe(true);
+    await shown({ text: unlistedShareText, exact: true, within: allocation }).toMatchObject({ count: 0 });
+    await accessible();
+  });
+
+  // spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/seasons.md, "The season table ranks members by Points alone, and equal Points share a rank"
+  it("a season only an owner scored in ranks nobody", async () => {
+    await site.published("whole");
+    const manifestText = JSON.stringify({ slopbot: { seasons: true } });
+    const manifestSha256 = await Effect.runPromise(Effect.provide(sha256Hex(manifestText), webCrypto));
+    const revision = { projectId: "eliza", revision: 1, manifestSha256, createdAt: "2024-01-01T00:00:00.000Z" };
+    const season = (id: string, month: string) => ({ id, theme: id, fromMonth: month, throughMonth: month, projects: [{ projectId: "eliza", revision: 1 }] });
+    await site.serve("/seasons.json", 200, { schemaVersion: "1", seasons: [season("owner-only", "2024-09"), season("ranked", "2024-07"), season("unscored", "2024-02")] });
+    await site.serve("/api/v1/project-revisions", 200, { schemaVersion: "1", revisions: [revision] });
+    await site.serve("/api/v1/project-revisions/eliza/1", 200, { schemaVersion: "1", projectId: "eliza", revision: 1, manifestSha256, manifestText });
+    await site.serve("/data/leaderboard.json", 200, { generatedAt: "2026-10-01T00:00:00.000Z", window: { from: "2026-09-01T00:00:00.000Z", to: "2026-10-01T00:00:00.000Z" }, repositories: [] });
+    await site.open("/seasons");
+    const unscored = "No accepted-work Points recorded for opted-in projects in this season yet.";
+    for (const [id, ranksNobody, scoresNobody, links] of [["owner-only", true, false, 0], ["ranked", false, false, 1], ["unscored", false, true, 0]] as const) {
+      const table = named("region", id);
+      await shown(table).toMatchObject({ visible: true });
+      const text = await textOf(table);
+      expect([id, text.includes(noRankedContributorsText), text.includes(unscored), /lalalune/iu.test(text)]).toEqual([id, ranksNobody, scoresNobody, false]);
+      await shown(named("region", `${id}: contributors ranked by Points`, { within: table })).toMatchObject({ count: links });
+    }
+    await accessible();
+  });
+
+  // spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+  it("Home ranks the summary the journal publishes", async () => {
+    const { summary } = await publishPoints();
+    const published: unknown = JSON.parse(summary);
+    const collectedThrough = typeof published === "object" && published !== null && "collectedThrough" in published ? published.collectedThrough : undefined;
+    const collectedAt = typeof collectedThrough === "string" ? Date.parse(collectedThrough) : Number.NaN;
+    expect(Number.isFinite(collectedAt)).toBe(true);
+    await site.serve(summaryPath, 200, published);
+    await site.clock(new Date(collectedAt + 30.5 * 3_600_000).toISOString());
+    await homeAfterSummary();
+    await shown(topContributors).toMatchObject({ visible: true });
+    const text = await textOf(topContributors);
+    expect([text.includes("Updated 30 h ago"), /lalalune|shawmakesmagic/iu.test(text)]).toEqual([true, false]);
+  });
+});
 
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/points/projectionTransport.md, "Story: Read the published projection without mistaking a reset for a refusal"
 describe("Read a contributor's profile over the published", () => {

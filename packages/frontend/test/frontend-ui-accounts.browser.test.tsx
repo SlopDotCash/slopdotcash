@@ -61,6 +61,7 @@ describe("Resume an authorized destination after signing in", () => {
 
   // spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
   it("a return destination off this origin is never followed", async () => {
+    await site.allow("^404 GET /data/points-summary\\.json$", "^console Failed to load resource: the server responded with a status of 404");
     await site.github(users.ada.login);
     await site.open(`/login?next=${encodeURIComponent("https://example.org/account")}`);
     await site.click(named("button", "Continue with GitHub"));

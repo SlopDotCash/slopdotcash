@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { Button, cn, SegmentedControl, shell } from "@repo/ui";
 import { Plus } from "lucide-react";
 import { emptyProjectsText, type ProjectsView, projectsViewChanges, showsNoProjects } from "../../../gen/frontend__poolListing.ts";
@@ -10,6 +10,7 @@ import { navigateWithin, useAddress } from "../../app/useAddress.ts";
 import { journeyAddress, journeyOf, journeys } from "./audience.ts";
 import { CampaignHeading } from "./CampaignHeading.tsx";
 import { CommunityRows } from "./CommunityRows.tsx";
+import { HomeStandings, type HomeStandingsProps } from "./HomeStandings.tsx";
 import { InstallPanel } from "./InstallPanel.tsx";
 import { homeProjects, homeSections, type ListedProject, projectsViewAddress, projectsViewAt, projectsViews, type Shown } from "./listing.ts";
 import { ListedRead, ProjectGrid, sectionHeading, sectionTitle, tierNote, tierTitle } from "./ProjectCards.tsx";
@@ -28,6 +29,7 @@ export type ProjectsChoice = {
 };
 
 export type HomeViewProps = HomeReads & ProjectsChoice & {
+  standings: HomeStandingsProps;
   origin: string;
   journey: HomeAudience;
   onJourney: (journey: HomeAudience) => void;
@@ -101,7 +103,7 @@ function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoic
   );
 }
 
-export function HomeView({ projects, funding, view, onView, origin, journey, onJourney, onCopy }: HomeViewProps) {
+export function HomeView({ projects, funding, view, onView, standings, origin, journey, onJourney, onCopy }: HomeViewProps) {
   return (
     <>
       <SponsoredPoolsNotice />
@@ -113,12 +115,14 @@ export function HomeView({ projects, funding, view, onView, origin, journey, onJ
         </section>
         <SecurityOffers projects={projects} />
         <Projects projects={projects} funding={funding} view={view} onView={onView} />
+        <HomeStandings {...standings} />
       </main>
     </>
   );
 }
 
 export type HomePageProps = HomeReads & {
+  standings: HomeStandingsProps;
   runtime: PageRuntime;
 };
 

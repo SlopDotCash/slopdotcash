@@ -8,7 +8,7 @@ import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { Deployment } from "../../platform/config.vibe"
 import { type MonthCuts, monthlyCutReads, vaultPaymentReads } from "../../reads/payments.vibe"
-import { type MemberLookup, memberLimitBytes, memberReads, peopleReads, pointsJournalReads, profileReads } from "../../reads/points.vibe"
+import { type MemberLookup, type StandingsSummary, memberLimitBytes, memberReads, peopleReads, pointsJournalReads, pointsSummaryReads, profileReads } from "../../reads/points.vibe"
 import { Registry } from "../../reads/registry.vibe"
 import { type Resource, Unreadable, resource } from "../../reads/resource.vibe"
 import type { ShownRead } from "../projects/reads.vibe"
@@ -83,6 +83,7 @@ effect function productOrigin() {
 
 export service ContributorReads {
   readonly journal: ShownRead<Journal>
+  readonly summary: ShownRead<StandingsSummary>
   readonly people: ShownRead<People>
   readonly profiles: ShownRead<Profiles>
   readonly member: ShownRead<MemberLookup>
@@ -96,6 +97,7 @@ export service ContributorReads {
 const readsLayer = Layer.effect(ContributorReads, effect {
   return {
     journal: shown(try pointsJournalReads()),
+    summary: shown(try pointsSummaryReads()),
     people: shown(try peopleReads()),
     profiles: shown(try profileReads()),
     member: shown(try memberReads()),
