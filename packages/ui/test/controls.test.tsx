@@ -89,6 +89,37 @@ it("copies, settles back to ready via AbortSignal.timeout, and keeps failure unt
   }
 });
 
+it("settles back to ready when restAfter is not a usable timeout", async () => {
+  const originalTimeout = AbortSignal.timeout.bind(AbortSignal);
+  const delays: number[] = [];
+  let restController: AbortController | undefined;
+  Object.assign(AbortSignal, {
+    timeout: (ms: number) => {
+      delays.push(ms);
+      restController = new AbortController();
+      return restController.signal;
+    },
+  });
+  try {
+    for (const restAfter of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      const host = show(<CopyButton text="slop-value" label="Copy value" restAfter={restAfter} onCopy={() => Promise.resolve()} />);
+      const button = host.querySelector<HTMLButtonElement>("button")!;
+      await act(async () => {
+        button.click();
+        await Promise.resolve();
+      });
+      expect(button.getAttribute("data-copy")).toBe("Copied");
+      act(() => {
+        restController?.abort();
+      });
+      expect(button.getAttribute("data-copy")).toBe("Ready");
+    }
+    expect(delays).toEqual([2000, 2000, 2000, Number.MAX_SAFE_INTEGER]);
+  } finally {
+    Object.assign(AbortSignal, { timeout: originalTimeout });
+  }
+});
+
 it("moves focus to the opposite pagination button when reaching an end of a two-page list", () => {
   function TwoPages() {
     const [state, send] = usePagination({ page: 1, pages: 2 });
