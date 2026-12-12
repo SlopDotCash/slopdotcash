@@ -84,7 +84,7 @@ async function seed(check: Seeded) {
     request: { kind: check.kind ?? "ManualQa", stepsDigest: hex("c"), environment: check.kind === "DeviceTest" ? "Pixel 8, Android 15, Chrome 131" : "" },
     evidence: check.delivery === undefined ? { digest: "", sizeBytes: 0 } : { digest: hex("d"), sizeBytes: 52428800 },
     seen: [],
-    notices: [...(delivered ? ["DeliveryLanded"] : []), ...(check.phase === "Disputed" ? ["DisputeOpened"] : []), ...(check.escalated === true ? ["DisputeEscalated"] : [])],
+    notices: [...((check.phase === "Assigned" || delivered) && check.checker !== undefined ? ["CheckAssigned"] : []), ...(delivered ? ["DeliveryLanded"] : []), ...(check.phase === "Disputed" ? ["DisputeOpened"] : []), ...(check.escalated === true ? ["DisputeEscalated"] : [])],
     escalated: check.escalated === true,
     decision: decisionNone,
     resolverSigned: false,

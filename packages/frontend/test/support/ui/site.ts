@@ -276,6 +276,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       MONTHLY_PAYMENT_SCHEDULE: '{"firstPeriod":"2026-11","cutoffSecondsAfterPeriodEnd":259200}',
       SLOP_PRIVATE_INTAKE_MODE: "on",
       SECURITY_REPORT_DEPOSIT: "live",
+      HUMAN_CHECKS_MODE: "live",
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
       SLOP_GITHUB_READ_TOKEN: readToken,
       VETTING_RESULT_PUBLIC_KEYS: signer.configured,
