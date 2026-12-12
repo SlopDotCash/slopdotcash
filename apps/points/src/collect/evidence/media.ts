@@ -788,11 +788,14 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete:
     const child = children.elements[i];
     if (child.id === simpleBlockId && child.availableEnd - child.payloadStart >= 256) {
       const vint = ebmlVint(bytes, child.payloadStart);
-      if (vint.ok) return true;
+      if (vint.ok && !vint.unknown && vint.value > 0) return true;
     }
     if (child.id === blockGroupId) {
       const block = firstElement(ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete), blockId);
-      if (block.ok && block.availableEnd - block.payloadStart >= 256) return true;
+      if (block.ok && block.availableEnd - block.payloadStart >= 256) {
+        const vint = ebmlVint(bytes, block.payloadStart);
+        if (vint.ok && !vint.unknown && vint.value > 0) return true;
+      }
     }
     i = i + 1;
   }
