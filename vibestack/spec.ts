@@ -52,8 +52,10 @@ interface ParsedDeviceArgs {
 }
 
 function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
-  const help = argv.includes("-h") || argv.includes("--help");
-  const json = argv.includes("--json");
+  const separator = argv.indexOf("--");
+  const head = separator < 0 ? argv : argv.slice(0, separator);
+  const help = head.includes("-h") || head.includes("--help");
+  const json = head.includes("--json");
   let allowExposure = false;
   let mode: "capacitor" | "tauri" | "uniffi" | undefined;
   let platform: "ios" | "android" | undefined;
@@ -84,7 +86,14 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
 
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
-    if (raw === "--" || raw === "--json") continue;
+    if (raw === "--") {
+      for (const rest of argv.slice(i + 1)) {
+        if (appDir !== undefined) return fail(`unexpected argument: ${rest}`);
+        appDir = rest;
+      }
+      break;
+    }
+    if (raw === "--json") continue;
     if (raw === "--allow-exposure") { allowExposure = true; continue; }
     if (raw === "--capacitor" || raw === "--tauri" || raw === "--uniffi") {
       const nextMode = raw.slice(2) as "capacitor" | "tauri" | "uniffi";
