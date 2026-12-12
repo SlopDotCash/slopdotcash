@@ -723,7 +723,7 @@ window.SLOP_DATA = {
         "<li>Until 6 December 2026 part of the SLOP bought was to be burned. The running software keeps its released rule, burning half of the SLOP bought, until this change is released; that release ends burns once, and no new burn is signed after it. A burn signed before it may still land. Burns made stay burned.</li>" +
         "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no contributor transfer.</li>" +
         "<li>The token's owner can pause the token. A pause stops purchases until it ends.</li>" +
-        "<li>The 20% cap, the weight of project-token pools, the first month shared, the SLOP bought before it and the distributor contract are open decisions. If any changes, this page says so first.</li></ul>" +
+        "<li>The 20% cap, the weight of project-token pools, the distributor contract source and how burns beyond the quarter are counted are open decisions. If any changes, this page says so first.</li></ul>" +
         "<h2>Changes</h2>" +
         "<ul><li>12 November 2026: half of fee income bought SLOP, and half of what was bought was to be burned.</li>" +
         "<li>5 December 2026: all fee income buys SLOP; a quarter of what is bought was to be burned and three quarters held for the treasury.</li>" +

@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { Cause, type Effect, Exit, type Layer, ManagedRuntime } from "effect";
 import type { DurableObjectState, ExecutionContext } from "./bindings.ts";

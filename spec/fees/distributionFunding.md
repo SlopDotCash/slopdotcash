@@ -8,7 +8,9 @@ root needs, and the transfer stays in dry run until the owner's explicit
 activation change. PRD section 6 (BUY-15) and the [signer
 boundaries](../settlement/signer.md) record this as one of the two approved
 exceptions to "service keys never move funds", with the human-check dispute
-resolver's settlement. The funding is just in time: the SLOP the
+resolver's settlement; the submission-fee resolvers' fixed refund-or-kept
+outcomes are bounded separately by [submission-fee
+sends](./submissionFeeSends.md). The funding is just in time: the SLOP the
 [purchase pool](./buybackPool.md) keeps as the contributor share stays in
 the fee wallet until a root needs it.
 

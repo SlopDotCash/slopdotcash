@@ -8,7 +8,8 @@ skill tools read only the live public projections from
 [publication](./publication.md). Earnings and Points reads require a verified
 contributor session cookie, a signed contributor bearer token or a personal
 [agent key](./agentKey.md), and never leak private data to unauthenticated
-callers. The human-check tool waits for its own product. This library models the transport, tool
+callers. No MCP tool opens, claims, delivers, accepts or disputes a human
+check (PRD section 5, HC-02). This library models the transport, tool
 authorization, cache policy and skill-gating laws; it keeps no state.
 
 ## Story: Serve funded work, project skills, and authenticated earnings over MCP

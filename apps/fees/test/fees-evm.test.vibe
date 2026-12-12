@@ -183,7 +183,7 @@ effect function walletOf(network: EvmNetwork) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('The fee-wallet signer approves exactly a held input, swaps only through the pinned router to the pinned target in the fee wallet, and refuses unlimited approvals, a missing key, tampered builds and foreign bridge receivers before any reservation (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('The fee-wallet signer approves exactly a held input, swaps only through the pinned router to the pinned target in the fee wallet, and refuses unlimited approvals, a missing key, tampered builds and foreign bridge receivers before any reservation (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const chains = try Chains
     const { chain, token, usdc } = chains.ethereum
     const wallet = try walletOf("Ethereum")
@@ -362,7 +362,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect('On Base the GasPriceOracle data and operator fees must fit the configured allowance before anything signs (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('On Base the GasPriceOracle data and operator fees must fit the configured allowance before anything signs (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const chains = try Chains
     const { chain, token } = chains.base
     const approve = { kind: "KyberApprove", network: "Base", token, amount: unit, nonceFloor: 0n, valueMicro: 1_000_000_000_000n } as const

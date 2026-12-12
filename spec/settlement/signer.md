@@ -9,7 +9,8 @@ human-check dispute-resolver key (owner decision, 11 December 2026). The
 submission-fee resolver keys of the EVM `SubmissionDeposits` contracts and of
 the Solana deposit program (operator decisions of 18 and 25 November 2026, PRD
 section 6) are bounded by [submission-fee sends](../fees/submissionFeeSends.md),
-not by the `Signer` type below. Apart from the dispute resolver's two fixed
+not by the `Signer` type below; their fixed refund-or-kept outcomes are
+bounded there. Apart from those outcomes, the dispute resolver's two fixed
 outcomes and the fee wallet's distributor funding, Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
@@ -219,7 +220,7 @@ pure def sometimesRetiredThenRebound(b: Binding): bool = b.phase == Bound and b.
 
 ## Story: Restrict every service operation
 
-### Each service key permits only its named operations and none can pay, withdraw or upgrade
+### Each service key permits only its named operations, and only the approved exceptions move funds
 
 The identity attester binds, cancels its own obsolete binding transaction,
 signs monthly roots and approves whole-reserve release. Each fee-wallet key
@@ -237,7 +238,9 @@ That settlement pays up to 500 USDC per deposit out of escrow, so it is money
 movement: the dispute resolver is a payment-capable service key, an
 exception the next rule bounds. Apart from it, payments, withdrawals, deposits,
 release submission and upgrades belong to the owner or to anyone the contract
-permits, never to a Slop service key. Owner decision, 11 December 2026: this
+permits, never to a Slop service key this model types; the submission-fee
+resolvers' fixed refund-or-kept outcomes are bounded separately by
+[submission-fee sends](../fees/submissionFeeSends.md). Owner decision, 11 December 2026: this
 rule's law (`lawServiceKeysNeverMoveFunds`) now exempts exactly the dispute
 resolver's `DisputeResolution` and the fee wallet's `DistributionFunding`
 below; before the decision no service key moved funds.
@@ -301,7 +304,7 @@ pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveRelea
   DisputeResolution, DistributionFunding, DistributionRoot)
 ```
 
-### The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment
+### The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types
 
 Owner decision, 11 December 2026 (PRD sections 5 and 6, HC-07 and HC-09):
 the dispute resolver's only operation is `DisputeResolution`, the contract's
@@ -311,8 +314,9 @@ wallet. It is money movement chosen by a recorded decision, which may be
 Slopbot's alone for an obviously one-sided dispute; for exactly that outcome
 the owner's decision supersedes the rule that no automation moves money. The
 fee wallet's `DistributionFunding` (owner decision, 11 December 2026,
-"Approve both, dry_run") is the only other money movement a service key may
-sign. No other service key may perform either, and the resolver holds no
+"Approve both, dry_run") is the only other money movement a service key this
+model types may sign; the submission-fee resolvers' fixed refund-or-kept
+outcomes are bounded separately. No other service key may perform either, and the resolver holds no
 other power.
 
 ```quint

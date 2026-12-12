@@ -1,4 +1,4 @@
-// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/fees/humanCheckResolutions.md, "The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold"; spec/settlement/signer.md, "The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment"
+// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/fees/humanCheckResolutions.md, "The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold"; spec/settlement/signer.md, "The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types"
 import { type Address, EvmRpc, type Hex, evmRpc } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { ConfigInvalid, tierOf } from "@repo/platform/config"

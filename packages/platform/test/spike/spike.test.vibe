@@ -130,7 +130,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "24
     })
   })
 
-  it.effect('HMAC, Ed25519, ECDSA, RS256 and AES-GCM give the same results in workerd and in Node (spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('HMAC, Ed25519, ECDSA, RS256 and AES-GCM give the same results in workerd and in Node (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const spike = try Spike
     const keys = try promise(() => testKeys())
     const now = 1_800_000_000

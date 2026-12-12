@@ -1,4 +1,4 @@
-// spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "The original balances and allocation survive every recovery step"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "The original balances and allocation survive every recovery step"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import type * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
 import { sha256Hex } from "@repo/platform/crypto"
