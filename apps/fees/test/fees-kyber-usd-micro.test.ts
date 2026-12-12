@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "Conversion records the executed asset amounts, the USD value at execution and the resulting SLOP acquired"
+// spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"
 import { describe, expect, it } from "vitest";
 import { usdMicro } from "../src/kyber/swap.ts";
 
