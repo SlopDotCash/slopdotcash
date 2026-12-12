@@ -781,6 +781,7 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete:
   //@ requires cluster.payloadStart >= 0
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   const children = ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete);
+  if (complete && children.elements.some((child) => child.truncated)) return false;
   let i = 0;
   while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
@@ -811,6 +812,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (!segment.ok || segment.id !== segmentId || (complete && segment.truncated)) return none();
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
+  if (complete && children.elements.some((child) => child.truncated)) return none();
   let tracks = missingElement();
   let i = 0;
   while (i < children.elements.length && !tracks.ok) {
