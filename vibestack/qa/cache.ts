@@ -1139,10 +1139,7 @@ function extractRustImports(
   const workspaceCrates = getCargoWorkspaceCrates(root, memo);
 
   const resolveUsePath = (origin: string, rawPath: string) => {
-    const cleaned = rawPath.replace(/\s+as\s+[A-Za-z0-9_]+$/g, "").trim();
-    const braceIdx = cleaned.indexOf("::{");
-    const prefixStr = braceIdx >= 0 ? cleaned.slice(0, braceIdx) : cleaned;
-    const prefixSegs = prefixStr.split("::").map((s) => s.trim()).filter((s) => s && s !== "*");
+    const cleaned = rawPath.trim();
 
     const resolveExternalCrate = (segs: string[]) => {
       const targetSrcDir = cratePkgName && origin === cratePkgName ? crateSrcDir : workspaceCrates.get(origin);
@@ -1171,21 +1168,44 @@ function extractRustImports(
       }
     };
 
-    if (braceIdx >= 0) {
-      const closeBrace = cleaned.lastIndexOf("}");
-      const inner = closeBrace > braceIdx ? cleaned.slice(braceIdx + 3, closeBrace) : "";
-      const items = inner.split(",").map((s) => s.trim().replace(/\s+as\s+[A-Za-z0-9_]+$/, "")).filter(Boolean);
-      if (prefixSegs.length) resolveOrigin(prefixSegs);
-      for (const item of items) {
-        if (item === "self" || item === "*") continue;
-        const itemSegs = item.split("::").map((s) => s.trim()).filter(Boolean);
-        resolveOrigin([...prefixSegs, ...itemSegs]);
+    const splitTopLevel = (text: string): string[] => {
+      const parts: string[] = [];
+      let depth = 0;
+      let start = 0;
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] === "{") depth++;
+        else if (text[i] === "}") depth--;
+        else if (text[i] === "," && depth === 0) {
+          parts.push(text.slice(start, i));
+          start = i + 1;
+        }
       }
-    } else if (prefixSegs.length) {
-      resolveOrigin(prefixSegs);
-    } else {
-      resolveExternalCrate([]);
-    }
+      parts.push(text.slice(start));
+      return parts.map((s) => s.trim()).filter(Boolean);
+    };
+    const expand = (segs: string[], tree: string): void => {
+      const text = tree.trim();
+      if (text.startsWith("{") && text.endsWith("}")) {
+        resolveOrigin(segs);
+        for (const item of splitTopLevel(text.slice(1, -1))) expand(segs, item);
+        return;
+      }
+      const braceIdx = text.indexOf("::{");
+      if (braceIdx >= 0) {
+        const prefixSegs = [...segs, ...text.slice(0, braceIdx).split("::").map((s) => s.trim()).filter(Boolean)];
+        resolveOrigin(prefixSegs);
+        expand(prefixSegs, text.slice(braceIdx + 2));
+        return;
+      }
+      const leaf = text.replace(/\s+as\s+[A-Za-z0-9_]+$/, "").trim();
+      if (!leaf || leaf === "self" || leaf === "*") {
+        resolveOrigin(segs);
+        return;
+      }
+      resolveOrigin([...segs, ...leaf.split("::").map((s) => s.trim()).filter(Boolean)]);
+    };
+    if (cleaned) expand([], cleaned);
+    else resolveExternalCrate([]);
   };
 
   for (const match of text.matchAll(/^\s*(?:pub(?:\([^)]*\))?\s+)?use\s+(crate|super|self|[A-Za-z_][A-Za-z0-9_]*)(?:::([^;]+))?;/gm)) {
