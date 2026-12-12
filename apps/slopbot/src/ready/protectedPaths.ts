@@ -27,14 +27,15 @@ const anyDirectories: ReadonlyMap<string, string> = new Map([
 
 const fileNames: ReadonlyMap<string, string> = new Map([
   ...[
-    ".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "jenkinsfile", "appveyor.yml", "bitbucket-pipelines.yml",
-    ".drone.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", ".pre-commit-config.yaml", ".gitmodules",
+    ".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "jenkinsfile", "appveyor.yml", ".appveyor.yml",
+    "bitbucket-pipelines.yml", ".drone.yml", ".woodpecker.yml", ".woodpecker.yaml", "cloudbuild.yaml",
+    "cloudbuild.yml", ".pre-commit-config.yaml", ".pre-commit-config.yml", ".gitmodules",
   ].map((name) => [name, ci] as const),
   ...[
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc",
     "pnpm-lock.yaml", "pnpm-workspace.yaml", "bun.lock", "bun.lockb", "bunfig.toml", "deno.json", "deno.jsonc",
     "deno.lock", "cargo.toml", "cargo.lock", "go.mod", "go.sum", "go.work", "go.work.sum", "pipfile", "pipfile.lock",
-    "pyproject.toml", "poetry.lock", "uv.lock", "setup.py", "setup.cfg", "gemfile", "gemfile.lock", "composer.json",
+    "pyproject.toml", "poetry.lock", "uv.lock", "setup.py", "setup.cfg", "gemfile", "gemfile.lock", "gems.rb", "gems.locked", "composer.json",
     "composer.lock", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
     "gradle.lockfile", "libs.versions.toml", "packages.lock.json", "directory.packages.props", "mix.exs", "mix.lock",
     "package.swift", "package.resolved", "podfile", "podfile.lock", "pubspec.yaml", "pubspec.lock", "flake.nix",
