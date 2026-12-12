@@ -474,6 +474,8 @@ function parseExecutedTx(transaction: unknown): ExecutedTx | null | "invalid" {
     if (key === undefined) return "invalid";
     keys.push(key);
   }
+  const topInstructions = asArray(message.instructions);
+  if (topInstructions === undefined) return "invalid";
   const innerGroups = meta.innerInstructions === undefined || meta.innerInstructions === null ? [] : asArray(meta.innerInstructions);
   if (innerGroups === undefined) return "invalid";
   const inner = new Map<number, readonly unknown[]>();
@@ -481,11 +483,10 @@ function parseExecutedTx(transaction: unknown): ExecutedTx | null | "invalid" {
     const group = asObject(groupRaw);
     const groupIndex = group?.index;
     const groupIxs = group === undefined ? undefined : asArray(group.instructions);
-    if (group === undefined || typeof groupIndex !== "number" || !Number.isSafeInteger(groupIndex) || groupIxs === undefined) return "invalid";
+    if (group === undefined || typeof groupIndex !== "number" || !Number.isSafeInteger(groupIndex)
+      || groupIndex < 0 || groupIndex >= topInstructions.length || groupIxs === undefined || inner.has(groupIndex)) return "invalid";
     inner.set(groupIndex, groupIxs);
   }
-  const topInstructions = asArray(message.instructions);
-  if (topInstructions === undefined) return "invalid";
   const flat: { readonly ix: JsonObject; readonly height: number; readonly top: number }[] = [];
   for (let top = 0; top < topInstructions.length; top += 1) {
     const ix = asObject(topInstructions[top]);
