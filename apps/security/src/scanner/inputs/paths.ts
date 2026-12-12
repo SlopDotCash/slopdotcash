@@ -170,10 +170,17 @@ function located(base: string, workspace: Workspace, manifest?: string): Resolve
 
 function exportTarget(value: unknown): string | undefined {
   if (typeof value === "string") return value;
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Readonly<Record<string, unknown>>;
-    for (const key of ["default", "import", "types"]) {
-      const resolved = exportTarget(record[key]);
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const resolved = exportTarget(entry);
+      if (resolved !== undefined) return resolved;
+    }
+    return undefined;
+  }
+  if (typeof value === "object" && value !== null) {
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "types") continue;
+      const resolved = exportTarget(entry);
       if (resolved !== undefined) return resolved;
     }
   }
