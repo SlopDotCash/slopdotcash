@@ -927,7 +927,7 @@ function strictStored(value: unknown): Json {
 }
 
 /** @throws {never} */
-export function registryProblem(values: ReadonlyArray<unknown>): string | undefined {
+export function registryProblem(values: ReadonlyArray<unknown>, candidate = false): string | undefined {
   return problemOf(() => {
     if (values.length > 100) fail("project registry must contain 0 to 100 projects");
     const projects = values.map(strictStored);
@@ -942,10 +942,20 @@ export function registryProblem(values: ReadonlyArray<unknown>): string | undefi
       ["contributor skills", projects.map((project) => record(project.skill, "project.skill").id)],
       ["review skills", projects.map((project) => record(project.reviewSkill, "project.reviewSkill").id)],
       ["repositories", projects.flatMap(repositories)],
-      ["repository github ids", projects.flatMap((project) => permanentIds(project, "repositoryId", "githubId"))],
-      ["repository node ids", projects.flatMap((project) => permanentIds(project, "repositoryNodeId", "nodeId"))],
     ];
     for (const [field, entries] of groups) if (new Set(entries).size !== entries.length) fail(`project registry contains duplicate ${field}`);
+    if (candidate && projects.length > 0) {
+      const next = projects[projects.length - 1] as Json;
+      const others = projects.slice(0, -1);
+      const permanent: ReadonlyArray<readonly [string, string, string]> = [
+        ["repository github ids", "repositoryId", "githubId"],
+        ["repository node ids", "repositoryNodeId", "nodeId"],
+      ];
+      for (const [field, authorityKey, appendedKey] of permanent) {
+        const listed = new Set(others.flatMap((project) => permanentIds(project, authorityKey, appendedKey)));
+        if (permanentIds(next, authorityKey, appendedKey).some((id) => listed.has(id))) fail(`project registry contains duplicate ${field}`);
+      }
+    }
     for (const project of projects)
       for (const repositoryId of list(project.repositories).filter(isRecord).flatMap(repositoryIdentities)) {
         const legacyId = legacyHolder(repositoryId);
