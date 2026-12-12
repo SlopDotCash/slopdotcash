@@ -135,4 +135,10 @@ describe("main argument validation", () => {
     expect(await main(["gc", "--stoppedd"], "/tmp")).toBe(2);
     expect(await main(["template", "--if-stalee"], "/tmp")).toBe(2);
   });
+
+  it("refuses unknown arguments on cancel instead of stopping the named run", async () => {
+    expect(await main(["cancel", "run-1", "--dry-run"], "/tmp")).toBe(2);
+    expect(await main(["cancel", "run-1", "run-2"], "/tmp")).toBe(2);
+    expect(await main(["cancel", "--dry-run"], "/tmp")).toBe(2);
+  });
 });

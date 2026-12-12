@@ -822,6 +822,10 @@ export async function main(argv: readonly string[], cwd = process.cwd()): Promis
       case "shell": return await shell(cwd);
       case "runs": case "attach": case "cancel": case "pull": {
         if (args.some((arg) => arg === "--help" || arg === "-h")) { console.log(USAGE); return 0; }
+        if (command === "cancel") {
+          const unknown = args.filter((arg, index) => index > 0 || arg.startsWith("-"));
+          if (unknown.length) { console.error(`unknown argument for cancel: ${unknown.join(" ")}\n${USAGE}`); return 2; }
+        }
         return await { runs: () => runs(cwd), attach: () => attach(args, cwd), cancel: () => cancel(args, cwd), pull: () => pull(args, cwd) }[command]();
       }
       case "stop": case "destroy": case "template": case "gc": {
