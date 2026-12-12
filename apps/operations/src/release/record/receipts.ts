@@ -297,7 +297,16 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const firstRow = rows[0];
     if (firstRow === undefined || firstRow.month === null) continue;
     const { projectId, month, network, asset, decimals } = firstRow;
-    if (rows.some((p) => p.decimals !== decimals)) continue;
+    if (rows.some((p) => p.decimals !== decimals)) {
+      // A mixed-scale group cannot be re-totalled, but a receipt already
+      // published for it must never drop from the record.
+      const prev = before.get(key);
+      if (prev !== undefined && !anchors.has(prev.anchor)) {
+        anchors.add(prev.anchor);
+        out.push(prev);
+      }
+      continue;
+    }
     const net = networkOf(network);
     if (net === undefined) continue;
     const project = projects.get(projectId);
