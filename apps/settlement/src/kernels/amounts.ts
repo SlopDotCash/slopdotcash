@@ -3,7 +3,7 @@ import { type Amount, maxU128, maxU64, withinMaximum } from "../../gen/settlemen
 
 const LIMB = 1000n;
 const CANONICAL = /^(?:0|[1-9][0-9]*)$/u;
-const DECIMAL = /^(0|[1-9][0-9]*)(\.[0-9]+)?$/u;
+const DECIMAL = /^(\d{1,3}(?:,\d{3})+|\d+)(\.[0-9]+)?$/u;
 const NATIVE_COST = /^[1-9][0-9]{0,77}$/u;
 const MAX_UINT256 = (1n << 256n) - 1n;
 
@@ -67,7 +67,7 @@ const decimalsValid = (decimals: number) => Number.isInteger(decimals) && decima
 export function parseDecimalAmount({ text, decimals, maximum = MAX_BASE_UNITS }: { text: string; decimals: number; maximum?: bigint }): ParsedDecimal {
   const match = DECIMAL.exec(text);
   if (!match || !decimalsValid(decimals)) return { kind: "Refused", reason: "NotDecimal" };
-  const whole = match[1] ?? "";
+  const whole = (match[1] ?? "").replaceAll(",", "").replace(/^0+(?=\d)/u, "");
   const fraction = (match[2] ?? ".").slice(1);
   if (fraction.length > decimals) return { kind: "Refused", reason: "TooManyDecimals" };
   if (whole.length > maximum.toString().length) return { kind: "Refused", reason: "OutOfRange" };
