@@ -107,7 +107,7 @@ effect function deploymentOf(escrow: EscrowStack, vault: EvmAddress) {
   const slot = String(try promise(() => escrow.chain.rpc("eth_getStorageAt", [escrow.factory, IMPLEMENTATION_SLOT, "latest"])))
   const factoryImplementation = try lower(`0x${slot.slice(-40)}`)
   return {
-    network: "base-mainnet", vault, programId: null, upgradeAuthority: null, projectPda: null, networkDomain: null, asset: escrow.dollar,
+    network: escrow.chainId === 4663n ? "robinhood-mainnet" : "base-mainnet", vault, programId: null, upgradeAuthority: null, projectPda: null, networkDomain: null, asset: escrow.dollar,
     owner: try lower(escrow.roles.owner.address), identityAuthority: try lower(escrow.roles.authority.address), feeRecipient: FEE_RECIPIENT,
     deploymentTransaction: created.at.transaction, sourceCommit, codeSha256: try codeDigest(escrow, vault), bindingDelaySeconds: "0", rotationDelaySeconds: null,
     factory: escrow.factory, factoryCodeSha256: try codeDigest(escrow, escrow.factory), registrar: try lower(escrow.roles.registrar.address),
@@ -122,12 +122,13 @@ effect function deploymentOf(escrow: EscrowStack, vault: EvmAddress) {
 }
 
 effect function manifest(escrow: EscrowStack, listed: ReadonlyArray<{ readonly id: string; readonly vault: EvmAddress }>, sponsored: { readonly id: string; readonly vault: EvmAddress }) {
+  const chain = escrow.chainId === 4663n ? "robinhood" : "base"
   const projects: unknown[] = []
   for (const { id, vault } of listed) {
-    const policy = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [try deploymentOf(escrow, vault)] }
+    const policy = { schemaVersion: "1", effectiveCycle: "2026-11", chain, feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [try deploymentOf(escrow, vault)] }
     projects.push({ id, status: "active", escrow: policy })
   }
-  const settlement = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "base", feeBasisPoints: 1500, withdrawalFeeBasisPoints: 200, feeMode: "charged-on-top", deployments: [try deploymentOf(escrow, sponsored.vault)] }
+  const settlement = { schemaVersion: "1", effectiveCycle: "2026-11", chain, feeBasisPoints: 1500, withdrawalFeeBasisPoints: 200, feeMode: "charged-on-top", deployments: [try deploymentOf(escrow, sponsored.vault)] }
   projects.push({ id: sponsored.id, status: "active", securityBounty: { settlement } })
   return try Effect.try(() => JSON.stringify({ schemaVersion: "1", projects, restrictions: [] }))
 }
@@ -137,8 +138,8 @@ effect function finalize() {
   escrow.chain.setFinalized(try promise(() => escrow.head()))
 }
 
-const Started = Layer.effect(Bench, effect {
-  const chain = try acquireRelease(promise(() => anvil({ chainId: 8453 })), (started) => promise(() => started.close()))
+const keeperBench = (chainId: 8453 | 4663) => Layer.effect(Bench, effect {
+  const chain = try acquireRelease(promise(() => anvil({ chainId })), (started) => promise(() => started.close()))
   try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
   const escrow = try acquireRelease(promise(() => escrowStack(chain)), (built) => promise(() => built.close()))
   const owner = try lower(escrow.roles.owner.address)
@@ -168,6 +169,8 @@ const Started = Layer.effect(Bench, effect {
   return { escrow, vault, reserveVault, legacyVault, sponsoredVault, published, operator, registry: new URL(served.url).origin, registryBody: body, scratch: scratch.root, journalPath: `${scratch.root}/keeper.sqlite`, clock: settableClock(Date.UTC(2026, 10, 17, 12)), program, keeperScript }
 })
 
+const Started = keeperBench(8453)
+
 interface Budget {
   readonly perTransaction?: string
   readonly perDay?: string
@@ -180,9 +183,9 @@ interface Months {
 }
 
 effect function operatorConfig(rpcUrl: string, budget: Budget = {}, apiOrigin?: string, months?: Months) {
-  const { registry, operator } = try Bench
+  const { registry, operator, escrow } = try Bench
   return try Effect.try(() => JSON.stringify({
-    apiOrigin: apiOrigin ?? registry, network: "base-mainnet", projectIds: [months?.projectId ?? project], signer: operator.address, rpcUrl, perRun: 10, replacementActivated: true,
+    apiOrigin: apiOrigin ?? registry, network: escrow.chainId === 4663n ? "robinhood-mainnet" : "base-mainnet", projectIds: [months?.projectId ?? project], signer: operator.address, rpcUrl, perRun: 10, replacementActivated: true,
     gas: { perTransaction: budget.perTransaction ?? "5000000000000000", perDay: budget.perDay ?? "9000000000000000", additionalFeeReserve: budget.additionalFeeReserve ?? "0" },
     ...months === undefined ? {} : { monthlySchedule: { firstPeriod: formatPeriod(months.firstPeriod), cutoffSecondsAfterPeriodEnd: CUTOFF_SECONDS } },
   }))
@@ -367,7 +370,7 @@ interface KeeperWorker {
   readonly seen: ReadonlyArray<string>
 }
 
-effect function keeperWorker(script: string, vars: Readonly<Record<string, string>>) {
+effect function keeperWorker(script: string, vars: Readonly<Record<string, string>>, intercept?: (call: RpcCall) => Response | undefined) {
   const { escrow, registryBody } = try Bench
   const seen: string[] = []
   const chain = try Effect.try(() => forward(escrow.chain.url))
@@ -375,10 +378,13 @@ effect function keeperWorker(script: string, vars: Readonly<Record<string, strin
     script,
     vars,
     durableObjects: { KEEPER: "OperatorKeeper" },
-    outbound: (request: Request) => {
+    outbound: async (request: Request) => {
       const url = new URL(request.url)
       seen.push(`${url.host}${url.pathname}`)
-      if (url.host !== REGISTRY_HOST) return chain(request)
+      if (url.host !== REGISTRY_HOST) {
+        const response = intercept === undefined ? undefined : intercept(await request.clone().json() as RpcCall)
+        return response ?? chain(request)
+      }
       return url.pathname === "/api/v1/projects" ? new Response(registryBody, { headers: { "content-type": "application/json" } }) : new Response("missing", { status: 404 })
     },
   })), (started) => promise(() => started.dispose()))
@@ -728,6 +734,43 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
       faults: [{ method: "eth_sendRawTransaction", fault: "lostResponse" }, { method: "eth_getTransactionByHash", fault: "http500" }],
     })
   })
+
+  it.effect('The scheduled Robinhood keeper retries one throttled receipt read and rechecks a failed page on the next tick (spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing")', () => effect {
+    provide keeperBench(4663) {
+      const { keeperScript } = try Bench
+      const { receipt } = try awardReservation(195n, 0xa195n, 7_000n)
+      try finalize()
+      const before = try operatorNonce()
+      const config = try operatorConfig(`https://${CONFIGURED_RPC}`, {}, `https://${REGISTRY_HOST}`)
+      const reads: Array<{ readonly call: RpcCall; readonly at: number }> = []
+      let remaining = 2
+      const target = (call: RpcCall) => call.method === "eth_getTransactionReceipt" && call.params[0] === receipt.transactionHash
+      const dry = try keeperWorker(keeperScript, { KEEPER_MODE: "dry_run", KEEPER_CONFIG: config, KEEPER_RPC_URL: `https://${OVERRIDE_RPC}` }, (call) => {
+        reads.push({ call, at: Date.now() })
+        if (!target(call) || remaining === 0) return undefined
+        remaining -= 1
+        return new Response(null, { status: 429, headers: { "retry-after": "2" } })
+      })
+      const failed = try promise(() => scheduled(dry.mf, "*/5 * * * *"))
+      const refused = reads.filter((read) => target(read.call))
+      try same({
+        outcome: failed.outcome, requests: refused.length, last: reads.at(-1) === refused[1],
+        broadcasts: reads.some(({ call }) => call.method === "eth_sendRawTransaction"),
+      }, { outcome: "exception", requests: 2, last: true, broadcasts: false })
+      reads.length = 0
+      remaining = 1
+      const recovered = try promise(() => scheduled(dry.mf, "*/5 * * * *"))
+      const retried = reads.filter((read) => target(read.call))
+      const paced = reads.filter(({ call }) => ["eth_chainId", "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_getLogs", "eth_getStorageAt", "eth_getCode", "eth_call"].includes(call.method))
+      try same({
+        outcome: recovered.outcome, requests: retried.length, sameRequest: JSON.stringify(retried[0]?.call) === JSON.stringify(retried[1]?.call),
+        waited: (retried[1]?.at ?? 0) - (retried[0]?.at ?? 0) >= 2_000,
+        spaced: paced.length >= 10 && paced.slice(1).every((read, i) => read.at - (paced[i]?.at ?? read.at) >= 330),
+        configuredEndpointUsed: dry.seen.some((line) => line.startsWith(CONFIGURED_RPC)),
+        broadcasts: reads.some(({ call }) => call.method === "eth_sendRawTransaction"), nonce: try operatorNonce(),
+      }, { outcome: "ok", requests: 2, sameRequest: true, waited: true, spaced: true, configuredEndpointUsed: false, broadcasts: false, nonce: before })
+    }
+  }, 300_000)
 
   it.effect('The operator Worker answers only the internal tick, coalesces concurrent ticks into one run and reports a failed run with a fixed answer (spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/keeperDiagnostics.md, "An invocation exception reports only a fixed failure response"; spec/settlement/keeperRpc.md, "Only an absent override uses the originally configured endpoint")', () => effect {
     const { operator, keeperScript: script } = try Bench
