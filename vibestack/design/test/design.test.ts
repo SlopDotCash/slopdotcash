@@ -107,6 +107,14 @@ test("a font size may carry its line height and letter spacing; weights, line he
   // An empty group is no tokens, not a wrong one.
   expect(parseTokens({ ...tokens, shadow: {}, weight: {}, focus: {} }).weight).toEqual({})
   expect(() => parseTokens({ ...tokens, bogus: {} })).toThrow("unknown token path: bogus")
+  // A dotted key flattens to a known leaf path but is not the nested token the generators read,
+  // so it must be refused at every level instead of passing with the nested value missing or stale.
+  const { primary: _primary, ...lightWithoutPrimary } = tokens.color.light
+  expect(() => parseTokens({ ...tokens, color: { ...tokens.color, light: lightWithoutPrimary }, "color.light.primary": tokens.color.light.primary })).toThrow("color.light.primary: a token name may not contain a dot")
+  expect(() => parseTokens({ ...tokens, color: { ...tokens.color, "light.primary": "oklch(0.9 0.1 200)" } })).toThrow("color.light.primary: a token name may not contain a dot")
+  expect(() => parseTokens({ ...tokens, text: { "hero.size": "3rem" } })).toThrow("text.hero.size: a token name may not contain a dot")
+  const { sans: _sans, ...fontWithoutSans } = tokens.font
+  expect(() => parseTokens({ ...tokens, font: fontWithoutSans, "font.sans": tokens.font.sans })).toThrow("font.sans: a token name may not contain a dot")
   // Only the focus ring's own parts are given; the other keeps 2px.
   expect(themeCss(parseTokens({ ...tokens, focus: { width: "3px" } }))).toContain("outline: 3px solid var(--ring);\n    outline-offset: 2px;")
 })

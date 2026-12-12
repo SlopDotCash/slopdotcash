@@ -108,6 +108,13 @@ export function parseTokens(input: unknown): Tokens {
     return isRecord(value) ? value : {}
   }
   const names = (path: string) => Object.keys(group(path))
+  // A key holding a dot flattens to the same leaf path as the nested token, so it would pass every
+  // check below while the nested value the generators read stays missing or stale.
+  const dotted = (value: unknown, path: string): string[] => !isRecord(value) ? [] :
+    Object.entries(value).flatMap(([key, each]) => [
+      ...(key.includes(".") ? [`${path ? `${path}.` : ""}${key}: a token name may not contain a dot; nest it instead`] : []),
+      ...dotted(each, path ? `${path}.${key}` : key),
+    ])
   // An empty object where a value belongs has no leaves, so it would pass unseen; it is a value, and not a valid one.
   const problems = found.concat(holes(input, "").filter(([path]) => path && !(tokenGroups.some((pattern) => pattern.test(path)) && !kindOf(path)))).flatMap(([path, value]) => {
     const kind = kindOf(path)
@@ -122,6 +129,7 @@ export function parseTokens(input: unknown): Tokens {
     .concat(shared.flatMap(([one, other, utility, sets]) => names(one).filter((name) => names(other).includes(name)).map((name) => `${one}.${name}: also ${sets}, so ${utility}-${name} would set the ${sets.slice(2)}; rename one`)))
     .concat(taken.flatMap(([at, utilities, reserved]) => names(at).filter((name) => reserved.test(name))
       .map((name) => `${at}.${name}: Tailwind's ${utilities} already takes ${name}, so the class would be ambiguous; rename it`)))
+    .concat(dotted(input, ""))
     .concat(names("color.light").includes("focus") && group("focus").width !== undefined ? ["color.light.focus: also the focus ring width, so outline-focus would be ambiguous; rename one"] : [])
   if (problems.length) throw new Error(problems.join("\n"))
   const given = structuredClone(input) as Partial<Tokens>
