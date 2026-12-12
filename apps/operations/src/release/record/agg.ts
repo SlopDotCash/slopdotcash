@@ -300,10 +300,13 @@ export function aggregateDisclosure(dInput: unknown) {
   const paidRows = asArray(d.rows)
     .map(asRecord)
     .filter((row): row is RawRecord => row !== null && row.state === "paid-direct" && asRecord(row.observed) !== null);
+  // Order by instant, not spelling: block times may carry different zone
+  // offsets, so text order can name the later transfer as the first.
   const times = paidRows
-    .map((row) => asString(asRecord(row.observed)?.blockTime))
-    .filter((time) => time !== "")
-    .sort();
+    .map((row) => Date.parse(asString(asRecord(row.observed)?.blockTime)))
+    .filter((time) => Number.isFinite(time))
+    .sort((a, b) => a - b)
+    .map((time) => new Date(time).toISOString());
   return {
     projectId: asString(d.projectId),
     month: asString(d.contributionMonth),
