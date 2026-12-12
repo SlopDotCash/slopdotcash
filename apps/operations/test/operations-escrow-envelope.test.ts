@@ -106,3 +106,21 @@ describe("decodeSignedEvm secp256k1 and EIP-1559 bounds", () => {
     expect(res.kind).toBe("malformed");
   });
 });
+
+describe("decodeSignedEvm access list shape", () => {
+  it("refuses a typed transaction whose access list is not [address, storage keys] entries", () => {
+    const malformed = [
+      encBytes(new Uint8Array(3)),
+      encList([encBytes(new Uint8Array(20))]),
+      encList([encList([encBytes(new Uint8Array(19)), encList([])])]),
+      encList([encList([encBytes(new Uint8Array(20)), encList([encBytes(new Uint8Array(31))])])]),
+      encList([encList([encBytes(new Uint8Array(20)), encBytes(new Uint8Array(32))])]),
+    ];
+    for (const accessList of malformed) {
+      expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList })).kind).toBe("malformed");
+    }
+    const valid = encList([encList([encBytes(new Uint8Array(20).fill(0x22)), encList([encBytes(new Uint8Array(32).fill(0x33))])])]);
+    expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList: valid })).kind).toBe("decoded");
+    expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n })).kind).toBe("decoded");
+  });
+});
