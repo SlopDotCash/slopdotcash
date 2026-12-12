@@ -172,7 +172,8 @@ export function assetOf(projectInput: unknown, network: string, address: string)
     // address on another network is a different asset (the native zero
     // address exists on every EVM network), so it must not borrow the symbol.
     // A legacy record without a network keeps the address-only match.
-    if (typeof asset.network === "string" && asset.network !== REWARD_NETWORK[network]) return null;
+    const named = typeof asset.network === "string" ? asset.network.trim().toLowerCase() : "";
+    if (named !== "" && named !== REWARD_NETWORK[network] && named !== network) return null;
     const same = networkOf(network)?.kind === "solana"
       ? asset.address === address
       : asset.address.toLowerCase() === address.toLowerCase();
