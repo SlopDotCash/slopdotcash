@@ -22,5 +22,6 @@ describe("shellQuoteArg", () => {
     expect(shellQuoteArg("/home/me/target/debug/app", "linux")).toBe("/home/me/target/debug/app");
     expect(shellQuoteArg("/home/Tom & Jerry/app", "linux")).toBe("'/home/Tom & Jerry/app'");
     expect(shellQuoteArg("it's", "darwin")).toBe("'it'\\''s'");
+    expect(shellQuoteArg("", "linux")).toBe("''");
   });
 });
