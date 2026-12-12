@@ -263,6 +263,9 @@ export const MAX_LINE_BYTES = 16 * 1024 * 1024;
 /** Splits a byte stream into lines and hands each complete one to `onLine`. */
 export function lineReader(onLine: (line: string) => void, options: { maxLength?: number; onOverflow?: (error: Error) => void } = {}): (chunk: Buffer | string) => void {
   const maxLength = options.maxLength ?? MAX_LINE_BYTES;
+  // The limit is bytes (MAX_LINE_BYTES), not UTF-16 code units: a line of
+  // multibyte characters is up to 3 bytes per code unit.
+  const exceeds = (text: string) => text.length * 3 > maxLength && Buffer.byteLength(text) > maxLength;
   const decoder = new StringDecoder("utf8");
   let pending = "";
   let overflowed = false;
@@ -272,23 +275,23 @@ export function lineReader(onLine: (line: string) => void, options: { maxLength?
     let offset = 0;
     let newline = pending.indexOf("\n", offset);
     while (newline >= 0) {
-      if (newline - offset > maxLength) {
+      const line = pending.slice(offset, newline);
+      if (exceeds(line)) {
         overflowed = true;
         pending = "";
-        const error = new Error(`wire line exceeds ${maxLength} character limit`);
+        const error = new Error(`wire line exceeds ${maxLength} byte limit`);
         if (options.onOverflow) { options.onOverflow(error); return; }
         throw error;
       }
-      const line = pending.slice(offset, newline);
       offset = newline + 1;
       if (line.trim()) onLine(line);
       newline = pending.indexOf("\n", offset);
     }
     if (offset > 0) pending = pending.slice(offset);
-    if (pending.length > maxLength) {
+    if (exceeds(pending)) {
       overflowed = true;
       pending = "";
-      const error = new Error(`wire line exceeds ${maxLength} character limit`);
+      const error = new Error(`wire line exceeds ${maxLength} byte limit`);
       if (options.onOverflow) { options.onOverflow(error); return; }
       throw error;
     }

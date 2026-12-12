@@ -358,5 +358,12 @@ describe("wire", () => {
     expect(overflowed).toBe(true);
     const strict = lineReader(() => undefined, { maxLength: 16 });
     expect(() => strict("x".repeat(32) + "\n")).toThrow(/16/);
+    let byteOverflowed = false;
+    const bytes = lineReader(() => undefined, { maxLength: 10, onOverflow: () => { byteOverflowed = true; } });
+    bytes("\u00e9".repeat(6) + "\n");
+    expect(byteOverflowed).toBe(true);
+    const within: string[] = [];
+    lineReader((line) => within.push(line), { maxLength: 12 })("\u00e9".repeat(6) + "\n");
+    expect(within).toEqual(["\u00e9".repeat(6)]);
   });
 });
