@@ -208,6 +208,50 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     expect(safetyIssues.some((i) => i.message.includes("ctypes"))).toBe(true);
   });
 
+  it("flags always-shell subprocess entry points and every truthy shell argument form", async () => {
+    const dir = makeProject("vs-lint-py-shell-", {
+      "src/bad.py": [
+        "import asyncio",
+        "import asyncio as aio",
+        "import subprocess",
+        "import subprocess as sp",
+        "from asyncio import create_subprocess_shell as css",
+        "from subprocess import Popen as P",
+        "from subprocess import getoutput as go",
+        "from subprocess import getstatusoutput",
+        "",
+        "subprocess.getoutput('ls')",
+        "subprocess.getstatusoutput('ls')",
+        "sp.getoutput('ls')",
+        "go('ls')",
+        "getstatusoutput('ls')",
+        "asyncio.create_subprocess_shell('ls')",
+        "aio.create_subprocess_shell('ls')",
+        "css('ls')",
+        "subprocess.Popen('ls', -1, None, None, None, None, None, True, True)",
+        "P('ls', -1, None, None, None, None, None, True, 1)",
+        "subprocess.run('ls', shell=1)",
+        "subprocess.run('ls', shell='yes')",
+        "subprocess.run('ls', **{'shell': True})",
+        "subprocess.run('ls', shell=True)",
+      ].join("\n"),
+      "src/ok.py": [
+        "import asyncio",
+        "import subprocess",
+        "",
+        "subprocess.run(['ls'], shell=False)",
+        "subprocess.run(['ls'], shell=0)",
+        "subprocess.Popen(['ls'], -1, None, None, None, None, None, True, False)",
+        "subprocess.run(['ls'], **{'shell': False})",
+        "asyncio.create_subprocess_exec('ls')",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    const safety = result.issues.filter((i) => i.rule === "python/safety");
+    expect(safety.filter((i) => i.file === "src/bad.py").map((i) => i.line)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
+    expect(safety.filter((i) => i.file === "src/ok.py")).toEqual([]);
+  });
+
   it("guards dataclasses.replace, __new__, __dict__, shelve/dynamic imports, and expanded egress sinks without false positives on os.replace", async () => {
     const dir = makeProject("vs-lint-py-wave2-", {
       "src/ok_checkpoint.py": [
