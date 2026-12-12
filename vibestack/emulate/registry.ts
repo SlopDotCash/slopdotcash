@@ -1102,11 +1102,11 @@ function stripPythonCommentsPreservingLines(content: string): string[] {
   let tripleQuote: '"""' | "'''" | undefined;
   let tripleIsDocstring = false;
   let tripleIsRaw = false;
+  let singleQuote: '"' | "'" | undefined;
+  let singleIsRaw = false;
 
   for (const rawLine of rawLines) {
     let out = "";
-    let singleQuote: '"' | "'" | undefined;
-    let singleIsRaw = false;
     let escaped = false;
 
     for (let i = 0; i < rawLine.length; i += 1) {
@@ -1182,6 +1182,16 @@ function stripPythonCommentsPreservingLines(content: string): string[] {
 
       out += ch;
     }
+    if (singleQuote && !escaped) {
+      // A single-quoted string continues past the newline only through a
+      // backslash continuation: an odd run of trailing backslashes (in a raw
+      // string the backslash is literal, so `escaped` never records it).
+      const trailing = /\\+$/.exec(rawLine)?.[0].length ?? 0;
+      if (!singleIsRaw || trailing % 2 === 0) {
+        singleQuote = undefined;
+        singleIsRaw = false;
+      }
+    }
     result.push(out);
   }
   return result;
@@ -1227,13 +1237,15 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
   const result: string[] = [];
   let blockDepth = 0;
   let rustRawHashes: number | undefined;
+  let swiftRawHashes: number | undefined;
+  let swiftRawTriple = false;
   let tripleDoubleQuote = false;
+  let inDoubleQuote = false;
   const isRust = ext === ".rs";
   const isSwiftOrKotlin = ext === ".swift" || ext === ".kt";
 
   for (const rawLine of rawLines) {
     let out = "";
-    let inDoubleQuote = false;
     let escaped = false;
 
     for (let i = 0; i < rawLine.length; i += 1) {
@@ -1271,7 +1283,25 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         continue;
       }
 
+      if (swiftRawHashes !== undefined) {
+        const closing = (swiftRawTriple ? '"""' : '"') + "#".repeat(swiftRawHashes);
+        if (rawLine.startsWith(closing, i)) {
+          out += closing;
+          i += closing.length - 1;
+          swiftRawHashes = undefined;
+          swiftRawTriple = false;
+        } else {
+          out += ch;
+        }
+        continue;
+      }
+
       if (tripleDoubleQuote) {
+        if (ext === ".swift" && ch === "\\" && next !== undefined) {
+          out += ch + next;
+          i += 1;
+          continue;
+        }
         out += ch;
         if (rawLine.startsWith('"""', i)) {
           out += '""';
@@ -1317,6 +1347,17 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         }
       }
 
+      if (ext === ".swift" && ch === "#") {
+        const rawStart = /^(#+)("""|")/.exec(rawLine.slice(i));
+        if (rawStart) {
+          out += rawStart[0];
+          i += rawStart[0].length - 1;
+          swiftRawHashes = rawStart[1]!.length;
+          swiftRawTriple = rawStart[2] === '"""';
+          continue;
+        }
+      }
+
       if (isSwiftOrKotlin && rawLine.startsWith('"""', i)) {
         out += '"""';
         i += 2;
@@ -1341,6 +1382,9 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
 
       out += ch;
     }
+    // A plain Rust string may span lines; a Swift or Kotlin one may not, so
+    // only Rust carries the open quote into the next line.
+    if (!isRust) inDoubleQuote = false;
     result.push(out);
   }
   return result;
