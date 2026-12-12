@@ -458,6 +458,51 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
     expect(seenUrls.length).toBe(requestsBefore);
   });
 
+  it("refuses R2 object keys with a dot segment instead of addressing a different object", async () => {
+    const seenUrls: string[] = [];
+    const fetch = (input: string | URL | Request) => {
+      seenUrls.push(String(input));
+      return Promise.resolve(new Response("{}", { status: 200, headers: { etag: '"v1"' } }));
+    };
+    const clients = [
+      createR2BucketClient({ kind: "api", accountId: "acct", bucket: "demo", apiToken: "token", fetch }),
+      createR2BucketClient({
+        kind: "s3",
+        accountId: "acct",
+        bucket: "demo",
+        accessKeyId: "AKIAEXAMPLE",
+        secretAccessKey: "secret-key",
+        fetch,
+      }),
+    ];
+    // fetch parses the request URL the WHATWG way, which collapses "." and
+    // ".." path segments (percent-encoded dots collapse too), so each of
+    // these keys would read, write or delete its neighbour object.
+    const dotKeys = [".", "..", "./state.json", "../state.json", "alchemy/prod/./state.json", "alchemy/prod/../staging/state.json", "alchemy/prod/.", "alchemy/prod/.."];
+    for (const client of clients) {
+      for (const key of dotKeys) {
+        await expect(client.read(key)).rejects.toThrow('must not contain a "." or ".." segment');
+        await expect(client.write(key, "{}")).rejects.toThrow('must not contain a "." or ".." segment');
+        await expect(client.delete(key)).rejects.toThrow('must not contain a "." or ".." segment');
+        await expect(client.deleteMany(["ok.txt", key])).rejects.toThrow('must not contain a "." or ".." segment');
+      }
+    }
+    expect(seenUrls).toEqual([]);
+    // Segments that merely contain dots, an empty segment, and a literal
+    // percent-encoded dot segment in the key itself still address exactly
+    // the object they name.
+    for (const key of [".hidden/state.json", ".../state.json", "a//b", "a/%2e%2e/b", "state..json"]) {
+      await expect(clients[0]!.read(key)).resolves.toMatchObject({ text: "{}" });
+    }
+    expect(seenUrls).toEqual([
+      "https://api.cloudflare.com/client/v4/accounts/acct/r2/buckets/demo/objects/.hidden/state.json",
+      "https://api.cloudflare.com/client/v4/accounts/acct/r2/buckets/demo/objects/.../state.json",
+      "https://api.cloudflare.com/client/v4/accounts/acct/r2/buckets/demo/objects/a//b",
+      "https://api.cloudflare.com/client/v4/accounts/acct/r2/buckets/demo/objects/a/%252e%252e/b",
+      "https://api.cloudflare.com/client/v4/accounts/acct/r2/buckets/demo/objects/state..json",
+    ]);
+  });
+
   it("provides boundedJsonBody, securityHeaders, and constantTimeTokenEqual", async () => {
     const okReq = new Request("https://example.com", {
       method: "POST",
