@@ -75,7 +75,11 @@ function asRecord(value: unknown): RawRecord | null {
 }
 
 function minor(v: unknown): bigint | null {
-  return (typeof v === "string" || typeof v === "number") && DIGITS.test(String(v)) ? BigInt(v) : null;
+  // A number past the safe-integer range has already lost minor units to
+  // rounding (9007199254740993 arrives as ...992), so only the exact
+  // string form may carry amounts that large.
+  if (typeof v === "number") return Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : null;
+  return typeof v === "string" && DIGITS.test(v) ? BigInt(v) : null;
 }
 
 function assetKey(network: string, address: string): string {
