@@ -933,11 +933,17 @@ export function registryProblem(values: ReadonlyArray<unknown>): string | undefi
     const projects = values.map(strictStored);
     if (projects.filter((project) => isRecord(project.skill) && project.skill.publishAtRoot === true).length > 1) fail("project registry must declare at most one root-published contributor skill");
     const repositories = (project: Json) => list(project.repositories).filter(isRecord).flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
+    const permanentIds = (project: Json, authorityKey: string, appendedKey: string) => [
+      String(record(project.authority, "project.authority")[authorityKey]),
+      ...list(project.repositories).filter(isRecord).flatMap((repository) => typeof repository[appendedKey] === "string" ? [repository[appendedKey]] : []),
+    ];
     const groups: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
       ["ids", projects.map((project) => project.id)],
       ["contributor skills", projects.map((project) => record(project.skill, "project.skill").id)],
       ["review skills", projects.map((project) => record(project.reviewSkill, "project.reviewSkill").id)],
       ["repositories", projects.flatMap(repositories)],
+      ["repository github ids", projects.flatMap((project) => permanentIds(project, "repositoryId", "githubId"))],
+      ["repository node ids", projects.flatMap((project) => permanentIds(project, "repositoryNodeId", "nodeId"))],
     ];
     for (const [field, entries] of groups) if (new Set(entries).size !== entries.length) fail(`project registry contains duplicate ${field}`);
     for (const project of projects)
