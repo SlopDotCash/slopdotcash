@@ -5,7 +5,7 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type * as TS from "typescript";
 import { withTestsTools } from "../cache.ts";
-import { loadConfig, type ResolvedOwnerConfig } from "../config.ts";
+import { cargoExcluded, expandCargoWorkspacePattern, isCargoGlobPattern, loadConfig, type ResolvedOwnerConfig } from "../config.ts";
 import { InstallationChanged } from "../installed.ts";
 import { heading, isKind, isStd, type Spec } from "../parse.ts";
 import { escapeRegex, exec, relativeTo } from "../run.ts";
@@ -971,7 +971,7 @@ function collectCargoWorkspaceMembers(root: string, ownerRoot: string, dirPrefix
   const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
   if (members.length === 0) return [];
   const normRel = (rel: string) => rel.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
-  const excluded = new Set(parseTomlStringArray(cargoText, /^\[workspace\]$/i, "exclude").map(normRel));
+  const excludes = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "exclude");
   const declaredOwners = new Set<string>();
   try {
     for (const ownerDir of Object.values(loadConfig(root).spec.owners)) {
@@ -983,7 +983,7 @@ function collectCargoWorkspaceMembers(root: string, ownerRoot: string, dirPrefix
   const out: string[] = [];
   const addCandidate = (raw: string): void => {
     const norm = normRel(raw);
-    if (!norm || norm === "gen" || norm.startsWith("..") || excluded.has(norm)) return;
+    if (!norm || norm === "gen" || norm.startsWith("..")) return;
     const repoRel = dirPrefix ? `${dirPrefix}${norm}` : norm;
     if (declaredOwners.has(repoRel) || declaredOwners.has(norm)) return;
     const abs = path.join(ownerRoot, norm);
@@ -993,23 +993,11 @@ function collectCargoWorkspaceMembers(root: string, ownerRoot: string, dirPrefix
   };
 
   for (const rawPattern of members) {
-    const pattern = normRel(rawPattern);
-    if (!pattern) continue;
-    if (!pattern.includes("*")) {
-      addCandidate(pattern);
-      continue;
-    }
-    if (pattern.endsWith("/*")) {
-      const parent = pattern.slice(0, -2);
-      const parentAbs = path.join(ownerRoot, parent);
-      if (!fs.statSync(parentAbs, { throwIfNoEntry: false })?.isDirectory()) continue;
-      for (const entry of fs.readdirSync(parentAbs, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "target") continue;
-        const memberRel = parent ? `${parent}/${entry.name}` : entry.name;
-        if (fs.existsSync(path.join(ownerRoot, memberRel, "Cargo.toml"))) {
-          addCandidate(memberRel);
-        }
-      }
+    const glob = isCargoGlobPattern(rawPattern);
+    for (const hit of expandCargoWorkspacePattern(ownerRoot, rawPattern)) {
+      if (glob && (cargoExcluded(excludes, hit) || hit.split("/").includes("target"))) continue;
+      if (glob && !fs.existsSync(path.join(ownerRoot, hit, "Cargo.toml"))) continue;
+      addCandidate(hit);
     }
   }
   return [...new Set(out)].sort();

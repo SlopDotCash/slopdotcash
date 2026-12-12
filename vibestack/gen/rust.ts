@@ -5,6 +5,7 @@ import { SENDER } from "./classify.ts";
 import { BUILTIN, LIST_HELPERS, OPERATORS } from "./print.ts";
 import { sealing, type Sealing } from "./secrecy.ts";
 import { fail, type Json, type NumericKind, type Types } from "./types.ts";
+import { cargoExcluded, cargoPatternMatches, expandCargoWorkspacePattern, isCargoGlobPattern } from "../config.ts";
 import type { Model } from "../gen.ts";
 import type { EmitContext, EmitResult, EmittedFile, EvaluatedKindInstance, ModuleIR } from "../targets/types.ts";
 
@@ -3533,31 +3534,42 @@ function parseWorkspaceArrayEntries(manifestPath: string, key: "members" | "excl
   const rest = text.slice(wsHeader.index + wsHeader[0].length);
   const nextSection = /\n\s*\[/.exec(rest);
   const body = nextSection ? rest.slice(0, nextSection.index) : rest;
-  const match = new RegExp(`\\b${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`).exec(body);
+  const match = new RegExp(`^\\s*${key}\\s*=\\s*\\[`, "m").exec(body);
   if (!match) return [];
-  return [...match[1]!.matchAll(/["']([^"']+)["']/g)].map((m) => m[1]!);
+  const values: string[] = [];
+  let quote = "";
+  for (let i = match.index + match[0].length; i < body.length; i += 1) {
+    const ch = body[i]!;
+    if (quote) {
+      if (quote === "\"" && ch === "\\" && i + 1 < body.length) {
+        values[values.length - 1] += body[i + 1];
+        i += 1;
+      } else if (ch === quote) {
+        quote = "";
+      } else {
+        values[values.length - 1] += ch;
+      }
+    } else if (ch === "\"" || ch === "'") {
+      quote = ch;
+      values.push("");
+    } else if (ch === "]") {
+      return values.filter(Boolean);
+    } else if (ch === "#") {
+      while (i < body.length && body[i] !== "\n") i += 1;
+    }
+  }
+  return [];
 }
 
 export function parseWorkspaceMemberDirs(ownerDir: string, manifestPath: string): string[] {
-  const rawEntries = parseWorkspaceArrayEntries(manifestPath, "members");
+  const excludes = parseWorkspaceArrayEntries(manifestPath, "exclude");
   const dirs: string[] = [];
-  for (const entryPattern of rawEntries) {
-    if (!entryPattern.includes("*")) {
-      const abs = path.resolve(ownerDir, entryPattern);
+  for (const entryPattern of parseWorkspaceArrayEntries(manifestPath, "members")) {
+    const glob = isCargoGlobPattern(entryPattern);
+    for (const hit of expandCargoWorkspacePattern(ownerDir, entryPattern)) {
+      if (glob && cargoExcluded(excludes, hit)) continue;
+      const abs = path.join(ownerDir, hit);
       if (fs.existsSync(path.join(abs, "Cargo.toml"))) dirs.push(abs);
-      continue;
-    }
-    const base = entryPattern.replace(/\/\*.*$/, "");
-    const baseDir = path.resolve(ownerDir, base);
-    if (!fs.existsSync(baseDir)) continue;
-    try {
-      for (const item of fs.readdirSync(baseDir, { withFileTypes: true })) {
-        if (!item.isDirectory()) continue;
-        const abs = path.join(baseDir, item.name);
-        if (fs.existsSync(path.join(abs, "Cargo.toml"))) dirs.push(abs);
-      }
-    } catch {
-      continue;
     }
   }
   return [...new Set(dirs)].sort();
@@ -3565,20 +3577,12 @@ export function parseWorkspaceMemberDirs(ownerDir: string, manifestPath: string)
 
 export function isGenInWorkspace(ownerDir: string, ownerManifest: string): boolean {
   if (!isWorkspaceManifest(ownerManifest)) return false;
-  const genDir = path.resolve(ownerDir, "gen");
   const excludes = parseWorkspaceArrayEntries(ownerManifest, "exclude");
-  if (excludes.some((pat) => !pat.includes("*") && path.resolve(ownerDir, pat) === genDir)) {
-    return false;
-  }
-  const members = parseWorkspaceArrayEntries(ownerManifest, "members");
-  for (const entryPattern of members) {
-    if (!entryPattern.includes("*")) {
-      if (path.resolve(ownerDir, entryPattern) === genDir) return true;
-      continue;
-    }
-    if (entryPattern === "*" || entryPattern === "./*") return true;
-  }
-  return parseWorkspaceMemberDirs(ownerDir, ownerManifest).some((d) => path.resolve(d) === genDir);
+  return parseWorkspaceArrayEntries(ownerManifest, "members").some(
+    (entryPattern) =>
+      cargoPatternMatches(entryPattern, "gen") &&
+      (!isCargoGlobPattern(entryPattern) || !cargoExcluded(excludes, "gen")),
+  );
 }
 
 function emitCargoToml(

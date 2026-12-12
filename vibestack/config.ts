@@ -1141,33 +1141,159 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   return [];
 }
 
-function expandWorkspacePattern(root: string, pattern: string): string[] {
-  const norm = pattern.trim().replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
-  if (!norm || norm.startsWith("/") || norm.includes("..")) return [];
-  const parts = norm.split("/").filter(Boolean);
+/**
+ * Cargo workspace `members` are filename globs, not shell globs: `*` and `?` match within one
+ * path segment (a leading dot included), `**` as a whole segment matches across segments, and
+ * `[...]` is a character class (`[!...]` negates, `[[]` is a literal `[`). Braces and extglob
+ * forms are literal directory names. `exclude` entries are not globs at all: each names a
+ * directory whose whole subtree is kept out of glob-matched members, while a member listed
+ * explicitly stays a member even when an `exclude` entry names it.
+ */
+export function isCargoGlobPattern(pattern: string): boolean {
+  return /[*?[]/.test(pattern);
+}
+
+function cargoPatternParts(pattern: string): string[] | null {
+  const norm = pattern.trim().replaceAll("\\", "/");
+  if (!norm || norm.startsWith("/")) return null;
+  const parts = norm.split("/").filter((part) => part !== "" && part !== ".");
+  return parts.length && !parts.includes("..") ? parts : null;
+}
+
+function cargoGlobSegment(part: string): RegExp | null {
+  let out = "^";
+  for (let i = 0; i < part.length; i += 1) {
+    const ch = part[i]!;
+    if (ch === "*") {
+      if (part[i + 1] === "*") return null;
+      out += "[^/]*";
+    } else if (ch === "?") {
+      out += "[^/]";
+    } else if (ch === "[") {
+      let at = i + 1;
+      const negated = part[at] === "!";
+      if (negated) at += 1;
+      let cls = "";
+      if (part[at] === "]") {
+        cls += "\\]";
+        at += 1;
+      }
+      while (at < part.length && part[at] !== "]") {
+        const inner = part[at]!;
+        cls += inner === "-" && cls && part[at + 1] !== "]" ? "-" : inner.replace(/[\\\]^[-]/g, "\\$&");
+        at += 1;
+      }
+      if (at >= part.length || !cls) return null;
+      out += `[${negated ? "^" : ""}${cls}]`;
+      i = at;
+    } else {
+      out += ch.replace(/[.+()|{}$^\\]/g, "\\$&");
+    }
+  }
+  try {
+    return new RegExp(`${out}$`);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a Cargo workspace member pattern names the relative directory `rel`, glob or literal. */
+export function cargoPatternMatches(pattern: string, rel: string): boolean {
+  const parts = cargoPatternParts(pattern);
+  const target = cargoPatternParts(rel);
+  if (!parts || !target) return false;
+  const match = (at: number, seg: number): boolean => {
+    if (at === parts.length) return seg === target.length;
+    const part = parts[at]!;
+    if (part === "**") {
+      const least = at === parts.length - 1 ? 1 : 0;
+      for (let take = least; seg + take <= target.length; take += 1) {
+        if (match(at + 1, seg + take)) return true;
+      }
+      return false;
+    }
+    if (seg >= target.length) return false;
+    const re = cargoGlobSegment(part);
+    return re !== null && re.test(target[seg]!) && match(at + 1, seg + 1);
+  };
+  return match(0, 0);
+}
+
+/** Whether an `exclude` entry names `rel` or a directory above it. Entries are literal paths. */
+export function cargoExcluded(excludes: readonly string[], rel: string): boolean {
+  return excludes.some((entry) => {
+    const parts = cargoPatternParts(entry);
+    if (!parts) return false;
+    const named = parts.join("/");
+    return rel === named || rel.startsWith(`${named}/`);
+  });
+}
+
+const CARGO_GLOB_PRUNE = new Set([".git", "node_modules", "target"]);
+
+/** The directories under `root` a Cargo workspace member pattern names, sorted; [] when it names none. */
+export function expandCargoWorkspacePattern(root: string, pattern: string): string[] {
+  const parts = cargoPatternParts(pattern);
+  if (!parts) return [];
+  const isDir = (rel: string) => fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isDirectory() ?? false;
+  const childDirs = (rel: string): string[] => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return entries
+      .map((entry) => (rel ? `${rel}/${entry.name}` : entry.name))
+      .filter((child) => isDir(child));
+  };
+  const descendants = (rel: string): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const walk = (at: string) => {
+      for (const child of childDirs(at)) {
+        if (CARGO_GLOB_PRUNE.has(child.slice(child.lastIndexOf("/") + 1))) continue;
+        let real: string;
+        try {
+          real = fs.realpathSync(path.join(root, child));
+        } catch {
+          continue;
+        }
+        if (seen.has(real)) continue;
+        seen.add(real);
+        out.push(child);
+        walk(child);
+      }
+    };
+    walk(rel);
+    return out;
+  };
   let frontier = [""];
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     const next: string[] = [];
-    const hasWild = part.includes("*");
-    const re = hasWild ? new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`) : undefined;
-    for (const rel of frontier) {
-      const base = rel ? path.join(root, rel) : root;
-      if (!hasWild) {
-        const candidate = rel ? `${rel}/${part}` : part;
-        if (fs.statSync(path.join(root, candidate), { throwIfNoEntry: false })?.isDirectory()) next.push(candidate);
-      } else {
-        let entries: fs.Dirent[];
-        try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
-        for (const entry of entries) {
-          if (!entry.isDirectory() || entry.name.startsWith(".") || !re!.test(entry.name)) continue;
-          next.push(rel ? `${rel}/${entry.name}` : entry.name);
+    if (part === "**") {
+      for (const rel of frontier) {
+        if (index < parts.length - 1) next.push(rel);
+        next.push(...descendants(rel));
+      }
+    } else if (isCargoGlobPattern(part)) {
+      const re = cargoGlobSegment(part);
+      if (!re) return [];
+      for (const rel of frontier) {
+        for (const child of childDirs(rel)) {
+          if (re.test(child.slice(child.lastIndexOf("/") + 1))) next.push(child);
         }
       }
+    } else {
+      for (const rel of frontier) {
+        const candidate = rel ? `${rel}/${part}` : part;
+        if (isDir(candidate)) next.push(candidate);
+      }
     }
-    frontier = next;
+    frontier = [...new Set(next)];
     if (!frontier.length) break;
   }
-  return frontier;
+  return frontier.filter(Boolean).sort((a, b) => a.localeCompare(b));
 }
 
 export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
@@ -1177,15 +1303,14 @@ export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
   try { text = fs.readFileSync(manifestPath, "utf8"); } catch { return new Set(); }
   const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members");
   if (!memberPatterns.length) return new Set();
-  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
-  const excluded = new Set<string>(["gen"]);
-  for (const pat of excludePatterns) {
-    for (const hit of expandWorkspacePattern(dir, pat)) excluded.add(hit);
-  }
+  const excludes = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
   const members = new Set<string>();
   for (const pat of memberPatterns) {
-    for (const hit of expandWorkspacePattern(dir, pat)) {
-      if (!excluded.has(hit)) members.add(hit);
+    const glob = isCargoGlobPattern(pat);
+    for (const hit of expandCargoWorkspacePattern(dir, pat)) {
+      if (hit === "gen") continue;
+      if (glob && cargoExcluded(excludes, hit)) continue;
+      members.add(hit);
     }
   }
   return members;
