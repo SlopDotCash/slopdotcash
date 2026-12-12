@@ -70,6 +70,10 @@ function projectWithAppendedNodeId(nodeId: string) {
 }
 
 
+it('accepts a legacy appended repository node id under the shared charset rule (spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month")', () => {
+  expect(definitionProblem(projectWithAppendedNodeId("MDEwOlJlcG9zaXRvcnkzMTAy"), {})).toBeUndefined();
+});
+
 it('accepts an appended repository with a GitHub node id (spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month")', () => {
   expect(definitionProblem(projectWithAppendedNodeId("R_3102"), {})).toBeUndefined();
 });
