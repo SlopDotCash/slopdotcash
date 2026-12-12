@@ -3,7 +3,7 @@ import { jsonRpc } from "@repo/platform/chain/rpc"
 import { base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana"
 import { json } from "@repo/platform/http"
 import { SubmissionFeeItems } from "@repo/ports/slopbot"
-import { pullIdPattern } from "../client/submissionFee.vibe"
+import { pullIdOf } from "../client/submissionFee.vibe"
 import {
   CLASSIC_TOKEN_PROGRAM,
   DEPOSIT_DISCRIMINATOR,
@@ -226,10 +226,9 @@ export effect function handleSolanaSubmissionFee(request: HttpServerRequest.Http
   const decoded = Effect.try(() => JSON.parse(rawBody) as unknown) catch () => undefined
   const parsed = decoded === undefined ? undefined : (Schema.decodeUnknownEffect(SolanaPayBody)(decoded) catch () => undefined)
   if (parsed === undefined) return refuse("Invalid Solana submission fee request.", "invalid_request", 400)
-  const repositoryIdText = String(parsed.repositoryId)
-  if (!pullIdPattern.test(repositoryIdText) || !pullIdPattern.test(String(parsed.pullNumber)))
+  const repositoryId = pullIdOf(String(parsed.repositoryId))
+  if (repositoryId === undefined || pullIdOf(String(parsed.pullNumber)) === undefined)
     return refuse("Invalid pull request identifier.", "invalid_request", 400)
-  const repositoryId = Number(repositoryIdText)
   if (!isSolanaAddress(parsed.wallet)) return refuse("Invalid Solana wallet address.", "invalid_request", 400)
   const ip = request.headers["cf-connecting-ip"] ?? "unknown"
   const now = try Clock.currentTimeMillis

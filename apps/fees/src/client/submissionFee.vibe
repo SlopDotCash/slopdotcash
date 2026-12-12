@@ -88,6 +88,12 @@ export const submissionFeePath = "/api/v1/submission-fee"
 
 export const pullIdPattern = /^[1-9][0-9]{0,15}$/u
 
+export function pullIdOf(text: string): number | undefined {
+  if (!pullIdPattern.test(text)) return undefined
+  const id = Number(text)
+  return Number.isSafeInteger(id) ? id : undefined
+}
+
 export const reportCasePattern = /^sc_[A-Za-z0-9_-]{8,72}$/u
 
 export const submissionFeeCache = { browserSeconds: 60 } as const

@@ -1,0 +1,15 @@
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+import { assert, describe, it } from "@effect/vitest"
+import { pullIdOf } from "../src/client/submissionFee.vibe"
+
+describe('submission fee pull ids (spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it")', () => {
+  it("keeps only repository and pull ids a number can name exactly", () => {
+    assert.strictEqual(pullIdOf("4242"), 4242)
+    assert.strictEqual(pullIdOf("9007199254740991"), 9007199254740991)
+    assert.strictEqual(pullIdOf("9007199254740992"), undefined)
+    assert.strictEqual(pullIdOf("9007199254740993"), undefined)
+    assert.strictEqual(pullIdOf("9999999999999999"), undefined)
+    assert.strictEqual(pullIdOf("04242"), undefined)
+    assert.strictEqual(pullIdOf("0"), undefined)
+  })
+})

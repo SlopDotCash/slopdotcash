@@ -8,7 +8,7 @@ import { SubmissionFeeRates } from "@repo/ports/backend"
 import { ReportDeposits } from "@repo/ports/security"
 import { SubmissionFeeItems } from "@repo/ports/slopbot"
 import { anySubmissionFee } from "../client/refusals.vibe"
-import { type ReportDepositAnswer, type ReportDepositWay, type SubmissionFeeItemAnswer, type SubmissionFeePaid, type SubmissionFeeRateAnswer, pullIdPattern, reportCasePattern, reportDepositRead, submissionFeePath, submissionFeeRate } from "../client/submissionFee.vibe"
+import { type ReportDepositAnswer, type ReportDepositWay, type SubmissionFeeItemAnswer, type SubmissionFeePaid, type SubmissionFeeRateAnswer, pullIdOf, reportCasePattern, reportDepositRead, submissionFeePath, submissionFeeRate } from "../client/submissionFee.vibe"
 import { reportNetwork } from "./judge.vibe"
 import { handleSolanaSubmissionFee } from "./solanaPay.vibe"
 
@@ -78,8 +78,10 @@ effect function dueWays(stableMinor: string, paid: SubmissionFeePaid | null) {
 }
 
 effect function itemAnswer(repositoryId: string, pullNumber: string) {
-  if (!pullIdPattern.test(repositoryId) || !pullIdPattern.test(pullNumber)) return null
-  const row = try (try SubmissionFeeItems).byPull({ repositoryId: Number(repositoryId), pullNumber: Number(pullNumber) })
+  const repository = pullIdOf(repositoryId)
+  const pull = pullIdOf(pullNumber)
+  if (repository === undefined || pull === undefined) return null
+  const row = try (try SubmissionFeeItems).byPull({ repositoryId: repository, pullNumber: pull })
   if (row === null) return null
   const deposit = try depositOf(row)
   const paid = paidOf(row, deposit)
