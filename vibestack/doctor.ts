@@ -312,7 +312,7 @@ export function stackProblems(root: string): string[] {
         const major = version === undefined ? undefined : highestMajor(version);
         return name in MAJORS && major !== undefined && major < MAJORS[name]! ? [`${file} depends on ${name} ${version}: the stack uses version ${MAJORS[name]}`] : [];
       }),
-      ...Object.entries(manifest.scripts ?? {}).filter(([, script]) => /\bwrangler\s+(?:deploy|publish)\b|\bterraform\s/.test(script)).map(([name]) => `${file} script ${name} deploys without Alchemy`),
+      ...Object.entries(manifest.scripts ?? {}).filter(([, script]) => /\bwrangler(?:@[^\s]+)?(?:\.(?:cmd|exe))?\s+(?:(?:pages|versions)\s+deploy|deploy|publish)\b|\bterraform(?:\.exe)?\s/.test(script)).map(([name]) => `${file} script ${name} deploys without Alchemy`),
     ];
   }))];
 }
