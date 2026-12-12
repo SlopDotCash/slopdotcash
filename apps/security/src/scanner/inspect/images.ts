@@ -254,6 +254,7 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
     const transformed = tag === 10 || tag === 11 ? transform !== 3 : tag === 3 && transform === 1;
     if ((tag === 10 || tag === 11) && transform !== 0 && transform !== 3) return false;
     if (tag !== 10 && tag !== 11 && tag !== 3 && transform !== 0) return false;
+    if (tag === 3 && transform > 1) return false;
     if (transformed) {
       const length = base128(bytes, offset);
       if (length === null) return false;
@@ -270,7 +271,7 @@ function wellFormedWoff2(bytes: Uint8Array): boolean {
       if (rangeOffset !== 0) return false;
       continue;
     }
-    if (rangeOffset < end || rangeOffset + rangeLength > bytes.length) return false;
+    if (rangeOffset < end || rangeOffset > align4(end) || rangeOffset + rangeLength > bytes.length) return false;
     end = rangeOffset + rangeLength;
   }
   return bytes.length <= align4(end);
