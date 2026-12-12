@@ -109,7 +109,7 @@ export function decimalBps(value: unknown): number | undefined {
   const digits = (match[2] ?? "") + fraction;
   const exponent = match[4] === undefined ? 0 : -Number(match[4]);
   if (!/[1-9]/u.test(digits)) return 0;
-  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 1_000) return undefined;
+  if (exponent < -1_000) return undefined;
   const shift = fraction.length + exponent - 4;
   let bps: bigint;
   if (!/[1-9]/u.test(digits)) bps = 0n;
