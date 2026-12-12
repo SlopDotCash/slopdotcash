@@ -53,7 +53,7 @@ function positionOf(key: string): Position | undefined {
   if (!raw) return undefined
   try {
     const stored: unknown = JSON.parse(raw)
-    return typeof stored === "object" && stored !== null && "left" in stored && "top" in stored && typeof stored.left === "number" && typeof stored.top === "number" ? { left: stored.left, top: stored.top } : undefined
+    return typeof stored === "object" && stored !== null && "left" in stored && "top" in stored && typeof stored.left === "number" && typeof stored.top === "number" && Number.isFinite(stored.left) && Number.isFinite(stored.top) ? { left: stored.left, top: stored.top } : undefined
   } catch {
     return undefined
   }
