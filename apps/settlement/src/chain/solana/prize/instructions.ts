@@ -5,7 +5,7 @@ import { concat, i64, i64le } from "../bytes.ts";
 import { type Built, INSTRUCTIONS_SYSVAR, anchorData, bindingInstructions, built, meta, refused } from "../instructions.ts";
 import { tokenAccountAddress } from "../pda.ts";
 import type { Instruction } from "../transactions.ts";
-import type { PrizeAddresses } from "./addresses.ts";
+import { type PrizeAddresses, prizeAddresses } from "./addresses.ts";
 import { type PrizeEntry, bytes32Bytes, prizeEntryBytes, u32Bytes, u64Bytes } from "./tree.ts";
 
 const inU64 = (value: bigint) => value >= 0n && value <= U64_MAX;
@@ -159,4 +159,106 @@ export function claimPrizeFees(at: PrizeAddresses, args: { readonly prize: Addre
     meta(args.feeAccount, true),
     meta(args.tokenProgram ?? TOKEN_PROGRAM, false),
   ]);
+}
+
+const PRIZE_RULES = { split: 0, picks: 1 } as const;
+
+/** @throws {never} */
+export function createPrize(args: {
+  readonly program: Address;
+  readonly owner: Address;
+  readonly prizeId: Bytes32;
+  readonly mint: Address;
+  readonly tokenProgram?: Address;
+  readonly windowStart: bigint;
+  readonly windowEnd: bigint;
+  readonly payoutDeadline: bigint;
+  readonly rule: keyof typeof PRIZE_RULES;
+  readonly statedAmount: bigint;
+}): Built<Instruction> {
+  const at = prizeAddresses(args.program);
+  const windowStart = i64(args.windowStart);
+  const windowEnd = i64(args.windowEnd);
+  const payoutDeadline = i64(args.payoutDeadline);
+  if (windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined || !inU64(args.statedAmount) || !(args.rule in PRIZE_RULES)) return refused("outsideRange");
+  const prize = at.prize(args.owner, args.prizeId);
+  return call(at, "create_prize", [
+    meta(args.owner, true, true),
+    meta(at.config(), false),
+    meta(at.allowedMint(args.mint), false),
+    meta(args.mint, false),
+    meta(prize, true),
+    meta(at.vault(prize), true),
+    meta(args.tokenProgram ?? TOKEN_PROGRAM, false),
+    meta(SYSTEM_PROGRAM, false),
+  ], bytes32Bytes(args.prizeId), i64le(windowStart), i64le(windowEnd), i64le(payoutDeadline), Uint8Array.of(PRIZE_RULES[args.rule]), u64Bytes(args.statedAmount));
+}
+
+/** @throws {never} */
+export function depositPrize(args: {
+  readonly program: Address;
+  readonly prize: Address;
+  readonly depositor: Address;
+  readonly mint: Address;
+  readonly tokenProgram?: Address;
+  readonly source?: Address;
+  readonly amount: bigint;
+}): Built<Instruction> {
+  const at = prizeAddresses(args.program);
+  const tokenProgram = args.tokenProgram ?? TOKEN_PROGRAM;
+  if (!inU64(args.amount)) return refused("outsideRange");
+  return call(at, "deposit", [
+    meta(args.depositor, false, true),
+    meta(args.prize, true),
+    meta(args.mint, false),
+    meta(args.source ?? tokenAccountAddress(args.depositor, args.mint, tokenProgram), true),
+    meta(at.vault(args.prize), true),
+    meta(tokenProgram, false),
+  ], u64Bytes(args.amount));
+}
+
+/** @throws {never} */
+export function objectSplit(args: { readonly program: Address; readonly prize: Address; readonly owner: Address }): Built<Instruction> {
+  const at = prizeAddresses(args.program);
+  return call(at, "object_split", [meta(args.owner, false, true), meta(args.prize, true), meta(at.split(args.prize), true)]);
+}
+
+/** @throws {never} */
+export function commitPicks(args: { readonly program: Address; readonly prize: Address; readonly owner: Address; readonly batch: number }): Built<Instruction> {
+  const at = prizeAddresses(args.program);
+  if (!inU32(args.batch)) return refused("outsideRange");
+  return call(at, "commit_picks", [
+    meta(args.owner, true, true),
+    meta(at.config(), false),
+    meta(args.prize, true),
+    meta(at.staging(args.prize, args.owner), true),
+    meta(at.batch(args.prize, args.batch), true),
+    meta(INSTRUCTIONS_SYSVAR, false),
+    meta(SYSTEM_PROGRAM, false),
+  ], u32Bytes(args.batch));
+}
+
+/** @throws {never} */
+export function withdrawUnused(args: {
+  readonly program: Address;
+  readonly prize: Address;
+  readonly owner: Address;
+  readonly mint: Address;
+  readonly tokenProgram?: Address;
+  readonly destination?: Address;
+  readonly split?: boolean;
+  readonly gross: bigint;
+}): Built<Instruction> {
+  const at = prizeAddresses(args.program);
+  const tokenProgram = args.tokenProgram ?? TOKEN_PROGRAM;
+  if (!inU64(args.gross)) return refused("outsideRange");
+  return call(at, "withdraw_unused", [
+    meta(args.owner, false, true),
+    meta(args.prize, true),
+    meta(args.mint, false),
+    meta(at.vault(args.prize), true),
+    meta(args.destination ?? tokenAccountAddress(args.owner, args.mint, tokenProgram), true),
+    meta(tokenProgram, false),
+    meta(args.split === false ? at.program : at.split(args.prize), false),
+  ], u64Bytes(args.gross));
 }
