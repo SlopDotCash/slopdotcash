@@ -22,7 +22,17 @@ describe("disclosure paid window", () => {
   });
 
   it(`names no window when no paid row has a real block time (${citation})`, () => {
-    const out = aggregateDisclosure({ rows: [paid(""), paid("2026-13-02T00:30:00Z")] });
+    // Feb 30 must not roll over to Mar 2, and a zone-less spelling names
+    // no instant at all.
+    const out = aggregateDisclosure({
+      rows: [
+        paid(""),
+        paid("2026-13-02T00:30:00Z"),
+        paid("2026-02-30T00:30:00Z"),
+        paid("2026-11-02T24:00:00Z"),
+        paid("2026-11-02T00:30:00"),
+      ],
+    });
     expect(out.firstAt).toBeNull();
     expect(out.lastAt).toBeNull();
   });
