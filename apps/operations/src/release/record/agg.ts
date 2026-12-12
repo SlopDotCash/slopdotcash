@@ -304,6 +304,12 @@ export function aggregateDisclosure(dInput: unknown) {
     .map((row) => asString(asRecord(row.observed)?.blockTime))
     .filter((time) => time !== "")
     .sort();
+  // The example signature must name a transfer: a blank or padded signature
+  // on the first paid row is not one, so take the first usable signature.
+  const exampleSignature =
+    paidRows
+      .map((row) => asString(asRecord(row.observed)?.signature).trim())
+      .find((signature) => signature !== "") ?? null;
   return {
     projectId: asString(d.projectId),
     month: asString(d.contributionMonth),
@@ -324,7 +330,7 @@ export function aggregateDisclosure(dInput: unknown) {
     platformFee: Boolean(totals.platformFeeTransfer),
     firstAt: times[0] ?? null,
     lastAt: times.at(-1) ?? null,
-    exampleSignature: asNullableString(asRecord(paidRows[0]?.observed)?.signature),
+    exampleSignature,
   };
 }
 
