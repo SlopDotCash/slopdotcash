@@ -258,6 +258,17 @@ collector counts it. A joint record is kept the same way when every source
 merged, every unit is assessed, and its source bindings and claims are
 unchanged. An unresolved or unmerged record whose digest changed is stale.
 
+A merged pull request's digest leaves out the comments and reviews made after
+the merge, and so does the evidence a new call shows the model and checks its
+reply against. A record's assessment, joint or not, is therefore checked
+without the later reviews it does not name, whether its digest matches or it
+is kept: a late review never voids it. An earlier producer was shown later
+reviews, so one its record does name stays in the check. It can only have tier
+`none` there, because a review after the merge is not eligible ([value
+inference](./valueInference.md), "A proposal is retained only with an allowed
+band, review bands only for eligible reviews, and citations found in the
+collected evidence"), so a late review earns nothing.
+
 ```quint
 type SourceRead = { recorded: str, observed: str, merged: bool, assessed: bool, sameOutcome: bool }
 pure def nodePins(pin: str, node: str): List[str] =
@@ -279,6 +290,21 @@ pure def lawOnlyMergedAssessmentIsKept(sourceRead: SourceRead): bool =
   not(sourceRead.merged and sourceRead.assessed) implies digestRead(sourceRead) == sourceRead.observed
 pure def lawMergedAssessmentIsKept(sourceRead: SourceRead): bool =
   (sourceRead.merged and sourceRead.assessed and sourceRead.sameOutcome) implies digestRead(sourceRead) == sourceRead.recorded
+type SourceReview = { reviewId: str, afterMerge: bool }
+pure def coveredReviews(reviews: List[SourceReview], assessedIds: List[str]): List[SourceReview] =
+  reviews.select(r => not(r.afterMerge) or assessedIds.includes(r.reviewId))
+pure def lawUnassessedLaterReviewIsLeftOut(sourceReviews: List[SourceReview], assessedIds: List[str],
+  laterReview: SourceReview): bool =
+  (laterReview.afterMerge and not(assessedIds.includes(laterReview.reviewId))) implies
+    coveredReviews(sourceReviews.append(laterReview), assessedIds) == coveredReviews(sourceReviews, assessedIds)
+pure def lawEveryOtherReviewIsCovered(sourceReviews: List[SourceReview], assessedIds: List[str]): bool =
+  sourceReviews.every(r => coveredReviews(sourceReviews, assessedIds).includes(r) or
+    (r.afterMerge and not(assessedIds.includes(r.reviewId))))
+pure val earlyReview: SourceReview = { reviewId: "r1", afterMerge: false }
+pure val lateReview: SourceReview = { reviewId: "r2", afterMerge: true }
+pure val sourceReviewsValues = Set(List(), List(earlyReview), List(earlyReview, lateReview))
+pure val assessedIdsValues = Set(List(), List("r1"), List("r1", "r2"))
+pure val laterReviewValues = Set(earlyReview, lateReview, { reviewId: "r3", afterMerge: true })
 pure val pinValues = Set("", "R_same", "R_other")
 pure val nodeValues = Set("R_same")
 pure val keptRead: SourceRead = { recorded: "d1", observed: "d2", merged: true, assessed: true, sameOutcome: true }

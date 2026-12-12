@@ -2,10 +2,10 @@ import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium } from "../../doctor.ts";
 import { parseAppDirResponse, planWebDevice, renderTerminalQr, runWebDevice } from "../../device-web.ts";
-import { planPackage, runPackage } from "../../package.ts";
+import { planPackage, runPackage, runPackageCommand } from "../../package.ts";
 import { parseInitArgs } from "../../pipeline.ts";
 import { detectTargetPresets } from "../../remote/presets.ts";
 import {
@@ -779,6 +779,32 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     });
     expect(liveEvery.ok).toBe(true);
     expect(liveEvery.steps.map((s) => s.step.target)).toEqual(["everything-dev", "everything-dev", "docker"]);
+
+    expect(await runPackageCommand(["--owner", "typo", everyDir])).toBe(2);
+    expect(await runPackageCommand(["--target", "rustt", everyDir])).toBe(2);
+    expect(await runPackageCommand(["--owner", "api", "--target", "docker", hybridDir])).toBe(2);
+    expect(await runPackageCommand(["--dry-run", "--owner", "api", "--target", "rust", hybridDir])).toBe(0);
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    expect(await runPackageCommand(["--json", "--owner", "typo", everyDir])).toBe(2);
+    expect(await runPackageCommand(["--json", "--owner", "api", "--target", "docker", hybridDir])).toBe(2);
+    const [typoJson, pairJson] = logged.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+    logged.mockRestore();
+    expect(typoJson).toMatchObject({ ok: false, steps: [], error: expect.stringContaining("--owner typo matches no packaging owner") });
+    expect(pairJson).toMatchObject({ ok: false, steps: [], error: expect.stringContaining("--owner api --target docker matches no packaging steps") });
+    expect(await runPackageCommand(["--dry-run", "--target", "docker", everyDir])).toBe(0);
+    expect(await runPackageCommand([makeTempDir("vs-pkg-empty-")])).toBe(0);
+
+    const dupDir = makeTempDir("vs-pkg-dup-");
+    writeJson(path.join(dupDir, "package.json"), { name: "dup-demo", type: "module", scripts: { build: "echo ok" } });
+    writeJson(path.join(dupDir, "vibestack.json"), { mode: "typescript", spec: { owners: { app: "apps/app" } } });
+    fs.mkdirSync(path.join(dupDir, "apps", "app"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dupDir, "apps", "app", "bos.app.ts"),
+      'export const bosApp = { id: "demo-plugin", contract: {}, mounts: [{ route: "/demo" }] };\n',
+      "utf8",
+    );
+    expect(planPackage(dupDir).map((step) => step.owner)).not.toContain(".");
+    expect(await runPackageCommand(["--dry-run", "--owner", ".", dupDir])).toBe(0);
 
     const helpRes = await runSpecCli(["--help"], hybridDir);
     expect(helpRes.stdout).toContain("package");

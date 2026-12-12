@@ -1,11 +1,11 @@
-// spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"
+// spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { type Coverage, type Journal, type Revision as Row, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { journalFile } from "../kernels/records/ids.vibe"
 import { projected, storeOf, viewLedger } from "../journal/ledger.vibe"
 import type { Registry } from "../client/snapshot/checks.vibe"
 import { isMember, publicTotal } from "../../gen/points__journal.effect.vibe"
-import { maxIndexBytes, maxRevisions, maxShardBytes, pointsRule, shardCount, shardPath } from "../client/journal.vibe"
+import { collectedThroughOf, maxIndexBytes, maxRevisions, maxShardBytes, pointsRule, shardCount, shardPath } from "../client/journal.vibe"
 
 export error ProjectionInvalid { message: string }
 export error ProjectionUnavailable { path: string; message: string }
@@ -70,6 +70,7 @@ function summaryText(journal: Journal, indexDigest: string, found: ReadonlyArray
     schemaVersion: "1",
     ruleVersion: journal.ruleVersion,
     generatedAt: journal.generatedAt,
+    collectedThrough: collectedThroughOf(journal.coverage),
     indexDigest,
     totals: { contributors: ranked.length, points: ranked.reduce((sum, member) => sum + member.total, 0) },
     contributors: ranked.map((member) => ({ actor: { id: member.id, login: member.login }, total: member.total })),

@@ -53,6 +53,7 @@ schema HeldRow {
 }
 
 export effect function vaultAsset(deployment: PaymentDeployment) {
+  if (deployment.family === "evm" && deployment.asset !== undefined) return deployment.asset
   const row = try first(SnapshotRow, sql`SELECT asset_address, asset_decimals FROM vault_snapshots WHERE project_id = ${deployment.projectId} AND network = ${deployment.network} AND vault = ${deployment.vault}`)
   if (row === undefined) throw refused("Finalized vault asset snapshot required")
   return { address: row.asset_address, decimals: row.asset_decimals } satisfies VaultAsset

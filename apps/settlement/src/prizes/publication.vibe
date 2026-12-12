@@ -1,10 +1,11 @@
 // spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
 import { first, sql } from "@repo/platform/d1"
 import { handleRaw } from "@repo/platform/http"
+import { address } from "@repo/platform/chain/solana"
 import { publishedChunks } from "../chain/evm/prizeState.ts"
 import { getPaymentsProjectsByIdMonthlyByPeriodAuthorizationByNetwork as refusals } from "../client/refusals.vibe"
 import { parityAnswer } from "../referrals/refusals.vibe"
-import { prizeAttestation } from "./client.vibe"
+import { PrizeAward, prizeAttestation } from "./client.vibe"
 
 schema SignedRow {
   readonly kind: "split" | "picks"
@@ -15,7 +16,16 @@ schema SignedRow {
   readonly attestation: string
 }
 
+schema SolanaAttestation {
+  readonly signature: string
+  readonly root: string
+  readonly signer: string
+}
+
+const StoredAttestation = Schema.fromJsonString(SolanaAttestation)
+const StoredAwards = Schema.fromJsonString(Schema.Array(PrizeAward))
 const vaultPattern = /^0x[0-9a-fA-F]{40}$/u
+const sequencePattern = /^[1-9][0-9]{0,9}$/u
 const prizeNetworks: ReadonlyArray<string> = ["base-mainnet", "robinhood-mainnet"]
 const unavailable = { status: 404, error: "prize_attestation_unavailable", headers: refusals.monthlyAuthorizationUnavailable.headers } as const
 
@@ -34,11 +44,39 @@ effect function readSigned(vault: string, network: string) {
   }
 }
 
-effect function published(params: Readonly<Record<string, string>>) {
-  const vault = (params.vault ?? "").toLowerCase()
+effect function readSolana(vault: string, sequence: number | undefined) {
+  const chosen = sequence === undefined ? sql`` : sql` AND sequence = ${sequence}`
+  const row = try first(SignedRow, sql`SELECT kind, sequence, entries, total, count, attestation FROM prize_award_lists WHERE network = 'solana-mainnet' AND vault = ${vault} AND status = 'signed'${chosen} ORDER BY sequence DESC LIMIT 1`)
+  if (row === undefined) return undefined
+  const entries = Schema.decodeUnknownEffect(StoredAwards)(row.entries) catch () => undefined
+  const attestation = Schema.decodeUnknownEffect(StoredAttestation)(row.attestation) catch () => undefined
+  if (entries === undefined || attestation === undefined) return undefined
+  return { kind: row.kind, sequence: row.sequence, entries, total: row.total, count: row.count, root: attestation.root, attestation: attestation.signature, signer: attestation.signer }
+}
+
+type Target = { readonly kind: "evm"; readonly vault: string; readonly network: string } | { readonly kind: "solana"; readonly vault: string; readonly sequence: number | undefined }
+
+function targetOf(params: Readonly<Record<string, string>>, query: URLSearchParams): Target | undefined {
   const network = params.network ?? ""
-  if (!vaultPattern.test(vault) || !prizeNetworks.includes(network)) return parityAnswer(refusals.notFoundPrivateNoStore)
-  const saved = readSigned(vault, network) catch effect (error) => {
+  const given = params.vault ?? ""
+  if (network === "solana-mainnet") {
+    const asked = query.get("sequence")
+    if (address(given) !== given || (asked !== null && !sequencePattern.test(asked))) return undefined
+    return { kind: "solana", vault: given, sequence: asked === null ? undefined : Number(asked) }
+  }
+  const vault = given.toLowerCase()
+  return vaultPattern.test(vault) && prizeNetworks.includes(network) ? { kind: "evm", vault, network } : undefined
+}
+
+effect function readTarget(target: Target) {
+  if (target.kind === "solana") return try readSolana(target.vault, target.sequence)
+  return try readSigned(target.vault, target.network)
+}
+
+effect function published(params: Readonly<Record<string, string>>, query: URLSearchParams) {
+  const target = targetOf(params, query)
+  if (target === undefined) return parityAnswer(refusals.notFoundPrivateNoStore)
+  const saved = readTarget(target) catch effect (error) => {
     try Effect.logError("payments API failure", error._tag)
     return null
   }
@@ -47,4 +85,4 @@ effect function published(params: Readonly<Record<string, string>>) {
   return HttpServerResponse.jsonUnsafe(saved, { status: 200, headers: unavailable.headers })
 }
 
-export const prizeRoutes = handleRaw(prizeAttestation, (input) => published(input.params))
+export const prizeRoutes = handleRaw(prizeAttestation, (input) => published(input.params, input.query))

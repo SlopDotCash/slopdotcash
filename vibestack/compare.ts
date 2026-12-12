@@ -92,7 +92,11 @@ export function copyLocalImports(
     seen.add(from);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     const importedText = fs.readFileSync(from, "utf8");
-    if (!fs.existsSync(dest)) fs.writeFileSync(dest, importedText);
+    if (fs.existsSync(dest)) {
+      if (fs.readFileSync(dest, "utf8") !== importedText) {
+        throw new Error(`local import collision: ${from} and the file already copied to ${dest} differ`);
+      }
+    } else fs.writeFileSync(dest, importedText);
     copyLocalImports(importedText, path.dirname(from), path.dirname(dest), seen, resolvedBound);
   }
 }

@@ -203,6 +203,10 @@ function contextOf(served: ReadonlyArray<PaymentDeployment>, network: string, va
     : { programId: deployment.programId, projectPda: deployment.projectPda, networkDomain: deployment.networkDomain }
 }
 
+function prizeTarget(listed: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
+  return listed.some((deployment) => deployment.family === "solana" && deployment.kind === "prize" && deployment.network === network && deployment.vault === vault)
+}
+
 effect function optionalDeployments() {
   return (try PaymentDeployments).served() catch () => undefined
 }
@@ -258,8 +262,9 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const signed = typeof transaction === "string" && transaction.length <= transactionLimit && transactionPattern.test(transaction) ? transaction : undefined
   if (step === "complete" && signed === undefined) throw refused(rows.invalidRequestS400)
   const attesters = try SolanaAttesters
-  if (attesters.ordinary === undefined && attesters.privateScope === undefined) throw refused(rows.identityAttesterUnavailable)
-  const served = step === "prepare" ? try optionalDeployments() : []
+  if (attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined) throw refused(rows.identityAttesterUnavailable)
+  const listed = try optionalDeployments()
+  const served = step === "prepare" ? listed : []
   const now = try Clock.currentTimeMillis
   const by = actor.githubId
   const scope: Scope<Readiness, D1Error | RowMismatch, D1> = {
@@ -284,12 +289,15 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const plan = solanaPlan(sent.loaded, request)
   if (!plan.accepted) throw solanaRefusal(sent.state, by, step, served !== undefined)
   const caseId = caseOf(sent.loaded.found.ledger)
-  const fetcher = caseId === undefined ? attesters.ordinary : attesters.privateScope
-  if (fetcher === undefined) throw refused(rows.identityAttesterUnavailable)
   const ready = plan.admitted ? try admittedPayment(scope, rows) : sent.loaded.found.payment
   if (ready === undefined) return try die(new Error("a ready Solana binding has no open payout attempt"))
+  const prize = prizeTarget(listed ?? [], ready.network, ready.vault)
+  if (prize && caseId !== undefined) throw refused(rows.bindingPendingOrRejected)
+  const fetcher = prize ? attesters.prize : caseId === undefined ? attesters.ordinary : attesters.privateScope
+  if (fetcher === undefined) throw refused(rows.identityAttesterUnavailable)
   const bindingContext = step === "prepare" ? contextOf(served ?? [], ready.network, ready.vault) : undefined
-  const answer = attest(fetcher, { step: step === "prepare" ? "pay" : "complete-bind", privateScope: caseId !== undefined, payment: ready, transaction: step === "complete" ? signed : undefined }) catch effect (error) => match (error) {
+  const attesterStep = prize ? (step === "prepare" ? "prize/bind" : "prize/complete-bind") : step === "prepare" ? "pay" : "complete-bind"
+  const answer = attest(fetcher, { step: attesterStep, privateScope: caseId !== undefined, payment: ready, transaction: step === "complete" ? signed : undefined }) catch effect (error) => match (error) {
     when AttesterRefused: throw refused(rows.bindingPendingOrRejected);
     when AttesterUnavailable: throw refused(rows.paymentsUnavailable);
     default: throw error;

@@ -1,15 +1,17 @@
-// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/frontend/presentation.md, "The campaign keeps one stable accessible heading and respects reduced motion"; spec/frontend/presentation.md, "Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { Button, cn, SegmentedControl, shell } from "@repo/ui";
 import { Plus } from "lucide-react";
-import { emptyProjectsText, type ProjectsView, projectsViewChanges, showsNoProjects } from "../../../gen/frontend__poolListing.ts";
+import { emptyProjectsText, type ProjectsView, projectsViewChanges, projectsViewHeading, showsNoProjects } from "../../../gen/frontend__poolListing.ts";
 import { audienceChanges, type HomeAudience } from "../../../gen/frontend__presentation.ts";
 import type { PoolRead } from "../../../gen/frontend__projections.ts";
+import { readShowsRows } from "../../../gen/ui__status.ts";
 import { pageOrigin } from "../../platform/environment.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { navigateWithin, useAddress } from "../../app/useAddress.ts";
 import { journeyAddress, journeyOf, journeys } from "./audience.ts";
 import { CampaignHeading } from "./CampaignHeading.tsx";
 import { CommunityRows } from "./CommunityRows.tsx";
+import { HomeStandings, type HomeStandingsProps } from "./HomeStandings.tsx";
 import { InstallPanel } from "./InstallPanel.tsx";
 import { homeProjects, homeSections, type ListedProject, projectsViewAddress, projectsViewAt, projectsViews, type Shown } from "./listing.ts";
 import { ListedRead, ProjectGrid, sectionHeading, sectionTitle, tierNote, tierTitle } from "./ProjectCards.tsx";
@@ -28,6 +30,7 @@ export type ProjectsChoice = {
 };
 
 export type HomeViewProps = HomeReads & ProjectsChoice & {
+  standings: HomeStandingsProps;
   origin: string;
   journey: HomeAudience;
   onJourney: (journey: HomeAudience) => void;
@@ -62,8 +65,10 @@ const projectsViewOptions = projectsViews.map((option) => ({ value: option, labe
 const isProjectsView = (value: string): value is ProjectsView => projectsViews.some((option) => option === value);
 
 function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoice) {
-  const listed = projects.value ?? [];
+  const loading = funding === "PoolLoading";
+  const listed = readShowsRows(projects.status) && !loading ? projects.value ?? [] : [];
   const { featured, community } = homeSections(listed, view);
+  const heading = projectsViewHeading(community.length);
   return (
     <section id="projects" aria-labelledby="home-projects-title" className="py-24">
       <div className={sectionHeading}>
@@ -76,14 +81,7 @@ function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoic
           </a>
         </Button>
       </div>
-      <SegmentedControl
-        aria-label="Choose which projects to list"
-        options={projectsViewOptions}
-        value={view}
-        onValueChange={(value) => isProjectsView(value) && onView(value)}
-        className="-mt-4 mb-10"
-      />
-      <ListedRead read={projects} loading={funding === "PoolLoading"}>
+      <ListedRead read={projects} loading={loading}>
         {showsNoProjects(funding, featured.length + community.length) ? <p className={tierNote}>{emptyProjectsText(view, homeProjects(listed, "AllProjects").length)}</p> : null}
         {featured.length > 0 ? (
           <section aria-labelledby="featured-projects">
@@ -93,15 +91,29 @@ function Projects({ projects, funding, view, onView }: HomeReads & ProjectsChoic
             <ProjectGrid projects={featured} />
           </section>
         ) : null}
-        <div className={featured.length > 0 && community.length > 0 ? "mt-12" : undefined}>
-          <CommunityRows key={view} projects={community} />
-        </div>
       </ListedRead>
+      <section aria-labelledby={heading ? "community-projects" : undefined} className={featured.length > 0 ? "mt-12" : undefined}>
+        <div className="mb-5 flex flex-wrap gap-2">
+          {heading ? (
+            <h3 id="community-projects" className="flex items-center text-2xl font-bold tracking-tighter text-muted-foreground normal-case sm:text-4xl md:text-5xl">
+              {heading}
+            </h3>
+          ) : null}
+          <SegmentedControl
+            aria-label="Choose which projects to list"
+            options={projectsViewOptions}
+            value={view}
+            onValueChange={(value) => isProjectsView(value) && onView(value)}
+            className="ml-auto max-sm:*:px-1"
+          />
+        </div>
+        <CommunityRows key={view} projects={community} />
+      </section>
     </section>
   );
 }
 
-export function HomeView({ projects, funding, view, onView, origin, journey, onJourney, onCopy }: HomeViewProps) {
+export function HomeView({ projects, funding, view, onView, standings, origin, journey, onJourney, onCopy }: HomeViewProps) {
   return (
     <>
       <SponsoredPoolsNotice />
@@ -113,12 +125,14 @@ export function HomeView({ projects, funding, view, onView, origin, journey, onJ
         </section>
         <SecurityOffers projects={projects} />
         <Projects projects={projects} funding={funding} view={view} onView={onView} />
+        <HomeStandings {...standings} />
       </main>
     </>
   );
 }
 
 export type HomePageProps = HomeReads & {
+  standings: HomeStandingsProps;
   runtime: PageRuntime;
 };
 

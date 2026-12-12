@@ -337,10 +337,16 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const productionReads = seen.map((request) => request.method)
     try site({ "https://slop.cash/api/v1/payments/projects/slopdotcash/vault": { status: 200, body: try vault(hourAgo) } })
     const staleVault = try watched(productionWatch())
+    const futureAt = try isoAt(now + 3_600_000)
+    try site({ "https://slop.cash/api/v1/payments/projects/slopdotcash/vault": { status: 200, body: try vault(futureAt) } })
+    const futureVault = try watched(productionWatch())
+    const skewedAt = try isoAt(now + 60_000)
+    try site({ "https://slop.cash/api/v1/payments/projects/slopdotcash/vault": { status: 200, body: try vault(skewedAt) } })
+    const skewedVault = try watched(productionWatch())
     try site({ "https://identity.slop.cash/v1/oauth/authorize": { status: 400, body: JSON.stringify({ error: "other" }) }, "https://slop.cash/api/v1/projects": { status: 200, body: JSON.stringify({ schemaVersion: "1", projects: [] }) } })
     const broken = try watched(productionWatch())
     const intakeFailed = "private request intake"
-    try Effect.try(() => assert.deepStrictEqual({ fresh, stale, disabled, unavailable, intakeReads, healthy, productionReads, staleVault: staleVault.filter((result) => !result.ok), broken: broken.filter((result) => !result.ok) }, {
+    try Effect.try(() => assert.deepStrictEqual({ fresh, stale, disabled, unavailable, intakeReads, healthy, productionReads, staleVault: staleVault.filter((result) => !result.ok), futureVault: futureVault.filter((result) => !result.ok), skewedVault: skewedVault.filter((result) => !result.ok), broken: broken.filter((result) => !result.ok) }, {
       fresh: [{ ok: true, check: intakeFailed, detail: "HTTP 200 (0 ms)" }],
       stale: [{ ok: false, check: intakeFailed, detail: "Optional trace intake observation is older than three hours; the hourly Worker renewal is not landing." }],
       disabled: [{ ok: false, check: intakeFailed, detail: "Optional trace intake is not enabled; GitHub contribution remains open." }],
@@ -356,6 +362,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       productionReads: ["GET", "GET", "GET", "GET", "GET"],
       staleVault: [{ ok: false, check: "vault slopdotcash base-mainnet 0x6c1297c3b96a00347cb501f572cb5811c2a8ed36", detail: `stale: observed ${hourAgo}, age 60 min (limit 30 min)` }],
+      skewedVault: [],
+      futureVault: [{ ok: false, check: "vault slopdotcash base-mainnet 0x6c1297c3b96a00347cb501f572cb5811c2a8ed36", detail: `observed in the future: observed ${futureAt}, age -60 min (limit 30 min)` }],
       broken: [
         { ok: false, check: "identity sign-in", detail: "identity did not return its invalid-link refusal" },
         { ok: false, check: "registry api", detail: "Registry response has no projects" },

@@ -11,7 +11,7 @@ import { formatDateTime } from "../../../app/format.ts";
 import { deploymentOf } from "../../../wallets/owner/commitmentCalls.ts";
 import { formatDate } from "../../projects/summary.ts";
 import { AwardAmounts } from "./AwardAmounts.tsx";
-import { amountText, awardPresentation, editableUnits, isCut, isoOf, parsedGross, secondsOf, sumOf } from "./month.ts";
+import { amountText, awardPresentation, editableUnits, isCut, isoOf, parsedGross, poolFeePercent, secondsOf, sumOf } from "./month.ts";
 
 export type AllocationChangeRequest = {
   readonly githubUserId: string;
@@ -193,7 +193,7 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
                 key={row.githubUserId}
                 title={row.login}
                 detail={`Proposed ${amount(row.proposedGrossBase)}`}
-                trailing={<AwardAmounts gross={amount(row.grossBase)} net={amount((BigInt(row.grossBase) - fee).toString())} fee={amount(fee.toString())} />}
+                trailing={<AwardAmounts gross={amount(row.grossBase)} net={amount((BigInt(row.grossBase) - fee).toString())} fee={amount(fee.toString())} feePercent={poolFeePercent(view.period)} />}
                 actions={
                   state.manages && !state.month.fixed ? (
                     <AllocationEditor row={row} view={view} state={state} draft={draftOf(row)} busy={busy} saved={savedActor === row.githubUserId} onDraft={setDraft(row.githubUserId)} onSave={onSave} />
@@ -237,7 +237,7 @@ function FinalAwards({ view, run, state, busy = false, onReserve, commitment }: 
             <ListItem
               key={award.githubUserId}
               title={award.login}
-              detail={<AwardAmounts gross={amount(award.grossBase)} net={amount(award.netBase)} fee={amount(award.feeBase)} />}
+              detail={<AwardAmounts gross={amount(award.grossBase)} net={amount(award.netBase)} fee={amount(award.feeBase)} feePercent={poolFeePercent(view.period)} />}
               trailing={<Status presentation={awardPresentation(award.state)} />}
               actions={
                 reservable && award.state === "awaiting-reservation" ? (

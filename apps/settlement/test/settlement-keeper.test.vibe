@@ -1469,6 +1469,8 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     const replacement = { award: outcomeOf(replaced, payAward)?.state, sent: chain.sent.size, reread: statusAt >= 0 && statusAt < rereadAt && rereadAt < sentAt }
     if (second === undefined) return try die(new Error("No Solana replacement after finalized failure"))
     chain.statuses.set(second, { failed: false, finalized: true })
+    chain.landed.set(second, { failed: false, charge: -RENT })
+    const risen = (try solanaRun(10)).results.map((result) => result.error)
     chain.landed.set(second, { failed: false, charge: FEE + RENT })
     chain.accounts.set(payAwardAddress, awardAccount(true))
     const paid = try solanaRun(10)
@@ -1499,6 +1501,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
       replacement,
       paid: outcomeOf(paid, payAward)?.state,
       settledRows,
+      risen,
       months: [monthState(oneLeaf), afterOne, monthState(rest), chain.sent.size - sentBefore - afterOne],
     }, {
       wrong: { result: [["deployment", "unavailable", "preflight"]], seedReads: 0, sent: 0 },
@@ -1509,6 +1512,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
       replacement: { award: "submitted", sent: 2, reread: true },
       paid: "awaiting-payment-index",
       settledRows: [[(FEE + RENT).toString(), FEE.toString()], [(FEE + RENT).toString(), (FEE + RENT).toString()]],
+      risen: ["Unreconciled native balance change"],
       months: ["execution-checked", 1, "execution-checked", 4],
     })
   })

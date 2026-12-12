@@ -6,7 +6,7 @@ import type { VibestackContext } from "../../context/vibestack.vibe"
 import { escapeAttr } from "../../review/prompt.vibe"
 import type { Evidence } from "../evidence/types.vibe"
 import { valueAdditionCount, valueDeletionCount } from "../proofs/changes.vibe"
-import { lockedMergedEvidence, validateWorkUnitPartition } from "../workUnits/prepare.vibe"
+import { lockedMergedEvidence, lockedWorkUnitEvidence, validateWorkUnitPartition } from "../workUnits/prepare.vibe"
 import type { Policy, WorkUnitEvidence } from "../workUnits/types.vibe"
 import type { Output, Prompt } from "../../route/route.vibe"
 import { type CollectedEvidence, type ProposalTier, type ReviewAward, type ReviewTier, type ValueProposal, tierBand, validJointUnits, validProposal } from "../../../gen/slopbot__valueInference.effect.vibe"
@@ -639,13 +639,14 @@ export effect function singleValueCall(evidence: Evidence, policy: Policy, vibes
   ]
   return {
     prompt: { system: valueSystemPrompt + model.systemSuffix, policy: framedPolicyText(policy.text), item: itemParts.join("\n\n") },
-    output: { name: "slop_value_assessment", effort: singleEffortOf(locked), schema: valueAssessmentSchema, validate: (value: unknown) => validateEvidenceAssessment(value, evidence), explain: (value: unknown) => explainEvidenceAssessment(value, evidence), sizeBand: (verdict: ValueAssessment) => sizeBandOf(verdict) },
+    output: { name: "slop_value_assessment", effort: singleEffortOf(locked), schema: valueAssessmentSchema, validate: (value: unknown) => validateEvidenceAssessment(value, locked), explain: (value: unknown) => explainEvidenceAssessment(value, locked), sizeBand: (verdict: ValueAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<ValueAssessment>
 }
 
 export effect function jointValueCall(group: WorkUnitEvidence, vibestack?: VibestackContext) {
-  const model = try valueModelSource(group)
-  const urls = group.sources.flatMap(({ evidence: source }) => lockedMergedEvidence(source).evidenceUrls)
+  const locked = lockedWorkUnitEvidence(group)
+  const model = try valueModelSource(locked)
+  const urls = locked.sources.flatMap(({ evidence: source }) => source.evidenceUrls)
   const nonce = sha256Of(model.item).slice(0, 16)
   const specSection = vibestackEvidenceSection(vibestack, nonce)
   const itemParts = [
@@ -655,6 +656,6 @@ export effect function jointValueCall(group: WorkUnitEvidence, vibestack?: Vibes
   ]
   return {
     prompt: { system: valueSystemPrompt + model.systemSuffix + jointInstructions, policy: jointPolicyBlock(group), item: itemParts.join("\n\n") },
-    output: { name: "slop_joint_value_assessment", effort: "high", schema: workUnitSchema, validate: (value: unknown) => validateWorkUnitAssessment(value, group), explain: (value: unknown) => explainWorkUnitAssessment(value, group), sizeBand: (verdict: WorkUnitAssessment) => sizeBandOf(verdict) },
+    output: { name: "slop_joint_value_assessment", effort: "high", schema: workUnitSchema, validate: (value: unknown) => validateWorkUnitAssessment(value, locked), explain: (value: unknown) => explainWorkUnitAssessment(value, locked), sizeBand: (verdict: WorkUnitAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<WorkUnitAssessment>
 }

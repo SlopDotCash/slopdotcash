@@ -374,11 +374,11 @@ export async function solanaValidator(options: ValidatorOptions = {}): Promise<V
   }
 }
 
-export async function sbfBuild(root: string, manifest: string): Promise<ProgramBuild> {
+export async function sbfBuild(root: string, manifest: string, options: { readonly features?: ReadonlyArray<string> } = {}): Promise<ProgramBuild> {
   const directory = await mkdtemp(join(tmpdir(), "slop-sbf-"));
   const close = supervised(() => rm(directory, { recursive: true, force: true }));
   try {
-    await exec("cargo", ["build-sbf", "--manifest-path", join(root, manifest), "--tools-version", sbfTools, "--sbf-out-dir", directory, "--", "--locked"], {
+    await exec("cargo", ["build-sbf", "--manifest-path", join(root, manifest), "--tools-version", sbfTools, "--sbf-out-dir", directory, ...(options.features ?? []).flatMap((feature) => ["--features", feature]), "--", "--locked"], {
       cwd: root,
       env: { ...childEnvironment(["CARGO_HOME", "RUSTUP_HOME"]), CARGO_TARGET_DIR: join(root, ".cache", "target") },
       maxBuffer: 64 * 1024 * 1024,

@@ -361,6 +361,72 @@ Do these steps in order, once for Base and once for Robinhood Chain.
    `prizeVaultsFromSite: "https://slop.cash"` in its config so it reads the
    registered prize vaults from the site instead of a hand-written list.
 
+Immediately after the `wrangler secret put` that creates a new prize Worker,
+in the same sitting and before any further release of `main`, run one plain
+`npx wrangler deploy` of a placeholder that only declares its Durable Object
+class (`PaymentSignerJournal` for an attester, `PrizeSplitSignerJournal` for a
+split signer); the release then replaces it. The reason: `wrangler secret put` creates the Worker, from then on every release publishes
+it unpinned as a versioned upload, and Cloudflare refuses that upload (code
+10211) until the Durable Object class exists, which fails the attester
+publication and the static site. This
+is the 8 December 2026 lesson, met by all four EVM prize Workers.
+
+### Solana prize program operations
+
+The `slop-prize` program is deployed by `docs/solana-prize-deploy-runbook.md`.
+Its two Workers are `slop-prizes-solana-mainnet-attester` (the identity
+authority; it prepares wallet bindings and records committed awards) and
+`slop-prize-solana-mainnet-split-signer` (signs ready split and picks lists;
+no HTTP input). Do these steps in order.
+
+1. Make the two keys with the runbook's signing tool and store each seed
+   straight into its Worker by hidden input, printing only the public key:
+   `npx wrangler secret put SOLANA_SIGNER_SEED --name slop-prizes-solana-mainnet-attester < ~/slop-prize-keys/identity.seed`
+   and
+   `npx wrangler secret put SOLANA_SPLIT_SIGNER_SEED --name slop-prize-solana-mainnet-split-signer < ~/slop-prize-keys/split.seed`,
+   with `CLOUDFLARE_ACCOUNT_ID` set to the Eliza Labs account. Store
+   `PAYMENT_RPC_URLS` (with a `solana-mainnet` entry) on both the same way.
+   The escrow identity authority
+   `Eq6tYrPnkhj3hLmSZUL9xUWjkZ3Y5j3naBAJyQyKMYzS`, the prize identity
+   authority and the split signer are three different keys, and neither
+   prize key is the registrar or the fee recipient: the release refuses a
+   plan otherwise.
+2. Immediately after each `wrangler secret put` above, in the same sitting
+   and before any further release of `main`, give that Worker the one plain
+   placeholder deploy described above: `secret put` creates the Worker, from
+   then on every release publishes it unpinned as a versioned upload, and
+   Cloudflare refuses that upload (code 10211) until the Durable Object class
+   exists, which fails the attester publication and the static site.
+3. Hold SOL: the identity authority pays the fee and rent of every wallet
+   binding, about 0.0015 SOL each; the keeper pays about 0.0006 SOL per award
+   committed, plus the rent of its staging account while a split is staged,
+   which `close_staging` and `propose_split` return.
+4. Open the reviewed-record pull request: it adds the program to
+   `REVIEWED_SOLANA_PRIZE_PROGRAMS` in `packages/platform/src/chain/reviewed.ts`
+   (program ID, source commit, code SHA-256, registrar, identity authority,
+   split signer, fee recipient, network domain, binding delay) with a test
+   that the record's `codeSha256` equals the SHA-256 of the CI-built program
+   artifact at the record's `sourceCommit`. The site needs no configuration
+   change: the release binds `PRIZE_SOLANA_IDENTITY_ATTESTER` to the site
+   once the Solana prize attester runs with pins, and drops that binding from
+   `apps/app/wrangler/pages.production.jsonc` if one is written there. Until
+   the record is released the two Workers run with no pins and no schedule,
+   their secrets stay optional, and the release never creates them.
+   Removing a program from `REVIEWED_SOLANA_PRIZE_PROGRAMS` refuses every
+   release while any registered prize of that program is still in the
+   registry snapshot, so retire a program only after its prizes are delisted.
+5. Give the Solana keeper on toonbox `prizeVaultsFromSite: "https://slop.cash"`
+   (or a `prizeVaults` entry whose `network` is `solana-mainnet` and whose
+   `vault` is the base58 prize address) and, if wanted, `prizePerRun`, the
+   bound on prize transactions per run (default `perRun`). The keeper key
+   must hold no role on the prize: not the identity authority, split signer,
+   owner, registrar or fee recipient. Its `gas.perTransaction` must cover the
+   network fee plus a rent quote of 437 bytes for each writable account a
+   transaction creates.
+6. A split left uncommitted 24 hours after its 72-hour review fails the
+   keeper run on purpose (`split_uncommitted`), so the run pages until it is
+   committed.
+
 ### Token-2022 owner vault setup upgrade (28 October 2026)
 
 The owner approved this exact program upgrade.
@@ -1243,8 +1309,9 @@ watches those Worker logs. The hourly
 (`node apps/operations/dist/programs/main.js watch production`, on `main` only)
 detects one consequence from outside: it reads every vault in the public
 registry and fails when its cached finalized snapshot from
-`GET /api/v1/payments/projects/<id>/vault` is missing or older than the
-`staleAfterMs` that the response publishes. It also
+`GET /api/v1/payments/projects/<id>/vault` is missing, older than the
+`staleAfterMs` that the response publishes, or observed more than five
+minutes in the future (beyond the allowed clock skew). It also
 fails when `https://slop.cash/`, `GET /api/v1/projects` or
 `https://slopbot.slop.cash/health` returns a non-2xx status or does not answer
 within 20 seconds. It does not retry, uses no credentials, reads no chain RPC

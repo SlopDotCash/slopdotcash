@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
 import type { LinkReportsViewProps } from "./LinkReports.tsx";
 
@@ -37,7 +37,7 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
       await expect(screen.queryByRole("region", { name: "Verify a GitHub report" })).toBeNull();
       try {
         window.location.hash = "security-link";
-        await expect(await screen.findByRole("region", { name: "Verify a GitHub report" })).toBeVisible();
+        await waitFor(() => expect(screen.getByRole("region", { name: "Verify a GitHub report" })).toBeVisible());
       } finally {
         window.history.replaceState(null, "", window.location.pathname + window.location.search);
       }
@@ -46,7 +46,7 @@ export const meta: ComponentMeta<LinkReportsViewProps> = {
     Manual: async () => {
       onRecord.mockClear();
       await userEvent.click(screen.getByRole("button", { name: "Link report" }));
-      await expect(screen.getByRole("region", { name: "Link a GitHub report" })).toBeVisible();
+      await waitFor(() => expect(screen.getByRole("region", { name: "Link a GitHub report" })).toBeVisible());
       const record = screen.getByRole("region", { name: "Import" });
       await userEvent.type(within(record).getByLabelText("GitHub advisory ID"), "GHSA-3c4f-5g6h-7j8m");
       await userEvent.type(within(record).getByLabelText("Reporter ID"), "900000123");

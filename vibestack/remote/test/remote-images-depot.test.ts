@@ -6,7 +6,7 @@ import path from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import { type BoxFacts } from "../adopt.ts";
-import { depotPaths, forgetOldState, gcDepot, openDepot, upkeep } from "../depot.ts";
+import { depotPaths, dirOfSlug, forgetOldState, gcDepot, openDepot, slugOf, upkeep } from "../depot.ts";
 import { afterRun, debt, describeImage, imageName, imageOf, recordImage, saveDue, saveImage, type ImageDebt, type ImageFacts } from "../image.ts";
 import { withLock } from "../lock.ts";
 import { loadMachine } from "../machine.ts";
@@ -355,6 +355,20 @@ describe("depot", () => {
     expect(await gcDepot(root, Date.now())).toEqual({ freedBytes: 4 + 6 * GB, finished: true });
     expect(left()).toEqual([["action-big.json.zst", "action-new.json.zst"], ["a.tar.zst", "b.tar.zst", "f00d-manifest.json", "f00d-meta.json", "f00d.tar.zst"], true]);
     expect(await gcDepot(root, Date.now())).toBeNull();
+  });
+
+  it("never pools a spec cache whose directory name would slug-collide with another directory", async () => {
+    expect(dirOfSlug(slugOf("a/b/.spec-cache"))).toBe("a/b/.spec-cache");
+    expect(dirOfSlug(slugOf("a~b/.spec-cache"))).not.toBe("a~b/.spec-cache");
+    expect(dirOfSlug("a\\..\\..~.spec-cache")).toBeNull();
+    expect(dirOfSlug("a b~.spec-cache")).toBeNull();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-slug-"));
+    dirs.push(root);
+    const paths = depotPaths({ root: path.join(root, "depot"), store: "copied" }, "r");
+    const worktree = path.join(root, "wt");
+    write(worktree, "a~b/.spec-cache/action-0123456789abcdef01234567.json.zst", "result");
+    expect(await harvest(paths, worktree, "copied", "rw")).toBe(0);
+    expect(fs.existsSync(path.join(paths.pool, "a~b~.spec-cache"))).toBe(false);
   });
 
   it("copies spec results where the depot is on another device, whole and with their times, and takes none back that it forgot", async () => {

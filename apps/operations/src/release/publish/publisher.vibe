@@ -48,7 +48,7 @@ interface SiteBinding {
 
 interface PublishedAttesters {
   readonly networks: ReadonlyArray<string>
-  readonly bound: ReadonlyArray<{ readonly network: string; readonly service: string }>
+  readonly bound: ReadonlyArray<{ readonly network: string; readonly service: string; readonly role: Attester["role"] }>
 }
 
 interface Published {
@@ -130,7 +130,12 @@ const attesterBindings: { readonly [E in Environment]: { readonly [network: stri
   },
 }
 
-const reservedBindings: ReadonlySet<string> = new Set(Object.values(attesterBindings).flatMap((tier) => Object.values(tier).flatMap((pairs) => pairs.map(([binding]) => binding))))
+const prizeAttesterBindings: typeof attesterBindings = {
+  Production: { "solana-mainnet": [["PRIZE_SOLANA_IDENTITY_ATTESTER", "SolanaBinding"]] },
+  Staging: {},
+}
+
+const reservedBindings: ReadonlySet<string> = new Set([attesterBindings, prizeAttesterBindings].flatMap((tiers) => Object.values(tiers).flatMap((tier) => Object.values(tier).flatMap((pairs) => pairs.map(([binding]) => binding)))))
 
 function refused(message: string) {
   return new ConfigRefused({ message })
@@ -236,9 +241,8 @@ function siteVars(project: PagesProject, site: Reviewed, scannerKey: string, env
 }
 
 function siteServices(site: Reviewed, environment: Environment, published: Published, bound: PublishedAttesters["bound"]) {
-  const tier = attesterBindings[environment]
   const kept: SiteBinding[] = (site.file.services ?? []).filter((binding) => !reservedBindings.has(binding.binding))
-  const attesters = bound.flatMap(({ network, service }) => (tier[network] ?? []).map(([binding, entrypoint]) => ({ binding, service, entrypoint })))
+  const attesters = bound.flatMap(({ network, service, role }) => ((role === "prize" ? prizeAttesterBindings : attesterBindings)[environment][network] ?? []).map(([binding, entrypoint]) => ({ binding, service, entrypoint })))
   if (environment === "Production" || published.notify === undefined) return [...kept, ...attesters]
   if (kept.some((binding) => binding.binding === notifyBinding)) return `the reviewed staging Pages configuration already binds ${notifyBinding}`
   return [...kept, ...attesters, { binding: notifyBinding, service: published.notify }]
@@ -393,7 +397,8 @@ export function publisher(options: PublisherOptions) {
           if (!attester.release) continue
           const overrides = { vars: attester.vars, withoutBindings: [], crons: attester.crons } satisfies Overrides
           tags.push((try publishWorker(attester.reviewed, publication, { ...plainRelease, overrides })).tag)
-          if (attester.enabled && attester.role === "escrow") bound.push({ network: attester.network, service: attester.reviewed.file.name })
+          if (attester.enabled && attester.role === "escrow") bound.push({ network: attester.network, service: attester.reviewed.file.name, role: "escrow" })
+          if (attester.role === "prize" && attester.reviewed.file.vars?.SIGNER_STACK === "prize" && attester.crons.length > 0) bound.push({ network: attester.network, service: attester.reviewed.file.name, role: "prize" })
         }
         const networks = ready.attesters.filter((attester) => attester.enabled && attester.role === "escrow").map((attester) => attester.network).sort()
         try Ref.update(published, (current) => ({ ...current, attesters: { networks, bound } }))

@@ -19,7 +19,7 @@ export interface Attester {
 }
 
 const Pins = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
-const Plan = Schema.Array(Schema.Struct({ network: Schema.String, enabled: Schema.Boolean, ordinary: Pins, security: Pins, prize: Pins, secrets: Schema.Array(Schema.String) }))
+const Plan = Schema.Array(Schema.Struct({ network: Schema.String, family: Schema.Literals(["evm", "solana"]), enabled: Schema.Boolean, ordinary: Pins, security: Pins, prize: Pins, secrets: Schema.Array(Schema.String) }))
 
 type PlanEntry = (typeof Plan.Type)[number]
 
@@ -28,8 +28,8 @@ const pinBindingBytes = 5_000
 const pinVariables = ["PAYMENT_DEPLOYMENTS", "SECURITY_PAYMENT_DEPLOYMENTS"] as const
 const absentScript = 10007
 const prizeWorkers = [
-  { worker: "attester-prize", stack: "prize", secrets: ["PAYMENT_RPC_URLS", "SIGNER_PRIVATE_KEY"] },
-  { worker: "prize-signer", stack: undefined, secrets: ["PAYMENT_RPC_URLS", "SPLIT_SIGNER_PRIVATE_KEY"] },
+  { worker: "attester-prize", stack: "prize", secrets: { evm: ["PAYMENT_RPC_URLS", "SIGNER_PRIVATE_KEY"], solana: ["PAYMENT_RPC_URLS", "SOLANA_SIGNER_SEED"] } },
+  { worker: "prize-signer", stack: undefined, secrets: { evm: ["PAYMENT_RPC_URLS", "SPLIT_SIGNER_PRIVATE_KEY"], solana: ["PAYMENT_RPC_URLS", "SOLANA_SPLIT_SIGNER_SEED"] } },
 ] as const
 const signerStacks: { readonly [E in Environment]: string } = { Production: "production", Staging: "test" }
 const registries: { readonly [E in Environment]: string } = { Production: "mainnet", Staging: "testnet" }
@@ -118,7 +118,7 @@ effect function prizePlan(reviewed: ReadonlyArray<Reviewed>, plan: ReadonlyArray
         if (entry.prize.length > 0) throw refused(`no reviewed ${kind.worker} configuration serves the prize vaults of ${entry.network}`)
         continue
       }
-      const issue = prizeIssue(config, kind.stack, kind.secrets)
+      const issue = prizeIssue(config, kind.stack, kind.secrets[entry.family])
       if (issue !== undefined) throw refused(issue)
       if (entry.prize.some((pin) => pin.network !== entry.network || pin.kind !== "prize")) throw refused(`the ${entry.network} prize plan pins a deployment that is not a prize vault of that network`)
       const scheduled = entry.enabled && entry.prize.length > 0

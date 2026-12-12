@@ -103,3 +103,58 @@ lemma initialHolds_ensures()
   assert forall row :: row in only ==> row == firstRecord;
   assert uniqueRecords(initial.visible);
 }
+
+lemma lawNoEndIsAfterCollectedThrough_ensures(coverageEnds: seq<int>)
+  ensures (lawNoEndIsAfterCollectedThrough(coverageEnds) == true)
+{
+  ProofLib.FoldLeftMax((newest: int, end: int) => (if (end > newest) then end else newest), 0, coverageEnds);
+  EveryEndAtMostCollectedThrough(coverageEnds, true, coverageEnds);
+}
+
+lemma lawRepublishKeepsCollectedThrough_ensures(coverageEnds: seq<int>)
+  ensures (lawRepublishKeepsCollectedThrough(coverageEnds) == true)
+{
+  ProofLib.FoldLeftMax((newest: int, end: int) => (if (end > newest) then end else newest), 0, coverageEnds);
+  NewestOverConcat(0, coverageEnds, coverageEnds);
+  NewestStaysAboveEvery(collectedThrough(coverageEnds), coverageEnds);
+}
+
+lemma lawNewerCollectionMovesCollectedThrough_ensures(coverageEnds: seq<int>, end: int)
+  ensures (lawNewerCollectionMovesCollectedThrough(coverageEnds, end) == true)
+{
+  ProofLib.FoldLeftAppend((newest: int, end: int) => (if (end > newest) then end else newest), 0, coverageEnds, end);
+}
+
+lemma EveryEndAtMostCollectedThrough(coverageEnds: seq<int>, held: bool, rest: seq<int>)
+  requires held
+  requires forall i :: 0 <= i < |rest| ==> rest[i] <= collectedThrough(coverageEnds)
+  ensures Std.Collections.Seq.FoldLeft((before: bool, end: int) => (before && (end <= collectedThrough(coverageEnds))), held, rest)
+  decreases |rest|
+{
+  if |rest| > 0 {
+    EveryEndAtMostCollectedThrough(coverageEnds, held && rest[0] <= collectedThrough(coverageEnds), rest[1..]);
+  }
+}
+
+lemma NewestOverConcat(start: int, xs: seq<int>, ys: seq<int>)
+  ensures Std.Collections.Seq.FoldLeft((newest: int, end: int) => (if (end > newest) then end else newest), start, xs + ys)
+    == Std.Collections.Seq.FoldLeft((newest: int, end: int) => (if (end > newest) then end else newest), Std.Collections.Seq.FoldLeft((newest: int, end: int) => (if (end > newest) then end else newest), start, xs), ys)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    assert (xs + ys)[1..] == xs[1..] + ys;
+    NewestOverConcat(if (xs[0] > start) then xs[0] else start, xs[1..], ys);
+  } else {
+    assert xs + ys == ys;
+  }
+}
+
+lemma NewestStaysAboveEvery(start: int, xs: seq<int>)
+  requires forall i :: 0 <= i < |xs| ==> xs[i] <= start
+  ensures Std.Collections.Seq.FoldLeft((newest: int, end: int) => (if (end > newest) then end else newest), start, xs) == start
+  decreases |xs|
+{
+  if |xs| > 0 {
+    NewestStaysAboveEvery(start, xs[1..]);
+  }
+}

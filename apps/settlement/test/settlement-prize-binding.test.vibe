@@ -3,7 +3,7 @@ import type { D1Database } from "@repo/platform/bindings"
 import type { ReviewedPrizeFactory } from "@repo/platform/chain/reviewed"
 import { isoAt, isoNow } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import { D1, d1, sql } from "@repo/platform/d1"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { fileJournal } from "@repo/platform/journal"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { type Account, anvil, refuseMainnet } from "@repo/platform/testing/chains"
@@ -11,7 +11,8 @@ import { frozenCopy } from "@repo/platform/testing/frozen"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { stringToHex } from "viem"
-import { type Bytes32, type EvmAddress, awardId, bindingCall, decodeBinding, evmAddress } from "../src/chain/evm/abi.ts"
+import { type Bytes32, type EvmAddress, awardId, bindingCall, decodeAddress, decodeBinding, evmAddress } from "../src/chain/evm/abi.ts"
+import { prizeVaultsCall } from "../src/chain/evm/prizeFactory.ts"
 import { bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { createJournal } from "../src/journal/journal.vibe"
 import { attesterPlan } from "../src/programs/deployments.vibe"
@@ -84,7 +85,10 @@ const Started = Layer.effect(Bench, effect {
   const now = try Effect.try(() => BigInt(Math.floor(Date.now() / 1000)))
   const windowEnd = now + 600n
   const prizeId = word(0x9b11n)
-  const vault = try promise(() => prizes.createPrize(prizes.roles.owner, { prizeId, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 1, statedAmount: 5_000_000n }))
+  const created = try promise(() => prizes.sendCreatePrize(prizes.roles.owner, { prizeId, windowStart: now, windowEnd, payoutDeadline: windowEnd + 30n * DAY, rule: 1, statedAmount: 5_000_000n }))
+  const sponsor = try lower(prizes.roles.owner)
+  const vault = decodeAddress(try promise(() => prizes.call(prizes.factory, prizeVaultsCall(sponsor, prizeId))))
+  if (vault === undefined) return try die(new Error("the factory recorded no vault for the prize"))
   try promise(() => prizes.fund(vault, 5_000_000n, prizes.roles.donor.address))
   try promise(() => prizes.warpTo(windowEnd + 1n))
   const source = word(0x5ce1n)
@@ -99,7 +103,7 @@ const Started = Layer.effect(Bench, effect {
   const owner = try lower(prizes.roles.owner)
   const prizePin = {
     network, chain: "base", chainId: "8453", projectId: project, vault, asset: prizes.dollar, owner,
-    identityAuthority: try lower(prizes.roles.donor), feeRecipient: FEE_RECIPIENT, deploymentTransaction: `0x${"1".repeat(64)}`, sourceCommit,
+    identityAuthority: try lower(prizes.roles.donor), feeRecipient: FEE_RECIPIENT, deploymentTransaction: created.transactionHash, sourceCommit,
     codeSha256: review.vaultCodeSha256, factory: prizes.factory, factoryCodeSha256: review.factoryCodeSha256, registrar: review.registrar,
     gasCeiling: "500000", bindingDelaySeconds: "0", kind: "prize", prizeId, splitSigner: review.splitSigner,
   }
@@ -121,7 +125,7 @@ effect function seeded(statements: ReadonlyArray<ReturnType<typeof sql>>) {
 }
 
 effect function contributor(wallet: Account) {
-  const { prizes, vault, source, gross } = try Bench
+  const { prizes, vault, source } = try Bench
   const claimId = `claim-${actor}`
   const claimDigest = try sha256Hex(claimId)
   const challengeId = `challenge-${claimId}`
@@ -140,10 +144,28 @@ effect function contributor(wallet: Account) {
     sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain) VALUES (${claimId}, ${String(actor)}, ${`member${actor}`}, ${address}, 'd1_registry', ${claimDigest}, ${now}, ${claimDigest}, ${null}, ${now}, 'base')`,
     sql`INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (${challengeId}, ${claimId}, ${String(actor)}, ${message}, ${expiresAt}, ${now})`,
     sql`INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (${claimId}, ${String(actor)}, ${now}, ${challengeId}, ${signature})`,
-    sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at) VALUES (${id}, ${project}, ${String(actor)}, ${network}, 'base', ${vault}, ${prizes.dollar}, 6, ${gross.toString()}, ${((gross + 49n) / 50n).toString()}, ${source.slice(2)}, 'reserved', ${now})`,
     sql`INSERT INTO payment_binding_authorizations (claim_id, github_user_id, network, vault, chain_id, expected_version, expires_at, signature, created_at) VALUES (${claimId}, ${String(actor)}, ${network}, ${vault}, '8453', '0', ${consentExpiry.toString()}, ${consent.toLowerCase()}, ${now})`,
   ])
   return id
+}
+
+schema LedgerRow {
+  readonly id: string
+  readonly project_id: string
+  readonly github_user_id: string
+  readonly asset_address: string
+  readonly asset_decimals: number
+  readonly gross_base: string
+  readonly fee_base: string
+  readonly source_digest: string
+  readonly state: string
+}
+
+effect function ledger() {
+  const { db } = try Bench
+  provide d1(db) {
+    return try rows(LedgerRow, sql`SELECT id, project_id, github_user_id, asset_address, asset_decimals, gross_base, fee_base, source_digest, state FROM payment_obligations ORDER BY id`)
+  }
 }
 
 effect function onChainBinding() {
@@ -154,13 +176,13 @@ effect function onChainBinding() {
   return decoded
 }
 
-effect function prizeRun(pins: ReadonlyArray<Readonly<Record<string, unknown>>>, role: SignerStackName = "prize") {
+effect function prizeRun(pins: ReadonlyArray<Readonly<Record<string, unknown>>>, role: SignerStackName = "prize", reviews?: ReadonlyArray<ReviewedPrizeFactory>) {
   const { prizes, db, journalPath, review } = try Bench
   const key = prizes.roles.authority.privateKey
   const urls = try Effect.try(() => JSON.stringify({ [network]: prizes.chain.url }))
   const config = try attesterConfig({ SIGNER_STACK: "prize", PAYMENT_RPC_URLS: urls, SIGNER_PRIVATE_KEY: key }, try Effect.try(() => JSON.stringify(pins)))
   const failures: string[] = []
-  provide Layer.mergeAll(ledgerServices({ PAYMENTS_DB: db, PAYMENT_RPC_URLS: urls }, [network]), fileJournal(journalPath), KeyValueStore.layerMemory, Layer.succeed(AttesterConfig, { ...config, role, prizeReviews: [review] })) {
+  provide Layer.mergeAll(ledgerServices({ PAYMENTS_DB: db, PAYMENT_RPC_URLS: urls }, [network]), fileJournal(journalPath), KeyValueStore.layerMemory, Layer.succeed(AttesterConfig, { ...config, role, prizeReviews: reviews ?? [review] })) {
     try createJournal()
     try evmScopeRun(ORDINARY_SCOPE, network, failures)
   }
@@ -168,17 +190,30 @@ effect function prizeRun(pins: ReadonlyArray<Readonly<Record<string, unknown>>>,
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('The prize attester skips escrow pins and runs no monthly step (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester")', () => effect {
-    const { prizePin, escrowPin, vault } = try Bench
+  it.effect('An award of a prize vault that does not verify writes nothing to the ledger (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const { prizePin } = try Bench
+    const run = try prizeRun([prizePin], "prize", [])
+    const recorded = try ledger()
+    try Effect.try(() => assert.deepStrictEqual({ failed: run.failures.some((failure) => failure.startsWith("prize awards base-mainnet")), ledger: recorded }, { failed: true, ledger: [] }))
+  })
+
+  it.effect('The prize attester skips escrow pins, runs no monthly step, and records an award committed on chain as a reserved payout (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper")', () => effect {
+    const { prizePin, escrowPin, vault, prizes, source, gross } = try Bench
     const manifest = JSON.stringify({ id: "unsyncable", status: "active", escrow: { deployments: "unreadable" } })
     try seeded([sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('unsyncable', 1, ${manifest}, ${"c".repeat(64)}, 'Listed', '2026-11-01T00:00:00.000Z')`, sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('unsyncable', 'active', 1, ${manifest}, ${"c".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`])
     const prize = try prizeRun([escrowPin, prizePin])
     const escrow = try prizeRun([prizePin], "ProductionStack")
+    const recorded = try ledger()
+    const id = try Effect.try(() => awardId(prizes.chainId, vault, source))
     try Effect.try(() => assert.deepStrictEqual({
       pins: prize.config.pins.map((pin) => pin.vault),
       prizeFailures: prize.failures,
       escrowRanMonthly: escrow.failures.some((failure) => failure.includes("monthly")),
-    }, { pins: [vault], prizeFailures: [], escrowRanMonthly: true }))
+      ledger: recorded.map((row) => ({ ...row })),
+    }, {
+      pins: [vault], prizeFailures: [], escrowRanMonthly: true,
+      ledger: [{ id, project_id: project, github_user_id: String(actor), asset_address: evmAddress(prizes.dollar), asset_decimals: 6, gross_base: gross.toString(), fee_base: ((gross + 49n) / 50n).toString(), source_digest: source.slice(2), state: "reserved" }],
+    }))
   })
 
   it.effect('A registry prize deployment becomes a prize pin for its network only, its identity authority and split signer never sharing a key with each other or the escrow identity authority (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
@@ -227,7 +262,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try Effect.try(() => assert.deepStrictEqual({ failures: run.failures, sent: after !== nonce, version: binding.version }, { failures: [], sent: false, version: 0n }))
   })
 
-  it.effect(`The prize attester binds a wallet under the live identity authority and an unrelated wallet pays it (spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
+  it.effect(`The prize attester binds a wallet under the live identity authority, an unrelated wallet pays it, and the paid award is not offered again (spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/contracts/evmPrize.md, "The identity authority binds a wallet that co-signed the exact binding, a replacement waits three days, and the sponsor cannot cancel an active binding before the payout deadline"; spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"; spec/settlement/signer.md, "Only the identity authority in force signs; a rotated-out authority cannot sign or cancel")`, () => effect {
     const { prizes, prizePin, vault, source, gross } = try Bench
     const run = try prizeRun([prizePin])
     const binding = try onChainBinding()
@@ -236,12 +271,23 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     const id = try Effect.try(() => awardId(prizes.chainId, vault, source))
     const paid = try promise(() => prizes.pay(vault, id, binding.version, prizes.roles.donor.address))
     const after = try promise(() => prizes.balanceOf(recipient))
+    try finalize()
+    const nonce = try promise(() => prizes.chain.rpc("eth_getTransactionCount", [prizes.roles.authority.address, "latest"]))
+    const again = try prizeRun([prizePin])
+    const resent = (try promise(() => prizes.chain.rpc("eth_getTransactionCount", [prizes.roles.authority.address, "latest"]))) !== nonce
+    const states = (try ledger()).map((row) => row.state)
     try Effect.try(() => assert.deepStrictEqual({
+      again: again.failures,
+      resent,
+      states,
       failures: run.failures,
       binding: { destination: binding.destination, version: binding.version },
       paid: paid.status,
       received: after - before,
     }, {
+      again: [],
+      resent: false,
+      states: ["paid"],
       failures: [],
       binding: { destination: recipient, version: 1n },
       paid: "success",

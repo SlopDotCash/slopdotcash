@@ -61,6 +61,7 @@ export const site = {
   outbound: (host: string, path: string, status: number, body: unknown) => ask({ kind: "outbound", host, path, status, body }),
   asked: (host: string) => ask({ kind: "asked", host }),
   sent: () => ask({ kind: "sent" }),
+  answered: () => ask({ kind: "answered" }),
   verifications: () => ask({ kind: "verifications" }),
   sql: (text: string, ...params: ReadonlyArray<string | number | null>) => ask({ kind: "sql", text, params }),
   popups: () => ask({ kind: "popups" }),

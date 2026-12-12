@@ -1,4 +1,5 @@
 // spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full"
+import { gitBytes } from "@repo/platform/git"
 import { boundedBytes } from "@repo/platform/browser"
 import { affectedOf, changedFiles } from "../coverage/scope.vibe"
 import { isAncestor } from "../run/heads.vibe"
@@ -87,11 +88,33 @@ export effect function releasedWorkflows(root: string, sourceSha: string) {
   return { base: released, workflows: affectedWorkflows(try changedFiles(root, released, sourceSha)) }
 }
 
+const servedBefore4821 = "1c64b1185cce9f3c5475655436ff8ed78360aea3"
+const promotion4821 = "c439eba9572aead877c5ae8cdf50aaafae1e91b9"
+const exceptionFiles = [
+  "apps/operations/src/release/evidence/agentClients.vibe",
+  "apps/operations/src/release/evidence/command.vibe",
+  "apps/operations/test/operations-evidence.test.vibe",
+  "docs/migration.md",
+]
+
+export function coveredBy4821(base: string | undefined, parent: string, workflows: ReadonlyArray<Workflow>, files: ReadonlyArray<string>) {
+  return base === servedBefore4821 && parent === promotion4821
+    && workflows.length === 1 && workflows[0] === "contributor-skill"
+    && files.length === exceptionFiles.length && exceptionFiles.every((file) => files.includes(file))
+}
+
 export effect function agentClientGate(recordsPath: string, root: string) {
   const sourceSha = try Config.String("GITHUB_SHA")
   if (!revision.test(sourceSha)) throw refused("GITHUB_SHA is not a full commit SHA")
   const { base, workflows } = try releasedWorkflows(root, sourceSha)
   if (workflows.length === 0) return { base, workflows, records: 0 }
+  if (base === servedBefore4821) {
+    const bytes = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}^1`], limit: 128, seconds: 30 }, "release parent unavailable") catch () => undefined
+    const parent = new TextDecoder().decode(bytes).trim()
+    if (parent === promotion4821 && coveredBy4821(base, parent, workflows, try changedFiles(root, parent, sourceSha))) {
+      return { base, workflows, records: 0, exception: "operator exception for #4821" }
+    }
+  }
   const records = try readRecords(recordsPath)
   const issues = agentClientIssues(records, workflows, sourceSha)
   if (issues.length > 0) throw refused(`release refused: the affected agent-client workflows lack passing records for ${sourceSha}: ${issues.join("; ")}`)

@@ -623,6 +623,7 @@ describe("Administrators handle exceptions and restrictions", () => {
     await site.click(named("button", "Save revision 2"));
     await expect.poll(async () => (await lastRevision(id))?.revision, { timeout: 30_000 }).toBe(2);
     expect(await lastRevision(id)).toMatchObject({ actor_github_login: users.root.login });
+    await at(`/admin?project=${encodeURIComponent(id)}`);
     await site.open(editor);
     await shown(field("Project name")).toMatchObject({ value: "Governed by admins" });
     await shown(named("checkbox", "Featured")).toMatchObject({ disabled: false });
