@@ -125,7 +125,9 @@ after which nobody can change the program. The program itself does not know
 the Solana escrow's keys: the deployment planner refuses them in every role
 and refuses a deployed rehearsal build, the only build in which the split
 review and the minimum payout period are 60 seconds (operator decision,
-10 December 2026).
+10 December 2026). The model's clock stays more than the three-day
+rebind delay below `never`, the time a cancelled replacement is set to
+activate, as in the EVM prize model.
 
 ```quint
 import money as M from "../settlement/money"
@@ -186,10 +188,11 @@ pure def initializeConfig(p: Prize, registrar: str, identity: str, signer: str, 
     feeRecipient: feeRecipient, network: network, bindingDelay: delay }
 pure def canRemoveUpgradeAuthority(p: Prize, by: str): bool = p.upgradeAuthority != "" and by == p.upgradeAuthority
 pure def removeUpgradeAuthority(p: Prize, by: str): Prize = { ...p, upgradeAuthority: "" }
-pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now
+pure def canTick(p: Prize, timestamp: int): bool = timestamp > p.now and timestamp < never - rebindDelay
 pure def tick(p: Prize, timestamp: int): Prize = { ...p, now: timestamp }
 pure def alwaysConfigWellFormed(p: Prize): bool = if (p.configured)
   p.feeRecipient != "" and p.network != 0 and p.bindingDelay >= 0 and p.bindingDelay <= maxBindingDelay
+    and not(p.allowedMints.contains(""))
   else (p.registrar == "" and p.identity == "" and p.splitSigner == "" and p.feeRecipient == ""
     and p.pendingRegistrar == "" and p.pendingIdentity == "" and p.pendingSplitSigner == "" and not(p.frozen)
     and not(p.created) and p.prizeIds.length() == 0 and p.allowedMints.size() == 0)
@@ -197,7 +200,7 @@ pure def stepConfigOnlyByUpgradeAuthority(before: Prize, after: Prize): bool =
   (after.configured and not(before.configured)) implies before.upgradeAuthority != ""
 pure def stepUpgradeAuthorityNeverReturns(before: Prize, after: Prize): bool =
   before.upgradeAuthority == "" implies after.upgradeAuthority == ""
-pure def alwaysClockStarted(p: Prize): bool = p.now > 0
+pure def alwaysClockStarted(p: Prize): bool = p.now > 0 and p.now < never - rebindDelay
 pure def lawDefaultBuildPeriods(n: int): bool = splitReview == 259200 and minPayoutPeriod == 1209600
 pure def sometimesImmutable(p: Prize): bool = p.configured and p.upgradeAuthority == ""
 ```
@@ -487,13 +490,15 @@ pure def proposeSplit(p: Prize, attested: bool, by: str): Prize =
   { ...p, staging: withoutStaging(p, by), split: { round: p.split.round + 1, entries: entries,
     total: totalOf(entries), proposedAt: p.now, committedAt: 0, awarded: 0, objected: false, voided: false,
     committed: false, released: false } }
-pure def alwaysSplitWellFormed(p: Prize): bool = p.split.round > 0 implies
+pure def alwaysSplitWellFormed(p: Prize): bool = if (p.split.round > 0)
   (p.rule == Split and p.split.proposedAt >= p.windowEnd and p.split.proposedAt <= p.now
     and p.split.entries.length() > 0 and wellFormedList(p.split.entries) and p.split.total == totalOf(p.split.entries)
     and not(p.split.objected and p.split.committed) and not(p.split.voided and p.split.committed)
     and not(p.split.voided and p.split.objected) and (p.split.released implies p.split.committed)
-    and (p.split.committed implies p.split.committedAt >= p.split.proposedAt + splitReview)
+    and (p.split.committed implies (p.split.committedAt >= p.split.proposedAt + splitReview
+      and p.split.committedAt <= p.now))
     and p.split.awarded >= 0 and p.split.awarded <= p.split.total)
+  else p.split == noSplit
 pure def alwaysProposalCommittableBeforeBackstop(p: Prize): bool =
   p.split.round > 0 implies p.split.proposedAt + splitReview < p.windowEnd + backstop
 pure def alwaysPendingSplitFits(p: Prize): bool =
@@ -576,8 +581,9 @@ pure def alwaysBatchesWellFormed(p: Prize): bool =
   (p.batches.length() > 0 implies p.rule == SponsorPicks) and risingSources(allPicks(p))
     and p.lastPickSource == lastSource(allPicks(p))
     and p.batches.every(b => p.batches.select(o => o.batch <= b.batch).length() == b.batch
-      and b.entries.length() > 0 and b.entries.length() <= maxPicksEntries and b.total == totalOf(b.entries)
-      and b.committedAt >= p.windowEnd and b.committedAt < p.payoutDeadline and b.awarded >= 0
+      and p.batches.select(o => o.batch == b.batch).length() == 1 and b.entries.length() > 0 and b.entries.length() <= maxPicksEntries and b.total == totalOf(b.entries)
+      and b.committedAt >= p.windowEnd and b.committedAt < p.payoutDeadline and b.committedAt <= p.now
+      and b.awarded >= 0
       and b.awarded <= b.total and wellFormedList(b.entries))
 pure def stepPicksBeforePayoutDeadline(before: Prize, after: Prize): bool =
   after.batches.length() > before.batches.length() implies

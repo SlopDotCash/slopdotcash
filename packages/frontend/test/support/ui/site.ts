@@ -972,7 +972,7 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       const found = locate(pageOf(session), op.target);
       if ((await found.count()) === 0) return null;
       const box = await found.first().boundingBox();
-      return box === null ? null : ({ top: box.y, bottom: box.y + box.height } satisfies Box);
+      return box === null ? null : ({ top: box.y, bottom: box.y + box.height, right: box.x + box.width } satisfies Box);
     }
     case "scrollY":
       return pageOf(session).evaluate(() => window.scrollY);
