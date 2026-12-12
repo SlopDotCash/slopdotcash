@@ -123,6 +123,12 @@ function maintainer(node: Associated) {
   return !botOf(node) && maintainers.has(node.authorAssociation ?? "")
 }
 
+export function mergeActivityNextCursor(info: PageInfo, seen: ReadonlySet<string>): string | null | "refused" {
+  if (!info.hasNextPage) return null
+  const next = info.endCursor
+  return next === null || next === "" || seen.has(next) ? "refused" : next
+}
+
 function failureOf(error: GitHubFailure) {
   switch (error._tag) {
     case "NotFound": return "github-404"
@@ -160,16 +166,24 @@ effect function asked<S extends Schema.ConstraintDecoder<unknown>>(query: string
 // spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
 effect function maintainerResponded(owner: string, name: string, node: OpenNode) {
   if (node.reviews.nodes.some(maintainer) || node.comments.nodes.some(maintainer)) return { responded: true, capped: false }
-  let reviewsAfter = node.reviews.pageInfo.hasNextPage ? node.reviews.pageInfo.endCursor : null
-  let commentsAfter = node.comments.pageInfo.hasNextPage ? node.comments.pageInfo.endCursor : null
+  const reviewCursors = new Set<string>()
+  const commentCursors = new Set<string>()
+  let reviewsAfter = mergeActivityNextCursor(node.reviews.pageInfo, reviewCursors)
+  let commentsAfter = mergeActivityNextCursor(node.comments.pageInfo, commentCursors)
+  if (reviewsAfter === "refused" || commentsAfter === "refused") throw new ReadFailed({ failure: "github-page-cursor-invalid" })
+  if (reviewsAfter !== null) reviewCursors.add(reviewsAfter)
+  if (commentsAfter !== null) commentCursors.add(commentsAfter)
   let page = 1
   while (page < responsePages && (reviewsAfter !== null || commentsAfter !== null)) {
     const data: ResponseData = try asked(responseQuery, { owner, name, number: node.number, reviewsAfter, commentsAfter }, ResponseData)
     const pull = data.repository?.pullRequest
     if (pull === null || pull === undefined) throw new ReadFailed({ failure: "github-repository-missing" })
     if (pull.reviews.nodes.some(maintainer) || pull.comments.nodes.some(maintainer)) return { responded: true, capped: false }
-    reviewsAfter = reviewsAfter !== null && pull.reviews.pageInfo.hasNextPage ? pull.reviews.pageInfo.endCursor : null
-    commentsAfter = commentsAfter !== null && pull.comments.pageInfo.hasNextPage ? pull.comments.pageInfo.endCursor : null
+    reviewsAfter = reviewsAfter !== null ? mergeActivityNextCursor(pull.reviews.pageInfo, reviewCursors) : null
+    commentsAfter = commentsAfter !== null ? mergeActivityNextCursor(pull.comments.pageInfo, commentCursors) : null
+    if (reviewsAfter === "refused" || commentsAfter === "refused") throw new ReadFailed({ failure: "github-page-cursor-invalid" })
+    if (reviewsAfter !== null) reviewCursors.add(reviewsAfter)
+    if (commentsAfter !== null) commentCursors.add(commentsAfter)
     page = page + 1
   }
   return { responded: false, capped: responseReadCapped(page, reviewsAfter !== null || commentsAfter !== null) }
@@ -182,6 +196,7 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
   let after: string | null = null
   let capped = false
   let countAfter: string | null = null
+  const cursors = new Set<string>()
   for (let page = 1; page <= openPages; page++) {
     const data: OpenData = try asked(openQuery, { owner, name, after }, OpenData)
     const repository = data.repository
@@ -207,7 +222,10 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
     const info: PageInfo = repository.pullRequests.pageInfo
     if (openReadCapped(page, info.hasNextPage, reachedRecent)) capped = true
     if (!info.hasNextPage) break
-    after = info.endCursor
+    const next = mergeActivityNextCursor(info, cursors)
+    if (next === "refused" || next === null) throw new ReadFailed({ failure: "github-page-cursor-invalid" })
+    cursors.add(next)
+    after = next
     if (reachedRecent || page === openPages) {
       countAfter = after
       break
@@ -220,6 +238,7 @@ effect function countedPulls(owner: string, name: string, from: string | null) {
   let countedBeyond = 0
   let countCapped = false
   let after = from
+  const cursors = new Set<string>(from === null ? [] : [from])
   for (let page = 1; after !== null && page <= countPages; page++) {
     const data: CountData = try asked(countQuery, { owner, name, after }, CountData)
     const repository = data.repository
@@ -227,7 +246,10 @@ effect function countedPulls(owner: string, name: string, from: string | null) {
     for (const node of repository.pullRequests.nodes) if (!node.isDraft && outsideAuthor(associationOf(node), botOf(node))) countedBeyond += 1
     const info: PageInfo = repository.pullRequests.pageInfo
     if (countReadCapped(page, info.hasNextPage)) countCapped = true
-    after = info.hasNextPage ? info.endCursor : null
+    const next = mergeActivityNextCursor(info, cursors)
+    if (next === "refused") throw new ReadFailed({ failure: "github-page-cursor-invalid" })
+    if (next !== null) cursors.add(next)
+    after = next
   }
   return { countedBeyond, countCapped }
 }
@@ -250,11 +272,15 @@ effect function searchedMerges(repository: string, nowMillis: number) {
   const q = `repo:${repository} is:pr is:merged merged:>=${since} sort:updated-desc`
   const found: MergedNode[] = []
   let after: string | null = null
+  const cursors = new Set<string>()
   for (let page = 0; page < mergedPages; page++) {
     const data: MergedData = try asked(mergedQuery, { q, after }, MergedData)
     found.push(...data.search.nodes)
-    if (!data.search.pageInfo.hasNextPage) break
-    after = data.search.pageInfo.endCursor
+    const next = mergeActivityNextCursor(data.search.pageInfo, cursors)
+    if (next === "refused") throw new ReadFailed({ failure: "github-page-cursor-invalid" })
+    if (next === null) break
+    cursors.add(next)
+    after = next
   }
   return found
 }
