@@ -150,7 +150,7 @@ export interface QaFingerprintMemo {
   workspaceMap?: Map<string, WorkspacePkgInfo>;
   workspaceSig?: string;
   codeDirs?: readonly string[];
-  solidityRemappings?: Map<string, readonly [string, string][]>;
+  solidityRemappings?: Map<string, readonly [string, string, string][]>;
   cargoPackageNames?: Map<string, string | null>;
   cargoWorkspaceCrates?: Map<string, string>;
   targetModuleFiles?: Map<string, readonly string[]>;
@@ -1298,20 +1298,23 @@ function extractPythonImports(
   }
 }
 
-function getSolidityRemappings(projectDir: string, memo: QaFingerprintMemo): readonly [string, string][] {
+function getSolidityRemappings(projectDir: string, memo: QaFingerprintMemo): readonly [string, string, string][] {
   memo.solidityRemappings ??= new Map();
   const cached = memo.solidityRemappings.get(projectDir);
   if (cached !== undefined) return cached;
 
-  const entries: [string, string][] = [];
+  const entries: [string, string, string][] = [];
   const addLine = (raw: string) => {
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith("#")) return;
     const eq = trimmed.indexOf("=");
     if (eq <= 0) return;
-    const prefix = trimmed.slice(0, eq).trim();
+    const left = trimmed.slice(0, eq).trim();
+    const colon = left.indexOf(":");
+    const context = colon < 0 ? "" : left.slice(0, colon).trim();
+    const prefix = (colon < 0 ? left : left.slice(colon + 1)).trim();
     const target = trimmed.slice(eq + 1).trim();
-    if (prefix && target) entries.push([prefix, target]);
+    if (prefix && target) entries.push([context, prefix, target]);
   };
 
   const remapFile = path.join(projectDir, "remappings.txt");
@@ -1332,7 +1335,7 @@ function getSolidityRemappings(projectDir: string, memo: QaFingerprintMemo): rea
     } catch { /* ignore */ }
   }
 
-  entries.sort((a, b) => b[0].length - a[0].length);
+  entries.sort((a, b) => b[0].length - a[0].length || b[1].length - a[1].length);
   memo.solidityRemappings.set(projectDir, entries);
   return entries;
 }
@@ -1346,6 +1349,7 @@ function extractSolidityImports(
 ): void {
   const foundryDir = findEnclosingManifestDir(root, absFile, "foundry.toml") ?? root;
   const remappings = getSolidityRemappings(foundryDir, memo);
+  const sourceRel = path.relative(foundryDir, absFile).split(path.sep).join("/");
   const solImportRe = /^\s*import\s+(?:[^;"']+\s+from\s+)?["']([^"']+)["']\s*;/gm;
 
   for (const match of text.matchAll(solImportRe)) {
@@ -1357,8 +1361,8 @@ function extractSolidityImports(
       continue;
     }
     let mapped: string | undefined;
-    for (const [prefix, target] of remappings) {
-      if (spec.startsWith(prefix)) {
+    for (const [context, prefix, target] of remappings) {
+      if ((!context || sourceRel.startsWith(context)) && spec.startsWith(prefix)) {
         mapped = path.resolve(foundryDir, target + spec.slice(prefix.length));
         break;
       }

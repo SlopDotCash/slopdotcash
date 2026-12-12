@@ -367,6 +367,33 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     const rawIndex = JSON.parse(fs.readFileSync(path.join(root, QA_INDEX_FILE), "utf8")) as { version: number };
     expect(rawIndex.version).toBe(2);
   });
+
+  it("reads a contextual Solidity remapping only for imports inside its context", () => {
+    const root = makeProject({
+      "evm/foundry.toml": '[profile.default]\nsrc = "src"\n',
+      "evm/remappings.txt": "lib/outer/:inner/=lib/outer/lib/inner/contracts/\ninner/=lib/outer/lib/inner/\n",
+      "evm/lib/outer/src/Outer.sol": 'import {Token} from "inner/Token.sol";\ncontract Outer {}\n',
+      "evm/lib/outer/lib/inner/contracts/Token.sol": "contract Token {}\n",
+      "evm/lib/outer/lib/inner/Token.sol": "contract Token {}\n",
+      "evm/src/Main.sol": 'import {Token} from "inner/Token.sol";\ncontract Main {}\n',
+      "evm/lib/outer2/src/Other.sol": 'import {Token} from "inner/Token.sol";\ncontract Other {}\n',
+      "toml/foundry.toml": '[profile.default]\nsrc = "src"\nremappings = ["lib/outer/:inner/=lib/outer/lib/inner/contracts/"]\n',
+      "toml/lib/outer/src/Outer.sol": 'import {Token} from "inner/Token.sol";\ncontract Outer {}\n',
+      "toml/lib/outer/lib/inner/contracts/Token.sol": "contract Token {}\n",
+      "toml/src/Main.sol": 'import {Token} from "inner/Token.sol";\ncontract Main {}\n',
+    });
+    const realRoot = fs.realpathSync(root);
+    const inside = extractDirectImports(realRoot, path.join(realRoot, "evm/lib/outer/src/Outer.sol"), 'import {Token} from "inner/Token.sol";\n');
+    expect(inside.files).toEqual(["evm/lib/outer/lib/inner/contracts/Token.sol"]);
+    const outside = extractDirectImports(realRoot, path.join(realRoot, "evm/src/Main.sol"), 'import {Token} from "inner/Token.sol";\n');
+    expect(outside.files).toEqual(["evm/lib/outer/lib/inner/Token.sol"]);
+    const sibling = extractDirectImports(realRoot, path.join(realRoot, "evm/lib/outer2/src/Other.sol"), 'import {Token} from "inner/Token.sol";\n');
+    expect(sibling.files).toEqual(["evm/lib/outer/lib/inner/Token.sol"]);
+    const tomlInside = extractDirectImports(realRoot, path.join(realRoot, "toml/lib/outer/src/Outer.sol"), 'import {Token} from "inner/Token.sol";\n');
+    expect(tomlInside.files).toEqual(["toml/lib/outer/lib/inner/contracts/Token.sol"]);
+    const tomlOutside = extractDirectImports(realRoot, path.join(realRoot, "toml/src/Main.sol"), 'import {Token} from "inner/Token.sol";\n');
+    expect(tomlOutside.files).toEqual([]);
+  });
 });
 
 describe("qa/runners live execution (pytest, cargo, forge) & injection safety", () => {
