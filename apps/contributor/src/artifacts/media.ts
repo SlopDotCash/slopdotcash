@@ -147,6 +147,18 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         return null;
       }
     }
+    if (marker === 0xdb) {
+      let tableAt = offset + 2;
+      const segmentEnd = offset + segmentLength;
+      if (tableAt >= segmentEnd) return null;
+      while (tableAt < segmentEnd) {
+        const precisionAndDestination = bytes[tableAt] ?? 0;
+        const precision = precisionAndDestination >> 4;
+        if (precision > 1 || (precisionAndDestination & 0x0f) > 3) return null;
+        tableAt += 1 + 64 * (precision + 1);
+        if (tableAt > segmentEnd) return null;
+      }
+    }
     if (marker === 0xda) {
       const scanStart = offset + segmentLength;
       const hasEoi = bytes.length >= 2 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
