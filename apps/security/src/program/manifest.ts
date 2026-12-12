@@ -1,5 +1,6 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import type { Network } from "@repo/ports/backend";
+import { canonicalJson } from "../admission/binding.ts";
 import type { Offer, ProgramStatus } from "../../gen/security__program.ts";
 import type { AwardSplit, Eligibility, FundingPolicy } from "../../gen/security__terms.ts";
 import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts";
@@ -134,14 +135,7 @@ function list(value: unknown, field: string, min: number, max: number, each: (en
 
 /** @throws {never} */
 export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map((entry) => canonical(entry)).join(",")}]`;
-  if (isRecord(value)) {
-    const entries = Object.keys(value).sort()
-      .filter((key) => value[key] !== undefined)
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`);
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value ?? null) ?? "null";
+  return canonicalJson(value ?? null);
 }
 
 /** @throws {never} */

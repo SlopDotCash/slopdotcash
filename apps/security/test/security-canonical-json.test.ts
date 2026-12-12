@@ -24,7 +24,6 @@ describe("canonicalJson", () => {
   });
 });
 
-
 describe("program manifest canonical comparison", () => {
   it('treats key-reordered settlement and approvers as unchanged (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
     const previous = {
