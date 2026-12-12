@@ -115,7 +115,7 @@ export interface VaultPayment {
   readonly indexedAt: string;
 }
 
-const INDEXED_AT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/u;
+const INDEXED_AT = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})$/u;
 
 // Receipt rows are ordered by their indexedAt text, so the text must name one
 // instant in one spelling: a real ISO date-time with a zone, normalised to UTC.
@@ -124,11 +124,12 @@ const INDEXED_AT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1
 function indexedAtOf(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const match = INDEXED_AT.exec(value);
-  if (match === null || Number.isNaN(Date.parse(value))) return null;
+  const normalized = value.replace(/t/i, "T").replace(/z$/i, "Z");
+  if (match === null || Number.isNaN(Date.parse(normalized))) return null;
   const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] =
     match.slice(1, 7).map((part) => Number(part ?? "0"));
   const zone = match[7] ?? "Z";
-  if (zone !== "Z" && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
+  if (zone !== "Z" && zone !== "z" && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
   const written = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
   written.setUTCFullYear(year);
   const real =
@@ -138,7 +139,7 @@ function indexedAtOf(value: unknown): string | null {
     written.getUTCHours() === hour &&
     written.getUTCMinutes() === minute &&
     written.getUTCSeconds() === second;
-  return real ? new Date(Date.parse(value)).toISOString() : null;
+  return real ? new Date(Date.parse(normalized)).toISOString() : null;
 }
 
 export function payment(input: unknown): VaultPayment | null {

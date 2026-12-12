@@ -50,6 +50,11 @@ describe("receipt payment indexedAt", () => {
     expect(items[0]?.lastSentAt).toBe("2026-11-02T00:30:00.000Z");
   });
 
+  it(`accepts sub-millisecond and lowercase ISO spellings (${citation})`, () => {
+    expect(row("c", "2026-11-02T00:30:00.123456Z").indexedAt).toBe("2026-11-02T00:30:00.123Z");
+    expect(row("d", "2026-11-02t00:30:00z").indexedAt).toBe("2026-11-02T00:30:00.000Z");
+  });
+
   it(`refuses an indexedAt that is not a real zoned instant (${citation})`, () => {
     for (const indexedAt of [
       "2026-02-30T00:00:00.000Z",
