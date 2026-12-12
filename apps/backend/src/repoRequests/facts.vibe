@@ -39,13 +39,13 @@ function safeId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value)
 }
 
-function repositoryOf(answer: Readonly<Record<string, unknown>>): RepositoryRead {
+export function repositoryOf(answer: Readonly<Record<string, unknown>>): RepositoryRead {
   if (answer.private !== false) return missing
   const { id, full_name: fullName, fork, archived } = answer
   const owner = record(answer.owner)
   const ownerId = owner?.id
   const ownerLogin = owner?.login
-  if (!safeId(id) || id <= 0 || !validRepoPath(fullName) || typeof fork !== "boolean" || typeof archived !== "boolean" || !safeId(ownerId) || typeof ownerLogin !== "string") return incomplete
+  if (!safeId(id) || id <= 0 || !validRepoPath(fullName) || typeof fork !== "boolean" || typeof archived !== "boolean" || !safeId(ownerId) || ownerId <= 0 || typeof ownerLogin !== "string" || ownerLogin.toLowerCase() !== fullName.split("/")[0]?.toLowerCase()) return incomplete
   if (fork) return { read: "RepoForked" }
   if (archived) return { read: "RepoArchived" }
   return { read: "RepoReadable", repo: { id: String(id), fullName, ownerId: String(ownerId), ownerLogin } }

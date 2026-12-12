@@ -1,0 +1,20 @@
+// spec/backend/repoRequests.md, "Only a member with merged work flags a public, original, unarchived repository that is not theirs and not on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryOf } from "../src/repoRequests/facts.vibe"
+
+function answer(owner: { readonly id: number; readonly login: string }) {
+  return { private: false, id: 42, full_name: "acme/widget", fork: false, archived: false, owner }
+}
+
+describe("repo request repository facts", () => {
+  it('an owner id or login that cannot name the repository owner is incomplete (spec/backend/repoRequests.md, "Only a member with merged work flags a public, original, unarchived repository that is not theirs and not on Slop")', () => {
+    assert.strictEqual(repositoryOf(answer({ id: 0, login: "acme" })).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf(answer({ id: -7, login: "acme" })).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf(answer({ id: 7, login: "" })).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf(answer({ id: 7, login: "someone-else" })).read, "RepoIncomplete")
+    assert.deepStrictEqual(repositoryOf(answer({ id: 7, login: "Acme" })), {
+      read: "RepoReadable",
+      repo: { id: "42", fullName: "acme/widget", ownerId: "7", ownerLogin: "Acme" },
+    })
+  })
+})
