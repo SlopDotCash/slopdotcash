@@ -6624,6 +6624,11 @@ export function signedIn<const By extends Who>(by: By): Sender<By> { return auth
     assert.equal(hashed1.directory, hashed1.path);
     fs.writeFileSync(path.join(assetRoot, "b.txt"), "gamma");
     assert.notEqual(hashAssetDirectory(assetRoot).hash, hashed1.hash);
+    const beforeLink = hashAssetDirectory(assetRoot);
+    fs.symlinkSync(path.join(assetRoot, "b.txt"), path.join(assetRoot, "linked.txt"));
+    const withLink = hashAssetDirectory(assetRoot);
+    assert.equal(withLink.fileCount, 3);
+    assert.notEqual(withLink.hash, beforeLink.hash);
 
     let verifyAttempts = 0;
     let seenRedirect: RequestRedirect | undefined;
