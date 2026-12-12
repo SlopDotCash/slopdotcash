@@ -269,17 +269,44 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A `cp` or `mv` command's sources and destination: the last operand, or the `-t`/`--target-directory` value when given. */
+function placement(rest: string[]): { sources: string[]; destination?: string } {
+  const operands: string[] = [];
+  let destination: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word === "--target-directory" || word === "--suffix") {
+      if (word === "--target-directory") destination = rest[at + 1];
+      at++;
+    } else if (word.startsWith("--target-directory=")) destination = word.slice("--target-directory=".length);
+    else if (word.startsWith("-") && word.length > 1 && !word.startsWith("--")) {
+      const cluster = word.slice(1);
+      const valued = [...cluster].findIndex((letter) => letter === "t" || letter === "S");
+      if (valued !== -1) {
+        const inline = cluster.slice(valued + 1);
+        if (cluster[valued] === "t") destination = inline === "" ? rest[at + 1] : inline;
+        if (inline === "") at++;
+      }
+    } else if (!word.startsWith("-")) operands.push(word);
+  }
+  if (destination !== undefined) return { sources: operands, destination };
+  return operands.length >= 2 ? { sources: operands.slice(0, -1), destination: operands.at(-1) } : { sources: [] };
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `cp`/`mv` destination, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const placed = verb === "cp" || verb === "mv" ? placement(rest).destination : undefined;
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(placed === undefined ? [] : [placed])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and a `mv` command's sources, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    if (verb === "mv") return placement(rest).sources.map((target) => path.resolve(dir, target));
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
