@@ -37,4 +37,20 @@ describe("loadThemeCss", () => {
       expect(css).not.toContain('@import "./tokens.css";');
     }
   });
+
+  it("escapes control characters and quotes as CSS, not JSON", () => {
+    const cases: Array<[string, string]> = [
+      ["a\nb", "a\\a b"],
+      ["a\tb", "a\\9 b"],
+      ["a\u0001b", "a\\1 b"],
+      ['a"b', 'a\\"b'],
+    ];
+    for (const [name, escapedName] of cases) {
+      const root = projectRoot(name);
+      const css = loadThemeCss(root, [root], true);
+      const parent = path.dirname(root).replaceAll("\\", "/");
+      expect(css).toContain(`@import "${parent}/${escapedName}/node_modules/tailwindcss/index.css" source(none);`);
+      expect(css).toContain(`@source "${parent}/${escapedName}/src";`);
+    }
+  });
 });

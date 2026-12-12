@@ -376,8 +376,15 @@ function resolveDepBase(dirs: string[], dep: string): string | undefined {
   return dirs.find((dir) => fs.existsSync(path.join(dir, "node_modules", dep)));
 }
 
-/** A path as a CSS string: a quote in the path must not end the string early. */
-const cssPath = (file: string) => JSON.stringify(file.replaceAll("\\", "/"));
+/**
+ * A path as a CSS string: a quote in the path must not end the string early,
+ * and control characters take CSS hex escapes — JSON's \n, \t and \u00XX
+ * spellings read back as different characters in CSS.
+ */
+const cssPath = (file: string) =>
+  `"${file
+    .replaceAll("\\", "/")
+    .replace(/["\u0000-\u001f\u007f]/g, (ch) => (ch === '"' ? '\\"' : `\\${ch.codePointAt(0)!.toString(16)} `))}"`;
 
 export function loadThemeCss(root: string, dirs: string[], useTailwind: boolean): string {
   const cached = readProjectTokensCached(root);
