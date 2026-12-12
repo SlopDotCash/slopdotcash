@@ -110,6 +110,7 @@ export interface Origin { rule: string; line: number }
 /** Names a spec may not bind: the generated code, the harness, the Std.Collections.Seq of the proofs or the proof library (ProofLib) use them, TypeScript reserves them, or Dafny does and LemmaScript passes them on unchanged. */
 const TAKEN = new Set([...EMITTED, ...HARNESS, ...REFLECTED, ...`
   Std ProofLib Number Math Object Array JSON Record Set Map String Boolean Symbol Error RangeError undefined NaN Infinity globalThis
+  BigInt WeakMap WeakSet Promise
   break case catch class const continue debugger default delete do else enum export extends false finally for function
   if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await
   eval arguments implements interface package private protected public
