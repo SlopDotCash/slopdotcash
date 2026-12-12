@@ -313,21 +313,63 @@ async function proxyUpstream(upstreamUrl: string, rawBytes: Buffer, res: ServerR
   sendBytes(res, response.status, bytes, response.headers.get("content-type") ?? "application/json; charset=utf-8");
 }
 
-function handleSingleCall(
-  body: unknown,
-  dispatch: (method: string, params: readonly unknown[]) => { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } },
-): Record<string, unknown> {
+type RpcDispatch = (method: string, params: readonly unknown[]) => { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } };
+
+function invalidRequest(id: unknown = null): Record<string, unknown> {
+  return { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } };
+}
+
+function handleSingleCall(body: unknown, dispatch: RpcDispatch): Record<string, unknown> | undefined {
   const rec = asRecord(body);
-  const id = rec?.id ?? null;
+  const hasId = rec !== undefined && Object.hasOwn(rec, "id");
+  const id = hasId ? rec.id : null;
+  const idValid = !hasId || id === null || typeof id === "string" || (typeof id === "number" && Number.isFinite(id));
   const method = asString(rec?.method);
-  if (!method) {
-    return { jsonrpc: "2.0", id, error: { code: -32600, message: "Invalid Request" } };
+  // JSON-RPC 2.0 section 4: jsonrpc MUST be exactly "2.0", method a String,
+  // id a String, Number, or Null, and params a structured value. A real node
+  // refuses anything else without dispatching, so the emulator must too.
+  if (rec === undefined || rec.jsonrpc !== "2.0" || !method || !idValid
+    || (rec.params !== undefined && !Array.isArray(rec.params) && asRecord(rec.params) === undefined)) {
+    return invalidRequest(idValid && hasId ? id : null);
   }
-  const params = Array.isArray(rec?.params) ? rec.params : [];
-  const outcome = dispatch(method, params);
+  if (!Array.isArray(rec.params) && rec.params !== undefined) {
+    // Named params are structured, but every EVM and Solana method here is
+    // positional: a node answers Invalid params instead of reading defaults.
+    return hasId ? { jsonrpc: "2.0", id, error: { code: -32602, message: "Invalid params" } } : undefined;
+  }
+  const outcome = dispatch(method, Array.isArray(rec.params) ? rec.params : []);
+  // Section 4.1: a notification (no id member) is executed but never answered.
+  if (!hasId) return undefined;
   return outcome.error !== undefined
     ? { jsonrpc: "2.0", id, error: outcome.error }
     : { jsonrpc: "2.0", id, result: outcome.result };
+}
+
+function handleRpcBody(req: ParsedRequest, res: ServerResponse, dispatch: RpcDispatch): void {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(req.rawBody) as unknown;
+  } catch {
+    sendJson(res, 200, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+    return;
+  }
+  if (!Array.isArray(parsed)) {
+    const response = handleSingleCall(parsed, dispatch);
+    if (response === undefined) sendBytes(res, 204, new Uint8Array(0), "application/json; charset=utf-8");
+    else sendJson(res, 200, response);
+    return;
+  }
+  // Section 6: an empty batch is one Invalid Request object, and a batch of
+  // notifications only returns nothing at all, never an empty array.
+  if (parsed.length === 0) {
+    sendJson(res, 200, invalidRequest());
+    return;
+  }
+  const responses = parsed
+    .map((item) => handleSingleCall(item, dispatch))
+    .filter((response): response is Record<string, unknown> => response !== undefined);
+  if (responses.length === 0) sendBytes(res, 204, new Uint8Array(0), "application/json; charset=utf-8");
+  else sendJson(res, 200, responses);
 }
 
 function applyEvmSeed(chain: EvmChainState, raw: Record<string, unknown>): void {
@@ -435,10 +477,7 @@ async function handleRequest(req: ParsedRequest, res: ServerResponse, ctx: Emula
       await proxyUpstream(chain.proxyTo, req.rawBytes, res);
       return;
     }
-    const payload = Array.isArray(req.body)
-      ? req.body.map((item) => handleSingleCall(item, (method, params) => dispatchEvmCall(chain, method, params)))
-      : handleSingleCall(req.body, (method, params) => dispatchEvmCall(chain, method, params));
-    sendJson(res, 200, payload);
+    handleRpcBody(req, res, (method, params) => dispatchEvmCall(chain, method, params));
     return;
   }
   const cluster = state.solana[target.key];
@@ -446,10 +485,7 @@ async function handleRequest(req: ParsedRequest, res: ServerResponse, ctx: Emula
     await proxyUpstream(cluster.proxyTo, req.rawBytes, res);
     return;
   }
-  const payload = Array.isArray(req.body)
-    ? req.body.map((item) => handleSingleCall(item, (method, params) => dispatchSolanaCall(cluster, method, params)))
-    : handleSingleCall(req.body, (method, params) => dispatchSolanaCall(cluster, method, params));
-  sendJson(res, 200, payload);
+  handleRpcBody(req, res, (method, params) => dispatchSolanaCall(cluster, method, params));
 }
 
 export async function createRpcEmulator(options?: EmulatorOptions): Promise<RpcEmulator> {
