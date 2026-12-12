@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { feeMonthOf, parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { poolFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { NETWORKS, isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -329,6 +329,11 @@ export function verifyDecisionReceipt(
   if (!sha256Pattern.test(payload.reportSha256)) {
     violations.push("Report SHA-256 is not a 64-character lowercase hex digest");
   }
+  if (!isNetworkKey(payload.fund.network) || !isChain(payload.fund.chain)) {
+    violations.push(`Unsupported network/chain ${payload.fund.network}/${payload.fund.chain}`);
+  } else if (NETWORKS[payload.fund.network].chain !== payload.fund.chain) {
+    violations.push(`Fund network ${payload.fund.network} is on chain ${NETWORKS[payload.fund.network].chain}, not ${payload.fund.chain}`);
+  }
   if (!canonicalGithubId(payload.receipt.deciderGithubId)) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} deciderGithubId "${payload.receipt.deciderGithubId}" is not a canonical GitHub id`);
   }
@@ -406,8 +411,13 @@ export function verifyGivingReport(
   if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
     conservation = false;
+  } else if (NETWORKS[report.fund.network].chain !== report.fund.chain) {
+    violations.push(`Fund network ${report.fund.network} is on chain ${NETWORKS[report.fund.network].chain}, not ${report.fund.chain}`);
+    conservation = false;
   }
-  const maximum = isChain(report.fund.chain) ? maxBaseUnitsForChain(report.fund.chain) : undefined;
+  const maximum = isNetworkKey(report.fund.network)
+    ? maxBaseUnitsForChain(NETWORKS[report.fund.network].chain)
+    : isChain(report.fund.chain) ? maxBaseUnitsForChain(report.fund.chain) : undefined;
   const fee = parseBaseUnits(report.feePerDecisionBase, maximum);
   const cap = parseBaseUnits(report.maintainerCapBase, maximum);
   const budget = parseBaseUnits(report.monthlyBudgetBase, maximum);
