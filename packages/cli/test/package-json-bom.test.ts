@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { checkScript } from "../src/commands/prGate.ts";
+import { loadConfig } from "vibestack/config";
 import { commands, runCli, type CliIo } from "../src/index.ts";
 
 function createRecorder(): { readonly io: CliIo; readonly out: () => string; readonly err: () => string } {
@@ -121,6 +122,31 @@ describe("package.json files saved with a byte order mark", () => {
         [".", "packages/nested"],
         [["uncited", "packages/nested/test/count.test.ts"]],
       ]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("vibestack config reads owner config from BOM-prefixed package.json files", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-vibestack-config-bom-"));
+    try {
+      fs.writeFileSync(
+        path.join(scratch, "package.json"),
+        bom({
+          name: "probe-root",
+          private: true,
+          vibestack: { spec: { owners: { owner: { dir: "packages/owner", lang: "ts" } } } },
+        }),
+      );
+      const owner = path.join(scratch, "packages", "owner");
+      fs.mkdirSync(owner, { recursive: true });
+      fs.writeFileSync(
+        path.join(owner, "package.json"),
+        bom({ name: "@repo/owner", private: true, scripts: { test: "vitest run" } }),
+      );
+      const config = loadConfig(scratch);
+      expect(config.spec.owners).toEqual({ owner: "packages/owner" });
+      expect(config.spec.ownerConfigs.owner?.stages.tests).toBe("vitest");
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
