@@ -142,12 +142,13 @@ effect function signedFirst(check: StoredCheck) {
   return sent === undefined ? [] : [{ type: "signResolution" as const }]
 }
 
-effect function applyPooled(name: "CreditWithdrawn" | "FeesSwept", fields: CheckEventFields, pending: PendingRow, at: string) {
+effect function applyPooled(terms: CheckTerms, name: "CreditWithdrawn" | "FeesSwept", fields: CheckEventFields, pending: PendingRow, at: string) {
   const from = fields.from ?? ""
+  const ours = sql`network = ${terms.network} AND contract = ${terms.contract}`
   const condition = name === "CreditWithdrawn"
-    ? sql`json_extract(state_json, '$.creditedMinor') > 0 AND json_extract(state_json, '$.creditWithdrawn') = 0
+    ? sql`${ours} AND json_extract(state_json, '$.creditedMinor') > 0 AND json_extract(state_json, '$.creditWithdrawn') = 0
         AND json_extract(state_json, '$.creditPayee') = ${from}`
-    : sql`json_extract(state_json, '$.feeOwedMinor') > 0 AND json_extract(state_json, '$.feeSwept') = 0`
+    : sql`${ours} AND json_extract(state_json, '$.feeOwedMinor') > 0 AND json_extract(state_json, '$.feeSwept') = 0`
   const event: Event = name === "CreditWithdrawn"
     ? { type: "observeCreditWithdrawn", from, eventKey: pending.id, finalized: true }
     : { type: "observeFeesSwept", eventKey: pending.id, finalized: true }
@@ -175,7 +176,7 @@ effect function applyOne(terms: CheckTerms, pending: PendingRow) {
   const fields = storedFields(pending.fields_json)
   const name = eventNameOf(pending.event)
   const at = try isoAt(try Clock.currentTimeMillis)
-  if (fields !== undefined && (name === "CreditWithdrawn" || name === "FeesSwept")) return try applyPooled(name, fields, pending, at)
+  if (fields !== undefined && (name === "CreditWithdrawn" || name === "FeesSwept")) return try applyPooled(terms, name, fields, pending, at)
   const check = fields === undefined || name === undefined ? undefined : try checkOf(terms, pending, name, fields)
   const event = fields === undefined || name === undefined ? undefined : chainEventOf(name, fields, pending.id, terms)
   if (check === undefined || event === undefined) {

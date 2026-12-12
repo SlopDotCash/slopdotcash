@@ -31,11 +31,18 @@ layer(NodeServices.layer)("SLOP distribution release configuration", (it) => {
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{}", SLOP_DISTRIBUTION_WATCHER_EVIDENCE: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
-    const binding = JSON.stringify({ distributor: address("d"), network: "robinhood-mainnet", deployBlock: 10, codeHash: `0x${"c".repeat(64)}`, codeHashBlock: 10, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: address("1"), poster: address("2"), feeWallet: address("3"), referralPoster: address("4") })
+    const bindingFields = { distributor: address("d"), network: "robinhood-mainnet", deployBlock: 10, codeHash: `0x${"c".repeat(64)}`, codeHashBlock: 10, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: address("1"), poster: address("2"), feeWallet: address("3"), referralPoster: address("4"), attester: address("6") }
+    const binding = JSON.stringify(bindingFields)
     const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: "e".repeat(64) })
     const live = { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("2"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "approved", bindingSha256: "e".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), undefined)
+    const watched = JSON.stringify({ operator: address("5"), heartbeatBlock: 11 })
+    const refused = `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`
+    const withoutAttester = JSON.stringify({ ...bindingFields, attester: undefined })
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_BINDING: withoutAttester, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watched })), refused)
+    const posterIsAttester = JSON.stringify({ ...bindingFields, attester: address("2") })
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_BINDING: posterIsAttester, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watched })), refused)
   })
 })

@@ -264,10 +264,10 @@ own decision first:
 amount)` for exactly one purchase, the checked KyberSwap swap into SLOP with
    the fee wallet as receiver, and `transfer(0x…dEaD, amount)` on SLOP.
 
-The Worker does not cancel orders, sweep funds, or send SLOP anywhere but the
-burn address. Under the owner decision of 6 December 2026 it sends no new
-burn either. Under the owner decision of 11 December 2026 ("Approve both,
-dry_run") the Robinhood Chain key may also transfer SLOP, and only SLOP, to
+The Worker does not cancel orders or sweep funds. It sent SLOP only to the
+burn address until the owner decision of 6 December 2026; under that
+decision it sends no new burn. Under the owner decision of 11 December 2026
+("Approve both, dry_run") the Robinhood Chain key may also transfer SLOP, and only SLOP, to
 the pinned contributor distributor in exactly the amount the newest live tree
 needs (PRD BUY-15, signer table); it stays in dry run until the owner's
 activation. For a burn journaled earlier it signs

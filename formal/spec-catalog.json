@@ -12340,7 +12340,7 @@
     },
     {
       "path": "spec/fees/humanCheckResolutions.md",
-      "sha256": "82d04743b3902758f993a0a7ad7384af4e1aef083af9e33956a1a601399a82f7",
+      "sha256": "88c26b83daa49a06e8398bc08f72ecb18e388791b63ba58ee6e08d366516d230",
       "module": "fees__humanCheckResolutions",
       "stories": [
         {
@@ -12411,7 +12411,7 @@
         },
         {
           "target": "../operations/release.md",
-          "line": 124
+          "line": 125
         }
       ]
     },

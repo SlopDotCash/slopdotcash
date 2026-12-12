@@ -721,7 +721,7 @@ window.SLOP_DATA = {
         "<h2>What to know</h2>" +
         "<ul><li>Nothing about the buyback or the contributor share is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
         "<li>Until 6 December 2026 part of the SLOP bought was to be burned. The running software keeps its released rule, burning half of the SLOP bought, until this change is released; that release ends burns once, and no new burn is signed after it. A burn signed before it may still land. Burns made stay burned.</li>" +
-        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no contributor transfer.</li>" +
+        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The Robinhood Chain key funds only the contributor distributor, in dry run until the owner activates it.</li>" +
         "<li>The token's owner can pause the token. A pause stops purchases until it ends.</li>" +
         "<li>The 20% cap, the weight of project-token pools, the distributor contract source and how burns beyond the quarter are counted are open decisions. If any changes, this page says so first.</li></ul>" +
         "<h2>Changes</h2>" +

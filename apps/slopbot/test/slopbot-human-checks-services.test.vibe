@@ -508,7 +508,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     )
   })
 
-  it.effect("One finalized withdrawal ends the credit of every check credited to its payee, more than one page of them", () => effect {
+  it.effect("One finalized withdrawal ends the credit of every check its contract credited to its payee, more than one page of them, and no other contract's", () => effect {
     const bench = try Chain
     wallets.set(requesterId, bench.requester.toLowerCase())
     wallets.set(checkerId, bench.checker.toLowerCase())
@@ -536,6 +536,12 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       SELECT printf('0x%064x', i), printf('0x%064x', i + 1000), requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
         fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, json_set(state_json, '$.checkId', printf('0x%064x', i)), version, updated_at
       FROM human_checks, n WHERE check_id = ${checkId}`)
+    const elsewhere = `0x${"e".repeat(40)}`
+    try db.run(sql`INSERT INTO human_checks (check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
+        fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
+      SELECT ${`0x${"f".repeat(64)}`}, ${`0x${"f".repeat(63)}e`}, requester_github_id, requester_wallet, 'other-network', chain_id, ${elsewhere}, token, fee_wallet, kind,
+        fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, json_set(state_json, '$.checkId', ${`0x${"f".repeat(64)}`}), version, updated_at
+      FROM human_checks WHERE check_id = ${checkId}`)
     const payee = bench.checker.toLowerCase()
     const owed = (withdrawn: number) => first(CountRow, sql`SELECT count(*) AS n FROM human_checks WHERE json_extract(state_json, '$.creditPayee') = ${payee}
       AND json_extract(state_json, '$.creditedMinor') > 0 AND json_extract(state_json, '$.creditWithdrawn') = ${withdrawn}`)
@@ -547,7 +553,8 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const withdrawn = try first(CountRow, sql`SELECT count(*) AS n FROM human_checks WHERE json_extract(state_json, '$.creditPayee') = ${payee}
       AND json_extract(state_json, '$.creditWithdrawn') = 1 AND (check_id = ${checkId} OR check_id GLOB '0x0000000000000000*')`)
     const settled = try first(PhaseRow, sql`SELECT outcome AS phase FROM human_check_chain_events WHERE event = 'CreditWithdrawn' ORDER BY id DESC LIMIT 1`)
-    assert.deepStrictEqual({ before: before?.n, after: after?.n, withdrawn: withdrawn?.n, settled: settled?.phase }, { before: 121, after: 0, withdrawn: 121, settled: "applied" })
+    const otherContract = try first(CountRow, sql`SELECT count(*) AS n FROM human_checks WHERE contract = ${elsewhere} AND json_extract(state_json, '$.creditWithdrawn') = 0`)
+    assert.deepStrictEqual({ before: before?.n, after: after?.n, withdrawn: withdrawn?.n, settled: settled?.phase, otherContract: otherContract?.n }, { before: 122, after: 1, withdrawn: 121, settled: "applied", otherContract: 1 })
   })
 
   it.effect("The indexer refuses terms whose resolver or code hash the contract contradicts", () => effect {

@@ -221,6 +221,7 @@ schema DistributionBindingRecord {
   readonly owner: string
   readonly poster: string
   readonly feeWallet: string
+  readonly attester: string
   readonly codeHash: string
 }
 
@@ -246,11 +247,11 @@ function liveEvidenceHolds(vars: Readonly<Record<string, string>>) {
   const activation = Option.getOrUndefined(activationRecord((vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE ?? "").trim()))
   const watcher = Option.getOrUndefined(watcherRecord((vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE ?? "").trim()))
   if (binding === undefined || activation === undefined || watcher === undefined) return false
-  const roles = [binding.distributor, binding.owner, binding.poster, binding.feeWallet]
-  return roles.every((role) => lowerAddress.test(role)) && /^0x[0-9a-f]{64}$/u.test(binding.codeHash)
+  const roles = [binding.distributor, binding.owner, binding.poster, binding.feeWallet, binding.attester]
+  return roles.every((role) => lowerAddress.test(role)) && binding.poster !== binding.attester && /^0x[0-9a-f]{64}$/u.test(binding.codeHash)
     && activationChange.test(activation.change) && /^[0-9a-f]{64}$/u.test(activation.bindingSha256)
     && lowerAddress.test(watcher.operator) && Number.isSafeInteger(watcher.heartbeatBlock) && watcher.heartbeatBlock > 0
-    && ![binding.owner, binding.poster, binding.feeWallet].includes(watcher.operator)
+    && ![binding.owner, binding.poster, binding.feeWallet, binding.attester].includes(watcher.operator)
 }
 
 function distributionIssue(reviewed: Reviewed) {

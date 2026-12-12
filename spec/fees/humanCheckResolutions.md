@@ -120,8 +120,10 @@ distribution poster comes from the recorded distributor binding and the
 referral poster from the referral program's recorded poster address; a
 Worker given neither has that key not in use, and the distributor binding
 itself refuses a poster equal to the published resolver, so the pair is
-checked wherever the binding is recorded. A release in `live`
-checks the same against the contract (see the [release](../operations/release.md)).
+checked wherever the binding is recorded. A release in `live` checks only
+that the contract's resolver is not the submission-fee resolver (see the
+[release](../operations/release.md)); the other separations are the
+Worker's and the binding's.
 
 ```quint
 type KeyAddresses = { resolver: str, published: str, submissionResolver: str, feeWallet: str, sharedFeeWallet: str,
