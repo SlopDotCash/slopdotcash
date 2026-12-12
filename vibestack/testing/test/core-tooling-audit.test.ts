@@ -658,3 +658,16 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("explored() failure markers (run266)", () => {
+  it("names a missing Chromium even when later output pushes it past the tail", () => {
+    const noisy = ["Error: failed to locate chromium/chrome executable",
+      ...Array.from({ length: 50 }, (_, i) => `log ${i}`)].join("\n");
+    const res = explored(1, noisy, "", false);
+    expect(res.kind).toBe("failed");
+    if (res.kind === "failed") expect(res.why).toMatch(/^Bombadil found no Chromium/);
+    const diverged = explored(1, ["reproduction and original test diverged!",
+      ...Array.from({ length: 50 }, (_, i) => `log ${i}`)].join("\n"), "", true);
+    expect(diverged.kind).toBe("diverged");
+  });
+});
