@@ -71,6 +71,7 @@ const webp = 1464156752;
 const vp8x = 1448097880;
 const vp8l = 1448097868;
 const vp8 = 1448097824;
+const anmf = 1095650630;
 const ftyp = 1718909296;
 const moov = 1836019574;
 const mdat = 1835295092;
@@ -397,6 +398,9 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasPayload = false;
+  let hasCanvas = false;
+  let hasStill = false;
+  let hasFrame = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
     //@ decreases bytes.length - offset
@@ -408,17 +412,27 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
     if (tag === vp8x && available >= 10) {
+      if (hasCanvas || hasFrame) return none();
+      hasCanvas = true;
       width = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
       height = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
+      if (hasStill) return none();
+      hasStill = true;
+      hasFrame = true;
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;
       height = Math.floor(bits / 16384) % 16384 + 1;
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
+      if (hasStill) return none();
+      hasStill = true;
+      hasFrame = true;
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
       hasPayload = available >= 256;
+    } else if (tag === anmf && available >= 16) {
+      hasFrame = true;
     }
     if (paddedEnd > bytes.length) {
       if (!complete && hasPayload && useful(width, height)) return image(width, height, []);
