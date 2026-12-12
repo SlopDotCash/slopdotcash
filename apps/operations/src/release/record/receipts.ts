@@ -154,6 +154,13 @@ export function ownerId(projectInput: unknown): string | null {
   return null;
 }
 
+const REWARD_NETWORK: Readonly<Record<string, string>> = {
+  "base-mainnet": "base",
+  "robinhood-mainnet": "robinhood",
+  ethereum: "ethereum",
+  "solana-mainnet": "solana",
+};
+
 export function assetOf(projectInput: unknown, network: string, address: string): { readonly symbol: string; readonly stable: boolean } | null {
   const key = assetKey(network, address);
   const stableSymbol = STABLE[key];
@@ -161,6 +168,11 @@ export function assetOf(projectInput: unknown, network: string, address: string)
   const project = asRecord(projectInput);
   const asset = asRecord(project?.rewardAsset);
   if (asset !== null && typeof asset.address === "string") {
+    // A reward asset names its network in registry terms ("base"); the same
+    // address on another network is a different asset (the native zero
+    // address exists on every EVM network), so it must not borrow the symbol.
+    // A legacy record without a network keeps the address-only match.
+    if (typeof asset.network === "string" && asset.network !== REWARD_NETWORK[network]) return null;
     const same = networkOf(network)?.kind === "solana"
       ? asset.address === address
       : asset.address.toLowerCase() === address.toLowerCase();
