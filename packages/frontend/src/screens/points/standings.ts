@@ -1,7 +1,7 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import type { StandingEntry } from "../../../gen/frontend__projections.ts";
-import { standingsFor } from "../../projections/standings.ts";
+import { publicStandings, standingsFor } from "../../projections/standings.ts";
 import type { DatedAward } from "../../projections/profile.ts";
 
 export interface JournalActor {
@@ -34,6 +34,7 @@ export interface JournalRows {
 
 export interface MemberHistory {
   readonly actor: JournalActor;
+  readonly logins: ReadonlyArray<string>;
   readonly awards: ReadonlyArray<DatedAward>;
 }
 
@@ -139,7 +140,9 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   const latest = new Map<string, JournalRow>();
   for (const row of journal.revisions) latest.set(row.award.key, row);
   const named = new Map<string, JournalRow>();
+  const logins = new Map<string, Set<string>>();
   for (const row of journal.revisions) {
+    logins.set(row.award.actor.id, (logins.get(row.award.actor.id) ?? new Set<string>()).add(row.award.actor.login));
     if (row.award.category === penalty) continue;
     const prior = named.get(row.award.actor.id);
     if (prior === undefined || row.recordedAt >= prior.recordedAt) named.set(row.award.actor.id, row);
@@ -175,6 +178,7 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   }
   const members = [...numbers.keys()].map((id) => ({
     actor: named.get(id)?.award.actor ?? rows.find((row) => row.award.actor.id === id)?.award.actor ?? { id, login: "" },
+    logins: [...(logins.get(id) ?? [])],
     awards: [...(awards.get(id) ?? [])].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)),
   }));
   return { members, entries: [...entries.values()], collectedThrough: journal.collectedThrough ?? null };
@@ -186,13 +190,28 @@ export function currentPeriod(nowMs: number): number {
 }
 
 /** @throws {RangeError} */
-export function standingRows(history: StandingHistory, period: Period, nowMs: number): ReadonlyArray<StandingRow> {
-  return standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
+export function standingRows(history: StandingHistory, period: Period, nowMs: number): ReadonlyArray<StandingRow & { readonly logins: ReadonlyArray<string> }> {
+  const rows = standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
     .flatMap((standing) => {
       const member = history.members[standing.actor];
-      return member === undefined ? [] : [{ rank: standing.rank, actor: member.actor, points: standing.points }];
+      return member === undefined ? [] : [{ rank: standing.rank, actor: member.actor, logins: member.logins, points: standing.points }];
     })
     .sort((left, right) => right.points - left.points || left.actor.id.localeCompare(right.actor.id));
+  return publicStandings(rows, (row) => row.logins);
+}
+
+export interface SummaryContributor {
+  readonly actor: JournalActor;
+  readonly total: number;
+}
+
+/** @throws {never} */
+export function summaryHistory(contributors: ReadonlyArray<SummaryContributor>): StandingHistory {
+  return {
+    members: contributors.map(({ actor }) => ({ actor, logins: [actor.login], awards: [] })),
+    entries: contributors.map(({ total }, actor) => ({ actor, period: 0, points: total })),
+    collectedThrough: null,
+  };
 }
 
 /** @throws {never} */

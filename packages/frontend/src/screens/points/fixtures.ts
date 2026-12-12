@@ -1,6 +1,7 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/frontend/presentation.md, "Home shows the top ten public contributors only while the standings were collected within the last 36 hours"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import type { Person } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
+import type { StandingsSummary } from "../../reads/points.vibe";
 import type { Shown } from "../home/listing.ts";
 import { type JournalRow, type StandingHistory, standingHistory } from "./standings.ts";
 
@@ -11,6 +12,7 @@ const actors = {
   bob: { id: "U_kgDOAAAD6g", login: "bob" },
   carol: { id: "U_kgDOAAAD6w", login: "carol" },
   dave: { id: "U_kgDOAAAD7A", login: "dave" },
+  owner: { id: "MDQ6VXNlcjE4NjMzMjY0", login: "LalaLune" },
 };
 
 function row(key: string, actor: { id: string; login: string }, category: string, amount: number, occurredAt: string): JournalRow {
@@ -21,6 +23,7 @@ export const journal = {
   generatedAt: "2026-11-17T00:00:00.000Z",
   collectedThrough: "2026-11-16T14:19:05.000Z",
   revisions: [
+    row("o1", actors.owner, "merged-pull-request", 90, "2026-11-04T10:00:00.000Z"),
     row("a1", actors.alice, "merged-pull-request", 30, "2026-11-05T10:00:00.000Z"),
     row("b1", actors.bob, "merged-pull-request", 30, "2026-11-06T10:00:00.000Z"),
     row("b2", actors.bob, "slopbot-penalty", -50, "2026-11-07T10:00:00.000Z"),
@@ -53,3 +56,16 @@ export const people: ReadonlyArray<Person> = [
 ];
 
 export const stewards: ReadonlyMap<string, ReadonlyArray<string>> = new Map([[actors.alice.id, ["Slop"]]]);
+
+export const summaryNowMs = Date.parse("2026-12-06T22:00:00.000Z");
+
+export const standingsSummary = (collectedThroughMs: number | undefined): StandingsSummary => ({
+  contributors: [
+    { actor: actors.owner, total: 900 },
+    { actor: { id: "U_kgDOAAAD7g", login: "ShawMakesMagic" }, total: 600 },
+    { actor: actors.alice, total: 300 },
+    { actor: actors.carol, total: 300 },
+    { actor: actors.dave, total: 120 },
+  ],
+  collectedThroughMs,
+});

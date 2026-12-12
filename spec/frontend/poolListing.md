@@ -216,11 +216,14 @@ pure val shownCountValues = Set(0, 1)
 
 ### Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount
 
-Above its sections, Home's Projects section offers a segmented control
-labelled "Choose which projects to list" with two views, "Funded" and "All
-projects", exactly one of them chosen. The view comes from the `projects` query
-parameter alone: "all" is the All projects view, and an absent or any other
-value is the Funded view, the one Home opens on. Choosing pushes one history
+Home's Projects section offers a segmented control labelled "Choose which
+projects to list" with two views, "Funded" and "All projects", exactly one
+of them chosen. It sits at the right edge of the Community heading row.
+The enlarged heading and control share the same height. With no Community
+rows the control stays available on its own (`projectsViewHeading`).
+The `projects` query parameter alone sets the view. The value "all" selects
+All projects. Any other value or no parameter selects Funded, the default.
+Choosing a different view pushes one history
 entry that sets `projects=all` or removes the parameter, keeping every other
 query parameter and the fragment, so the view can be shared and back,
 forward and reload restore it; choosing the view already shown does
@@ -255,6 +258,7 @@ pure val fundProjectText = "Fund this project"
 pure val noFundedProjectsText = "No funded projects this month."
 type UnfundedLine = ReviewBudgetLine | FundProjectLine
 type UnfundedTarget = ProjectFundingSection | ProjectPage
+pure def projectsViewHeading(communityCount: int): str = if (communityCount > 0) "Community" else ""
 pure def projectsViewOf(projectsQuery: str): ProjectsView = if (projectsQuery == allProjectsQuery) AllProjects else FundedProjects
 pure def projectsViewQuery(view: ProjectsView): str = if (view == AllProjects) allProjectsQuery else ""
 pure def projectsViewChanges(shown: ProjectsView, chosen: ProjectsView): bool = shown != chosen

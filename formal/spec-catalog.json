@@ -6125,7 +6125,7 @@
     },
     {
       "path": "spec/contracts/solanaPrize.md",
-      "sha256": "182e96716cdda91fb3cd07d253b249f81b107872606315e4997f424c0295422e",
+      "sha256": "35042f7e870b560ffa24ac52e11dbcb7c2367dd2b35a643bc03061f96cd5adf8",
       "module": "contracts__solanaPrize",
       "stories": [
         {
@@ -6134,19 +6134,19 @@
         },
         {
           "heading": "Story: Create and fund a prize",
-          "line": 340
+          "line": 343
         },
         {
           "heading": "Story: Stage an award list on chain",
-          "line": 424
+          "line": 427
         },
         {
           "heading": "Story: Award the prize only after the window closes",
-          "line": 464
+          "line": 467
         },
         {
           "heading": "Story: Pay awards and release what is left",
-          "line": 689
+          "line": 695
         }
       ],
       "rules": [
@@ -6195,7 +6195,7 @@
         },
         {
           "heading": "Story: Pin the program's keys / The registrar allows or disallows a mint for new prizes, and a mint it allows passes the token policy and has 6 decimals",
-          "line": 205,
+          "line": 208,
           "definitions": [
             "canSetAllowedMint",
             "setAllowedMint",
@@ -6204,14 +6204,14 @@
         },
         {
           "heading": "Story: Pin the program's keys / No instruction changes the fee recipient, network or binding delay, or a prize's owner, mint, window or rule",
-          "line": 223,
+          "line": 226,
           "definitions": [
             "stepTermsFixed"
           ]
         },
         {
           "heading": "Story: Pin the program's keys / The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct",
-          "line": 235,
+          "line": 238,
           "definitions": [
             "freshKey",
             "canProposeIdentityAuthority",
@@ -6244,7 +6244,7 @@
         },
         {
           "heading": "Story: Pin the program's keys / The registrar freezes bindings, split proposals and commits, picks, award commits, payments, award reclaims and releases, and lifts the freeze only with no rotation pending",
-          "line": 312,
+          "line": 315,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -6256,7 +6256,7 @@
         },
         {
           "heading": "Story: Create and fund a prize / The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it",
-          "line": 342,
+          "line": 345,
           "definitions": [
             "idTaken",
             "configKey",
@@ -6272,7 +6272,7 @@
         },
         {
           "heading": "Story: Create and fund a prize / Anyone deposits the exact amount until the window ends, and a deposit gives no refund right",
-          "line": 381,
+          "line": 384,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -6284,7 +6284,7 @@
         },
         {
           "heading": "Story: Create and fund a prize / Every credited unit stays in exactly one bucket and the vault covers them all",
-          "line": 398,
+          "line": 401,
           "definitions": [
             "unpaidPrincipal",
             "unpaidFees",
@@ -6300,7 +6300,7 @@
         },
         {
           "heading": "Story: Stage an award list on chain / Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before",
-          "line": 426,
+          "line": 429,
           "definitions": [
             "hasStaging",
             "stagedBy",
@@ -6322,7 +6322,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop",
-          "line": 466,
+          "line": 469,
           "definitions": [
             "splitPending",
             "canProposeSplit",
@@ -6335,7 +6335,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / The owner objects to one split proposal per prize, during its 72-hour review, and an objection never opens the lock",
-          "line": 504,
+          "line": 509,
           "definitions": [
             "canObjectSplit",
             "objectSplit",
@@ -6345,7 +6345,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / While frozen, the registrar voids a pending split before it is committed",
-          "line": 515,
+          "line": 520,
           "definitions": [
             "canVoidSplit",
             "voidSplit",
@@ -6356,7 +6356,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / Anyone commits the proposed split once its 72-hour review has passed without an objection or a void, which reserves its whole total at once",
-          "line": 530,
+          "line": 535,
           "definitions": [
             "canCommitSplit",
             "commitSplit",
@@ -6366,7 +6366,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / The owner commits attested picks from its own staged list between the window end and the payout deadline, and the batch reserves its total at once",
-          "line": 551,
+          "line": 556,
           "definitions": [
             "canCommitPicks",
             "commitPicks",
@@ -6379,7 +6379,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / Anyone commits each entry of a committed list once, with its proof, and the award's clock is its list's commit time",
-          "line": 589,
+          "line": 595,
           "definitions": [
             "noAward",
             "awardFor",
@@ -6401,7 +6401,7 @@
         },
         {
           "heading": "Story: Award the prize only after the window closes / From 365 days after a list's commit, or 730 days while frozen, the owner returns its uncommitted remainder to free funds once, and no later award of that list commits",
-          "line": 649,
+          "line": 655,
           "definitions": [
             "canReleaseUncommittedSplit",
             "releaseUncommittedSplit",
@@ -6415,7 +6415,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The identity authority binds a wallet that co-signed the binding, a replacement waits three days, and the owner cannot cancel an active binding before the payout deadline",
-          "line": 691,
+          "line": 697,
           "definitions": [
             "noBinding",
             "bindingFor",
@@ -6437,7 +6437,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / While frozen, the registrar voids an actor's bindings so none of them pays",
-          "line": 765,
+          "line": 771,
           "definitions": [
             "canVoidBinding",
             "voidBinding",
@@ -6447,7 +6447,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone pays a committed award to the wallet of its actor's payable binding, at the version the caller names",
-          "line": 786,
+          "line": 792,
           "definitions": [
             "canPay",
             "pay",
@@ -6459,7 +6459,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / The owner withdraws nothing while the prize is locked",
-          "line": 821,
+          "line": 827,
           "definitions": [
             "withdrawable",
             "canWithdrawUnused",
@@ -6473,7 +6473,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / An award unpaid 365 days after its list's commit, or 730 days while frozen, returns to free funds by the owner's call and is never paid",
-          "line": 849,
+          "line": 855,
           "definitions": [
             "canReclaimAward",
             "reclaimAward",
@@ -6486,7 +6486,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Anyone moves accrued fees to a token account the fee recipient owns",
-          "line": 874,
+          "line": 880,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -6495,7 +6495,7 @@
         },
         {
           "heading": "Story: Pay awards and release what is left / Simulation samples cover both rules, staging, the lock, the review, both releases, the freeze and replacements",
-          "line": 883,
+          "line": 889,
           "definitions": [
             "registrarValues",
             "identityValues",
@@ -14210,7 +14210,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "d5c0d40454c8137787342fe2bdfdad63dcbd832ba359bd55340826de7049101d",
+      "sha256": "1b7d907d2e2cf9671bea7cbf24d65be4afdf922caa22d3b2403547e8c64d1d50",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -14303,6 +14303,7 @@
             "noFundedProjectsText",
             "UnfundedLine",
             "UnfundedTarget",
+            "projectsViewHeading",
             "projectsViewOf",
             "projectsViewQuery",
             "projectsViewChanges",
@@ -14331,7 +14332,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 300,
+          "line": 304,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -14400,17 +14401,17 @@
         },
         {
           "target": "./views.md",
-          "line": 235
+          "line": 238
         },
         {
           "target": "./projections.md",
-          "line": 303
+          "line": 307
         }
       ]
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "5dd269aa59c589d2d5169ce9f2e420260cdb1311390e10488c046acdaa427d4f",
+      "sha256": "4db8cfd3937f552bb3b50af75a2f71eb677f0e62c88d785272427403078e288b",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14419,35 +14420,39 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages",
-          "line": 102
+          "line": 107
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness",
-          "line": 152
+          "line": 157
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 309
+          "line": 314
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 355
+          "line": 360
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 411
+          "line": 416
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 462
+          "line": 467
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 486
+          "line": 491
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 543
+          "line": 548
+        },
+        {
+          "heading": "Story: See who is contributing now on Home",
+          "line": 592
         }
       ],
       "rules": [
@@ -14461,12 +14466,13 @@
             "contributionEntryAvailable",
             "privateReportEntryAvailable",
             "lawDiscoveryFailureKeepsEntryPoints",
-            "lawOffersPrecedeDiscovery"
+            "lawOffersPrecedeDiscovery",
+            "lawTopContributorsFollowTheProjects"
           ]
         },
         {
           "heading": "Story: Start contribution or private reporting when discovery is unavailable / A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed",
-          "line": 34,
+          "line": 39,
           "definitions": [
             "noticeEndsDay",
             "noticeShown",
@@ -14478,7 +14484,7 @@
         },
         {
           "heading": "Story: Start contribution or private reporting when discovery is unavailable / The campaign keeps one stable accessible heading and respects reduced motion",
-          "line": 55,
+          "line": 60,
           "definitions": [
             "Motion",
             "campaignAnimationEnabled",
@@ -14500,7 +14506,7 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages / Settings keeps wallet and email controls expanded without account navigation tabs",
-          "line": 104,
+          "line": 109,
           "definitions": [
             "AccountLayout",
             "acceptedAccountLayout",
@@ -14519,7 +14525,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 154,
+          "line": 159,
           "definitions": [
             "SetupPresentation",
             "honorSystemDefault",
@@ -14564,7 +14570,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 270,
+          "line": 275,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -14580,7 +14586,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 311,
+          "line": 316,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -14591,7 +14597,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 337,
+          "line": 342,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -14602,7 +14608,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 357,
+          "line": 362,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -14619,7 +14625,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 417,
+          "line": 422,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -14638,7 +14644,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 467,
+          "line": 472,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -14648,7 +14654,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 491,
+          "line": 496,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -14668,7 +14674,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 548,
+          "line": 553,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -14684,6 +14690,35 @@
             "lawChoosingTheShownJourneyDoesNothing",
             "queryValues"
           ]
+        },
+        {
+          "heading": "Story: See who is contributing now on Home / Home shows the top ten public contributors only while the standings were collected within the last 36 hours",
+          "line": 599,
+          "definitions": [
+            "UpdatedAgo",
+            "HomeStandingsView",
+            "CollectedThrough",
+            "homeStandingsTop",
+            "standingsFreshMs",
+            "standingsClockSkewMs",
+            "updatedAgo",
+            "standingsFresh",
+            "homeStandingsView",
+            "standingsShown",
+            "lawOldStandingsAreHidden",
+            "lawFutureCollectionIsHidden",
+            "lawUnknownCollectionHidesTheSection",
+            "lawOnlyACurrentReadIsShown",
+            "lawNoPublicContributorHidesTheSection",
+            "lawFreshCurrentStandingsAreShown",
+            "lawShownAgeStaysUnderTheLimit",
+            "statusValues",
+            "collectedValues",
+            "collectedAtMsValues",
+            "nowMsValues",
+            "publicContributorsValues",
+            "ageMsValues"
+          ]
         }
       ],
       "imports": [
@@ -14695,25 +14730,33 @@
       "references": [
         {
           "target": "./projections.md",
-          "line": 161
+          "line": 166
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 174
-        },
-        {
-          "target": "../backend/intakeCap.md",
           "line": 179
         },
         {
+          "target": "../backend/intakeCap.md",
+          "line": 184
+        },
+        {
           "target": "../settlement/maintainerShare.md",
-          "line": 181
+          "line": 186
+        },
+        {
+          "target": "./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
+          "line": 612
+        },
+        {
+          "target": "./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history",
+          "line": 622
         }
       ]
     },
     {
       "path": "spec/frontend/projectDrafts.md",
-      "sha256": "55145b7ab009385b0b7e64d68fcef0ab5880fb62b2e7fd41092e36a2381903aa",
+      "sha256": "f0bb6c5ff5c1a22ae46b891f5363ec640a00bcb6b5c7dd2231f0f9f247c00eb3",
       "module": "frontend__projectDrafts",
       "stories": [
         {
@@ -14722,13 +14765,13 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted",
-          "line": 130
+          "line": 133
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep a project setup draft per browser document / A project setup draft belongs to one live document slot that a duplicated tab cannot take",
-          "line": 15,
+          "line": 18,
           "definitions": [
             "Pointer",
             "SetupSlot",
@@ -14755,7 +14798,7 @@
         },
         {
           "heading": "Story: Keep a project setup draft per browser document / Each saved setup draft has a strictly greater revision than the record it replaces",
-          "line": 83,
+          "line": 86,
           "definitions": [
             "canSaveDraft",
             "saveDraft",
@@ -14766,7 +14809,7 @@
         },
         {
           "heading": "Story: Keep a project setup draft per browser document / The legacy setup draft is imported once and the store falls back to memory when storage or locks are unavailable",
-          "line": 106,
+          "line": 109,
           "definitions": [
             "canObserveLegacy",
             "observeLegacy",
@@ -14782,7 +14825,7 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted / An administrator's manifest draft is cleared only after its exact submitted text was accepted or on discard",
-          "line": 135,
+          "line": 138,
           "definitions": [
             "ManifestOutcome",
             "keptManifestDraft",
@@ -14928,7 +14971,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "2bfd21e57aab5d2b88fcac76e408a3e31d36f90e7383155d516cf694ff233db8",
+      "sha256": "10d0fe459c51f921100498c0f643ec9d6ed2afb0e32000747c1a54712b54352b",
       "module": "frontend__projections",
       "stories": [
         {
@@ -14944,20 +14987,24 @@
           "line": 227
         },
         {
-          "heading": "Story: Show a monthly amount only while the vault holds it",
+          "heading": "Story: Read public standings without the owners' own accounts",
           "line": 342
         },
         {
+          "heading": "Story: Show a monthly amount only while the vault holds it",
+          "line": 436
+        },
+        {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 543
+          "line": 637
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 606
+          "line": 700
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 718
+          "line": 812
         }
       ],
       "rules": [
@@ -15104,8 +15151,44 @@
           ]
         },
         {
+          "heading": "Story: Read public standings without the owners' own accounts / A public ranking leaves out the owner accounts and ranks everyone else among themselves",
+          "line": 349,
+          "definitions": [
+            "LoginKey",
+            "PublicCandidate",
+            "ownerLogins",
+            "ownerAccountIds",
+            "noRankedContributorsText",
+            "ownerAccount",
+            "publiclyRanked",
+            "publicTotals",
+            "publicRankAt",
+            "lawNoOwnerIsPubliclyRanked",
+            "lawAnOwnerNeverMovesAPublicRank",
+            "lawEveryOtherContributorKeepsTheirPoints",
+            "lawRenamingAnOwnerDoesNotListIt",
+            "candidatesValues",
+            "ownerValues",
+            "otherValues",
+            "renamedValues",
+            "pointsValues"
+          ]
+        },
+        {
+          "heading": "Story: Read public standings without the owners' own accounts / A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed",
+          "line": 413,
+          "definitions": [
+            "unlistedShareText",
+            "unlistedShareNote",
+            "emptyLeaderboardText",
+            "lawEveryShareListedNeedsNoNote",
+            "lawAnUnlistedShareIsSaid",
+            "unlistedSharesValues"
+          ]
+        },
+        {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 344,
+          "line": 438,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -15126,7 +15209,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 424,
+          "line": 518,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -15142,7 +15225,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 470,
+          "line": 564,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -15158,7 +15241,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 510,
+          "line": 604,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -15171,7 +15254,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 545,
+          "line": 639,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -15183,7 +15266,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 571,
+          "line": 665,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -15200,7 +15283,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 612,
+          "line": 706,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -15217,7 +15300,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 645,
+          "line": 739,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -15234,7 +15317,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 682,
+          "line": 776,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -15246,7 +15329,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 724,
+          "line": 818,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -15269,7 +15352,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 783,
+          "line": 877,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -15329,52 +15412,72 @@
           "line": 290
         },
         {
-          "target": "../settlement/vaultSnapshots.md",
-          "line": 373
+          "target": "../points/authorship.md",
+          "line": 357
         },
         {
-          "target": "./vaultLocks.md",
+          "target": "../points/seasons.md",
+          "line": 370
+        },
+        {
+          "target": "../settlement/prizePots.md",
+          "line": 377
+        },
+        {
+          "target": "../slopbot/publicFeeds.md",
           "line": 379
         },
         {
-          "target": "./presentation.md",
-          "line": 430
+          "target": "../settlement/prizePots.md",
+          "line": 423
         },
         {
-          "target": "./poolListing.md",
-          "line": 440
+          "target": "../settlement/vaultSnapshots.md",
+          "line": 467
         },
         {
           "target": "./vaultLocks.md",
-          "line": 519
+          "line": 473
+        },
+        {
+          "target": "./presentation.md",
+          "line": 524
+        },
+        {
+          "target": "./poolListing.md",
+          "line": 534
+        },
+        {
+          "target": "./vaultLocks.md",
+          "line": 613
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 547
+          "line": 641
         },
         {
           "target": "./requests.md",
-          "line": 550
+          "line": 644
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 574
+          "line": 668
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 684
+          "line": 778
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 692
+          "line": 786
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 736
+          "line": 830
         },
         {
           "target": "../ui/status.md",
-          "line": 793
+          "line": 887
         }
       ]
     },
@@ -23423,7 +23526,7 @@
     },
     {
       "path": "spec/points/protectedMonths.md",
-      "sha256": "c9cf887288cb44f8aeca8726b7dc470a9255f5f7b332b0ad8a8088fecb5f04c6",
+      "sha256": "d25625bfe574e4174aa34bb2a475f2123f40deff623abda1dc63a8afa87ae9da",
       "module": "points__protectedMonths",
       "stories": [
         {
@@ -23441,6 +23544,7 @@
             "PoolKind",
             "PoolKey",
             "CandidateRevision",
+            "HoldProgress",
             "ReviewedMembership",
             "MergePoolAward",
             "mergePoolKeys",
@@ -23456,6 +23560,9 @@
             "heldPools",
             "joinsHeldPool",
             "holdPass",
+            "heldAfterEveryPass",
+            "progressAfter",
+            "holdUntilSettled",
             "heldRevisions",
             "publishedCandidates",
             "lawUnionKeepsCommitted",
@@ -23467,6 +23574,8 @@
             "lawEveryCandidateHeldOrPublished",
             "lawPublishedCandidatesPassTheImportGuard",
             "lawSharedPoolHeld",
+            "lawASettledPassStaysSettled",
+            "lawStoppingHoldsWhatEveryPassHolds",
             "lawNothingHeldWithoutProtection",
             "lawOnlyAMergeHasPools",
             "lawMembershipReplacesTheDecisionRecord"
@@ -23474,7 +23583,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / The generator reads the protected months only from this site's own route, once, with a bounded answer",
-          "line": 153,
+          "line": 170,
           "definitions": [
             "protectedMonthsPath",
             "protectedMonthsSchema",
@@ -23490,7 +23599,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / The protected-months route answers only the configured operator secret and names months and projects only",
-          "line": 191,
+          "line": 208,
           "definitions": [
             "ProtectedRouteAnswer",
             "ProtectedListingBody",
@@ -23503,7 +23612,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / Simulation samples include paid months, whole projects and chained revisions",
-          "line": 236,
+          "line": 253,
           "definitions": [
             "paidMonth",
             "otherMonth",
@@ -23554,7 +23663,7 @@
         },
         {
           "target": "../settlement/reservedAwardsFeed.md",
-          "line": 196
+          "line": 213
         }
       ]
     },
@@ -24861,7 +24970,7 @@
     },
     {
       "path": "spec/points/seasons.md",
-      "sha256": "d42c2f39b809a97630bd7b05fe1b1d254765e986755d41ef69287fef799c5803",
+      "sha256": "130278c432cee93d4292faee62a4d73d6e73ad0bb36f68d266b1ad0b3e69d91f",
       "module": "points__seasons",
       "stories": [
         {
@@ -24874,11 +24983,11 @@
         },
         {
           "heading": "Story: Compare models and clients over a season",
-          "line": 193
+          "line": 198
         },
         {
           "heading": "Story: Split a shared season pool with a per-project cap",
-          "line": 271
+          "line": 276
         }
       ],
       "rules": [
@@ -24962,7 +25071,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients",
-          "line": 199,
+          "line": 204,
           "definitions": [
             "PullState",
             "SeasonPull",
@@ -24981,7 +25090,7 @@
         },
         {
           "heading": "Story: Compare models and clients over a season / The model and client table says whether the snapshot covers the whole season",
-          "line": 243,
+          "line": 248,
           "definitions": [
             "Coverage",
             "outcomeCoverage",
@@ -24996,7 +25105,7 @@
         },
         {
           "heading": "Story: Split a shared season pool with a per-project cap / Each project's share is capped in basis points and excess redistributes to uncapped projects by Points",
-          "line": 277,
+          "line": 282,
           "definitions": [
             "defaultSeasonCapBasisPoints",
             "ProjectPoints",
@@ -25054,8 +25163,12 @@
           "line": 146
         },
         {
+          "target": "../frontend/projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
+          "line": 180
+        },
+        {
           "target": "../frontend/views.md",
-          "line": 202
+          "line": 207
         }
       ]
     },

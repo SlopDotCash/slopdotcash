@@ -14,13 +14,16 @@ Current security offers appear before the project lists. Loading,
 empty, stale or failed discovery never removes the generic agent setup.
 Offer data comes from its own authorized public read; failure never invents an
 offer. The section-order list specifies relative placement, not extra headings,
-cards or controls. Home reads no Points summary and has no rankings section
-(development `src/App.tsx` `HomePage` at `8660a6121`).
+cards or controls. The top contributors come last, after the projects, and
+only while the [standings were collected recently](#home-shows-the-top-ten-public-contributors-only-while-the-standings-were-collected-within-the-last-36-hours):
+owner decision, 6 December 2026, restoring the section that the operator
+decision of 18 November 2026 removed (development `src/App.tsx` `HomePage`
+at `8660a6121` has none).
 
 ```quint
 import requests as R from "./requests"
-type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList
-pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList)
+type HomeSection = ContributionEntry | PrivateReportEntry | SecurityOffers | ProjectList | TopContributors
+pure val homeOrder = List(ContributionEntry, PrivateReportEntry, SecurityOffers, ProjectList, TopContributors)
 pure def genericAgentSetupAvailable(discovery: R::ReadStatus, clearedProjects: int): bool = true
 pure def contributionEntryAvailable(discovery: R::ReadStatus): bool = true
 pure def privateReportEntryAvailable(discovery: R::ReadStatus): bool = true
@@ -28,7 +31,9 @@ pure def lawDiscoveryFailureKeepsEntryPoints(discovery: R::ReadStatus, clearedPr
   genericAgentSetupAvailable(discovery, clearedProjects) and contributionEntryAvailable(discovery) and privateReportEntryAvailable(discovery)
 pure def lawOffersPrecedeDiscovery(order: List[HomeSection]): bool =
   order == homeOrder implies order.nthOr(2, ProjectList) == SecurityOffers and order.nthOr(3, SecurityOffers) == ProjectList
-    and order.length() == 4
+    and order.length() == 5
+pure def lawTopContributorsFollowTheProjects(order: List[HomeSection]): bool =
+  order == homeOrder implies order.nthOr(3, TopContributors) == ProjectList and order.nthOr(4, ProjectList) == TopContributors
 ```
 
 ### A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed
@@ -582,4 +587,85 @@ pure def lawSwitchResetsFeedback(shown: HomeAudience, chosen: HomeAudience, feed
 pure def lawChoosingTheShownJourneyDoesNothing(shown: HomeAudience, feedback: CopyFeedback): bool =
   feedbackAfterChoice(shown, shown, feedback) == feedback
 pure val queryValues = Set("", "maintainer", "contributor", "invalid")
+```
+
+## Story: See who is contributing now on Home
+
+> As a visitor, I want Home to show the top contributors while their
+> standings are kept up to date, and nothing at all when they are not, so an
+> old ranking is never presented as the current one (owner decision,
+> 6 December 2026).
+
+### Home shows the top ten public contributors only while the standings were collected within the last 36 hours
+
+Home reads the published Points summary (`/data/points-summary.json`): the
+lifetime total of each contributor and `collectedThrough`, the newest end of
+the collected coverage. `collectedThrough` advances only when a new
+collection is published. The summary's `generatedAt` is not used, because
+every journal build re-stamps it even when nothing new was collected. The
+shell parses `collectedThrough` as an exact UTC time. A summary whose
+`collectedThrough` is null, or is a time that does not parse, has no known
+collection. A summary without `collectedThrough`, or whose totals or logins
+do not parse, is an invalid read. The section shows only
+when the read is current, its collection is known and under 36 hours old by
+the page's clock, and at least one contributor remains once the
+[owner accounts are left out](./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves).
+The clock is read once when the page opens. A collection up to five minutes
+ahead of that clock counts as just made. A collection is about 12 hours old
+by the time it is live and stays up while the next one, as long again, runs,
+so 36 hours leaves room for a slow one. Otherwise (loading, failed, invalid, empty, stale, no
+known collection, too old or too far ahead) Home renders nothing for it: no
+heading, placeholder, empty table or retry.
+
+The section, titled "Top contributors", lists the first ten public
+standings by lifetime Points with
+[equal ranks for equal totals](./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history).
+It says "Updated N min ago" while the collection is under an hour old and
+"Updated N h ago" from an hour, both rounded down, and links to all
+contributors at `/points`.
+
+```quint
+type UpdatedAgo = MinutesAgo({ minutes: int }) | HoursAgo({ hours: int })
+type HomeStandingsView = StandingsHidden | StandingsShown({ updated: UpdatedAgo })
+type CollectedThrough = CollectionUnknown | CollectedAt({ atMs: int })
+pure val homeStandingsTop = 10
+pure val standingsFreshMs = 129600000
+pure val standingsClockSkewMs = 300000
+pure def updatedAgo(ageMs: int): UpdatedAgo =
+  if (ageMs < 3600000) MinutesAgo({ minutes: if (ageMs < 0) 0 else ageMs / 60000 }) else HoursAgo({ hours: ageMs / 3600000 })
+pure def standingsFresh(collectedAtMs: int, nowMs: int): bool =
+  collectedAtMs - nowMs <= standingsClockSkewMs and nowMs - collectedAtMs < standingsFreshMs
+pure def homeStandingsView(status: R::ReadStatus, collected: CollectedThrough, nowMs: int, publicContributors: int): HomeStandingsView =
+  match collected {
+    | CollectedAt(c) =>
+      if (status == R::Current and publicContributors > 0 and standingsFresh(c.atMs, nowMs))
+        StandingsShown({ updated: updatedAgo(nowMs - c.atMs) })
+      else StandingsHidden
+    | CollectionUnknown => StandingsHidden
+  }
+pure def standingsShown(standings: HomeStandingsView): bool = match standings { | StandingsShown(_) => true | _ => false }
+pure def lawOldStandingsAreHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
+  nowMs - collectedAtMs >= standingsFreshMs
+    implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
+pure def lawFutureCollectionIsHidden(status: R::ReadStatus, collectedAtMs: int, nowMs: int, publicContributors: int): bool =
+  collectedAtMs - nowMs > standingsClockSkewMs
+    implies not(standingsShown(homeStandingsView(status, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors)))
+pure def lawUnknownCollectionHidesTheSection(status: R::ReadStatus, nowMs: int, publicContributors: int): bool =
+  not(standingsShown(homeStandingsView(status, CollectionUnknown, nowMs, publicContributors)))
+pure def lawOnlyACurrentReadIsShown(status: R::ReadStatus, collected: CollectedThrough, nowMs: int, publicContributors: int): bool =
+  status != R::Current implies not(standingsShown(homeStandingsView(status, collected, nowMs, publicContributors)))
+pure def lawNoPublicContributorHidesTheSection(status: R::ReadStatus, collected: CollectedThrough, nowMs: int): bool =
+  not(standingsShown(homeStandingsView(status, collected, nowMs, 0)))
+pure def lawFreshCurrentStandingsAreShown(collectedAtMs: int, nowMs: int, publicContributors: int): bool =
+  (publicContributors > 0 and collectedAtMs <= nowMs and nowMs - collectedAtMs < standingsFreshMs)
+    implies standingsShown(homeStandingsView(R::Current, CollectedAt({ atMs: collectedAtMs }), nowMs, publicContributors))
+pure def lawShownAgeStaysUnderTheLimit(ageMs: int): bool =
+  val updated = updatedAgo(ageMs)
+  ageMs < standingsFreshMs implies (match updated { | HoursAgo(h) => h.hours < 36 | MinutesAgo(m) => m.minutes < 60 })
+pure val statusValues = Set(R::Current, R::Stale, R::Loading, R::Failed, R::Invalid, R::Empty)
+pure val collectedValues = Set(CollectionUnknown, CollectedAt({ atMs: 0 }), CollectedAt({ atMs: 129000000 }), CollectedAt({ atMs: 129900000 }))
+pure val collectedAtMsValues = Set(0, 1000000, 129000000, 129600000, 129900000, 129900001, 130200000)
+pure val nowMsValues = Set(0, 129600000, 129600001)
+pure val publicContributorsValues = Set(0, 1, 12)
+pure val ageMsValues = Set(-300000, 0, 59999, 3599999, 3600000, 86400000, 129599999)
 ```
