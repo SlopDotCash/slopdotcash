@@ -211,6 +211,38 @@ effect function bindingTransaction(walletSigned: boolean, wallet = solanaWallet)
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect('Allow an earlier signature after its enrollment deadline only on the chain it names (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim")', () => effect {
+    const area = try Area
+    const member = try signIn("370")
+    const current = try evmWallet(member, evmKey)
+    const address = try evmAddressOf(evmKey)
+    const enrolledAt = "2026-11-01T00:00:00.000Z"
+    const expires = "2026-11-01T00:15:00.000Z"
+    const prior = effect (owner: Session, chain: string, signedChain: string, key: string, consumed: string) => {
+      const id = `prior-${owner.githubId}-${chain}`
+      const nonce = `nonce-${id}`
+      const digest = try sha256Hex(id)
+      const message = `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${owner.githubId}\nChain: ${signedChain}\nWallet: ${address}\nClaim: ${id}\nDigest: ${digest}\nNonce: ${nonce}\nExpires: ${expires}`
+      const signature = try evmSign(key, personalMessageDigest(message))
+      try area.sql("INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES (?, ?, ?, ?, 'd1_registry', ?, ?, ?, ?, ?)", id, owner.githubId, owner.login, address, digest, enrolledAt, digest, enrolledAt, chain)
+      try area.sql("INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?, ?)", nonce, id, owner.githubId, message, expires, consumed)
+      try area.sql("INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature) VALUES (?, ?, ?, ?, ?)", id, owner.githubId, consumed, nonce, signature)
+      return try pay(owner, "public-reuse", { claimId: id, publicReuse: true })
+    }
+    const legacy = try prior(member, "ethereum", "ethereum", evmKey, enrolledAt)
+    const wrongChain = try prior(member, "robinhood", "base", evmKey, enrolledAt)
+    const wrongSigner = try prior(try signIn("371"), "base", "base", otherKey, enrolledAt)
+    const late = try prior(try signIn("372"), "base", "base", evmKey, expires)
+    const choices = () => area.sql("SELECT chain FROM effective_payment_wallet_public_reuse WHERE github_user_id = ? ORDER BY chain", member.githubId)
+    try same([legacy.body, outcome(wrongChain), outcome(wrongSigner), outcome(late), try choices()], [
+      { publicReuse: true }, [409, "claim_not_current"], [409, "claim_not_current"], [409, "claim_not_current"], [{ chain: "ethereum" }],
+    ])
+    const base = try pay(member, "public-reuse", { claimId: current.claimId, publicReuse: true })
+    try same([base.body, try choices()], [{ publicReuse: true }, [{ chain: "base" }, { chain: "ethereum" }]])
+    const revoked = try pay(member, "public-reuse", { claimId: current.claimId, publicReuse: false })
+    try same([revoked.body, try choices()], [{ publicReuse: false }, [{ chain: "ethereum" }]])
+  })
+
   it.effect('Consent to bind the authorized payout wallet to a project vault on an EVM chain (spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "Execution may use only the latest unexpired consent for the current claim and version")', () => effect {
     const area = try Area
     try seedRegistry()

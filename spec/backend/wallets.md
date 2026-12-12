@@ -241,6 +241,50 @@ pure def pendingWallet(b: WalletRegistration): str =
   if (currentClaim(b).source == Registry and b.claims.length() != activeAuthorization(b).claim) currentClaim(b).wallet else ""
 ```
 
+### Public reuse requires an explicit choice for the effective signed claim
+
+The member can let Slop submit the existing automatic payout signature
+publicly to reviewed ordinary vaults on its signed chain. A same-origin
+GitHub session posts a claim ID and a boolean `publicReuse` to
+`/api/v1/payments/wallets/public-reuse`. A wallet-only session cannot change
+this setting. No additional wallet signature is requested. The server
+loads the effective registry claim of that actor and rechecks the original
+signed bytes, recovered signer and consumption before expiry on opt-in.
+The expiry limits enrollment, so a previously consumed proof remains usable.
+
+The choice starts off for every claim, including existing authorizations.
+Each change appends a decision for that exact claim and actor after rechecking
+the effective claim and latest decision in the same transaction. The latest
+decision wins. Repeating a choice changes nothing. An unsigned replacement
+leaves the previous authorization effective. A newly authorized claim, even
+for the same address, cannot inherit the old choice. Withdrawal blocks future
+publication and preserves the authorization, existing on-chain records and
+private decision history. The response returns only the chosen boolean.
+
+```quint
+type ReuseChoice = ReuseDenied | ReuseUnchanged | ReuseGranted | ReuseWithdrawn
+type ReuseClaim = { actor: str, id: str, chain: str, verified: bool, enabled: bool }
+pure def publicReuseChoice(effective: ReuseClaim, claimId: str, by: str, allow: bool): ReuseChoice =
+  if (by == "" or by != effective.actor or claimId == "" or claimId != effective.id
+    or effective.chain == "" or (allow and not(effective.verified))) ReuseDenied
+  else if (effective.enabled == allow) ReuseUnchanged
+  else if (allow) ReuseGranted
+  else ReuseWithdrawn
+pure def lawPublicReuseNeedsEffectiveProof(effective: ReuseClaim, claimId: str, by: str, allow: bool): bool =
+  publicReuseChoice(effective, claimId, by, allow) == ReuseGranted implies
+    (allow and effective.verified and not(effective.enabled) and by == effective.actor
+      and claimId == effective.id and claimId != "" and effective.chain != "")
+pure def lawPublicReuseWithdrawal(effective: ReuseClaim, claimId: str, by: str): bool =
+  (effective.enabled and effective.actor == by and by != "" and effective.id == claimId
+    and claimId != "" and effective.chain != "") implies
+    publicReuseChoice(effective, claimId, by, false) == ReuseWithdrawn
+pure val verifiedClaim: ReuseClaim = { actor: "1", id: "claim-a", chain: "base", verified: true, enabled: false }
+pure val effectiveValues = Set(verifiedClaim, { ...verifiedClaim, verified: false },
+  { ...verifiedClaim, enabled: true }, { ...verifiedClaim, id: "claim-b" }, { ...verifiedClaim, chain: "" })
+pure val claimIdValues = Set("claim-a", "claim-b", "")
+pure val allowValues = Set(true, false)
+```
+
 ### Claim and proof history remains bound to one partition
 
 An unsigned successor leaves the previous verified wallet effective. The

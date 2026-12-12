@@ -1,8 +1,8 @@
-// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
+// spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import type { AccountMonthlyAward, AccountPayment, PaymentsAccount, UnreservedAwardState } from "@repo/settlement/client";
 import { isNetworkKey } from "@repo/settlement/kernels/networks";
 import type { StatusProps } from "@repo/ui";
-import { type AwardFacts, paymentPresentation, settlementDisplay } from "../../../gen/frontend__projections.ts";
+import { automaticWalletPresentation, type AwardFacts, paymentPresentation, settlementDisplay } from "../../../gen/frontend__projections.ts";
 import { CHAIN_NAMES } from "../../kernels/assetText.ts";
 
 export type Presentation = StatusProps["presentation"];
@@ -42,15 +42,13 @@ export function paymentStatus(payment: Pick<AccountPayment, "deliveryState" | "s
   return presented(paymentFacts(payment));
 }
 
-export const walletAuthorized: Presentation = { tone: "Neutral", icon: "Clock", label: "Wallet authorized" };
-
 /** @throws {never} */
 export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccount["wallets"]): { status: Presentation; statusTitle?: string; statusHref?: string } {
   const status = paymentStatus(payment);
   if (payment.deliveryState !== "needs_wallet") return { status };
-  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)
-    && wallets.some((wallet) => wallet.chain === payment.chain && wallet.authorized)) {
-    return { status: walletAuthorized };
+  if (payment.walletAuthorization === "automatic-v1" && payment.state === "reserved" && payment.vault !== "" && isNetworkKey(payment.network)) {
+    const claim = wallets.find((wallet) => wallet.chain === payment.chain && wallet.authorized);
+    if (claim) return { status: automaticWalletPresentation(claim.publicReuse === true) };
   }
   return { status, statusTitle: `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet`, statusHref: "/account#wallets" };
 }

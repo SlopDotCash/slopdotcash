@@ -460,6 +460,10 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try claim(claimId, destination, record, null, member)
     const missing = try run(pins)
     const signed = try authorize(claimId, destination, record, member, nonce, "2026-11-17T03:10:00.000Z")
+    const beforeChoice = try run(pins)
+    try Effect.try(() => assert.deepStrictEqual([beforeChoice.candidates, sent.length], [0, start]))
+    const reuse = (value: number) => seed("INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at) VALUES (?, ?, ?, ?)", claimId, member, value, at)
+    try reuse(1)
     const legacyOnly = try run(projects.map((item) => item.legacy))
     const unsupported = try run(projects.map((item) => ({ ...item.legacy, walletAuthorization: "automatic-v1" })))
     const attemptId = "legacy-left-october"
@@ -508,6 +512,11 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     fakeChain.lastValidBlockHeight = 1000
     fakeChain.blockhash = walletOf(0x44).address
     const bound = try run(pins)
+    const sentBeforeWithdrawal = sent.length
+    try reuse(0)
+    const withdrawn = try run(pins)
+    try Effect.try(() => assert.deepStrictEqual([withdrawn.candidates, sent.length], [0, sentBeforeWithdrawal]))
+    try reuse(1)
     const replay = try run(pins)
     const retired = try retirements()
     const submitted = sent.slice(start)
@@ -558,6 +567,9 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const rotate = (wallet: Wallet, id: string, previous: string, nonce: string, digest: string) => effect {
       try claim(id, wallet, digest, previous, member)
       try authorize(id, wallet, digest, member, nonce)
+      const withoutChoice = try run([right.reviewed])
+      try Effect.try(() => assert.deepStrictEqual([withoutChoice.candidates, withoutChoice.submitted], [0, []]))
+      try seed("INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at) VALUES (?, ?, 1, ?)", id, member, at)
       return try run([right.reviewed])
     }
     const next = "1c4822bf-a098-4095-b873-df23e21a9374"
@@ -622,6 +634,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
     const previous = try journalled(key)
     const previousId = transactionOf(previous)
+    try seed("INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at) VALUES (?, ?, 1, ?)", claimId, member, at)
     const before = sent.length
     accounts.set(program, { owner: "BPFLoader2111111111111111111111111111111111", executable: true, data: executable })
     const { rpc, db } = try Bench

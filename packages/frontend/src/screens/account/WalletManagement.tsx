@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import { Address, Alert, Button, Card, CardTitle, DataState, Dialog, DialogContent, DialogTitle, ExternalLink, NetworkMark, Skeleton, WalletChooser } from "@repo/ui";
 import { Check, Eye, Pencil, Plus, TriangleAlert, Wallet } from "lucide-react";
 import { useRef, useState } from "react";
@@ -159,7 +159,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
             <p className="flex items-start gap-2">
               <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>
-                <strong>Your GitHub identity and this address become public and permanent.</strong> The earlier address stays public. Your payout message and signature may become public on-chain.
+                <strong>Your GitHub identity and this address become public and permanent.</strong> The earlier address stays public. Choose automatic payouts separately for the new address. Your payout message and signature may become public on-chain.
               </span>
             </p>
             <div className="flex flex-wrap gap-2">
@@ -228,7 +228,7 @@ export function WalletManagement({ panel, offers, signInHref, onReload, onConnec
             <DialogTitle>
               Connect {picking.article} {familyLabels[picking.id]} wallet
             </DialogTitle>
-            <p className="text-sm text-muted-foreground">On each network you approve, participating projects can pay this wallet automatically. Your payout message and signature may become public on-chain. Signing moves no funds.</p>
+            <p className="text-sm text-muted-foreground">Confirm your wallet first. Then choose whether to let participating projects pay you automatically on each network. Your payout message and signature may become public on-chain. Signing moves no funds.</p>
             <WalletChooser
               legend="Wallets in this browser"
               family={picking.id}

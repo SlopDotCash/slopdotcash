@@ -50,6 +50,7 @@ schema AuthorizationRow {
   readonly message: string
   readonly signature: string
   readonly challengeId: string
+  readonly publicReuse: number
   readonly consumedAt: string
   readonly expiresAt: string
 }
@@ -92,7 +93,8 @@ export effect function bindingCandidates(tables: PaymentTables, pins: ReadonlyAr
   const found: BindingCandidate[] = []
   for (const pin of pins) {
     const consent = pin.walletAuthorization === "automatic-v1" && tables === ordinaryTables
-      ? sql`o.paid_transaction IS NULL AND NOT EXISTS (SELECT 1 FROM payment_outbox q WHERE q.obligation_id = o.id AND q.state <> 'ready')`
+      ? sql`EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain)
+        AND o.paid_transaction IS NULL AND NOT EXISTS (SELECT 1 FROM payment_outbox q WHERE q.obligation_id = o.id AND q.state <> 'ready')`
       : sql`EXISTS (SELECT 1 FROM payment_binding_authorizations b WHERE b.claim_id = w.id AND b.github_user_id = o.github_user_id AND b.network = o.network AND b.vault = lower(o.vault) AND CAST(b.expires_at AS INTEGER) > ${cutoff})`
     let after: BindingCandidate | undefined = undefined
     for (;;) {
@@ -113,9 +115,10 @@ export function paymentWalletMessage(input: { readonly actorId: string; readonly
 
 type Claimed = Pick<BindingCandidate, "obligationId" | "network" | "vault" | "githubUserId" | "claimId" | "claimDigest" | "destination">
 
-export effect function registryAuthorization(tables: PaymentTables, candidate: Claimed, chain: string) {
-  const row = try first(AuthorizationRow, sql`SELECT o.id AS obligationId, o.project_id AS projectId, o.network AS network, o.vault AS vault, o.github_user_id AS githubUserId, o.gross_base AS grossBase, o.fee_base AS feeBase, o.source_digest AS sourceDigest, w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, c.message AS message, a.signature AS signature, c.id AS challengeId, c.consumed_at AS consumedAt, c.expires_at AS expiresAt FROM ${tables.obligations} o JOIN effective_payment_wallet_claims w ON w.github_user_id = o.github_user_id AND w.chain = o.chain JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = o.github_user_id JOIN payment_wallet_challenges c ON c.id = a.challenge_id AND c.claim_id = w.id AND c.github_user_id = o.github_user_id WHERE o.id = ${candidate.obligationId} AND w.id = ${candidate.claimId} AND o.state = 'reserved' AND o.chain = ${chain} AND c.consumed_at IS NOT NULL AND w.source = 'd1_registry' AND c.consumed_at < c.expires_at`)
+export effect function registryAuthorization(tables: PaymentTables, candidate: Claimed, chain: string, requireReuse = false) {
+  const row = try first(AuthorizationRow, sql`SELECT o.id AS obligationId, o.project_id AS projectId, o.network AS network, o.vault AS vault, o.github_user_id AS githubUserId, o.gross_base AS grossBase, o.fee_base AS feeBase, o.source_digest AS sourceDigest, w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, c.message AS message, a.signature AS signature, c.id AS challengeId, EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain) AS publicReuse, c.consumed_at AS consumedAt, c.expires_at AS expiresAt FROM ${tables.obligations} o JOIN effective_payment_wallet_claims w ON w.github_user_id = o.github_user_id AND w.chain = o.chain JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = o.github_user_id JOIN payment_wallet_challenges c ON c.id = a.challenge_id AND c.claim_id = w.id AND c.github_user_id = o.github_user_id WHERE o.id = ${candidate.obligationId} AND w.id = ${candidate.claimId} AND o.state = 'reserved' AND o.chain = ${chain} AND c.consumed_at IS NOT NULL AND w.source = 'd1_registry' AND c.consumed_at < c.expires_at`)
   if (row === undefined) throw held("Current approved wallet/attempt unavailable")
+  if (requireReuse && row.publicReuse !== 1) throw held("Public wallet proof reuse is disabled")
   const fields = ["obligationId", "network", "vault", "githubUserId", "claimId", "claimDigest", "destination"] as const
   if (fields.some((field) => row[field] !== candidate[field])) throw held("Payout request differs from approved registry")
   const message = paymentWalletMessage({ actorId: candidate.githubUserId, chain, address: candidate.destination, claimId: candidate.claimId, claimDigest: candidate.claimDigest, nonce: row.challengeId, expiresAt: row.expiresAt })
@@ -181,7 +184,7 @@ effect function automaticConsent(authorization: AuthorizationRow, deployment: De
     valid: true, consumed: millisOf(authorization.consumedAt), expires: millisOf(authorization.expiresAt),
   }
   const proof = { ...active, address: destination, digest: claimDigest.slice(2), chain: deployment.review.chain }
-  if (!Number.isSafeInteger(active.user) || !permitsAccountProof(proof, active, deployment.review.scope === "ordinary", deployment.review.walletAuthorization === "automatic-v1"))
+  if (!Number.isSafeInteger(active.user) || !permitsAccountProof(proof, active, deployment.review.scope === "ordinary", deployment.review.walletAuthorization === "automatic-v1", authorization.publicReuse === 1))
     throw held("Account proof not valid for this vault")
   const blocked = try first(IdRow, sql`SELECT o.id AS id FROM payment_obligations o WHERE o.github_user_id = ${authorization.githubUserId} AND o.network = ${authorization.network} AND lower(o.vault) = lower(${authorization.vault}) AND o.state = 'reserved' AND (o.paid_transaction IS NOT NULL OR EXISTS (SELECT 1 FROM payment_outbox q WHERE q.obligation_id = o.id AND q.state <> 'ready') OR EXISTS (SELECT 1 FROM payment_attempts t WHERE t.obligation_id = o.id AND t.state IN ('prepared','unknown','submitted','finalized'))) LIMIT 1`)
   if (blocked !== undefined) throw held("Earlier payment requires reconciliation")
@@ -267,16 +270,14 @@ effect function recordSignature(entries: Entries, deployment: Deployment, key: s
   try advance(entries, key, attempted.record, steps)
 }
 
-interface Labels {
-  readonly obligationId: string
-  readonly network: string
-  readonly vault: string
-}
-
-effect function signStoredBinding(scope: Scope, deployment: Deployment, key: string, fingerprint: string, labels: Labels, data: Hex, facts: SigningFacts) {
+effect function signStoredBinding(scope: Scope, deployment: Deployment, key: string, fingerprint: string, labels: BindingCandidate, data: Hex, facts: SigningFacts) {
   try within(scope, (entries) => unusedConsent(entries, deployment, data))
-  const prepared = try prepareSend(deployment, data)
+  const checkReuse = () => effect {
+    if (deployment.pin.walletAuthorization === "automatic-v1") try registryAuthorization(ordinaryTables, labels, deployment.pin.chain, true)
+  }
+  const prepared = try prepareSend(deployment, data, checkReuse)
   const account = try attesterAccount(deployment)
+  try checkReuse()
   return try within(scope, (entries) => effect {
     const existing = try readAttempt(entries, key)
     if (existing !== undefined && existing !== null) {
@@ -324,7 +325,7 @@ export effect function storedBindingIntent(tables: PaymentTables, deployment: De
 
 effect function authorizeStoredBroadcast(tables: PaymentTables, deployment: Deployment, key: string, attempt: Attempt) {
   const intent = try storedBindingIntent(tables, deployment, key, attempt)
-  const authorization = try registryAuthorization(tables, intent.candidate, deployment.pin.chain)
+  const authorization = try registryAuthorization(tables, intent.candidate, deployment.pin.chain, automaticProof(intent.signature))
   if ((try authorityInForce(deployment)) !== deployment.identityAuthority) throw held("Wrong identity signer")
   if ((try awardState(deployment, authorization)).paid) throw held("Award already paid; signed binding held")
   const current = try bindingOf(deployment, try wholeNumber(intent.candidate.githubUserId))
@@ -332,7 +333,7 @@ effect function authorizeStoredBroadcast(tables: PaymentTables, deployment: Depl
   try bindingVersionAuthorized(tables, intent.candidate, current, deployment.pin.chain)
   const consent = try storedConsent(deployment, authorization, current.version, { expiresAt: intent.expiresAt.toString(), signature: intent.signature }, tables)
   if (consent === undefined || consent.data.toLowerCase() !== intent.signed.request.data.toLowerCase()) throw held("Stored binding consent unavailable or expired; signed attempt held")
-  try registryAuthorization(tables, intent.candidate, deployment.pin.chain)
+  try registryAuthorization(tables, intent.candidate, deployment.pin.chain, automaticProof(intent.signature))
 }
 
 effect function deliver(scope: Scope, tables: PaymentTables, deployment: Deployment, key: string, attempt: Attempt) {
@@ -435,7 +436,7 @@ export type BindingOutcome = { readonly state: "current" } | { readonly state: "
 export effect function bindStoredDestination(scope: Scope, tables: PaymentTables, candidate: BindingCandidate) {
   const reviewed = try reviewedDeployment(candidate.network, candidate.vault, "BindDestination")
   if (!obligationPattern.test(candidate.obligationId) || evmAddress(candidate.destination) === undefined || !digestPattern.test(candidate.claimDigest)) throw held("Invalid payout request")
-  const authorization = try registryAuthorization(tables, candidate, reviewed.pin.chain)
+  const authorization = try registryAuthorization(tables, candidate, reviewed.pin.chain, reviewed.pin.walletAuthorization === "automatic-v1")
   return try onChain(reviewed, effect {
     const deployment = preflight(reviewed) catch effect (error) => match (error) {
       when PrizeFrozen: undefined;
@@ -473,8 +474,7 @@ export effect function bindStoredDestination(scope: Scope, tables: PaymentTables
     if (consent === undefined) return { state: "waiting" } satisfies BindingOutcome
     try bindingAllowed(deployment, authority, current, candidate, consent)
     const facts = { actor: Number(actor), wallet: candidate.destination.toLowerCase(), signer: consent.signer, expiresAt: Number(consent.expiresAt), authority } satisfies SigningFacts
-    if (deployment.pin.walletAuthorization === "automatic-v1") try registryAuthorization(tables, candidate, deployment.pin.chain)
-    const attempt = try signStoredBinding(scope, deployment, key, fingerprint, { obligationId: candidate.obligationId, network: candidate.network, vault: candidate.vault }, consent.data, facts)
+    const attempt = try signStoredBinding(scope, deployment, key, fingerprint, candidate, consent.data, facts)
     return { state: "submitted", transactionId: try deliver(scope, tables, deployment, key, attempt) } satisfies BindingOutcome
   })
 }

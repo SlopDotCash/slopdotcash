@@ -4264,7 +4264,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "68891489f1e621ae954bba10da47f33d251ac83c649d152de0f6970b7546d553",
+      "sha256": "ac022f0cacfa407061c8fe2af96a215db74646f12a9220bd2e537001fdaaf268",
       "module": "backend__wallets",
       "stories": [
         {
@@ -4273,7 +4273,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 314
+          "line": 358
         }
       ],
       "rules": [
@@ -4370,8 +4370,23 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "heading": "Story: Replace a payout wallet without losing the current destination / Public reuse requires an explicit choice for the effective signed claim",
           "line": 244,
+          "definitions": [
+            "ReuseChoice",
+            "ReuseClaim",
+            "publicReuseChoice",
+            "lawPublicReuseNeedsEffectiveProof",
+            "lawPublicReuseWithdrawal",
+            "verifiedClaim",
+            "effectiveValues",
+            "claimIdValues",
+            "allowValues"
+          ]
+        },
+        {
+          "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
+          "line": 288,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4391,7 +4406,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 283,
+          "line": 327,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4411,7 +4426,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 320,
+          "line": 364,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4430,7 +4445,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 386,
+          "line": 430,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4454,7 +4469,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 462,
+          "line": 506,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4484,11 +4499,11 @@
         },
         {
           "target": "../settlement/recovery.md",
-          "line": 250
+          "line": 294
         },
         {
           "target": "../settlement/payment.md",
-          "line": 470
+          "line": 514
         }
       ]
     },
@@ -7905,7 +7920,7 @@
     },
     {
       "path": "spec/contributor/mcpServer.md",
-      "sha256": "6f89e082f53b6281bc52eb10d092eda2d7886e39e8e909f0e73adb89dddf9346",
+      "sha256": "37c4e9c4cac612125dbcb0e9e90cb87d3f5400b01b50a17fd2252d6407bef6f9",
       "module": "contributor__mcpServer",
       "stories": [
         {
@@ -7957,7 +7972,7 @@
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate",
-          "line": 128,
+          "line": 134,
           "definitions": [
             "mcpSkillServed",
             "lawMcpSkillMatchesPublicationGate",
@@ -7976,7 +7991,7 @@
         },
         {
           "target": "./publication.md",
-          "line": 131
+          "line": 137
         }
       ]
     },
@@ -15104,7 +15119,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "8bc721fb3b1c1ee3cffb4afa953e32bf5c05dd0486b3182f9d3c5f3ed520668e",
+      "sha256": "40a6faec09f6f39fb7407dafc3057e0a730452cb021351daa33fdb4005704a1d",
       "module": "frontend__projections",
       "stories": [
         {
@@ -15117,27 +15132,27 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals",
-          "line": 232
+          "line": 239
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts",
-          "line": 347
+          "line": 354
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 441
+          "line": 448
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 642
+          "line": 649
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 705
+          "line": 712
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 817
+          "line": 824
         }
       ],
       "rules": [
@@ -15216,6 +15231,8 @@
           "line": 163,
           "definitions": [
             "paymentPresentation",
+            "automaticWalletPresentation",
+            "lawWalletStatusRequiresPublicReuse",
             "awardPresentation",
             "fundingPresentation",
             "lawOnlyPaidLooksSettled",
@@ -15226,7 +15243,7 @@
         },
         {
           "heading": "Story: Distinguish an award decision from its funding and payment / A contributor's projected amount leaves out the month's published maintainer share",
-          "line": 207,
+          "line": 214,
           "definitions": [
             "contributorPool",
             "lawProjectionNeverAboveTheAmount",
@@ -15236,7 +15253,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / Monthly and lifetime standings sum the same accepted-work history",
-          "line": 234,
+          "line": 241,
           "definitions": [
             "StandingEntry",
             "lifetimePoints",
@@ -15251,7 +15268,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / An external prize's standing freezes at its deadline and gives its founder nothing",
-          "line": 260,
+          "line": 267,
           "definitions": [
             "PrizeStandingShown",
             "prizeStandingShown",
@@ -15285,7 +15302,7 @@
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts / A public ranking leaves out the owner accounts and ranks everyone else among themselves",
-          "line": 354,
+          "line": 361,
           "definitions": [
             "LoginKey",
             "PublicCandidate",
@@ -15309,7 +15326,7 @@
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts / A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed",
-          "line": 418,
+          "line": 425,
           "definitions": [
             "unlistedShareText",
             "unlistedShareNote",
@@ -15321,7 +15338,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 443,
+          "line": 450,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -15342,7 +15359,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 523,
+          "line": 530,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -15358,7 +15375,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 569,
+          "line": 576,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -15374,7 +15391,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 609,
+          "line": 616,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -15387,7 +15404,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 644,
+          "line": 651,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -15399,7 +15416,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 670,
+          "line": 677,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -15416,7 +15433,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 711,
+          "line": 718,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -15433,7 +15450,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 744,
+          "line": 751,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -15450,7 +15467,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 781,
+          "line": 788,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -15462,7 +15479,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 823,
+          "line": 830,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -15485,7 +15502,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 882,
+          "line": 889,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -15526,91 +15543,91 @@
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 209
+          "line": 216
         },
         {
           "target": "../backend/projects.md",
-          "line": 215
+          "line": 222
         },
         {
           "target": "../backend/projects.md",
-          "line": 263
+          "line": 270
         },
         {
           "target": "../points/window.md",
-          "line": 278
+          "line": 285
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 295
+          "line": 302
         },
         {
           "target": "../points/authorship.md",
-          "line": 362
+          "line": 369
         },
         {
           "target": "../points/seasons.md",
-          "line": 375
-        },
-        {
-          "target": "../settlement/prizePots.md",
           "line": 382
         },
         {
+          "target": "../settlement/prizePots.md",
+          "line": 389
+        },
+        {
           "target": "../slopbot/publicFeeds.md",
-          "line": 384
+          "line": 391
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 428
+          "line": 435
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 472
+          "line": 479
         },
         {
           "target": "./vaultLocks.md",
-          "line": 478
+          "line": 485
         },
         {
           "target": "./presentation.md",
-          "line": 529
+          "line": 536
         },
         {
           "target": "./poolListing.md",
-          "line": 539
+          "line": 546
         },
         {
           "target": "./vaultLocks.md",
-          "line": 618
+          "line": 625
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 646
+          "line": 653
         },
         {
           "target": "./requests.md",
-          "line": 649
+          "line": 656
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 673
+          "line": 680
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 783
+          "line": 790
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 791
+          "line": 798
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 835
+          "line": 842
         },
         {
           "target": "../ui/status.md",
-          "line": 892
+          "line": 899
         }
       ]
     },
@@ -17182,7 +17199,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "ba18428ddf4e4a3a3cf213efe135c746b678944ccab9c1fb925fcf330a2ab01e",
+      "sha256": "f91449d02c3df2d0e1889962e79ef93cdc7dabcbe9bf851f8d45cb2885826820",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -17318,7 +17335,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 327,
+          "line": 328,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -17332,7 +17349,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 352,
+          "line": 353,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -17341,7 +17358,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 373,
+          "line": 374,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -17352,8 +17369,18 @@
           ]
         },
         {
+          "heading": "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network",
+          "line": 409,
+          "definitions": [
+            "publicReuseChecked",
+            "reuseSaveEnabled",
+            "lawPublicReuseStartsOffWithoutConsent",
+            "lawOnlyExplicitChangesSavePublicReuse"
+          ]
+        },
+        {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 408,
+          "line": 440,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -36708,7 +36735,7 @@
     },
     {
       "path": "spec/settlement/reservedAwardsFeed.md",
-      "sha256": "47b14f6bceaf1130615a119e95cdf360f140d3b6124deb27cf2d1775b7396891",
+      "sha256": "4481c9d0df75ffc96da9d46da82b88c586c47c86a25359b86dfedf0dbf7e4861",
       "module": "settlement__reservedAwardsFeed",
       "stories": [
         {
@@ -36717,7 +36744,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them",
-          "line": 131
+          "line": 133
         }
       ],
       "rules": [
@@ -36762,7 +36789,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds",
-          "line": 138,
+          "line": 140,
           "definitions": [
             "WaitingAward",
             "reminderAfterDays",
@@ -36776,7 +36803,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded",
-          "line": 188,
+          "line": 190,
           "definitions": [
             "untold",
             "unnotifiedCount",
@@ -36799,11 +36826,11 @@
         },
         {
           "target": "../operations/paymentRun.md",
-          "line": 141
+          "line": 143
         },
         {
           "target": "../operations/notifications.md",
-          "line": 159
+          "line": 161
         }
       ]
     },
@@ -36936,7 +36963,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "22d289cfa6981aee1b03ae6d9b71c4c525f38d39219beff35a03d555333a0993",
+      "sha256": "70ef09d314885c12e716aab2d46ca616d70d15a7ed1cc6ee8953c22d9e38714e",
       "module": "settlement__signer",
       "stories": [
         {
@@ -36945,11 +36972,11 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners",
-          "line": 106
+          "line": 115
         },
         {
           "heading": "Story: Restrict every service operation",
-          "line": 300
+          "line": 309
         }
       ],
       "rules": [
@@ -36972,12 +36999,14 @@
             "proofValues",
             "activeValues",
             "ordinaryVaultValues",
+            "lawPrivateProofNeverPublished",
+            "publicReuseValues",
             "reviewedCodeValues"
           ]
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A binding needs the account's current intent and the wallet's own signature",
-          "line": 108,
+          "line": 117,
           "definitions": [
             "BindingPhase",
             "WalletSignature",
@@ -36992,7 +37021,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Only the identity authority in force signs; a rotated-out authority cannot sign or cancel",
-          "line": 135,
+          "line": 144,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority",
@@ -37005,7 +37034,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer",
-          "line": 150,
+          "line": 159,
           "definitions": [
             "canCancelBinding",
             "cancelBinding",
@@ -37017,7 +37046,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry",
-          "line": 174,
+          "line": 183,
           "definitions": [
             "canObserveFinalizedTime",
             "observeFinalizedTime",
@@ -37028,7 +37057,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome",
-          "line": 197,
+          "line": 206,
           "definitions": [
             "ReconcileRequest",
             "WinnerEvidence",
@@ -37043,7 +37072,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A bind transaction retires only after its revert is finalized at the canonical block",
-          "line": 248,
+          "line": 257,
           "definitions": [
             "canRetireReverted",
             "retireReverted"
@@ -37051,7 +37080,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Both possible winners stay retained",
-          "line": 278,
+          "line": 287,
           "definitions": [
             "alwaysCanonicalRetained",
             "stepRetainSignedBinding",
@@ -37066,7 +37095,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each service key permits only its named operations and none can pay, withdraw or upgrade",
-          "line": 302,
+          "line": 311,
           "definitions": [
             "Operation",
             "Signer",
@@ -37081,7 +37110,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 336,
+          "line": 345,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -37093,7 +37122,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 368,
+          "line": 377,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -37109,7 +37138,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 403,
+          "line": 412,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -37124,7 +37153,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 440,
+          "line": 449,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -37136,7 +37165,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 469,
+          "line": 478,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -37161,7 +37190,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 521,
+          "line": 530,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -37192,7 +37221,7 @@
         },
         {
           "target": "./executorJournal.md",
-          "line": 264
+          "line": 273
         }
       ]
     },

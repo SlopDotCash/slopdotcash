@@ -34,6 +34,7 @@ schema ReservedAwardRow {
   readonly vault: string
   readonly created_at: string
   readonly confirmed: number
+  readonly public_reuse: number
   readonly bound: number
   readonly closed: number
   readonly signed_in: number
@@ -70,6 +71,8 @@ effect function listedAwards(nowMs: number) {
   const shown = try includeTestnets()
   const found = try rows(ReservedAwardRow, sql`SELECT o.id, o.github_user_id, o.project_id, o.network, o.chain, o.vault, o.created_at,
     (w.id IS NOT NULL) AS confirmed,
+    EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse r
+      WHERE r.claim_id = w.id AND r.github_user_id = o.github_user_id) AS public_reuse,
     (w.id IS NOT NULL AND (
       EXISTS (SELECT 1 FROM payment_binding_authorizations b
         WHERE b.claim_id = w.id AND b.network = o.network
@@ -95,7 +98,7 @@ effect function listedAwards(nowMs: number) {
   ) w ON w.github_user_id = o.github_user_id AND w.chain = o.chain
   WHERE o.state = 'reserved'
   ORDER BY o.project_id, length(o.github_user_id), o.github_user_id, o.created_at, o.id`)
-  const automatic = try automaticAwards(found.filter((row) => row.confirmed === 1 && row.bound === 0)
+  const automatic = try automaticAwards(found.filter((row) => row.confirmed === 1 && row.public_reuse === 1 && row.bound === 0)
     .map((row) => ({ id: row.id, projectId: row.project_id, network: row.network, chain: row.chain, vault: row.vault })))
   const roles = try Roles
   const team: number[] = []

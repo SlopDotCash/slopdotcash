@@ -67,8 +67,10 @@ did not fail, for an obligation of the same account, network and vault. A
 binding in progress needs nothing more from the contributor.
 
 For a reviewed ordinary `automatic-v1` deployment the effective wallet
-authorization already covers the project, even before a binding attempt or
-outbox entry exists. Use the same project, network, chain and vault match as
+authorization covers the project only while its contributor permits public
+reuse of that exact signed claim. A missing or withdrawn choice leaves an
+unbound award waiting for authorization. Once granted, the choice covers
+every matching project even before a binding attempt or outbox entry exists. Use the same project, network, chain and vault match as
 the payouts page. Compare Solana vaults exactly and EVM vaults without
 regard to case. Missing or invalid deployment reviews, bounty vaults and
 prizes confer no automatic authorization. An unconfirmed award still needs

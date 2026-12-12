@@ -253,6 +253,7 @@ schema AuthorizationRow {
   readonly message: string
   readonly signature: string
   readonly challengeId: string
+  readonly publicReuse: number
   readonly consumedAt: string
   readonly expiresAt: string
 }
@@ -292,6 +293,7 @@ effect function rotationAuthorized(tables: PaymentTables, request: BindingWork, 
 }
 
 const availableForBinding = sql`o.state = 'reserved' AND o.paid_transaction IS NULL AND w.source = 'd1_registry'
+  AND EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain)
   AND NOT EXISTS (
     SELECT 1 FROM payment_obligations other
     LEFT JOIN payment_outbox b ON b.obligation_id = other.id
@@ -306,7 +308,7 @@ export effect function solanaAuthorization(tables: PaymentTables, request: Bindi
     : availableForBinding
   const row = try first(AuthorizationRow, sql`SELECT o.id AS obligationId, o.project_id AS projectId, o.network AS network, o.vault AS vault, o.github_user_id AS githubUserId,
       o.asset_address AS asset, o.asset_decimals AS decimals, o.gross_base AS grossBase, o.fee_base AS feeBase, o.source_digest AS sourceDigest,
-      w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, c.message AS message, a.signature AS signature, c.id AS challengeId, c.consumed_at AS consumedAt, c.expires_at AS expiresAt
+      w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, c.message AS message, a.signature AS signature, c.id AS challengeId, EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain) AS publicReuse, c.consumed_at AS consumedAt, c.expires_at AS expiresAt
     FROM ${tables.obligations} o
     JOIN effective_payment_wallet_claims w ON w.github_user_id = o.github_user_id AND w.chain = o.chain
     JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = o.github_user_id
@@ -369,7 +371,7 @@ export effect function authorizedBinding(tables: PaymentTables, reviewed: Review
       valid: true, consumed: millisOf(authorization.consumedAt), expires: millisOf(authorization.expiresAt),
     }
     const proof = { ...active, user: Number(checked.actor), address: checked.destination, digest: checked.claimDigest }
-    if (!Number.isSafeInteger(active.user) || !permitsAccountProof(proof, active, verified.scope === "ordinary", verified.automaticWalletBinding === true)) throw held("Account proof not valid for this vault")
+    if (!Number.isSafeInteger(active.user) || !permitsAccountProof(proof, active, verified.scope === "ordinary", verified.automaticWalletBinding === true, authorization.publicReuse === 1)) throw held("Account proof not valid for this vault")
   }
   const at = bindingAddress(verified.program, verified.project, checked.actor)
   const awardAt = awardAddress(verified.program, verified.project, checked.obligation)

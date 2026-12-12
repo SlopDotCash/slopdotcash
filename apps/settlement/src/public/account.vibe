@@ -73,6 +73,7 @@ effect function listOf<S extends Schema.Constraint>(schema: S, text: string, lab
 function accountWalletQuery(githubId: string) {
   return sql`SELECT json_group_array(json_object('chain', w.chain, 'claimId', w.id, 'address', w.wallet_address,
     'authorized', json(CASE WHEN a.claim_id IS NULL THEN 'false' ELSE 'true' END),
+    'publicReuse', json(CASE WHEN EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain) THEN 'true' ELSE 'false' END),
     'firstAuthorizedAt', (SELECT MIN(first.authorized_at) FROM payment_wallet_authorizations first JOIN wallet_claims claim ON claim.id = first.claim_id
       WHERE claim.github_user_id = w.github_user_id AND first.github_user_id = w.github_user_id AND claim.chain = w.chain))) AS wallets
     FROM effective_payment_wallet_claims w LEFT JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.github_user_id = ${githubId}`

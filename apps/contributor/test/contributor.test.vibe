@@ -2218,8 +2218,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const authorAccount = {
       githubUserId: author.githubId,
       wallets: [
-        { chain: "base", claimId: "claim_base_1", address: "0x1111111111111111111111111111111111111111", authorized: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
-        { chain: "ethereum", claimId: "claim_eth_1", address: "0x1111111111111111111111111111111111111111", authorized: false, firstAuthorizedAt: null },
+        { chain: "base", claimId: "claim_base_1", address: "0x1111111111111111111111111111111111111111", authorized: true, publicReuse: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
+        { chain: "ethereum", claimId: "claim_eth_1", address: "0x1111111111111111111111111111111111111111", authorized: false, publicReuse: true, firstAuthorizedAt: null },
+        { chain: "robinhood", claimId: "claim_rh_1", address: "0x1111111111111111111111111111111111111111", authorized: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
+        { chain: "solana", claimId: "claim_sol_1", address: "SolanaWallet11111111111111111111111111111111", authorized: true, publicReuse: false, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
       ],
       payments: [
         {
@@ -2245,6 +2247,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         reserved,
         automatic,
         { ...automatic, id: "pay_unsigned", chain: "ethereum", network: "ethereum", assetAddress: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48" },
+        { ...automatic, id: "pay_no_choice", chain: "robinhood", network: "robinhood-mainnet" },
+        { ...automatic, id: "pay_ready_no_choice", chain: "robinhood", network: "robinhood-mainnet", deliveryState: "ready" },
         { ...automatic, id: "pay_held", deliveryState: "held" },
         { ...automatic, id: "pay_ready", deliveryState: "ready" },
         { ...automatic, id: "pay_submitted", deliveryState: "submitted", submittedTransactionId: "0xpending" },
@@ -2329,12 +2333,15 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       { id: "pay_legacy", state: "reserved", claimed: false, claimStatus: "unclaimed" },
       { id: "pay_auto", state: "reserved", claimed: true, claimStatus: "wallet_authorized" },
       { id: "pay_unsigned", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+      { id: "pay_no_choice", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+      { id: "pay_ready_no_choice", state: "reserved", claimed: false, claimStatus: "unclaimed" },
       { id: "pay_held", state: "reserved", claimed: true, claimStatus: "held" },
       { id: "pay_ready", state: "reserved", claimed: true, claimStatus: "ready" },
       { id: "pay_submitted", state: "reserved", claimed: true, claimStatus: "submitted" },
       { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
     ]
-    const cookieEarnings = rpc(earningsByCookie).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
+    const cookieEarnings = rpc(earningsByCookie).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string; readonly deliveryState: string | null }> }
+    try same(cookieEarnings.awards?.find((award) => award.id === "pay_ready_no_choice")?.deliveryState, "ready")
     const bearerEarnings = rpc(earningsByBearer).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
     const skillPayload = rpc(gotSkill).result?.structuredContent as { readonly projectId?: string; readonly role?: string; readonly installClient?: string; readonly skillMarkdown?: string; readonly installGuide?: string }
 

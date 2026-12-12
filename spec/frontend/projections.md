@@ -167,9 +167,11 @@ scheduled payments keep their obligation and say so. Each state is a
 [status presentation](../ui/status.md): a tone, an icon and a word.
 An ordinary automatic vault can reserve an award before its delivery row
 exists. When delivery still says it needs a wallet but this account has
-already authorized one on the award's chain, show “Wallet authorized”
-once. Omit the link to add a wallet. This says nothing about whether the
-payment is queued, submitted or complete.
+already confirmed one on the award's chain, show “Wallet authorized”
+once if the member has allowed public reuse of that signature. Otherwise
+show “Consent needed” and offer the network choice in Automatic payouts.
+Omit the link to add a wallet. These statuses imply nothing about whether
+the payment is queued, submitted or complete.
 PRD section 6 names these states; development shows them through
 `PAYMENT_STATUS` and `AWARD_STATUS` in `src/PayoutRows.tsx` (commit 7acb6d13c).
 
@@ -185,6 +187,11 @@ pure def paymentPresentation(settlement: PaymentDisplay): U::Presentation =
   else if (settlement == HeldPayment) U::shown(D::Caution, U::Pause, "Held")
   else if (settlement == SubmittedPayment) U::shown(D::Notice, U::Send, "Submitted")
   else U::shown(D::Positive, U::Check, "Paid")
+pure def automaticWalletPresentation(publicReuse: bool): U::Presentation =
+  if (publicReuse) U::shown(D::Neutral, U::Clock, "Wallet authorized")
+  else U::shown(D::Caution, U::Wallet, "Consent needed")
+pure def lawWalletStatusRequiresPublicReuse(publicReuse: bool): bool =
+  (automaticWalletPresentation(publicReuse).label == "Wallet authorized") iff publicReuse
 pure def awardPresentation(decision: AwardDecision): U::Presentation =
   if (decision == Projected) U::shown(D::Neutral, U::Dot, "Projected")
   else if (decision == UnderReview) U::shown(D::Notice, U::Eye, "Under review")

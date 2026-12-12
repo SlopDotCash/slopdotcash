@@ -1,0 +1,70 @@
+// spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { type RowMismatch, decoded, sql } from "@repo/platform/d1"
+import { type Aggregate, type Rows, update } from "@repo/platform/stored"
+import { publicReuseChoice } from "../../gen/backend__wallets.effect.vibe"
+import { chainOf, paymentWalletMessage, validIdentifier, validIsoTimestamp, validSha256 } from "./records.vibe"
+import { paymentSigner, walletAddressValid } from "./signatures.vibe"
+
+schema ReuseProof {
+  readonly id: string
+  readonly github_user_id: string
+  readonly chain: string
+  readonly wallet_address: string
+  readonly record_sha256: string
+  readonly challenge_id: string
+  readonly message: string
+  readonly signature: string
+  readonly consumed_at: string | null
+  readonly expires_at: string
+  readonly enabled: number
+}
+
+function reuseRecord(actor: string, claimId: string): Aggregate<ReuseProof | undefined, RowMismatch, never> {
+  const source = sql`FROM effective_payment_wallet_claims w
+    JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id
+    JOIN payment_wallet_challenges c ON c.id = a.challenge_id AND c.claim_id = w.id AND c.github_user_id = w.github_user_id
+    LEFT JOIN payment_wallet_public_reuse r ON r.id = (
+      SELECT MAX(id) FROM payment_wallet_public_reuse WHERE claim_id = w.id AND github_user_id = w.github_user_id
+    )
+    WHERE w.id = ${claimId} AND w.github_user_id = ${actor} AND w.source = 'd1_registry'`
+  return {
+    name: "payment wallet public reuse",
+    version: sql`SELECT CAST(COALESCE(r.id, 0) AS TEXT) AS version ${source}`,
+    reads: [sql`SELECT w.id, w.github_user_id, w.chain, w.wallet_address, w.record_sha256, a.challenge_id,
+      c.message, a.signature, c.consumed_at, c.expires_at, COALESCE(r.public_reuse, 0) AS enabled ${source}`],
+    decode: effect ([rows]: ReadonlyArray<Rows>) => {
+      return (try decoded(ReuseProof, rows ?? [], "payment wallet public reuse"))[0]
+    },
+  }
+}
+
+effect function verifiedProof(row: ReuseProof) {
+  const chain = chainOf(row.chain)
+  if (chain === undefined || !walletAddressValid(chain, row.wallet_address) || !validIdentifier(row.challenge_id) || !validSha256(row.record_sha256)
+      || row.consumed_at === null || !(try validIsoTimestamp(row.consumed_at)) || !(try validIsoTimestamp(row.expires_at))
+      || millisOf(row.consumed_at) >= millisOf(row.expires_at)) return false
+  const message = paymentWalletMessage({
+    actorId: row.github_user_id, chain: row.chain, address: row.wallet_address, claimId: row.id,
+    claimDigest: row.record_sha256, nonce: row.challenge_id, expiresAt: row.expires_at,
+  })
+  return row.message === message && (try paymentSigner(chain, row.wallet_address, message, row.signature)) === row.wallet_address
+}
+
+effect function choose(row: ReuseProof | undefined, actor: string, claimId: string, allow: boolean) {
+  if (row === undefined) return { value: false, writes: [] }
+  const choice = publicReuseChoice({
+    actor: row.github_user_id, id: row.id, chain: row.chain, verified: allow && (try verifiedProof(row)), enabled: row.enabled === 1,
+  }, claimId, actor, allow)
+  if (choice === "ReuseDenied" || choice === "ReuseUnchanged") return { value: choice === "ReuseUnchanged", writes: [] }
+  const at = try isoAt(try Clock.currentTimeMillis)
+  return {
+    value: true,
+    writes: [sql`INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at)
+      VALUES (${claimId}, ${actor}, ${choice === "ReuseGranted" ? 1 : 0}, ${at})`],
+  }
+}
+
+export effect function setPublicReuse(actor: string, claimId: string, allow: boolean) {
+  return try update(reuseRecord(actor, claimId), (row) => choose(row, actor, claimId, allow))
+}

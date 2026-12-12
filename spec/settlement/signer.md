@@ -29,8 +29,14 @@ The wallet signs the audience, GitHub actor, chain, address, claim identifier,
 digest, nonce and challenge expiry. The challenge must have been consumed
 before expiry. A fresh vault submission deadline applies to the attester's
 transaction. An expired enrollment challenge cannot be used to enroll again.
-The attester checks the effective claim and signature before signing and
-before sending. The actor's pending or uncertain attempts take precedence.
+The signed enrollment message and signature become public when a binding
+is sent. The attester checks the effective claim, signature and explicit
+permission to publish that exact claim before forwarding the proof to an
+RPC for gas estimation, before signing and before sending,
+including every retry of a stored transaction. No choice means no permission.
+After withdrawal the attester can neither sign nor send another binding
+using that proof. Previously published bindings remain on-chain. A new claim or another network has its own choice. One
+choice covers all reviewed ordinary projects for that signed claim. The actor's pending or uncertain attempts take precedence.
 Each vault still requires its current identity authority, a verified unpaid
 reservation, a matching predecessor and an unused proof. An unchanged,
 active binding needs no transaction. A veto never triggers an automatic
@@ -89,17 +95,20 @@ pure val primaryReadValues = Set(absentHandoff, { ...absentHandoff, expired: fal
 pure val recoveryReadValues = primaryReadValues
 pure val separateProvidersValues = Set(false, true)
 type AccountProof = { user: int, chain: str, address: str, digest: str, valid: bool, consumed: int, expires: int }
-pure def permitsAccountProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
-  ordinaryVault and reviewedCode and proof == active and proof.valid and proof.user > 0
+pure def permitsAccountProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool, publicReuse: bool): bool =
+  publicReuse and ordinaryVault and reviewedCode and proof == active and proof.valid and proof.user > 0
   and proof.address != "" and proof.digest != "" and proof.chain != ""
   and proof.consumed > 0 and proof.consumed < proof.expires
-pure def lawOnlyCurrentPayoutProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
-  permitsAccountProof(proof, active, ordinaryVault, reviewedCode) implies
-    (ordinaryVault and reviewedCode and proof.valid and proof == active and proof.consumed < proof.expires)
+pure def lawOnlyCurrentPayoutProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool, publicReuse: bool): bool =
+  permitsAccountProof(proof, active, ordinaryVault, reviewedCode, publicReuse) implies
+    (publicReuse and ordinaryVault and reviewedCode and proof.valid and proof == active and proof.consumed < proof.expires)
 pure val enrolledWallet: AccountProof = { user: 1, chain: "base", address: "w1", digest: "a", valid: true, consumed: 1, expires: 2 }
 pure val proofValues = Set(enrolledWallet, { ...enrolledWallet, valid: false }, { ...enrolledWallet, consumed: 2 })
 pure val activeValues = Set(enrolledWallet, { ...enrolledWallet, user: 2 }, { ...enrolledWallet, chain: "solana" }, { ...enrolledWallet, digest: "b" })
 pure val ordinaryVaultValues = Set(true, false)
+pure def lawPrivateProofNeverPublished(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
+  not(permitsAccountProof(proof, active, ordinaryVault, reviewedCode, false))
+pure val publicReuseValues = Set(false, true)
 pure val reviewedCodeValues = Set(true, false)
 ```
 

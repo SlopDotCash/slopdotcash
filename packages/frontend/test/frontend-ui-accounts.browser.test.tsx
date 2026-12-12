@@ -16,6 +16,10 @@ const users = {
 const signInLink = named("link", "Sign in with GitHub");
 const evmCard = named("article", "EVM wallet");
 const solanaCard = named("article", "Solana wallet");
+const publicReuse = named("region", "Automatic payouts");
+const allowBase = named("checkbox", "Allow public reuse on Base", { within: publicReuse });
+const saveBase = named("button", "Save Base choice", { within: publicReuse });
+const reuseWrites = async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/payments/wallets/public-reuse");
 const membersOf = (githubId: number) => site.sql("SELECT actor_id, public, closed_at FROM points_members WHERE github_id = ?", String(githubId));
 const sessionsOf = (actorId: unknown) => site.sql("SELECT count(*) AS sessions FROM points_sessions WHERE actor_id = ?", String(actorId));
 
@@ -209,7 +213,7 @@ describe("An identity refresh applies only within the", () => {
 
 // spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/frontend/wallets.md, "Story: Choose a wallet without a lookalike taking its place"
 describe("Replace a payout wallet without losing the current", () => {
-  // spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+  // spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("the picker cancels without a wallet request, a", async () => {
     await site.wallets({ evm: { name: "Anvil Wallet" }, solana: { name: "Ed25519 Wallet" } });
     await signIn(users.kai.login, "/account#wallets");
@@ -237,6 +241,15 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.open("/account#wallets");
     await shown(evmCard).toMatchObject({ text: expect.stringContaining(first) as unknown });
 
+    await shown(allowBase).toMatchObject({ checked: false });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    await site.click(allowBase);
+    expect(await reuseWrites()).toEqual([]);
+    await site.click(saveBase);
+    await shown({ text: "Saved · On", exact: true, within: publicReuse }).toMatchObject({ count: 1, visible: true });
+    await site.open("/account#wallets");
+    await shown(allowBase).toMatchObject({ checked: true });
+    await shown(named("checkbox", "Allow public reuse on Ethereum")).toMatchObject({ checked: false });
     const change = named("button", "Change EVM wallet");
     const question = named("heading", "Change EVM address?");
     await site.walletAccount(1);
@@ -261,6 +274,8 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.open("/account#wallets");
     await shown(evmCard).toMatchObject({ text: expect.stringContaining(second) as unknown });
     expect((await site.read(evmCard)).text).not.toContain(first);
+    await shown(allowBase).toMatchObject({ checked: false });
+    expect(await reuseWrites()).toHaveLength(1);
 
     await site.click(named("button", "Connect Solana wallet"));
     await site.click(named("button", "Connect Ed25519 Wallet", { within: named("dialog", "Connect a Solana wallet") }));
@@ -301,7 +316,7 @@ describe("Replace a payout wallet without losing the current", () => {
 
 // spec/backend/walletSignIn.md, "Story: Sign in with an authorized payout wallet when GitHub cannot vouch"; spec/backend/walletSignIn.md, "Story: Turn wallet sign-in off when a wallet is lost"
 describe("Sign in with a payout wallet", () => {
-  // spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"
+  // spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("an authorized wallet signs in and can be turned off", async () => {
     await site.allow("^console Failed to load resource: the server responded with a status of 403 \\(Forbidden\\)$", "^403 POST /api/v1/points/wallet-sign-in$");
     await site.wallets({ evm: { name: "Anvil Wallet" } });
@@ -317,6 +332,9 @@ describe("Sign in with a payout wallet", () => {
     await at("/earnings");
     await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
     await shown(named("button", users.lea.login, { exact: false })).toMatchObject({ visible: true });
+    await shown(publicReuse).toMatchObject({ text: expect.stringContaining("Sign in with GitHub to change these settings.") as unknown });
+    await shown(allowBase).toMatchObject({ count: 0 });
+    await shown(saveBase).toMatchObject({ count: 0 });
 
     await site.open("/account");
     await shown(named("heading", "Wallet sign-in")).toMatchObject({ visible: true });
@@ -336,7 +354,7 @@ describe("Sign in with a payout wallet", () => {
 
 // spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Story: Claim a reserved award from one link"
 describe("Payout authorization", () => {
-  // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
+  // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("restores on reload", { timeout: 150_000 }, async () => {
     await site.allow(
       "^console Applying inline style violates the following Content Security Policy directive 'style-src 'self''",
@@ -475,19 +493,47 @@ describe("Payout authorization", () => {
       expect.objectContaining({ id: "unlinked-paid", contributionMonth: null, state: "paid" }),
     ]));
 
-    const nextProject = "automatic-payouts";
-    const nextManifest = JSON.stringify({ id: nextProject, status: "active" });
-    const nextDigest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nextManifest))), (byte) => byte.toString(16).padStart(2, "0")).join("");
-    await site.sql("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,?,?,?)", nextProject, nextManifest, nextDigest, "Register second project", actor, users.kai.login, now);
-    await site.sql("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", nextProject, nextManifest, nextDigest, now, now);
-    const automatic = await site.vault({ projectId: nextProject, walletAuthorization: "automatic-v1" });
-    await site.finalize();
-    await site.sql("INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at) VALUES('automatic-award',?,?,'base-mainnet','base',?,?,6,'1000000','20000',?,'reserved',?)", nextProject, actor, automatic.vault, automatic.asset, "a".repeat(64), now);
+    const addAutomaticAward = async (nextProject: string, source: string) => {
+      const nextManifest = JSON.stringify({ id: nextProject, status: "active" });
+      const nextDigest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nextManifest))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      await site.sql("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,?,?,?)", nextProject, nextManifest, nextDigest, "Register second project", actor, users.kai.login, now);
+      await site.sql("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", nextProject, nextManifest, nextDigest, now, now);
+      const automatic = await site.vault({ projectId: nextProject, walletAuthorization: "automatic-v1" });
+      await site.finalize();
+      await site.sql("INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at) VALUES(?,?,?,'base-mainnet','base',?,?,6,'1000000','20000',?,'reserved',?)", `award-${nextProject}`, nextProject, actor, automatic.vault, automatic.asset, source.repeat(64), now);
+    };
+    await addAutomaticAward("automatic-payouts", "a");
     await site.open("/earnings");
+    await shown({ text: "Consent needed", exact: true }).toMatchObject({ visible: true, count: 1 });
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 0 });
+    await shown(publicReuse).toMatchObject({ text: expect.stringContaining("across all participating projects") as unknown });
+    const disclosure = (await site.read(publicReuse)).text;
+    expect(disclosure).toContain("Your wallet address, signature and signed message");
+    expect(disclosure).toContain("challenge and expiry");
+    expect(disclosure).toContain("public on-chain");
+    expect(disclosure).toContain("stays public permanently");
+    await shown(allowBase).toMatchObject({ count: 1, checked: false });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    const beforeReuse = await possessions();
+    await site.click(allowBase);
+    expect(await reuseWrites()).toEqual([]);
+    await site.click(saveBase);
     await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ visible: true, count: 1 });
     await shown({ text: "Needs wallet", exact: true }).toMatchObject({ count: 0 });
     await shown(named("link", "Wallet authorized")).toMatchObject({ count: 0 });
     await shown(authorize).toMatchObject({ count: 1 });
+    await addAutomaticAward("automatic-reuse", "f");
+    await site.open("/earnings");
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 2 });
+    await shown(allowBase).toMatchObject({ count: 1, checked: true });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    expect(await reuseWrites()).toEqual([{ method: "POST", path: "/api/v1/payments/wallets/public-reuse", actor }]);
+    await site.click(allowBase);
+    await site.click(saveBase);
+    await shown({ text: "Consent needed", exact: true }).toMatchObject({ count: 2 });
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 0 });
+    expect(await possessions()).toBe(beforeReuse);
+    expect(await reuseWrites()).toHaveLength(2);
     await shown(claim).toMatchObject({ count: 0 });
     expect(await signs()).toBe(2);
     await accessible();

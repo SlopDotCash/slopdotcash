@@ -312,7 +312,8 @@ signing in returns to it. The claim runs there, in one dialog: the award's
 own network chooses the wallet family, the connected wallet registers and
 confirms itself through the [wallet registry](../backend/wallets.md).
 On reviewed automatic vaults only the award's chain needs confirmation.
-One confirmed wallet covers every ordinary project on that chain.
+The wallet's signature can cover all participating ordinary projects on
+that chain once the member separately allows public reuse.
 On earlier vaults the family registration and the project signature
 through the payout dialog above still apply. Slop still runs no
 payment key and creates no wallet: the registry needs the wallet's
@@ -403,6 +404,37 @@ pure def lawRegisteredOncePerChain(automatic: bool, confirmedOnAward: str, walle
     (automatic and walletAddress != "" and confirmedOnAward == walletAddress)
 pure val automaticValues = Set(true, false)
 pure val confirmedOnAwardValues = Set("", "w1", "w2")
+```
+
+### A member chooses public reuse once for the confirmed wallet on each signed network
+
+After registration, Settings and Payouts show the confirmed address and one
+choice per signed network. Before a member opts in, both pages explain that
+Slop can reuse the existing wallet signature and signed enrollment message
+across participating projects on that network. The signature, wallet
+address, signed message, challenge and expiry can become public on-chain.
+Publication is permanent. Turning off reuse stops future use by Slop and
+cannot withdraw a published proof.
+
+Registration, connecting, a past payment and a legacy vault signature leave
+the choice off. A missing permission starts unchecked. Only the saved choice
+for this account's current confirmed claim can start checked. A replacement
+claim gets its own choice. A GitHub session must explicitly save a changed
+choice against that claim. A wallet session can read the status only. No
+wallet prompt, signature, project identifier or transfer accompanies this
+write. Refresh the account after saving. A failed write never shows the
+draft as a saved permission.
+
+```quint
+pure def publicReuseChecked(confirmed: bool, reuseSaved: bool): bool =
+  confirmed and reuseSaved
+pure def reuseSaveEnabled(confirmed: bool, viaGithub: bool, reuseSaved: bool, reuseChecked: bool): bool =
+  confirmed and viaGithub and reuseSaved != reuseChecked
+pure def lawPublicReuseStartsOffWithoutConsent(confirmed: bool, reuseSaved: bool): bool =
+  publicReuseChecked(confirmed, reuseSaved) iff (confirmed and reuseSaved)
+pure def lawOnlyExplicitChangesSavePublicReuse(confirmed: bool, viaGithub: bool, reuseSaved: bool, reuseChecked: bool): bool =
+  reuseSaveEnabled(confirmed, viaGithub, reuseSaved, reuseChecked) implies
+    (confirmed and viaGithub and (reuseChecked iff not(reuseSaved)))
 ```
 
 ### Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address

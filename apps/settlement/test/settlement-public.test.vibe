@@ -872,6 +872,9 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       }
       const needsAuthorization = [8, [[109, "wallet"], [110, "authorize"], [111, "wallet"]]]
       try same(try waiting(), needsAuthorization)
+      const consent = (claim: string, actor: string, allow: number) => db.run(sql`INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at)
+        VALUES (${claim}, ${actor}, ${allow}, ${reminded})`)
+      try consent("fund-claim-110", "110", 1)
       try feedRevision("solana-feed", "Solana Feed", 2, { securityBounty: { settlement: escrow } })
       try same(try waiting(), needsAuthorization)
       try feedRevision("solana-feed", "Solana Feed", 3, { escrow: { ...escrow, deployments: [{ ...solanaFeedDeployment, codeSha256: "" }] } })
@@ -880,6 +883,9 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       try same(try waiting(), needsAuthorization)
       try feedRevision("solana-feed", "Solana Feed", 5, { escrow })
       try same(try waiting(), [6, [[109, "wallet"], [111, "wallet"]]])
+      try consent("fund-claim-110", "110", 0)
+      try same(try waiting(), needsAuthorization)
+      try consent("fund-claim-110", "110", 1)
       try same([try remindReservedAwards(), try remindReservedAwards()], [{ due: 1 }, { due: 0 }])
       try same(try db.all(sql`SELECT event_key FROM notifications WHERE recipient_github_id IN ('110', '111')`), [{ event_key: "award-unclaimed:feed-obligation-p" }])
       const baseDeployment = {
@@ -891,6 +897,9 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
           factoryImplementation: funder("8"), factoryImplementationCodeSha256: digest("a") },
       }
       try feedRevision("feed", "Feed", 2, { escrow: { ...escrow, chain: "base", deployments: [baseDeployment] } })
+      const absent = (try operatorAsk(site.imports, path, options)).body as Listing
+      try same(absent.awards.map((award) => award.githubId), [101, 102, 103, 109, 111])
+      try consent("feed-claim-d", "103", 1)
       const reviewed = (try operatorAsk(site.imports, path, options)).body as Listing
       try same(reviewed.awards.map((award) => award.githubId), [101, 102, 109, 111])
     }

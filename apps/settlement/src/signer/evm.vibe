@@ -336,12 +336,13 @@ export interface Prepared {
   readonly maxPriorityFeePerGas: bigint
 }
 
-export effect function prepareSend(deployment: Deployment, data: Hex) {
+export effect function prepareSend<E, R>(deployment: Deployment, data: Hex, beforeEstimate: () => void!E!R) {
   const rpc = try EvmRpc
   const chainNonce = try rpc.nonce(deployment.identityAuthority, "pending")
   const latest = try rpc.head("latest")
   const fees = sendFees(latest.baseFeePerGas ?? 0n)
   if (!fees.ok) throw new LimitRefused({ reason: "Gas fee exceeds test signer policy" })
+  try beforeEstimate()
   const gas = gasWithMargin(try rpc.estimateGas({ from: deployment.identityAuthority, to: deployment.vault, data, value: 0n }))
   if (gas > deployment.gasCeiling) throw new LimitRefused({ reason: "Gas exceeds narrow operation policy" })
   const envelope = { gas, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas, value: 0n }

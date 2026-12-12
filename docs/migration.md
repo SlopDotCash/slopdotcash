@@ -36,11 +36,15 @@ without the owners' own accounts"). Points, shares, payouts, frozen months and
 prize pot standings are unchanged.
 
 The owner's 11 December 2026 decision extends ordinary contributor payouts.
-An effective signed Slop automatic payout authorization applies to all
-reviewed ordinary projects on the signed chain. The attester brings that
-proof to each upgraded vault. Legacy deployments still require their
-original proof. A saved address or a prior transfer confers no authority.
-See [the signer rules](../spec/settlement/signer.md) and
+On 12 December the owner required a separate opt-in before Slop publishes
+an automatic payout signature on chain. Existing and new signatures start
+with reuse off. The contributor can opt in once for the effective claim
+on each signed chain without signing again. The attester can then bring
+that proof to reviewed ordinary vaults on that chain. Withdrawal or an
+authorized replacement stops further reuse. Legacy deployments still
+require their original proof. A saved address or a prior transfer confers
+no authority. See [wallet registration and consent](../spec/backend/wallets.md),
+[the signer rules](../spec/settlement/signer.md) and
 [the payout flow](../spec/frontend/walletConsent.md).
 
 Current policy includes November's repository-append flow, line-weighted

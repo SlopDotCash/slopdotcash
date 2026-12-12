@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import { type Chain, isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { Address, Alert, Button, DialogTitle, NetworkMark, Status, type WalletOption } from "@repo/ui";
 import { ArrowDown, ShieldCheck, Vault, Wallet } from "lucide-react";
@@ -28,8 +28,8 @@ function testNetwork(network: string): boolean {
 export function ConsentReview({ payout, family, claimAddress, claiming = false, wallets, empty, problem, busy, onSign, onCancel }: ConsentReviewProps) {
   const name = networkLabel(payout.network);
   const registration = payout.walletAuthorization === "automatic-v1"
-    ? `Sign once to receive payouts from participating projects on ${name}.`
-    : "Participating projects can pay you automatically on each network you approve. This vault also needs a separate signature.";
+    ? `Sign once to confirm this wallet on ${name}. Then choose whether to allow public reuse under Automatic payouts.`
+    : "You can opt into automatic payouts separately on each network. This vault also needs a separate signature.";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">

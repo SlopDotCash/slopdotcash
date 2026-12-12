@@ -1,5 +1,5 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { authorizeWallet, registerWallet, walletChallenge } from "@repo/backend/client"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+import { authorizeWallet, publicWalletReuse, registerWallet, walletChallenge } from "@repo/backend/client"
 import { base64Encode } from "@repo/platform/chain/solana"
 import { CHAINS, type Chain, chainFamily } from "@repo/settlement/kernels/networks"
 import { type CallFailure, type CallOptions, call } from "../../platform/api.vibe"
@@ -63,6 +63,13 @@ export effect function checkActor(actorId: string) {
   const session = (try Session).current() catch effect (failure) => { throw new RegistrationFailed({ message: failure.message }) }
   if (session === null) throw new SignedOut()
   if (session.githubId !== actorId) throw new AccountChanged({ message: accountChangedMessage })
+}
+
+export effect function savePublicReuse(actorId: string, claimId: string, publicReuse: boolean) {
+  try checkActor(actorId)
+  const saved = call(publicWalletReuse, { body: { claimId, publicReuse } }, options(actorId)) catch effect (failure) => { throw refusedBy(failure) }
+  try checkActor(actorId)
+  if (saved.publicReuse !== publicReuse) throw new RegistrationFailed({ message: "Refresh to check your automatic payout setting." })
 }
 
 function messageOf(error: RegistrationError, fallback: string): string {

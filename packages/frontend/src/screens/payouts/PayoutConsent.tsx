@@ -1,4 +1,4 @@
-// spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"; spec/frontend/walletConsent.md, "Payouts offers Claim on a reserved vault award while its network has no confirmed wallet"; spec/frontend/walletConsent.md, "A claim connects one wallet of the award's family and never replaces a confirmed address"; spec/frontend/walletConsent.md, "A claim signs the binding only for the address confirmed on the award's network"
+// spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "Posting names the expected account; a 401 asks to sign in again, and closing discards late replies"; spec/frontend/walletConsent.md, "Payouts offers Claim on a reserved vault award while its network has no confirmed wallet"; spec/frontend/walletConsent.md, "A claim connects one wallet of the award's family and never replaces a confirmed address"; spec/frontend/walletConsent.md, "A claim signs the binding only for the address confirmed on the award's network"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import type { AccountPayment, AccountWallet, PaymentsAccount } from "@repo/settlement/client";
 import { chainFamily, isNetworkKey } from "@repo/settlement/kernels/networks";
 import { Button, Dialog, DialogContent, Status, type StatusProps, type WalletOption } from "@repo/ui";
@@ -10,7 +10,7 @@ import { type AccessLost, walletChains } from "../../wallets/core/binding.vibe";
 import { Downloads } from "../account/WalletManagement.tsx";
 import { ConsentReview } from "./ConsentReview.tsx";
 import { useFeed } from "./feed.ts";
-import { walletAuthorized } from "./status.ts";
+import { automaticWalletPresentation } from "../../../gen/frontend__projections.ts";
 import { authorize, type BindingView, claimAward, claimRuntime, claimTarget, type ConsentRuntime, type ConsentServices, closeConsent, consentRuntime, openConsent, reservedPayment, watchOffers } from "./payoutDesk.vibe";
 
 export type PayoutConsentProps = {
@@ -138,7 +138,7 @@ export function PayoutConsent(props: PayoutConsentProps) {
   if (claimOffered(walletChains[payment.chain], true, held)) return <ConsentControl key={`claim:${payment.chain}`} {...props} claim={undefined} />;
   if (!claim) return null;
   if (payment.walletAuthorization === "automatic-v1") {
-    return payment.deliveryState === "needs_wallet" ? null : <Status role="status" presentation={walletAuthorized} />;
+    return payment.deliveryState === "needs_wallet" ? null : <Status role="status" presentation={automaticWalletPresentation(claim.publicReuse === true)} />;
   }
   if (payment.bindingStatus !== undefined) {
     return (

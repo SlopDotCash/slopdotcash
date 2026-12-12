@@ -206,7 +206,7 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
       payment.state === "paid",
       payment.deliveryState,
       payment.walletAuthorization === "automatic-v1" && payment.vault !== "" && payment.network !== "",
-      authorizedChains.has(payment.chain),
+      account.wallets.some((wallet) => wallet.chain === payment.chain && wallet.authorized && wallet.publicReuse === true),
     );
     return {
       kind: "payment",
