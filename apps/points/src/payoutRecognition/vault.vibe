@@ -1,6 +1,7 @@
-// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"
+// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/payoutRecognition.md, "A payout page the site does not answer is read again at most twice"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"
 import { boundedBytes } from "@repo/platform/browser"
 import { type PublicVaultPayment, PublicVaultPaymentPage } from "@repo/ports/settlement"
+import { payoutPageReadAgain } from "../../gen/points__payoutRecognition.effect.vibe"
 import type { Award } from "../kernels/records/canonical.ts"
 
 module verified {
@@ -11,6 +12,7 @@ module verified {
 import { githubUserIdFromNodeId } from verified
 
 export error VaultPayoutsUnreadable { message: string }
+error PageUnanswered { message: string }
 
 export type PayoutActor = Award["actor"]
 export type VaultOrigin = "https://slop.cash" | "https://staging.slop.cash"
@@ -23,6 +25,8 @@ const label = "payout history"
 const maxPageBytes = 1_048_576
 const readTimeoutMs = 30_000
 const readers = 8
+const firstWaitMs = 5_000
+const secondWaitMs = 15_000
 const pageRowLimit = 100
 const unavailable = "Published payout history unavailable"
 const invalidPage = "Invalid published payout history"
@@ -73,19 +77,39 @@ function pageAdmitted(page: PublicVaultPaymentPage, cursor: Cursor) {
   return page.payments.length > 0 && next !== undefined && next > cursor.after && next <= through
 }
 
-effect function pageAt(url: string) {
+effect function pageBytes(url: string) {
   const client = try HttpClient.HttpClient
   const read = effect {
     const response = try client.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } }))
-    if (response.status < 200 || response.status > 299) throw new VaultPayoutsUnreadable({ message: unavailable })
+    const refused = `${unavailable} (HTTP ${response.status})`
+    if (response.status === 429 || response.status >= 500) throw new PageUnanswered({ message: refused })
+    if (response.status < 200 || response.status > 299) throw new VaultPayoutsUnreadable({ message: refused })
     const bytes = boundedBytes(response, maxPageBytes, label) catch effect (error) => {
-      throw new VaultPayoutsUnreadable({ message: error._tag === "BodyTooLarge" ? `${label} exceeded the ${maxPageBytes}-byte limit` : error.reason })
+      if (error._tag === "BodyTooLarge") throw new VaultPayoutsUnreadable({ message: `${label} exceeded the ${maxPageBytes}-byte limit` })
+      throw new PageUnanswered({ message: error.reason })
     }
     return bytes
   }
-  const bytes = timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" }), Duration.millis(readTimeoutMs)) catch effect (error) => {
-    throw error instanceof VaultPayoutsUnreadable ? error : new VaultPayoutsUnreadable({ message: unavailable })
+  const bytes = timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" }), Duration.millis(readTimeoutMs)) catch effect (error) => {
+    throw error instanceof VaultPayoutsUnreadable || error instanceof PageUnanswered ? error : new PageUnanswered({ message: unavailable })
   }
+  return bytes
+}
+
+effect function answeredBytes(url: string, wait: (millis: number) => void!!) {
+  for (let readCount = 1; ; readCount++) {
+    const answer = pageBytes(url) catch effect (error) => {
+      if (!(error instanceof PageUnanswered)) throw error
+      return error
+    }
+    if (!(answer instanceof PageUnanswered)) return answer
+    if (!payoutPageReadAgain(true, readCount)) throw new VaultPayoutsUnreadable({ message: answer.message })
+    try wait(readCount === 1 ? firstWaitMs : secondWaitMs)
+  }
+}
+
+effect function pageAt(url: string, wait: (millis: number) => void!!) {
+  const bytes = try answeredBytes(url, wait)
   const value: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
     throw new VaultPayoutsUnreadable({ message: `${label} returned invalid JSON` })
   }
@@ -96,12 +120,12 @@ effect function pageAt(url: string) {
   return value as PublicVaultPaymentPage
 }
 
-effect function completePayments(url: string) {
+effect function completePayments(url: string, wait: (millis: number) => void!!) {
   const payments: PublicVaultPayment[] = []
   const ids = new Set<string>()
   let cursor: Cursor = { after: 0, through: undefined, total: undefined }
   while (true) {
-    const page = try pageAt(cursor.through === undefined ? url : `${url}?after=${cursor.after}&through=${cursor.through}`)
+    const page = try pageAt(cursor.through === undefined ? url : `${url}?after=${cursor.after}&through=${cursor.through}`, wait)
     if (!pageAdmitted(page, cursor)) throw new VaultPayoutsUnreadable({ message: refusals.history })
     for (const payment of page.payments) {
       if (ids.has(payment.id)) throw new VaultPayoutsUnreadable({ message: refusals.duplicate })
@@ -117,7 +141,7 @@ effect function completePayments(url: string) {
   }
 }
 
-export effect function loadVaultPayouts(actors: Iterable<PayoutActor>, origin: VaultOrigin) {
+export effect function loadVaultPayouts(actors: Iterable<PayoutActor>, origin: VaultOrigin, wait: (millis: number) => void!!) {
   const people = new Map<string, PayoutActor>()
   for (const actor of actors) {
     const id = numericGithubId(actor.id)
@@ -125,7 +149,7 @@ export effect function loadVaultPayouts(actors: Iterable<PayoutActor>, origin: V
   }
   const entries = [...people.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
   return try Effect.forEach(entries, ([id, actor]) => effect {
-    const payments = try completePayments(`${origin}/api/v1/payments/actors/${id}/vault-payments`)
+    const payments = try completePayments(`${origin}/api/v1/payments/actors/${id}/vault-payments`, wait)
     return { actor, payments } satisfies ActorVaultPayments
   }, { concurrency: readers })
 }

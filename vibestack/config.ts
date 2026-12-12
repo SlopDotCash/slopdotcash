@@ -300,7 +300,7 @@ function parseExplore(raw: unknown, field: string, source: string): OwnerExplore
   }
   if (raw.page !== undefined) {
     const page = parseNonEmptyString(raw.page, `${field}.page`, source);
-    if (page.includes("\0") || page.split("/").includes("..")) {
+    if (page.includes("\0") || page.split(/[\\/]/u).includes("..") || /^[a-zA-Z]:/u.test(page) || page.startsWith("/") || page.startsWith("\\")) {
       throw new Error(`${source}: ${field}.page must stay within the owner directory`);
     }
     explore.page = page;
@@ -310,7 +310,7 @@ function parseExplore(raw: unknown, field: string, source: string): OwnerExplore
   }
   if (raw.readyPath !== undefined) {
     const readyPath = parseNonEmptyString(raw.readyPath, `${field}.readyPath`, source);
-    if (!readyPath.startsWith("/") || readyPath.includes("\0")) {
+    if (!readyPath.startsWith("/") || /^\/[\\/]/u.test(readyPath) || readyPath.includes("\0")) {
       throw new Error(`${source}: ${field}.readyPath must start with "/"`);
     }
     explore.readyPath = readyPath;
@@ -970,7 +970,7 @@ function splitYamlFlowItems(flowBody: string): string[] {
 }
 
 export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefined {
-  const lines = yamlText.split(/\r?\n/);
+  const lines = yamlText.replace(/^\uFEFF/, "").split(/\r?\n/);
   const patterns: string[] = [];
   let inPackages = false;
   let inFlow = false;
@@ -1000,7 +1000,7 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
     }
 
     if (!line.trim()) continue;
-    if (/^\S/.test(line)) break;
+    if (/^(?!-(?:\s|$))\S/.test(line)) break;
     const trimmed = line.trim();
     if (trimmed.startsWith("[")) {
       inFlow = true;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
-import { inBatches, readJson, readText } from "./publicRead.ts";
+import { inBatches, maxPublicJsonBytes, readJson, readText } from "./publicRead.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 const maxShardBytes = 8 * 1024 * 1024;
@@ -24,6 +24,7 @@ export function readLocalFile(
   cwd: string,
   flag: string,
   file: string,
+  maxBytes: number,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
   const target = resolveLocalTarget(cwd, file);
   try {
@@ -32,10 +33,27 @@ export function readLocalFile(
     }
     const fd = fs.openSync(target, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     try {
-      if (!fs.fstatSync(fd).isFile()) {
+      const stats = fs.fstatSync(fd);
+      if (!stats.isFile()) {
         return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
       }
-      const text = fs.readFileSync(fd, "utf8");
+      const tooLarge = {
+        ok: false,
+        message: `${flag} path "${file}" is larger than ${String(maxBytes)} bytes.`,
+        exitCode: 2,
+      } as const;
+      if (stats.size > maxBytes) return tooLarge;
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      for (;;) {
+        const chunk = Buffer.alloc(64 * 1024);
+        const read = fs.readSync(fd, chunk, 0, chunk.length, null);
+        if (read === 0) break;
+        totalBytes += read;
+        if (totalBytes > maxBytes) return tooLarge;
+        chunks.push(chunk.subarray(0, read));
+      }
+      const text = Buffer.concat(chunks, totalBytes).toString("utf8");
       return { ok: true, text: text.startsWith("\uFEFF") ? text.slice(1) : text };
     } finally {
       fs.closeSync(fd);
@@ -83,13 +101,13 @@ export const seasonTableCommand = defineCommand({
     if (flags.season === undefined) return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
     let localSeasonsText: string | undefined;
     if (flags.seasons !== undefined) {
-      const read = readLocalFile(ctx.cwd, "--seasons", flags.seasons);
+      const read = readLocalFile(ctx.cwd, "--seasons", flags.seasons, maxPublicJsonBytes);
       if (!read.ok) return read;
       localSeasonsText = read.text;
     }
     let localLeaderboardText: string | undefined;
     if (flags.leaderboard !== undefined) {
-      const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard);
+      const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard, maxLeaderboardBytes);
       if (!read.ok) return read;
       localLeaderboardText = read.text;
     }

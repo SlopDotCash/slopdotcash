@@ -1336,6 +1336,8 @@ effect function wantedWorld(fake: GitHubFake) {
     world.addIssue({ repo: `${org}/wanted`, number: 7, author: "maint", title: "Port the baseline to JAX 0.6", createdAt: iso(-100), labels: ["slop-wanted"] })
     world.addIssue({ repo: `${org}/wanted`, number: 8, author: "maint", title: "Not wanted", createdAt: iso(-90) })
     world.addIssue({ repo: `${org}/wanted`, number: 9, author: "maint", title: "Seed-controlled comparison for PPO", createdAt: iso(-50), labels: ["slop-wanted"] })
+    world.addIssue({ repo: `${org}/wanted`, number: 10, author: "maint", title: `${"a".repeat(199)}🚀${"b".repeat(50)}`, createdAt: iso(-30), labels: ["slop-wanted"] })
+    world.addIssue({ repo: `${org}/wanted`, number: 11, author: "maint", title: "🚀".repeat(250), createdAt: iso(-20), labels: ["slop-wanted"] })
     world.addPull({ repo: `${org}/wanted`, number: 20, author: "alice", body: "Fixes #9", createdAt: iso(-5) })
     world.addRepo({ id: 7403, owner: org, name: "wanted2" })
     world.addIssue({ repo: `${org}/wanted2`, number: 3, author: "maint", title: "Write the guide", createdAt: iso(-40), labels: ["slop-wanted"] })
@@ -1486,6 +1488,8 @@ layer(activityStarted("merge-activity-catchup5-wanted", wantedWorld), { excludeT
         issues: [
           { number: 7, title: "Port the baseline to JAX 0.6", url: `https://github.com/${org}/wanted/issues/7`, openPullRequests: 0 },
           { number: 9, title: "Seed-controlled comparison for PPO", url: `https://github.com/${org}/wanted/issues/9`, openPullRequests: 1 },
+          { number: 10, title: `${"a".repeat(199)}🚀`, url: `https://github.com/${org}/wanted/issues/10`, openPullRequests: 0 },
+          { number: 11, title: "🚀".repeat(200), url: `https://github.com/${org}/wanted/issues/11`, openPullRequests: 0 },
         ],
         openOutside: 1,
       },
@@ -1555,6 +1559,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const publicList = try area.request(path, { method: "GET" })
     const missingList = try area.request("/api/v1/projects/no-such-project/wanted", { method: "GET" })
     const fourth = try area.request(path, { json: add("Fix the broken link in the docs"), as: steward })
+    const astralTitle = try area.request(path, { json: add("🚀".repeat(61)), as: steward })
+    const shortAstralTitle = try area.request(path, { json: add("🚀".repeat(4)), as: steward })
+    const astralDescription = try area.request(path, { json: add("Document the CLI flags", "🚀".repeat(2001)), as: steward })
     const removed = try area.request(`/api/v1/projects/${id}/remove`, { json: { expectedRevision: 1 }, as: steward })
     const afterRemoval = try area.request(path, { json: add("Write the migration guide"), as: steward })
     const finishedAfterRemoval = try area.request(path, { json: { action: "done", number: 2 }, as: steward })
@@ -1570,6 +1577,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       publicList: [publicList.status, field(publicList.body, "projectId"), items(publicList)],
       missingList: outcome(missingList),
       fourth: [fourth.status, field(fourth.body, "number")],
+      astral: [[astralTitle.status, field(astralTitle.body, "number")], outcome(shortAstralTitle), [astralDescription.status, field(astralDescription.body, "number")]],
       removed: [removed.status, outcome(afterRemoval), outcome(finishedAfterRemoval)],
       stored: stored.map((row) => [row.number, row.state, row.created_by, row.finished_by ?? null]),
     }, {
@@ -1582,8 +1590,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       publicList: [200, id, [[2, `member-${stewardId}/tool`, "Cover the parser with tests", "open"]]],
       missingList: [404, "not_found"],
       fourth: [201, 4],
+      astral: [[201, 5], [400, "invalid_item"], [201, 6]],
       removed: [200, [403, "owner_required"], [403, "owner_required"]],
-      stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null]],
+      stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null], [5, "open", String(stewardId), null], [6, "open", String(stewardId), null]],
     })
   })
 

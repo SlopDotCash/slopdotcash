@@ -120,7 +120,14 @@ export function listenProviders(): ProviderFeed {
     for (const wake of [...waiting]) wake();
   };
   const page = browserWindow();
-  if (page === undefined) return { announcements, standard: () => [], changed: () => new Promise<void>(() => undefined), stop: () => undefined };
+  if (page === undefined)
+    return {
+      announcements,
+      standard: () => [],
+      changed: (signal) =>
+        signal.aborted ? Promise.resolve() : new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true })),
+      stop: () => undefined,
+    };
   const standard = getWallets();
   const announce = (event: Event) => {
     const parsed = announcementOf((event as CustomEvent<unknown>).detail);
@@ -136,15 +143,17 @@ export function listenProviders(): ProviderFeed {
     announcements,
     standard: () => standard.get(),
     changed: (signal) =>
-      new Promise<void>((resolve) => {
-        const wake = () => {
-          waiting.delete(wake);
-          signal.removeEventListener("abort", wake);
-          resolve();
-        };
-        waiting.add(wake);
-        signal.addEventListener("abort", wake, { once: true });
-      }),
+      signal.aborted
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            const wake = () => {
+              waiting.delete(wake);
+              signal.removeEventListener("abort", wake);
+              resolve();
+            };
+            waiting.add(wake);
+            signal.addEventListener("abort", wake, { once: true });
+          }),
     stop: () => {
       offRegister();
       offUnregister();
@@ -197,7 +206,9 @@ function legacyVersion(feature: unknown): boolean {
 export function failureOf(caught: unknown): WalletFailure {
   const code = isRecord(caught) && typeof caught.code === "number" ? caught.code : undefined;
   const text = isRecord(caught) && typeof caught.message === "string" ? caught.message : caught instanceof Error ? caught.message : "";
-  return { code, message: text.slice(0, failureMessageLimit) };
+  const capped = text.slice(0, failureMessageLimit);
+  const lastCode = capped.length === 0 ? 0 : capped.charCodeAt(capped.length - 1);
+  return { code, message: lastCode >= 0xd800 && lastCode <= 0xdbff ? capped.slice(0, capped.length - 1) : capped };
 }
 
 /** @throws {never} */

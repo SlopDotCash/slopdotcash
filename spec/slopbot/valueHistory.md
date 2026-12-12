@@ -167,7 +167,9 @@ claims, producer and work-unit verdict identities must also match the
 current evidence, or the read refuses. Only a complete assessed assessment
 or complete unresolved verdict may skip new inference. These states alone
 grant no numeric award. If the source evidence changed, the prior assessed
-record remains in the journal and the current read can return Stale.
+record remains in the journal and the current read can return Stale. Digests
+are compared as "The publisher and the collector read a record's source digest
+the same way" below says.
 
 ```quint
 type Observation = { sourceDigest: int, rubric: int, membersDigest: int, claimsDigest: int,
@@ -232,6 +234,82 @@ pure def lawRetiredProducerReadsAsCurrent(h: History, observation: Observation, 
     decision(h, { ...observation, admittedProducers: observation.admittedProducers.union(Set(added)) }) == decision(h, observation)
 pure def lawUnadmittedProducerIsNeverReused(h: History, observation: Observation): bool =
   not(admittedProducer(observation)) implies (decision(h, observation) != Assessed and decision(h, observation) != Unresolved)
+```
+
+### The publisher and the collector read a record's source digest the same way
+
+A source digest covers the collected evidence, the registration it was
+collected under and the repository's own policy files at the base revision.
+The publisher, which decides whether a source needs a new assessment, and the
+collector, which decides whether a stored assessment earns Points, both name a
+repository by its current path and compare digests by this rule. A
+registration may pin the repository's node ID. A pin that names the observed
+node identifies the same source as no pin, so a record made under either still
+reads as that source; a pin that names another node never does. The project's
+registered contribution rules guide the assessor and stand in for missing
+policy files, but stay out of the digest, because an owner can edit them after
+the work is accepted.
+
+A merged pull request's assessed record is also kept when later activity
+changed the digest but its registration, head, merge commit, acceptance time,
+base policy revision and rubric did not, and its assessment still validates
+against the current evidence. The publisher starts no new call for it, so the
+collector counts it. A joint record is kept the same way when every source
+merged, every unit is assessed, and its source bindings and claims are
+unchanged. An unresolved or unmerged record whose digest changed is stale.
+
+A merged pull request's digest leaves out the comments and reviews made after
+the merge, and so does the evidence a new call shows the model and checks its
+reply against. A record's assessment, joint or not, is therefore checked
+without the later reviews it does not name, whether its digest matches or it
+is kept: a late review never voids it. An earlier producer was shown later
+reviews, so one its record does name stays in the check. It can only have tier
+`none` there, because a review after the merge is not eligible ([value
+inference](./valueInference.md), "A proposal is retained only with an allowed
+band, review bands only for eligible reviews, and citations found in the
+collected evidence"), so a late review earns nothing.
+
+```quint
+type SourceRead = { recorded: str, observed: str, merged: bool, assessed: bool, sameOutcome: bool }
+pure def nodePins(pin: str, node: str): List[str] =
+  if (pin == "") List("", node) else if (pin == node) List(node, "") else List(pin)
+pure def keepsMergedAssessment(read: SourceRead): bool = read.merged and read.assessed and read.sameOutcome
+pure def digestRead(read: SourceRead): str = if (keepsMergedAssessment(read)) read.recorded else read.observed
+pure def lawPinnedAndUnpinnedAreOneSource(node: str): bool =
+  nodePins("", node).includes(node) and nodePins(node, node).includes("")
+pure def lawPinOfAnotherNodeNeverMatches(pin: str, node: str): bool =
+  (pin != "" and pin != node) implies not(nodePins(pin, node).includes(node))
+pure def lawPinReadsOnlyItselfOrTheObservedNode(pin: str, node: str): bool =
+  nodePins(pin, node).includes(pin) and nodePins(pin, node).every(form =>
+    form == pin or ((pin == "" or pin == node) and (form == "" or form == node)))
+pure def lawUnchangedSourceReadsCurrent(sourceRead: SourceRead): bool =
+  sourceRead.observed == sourceRead.recorded implies digestRead(sourceRead) == sourceRead.recorded
+pure def lawChangedOutcomeIsNeverKept(sourceRead: SourceRead): bool =
+  not(sourceRead.sameOutcome) implies digestRead(sourceRead) == sourceRead.observed
+pure def lawOnlyMergedAssessmentIsKept(sourceRead: SourceRead): bool =
+  not(sourceRead.merged and sourceRead.assessed) implies digestRead(sourceRead) == sourceRead.observed
+pure def lawMergedAssessmentIsKept(sourceRead: SourceRead): bool =
+  (sourceRead.merged and sourceRead.assessed and sourceRead.sameOutcome) implies digestRead(sourceRead) == sourceRead.recorded
+type SourceReview = { reviewId: str, afterMerge: bool }
+pure def coveredReviews(reviews: List[SourceReview], assessedIds: List[str]): List[SourceReview] =
+  reviews.select(r => not(r.afterMerge) or assessedIds.includes(r.reviewId))
+pure def lawUnassessedLaterReviewIsLeftOut(sourceReviews: List[SourceReview], assessedIds: List[str],
+  laterReview: SourceReview): bool =
+  (laterReview.afterMerge and not(assessedIds.includes(laterReview.reviewId))) implies
+    coveredReviews(sourceReviews.append(laterReview), assessedIds) == coveredReviews(sourceReviews, assessedIds)
+pure def lawEveryOtherReviewIsCovered(sourceReviews: List[SourceReview], assessedIds: List[str]): bool =
+  sourceReviews.every(r => coveredReviews(sourceReviews, assessedIds).includes(r) or
+    (r.afterMerge and not(assessedIds.includes(r.reviewId))))
+pure val earlyReview: SourceReview = { reviewId: "r1", afterMerge: false }
+pure val lateReview: SourceReview = { reviewId: "r2", afterMerge: true }
+pure val sourceReviewsValues = Set(List(), List(earlyReview), List(earlyReview, lateReview))
+pure val assessedIdsValues = Set(List(), List("r1"), List("r1", "r2"))
+pure val laterReviewValues = Set(earlyReview, lateReview, { reviewId: "r3", afterMerge: true })
+pure val pinValues = Set("", "R_same", "R_other")
+pure val nodeValues = Set("R_same")
+pure val keptRead: SourceRead = { recorded: "d1", observed: "d2", merged: true, assessed: true, sameOutcome: true }
+pure val sourceReadValues = Set(keptRead, { ...keptRead, observed: "d1" }, { ...keptRead, sameOutcome: false },
+  { ...keptRead, merged: false }, { ...keptRead, assessed: false }, { ...keptRead, observed: "d1", merged: false })
 ```
 
 ### Simulation includes pinned pages, sibling roots and alternate evidence

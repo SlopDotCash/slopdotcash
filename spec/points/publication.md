@@ -107,3 +107,36 @@ pure val recordIdValues = Set(1, 2, 3)
 pure val historicalHoldValues = Set(false, true)
 pure val weight_stage = 4
 ```
+
+## Story: See when the published Points last took in new work
+
+> As a contributor, I want the standings to say how recent the work they
+> count is, so that I can tell standings that stopped updating from work
+> that earned nothing yet.
+
+### The published Points name the newest instant their collected work reaches
+
+`collectedThrough` is the newest coverage
+end of the published journal: the cutoff of the newest collection whose
+Points it holds, and no coverage means none. A journal's `generatedAt` is
+the time it was built, which a republish of an older collection or a
+profiles-only refresh moves forward; `collectedThrough` moves only when a
+newer collection's coverage is published. The Points summary
+(`/data/points-summary.json`) carries it as an exact canonical UTC time, or
+`null` without coverage, and the frontend's read of the published journal
+exposes it beside `generatedAt`. The contributor standings show it as
+"Counts work through" that minute in UTC, and show nothing when there is
+none.
+
+```quint
+pure def collectedThrough(coverageEnds: List[int]): int =
+  coverageEnds.foldl(0, (newest, end) => if (end > newest) end else newest)
+pure def lawNoEndIsAfterCollectedThrough(coverageEnds: List[int]): bool =
+  coverageEnds.foldl(true, (before, end) => before and end <= collectedThrough(coverageEnds))
+pure def lawRepublishKeepsCollectedThrough(coverageEnds: List[int]): bool =
+  collectedThrough(coverageEnds.concat(coverageEnds)) == collectedThrough(coverageEnds)
+pure def lawNewerCollectionMovesCollectedThrough(coverageEnds: List[int], end: int): bool =
+  end > collectedThrough(coverageEnds) implies collectedThrough(coverageEnds.append(end)) == end
+pure val coverageEndsValues = Set(List(), List(3, 1, 2), List(5))
+pure val endValues = Set(1, 6)
+```

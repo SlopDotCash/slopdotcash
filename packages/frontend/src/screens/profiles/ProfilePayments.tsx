@@ -6,7 +6,7 @@ import { Button, cn, ExternalLink, focusRing, NetworkMark, Skeleton, Status, tar
 import { ExternalLink as ExternalLinkIcon, RotateCcw } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { CHAIN_NAMES, formatRewardMinor } from "../../kernels/assetText.ts";
+import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import type { Shown } from "../home/listing.ts";
 import { formatDate, formatMonth, PaymentRecord, VaultPaymentRecord } from "../projects/index.ts";
@@ -21,6 +21,7 @@ export type ProfilePaymentsProps = {
   direct: Shown<ReadonlyArray<DirectTransfer>>;
   vault: Shown<ReadonlyArray<PublicVaultPayment>>;
   nameOf: (projectId: string) => string | undefined;
+  assetOf?: (projectId: string) => NamedRewardAsset | undefined;
   nowMs: number;
   tier: Tier;
 };
@@ -132,7 +133,7 @@ function Notices({ direct, vault }: Pick<ProfilePaymentsProps, "direct" | "vault
   return null;
 }
 
-export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs, tier }: ProfilePaymentsProps) {
+export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, assetOf, nowMs, tier }: ProfilePaymentsProps) {
   const [showAll, setShowAll] = useState(false);
   const directRows = settled.has(direct.status) ? (direct.value ?? []) : undefined;
   const vaultRows = settled.has(vault.status) ? (vault.value ?? []) : undefined;
@@ -142,7 +143,7 @@ export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs
   const entries = [
     ...(cycles ?? []).map((share) => cycleEntry(share, nameOf, nowMs)),
     ...(directRows ?? []).map((payment) => directEntry(payment, nameOf)),
-    ...(vaultRows ?? []).map((payment) => ({ id: `vault:${payment.id}`, sortAt: payment.indexedAt, content: <VaultPaymentRecord payment={payment} projectName={nameOf(payment.projectId)} /> })),
+    ...(vaultRows ?? []).map((payment) => ({ id: `vault:${payment.id}`, sortAt: payment.indexedAt, content: <VaultPaymentRecord payment={payment} projectName={nameOf(payment.projectId)} asset={assetOf?.(payment.projectId)} /> })),
   ].sort((left, right) => right.sortAt.localeCompare(left.sortAt) || left.id.localeCompare(right.id));
   return (
     <section aria-label="Awards and payments" className={cn(profileCard, "gap-4")}>

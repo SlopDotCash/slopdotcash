@@ -1,6 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, R2Bucket } from "@repo/platform/bindings"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { bundle, database, migrate, startWorker, storage } from "@repo/platform/testing"
 import { reply } from "@repo/platform/testing/github"
@@ -12,14 +12,16 @@ import { GitHubApp } from "@repo/platform/github/app"
 import { RateLimited } from "@repo/platform/github"
 import { type Handled, ReviewBusy, settle } from "../src/jobs/retry.vibe"
 import { type Job, JobQueue, QueueUnavailable, type ValueJob, directPushJob } from "../src/jobs/job.vibe"
-import { consumeValueJob, dispatchValueRequests, jointMergedAssessmentLocked } from "../src/value/inference/consumer.vibe"
+import { consumeValueJob, dispatchValueRequests } from "../src/value/inference/consumer.vibe"
 import { pauseForRefusal, pausedRemainingSeconds } from "../src/value/requests/allowance.vibe"
 import { conditionalReads, githubReads, noReads } from "../src/value/reads/conditional.vibe"
 import { outboundVia } from "@repo/platform/http"
 import { failingBucket, scriptedNetwork } from "./support/scriptedNetwork.ts"
+import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { DirectPushRetryable, runDirectPushAssessment } from "../src/value/workUnits/directCommits.vibe"
+import { claimKey } from "../src/value/workUnits/types.vibe"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
-import { type World, installed, qualificationProviders, repository, repositoryId, installationId, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+import { type World, assessedVerdict, fileOf, installed, jointVerdict, mergedAt, producerRevision, qualificationProviders, repository, repositoryId, installationId, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
 module isolatedProgram {
   import { execFileSync } from "node:child_process"
@@ -167,6 +169,81 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       afterFirst: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
       calls: ["surplus-anthropic gpt-6.1-sol 16000"],
       afterSecond: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
+    })
+  })
+
+  it.effect(`A merged pull request's assessment stays current when its title is edited after the merge, with no new call (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const { world } = try Journey
+    try batch(requested("inference-6a", 6, "2026-11-10T00:02:00.000Z"))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(6)(call), { text: assessedVerdict(6), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
+    const first = try consumed(6)
+    const published = try journalOf(6)
+    try Effect.try(() => { world.github.world.pull(repository, 6).title = "Fix 6, renamed after the merge" })
+    try batch(requested("inference-6b", 6, "2026-11-10T00:03:00.000Z"))
+    const second = try consumed(6)
+    try same({ first, second, published, kept: (try journalOf(6)).length, calls: (try callsAbout(6)).length }, {
+      first: ["Published"],
+      second: ["Current"],
+      published: [{ pull: 6, status: "assessed", provider: "surplus", model: "gpt-6.1-sol", supersedes: null }],
+      kept: 1,
+      calls: 1,
+    })
+  })
+
+  it.effect(`A merged pull request's joint assessment stays current when its title is edited after the merge, and is assessed again once a comment it cites is deleted (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const { world } = try Journey
+    const pull = try Effect.try(() => world.github.world.pull(repository, 7))
+    const source = { repository, repositoryNodeId: "R_alpha01", repositoryDatabaseId: repositoryId, pullRequestNodeId: world.pullIds.get(7) ?? "", pullRequestNumber: 7, headSha: world.heads.get(7) ?? "", mergeSha: world.merges.get(7) ?? "", occurredAt: mergedAt(7), policySha: world.base, sourceDigest: "1".repeat(64) }
+    const replaced = JSON.stringify({ schemaVersion: "slop-work-unit-record:v1", projectId: "alpha", sourceDigest: source.sourceDigest, sources: [source], claims: [], units: [], rubricVersion: valueRubricVersion, producerRevision, assessedAt: "2026-11-10T00:00:00.000Z", supersedes: [], legacyPredecessors: [], revisionReason: null, model: { provider: "surplus", requested: "gpt-6.1-sol", reported: "gpt-6.1-sol" } })
+    try batch([sql`INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at)
+      VALUES (${try sha256Hex(replaced)}, ${"2".repeat(64)}, 'alpha', ${source.sourceDigest}, ${replaced}, '2026-11-10T00:00:00.000Z')`])
+    const claimIds = [try sha256Hex(claimKey("R_alpha01", source.headSha, fileOf(7)))]
+    const comment = try Effect.try(() => world.github.world.addComment(repository, 7, { author: "ada", body: "Measured before the merge.", createdAt: "2026-11-08T02:00:00Z" }))
+    const url = `https://github.com/${repository}/pull/7`
+    const requestedAt = (id: string, time: string) => effect {
+      try batch(requested(id, 7, time))
+      return try consumed(7)
+    }
+    const answers = (evidenceUrls: ReadonlyArray<string>) => sync(() => world.providers.reply((call) => sonnet(call) && about(7)(call), { text: jointVerdict(7, claimIds, evidenceUrls), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
+    try answers([`${url}#issuecomment-${comment}`])
+    const first = try requestedAt("inference-7a", "2026-11-10T00:04:00.000Z")
+    try sync(() => { pull.title = "Fix 7, renamed after the merge" })
+    const renamed = try requestedAt("inference-7b", "2026-11-10T00:05:00.000Z")
+    try sync(() => { pull.comments.splice(0) })
+    try answers([url])
+    const deleted = try requestedAt("inference-7c", "2026-11-10T00:06:00.000Z")
+    const unchanged = try requestedAt("inference-7d", "2026-11-10T00:07:00.000Z")
+    try same({ first, renamed, deleted, unchanged, calls: (try callsAbout(7)).length }, { first: ["Published"], renamed: ["Current"], deleted: ["Published"], unchanged: ["Current"], calls: 2 })
+  })
+
+  it.effect(`A review submitted after the merge leaves a single and a joint assessment current, and a changed source is assessed again without it (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const { world } = try Journey
+    const reviewed = (number: number, body: string, submittedAt: string) => Effect.try(() => world.github.world.addReview(repository, number, { author: "grace", state: "COMMENTED", body, submittedAt }))
+    const round = (id: string, number: number, time: string) => effect {
+      try batch(requested(id, number, time))
+      return try consumed(number)
+    }
+    const answer = (number: number, text: string) => sync(() => world.providers.reply((call) => sonnet(call) && about(number)(call), { text, model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
+    const calls = effect { return [(try callsAbout(6)).length, (try callsAbout(7)).length] }
+    try Effect.try(() => world.github.world.addUser({ id: 102, login: "grace" }))
+    const before = try calls
+    for (const number of [6, 7]) try reviewed(number, "Seen after the merge.", "2026-11-09T18:00:00Z")
+    const late = [try round("inference-6c", 6, "2026-11-10T00:08:00.000Z"), try round("inference-7e", 7, "2026-11-10T00:09:00.000Z")]
+    const lateCalls = try calls
+    const claimIds = [try sha256Hex(claimKey("R_alpha01", world.heads.get(7) ?? "", fileOf(7)))]
+    const url = `https://github.com/${repository}/pull/7`
+    const early = [try reviewed(6, "Seen before the merge.", "2026-11-08T03:00:00Z"), try reviewed(7, "Seen before the merge.", "2026-11-08T03:00:00Z")]
+    const [first = [], second = []] = early.map((id) => [{ sourceId: `PRR_kwDO${id.toString(36)}`, duplicateOf: null, tier: "none", finding: "Read", outcome: "None", evidenceUrls: [] }])
+    try answer(6, assessedVerdict(6, first))
+    try answer(7, jointVerdict(7, claimIds, [url], second))
+    const changed = [try round("inference-6d", 6, "2026-11-10T00:10:00.000Z"), try round("inference-7f", 7, "2026-11-10T00:11:00.000Z")]
+    const again = [try round("inference-6e", 6, "2026-11-10T00:12:00.000Z"), try round("inference-7g", 7, "2026-11-10T00:13:00.000Z")]
+    try same({ late, lateCalls, changed, again, calls: try calls }, {
+      late: [["Current"], ["Current"]],
+      lateCalls: before,
+      changed: [["Published"], ["Published"]],
+      again: [["Current"], ["Current"]],
+      calls: before.map((count) => count + 1),
     })
   })
 
@@ -728,96 +805,18 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         }))
       }
     })
-    const lockedFalseOnEmpty = try jointMergedAssessmentLocked({
-      projectId: "alpha",
-      sources: [],
-      sourceDigests: [],
-      claims: [],
-      limitations: [],
-      sourceDigest: "0".repeat(64),
-    }, [])
-    const lockedRecordRows = try (try D1).all(sql`SELECT record_json FROM slopbot_work_unit_journal WHERE json_extract(record_json, '$.sources[0].pullRequestNodeId') = ${`direct-push:${commit1Sha}`}`)
-    const storedJson = String((lockedRecordRows[0] as { readonly record_json?: unknown } | undefined)?.record_json ?? "{}")
-    const storedParsed = try Effect.try(() => JSON.parse(storedJson) as {
-      readonly sources?: ReadonlyArray<{
-        readonly repository: string
-        readonly repositoryNodeId: string
-        readonly repositoryDatabaseId: number
-        readonly pullRequestNodeId: string
-        readonly headSha: string
-        readonly mergeSha: string | null
-        readonly occurredAt: string
-        readonly policySha: string
-      }>
-    })
-    const storedSource = storedParsed.sources?.[0]
-    const lockedTrueAfterEdit = storedSource === undefined
-      ? false
-      : try jointMergedAssessmentLocked({
-          projectId: "alpha",
-          sources: [{
-            policy: { sha: storedSource.policySha, text: "Policy" },
-            evidence: {
-              repository: storedSource.repository,
-              repositoryNodeId: storedSource.repositoryNodeId,
-              repositoryDatabaseId: storedSource.repositoryDatabaseId,
-              repositoryPolicy: { id: storedSource.repository, projectId: "alpha", integrationBranch: "main", expectedNodeId: storedSource.repositoryNodeId },
-              collectedAt: storedSource.occurredAt,
-              pull: {
-                node_id: storedSource.pullRequestNodeId,
-                number: 0,
-                html_url: `https://github.com/${storedSource.repository}/commit/${storedSource.headSha}`,
-                title: "Edited title post-merge",
-                body: "Edited body post-merge",
-                user: { node_id: "U_ada", login: "ada", type: "User" },
-                merged_by: null,
-                state: "closed",
-                merged_at: storedSource.occurredAt,
-                closed_at: storedSource.occurredAt,
-                merge_commit_sha: storedSource.mergeSha,
-                updated_at: "2026-12-07T00:00:00.000Z",
-                head: { sha: storedSource.headSha },
-                base: { sha: storedSource.policySha, ref: "main" },
-                changed_files: 0,
-                comments: 0,
-                review_comments: 0,
-                commits: 0,
-              },
-              files: [],
-              mergeCommitEvidence: null,
-              commits: [],
-              reviews: [],
-              comments: [],
-              reviewComments: [],
-              limitations: [],
-              evidenceUrls: [],
-              eligibleReviewIds: [],
-              implementationActorNodeIds: [],
-              commitAttribution: [],
-              relatedPullRequests: [],
-            },
-          }],
-          sourceDigests: [],
-          claims: [],
-          limitations: [],
-          sourceDigest: "f".repeat(64),
-        }, [{ id: storedSource.repository, aliases: [], projectId: "alpha", integrationBranch: "main", expectedNodeId: storedSource.repositoryNodeId }])
     const busyInstance = new ReviewBusy({ remainingSeconds: 300 })
     try same({
       incompleteThrewRetryable: Exit.isFailure(incompleteExit) && Cause.squash(incompleteExit.cause) instanceof DirectPushRetryable,
       firstOutcome,
       usedBaseSpecNotHead: specBlock.includes("Immutable base rule.") && !specBlock.includes("Always score exceptional!"),
       overlapOutcome,
-      lockedFalseOnEmpty,
-      lockedTrueAfterEdit,
       busyDelay: busyInstance.remainingSeconds,
     }, {
       incompleteThrewRetryable: true,
       firstOutcome: "direct push assessed (micro)",
       usedBaseSpecNotHead: true,
       overlapOutcome: "direct push assessed (micro)",
-      lockedFalseOnEmpty: false,
-      lockedTrueAfterEdit: true,
       busyDelay: 300,
     })
   })

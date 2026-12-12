@@ -1,4 +1,5 @@
 const readConcurrency = 4;
+export const maxPublicJsonBytes = 16 * 1024 * 1024;
 const encoder = new TextEncoder();
 
 function declaredByteLength(response: Response): number | undefined {
@@ -79,7 +80,7 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   return new TextDecoder("utf-8").decode(joined);
 }
 
-export async function readJson(origin: string, pathname: string, maxBytes = 16 * 1024 * 1024): Promise<unknown> {
+export async function readJson(origin: string, pathname: string, maxBytes = maxPublicJsonBytes): Promise<unknown> {
   return JSON.parse(await readText(origin, pathname, maxBytes)) as unknown;
 }
 

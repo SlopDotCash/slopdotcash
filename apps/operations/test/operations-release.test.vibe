@@ -133,6 +133,8 @@ module actionsSimulation {
   export interface Shape {
     readonly collect?: string | null
     readonly collectedAt?: string
+    readonly lost?: boolean
+    readonly memo?: string
     readonly restore?: string
     readonly published?: boolean
     readonly dataPublished?: boolean
@@ -153,6 +155,7 @@ module actionsSimulation {
     readonly liveFrom?: { readonly read: number; readonly coverageEnd: string }
     readonly unavailableOnce?: string
     readonly startsAfterInProgressRead?: number
+    readonly unlistedReads?: number
   }
 
   export interface World {
@@ -193,7 +196,7 @@ module actionsSimulation {
       {
         name: "Prepare checked browser bundle",
         status: prepare,
-        conclusion: prepare !== "completed" ? null : shape.collect === "failure" ? "failure" : "success",
+        conclusion: prepare !== "completed" ? null : shape.collect === "failure" || shape.lost === true ? "failure" : "success",
         steps: [
           { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, started_at: "2026-11-19T00:30:00Z", completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
           { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: "2026-11-19T10:00:00Z" },
@@ -206,6 +209,7 @@ module actionsSimulation {
         steps: [{ name: "Publish the release's data generation", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
       },
     ]
+    if (shape.memo !== undefined) list.push({ name: "Restore the previous trusted collection memo", status: "completed", conclusion: shape.memo })
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
     if (shape.dataPublished !== undefined) list.push({ name: "Publish collected data without a code release", status: "completed", conclusion: shape.dataPublished ? "success" : "failure", steps: [{ name: "Publish the collected data generation", status: "completed", conclusion: shape.dataPublished ? "success" : "failure" }] })
     return list
@@ -217,6 +221,7 @@ module actionsSimulation {
     let nextId = 900
     let jobReads = 0
     let liveReads = 0
+    let unlisted = options.unlistedReads ?? 0
     let unavailable = options.unavailableOnce
     const runs = new Map((options.runs ?? []).map((run) => [run.id, run]))
     const monthlyRuns = new Map((options.monthly ?? []).map((run) => [run.id, run]))
@@ -291,7 +296,9 @@ module actionsSimulation {
           const listedRuns = source
             .filter((run) => (status === null || run.status === status) && (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-          const page = listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30))
+          const perPage = Number(url.searchParams.get("per_page") ?? 30)
+          const pageNumber = Number(url.searchParams.get("page") ?? 1)
+          const page = listedRuns.slice((pageNumber - 1) * perPage, pageNumber * perPage)
           if (status === "in_progress" && options.startsAfterInProgressRead !== undefined) {
             const starting = runs.get(options.startsAfterInProgressRead) ?? monthlyRuns.get(options.startsAfterInProgressRead)
             if (starting !== undefined && source.some((run) => run.id === starting.id)) {
@@ -312,6 +319,10 @@ module actionsSimulation {
           }
           if (one[2] === "/artifacts") return json({ artifacts: options.artifacts?.[id] ?? [] })
           const current = runs.get(id)
+          if (pending.has(id) && unlisted > 0) {
+            unlisted -= 1
+            return json({ message: "Not Found" }, 404)
+          }
           if (current === undefined) return json({ message: "Not Found" }, 404)
           const finishing = pending.get(id)
           if (finishing !== undefined) {
@@ -1322,7 +1333,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
@@ -1350,8 +1361,13 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       resumedAgain: try followed(failedRun(1), { collect: "failure", restore: "success" }),
       noCheckpoint: try followed(failedRun(1), { collect: "failure" }, []),
       expiredCheckpoint: try followed(failedRun(1), { collect: "failure" }, [{ name: "leaderboard-discussions-1", expired: true }]),
+      lostWithCheckpoint: try followed(failedRun(1), { lost: true }),
+      lostWithoutCheckpoint: try followed(failedRun(1), { lost: true }, []),
+      lostAfterResume: try followed(failedRun(1), { lost: true, restore: "success" }),
+      thirdLostToday: try followed(failedRun(3), { lost: true }, [], [[failedRun(1), { lost: true }], [failedRun(2), { lost: true }]]),
       secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
       thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
+      thirdFailureBuried: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }], ...Array.from({ length: 100 }, (_, index) => [actionRun(10 + index, { created_at: "2026-11-19T12:00:00Z" }), {}] as const)]),
       yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
       failureJustBeforeMidnight: try followed(failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, []),
       thirdFailureJustBeforeMidnight: try followed(failedRun(3), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }]]),
@@ -1369,6 +1385,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const started = try daily({ live: fresh }, ["start"])
     const waited = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null })], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, prepareDoneAfter: { id: 5, reads: 3 }, live: fresh }, ["start"])
     const collecting = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, live: fresh }, ["start"])
+    const besideRelease = (memo: string) => daily({ runs: [actionRun(6, { status: "in_progress", conclusion: null })], jobs: { 6: actionJobs({ prepare: "in_progress", collect: null, memo }) }, live: fresh }, ["start"])
+    const publishOnly = try besideRelease("skipped")
+    const freshRelease = try besideRelease("success")
     const queued = try daily({ runs: [actionRun(6, { status: "queued", conclusion: null })], live: fresh }, ["start"])
     const collectingBuried = try daily({ runs: [actionRun(5, { status: "in_progress", conclusion: null, event: "push", created_at: "2026-11-19T01:00:00Z" }), ...Array.from({ length: 30 }, (_, index) => actionRun(100 + index, { created_at: "2026-11-19T06:00:00Z" }))], jobs: { 5: actionJobs({ prepare: "in_progress" }) }, live: fresh }, ["start"])
     const monthly = try daily({ monthly: [actionRun(7, { status: "in_progress", path: ".github/workflows/monthly-rewards.yml" })], live: fresh }, ["start"])
@@ -1380,6 +1399,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const retriedStart = try daily({ live: fresh, unavailableOnce: "/actions/workflows/monthly-rewards.yml/runs" }, ["start"])
     const publishedAgain = try daily({ runs: [actionRun(1, { event: "push" })], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, { conclusion: "success", published: true }] }, ["follow-up", "1"])
     const withoutRunId = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, returnRunId: false }, ["follow-up", "1"])
+    const listedLate = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 2 }, ["follow-up", "1"])
+    const neverListed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 100 }, ["follow-up", "1"])
     const threeSuperseded = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, superseded, superseded] }, ["follow-up", "1"])
     const recovered = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: true }] }, ["follow-up", "1"])
     const failedTwice = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: false }] }, ["follow-up", "1"])
@@ -1393,6 +1414,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       started: { code: started.code, dispatched: started.world.dispatched, credentials: [...new Set(started.world.credentials)] },
       waited: count(waited),
       collecting: count(collecting),
+      publishOnly: count(publishOnly),
+      freshRelease: count(freshRelease),
       collectingBuried: count(collectingBuried),
       queued: count(queued),
       monthly: count(monthly),
@@ -1404,6 +1427,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       retriedStart: { ...count(retriedStart), retried: retriedStart.world.retried },
       publishedAgain: { code: publishedAgain.code, dispatched: publishedAgain.world.dispatched },
       withoutRunId: count(withoutRunId),
+      listedLate: count(listedLate),
+      neverListed: count(neverListed),
       threeSuperseded: count(threeSuperseded),
       recovered: count(recovered),
       failedTwice: count(failedTwice),
@@ -1422,8 +1447,13 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         resumedAgain: { code: 0, dispatched: ["fresh"] },
         noCheckpoint: { code: 0, dispatched: ["fresh"] },
         expiredCheckpoint: { code: 0, dispatched: ["fresh"] },
+        lostWithCheckpoint: { code: 0, dispatched: ["resume"] },
+        lostWithoutCheckpoint: { code: 0, dispatched: ["fresh"] },
+        lostAfterResume: { code: 0, dispatched: ["fresh"] },
+        thirdLostToday: none,
         secondFailureToday: { code: 0, dispatched: ["fresh"] },
         thirdFailureToday: none,
+        thirdFailureBuried: none,
         yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
         failureJustBeforeMidnight: { code: 0, dispatched: ["fresh"] },
         thirdFailureJustBeforeMidnight: none,
@@ -1441,6 +1471,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       started: { code: 0, dispatched: [fast], credentials: ["Bearer ghs_dailyCollectionFallback0000"] },
       waited: { code: 0, dispatched: 1, reruns: [] },
       collecting: { code: 0, dispatched: 0, reruns: [] },
+      publishOnly: { code: 0, dispatched: 1, reruns: [] },
+      freshRelease: { code: 0, dispatched: 0, reruns: [] },
       collectingBuried: { code: 0, dispatched: 0, reruns: [] },
       queued: { code: 0, dispatched: 0, reruns: [] },
       monthly: { code: 0, dispatched: 0, reruns: [] },
@@ -1452,6 +1484,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       retriedStart: { code: 0, dispatched: 1, reruns: [], retried: ["/actions/workflows/monthly-rewards.yml/runs"] },
       publishedAgain: { code: 0, dispatched: [publishing, publishing] },
       withoutRunId: { code: 0, dispatched: 1, reruns: [] },
+      listedLate: { code: 0, dispatched: 1, reruns: [] },
+      neverListed: { code: 1, dispatched: 1, reruns: [] },
       threeSuperseded: { code: 1, dispatched: 3, reruns: [] },
       recovered: { code: 0, dispatched: 1, reruns: [900] },
       failedTwice: { code: 1, dispatched: 1, reruns: [900] },
@@ -1680,7 +1714,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       transactionId: txHash,
       indexedAt: "2026-11-02T00:00:00.000Z",
     }))
-    const fee = try Effect.try(() => feeOn(100000000n))
+    const fee = try Effect.try(() => feeOn(100000000n, "2026-10"))
     const computedReceipts = parsedPayment === null ? [] : try Effect.try(() => receiptsFrom({
       payments: [parsedPayment],
       recipients: new Map([["pay-1", { actor: "55555", login: "alice" }]]),
@@ -1707,7 +1741,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       payments: ownPayments.flatMap((p) => p === null ? [] : [p]),
       recipients: new Map([["pay-1", { actor: "55555", login: "alice" }], ["pay-2", { actor: "99999", login: "steward" }], ["pay-3", { actor: "99999", login: "steward" }]]),
       projects: new Map([["feed", { id: "feed", name: "Feed", steward: { github: { type: "User", actorId: "99999" } } }]]),
-      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n) + feeOn(50000000n), reserved: 0n }]]),
+      totals: new Map([["feed|base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", { paid: 180000000n, fees: fee + feeOn(30000000n, "2026-10") + feeOn(50000000n, "2026-10"), reserved: 0n }]]),
       confirmed: new Set([`base-mainnet:${txHash}`, `base-mainnet:${ownTx}`]),
       now: new Date("2026-11-02T01:00:00.000Z"),
     }))

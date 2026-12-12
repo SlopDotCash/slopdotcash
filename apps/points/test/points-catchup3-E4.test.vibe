@@ -6,7 +6,7 @@ import { pointKey } from "../src/kernels/records/ids.vibe"
 import { type Store, storeOf } from "../src/journal/ledger.vibe"
 import { recognizePayouts } from "../src/payoutRecognition/awards.vibe"
 import { type ActorVaultPayments, type PayoutActor, loadVaultPayouts, paymentValid } from "../src/payoutRecognition/vault.vibe"
-import { page, slopCash, unavailablePaymentPage } from "./support/vaultPayments.ts"
+import { missingPaymentPage, movedPaymentPage, page, slopCash, unavailablePaymentPage, unreachablePaymentPage } from "./support/vaultPayments.ts"
 
 const actor: PayoutActor = { id: "MDQ6VXNlcjEyMw==", login: "contributor" }
 const currentActor: PayoutActor = { id: "U_kgDOAAAAew", login: "renamed" }
@@ -42,12 +42,12 @@ effect function refusal(store: Store, vaults: ReadonlyArray<ActorVaultPayments>)
   return outcome
 }
 
-effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>) {
-  return try provideService(loadVaultPayouts(actors, "https://slop.cash"), FetchHttpClient.Fetch, site.fetch)
+effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>, waited: number[] = []) {
+  return try provideService(loadVaultPayouts(actors, "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch)
 }
 
-effect function readFailure(site: ReturnType<typeof slopCash>) {
-  const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash"), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
+effect function readFailure(site: ReturnType<typeof slopCash>, waited: number[] = []) {
+  const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
   return outcome
 }
 
@@ -69,7 +69,7 @@ effect function priorRecognition(amount: number) {
 }
 
 layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Recognize finalized monthly vault payouts once per recipient, project and month (spec/points/payoutRecognition.md, "Story: Recognize a verified payout once per recipient, project and cycle"; spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/journal.md, "Payout recognition is appended once per recipient, project and cycle"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound")`, () => effect {
+  it.effect(`Recognize finalized monthly vault payouts once per recipient, project and month (spec/points/payoutRecognition.md, "Story: Recognize a verified payout once per recipient, project and cycle"; spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/payoutRecognition.md, "A payout page the site does not answer is read again at most twice"; spec/points/journal.md, "Payout recognition is appended once per recipient, project and cycle"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound")`, () => effect {
     const published = slopCash(() => page({ payments: [payment], through: 1, total: 1, next: null }))
     const finalized = try readFrom(published, [actor])
     const store = try emptyStore()
@@ -104,7 +104,23 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       })))
     }
 
+    const answeredThird = slopCash((_, call) => call < 3 ? unavailablePaymentPage() : page({ payments: [payment], through: 1, total: 1, next: null }))
+    const answeredWaits: number[] = []
+    const answered = try readFrom(answeredThird, [actor], answeredWaits)
+    const neverAnswered = slopCash(() => unavailablePaymentPage())
+    const refusedPage = slopCash(() => missingPaymentPage())
+    const movedPage = slopCash(() => movedPaymentPage())
+    const unreachable = slopCash(() => unreachablePaymentPage())
+    const unanswered = {
+      third: { payments: answered[0]?.payments.length, asked: answeredThird.urls.length, waited: answeredWaits },
+      never: { failure: try readFailure(neverAnswered), asked: neverAnswered.urls.length },
+      refused: { failure: try readFailure(refusedPage), asked: refusedPage.urls.length },
+      moved: { failure: try readFailure(movedPage), asked: movedPage.urls.length },
+      unreachable: { failure: try readFailure(unreachable), asked: unreachable.urls.length },
+    }
+
     try Effect.try(() => assert.deepStrictEqual({
+      unanswered,
       read: published.urls,
       bound: ["0", "340282366920938463463374607431768211455", "340282366920938463463374607431768211456", "01"]
         .map((netBase) => paymentValid({ ...payment, netBase })),
@@ -118,6 +134,13 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       paged: { actors: pagedRows.length, payments: pagedRows[0]?.payments.length, urls: paged.urls },
       faults: { refused: faults.every((outcome) => outcome.startsWith("VaultPayoutsUnreadable")), distinct: new Set(faults).size },
     }, {
+      unanswered: {
+        third: { payments: 1, asked: 3, waited: [5_000, 15_000] },
+        never: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 503)", asked: 3 },
+        refused: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 404)", asked: 1 },
+        moved: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 302)", asked: 1 },
+        unreachable: { failure: "VaultPayoutsUnreadable: Published payout history unavailable", asked: 3 },
+      },
       read: [actorPayments],
       bound: [true, true, false, false],
       first: [[actor.id, "asi", "payout-received", 25, indexedAt, `payout:2026-10:${actor.id}`, false, "verified-payout-v1"]],

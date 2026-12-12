@@ -47,7 +47,7 @@ function AwardMonth({ project, period, account, githubId, loginHref, networkPays
   const [reserved, setReserved] = useState<Checked>();
   const state = monthly.state;
   const loading = followed.status === "running";
-  const shownError = error || (followed.status === "failed" ? followed.message : "");
+  const shownError = error || (followed.status === "failed" && view === undefined ? followed.message : "");
   const deployment = view === undefined ? undefined : deploymentOf(view.deployment);
   const family = deployment === undefined ? undefined : familyOf(deployment);
   const registered = deployment === undefined ? undefined : deploymentsOf(project).find((entry) => entry.network === deployment.network && entry.vault === deployment.vault);

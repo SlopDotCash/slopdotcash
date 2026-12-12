@@ -35,10 +35,10 @@ export function targetIdOf(hash: string): string {
   }
 }
 
-function alignmentKeyOf(href: string): string {
+function alignmentKeyOf(href: string, presentational: (path: string, parameter: string) => boolean): string {
   const url = URL.parse(href)
   if (url === null) return href
-  if (url.pathname === "/") url.searchParams.delete("audience")
+  url.search = new URLSearchParams([...url.searchParams].filter(([parameter]) => !presentational(url.pathname, parameter))).toString()
   return url.href
 }
 
@@ -93,7 +93,7 @@ function decided(alignment: Alignment, decide: (alignment: HashAlignment) => Ali
 }
 
 /** @throws {never} */
-export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo): () => void {
+export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo, presentational: (path: string, parameter: string) => boolean): () => void {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof location === "undefined") return () => {}
 
   let previous: Entry | undefined
@@ -135,7 +135,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
   function open(restoring: Position | undefined) {
     const href = location.href
     if (previous?.href === href) return
-    const key = alignmentKeyOf(href)
+    const key = alignmentKeyOf(href, presentational)
     const queryOnly = previous !== undefined && previous.key === key
     previous = { key, href }
     settle()

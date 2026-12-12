@@ -2187,7 +2187,7 @@ lemma CommitObligationMatchVault(s: MonthlySettlement, actor: int, ev: settlemen
   requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
   ensures alwaysObligationsMatchVault(commitObligation(s, actor, ev, by_))
 {
-  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv, settlement__escrow_feeFor, settlement__escrow_unpledgedCovers, settlement__escrow_later, settlement__escrow_openInWindowPledge, settlement__money_addAmounts, settlement__money_subtractAmounts, settlement__money_compareAmounts;
   var after := commitObligation(s, actor, ev, by_);
   MsObligationsMatchInv(s);
   MsMonthlyObligationsMatch(after.month);
@@ -2434,6 +2434,7 @@ lemma PayAwardPart2b(s: MonthlySettlement, actor: int, destination: string, vers
   requires settlement__monthly_inv(payAward(s, actor, destination, version, ev).month) && settlement__escrow_inv(payAward(s, actor, destination, version, ev).escrow)
   requires alwaysUnreservedSourcesFreeWhilePooled(payAward(s, actor, destination, version, ev))
   requires alwaysPoolIsTheMonthRemainder(payAward(s, actor, destination, version, ev))
+  requires alwaysAdmittedLeavesUnconflicted(payAward(s, actor, destination, version, ev))
   ensures alwaysLeafAwardsReserveTheirObligation(payAward(s, actor, destination, version, ev))
   ensures alwaysAdmittedLeavesNeverConflict(payAward(s, actor, destination, version, ev))
   ensures alwaysObligationsMatchVault(payAward(s, actor, destination, version, ev))
@@ -2442,13 +2443,35 @@ lemma PayAwardPart2b(s: MonthlySettlement, actor: int, destination: string, vers
   ensures stepCursorMonotoneByOne(s, payAward(s, actor, destination, version, ev))
   ensures stepRootAdmitsOnlyFreeSources(s, "payAward", payAward(s, actor, destination, version, ev))
 {
-  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  hide *;
+  reveal inv, canPayAward, payAward;
   var after := payAward(s, actor, destination, version, ev);
   MsAwardsInv(s);
   MsPayAwardFacts(s.escrow, sourceOf(s, actor), settlement__escrow_PayableBinding(actor, destination, version), ev);
-  MsLeavesFrame(s, after);
-  assert alwaysObligationsMatchVault(after);
+  MsPaidAwardFrame(s, after, sourceOf(s, actor));
   MsLeavesNeverConflict(after);
+  reveal stepObligationsOnFreshCoveringHead, stepUnderfundedOnFreshHead, stepCursorMonotoneByOne, stepRootAdmitsOnlyFreeSources;
+}
+
+lemma MsPaidAwardFrame(s: MonthlySettlement, t: MonthlySettlement, source: settlement__escrow_SourceKey)
+  requires t.month == s.month
+  requires forall k :: settlement__escrow_sourceFree(t.escrow, k) == settlement__escrow_sourceFree(s.escrow, k)
+  requires forall k :: k != source ==> settlement__escrow_awardFor(t.escrow, k) == settlement__escrow_awardFor(s.escrow, k)
+  requires settlement__escrow_awardFor(t.escrow, source).paid
+  requires settlement__escrow_awardFor(t.escrow, source).actor == settlement__escrow_awardFor(s.escrow, source).actor
+  requires settlement__escrow_awardFor(t.escrow, source).gross == settlement__escrow_awardFor(s.escrow, source).gross
+  requires settlement__escrow_awardFor(t.escrow, source).origin == settlement__escrow_awardFor(s.escrow, source).origin
+  requires forall origin, period, a :: a in settlement__escrow_awardActorsFor(t.escrow, origin, period) <==> a in settlement__escrow_awardActorsFor(s.escrow, origin, period)
+  requires alwaysObligationsMatchVault(s) && alwaysLeafAwardsReserveTheirObligation(s)
+  ensures alwaysObligationsMatchVault(t) && alwaysLeafAwardsReserveTheirObligation(t)
+{
+  forall a | a in settlement__monthly_obligationActors(t.month) ensures obligationMatches(t, a) {
+    assert obligationMatches(s, a);
+  }
+  forall a | a in settlement__escrow_awardActorsFor(t.escrow, t.month.project, t.month.period) ensures leafAwardReserves(t, a) {
+    assert a in settlement__escrow_awardActorsFor(s.escrow, s.month.project, s.month.period);
+    assert leafAwardReserves(s, a);
+  }
 }
 
 lemma observeExistingAward_ensures(s: MonthlySettlement, actor: int)

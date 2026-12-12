@@ -55,6 +55,7 @@ observed here as a finalized fact.
 
 ```quint
 import money as M from "./money"
+import calendar as C from "./calendar"
 type Network = Base | Ethereum | RobinhoodChain | Solana
 type VaultPurpose = OrdinaryPurpose | BountyPurpose | SponsoredBountyPurpose
 type AssetIdentity = { network: Network, token: str, decimals: int, native: bool, kind: M::AssetKind }
@@ -68,7 +69,7 @@ type Award = { source: SourceKey, actor: int, gross: M::Amount, fee: M::Amount, 
 type MonthReserve = { period: int, allocationDigest: str, root: str, wholeGross: M::Amount,
   admittedGross: M::Amount, remaining: M::Amount, released: M::Amount, leafCount: int, admittedAt: int, frozenAt: int }
 type LeafPosition = { period: int, index: int }
-type Withdrawal = { transaction: str, gross: M::Amount, fee: M::Amount, poolPending: bool }
+type Withdrawal = { transaction: str, gross: M::Amount, fee: M::Amount, feeMonth: int, poolPending: bool }
 type Implementation = PreRelease | ReleaseCapable
 type Pledge = { period: int, amount: M::Amount, open: bool }
 type Escrow = { deployed: bool, vault: str, asset: AssetIdentity, purpose: VaultPurpose, owner: str, feeRecipient: str,
@@ -173,7 +174,10 @@ pure def deposit(e: Escrow, funds: Deposit, ev: ChainEvent): Escrow =
 
 ### Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up
 
-The withdrawal fee is `ceil(gross / 50)`, charged once per withdrawal, so
+The withdrawal fee is `ceil(gross / 50)`. An ordinary vault charges the
+[project pool fee](./money.md) of the UTC month of the withdrawal's block
+instead, so from `poolFeeRaisedAt`, the first second of 2027, it is
+`ceil(gross / 10)`. It is charged once per withdrawal, so
 splitting a withdrawal never lowers it. The fee accrues to the fee bucket and
 the owner receives `gross - fee`. Reserved principal, reserved fees and the
 monthly pool reserve are never withdrawable, and neither are free funds that
@@ -183,15 +187,21 @@ withdrawal must still cover every open pledge (`takeFree` on EVM,
 destination.
 
 ```quint
+pure def withdrawalFeeMonth(purpose: VaultPurpose, time: int): int = if (purpose == OrdinaryPurpose) C::utcPeriod(time) else 0
+pure val poolFeeRaisedAt = 1798761600
+pure def lawWithdrawalRateChangesOnlyInAnOrdinaryVaultFrom2027(purpose: VaultPurpose, time: int): bool =
+  M::poolFeeDivisor(withdrawalFeeMonth(purpose, time)) ==
+    (if (purpose == OrdinaryPurpose and time >= poolFeeRaisedAt) M::raisedFeeDivisor else M::ordinaryFeeDivisor)
 pure def canWithdraw(e: Escrow, gross: M::Amount, ev: ChainEvent, by: str): bool =
   later(e, ev) and by == e.owner and M::validAmount(gross) and positiveInRange(e, gross)
     and unpledgedCovers(e, gross) and M::compareAmounts(e.held, gross) >= 0
 pure def withdraw(e: Escrow, gross: M::Amount, ev: ChainEvent, by: str): Escrow =
-  val fee = M::ordinaryFeeAmount(gross)
+  val feeMonth = withdrawalFeeMonth(e.purpose, ev.time)
+  val fee = M::poolFeeAmount(feeMonth, gross)
   { ...advance(ev, e), free: M::subtractAmounts(e.free, gross), grossWithdrawn: M::addAmounts(e.grossWithdrawn, gross),
     held: M::subtractAmounts(e.held, gross), spent: M::addAmounts(e.spent, gross),
     withdrawalFees: M::addAmounts(e.withdrawalFees, fee), accruedFees: M::addAmounts(e.accruedFees, fee),
-    withdrawals: e.withdrawals.append({ transaction: ev.transaction, gross: gross, fee: fee, poolPending: M::positiveAmount(e.pending) }) }
+    withdrawals: e.withdrawals.append({ transaction: ev.transaction, gross: gross, fee: fee, feeMonth: feeMonth, poolPending: M::positiveAmount(e.pending) }) }
 ```
 
 ### Anyone may move accrued fees only to the fixed fee recipient
@@ -211,8 +221,10 @@ pure def claimFees(e: Escrow, recipient: str, ev: ChainEvent): Escrow =
 
 ### An owner award reserves gross from free funds once per source
 
-An ordinary award holds `ceil(gross / 50)` as reserved fee and the rest as
-reserved principal. A bounty vault accepts only a gross divisible by four and
+An ordinary award holds the [project pool fee](./money.md) of its source's
+reward month as reserved fee, `ceil(gross / 50)` through December 2026 and
+`ceil(gross / 10)` from January 2027, and the rest as reserved principal. It
+keeps that fee whenever it is paid. A bounty vault accepts only a gross divisible by four and
 holds exactly one quarter as fee. A source is consumed globally, so the
 same source can never become a second award by hand or by monthly leaf. An
 ordinary source digest is fixed per project, month and actor and does not
@@ -228,8 +240,8 @@ source sequence and would make that period's pledged reservation stale; the
 Solana program has no such block.
 
 ```quint
-pure def feeFor(purpose: VaultPurpose, gross: M::Amount): M::Amount =
-  if (purpose == OrdinaryPurpose) M::ordinaryFeeAmount(gross) else M::privateFeeAmount(gross)
+pure def feeFor(purpose: VaultPurpose, source: SourceKey, gross: M::Amount): M::Amount =
+  if (purpose == OrdinaryPurpose) M::poolFeeAmount(source.period, gross) else M::privateFeeAmount(gross)
 pure val noSource: SourceKey = { origin: "", period: 0, actor: 0 }
 pure def validSource(source: SourceKey): bool = source.origin != "" and source.period >= 0 and source.actor >= 0
 pure def sourceFree(e: Escrow, source: SourceKey): bool = not(e.awards.some(a => a.source == source))
@@ -248,7 +260,7 @@ pure def canCommitAward(e: Escrow, source: SourceKey, actor: int, gross: M::Amou
     and (e.asset.network == Solana or not(openInWindowPledge(e, ev.time)))
 pure def commitAward(e: Escrow, source: SourceKey, actor: int, gross: M::Amount, ev: ChainEvent, by: str): Escrow =
   val applied = advance(ev, e)
-  val award = { source: source, actor: actor, gross: gross, fee: feeFor(e.purpose, gross), origin: ManualAward,
+  val award = { source: source, actor: actor, gross: gross, fee: feeFor(e.purpose, source, gross), origin: ManualAward,
     period: 0, index: -1, committedAt: ev.time, paid: false, destination: "", bindingVersion: 0, paidIn: "" }
   withAward(award, { ...applied, free: M::subtractAmounts(e.free, gross), committed: M::addAmounts(e.committed, gross) })
 ```
@@ -265,7 +277,9 @@ the registry policy records the vault's fee mode: only a security-bounty
 policy may record `charged-on-top`, and only at
 `M::securityFeeOnTopBasisPoints`. The keeper pays a finalized award only
 when its fee matches that mode, the [ledger](../contracts/ledger.md)'s `awardFeeMatches` of a sponsored bounty for
-`charged-on-top` and of the vault's purpose for `deduct-from-gross`; an award
+`charged-on-top` and of the vault's purpose for `deduct-from-gross`, or, in a
+project pool, the fee of either rate that
+[the fee schedule](./money.md) names; an award
 whose fee belongs to the other mode is refused.
 
 ```quint
@@ -475,7 +489,7 @@ pure def canAdmitLegacyMonth(e: Escrow, legacy: LegacyCommitment, ev: ChainEvent
     and inRange(e, legacyTotal(legacy.entries)) and M::compareAmounts(legacyTotal(legacy.entries), capFor(e, legacy.period, true)) <= 0
     and unpledgedCovers(closePledge(legacy.period, e), legacyNewTotal(e, legacy.entries))
 pure def legacyAward(e: Escrow, x: LegacyEntry, period: int, index: int, time: int): Award =
-  { source: x.source, actor: x.actor, gross: x.gross, fee: feeFor(e.purpose, x.gross), origin: MonthlyLeaf,
+  { source: x.source, actor: x.actor, gross: x.gross, fee: feeFor(e.purpose, x.source, x.gross), origin: MonthlyLeaf,
     period: period, index: index, committedAt: time, paid: false, destination: "", bindingVersion: 0, paidIn: "" }
 type LegacyFold = { vault: Escrow, index: int }
 pure def legacyStep(period: int, time: int, acc: LegacyFold, x: LegacyEntry): LegacyFold =
@@ -518,7 +532,7 @@ pure def canMaterialize(e: Escrow, proof: LeafProof, ev: ChainEvent): bool =
   later(e, ev) and provesLeaf(e, proof) and validAwardTerms(e, proof.source, proof.actor, proof.gross)
 pure def materialize(e: Escrow, proof: LeafProof, ev: ChainEvent): Escrow =
   val applied = advance(ev, e)
-  val award = { source: proof.source, actor: proof.actor, gross: proof.gross, fee: feeFor(e.purpose, proof.gross),
+  val award = { source: proof.source, actor: proof.actor, gross: proof.gross, fee: feeFor(e.purpose, proof.source, proof.gross),
     origin: MonthlyLeaf, period: proof.period, index: proof.index, committedAt: ev.time, paid: false,
     destination: "", bindingVersion: 0, paidIn: "" }
   withAward(award, { ...applied, pending: M::subtractAmounts(e.pending, proof.gross),
@@ -541,7 +555,7 @@ pure def leafReleasable(e: Escrow, proof: LeafProof): bool =
   val month = monthFor(e, proof.period)
   proof.actor == 0 or (consumed.source == proof.source and validSource(proof.source) and
     ((consumed.actor == proof.actor and M::compareAmounts(consumed.gross, proof.gross) >= 0
-      and M::compareAmounts(M::subtractAmounts(consumed.gross, consumed.fee), M::ordinaryNetAmount(proof.gross)) >= 0)
+      and M::compareAmounts(M::subtractAmounts(consumed.gross, consumed.fee), M::poolNetAmount(proof.source.period, proof.gross)) >= 0)
      or consumed.committedAt < month.frozenAt))
 pure def strandedLeaf(e: Escrow, proof: LeafProof): bool =
   provesLeaf(e, proof) and proof.actor > 0 and not(sourceFree(e, proof.source)) and not(leafReleasable(e, proof))
@@ -696,10 +710,10 @@ pure def alwaysFeesConserved(e: Escrow): bool =
 ### Every award and withdrawal keeps its exact fee and immutable identity
 
 Each award has a unique source, a positive gross, the fee its vault purpose
-requires (in a sponsored bounty vault, the fee on top of what is left after
+and reward month require (in a sponsored bounty vault, the fee on top of what is left after
 it), and a paid record only with a destination, positive binding
-version and transaction. Each withdrawal fee is `ceil(gross / 50)`. Each
-admitted month is unique by period, never holds more remainder than it
+version and transaction. Each withdrawal fee is the fee of its recorded
+month. Each admitted month is unique by period, never holds more remainder than it
 admitted, and a monthly leaf belongs to an admitted month, as does each
 released Solana leaf, so a month admitted later starts untouched. The pledged total
 is the sum of the open pledges and the free balance always covers it; each
@@ -707,19 +721,19 @@ period holds one positive pledge, a bounty vault of either kind and a vault
 not yet created hold none, and on EVM an open pledge's period has no admitted root.
 
 ```quint
-pure def feeSplits(purpose: VaultPurpose, gross: M::Amount, fee: M::Amount): bool =
+pure def feeSplits(purpose: VaultPurpose, source: SourceKey, gross: M::Amount, fee: M::Amount): bool =
   if (purpose == SponsoredBountyPurpose) M::sponsoredSplit(gross, fee)
-  else fee == feeFor(purpose, gross) and (purpose == OrdinaryPurpose or M::privateSplitPossible(gross))
+  else fee == feeFor(purpose, source, gross) and (purpose == OrdinaryPurpose or M::privateSplitPossible(gross))
 pure def validAward(e: Escrow, a: Award): bool =
   validSource(a.source) and a.actor > 0 and M::validAmount(a.gross) and M::positiveAmount(a.gross)
-    and feeSplits(e.purpose, a.gross, a.fee)
+    and feeSplits(e.purpose, a.source, a.gross, a.fee)
     and (a.paid == (a.paidIn != "")) and (a.paid implies a.destination != "" and a.bindingVersion > 0)
     and (a.origin == ManualAward implies a.period == 0 and a.index == -1)
     and (a.origin == MonthlyLeaf implies hasMonth(e, a.period) and a.index >= 0)
 pure def alwaysAwards(e: Escrow): bool = e.awards.every(a => validAward(e, a)
   and e.awards.select(other => other.source == a.source).length() == 1)
 pure def alwaysWithdrawalFees(e: Escrow): bool = e.withdrawals.every(w => M::validAmount(w.gross) and M::positiveAmount(w.gross)
-  and w.fee == M::ordinaryFeeAmount(w.gross) and w.transaction != "")
+  and w.fee == M::poolFeeAmount(w.feeMonth, w.gross) and w.transaction != "")
 pure def alwaysMonths(e: Escrow): bool = e.months.every(m => validPeriod(m.period) and m.root != "" and m.allocationDigest != ""
   and M::validAmount(m.remaining) and M::validAmount(m.released) and M::validAmount(m.admittedGross)
   and M::compareAmounts(m.remaining, m.admittedGross) <= 0 and e.months.select(other => other.period == m.period).length() == 1)
@@ -866,6 +880,8 @@ pure val cleanMint: MintFacts = { mintBytes: 300, mintAuthority: false, freezeAu
 pure val mintValues = Set(cleanMint, { ...cleanMint, mintExtensions: List("TransferHook") })
 pure val assetValues = Set(baseAsset, solanaAsset, { ...baseAsset, token: "" })
 pure val delayValues = Set(0, 3600)
+pure val purposeValues = Set(OrdinaryPurpose, BountyPurpose, SponsoredBountyPurpose)
+pure val timeValues = Set(0, 1798761599, 1798761600, 1801440000)
 pure val fundsValues = Set({ vault: "vault", network: Base, token: "usdc", amount: List(8) },
   { vault: "vault", network: Solana, token: "mint", amount: List(8) },
   { vault: "vault", network: Base, token: "other", amount: List(8) })

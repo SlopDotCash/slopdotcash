@@ -113,6 +113,9 @@ export const setupNamesTheFieldToFix = vectors<Proposal, Readonly<Record<string,
       { repository: "Choose a repository.", name: "Enter 2 to 80 characters.", headline: "Enter 8 to 120 characters.", goal: "Enter 24 to 600 characters.", criteria: "Enter 6 to 2000 characters." },
     ],
     [filled, {}],
+    [{ ...filled, criteria: "🔧".repeat(3) }, { criteria: "Enter 6 to 2000 characters." }],
+    [{ ...filled, criteria: "🔧".repeat(2000), maintainerNotes: "📝".repeat(2000) }, {}],
+    [{ ...filled, maintainerNotes: "📝".repeat(2001) }, { maintainerNotes: "Enter 1 to 2000 characters." }],
     [monthly, {}],
     [{ ...monthly, monthlyPool: "0" }, { monthlyPool: "Enter a positive amount." }],
     [{ ...filled, fundingMode: "bounty", rewardKind: "native", monthlyPool: "0.000000000000000001" }, { monthlyPool: "Amount must split into whole token units." }],
@@ -125,7 +128,7 @@ export const aShortHeadlineStillCarriesARepositoryDescription = vectors<Proposal
   [
     [filled, filled.headline],
     [{ ...filled, headline: "Fast engine" }, filled.goal],
-    [{ ...filled, headline: " Fast engine " }, " Fast engine "],
+    [{ ...filled, headline: " Fast engine " }, filled.goal],
   ],
   (proposal) => (draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.repositories as ReadonlyArray<{ description: string }>)[0]?.description ?? "",
 );
@@ -265,6 +268,34 @@ export const externalPrizeDraftManifestRecordsTermsAndFounderPledge = vectors<Pr
       organizer: terms.externalPrize?.organizer,
       rulesSha256: terms.externalPrize?.rulesSha256,
     };
+  },
+);
+
+const nameAtLimit = "The Open-source engine for maintainers, kept small, tested, and documented well!";
+
+export const theNameIsCarriedTrimmedIntoTheManifestName = vectors<Proposal, readonly [unknown, string | undefined]>(
+  [
+    [filled, [filled.name, undefined]],
+    [{ ...filled, name: `${nameAtLimit} ` }, [nameAtLimit, undefined]],
+    [{ ...filled, name: `  ${nameAtLimit}  ` }, [nameAtLimit, undefined]],
+    [{ ...filled, name: "" }, ["New project", "Enter 2 to 80 characters."]],
+  ],
+  (proposal) => [draftManifest({ proposal, actor: undefined, valid: true, now }).manifest.name, proposalErrors(proposal).name] as const,
+);
+
+const headlineAtLimit = "Small, tested open-source tools for maintainers and contributors. ".repeat(3).slice(0, 120);
+const goalAtLimit = "Build a fast, tested open-source engine for maintainers. ".repeat(20).slice(0, 600);
+
+export const theHeadlineAndGoalAreCarriedTrimmedIntoTheManifest = vectors<Proposal, readonly [unknown, unknown, string | undefined, string | undefined]>(
+  [
+    [filled, [filled.headline, filled.goal, undefined, undefined]],
+    [{ ...filled, headline: `${headlineAtLimit} `, goal: `${goalAtLimit}\n` }, [headlineAtLimit, goalAtLimit, undefined, undefined]],
+    [{ ...filled, headline: `  ${headlineAtLimit}  `, goal: `  ${goalAtLimit}  ` }, [headlineAtLimit, goalAtLimit, undefined, undefined]],
+  ],
+  (proposal) => {
+    const { manifest } = draftManifest({ proposal, actor: undefined, valid: true, now });
+    const errors = proposalErrors(proposal);
+    return [manifest.headline, manifest.description, errors.headline, errors.goal] as const;
   },
 );
 

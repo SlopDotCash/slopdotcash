@@ -21,7 +21,8 @@ reviewed prize factory is published for it.
 
 A draft has a title of 4 to 80 characters and a description of 20 to 2,000
 characters, both plain text; 1 to 20 distinct repositories written as
-`owner/name`; a network of `base-mainnet` or `robinhood-mainnet`; a rule of
+`owner/name`; a network of `base-mainnet`, `robinhood-mainnet` or
+`solana-mainnet`; a rule of
 `split` or `picks`; a token that is the network's stablecoin or a reviewed
 project token on that network (see "A pot pays in the network's stablecoin or
 a reviewed project token"); a stated amount of 100 to 10,000,000 whole tokens
@@ -53,7 +54,9 @@ reviewed list for its network, which records each token's address, symbol and
 decimals; any other address is refused as `token`. The list starts with SLOP
 on Robinhood Chain. A token joins the list only together with the registrar
 allowing it on that network's prize factory, since the factory refuses a
-prize in any other token. The stated amount, deposits, awards and the 2%
+prize in any other token. On `solana-mainnet` the only token is USDC, named by
+its mint exactly as written (a base58 address is case-sensitive), and the list
+holds no project token there. The stated amount, deposits, awards and the 2%
 taken from money returned to the sponsor are all in the pot's own token, and
 the pot's pages show amounts in that token's decimals and symbol (operator
 decision, 10 December 2026).
@@ -70,12 +73,57 @@ resolve to the same GitHub repository, an alias included, are refused as
 `repositories`. The sponsor's
 account, up to 10 further logins the sponsor lists, and the team accounts
 `drew-dot-com` and `lalalune` are excluded from every split and every pick.
+So is the founder named by the pledge of an external prize on any of the
+pot's projects ([projects](../backend/projects.md)), whoever sponsors the
+pot: the record stores the founders at creation, and each split, each
+standing and each batch of picks also reads them from the projects as they
+then stand, so a project that became a prize after the pot was made bars its
+founder too. A project that cannot be read stops the split or the batch.
 
 ```quint
 pure val teamLogins = Set("drew-dot-com", "lalalune")
 pure def repositoriesOk(count: int, distinctGithubIds: int, allActiveListed: bool): bool =
   allActiveListed and distinctGithubIds == count
-pure def excludedLogins(sponsor: str, listed: Set[str]): Set[str] = listed.union(Set(sponsor)).union(teamLogins)
+pure def excludedLogins(sponsor: str, listed: Set[str], founders: Set[str]): Set[str] =
+  listed.union(Set(sponsor)).union(teamLogins).union(founders)
+pure def lawAPrizeFounderIsExcluded(sponsor: str, listed: Set[str], founder: str): bool =
+  excludedLogins(sponsor, listed, Set(founder)).contains(founder)
+```
+
+### A pot is an external prize's contributor pool when it splits that project's work over its event
+
+A pot is the contributor pool of an external prize that records its event
+([projects](../backend/projects.md)) when it is a registered split pot, every
+repository it stores belongs to that project, and its window is the event's:
+it starts at the event's start and ends at its deadline, each taken to the
+whole second. Nothing is stored for this, so a pot never becomes the pool of
+a second event and a project without an event has none. Several pots may be
+pools of one event. `GET /api/v1/prizes?project=<id>` answers the funded ones
+among the first 100 pools of that project registered, in that order; a
+pool that is not funded, or whose vault cannot be read, is left out, so
+nobody can put an unfunded amount on a project's page. A pool's list is scored
+as any split pot's, below, and not from the event's stored standing
+([rolling ledger](../points/window.md)), so a later penalty or correction can
+make the two differ. The project and cycle
+pages name each with its amount, its window, where its split stands, its own
+page with the frozen list, and its vault on the network's explorer, which
+shows every deposit and payment.
+
+While the event has not ended, and until a pot for it can no longer be
+created, the project's page links to `/prizes/new?project=<id>`. That form
+starts a split pot with the project's repositories, at most 20, and the
+event's window already chosen and fixed. A project that is not an active
+external prize with an event opens the ordinary form.
+
+```quint
+pure def eventPool(status: PotStatus, rule: str, windowStart: int, windowEnd: int, eventStart: int, deadline: int, onlyThisProject: bool): bool =
+  status == Registered and rule == "split" and onlyThisProject and windowStart == eventStart and windowEnd == deadline
+pure def poolStartable(now: int, eventStart: int, deadline: int): bool = windowOk(now, eventStart, deadline) and now < deadline
+pure def lawAnotherWindowIsNoPool(windowStart: int, windowEnd: int, eventStart: int, deadline: int): bool =
+  (windowStart != eventStart or windowEnd != deadline) implies
+    not(eventPool(Registered, "split", windowStart, windowEnd, eventStart, deadline, true))
+pure def lawPicksAreNoPool(status: PotStatus, eventStart: int, deadline: int): bool =
+  not(eventPool(status, "picks", eventStart, deadline, eventStart, deadline, true))
 ```
 
 ### A pot's identifier is derived from its record
@@ -98,9 +146,12 @@ pure def ruleCode(rule: str): int = if (rule == "split") 0 else 1
 A record is `draft` until the sponsor sends the creation transaction, `sent`
 once its hash is stored, and `registered` once the vault, its owner and the
 pinned deployment have been read at a finalized block through the reviewed
-factory. The vault address is unique across records. No write route answers
-while no reviewed prize factory exists for the network: it answers 409
-`prizes_not_open`. A repeated creation request with the same
+factory. On `solana-mainnet` the vault is the prize account of the reviewed
+`slop-prize` program and the reviewed program takes the factory's place. The
+vault address is unique across records. No write route answers while no
+reviewed prize factory, or on Solana no reviewed prize program, exists for the
+network: it answers 409 `prizes_not_open`, so a Solana draft is refused until
+a program is reviewed. A repeated creation request with the same
 request key from the same sponsor answers the record it made; the key is
 refused for any other account. The creation transaction of a draft is shown
 only to its sponsor and only while prizes are open on its network, and only
@@ -140,7 +191,17 @@ end, payout deadline, rule, token and stated amount must equal the record's.
 Anything else answers 422 `vault_mismatch` and returns the record to `draft`
 without a stored hash. A registered record stores the vault, its owner and the
 pinned deployment, whose project id is the record id and whose identity
-authority and split signer are the vault's live ones. If the stored hash was
+authority and split signer are the vault's live ones. On `solana-mainnet` the
+hash is the creation transaction's base58 signature, 64 bytes decoded, kept as
+written. The finalized transaction must have succeeded and carry a
+`create_prize` instruction of the reviewed program for the record's `prizeId`
+whose owner signed it and is a Solana wallet registered to the sponsor; a
+creation by any other wallet answers 422 `creation_wallet` and returns the
+record to `draft` without a stored hash. The prize account it derives must
+verify against the reviewed program, and its window, payout deadline, rule,
+mint and stated amount must equal the record's, or the answer is 422
+`vault_mismatch` as above. The record then stores the prize address as its
+vault and a Solana prize pin as its deployment. If the stored hash was
 replaced while the creation was being read, the answer is the record as it now
 stands.
 
@@ -168,6 +229,10 @@ and none from an origin that answers 404 for that read; wallet binding consent s
 registered prize vault as a prize deployment; and a keeper given the site
 origin serves every registered pot on its network, each still verified against
 the reviewed factory before use.
+On every prize network the prize attester's run, before its bindings, records
+each finalized committed award of a registered pot whose deployment verifies,
+frozen or not, as a reserved payout of that pot the contributor can authorize,
+and marks it paid once the chain records its payment.
 
 ```quint
 pure def servedPrize(status: PotStatus, hasDeployment: bool): bool =
@@ -231,8 +296,8 @@ one line (`reason_missing`); an amount is not a positive whole number of minor
 units (`over_balance`); the batch is not a whole number from 1 to 2^32 - 1
 equal to the vault's `picksBatches() + 1`, read fresh from the chain
 (`wrong_batch`); a login is not a GitHub account (`unknown_account`); a
-pick names the sponsor, a sponsor-listed account or a team account
-(`excluded_actor`); one account is picked twice (`duplicate`); or the amounts
+pick names the sponsor, a sponsor-listed account, a team account
+or a prize founder (`excluded_actor`); one account is picked twice (`duplicate`); or the amounts
 add up to more than the vault's live free balance (`over_balance`). The checks
 of the request alone come before the chain is read. A valid batch becomes one
 `ready` picks list for that sequence, each entry carrying the pick's GitHub
@@ -306,7 +371,7 @@ registry alias of one, compared without case. The counted revisions are
 grouped by project and by the calendar month of their award; each group goes
 through the same monthly weight rule as a monthly pool, and an account's
 window weight is the sum of its group weights. Team accounts, the pot's
-excluded accounts and each project's payout exclusions for a month the window
+excluded accounts, its prize founders and each project's payout exclusions for a month the window
 touches get no weight. A window equal to one closed calendar month over all of
 a project's repositories gives that month's weights.
 

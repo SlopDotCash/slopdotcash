@@ -102,9 +102,13 @@ export function lockedMergedEvidence(evidence: Evidence): Evidence {
   }
 }
 
+export function lockedWorkUnitEvidence(group: WorkUnitEvidence): WorkUnitEvidence {
+  return { ...group, sources: group.sources.map((source) => ({ ...source, evidence: lockedMergedEvidence(source.evidence) })) }
+}
+
 export effect function sourceDigestOf(evidence: Evidence, policy: Policy) {
   const { collectedAt: _collectedAt, ...sourceEvidence } = lockedMergedEvidence(evidence)
-  return try orDie(Effect.try(() => jsonDigest({ policy: { sha: policy.sha, text: policy.text }, evidence: sourceEvidence })))
+  return try orDie(Effect.try(() => jsonDigest({ policy: { sha: policy.sha, text: policy.pinnedText ?? policy.text }, evidence: sourceEvidence })))
 }
 
 function creditEligible(author: Actor | null): author is Actor {
@@ -329,6 +333,10 @@ effect function retainedClaim(group: Group, collected: Collected, carriers: Read
   } satisfies WorkUnitClaim
 }
 
+export function workUnitDigest({ projectId, sourceDigests, claims, limitations }: Pick<WorkUnitEvidence, "projectId" | "sourceDigests" | "claims" | "limitations">) {
+  return sha256Of(JSON.stringify({ version: workUnitEvidenceVersion, projectId, sourceDigests, claims, limitations }))
+}
+
 export effect function prepareWorkUnitEvidence(input: ReadonlyArray<WorkUnitSource>, repositories: ReadonlyArray<RegisteredRepository>) {
   if (input.length === 0) throw new WorkUnitRefused({ reason: "Joint value sources are missing" })
   const retention = try Retention
@@ -381,7 +389,7 @@ export effect function prepareWorkUnitEvidence(input: ReadonlyArray<WorkUnitSour
     sourceDigests,
     claims: prepared,
     limitations,
-    sourceDigest: sha256Of(JSON.stringify({ version: workUnitEvidenceVersion, projectId, sourceDigests, claims: prepared, limitations })),
+    sourceDigest: workUnitDigest({ projectId, sourceDigests, claims: prepared, limitations }),
   } satisfies WorkUnitEvidence
 }
 

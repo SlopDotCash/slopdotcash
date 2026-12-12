@@ -20,7 +20,7 @@ export const repositoryId = 7001
 export const installationId = 501
 export const policyText = "# Contributing\n\nValue only retained, observed outcomes.\n"
 export const producerRevision = "e".repeat(40)
-export const pulls = [1, 2, 3, 4, 5] as const
+export const pulls = [1, 2, 3, 4, 5, 6, 7] as const
 
 export interface World {
   readonly github: GitHubFake
@@ -139,8 +139,8 @@ export effect function scripted(world: World, number: number, rounds = 4) {
   }
 }
 
-export function unresolvedVerdict(number: number) {
-  return JSON.stringify({
+function verdictOf(number: number) {
+  return {
     status: "unresolved",
     tier: null,
     rationale: `Fix ${number} is merged, but its effect is not demonstrated by the collected evidence.`,
@@ -156,7 +156,23 @@ export function unresolvedVerdict(number: number) {
     relatedPullRequests: [],
     limitations: ["The collected evidence does not show the repaired behaviour."],
     reviews: [],
-  })
+  }
+}
+
+export function unresolvedVerdict(number: number) {
+  return JSON.stringify(verdictOf(number))
+}
+
+function assessedOf(number: number, evidenceUrls: ReadonlyArray<string>, reviews: ReadonlyArray<unknown>) {
+  return { ...verdictOf(number), status: "assessed", tier: "micro", evidenceUrls, limitations: [], reviews }
+}
+
+export function assessedVerdict(number: number, reviews: ReadonlyArray<unknown> = []) {
+  return JSON.stringify(assessedOf(number, [`https://github.com/${repository}/pull/${number}`], reviews))
+}
+
+export function jointVerdict(number: number, claimIds: ReadonlyArray<string>, evidenceUrls: ReadonlyArray<string>, reviews: ReadonlyArray<unknown> = []) {
+  return JSON.stringify({ units: [{ claimIds, assessment: assessedOf(number, evidenceUrls, reviews) }] })
 }
 
 const providerHosts = new Set(["api.surplusintelligence.ai", "api.orbio.so"])

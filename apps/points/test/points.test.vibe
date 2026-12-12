@@ -2585,7 +2585,7 @@ import { seededGithub, slopbotFake } from fakes
       })
     })
 
-    it.effect(`Recovery from API + shards, 503 retried three times (spec/points/recovery.md, "Story: Resume generation from the complete published journal"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/recovery.md, "Recovery retains exact coverage even when no award revision changes"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit")`, () => effect {
+    it.effect(`Recovery from API + shards, 503 retried three times (spec/points/recovery.md, "Story: Resume generation from the complete published journal"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/recovery.md, "Recovery retains exact coverage even when no award revision changes"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit")`, () => effect {
       const area = try Area
       const api = areaApi(area)
       const at = (day: string) => `2026-11-${day}T00:00:00.000Z`
@@ -2616,6 +2616,12 @@ import { seededGithub, slopbotFake } from fakes
       const bob = try revision({ project: "delta", actor: "MDQ6VXNlcjEwMg==", login: "bob", source: "issue-109", amount: 10, occurredAt: "2026-10-17T00:00:00.000Z", recordedAt: at("02"), previous: null })
       const ranked = try projectionFiles((try fixture(at("03"), [], [bob, dave, alice])).journal)
       const summary: unknown = try Effect.try(() => JSON.parse(ranked.summary) as unknown)
+      const collected = [covering("acme/delta", at("02"), "e"), covering("acme/gamma", at("01"), "f")]
+      effect function freshness(built: string, coverage: ReadonlyArray<Coverage>) {
+        const summaryText = (try projectionFiles((try fixture(built, coverage, [bob])).journal)).summary
+        const read = try Effect.try(() => JSON.parse(summaryText) as { readonly generatedAt: string; readonly collectedThrough: string | null })
+        return { generatedAt: read.generatedAt, collectedThrough: read.collectedThrough }
+      }
       try same({
         landed,
         retried,
@@ -2628,6 +2634,7 @@ import { seededGithub, slopbotFake } from fakes
         unverified: unverified.outcome,
         summary,
         indexDigest: try sha256Hex(ranked.index.slice(0, -1)),
+        freshness: { collected: try freshness(at("03"), collected), republished: try freshness(at("04"), collected), newer: try freshness(at("04"), [...collected, covering("acme/gamma", at("03"), "a")]) },
       }, {
         landed: { outcome: "imported", attempt: 1 },
         retried: { outcome: journalText(expected.journal), waits: [15_000, 15_000] },
@@ -2642,6 +2649,7 @@ import { seededGithub, slopbotFake } from fakes
           schemaVersion: "1",
           ruleVersion: "slop-points-v1",
           generatedAt: at("03"),
+          collectedThrough: null,
           indexDigest: ranked.indexDigest,
           totals: { contributors: 3, points: 70 },
           contributors: [
@@ -2651,6 +2659,11 @@ import { seededGithub, slopbotFake } from fakes
           ],
         },
         indexDigest: ranked.indexDigest,
+        freshness: {
+          collected: { generatedAt: at("03"), collectedThrough: at("02") },
+          republished: { generatedAt: at("04"), collectedThrough: at("02") },
+          newer: { generatedAt: at("04"), collectedThrough: at("03") },
+        },
       })
     })
   })
@@ -4293,12 +4306,12 @@ import { seededGithub, slopbotFake } from fakes
     return outcome
   }
 
-  effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>) {
-    return try provideService(loadVaultPayouts(actors, "https://slop.cash"), FetchHttpClient.Fetch, site.fetch)
+  effect function readFrom(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>, waited: number[] = []) {
+    return try provideService(loadVaultPayouts(actors, "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch)
   }
 
-  effect function readFailure(site: ReturnType<typeof slopCash>) {
-    const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash"), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
+  effect function readFailure(site: ReturnType<typeof slopCash>, waited: number[] = []) {
+    const outcome = Effect.as(provideService(loadVaultPayouts([actor], "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) })), FetchHttpClient.Fetch, site.fetch), "read") catch (error) => `${error._tag}: ${error.message}`
     return outcome
   }
 

@@ -1,11 +1,11 @@
 // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
-import { cn, focusRing, Pagination } from "@repo/ui";
+import { cn, focusRing, initialOf, Pagination } from "@repo/ui";
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { communityPageSize } from "../../../gen/frontend__poolListing.ts";
 import { pageRows, usePages } from "../points/pages.ts";
 import { homeCardView, homeDescription, imageOf, type ListedProject } from "./listing.ts";
-import { FundingTags, tierTitle } from "./ProjectCards.tsx";
+import { FundingTags } from "./ProjectCards.tsx";
 
 const avatar = "size-11 shrink-0 rounded-avatar bg-popover";
 
@@ -16,7 +16,7 @@ function RowImage({ project }: { project: ListedProject }) {
     <img src={image} alt="" aria-hidden width={44} height={44} loading="lazy" decoding="async" onError={() => setFailed(image)} className={cn(avatar, "object-cover")} />
   ) : (
     <span aria-hidden className={cn(avatar, "grid place-items-center text-lg font-extrabold")}>
-      {project.name.slice(0, 1)}
+      {initialOf(project.name)}
     </span>
   );
 }
@@ -65,16 +65,13 @@ export function CommunityRows({ projects }: CommunityRowsProps) {
   const [pages, send] = usePages(1, projects.length, communityPageSize);
   if (projects.length === 0) return null;
   return (
-    <section aria-labelledby="community-projects">
-      <h3 id="community-projects" className={tierTitle}>
-        Community
-      </h3>
+    <>
       <ul className="border-t border-border">
         {pageRows(projects, pages, communityPageSize).map((project) => (
           <CommunityRow key={project.id} project={project} />
         ))}
       </ul>
       <Pagination className="mt-8" state={pages} onSend={send} label="Community project pages" pageLabel={(page, count) => `${page} / ${count}`} />
-    </section>
+    </>
   );
 }

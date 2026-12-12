@@ -155,7 +155,8 @@ function monthLabel(month: number): string {
 
 /** @throws {RangeError} */
 function monthOfInstant(iso: string): number {
-  return monthOf(iso.slice(0, 7), `instant ${iso}`);
+  const at = new Date(instantMs(iso, `instant ${iso}`));
+  return at.getUTCFullYear() * 100 + at.getUTCMonth() + 1;
 }
 
 /** @throws {never} */

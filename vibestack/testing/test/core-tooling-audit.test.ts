@@ -61,6 +61,18 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts numeric values under secret keys and flags them in findSecrets", () => {
+    const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.password).toBe("[REDACTED]");
+    expect(scrubbed.credentials.pin).toBe("[REDACTED]");
+    expect(scrubbed.password_digits).toEqual(["[REDACTED]", "[REDACTED]", "[REDACTED]", "[REDACTED]"]);
+    expect(scrubbed.token_count).toBe(42);
+    expect(scrubbed.auth).toBe(true);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(3);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
+
   it("redacts relative URL_LIKE_KEY values without leading slash and mixed benign URLs with inline secret params", () => {
     const payload = {
       callback_url: "oauth/callback?access_token=tok_secret_12345&state=ok",
@@ -250,6 +262,9 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       "packages/[a-z]*",
       "!packages/ignored",
     ]);
+    expect(parsePnpmWorkspacePackages("packages:\n# apps\n- apps/*\n- 'it''s/*'\nonlyBuiltDependencies:\n- esbuild\n")).toEqual(["apps/*", "it's/*"]);
+    expect(parsePnpmWorkspacePackages("\uFEFFpackages:\n  - apps/*\n")).toEqual(["apps/*"]);
+    expect(parsePnpmWorkspacePackages("\uFEFFpackages: [\"apps/*\"]\n")).toEqual(["apps/*"]);
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
   });
@@ -434,6 +449,13 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
     const keys = await client.listKeys("");
     expect(seenUrls[0]).toContain("https://storage.example.com/custom-prefix/s3/demo");
     expect(keys[0]).toBe("a&lt;b&#99999999;.txt");
+
+    const requestsBefore = seenUrls.length;
+    await expect(client.read("")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.write("", "{}")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.delete("")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.deleteMany(["ok.txt", ""])).rejects.toThrow("R2 object key must not be empty");
+    expect(seenUrls.length).toBe(requestsBefore);
   });
 
   it("provides boundedJsonBody, securityHeaders, and constantTimeTokenEqual", async () => {

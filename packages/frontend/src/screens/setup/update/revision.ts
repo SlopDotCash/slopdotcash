@@ -12,7 +12,7 @@ import { branchChangeAllowed, branchConflictText, changeEffect, entryNumber, ent
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
 import { defaultMinor, maxMinor, minMinor, type RepositoryLookup, stableDecimals, submissionFeeSettingOf } from "@repo/backend/client";
 import type { IntegrationBranchChoice, StoredRepository } from "../../../flows/projects/github.vibe";
-import { boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
+import { boundedContribution, boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
 import { type AssetKind, assetSymbol, formatRewardCapDisplay } from "../../../kernels/assetText.ts";
 import { contributionLabels, type SkillRuleField, skillRuleFields } from "../fields/contribution.ts";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks, xInputValue } from "../../../kernels/projectLinks.ts";
@@ -272,8 +272,9 @@ type FeeAmount = { readonly kind: "amount"; readonly minor: string } | { readonl
 
 /** @throws {never} */
 export function feeAmountOf(text: string): FeeAmount {
-  const typed = text.trim().replace(/^\$/u, "").trim();
-  if (typed === "") return { kind: "amount", minor: String(defaultMinor) };
+  const trimmed = text.trim();
+  if (trimmed === "") return { kind: "amount", minor: String(defaultMinor) };
+  const typed = trimmed.replace(/^\$/u, "").trim();
   const match = feeAmountPattern.exec(typed);
   const minor = match === null ? undefined : BigInt(match[1] ?? "0") * stableUnit + BigInt((match[2] ?? "").padEnd(stableDecimals, "0"));
   return minor !== undefined && minor >= BigInt(minMinor) && minor <= BigInt(maxMinor)
@@ -346,7 +347,8 @@ function nextFee(current: Json | undefined, on: boolean, amount: FeeAmount, stan
 function entriesOf(manifest: ManagedManifest, value: UpdateDraft): Entries {
   const cap = entryOf(value.intakeCap.trim(), capDigits);
   const capValid = intakeCapEntryValid(cap);
-  const shareText = value.maintainerShare.trim().replace(/%$/u, "").trim();
+  const shareTrimmed = value.maintainerShare.trim();
+  const shareText = shareTrimmed === "%" ? shareTrimmed : shareTrimmed.replace(/%$/u, "").trim();
   const share = entryOf(shareText, shareDigits);
   const publishedShare = manifest.reward.maintainerShare ?? 0;
   const unchangedShare = shareBasisPointsOf(shareText) === publishedShare && publishedShare % 100 !== 0;
@@ -421,6 +423,10 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
 
 function lengthError(value: string, minimum: number, maximum: number): string | undefined {
   return boundedText(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
+}
+
+function contributionError(value: string, minimum: number, maximum: number): string | undefined {
+  return boundedContribution(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
 }
 
 function linkError(input: LinkInput): string | undefined {
@@ -519,8 +525,8 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
     ["goal", lengthError(value.goal, 24, 600)],
     ["website", linkError(normalizeWebsiteInput(value.website))],
     ["x", linkError(normalizeXInput(value.x))],
-    ["criteria", lengthError(value.criteria, 6, 2_000)],
-    ...skillRuleFields.map((field) => [field, value[field].trim() === "" ? undefined : lengthError(value[field], 1, 2_000)] as const),
+    ["criteria", contributionError(value.criteria, 6, 2_000)],
+    ...skillRuleFields.map((field) => [field, value[field].trim() === "" ? undefined : contributionError(value[field], 1, 2_000)] as const),
     ["monthlyAmount", !bountyOnly && choice.mode === "monthly" && !amount.valid ? amount.error : undefined],
     ...(token ? [[token.field, token.message] as const] : []),
     ["maintainerShare", !bountyOnly && monthly && choice.mode === "monthly" ? entries.shareError : undefined],

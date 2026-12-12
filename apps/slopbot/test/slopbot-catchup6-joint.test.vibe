@@ -18,9 +18,9 @@ import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inference/publish.vibe"
-import { prepareWorkUnitEvidence } from "../src/value/workUnits/prepare.vibe"
+import { prepareWorkUnitEvidence, workUnitDigest } from "../src/value/workUnits/prepare.vibe"
 import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
-import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
+import type { WorkUnitEvidence, WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import { historyIdentity, journalUnserved } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, bindingOf, githubOver, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 import { evidenceOf, githubOver as githubOverStack, noRetainedCopies, policyText, registered as registeredStack, repository as stackRepository, seeded as seededStack } from "./support/workUnitsWorker.vibe"
@@ -97,12 +97,12 @@ effect function loaded(census: ValueCensus) {
   return read catch (error) => ({ kind: error._tag, message: error.message })
 }
 
-effect function collected(world: Seeded, feed: Feed, census: ValueCensus, handler: Handler = world.fake.handler) {
+effect function collected(world: Seeded, feed: Feed, census: ValueCensus, handler: Handler = world.fake.handler, registration = policyOf(world)) {
   const net = internet({ github: handler, hosts: { [feedHost]: feedHandler(feed) } })
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const rest = handler === world.fake.handler ? githubOver(world) : githubOverHandler(world, handler)
   const services = Layer.mergeAll(rest, Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
-  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)] }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+  provide Layer.provide(collectValueInputs({ repositories: [registration] }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
     return try loaded(census)
   }
 }
@@ -176,7 +176,7 @@ function jointOf(result: { readonly kind: string; readonly inputs?: { readonly j
 }
 
 describe('Recover complete history at a fixed sequence boundary (spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => {
-  it.live("retains the exact ordinary commit-count proof through joint publication readback and nightly collection", () => effect {
+  it.live(`retains the exact ordinary commit-count proof through joint publication readback and nightly collection, and keeps a merged assessment whose digest changed (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
     provide webCrypto {
       const world = try seeded()
       const git = world.fake.world
@@ -195,8 +195,78 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
       try same({ raw: jointOf(result) }, { raw: [[outcome.id, "unresolved", false, rows[0]?.record_digest]] })
       const noOmission = try collected(world, feed, census, ordinaryCountHandler(world, head, merge, false))
       try same({ json: jointOf(noOmission) }, { json: [[outcome.id, "unresolved", false, rows[0]?.record_digest]] })
+      const open = { ...policyOf(world), expectedNodeId: null }
+      const statusOf = (recorded: WorkUnitRecord) => effect {
+        const kept: Feed = { joint: new Map([[5, try journalRows([recorded])]]), single: new Map() }
+        return jointOf(try collected(world, kept, census, ordinaryCountHandler(world, head, merge, false), open))[0]?.[1]
+      }
+      const sourceDigests = record.sources.map(({ pullRequestNodeId }) => ({ pullRequestNodeId, digest: "f".repeat(64) }))
+      const changed: WorkUnitRecord = {
+        ...record,
+        sources: record.sources.map((source) => ({ ...source, sourceDigest: "f".repeat(64) })),
+        sourceDigest: workUnitDigest({ projectId: record.projectId, sourceDigests, claims: record.claims, limitations: [] }),
+      }
+      const units = record.units.map(({ claimIds, assessment }) => {
+        const unit = { claimIds, assessment: { ...assessment, status: "assessed" as const, tier: "micro" as const, evidenceUrls: [`https://github.com/${repository}/pull/5`], limitations: [] } }
+        return { ...unit, workUnitId: workUnitIdentity(unit) }
+      })
+      try same({
+        recordedPinned: try statusOf(record),
+        mergedAssessmentAfterActivity: try statusOf({ ...changed, units }),
+        unresolvedAfterActivity: try statusOf(changed),
+        groupDigestNotItsSources: try statusOf({ ...changed, units, sourceDigest: "a".repeat(64) }),
+        unadmittedProducer: try statusOf({ ...changed, units, model: { provider: "surplus", requested: "unknown-model", reported: "unknown-model" } }),
+      }, {
+        recordedPinned: "unresolved",
+        mergedAssessmentAfterActivity: "assessed",
+        unresolvedAfterActivity: "stale",
+        groupDigestNotItsSources: "stale",
+        unadmittedProducer: "stale",
+      })
+      const readNow = (recorded: WorkUnitRecord, registration: RegisteredRepository = open) => effect {
+        const kept: Feed = { joint: new Map([[5, try journalRows([recorded])]]), single: new Map() }
+        const read = try collected(world, kept, { value: [try outcomeOf(world, 5)], attribution: [] }, ordinaryCountHandler(world, head, merge, false), registration)
+        if (read.kind !== "loaded") return [read.kind, read.message]
+        const decision = read.inputs.jointValueDecisions[0]?.decision as { readonly status: string; readonly record?: WorkUnitRecord; readonly evidence?: WorkUnitEvidence } | undefined
+        return [decision?.status, decision?.record?.units, decision?.evidence?.sources.map((source) => source.evidence.reviews.length)]
+      }
+      const matched: WorkUnitRecord = { ...record, units }
+      const kept: WorkUnitRecord = { ...changed, units }
+      const before = [try readNow(matched, policyOf(world)), try readNow(kept)]
+      const reviewed = (submittedAt: string) => Effect.try(() => git.addReview(repository, 5, { author: "carol", state: "APPROVED", body: "Seen after the merge.", submittedAt }))
+      const late = try reviewed("2026-11-11T09:00:00Z")
+      const after = [try readNow(matched, policyOf(world)), try readNow(kept)]
+      const url = `https://github.com/${repository}/pull/5`
+      const naming = (tier: string): WorkUnitRecord => ({ ...kept, units: kept.units.map((unit) => {
+        const reviews = [{ sourceId: `PRR_kwDO${late.toString(36)}`, duplicateOf: null, tier, finding: "Read", outcome: "None", evidenceUrls: [`${url}#pullrequestreview-${late}`, url] }]
+        return { ...unit, assessment: { ...unit.assessment, reviews } }
+      }) })
+      const sourcesWith = (changes: Readonly<Record<string, string>>): WorkUnitRecord => ({ ...kept, sources: kept.sources.map((source) => ({ ...source, ...changes })) })
+      try reviewed("2026-11-12T09:00:00Z")
+      const statusNow = (recorded: WorkUnitRecord) => Effect.map(readNow(recorded), ([status]) => status)
+      try same({
+        before,
+        after,
+        shownToItsProducer: try statusNow(naming("none")),
+        lateReviewPaid: try statusNow(naming("triage")),
+        otherHead: try statusNow(sourcesWith({ headSha: base })),
+        otherMerge: try statusNow(sourcesWith({ mergeSha: base })),
+        otherPolicy: try statusNow(sourcesWith({ policySha: head })),
+        otherRepository: try statusNow(sourcesWith({ repositoryNodeId: "R_other" })),
+        otherRubric: try statusNow({ ...kept, rubricVersion: "slop-value-2026-01-01" }),
+      }, {
+        before: [["assessed", units, [0]], ["assessed", units, [0]]],
+        after: [["assessed", units, [1]], ["assessed", units, [1]]],
+        shownToItsProducer: "assessed",
+        lateReviewPaid: "stale",
+        otherHead: "stale",
+        otherMerge: "stale",
+        otherPolicy: "stale",
+        otherRepository: "ValueEvidenceRefused",
+        otherRubric: "stale",
+      })
     }
-  }, 90_000)
+  }, 180_000)
   it.live("a census source with a joint record is consumed and its member takes the joint decision, with no refusal, the same from whole journals as page by page", () => effect {
     provide webCrypto {
       const consumed = (journals: boolean) => effect {

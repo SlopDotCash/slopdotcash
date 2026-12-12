@@ -1,10 +1,10 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
-import { parsePeriod } from "./calendar.ts";
-import { ordinaryFeeBase } from "./fees.ts";
+import { feeMonthOf, parsePeriod } from "./calendar.ts";
+import { poolFeeBase } from "./fees.ts";
 import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
@@ -385,6 +385,11 @@ export function verifyGivingReport(
     violations.push(`Invalid termsSequence ${String(report.termsSequence)}`);
     reportHash = false;
   }
+  const period = parsePeriod(report.period);
+  if (period === undefined) {
+    violations.push(`Invalid report period "${report.period}"`);
+    sequenceAndUniqueness = false;
+  }
   if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
     conservation = false;
@@ -420,7 +425,7 @@ export function verifyGivingReport(
       sequenceAndUniqueness = false;
       violations.push(`Expected receipt sequence ${String(expectedSeq)}, got ${String(receipt.sequence)}`);
     }
-    const pullKey = `${receipt.repository}#${String(receipt.pullNumber)}`;
+    const pullKey = `${receipt.repository.toLowerCase()}#${String(receipt.pullNumber)}`;
     if (seenPulls.has(pullKey)) {
       sequenceAndUniqueness = false;
       violations.push(`Duplicate receipt for ${pullKey}`);
@@ -430,6 +435,16 @@ export function verifyGivingReport(
     if (!canonicalGithubId(receipt.deciderGithubId)) {
       maintainerCap = false;
       violations.push(`Receipt #${String(receipt.sequence)} deciderGithubId "${receipt.deciderGithubId}" is not a canonical GitHub id`);
+    }
+
+    const decidedAt = Date.parse(receipt.decidedAt);
+    if (
+      period !== undefined
+      && (!Number.isFinite(decidedAt)
+        || new Date(decidedAt).toISOString().slice(0, 7) !== report.period)
+    ) {
+      sequenceAndUniqueness = false;
+      violations.push(`Receipt #${String(receipt.sequence)} decidedAt "${receipt.decidedAt}" is outside report period "${report.period}"`);
     }
 
     if (receipt.authorLogin.toLowerCase() === receipt.deciderLogin.toLowerCase()) {
@@ -530,7 +545,7 @@ export function verifyGivingReport(
       continue;
     }
     payoutGrossSum += gross;
-    const expectedFee = ordinaryFeeBase(gross);
+    const expectedFee = poolFeeBase(gross, feeMonthOf(report.period));
     if (payoutFee !== expectedFee || net !== gross - expectedFee) {
       payoutsOk = false;
       violations.push(`Payout for ${payout.githubUserId} fails fee/net conservation`);

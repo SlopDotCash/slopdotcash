@@ -11,7 +11,9 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, claimScope, dueRequests, idle as idleRun, parkedScope, pickDue, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
+import { confirmedReopen } from "../src/closeAttempt/penalty.vibe"
+import { flagsRead } from "../src/holds/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -39,7 +41,9 @@ const assets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("static a
 type ProjectStatus = "active" | "paused"
 type RevisionKind = "Created" | "AdminHold" | "Activated" | "OwnerUpdate"
 
-function manifestOf(name: string, status: ProjectStatus, id = "alpha", repositoryId = 7001) {
+type ListedRepository = { readonly id: string; readonly githubUrl: string; readonly githubId: string }
+
+function manifestOf(name: string, status: ProjectStatus, id = "alpha", repositoryId = 7001, more: ReadonlyArray<ListedRepository> = []) {
   return JSON.stringify({
     id,
     name,
@@ -48,7 +52,7 @@ function manifestOf(name: string, status: ProjectStatus, id = "alpha", repositor
     steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
     authority: { repositoryId: String(repositoryId), repositoryNodeId: `R_${id}01` },
     terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
-    repositories: [{ id: `ada/${id}`, githubUrl: `https://github.com/ada/${id}` }],
+    repositories: [{ id: `ada/${id}`, githubUrl: `https://github.com/ada/${id}` }, ...more],
     reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
     funding: {},
   })
@@ -88,14 +92,14 @@ effect function revised(name: string, status: ProjectStatus, kind: RevisionKind)
   ]
 }
 
-effect function otherCreated() {
-  const manifest = manifestOf("Beta", "active", "beta", 7002)
+effect function otherCreated(id = "beta", name = "Beta", repositoryId = 7002, more: ReadonlyArray<ListedRepository> = []) {
+  const manifest = manifestOf(name, "active", id, repositoryId, more)
   const digest = try sha256Hex(manifest)
   return [
-    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('beta', 1, ${manifest}, ${digest}, 'Created', ${seededAt})`,
-    sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES ('beta', 1, 'Created')`,
-    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('beta', 'active', 1, ${manifest}, ${digest}, ${seededAt}, ${seededAt})`,
-    sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/beta', 'beta')`,
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${id}, 1, ${manifest}, ${digest}, 'Created', ${seededAt})`,
+    sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (${id}, 1, 'Created')`,
+    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, 'active', 1, ${manifest}, ${digest}, ${seededAt}, ${seededAt})`,
+    ...[`ada/${id}`, ...more.map((repository) => repository.id)].map((path) => sql`INSERT INTO project_repositories (repository_key, project_id) VALUES (${path}, ${id})`),
   ]
 }
 
@@ -109,7 +113,11 @@ effect function world(github: GitHubFake) {
     github.world.setPermission("ada/alpha", "otto", "read")
     github.world.addRepo({ id: 7002, owner: "ada", name: "beta", nodeId: "R_beta01" })
     github.world.setPermission("ada/beta", "maya", "read")
-    github.world.addInstallation({ id: 501, account: "ada", repositories: ["alpha", "beta"], permissions: { metadata: "read" } })
+    github.world.addRepo({ id: 7101, owner: "ada", name: "delta", nodeId: "R_delta01" })
+    github.world.setPermission("ada/delta", "maya", "write")
+    github.world.addRepo({ id: 7102, owner: "ada", name: "delta-two", nodeId: "R_delta02" })
+    github.world.setPermission("ada/delta-two", "maya", "write")
+    github.world.addInstallation({ id: 501, account: "ada", repositories: ["alpha", "beta", "delta", "delta-two"], permissions: { metadata: "read" } })
   }))
 }
 
@@ -141,11 +149,11 @@ function at(seconds: number) {
   return new Date(t0 + seconds * 1000).toISOString()
 }
 
-function requested(deliveryId: string, pull: number, receivedAt: string): ReadonlyArray<Statement> {
+function requested(deliveryId: string, pull: number, receivedAt: string, repositoryId = 7001, repo = "alpha"): ReadonlyArray<Statement> {
   return [
     sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES (${deliveryId}, 'pull_request', ${receivedAt})`,
     sql`INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at)
-      VALUES (${deliveryId}, 501, 7001, 'ada', 'alpha', ${pull}, ${receivedAt})`,
+      VALUES (${deliveryId}, 501, ${repositoryId}, 'ada', ${repo}, ${pull}, ${receivedAt})`,
   ]
 }
 
@@ -215,6 +223,32 @@ effect function inbox(options: { readonly as?: string; readonly expected?: strin
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`The busiest reads use an index instead of scanning a whole table: a confirmed-reopen lookup, a claim's source leases and the parked-repository check (spec/slopbot/composition.md, "A confirmed maintainer reopen from the retained webhook source marks the attempt reopened, records the reopen and reverses the debit"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")`, () => effect {
+    const plan = (statement: Statement) => effect {
+      const found = try (try D1).all(sql`EXPLAIN QUERY PLAN ${statement}`)
+      return found.map((row) => String((row as { readonly detail?: unknown }).detail ?? ""))
+    }
+    const context = { now: 1, run: idleRun, wanted: [] }
+    const claim = aggregate(claimScope("plan-delivery"), context)
+    const parked = aggregate(parkedScope({ repositoryId: 7001, owner: "ada", repo: "alpha" }), context)
+    const identity = { project: 1, repository: 7001, kind: "PullRequest" as const, itemNode: "PR_plan", revision: "rev-plan", contentDigest: "d", author: 1 }
+    const plans = {
+      reopen: try plan(confirmedReopen("PR_plan", "rev-plan")),
+      flags: try plan(flagsRead(identity)),
+      leases: try plan(claim.reads[2] ?? sql`SELECT 1`),
+      claimVersion: try plan(claim.version),
+      checks: try plan(parked.reads[3] ?? sql`SELECT 1`),
+      parkedVersion: try plan(parked.version),
+    }
+    const all = Object.values(plans).flat()
+    try same({
+      deliveryScans: all.filter((line) => /^SCAN (d|slopbot_deliveries)\b/.test(line)),
+      leaseScans: [...plans.leases, ...plans.claimVersion].filter((line) => /^SCAN (l|slopbot_value_source_leases)\b/.test(line)),
+      correlated: [...plans.checks, ...plans.parkedVersion].filter((line) => line.startsWith("CORRELATED")),
+      reopenIndexed: plans.reopen.some((line) => line.includes("slopbot_deliveries_confirmed_reopen")) && plans.flags.some((line) => line.includes("slopbot_deliveries_confirmed_reopen")),
+      leasesIndexed: plans.leases.some((line) => line.includes("slopbot_value_source_leases_delivery")),
+    }, { deliveryScans: [], leaseScans: [], correlated: [], reopenIndexed: true, leasesIndexed: true })
+  })
   it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
     try batch([
       sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
@@ -291,27 +325,27 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     try batch([
       ...requested("vr-week1", 7, at(20_000)),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-week1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-week1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 1, ${at(20_000)})`,
     ])
     clock.set(t0 + 20_010_000)
-    const fifth = try claimed(try startRun(), "vr-week1")
-    try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [])
+    const ending = try claimed(try startRun(), "vr-week1")
+    try recordOutcome(ending.claim, { ...publishable, evidenceComplete: false }, [])
     const ended = try claimRequest(try startRun(), "vr-week1")
     try batch(requested("vr-week2", 7, at(20_020)))
     clock.set(t0 + 20_030_000)
     const settled = try claimed(try startRun(), "vr-week2")
     try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
     try same({ ended, rows: try processing("vr-week") }, { ended: undefined, rows: [
-      { delivery_id: "vr-week1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
-      { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 5, incomplete_since: null },
+      { delivery_id: "vr-week1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(20_000) },
+      { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 2, incomplete_since: null },
     ] })
   })
-  it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked four times ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
+  it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked once ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
     try batch([
       sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-sib-owner", 9, at(30_000)),
       ...requested("vr-sib-1", 9, at(20_000)),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-sib-1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 1, ${at(20_000)})`,
       ...requested("vr-try-1", 10, at(20_000)),
       sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, retries) VALUES ('vr-try-1', '', '', 'waiting', 'retry', ${at(20_000)}, ${at(20_000)}, 7)`,
       ...requested("vr-bad-1", 11, at(20_000)),
@@ -334,8 +368,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { delivery_id: "vr-try-1", reason: "threw:GitHubUnavailable", retries: 0 },
       ],
       rows: [
-        { delivery_id: "vr-sib-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(20_000) },
-        { delivery_id: "vr-sib-owner", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 5, incomplete_since: at(30_010) },
+        { delivery_id: "vr-sib-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(20_000) },
+        { delivery_id: "vr-sib-owner", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 2, incomplete_since: at(30_010) },
         { delivery_id: "vr-try-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: at(30_010) },
       ],
     })
@@ -420,8 +454,28 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const storageFailed = try inbox({ as: administrator.githubId })
     try batch([sql`UPDATE slopbot_value_processing SET state = 'completed', outcome = 'published', retry_at = NULL, updated_at = ${gapSince}, incomplete_since = NULL
       WHERE delivery_id = 'ia-6'`])
+    try batch([
+      ...try otherCreated("delta", "Delta", 7101, [{ id: "ada/delta-two", githubUrl: "https://github.com/ada/delta-two", githubId: "7102" }]),
+      ...requested("id-1", 31, "2026-11-02T23:00:00.000Z", 7101, "delta"),
+      ...requested("id-2", 32, "2026-11-02T23:00:00.000Z", 7102, "delta-two"),
+      ...["id-1", "id-2"].map((id) => sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
+        VALUES (${id}, ${`token-${id}`}, '2026-11-03T00:10:00.000Z', 'waiting', 'source-incomplete', ${gapRetry}, ${gapSince}, 1, ${gapSince})`),
+    ])
+    const deltaScoped = "?project=delta"
+    const deltaItem = { ...item, projectId: "delta", projectName: "Delta", repository: "ada/delta", pullRequest: 31 }
+    const deltaTwoItem = { ...deltaItem, repository: "ada/delta-two", pullRequest: 32 }
+    const failDelta = () => orDie(Effect.try(() => {
+      for (let attempt = 0; attempt < 3; attempt += 1) github.failNext("/repos/ada/delta/collaborators/maya/permission", { status: 502 })
+    }))
+    const bothScopes = try inbox({ as: maintainer.githubId, query: deltaScoped })
+    try failDelta()
+    const oneScopeFailed = try inbox({ as: maintainer.githubId, query: deltaScoped })
+    try failDelta()
+    const pastFailedScope = try inbox({ as: maintainer.githubId, query: `${deltaScoped}&after=${encodeURIComponent(JSON.stringify(["delta", 7101, 31]))}` })
+    try orDie(Effect.try(() => github.failNext("/repos/ada/delta/installation", { status: 404 })))
+    const oneScopeUninstalled = try inbox({ as: maintainer.githubId, query: deltaScoped })
 
-    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed }, {
+    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed, bothScopes, oneScopeFailed, pastFailedScope, oneScopeUninstalled }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
       shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
       denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
@@ -442,6 +496,10 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       exhausted: "AttemptsExhausted",
       exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },
       storageFailed: { status: 500, cache: "private, no-store", body: { error: "internal_error" } },
+      bothScopes: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaItem, deltaTwoItem], next: null } },
+      oneScopeFailed: { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } },
+      pastFailedScope: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaTwoItem], next: null } },
+      oneScopeUninstalled: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [deltaTwoItem], next: null } },
     })
   })
 
@@ -640,12 +698,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const behindHeld = try dueRequests(1)
     const outOfTime = try dueRequests(1, [], 1)
 
-    const queue = effect {
-      const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
+    const queue = (query: string) => effect {
+      const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue${query}`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
       const body: unknown = try promise(() => answer.json())
       return { status: answer.status, body }
     }
-    const read = try queue
+    const read = try queue("?rows=1")
+    const plain = try queue("")
+    const bodyOf = (body: unknown) => typeof body === "object" && body !== null ? body as Readonly<Record<string, unknown>> : {}
+    const listed = Array.isArray(bodyOf(read.body).rows) ? bodyOf(read.body).rows as ReadonlyArray<Readonly<Record<string, number | string>>> : []
+    const summed = {
+      requests: listed.reduce((sum, row) => sum + Number(row.requests), 0),
+      due: listed.reduce((sum, row) => sum + Number(row.due), 0),
+      completed: listed.filter((row) => row.state === "completed").reduce((sum, row) => sum + Number(row.requests), 0),
+      ended: listed.filter((row) => row.outcome === "attempts-exhausted").reduce((sum, row) => sum + Number(row.requests), 0),
+    }
     const closed = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`) as unknown as globalThis.Request, env, idle))
     const rows = typeof read.body === "object" && read.body !== null && "rows" in read.body && Array.isArray(read.body.rows) ? read.body.rows as ReadonlyArray<Readonly<Record<string, unknown>>> : []
 
@@ -662,6 +729,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       behindHeld: { fresh: behindHeld.fresh.map((request) => request.deliveryId), picked: pickDue(behindHeld, { startedAt: 0, claims: 0 }, new Set())?.deliveryId, outOfTime: outOfTime.fresh.map((request) => request.deliveryId) },
       status: read.status,
       closed: closed.status,
+      plainRows: bodyOf(plain.body).rows,
+      totalsMatchRows: JSON.stringify(bodyOf(plain.body).totals) === JSON.stringify(summed) && JSON.stringify(bodyOf(read.body).totals) === JSON.stringify(summed) && summed.requests > 0,
       incomplete: rows.filter((row) => row.reason === "group:carrier-too-large").map(({ due: counted, ...row }) => ({ ...row, dueCounted: typeof counted === "number" })),
     }, {
       heldDue: false,
@@ -685,6 +754,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       behindHeld: { fresh: ["bq-n1"], picked: "bq-n1", outOfTime: [] },
       status: 200,
       closed: 404,
+      plainRows: [],
+      totalsMatchRows: true,
       incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],
     })
   })

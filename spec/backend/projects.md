@@ -227,10 +227,13 @@ creation without it (422 `invalid_manifest`):
   account that creates the project").
 
 The pledge, the start and the deadline are part of the manifest, so each is
-in the immutable revision that records it. Funding, escrow and payment are
-not offered: a vault is still refused ("External prize shares must be
-funded and converted before escrow activation"), and the prize's pages keep
-"External prize · not paid by Slop". An administrator exception may record a
+in the immutable revision that records it. Funding, escrow and payment of the
+prize itself are not offered: a vault is still refused ("External prize shares
+must be funded and converted before escrow activation"), and the prize's pages
+keep "External prize · not paid by Slop". Its contributors can be paid by Slop
+only from a prize pot for the same event
+([prize pots](../settlement/prizePots.md)), which is its own vault and never
+the project's. An administrator exception may record a
 prize without these fields, as before; such a prize keeps its earlier
 standing ([projections](../frontend/projections.md)).
 

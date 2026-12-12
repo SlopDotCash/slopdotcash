@@ -90,3 +90,23 @@ pure val vValues = Set(vaultSample, { ...vaultSample, testnet: true }, { ...vaul
   { ...vaultSample, netBase: 0 }, { ...vaultSample, ordinary: false }, { ...vaultSample, digest: "vault2", indexedAt: 2432130 })
 pure val netBaseValues = Set(0, 1, 5000000)
 ```
+
+### A payout page the site does not answer is read again at most twice
+
+The journal build reads every recipient's payout pages from the public site
+once, at the end of a collection. A page that answers 429 or a 5xx, whose
+connection fails before any answer (a reset, or a DNS or TLS failure), or
+that does not arrive within thirty seconds, is read again five seconds later
+and once more after fifteen; a third unanswered read fails the run, naming
+the status when there was one. Any other status, a redirect included, which
+is never followed, and a page that arrives but is not a valid payout page,
+fail the run at once.
+
+```quint
+pure val payoutPageReads = 3
+pure def payoutPageReadAgain(unanswered: bool, readCount: int): bool = unanswered and readCount < payoutPageReads
+pure def lawThirdUnansweredReadFails(unanswered: bool, readCount: int): bool =
+  readCount >= payoutPageReads implies not(payoutPageReadAgain(unanswered, readCount))
+pure def lawInvalidPageIsNotReadAgain(readCount: int): bool = not(payoutPageReadAgain(false, readCount))
+pure val readCountValues = Set(1, 2, 3)
+```

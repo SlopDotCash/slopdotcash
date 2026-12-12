@@ -1,6 +1,7 @@
 // spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
+import { D1, type D1Error, type RowMismatch, sql } from "@repo/platform/d1"
 import { type Actor, Refused, body, handleRaw, json, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { type Binding, type ChallengeOutcome, type Deployment, type Event, type EvmConsentSignature, Rejected, canSolanaAdmitAttempt, challengeOutcome, consentLifetime, deploymentFor, enabled, expirySlack, nowSeconds, offeredExpiry, settlementService, solanaAdmitAttempt, solanaDeploymentReady, solanaReady, submissionWindow } from "../../gen/backend__bindingConsent.effect.vibe"
@@ -202,6 +203,10 @@ function contextOf(served: ReadonlyArray<PaymentDeployment>, network: string, va
     : { programId: deployment.programId, projectPda: deployment.projectPda, networkDomain: deployment.networkDomain }
 }
 
+function prizeTarget(listed: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
+  return listed.some((deployment) => deployment.family === "solana" && deployment.kind === "prize" && deployment.network === network && deployment.vault === vault)
+}
+
 effect function optionalDeployments() {
   return (try PaymentDeployments).served() catch () => undefined
 }
@@ -240,6 +245,16 @@ effect function admittedPayment(scope: Scope<Readiness, D1Error | RowMismatch, D
   return payment
 }
 
+effect function noteSent(obligationId: string, transactionId: string | undefined) {
+  const db = try D1
+  const at = try isoNow()
+  const statement = transactionId === undefined || transactionId === ""
+    ? sql`DELETE FROM payment_solana_bind_submissions WHERE obligation_id = ${obligationId}`
+    : sql`INSERT INTO payment_solana_bind_submissions (obligation_id, transaction_id, recorded_at) VALUES (${obligationId}, ${transactionId}, ${at})
+      ON CONFLICT(obligation_id) DO UPDATE SET transaction_id = excluded.transaction_id, recorded_at = excluded.recorded_at`
+  db.run(statement) catch () => undefined
+}
+
 effect function solanaBind(actor: Actor, step: SolanaStep) {
   const rows = solanaRowsOf(step)
   const { obligationId, transaction } = try fieldsOf(SolanaBindFields, rows)
@@ -247,8 +262,9 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const signed = typeof transaction === "string" && transaction.length <= transactionLimit && transactionPattern.test(transaction) ? transaction : undefined
   if (step === "complete" && signed === undefined) throw refused(rows.invalidRequestS400)
   const attesters = try SolanaAttesters
-  if (attesters.ordinary === undefined && attesters.privateScope === undefined) throw refused(rows.identityAttesterUnavailable)
-  const served = step === "prepare" ? try optionalDeployments() : []
+  if (attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined) throw refused(rows.identityAttesterUnavailable)
+  const listed = try optionalDeployments()
+  const served = step === "prepare" ? listed : []
   const now = try Clock.currentTimeMillis
   const by = actor.githubId
   const scope: Scope<Readiness, D1Error | RowMismatch, D1> = {
@@ -273,16 +289,20 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const plan = solanaPlan(sent.loaded, request)
   if (!plan.accepted) throw solanaRefusal(sent.state, by, step, served !== undefined)
   const caseId = caseOf(sent.loaded.found.ledger)
-  const fetcher = caseId === undefined ? attesters.ordinary : attesters.privateScope
-  if (fetcher === undefined) throw refused(rows.identityAttesterUnavailable)
   const ready = plan.admitted ? try admittedPayment(scope, rows) : sent.loaded.found.payment
   if (ready === undefined) return try die(new Error("a ready Solana binding has no open payout attempt"))
+  const prize = prizeTarget(listed ?? [], ready.network, ready.vault)
+  if (prize && caseId !== undefined) throw refused(rows.bindingPendingOrRejected)
+  const fetcher = prize ? attesters.prize : caseId === undefined ? attesters.ordinary : attesters.privateScope
+  if (fetcher === undefined) throw refused(rows.identityAttesterUnavailable)
   const bindingContext = step === "prepare" ? contextOf(served ?? [], ready.network, ready.vault) : undefined
-  const answer = attest(fetcher, { step: step === "prepare" ? "pay" : "complete-bind", privateScope: caseId !== undefined, payment: ready, transaction: step === "complete" ? signed : undefined }) catch effect (error) => match (error) {
+  const attesterStep = prize ? (step === "prepare" ? "prize/bind" : "prize/complete-bind") : step === "prepare" ? "pay" : "complete-bind"
+  const answer = attest(fetcher, { step: attesterStep, privateScope: caseId !== undefined, payment: ready, transaction: step === "complete" ? signed : undefined }) catch effect (error) => match (error) {
     when AttesterRefused: throw refused(rows.bindingPendingOrRejected);
     when AttesterUnavailable: throw refused(rows.paymentsUnavailable);
     default: throw error;
   }
+  if (caseId === undefined) try noteSent(obligationId, step === "complete" || answer.transaction === undefined ? answer.transactionId : undefined)
   if (step === "complete") return paid({ transactionId: answer.transactionId })
   return paid({
     transactionId: answer.transactionId,

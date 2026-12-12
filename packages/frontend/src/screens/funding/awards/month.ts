@@ -1,12 +1,13 @@
-// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
+// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { decodeBytes32, escrowAbi } from "@repo/settlement/chain/evm/abi";
 import { commitAwardCalldata } from "@repo/settlement/chain/evm/actions";
 import type { MonthlyAsset, MonthlyAwardState } from "@repo/settlement/client";
 import { decimalRefusalMessage, formatBaseUnits, parseDecimalAmount } from "@repo/settlement/kernels/amounts";
-import { FIRST_PERIOD, formatPeriod, isPeriod, parsePeriod, shiftPeriod } from "@repo/settlement/kernels/calendar";
+import { feeMonthOf, FIRST_PERIOD, formatPeriod, isPeriod, parsePeriod, shiftPeriod } from "@repo/settlement/kernels/calendar";
 import type { StatusProps } from "@repo/ui";
 import { decodeFunctionData } from "viem";
 import { lastReachableMonth } from "../../../../gen/frontend__ownerMonthly.ts";
+import { poolFeeBasisPoints } from "../../../../gen/settlement__money.ts";
 import { type AwardDisplay, type AwardFacts, awardPresentation as decisionPresentation, paymentDisplay, paymentPresentation } from "../../../../gen/frontend__projections.ts";
 import { assetSymbol, knownAssetSymbol } from "../../../kernels/assetText.ts";
 import { storageKeys } from "../../../platform/storage.vibe";
@@ -35,6 +36,11 @@ const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: 
 const zeroAmount = /^0*(\.0*)?$/u;
 const wholeBaseUnits = /^[1-9][0-9]{0,19}$/u;
 const elizaOctober = "2026-10";
+
+/** @throws {never} */
+export function poolFeePercent(period: string): number {
+  return poolFeeBasisPoints(feeMonthOf(period)) / 100;
+}
 
 /** @throws {never} */
 export function monthText(period: string): string {

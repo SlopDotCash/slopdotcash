@@ -9,8 +9,8 @@ import { type AccountMeta, type Instruction, type ResolvedInstruction, resolveIn
 
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111" as Address;
-export const BINDING_COMPUTE_UNITS = 200_000;
-export const BINDING_UNIT_PRICE_MICROLAMPORTS = 1n;
+export const WALLET_COMPUTE_UNITS = 200_000;
+export const WALLET_UNIT_PRICE_MICROLAMPORTS = 1n;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
 
 const NO_INSTRUCTION = 0xffff;
@@ -46,7 +46,7 @@ export interface LeafArguments {
 
 export type PledgeIssue = "nonPositivePledge" | "pledgeOutsideU64" | "pledgePeriodCount" | "repeatedPledgePeriod" | "invalidPledgePeriod";
 
-export type InstructionIssue = "invalidIdentity" | "zeroMonthlyCap" | "invalidLeafPosition" | PledgeIssue;
+export type InstructionIssue = "invalidIdentity" | "zeroMonthlyCap" | "invalidLeafPosition" | "invalidEntries" | "outsideRange" | PledgeIssue;
 
 export const PLEDGE_REFUSALS: Readonly<Record<PledgeIssue, string>> = {
   nonPositivePledge: "A pledge must be positive",
@@ -58,11 +58,13 @@ export const PLEDGE_REFUSALS: Readonly<Record<PledgeIssue, string>> = {
 
 export type Built<A> = { readonly kind: "built"; readonly value: A } | { readonly kind: "refused"; readonly issue: InstructionIssue };
 
-function built<A>(value: A): Built<A> {
+/** @throws {never} */
+export function built<A>(value: A): Built<A> {
   return { kind: "built", value };
 }
 
-function refused<A>(issue: InstructionIssue): Built<A> {
+/** @throws {never} */
+export function refused<A>(issue: InstructionIssue): Built<A> {
   return { kind: "refused", issue };
 }
 
@@ -262,8 +264,13 @@ export function computeUnitPrice(microLamports: bigint): Instruction {
 }
 
 /** @throws {never} */
+export function withComputeBudget(instructions: ReadonlyArray<Instruction>): ReadonlyArray<Instruction> {
+  return [computeUnitLimit(WALLET_COMPUTE_UNITS), computeUnitPrice(WALLET_UNIT_PRICE_MICROLAMPORTS), ...instructions];
+}
+
+/** @throws {never} */
 export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
-  return [computeUnitLimit(BINDING_COMPUTE_UNITS), computeUnitPrice(BINDING_UNIT_PRICE_MICROLAMPORTS), bind];
+  return withComputeBudget([bind]);
 }
 
 /** @throws {never} */

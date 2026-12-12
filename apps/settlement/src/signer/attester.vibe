@@ -10,6 +10,7 @@ import { PrivateLedger } from "../securityScope/engine.vibe"
 import { pinsOf } from "../vault/pins.vibe"
 import { syncRegistryVaults } from "../vault/sync.vibe"
 import { bindDestinations } from "./binding.vibe"
+import { recordEvmPrizeAwards, recordSolanaPrizeAwards } from "./prizeAwards.vibe"
 import { AttesterConfig, type AttesterVars, SIGNER_STACKS, signerStack, signerStackName } from "./evm.vibe"
 import { type MonthAttesters, attestEvmMonth, publishMonthlyAuthorizations } from "./monthlyRoot.vibe"
 import { ORDINARY_SCOPE, SECURITY_SCOPE, type ScopedPins, type SignerScope, scopedAttesterConfig } from "./privateScope.vibe"
@@ -29,7 +30,7 @@ export effect function attesterNetwork(env: AttesterEnv) {
   if (!isNetworkKey(network)) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "must name one registry network" })
   const stack = signerStack(env.SIGNER_STACK)
   if (stack === undefined || NETWORKS[network].testnet !== (stack === "TestStack")) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
-  if (signerStackName(env.SIGNER_STACK) === "prize" && NETWORKS[network].family !== "evm") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
+  if (signerStackName(env.SIGNER_STACK) === "prize" && NETWORKS[network].family !== "evm" && network !== "solana-mainnet") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a network of this signer stack" })
   return network
 }
 
@@ -104,6 +105,7 @@ effect function bindings(scope: SignerScope) {
 export effect function evmScopeRun(scope: SignerScope, network: NetworkKey, failures: string[]) {
   const { role } = try AttesterConfig
   if (SIGNER_STACKS[role].monthly) try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: attestEvmMonth, SolanaV3: (request) => offFamily(request.network) }), failures)
+  if (role === "prize" && scope.kind === "ordinary") try recordEvmPrizeAwards(failures)
   try isolated(`${scope.kind} bindings`, bindings(scope), failures)
 }
 
@@ -116,6 +118,12 @@ effect function scopeRun(env: AttesterEnv, scope: SignerScope, network: NetworkK
     return
   }
   const config = try solanaConfig(env, scope)
+  if (signerStackName(env.SIGNER_STACK) === "prize") {
+    if (scope.kind === "ordinary") provide SolanaAttesterConfig = config {
+      try recordSolanaPrizeAwards(failures)
+    }
+    return
+  }
   provide SolanaAttesterConfig = config {
     try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: (request) => offFamily(request.network), SolanaV3: attestSolanaMonth }), failures)
   }

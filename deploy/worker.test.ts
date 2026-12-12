@@ -168,7 +168,8 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(routes).toContain("/api/v1/*");
     expect(routes).toContain("/");
     expect(routes).toContain("/secure-your-repo/");
-    expect(routes).toContain("/sloperator/");
+    expect(routes).not.toContain("/sloperator");
+    expect(routes).not.toContain("/sloperator/");
     expect(routes).toContain("/how-it-works/");
     expect(routes).toContain("/security/");
     expect(routes).toContain("/requested/");
@@ -283,6 +284,122 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       expect(evmExecutor && attesterNames.has(evmExecutor.service)).toBe(true);
       expect(solanaExecutor && attesterNames.has(solanaExecutor.service)).toBe(true);
     }
+  });
+});
+
+describe("reviewed config loading", () => {
+  it("loads reviewed configs written as JSONC with trailing commas", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-jsonc-test-"));
+    try {
+      const wranglerDir = path.join(tmpDir, "apps", "x", "wrangler");
+      fs.mkdirSync(wranglerDir, { recursive: true });
+      const configPath = path.join(wranglerDir, "x.staging.jsonc");
+      fs.writeFileSync(
+        configPath,
+        [
+          "{",
+          '  // staging worker',
+          '  "name": "x-staging",',
+          '  "vars": { "SLOP_ENVIRONMENT": "staging", "NOTE": "keep ,} and // here", },',
+          '  "routes": [{ "pattern": "staging.example.com", },], /* done */',
+          "}",
+        ].join("\n"),
+        "utf8",
+      );
+      const reviewed = loadReviewedConfigs(tmpDir);
+      expect(reviewed).toHaveLength(1);
+      expect(reviewed[0]?.file.name).toBe("x-staging");
+      expect(reviewed[0]?.file.vars?.NOTE).toBe("keep ,} and // here");
+      fs.writeFileSync(configPath, '{"name":"x-staging","vars":{"A":1/**/2}}', "utf8");
+      expect(() => loadReviewedConfigs(tmpDir)).toThrow();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("loads reviewed configs, Pages routes, and a release manifest written with a BOM", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bom-test-"));
+    try {
+      const wranglerDir = path.join(tmpDir, "apps", "x", "wrangler");
+      fs.mkdirSync(wranglerDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(wranglerDir, "x.staging.jsonc"),
+        '\uFEFF{ "name": "x-staging", "vars": { "SLOP_ENVIRONMENT": "staging" } }',
+        "utf8",
+      );
+      const reviewed = loadReviewedConfigs(tmpDir);
+      expect(reviewed).toHaveLength(1);
+      expect(reviewed[0]?.file.name).toBe("x-staging");
+
+      const publicDir = path.join(tmpDir, "apps", "app", "public");
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.writeFileSync(path.join(publicDir, "_routes.json"), '\uFEFF{ "include": ["/api/*"] }', "utf8");
+      expect(loadPagesRoutes(tmpDir)).toEqual(["/api/*"]);
+
+      fs.writeFileSync(
+        path.join(tmpDir, "release-manifest.json"),
+        '\uFEFF{ "environment": "staging", "sourceSha": "abc" }',
+        "utf8",
+      );
+      expect(verifyReleaseManifest(tmpDir, undefined, "staging").environment).toBe("staging");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("staging isolation for rate limits and signer stack", () => {
+  it("refuses shared ratelimit namespaces and production signer settings in staging", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const sharedRateLimitConfigs = reviewed.map((entry) =>
+      entry.app === "backend" && entry.worker === "identity" && entry.environment === "Staging"
+        ? {
+            ...entry,
+            file: {
+              ...entry.file,
+              ratelimits: (entry.file.ratelimits ?? []).map((limit, index) =>
+                index === 0 ? { ...limit, namespace_id: "81001" } : limit,
+              ),
+            },
+          }
+        : entry,
+    );
+    expect(findConfigIsolationIssue(sharedRateLimitConfigs)).toContain(
+      "share ratelimit:81001: staging and production must never share a resource",
+    );
+
+    const stagingVars = (vars: Record<string, string>) =>
+      reviewed.map((entry) =>
+        entry.app === "settlement" && entry.worker === "attester" && entry.environment === "Staging"
+          ? { ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars } } }
+          : entry,
+      );
+    expect(findConfigIsolationIssue(stagingVars({ SIGNER_STACK: "production" }))).toContain(
+      'runs staging signer stack "production"',
+    );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
+      'references mainnet marker "base-mainnet"',
+    );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum" }))).toContain(
+      'references mainnet marker "ethereum"',
+    );
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORKS: '["ethereum"]' })),
+    ).toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum-sepolia" })) ?? "",
+    ).not.toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(
+        stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),
+      ),
+    ).toContain('references mainnet marker "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"');
+    expect(findConfigIsolationIssue(stagingVars({ BASE_CHAIN_ID: "0x2105" }))).toContain(
+      "references mainnet chain 0x2105",
+    );
+    expect(findConfigIsolationIssue(stagingVars({ BASE_CHAIN_ID: "08453" }))).toContain(
+      "references mainnet chain 08453",
+    );
   });
 });
 
