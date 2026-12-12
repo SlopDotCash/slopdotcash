@@ -1,5 +1,6 @@
 // spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
 import { classified, type RevisionChanges } from "@repo/backend/revisionChanges";
+import { isIntegrationBranch } from "@repo/contributor/render/fields";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
 import { Result, Schema } from "effect";
@@ -176,8 +177,7 @@ function validAdded(entry: PendingRepository["entry"]): boolean {
     validRepositoryPath(entry.id) &&
     entry.displayName === entry.id &&
     entry.githubUrl === `https://github.com/${entry.id}` &&
-    entry.integrationBranch.length > 0 &&
-    entry.integrationBranch.length <= 255 &&
+    isIntegrationBranch(entry.integrationBranch) &&
     githubIdText.test(entry.githubId) &&
     nodeIdText.test(entry.nodeId)
   );
