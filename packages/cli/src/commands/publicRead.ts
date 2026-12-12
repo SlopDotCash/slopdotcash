@@ -1,6 +1,5 @@
 const readConcurrency = 4;
 export const maxPublicJsonBytes = 16 * 1024 * 1024;
-const encoder = new TextEncoder();
 
 function declaredByteLength(response: Response): number | undefined {
   if (response.headers.get("content-encoding") !== null) return undefined;
@@ -10,7 +9,7 @@ function declaredByteLength(response: Response): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
-export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
+export async function readBytes(origin: string, pathname: string, maxBytes: number): Promise<Uint8Array> {
   const baseOrigin = new URL(origin).origin;
   let target = new URL(pathname, baseOrigin);
   if (target.origin !== baseOrigin) {
@@ -50,9 +49,9 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   }
   const body = response.body;
   if (body === null) {
-    const text = await response.text();
-    if (encoder.encode(text).byteLength > maxBytes) throw tooLarge();
-    return text;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > maxBytes) throw tooLarge();
+    return bytes;
   }
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -77,7 +76,11 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder("utf-8").decode(joined);
+  return joined;
+}
+
+export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
+  return new TextDecoder("utf-8").decode(await readBytes(origin, pathname, maxBytes));
 }
 
 export async function readJson(origin: string, pathname: string, maxBytes = maxPublicJsonBytes): Promise<unknown> {
