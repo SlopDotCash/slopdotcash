@@ -1,0 +1,19 @@
+// spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"
+import { assert, describe, it } from "@effect/vitest";
+import { withoutOwnClaims } from "../src/claims/accrual.vibe";
+
+const citation = 'spec/fees/conversion.md, "A token is converted from the wallet\'s observed balance; native fees only from finalized receipts, and gas top-ups never are"';
+
+describe("own claim transaction identity", () => {
+  it(`a Solana signature differing only by case is not the claim's transaction (${citation})`, () => {
+    const own = { network: "Solana", amounts: new Map(), transactions: new Set(["AbC"]) };
+    const kept = withoutOwnClaims([{ receipt: "abc:0" }, { receipt: "AbC:0" }] as never, own);
+    assert.deepStrictEqual(kept.map((transfer) => transfer.receipt), ["abc:0"]);
+  });
+
+  it(`an EVM hash differing only by case is still the claim's transaction (${citation})`, () => {
+    const own = { network: "Base", amounts: new Map(), transactions: new Set(["0xab"]) };
+    const kept = withoutOwnClaims([{ receipt: "0xAB:0" }] as never, own);
+    assert.deepStrictEqual(kept, []);
+  });
+});
