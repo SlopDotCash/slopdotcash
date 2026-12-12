@@ -470,7 +470,7 @@ const TARGET_EXTRA_MANIFESTS: Partial<Record<TargetLang, readonly string[]>> = {
   rust: ["rust-toolchain.toml", "rust-toolchain"],
   python: [".python-version"],
   solidity: ["remappings.txt", ".gitmodules"],
-  solana: ["rust-toolchain.toml", "codama.json"],
+  solana: ["rust-toolchain.toml", "rust-toolchain", "codama.json"],
 };
 
 const TARGET_MODULES: Partial<Record<TargetLang, { file: string; exportName: string }>> = {

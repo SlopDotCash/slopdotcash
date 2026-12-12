@@ -291,6 +291,7 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     const root = makeProject({
       "Cargo.toml": '[package]\nname = "my-crate"\nversion = "0.1.0"\n',
       "Cargo.lock": "# lock v1\n",
+      "rust-toolchain": "1.85.0\n",
       "src/lib.rs": "pub mod math;\n",
       "src/math.rs": "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
       "tests/calc.rs": "use my_crate::math::add;\n",
@@ -357,10 +358,15 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(fp1.closureFiles).toContain("src/math.rs");
     expect(fp1.trackedFiles).toContain("Cargo.toml");
     expect(fp1.trackedFiles).toContain("Cargo.lock");
+    expect(fp1.trackedFiles).toContain("rust-toolchain");
 
     fs.writeFileSync(path.join(root, "Cargo.lock"), "# lock v2\n", "utf8");
     const fp2 = computeStoryFingerprint(root, stories[0]!);
     expect(fp2.fingerprint).not.toBe(fp1.fingerprint);
+
+    fs.writeFileSync(path.join(root, "rust-toolchain"), "1.86.0\n", "utf8");
+    const fp3 = computeStoryFingerprint(root, stories[0]!);
+    expect(fp3.fingerprint).not.toBe(fp2.fingerprint);
 
     const plan = planQa(root);
     expect(plan.stories).toHaveLength(1);

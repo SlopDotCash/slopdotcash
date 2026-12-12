@@ -14,7 +14,7 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   },
   rust: {
     setup: ["cargo fetch --locked"],
-    setupInputs: ["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml"],
+    setupInputs: ["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml", "rust-toolchain"],
     lazyOutputs: ["target/**", "**/target/**", "gen/traces/**", "**/gen/traces/**"],
     provision: [
       "which sccache || cargo install sccache --locked",
@@ -42,7 +42,7 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   },
   solana: {
     setup: ["cargo fetch --locked"],
-    setupInputs: ["Anchor.toml", "Cargo.toml", "Cargo.lock", "**/Cargo.toml"],
+    setupInputs: ["Anchor.toml", "Cargo.toml", "Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml", "rust-toolchain"],
     lazyOutputs: ["target/**", "**/target/**", "gen/traces/**", "**/gen/traces/**"],
     provision: [
       "which sccache || cargo install sccache --locked",

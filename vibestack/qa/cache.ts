@@ -307,6 +307,7 @@ const STORY_CONFIG_FILES = [
   "vitest.config.cjs",
   "Cargo.toml",
   "rust-toolchain.toml",
+  "rust-toolchain",
   "pyproject.toml",
   "foundry.toml",
   "remappings.txt",

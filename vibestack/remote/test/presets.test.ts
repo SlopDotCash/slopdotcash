@@ -58,7 +58,7 @@ describe("detectTargetPresets & remote layering", () => {
 
     const unlocked = detectTargetPresets(root);
     expect(unlocked.setup).toEqual(["cargo fetch"]);
-    expect(unlocked.setupInputs).toEqual(expect.arrayContaining(["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml"]));
+    expect(unlocked.setupInputs).toEqual(expect.arrayContaining(["Cargo.toml", "Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml", "rust-toolchain"]));
     expect(unlocked.lazyOutputs).toEqual(expect.arrayContaining(["target/**", "**/target/**", "gen/traces/**"]));
     expect(unlocked.provision).toContain("which sccache || cargo install sccache --locked");
     expect(unlocked.provision).toContain("rustup component add clippy rustfmt");
@@ -162,7 +162,7 @@ describe("detectTargetPresets & remote layering", () => {
 
     const unlocked = detectTargetPresets(root);
     expect(unlocked.setup).toEqual(["cargo fetch"]);
-    expect(unlocked.setupInputs).toEqual(expect.arrayContaining(["Anchor.toml", "Cargo.toml", "Cargo.lock"]));
+    expect(unlocked.setupInputs).toEqual(expect.arrayContaining(["Anchor.toml", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rust-toolchain"]));
     expect(unlocked.lazyOutputs).toEqual(expect.arrayContaining(["target/**", "gen/traces/**"]));
     expect(unlocked.provision).toEqual(expect.arrayContaining([
       "which sccache || cargo install sccache --locked",
@@ -444,5 +444,63 @@ describe("polyglot toolchainFingerprint and gen-fast v3", () => {
     expect(tryFastGen(root)).toBe(false);
     fs.writeFileSync(path.join(root, ".spec-cache/check-manifest.json"), JSON.stringify({ ...savedCheck, version: 2 }), "utf8");
     expect(tryFastCheck(root)).toBeUndefined();
+  });
+
+  it("watches the legacy rust-toolchain name in Solana gen manifests and toolchain fingerprints", async () => {
+    const root = makeTempDir("vs-solana-legacy-toolchain-");
+    writeFiles(root, {
+      "vibestack.json": JSON.stringify({
+        spec: {
+          owners: {
+            vault: { dir: "crates/vault", lang: "solana" },
+          },
+        },
+      }),
+      "spec/index.md": "# Vault\n",
+      "spec/vault/index.md": "# Vault Core\n",
+      "Anchor.toml": "[programs.localnet]\nvault = \"11111111111111111111111111111111\"\n",
+      "Cargo.toml": "[workspace]\nmembers = [\"crates/vault\"]\n",
+      "rust-toolchain": "1.85.0\n",
+      "crates/vault/Anchor.toml": "[programs.localnet]\nvault = \"11111111111111111111111111111111\"\n",
+      "crates/vault/Cargo.toml": '[package]\nname = "vault"\nversion = "0.1.0"\n',
+      "crates/vault/rust-toolchain": "1.85.0\n",
+      "crates/vault/gen/vault.rs": "pub struct State;\n",
+      "gen/index.ts": "export const ok = true;\n",
+    });
+
+    const before = genManifestInputs(root);
+    expect(before).toBeDefined();
+    writeFiles(root, { "rust-toolchain": "1.86.0-nightly\n" });
+    const after = genManifestInputs(root);
+    expect(after).toBeDefined();
+    expect(after!.key).not.toBe(before!.key);
+
+    let calls = 0;
+    const mockSolanaBackend: TargetBackend = {
+      id: "solana",
+      label: "Solana",
+      mode: "native-core",
+      extensions: [".rs"],
+      manifestFiles: ["Anchor.toml", "Cargo.toml", "codama.json"],
+      lockFiles: ["Cargo.lock"],
+      ignoreDirs: ["target"],
+      emitOwner: () => ({ files: [] }),
+      typecheck: () => Promise.resolve(undefined),
+      fingerprint: () => {
+        calls++;
+        return Promise.resolve({ id: "solana", version: "solana-test" });
+      },
+    };
+    const fingerprint = () => toolchainFingerprint({
+      formal: false,
+      root,
+      targets: ["solana"],
+      resolveTarget: (lang) => (lang === "solana" ? mockSolanaBackend : undefined),
+    });
+    await fingerprint();
+    expect(calls).toBe(1);
+    writeFiles(root, { "crates/vault/rust-toolchain": "1.87.0-nightly\n" });
+    await fingerprint();
+    expect(calls).toBe(2);
   });
 });
