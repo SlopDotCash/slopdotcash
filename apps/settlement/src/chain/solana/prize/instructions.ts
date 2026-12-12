@@ -180,7 +180,7 @@ export function createPrize(args: {
   const windowStart = i64(args.windowStart);
   const windowEnd = i64(args.windowEnd);
   const payoutDeadline = i64(args.payoutDeadline);
-  if (windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined || !inU64(args.statedAmount) || !(args.rule in PRIZE_RULES)) return refused("outsideRange");
+  if (windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined || !inU64(args.statedAmount) || !Object.hasOwn(PRIZE_RULES, args.rule)) return refused("outsideRange");
   const prize = at.prize(args.owner, args.prizeId);
   return call(at, "create_prize", [
     meta(args.owner, true, true),
