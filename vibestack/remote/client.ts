@@ -998,14 +998,22 @@ async function upstreamOf(worktree: Worktree): Promise<string | null> {
   return listed.split("\n").find((line) => line.startsWith("-"))?.slice(1) ?? null;
 }
 
-/** Says which submodules hold changes the box will not see: it checks out their committed state. */
+/** Submodules whose checkout moved off the recorded commit or whose files changed: the box checks out their committed state, so it will not see those changes. Gitlink paths come from `ls-files -z`, since `submodule status` separates its fields with spaces and a path may contain them. */
+export async function changedSubmodules(worktreePath: string): Promise<string[]> {
+  if (!exists(worktreePath, ".gitmodules")) return [];
+  const listed = (await git(worktreePath, ["ls-files", "-s", "-z"])).toString();
+  const paths = listed.split("\0").flatMap((entry) => {
+    const tab = entry.indexOf("\t");
+    return tab > 0 && entry.startsWith("160000 ") ? [entry.slice(tab + 1)] : [];
+  });
+  if (!paths.length) return [];
+  const changed = (await git(worktreePath, ["--literal-pathspecs", "diff", "--name-only", "-z", "--ignore-submodules=none", "HEAD", "--", ...paths])).toString();
+  return changed.split("\0").filter(Boolean);
+}
+
 async function noteSubmodules(worktree: Worktree) {
-  if (!exists(worktree.path, ".gitmodules")) return;
-  const paths = (await git(worktree.path, ["submodule", "status"])).toString().split("\n").flatMap((line) => line.slice(1).trim().split(" ")[1] ?? []);
-  if (!paths.length) return;
-  // Lists a submodule whose checkout moved off the recorded commit (`+` in its status) or whose files changed.
-  const changed = (await git(worktree.path, ["diff", "--name-only", "--ignore-submodules=none", "HEAD", "--", ...paths])).toString().trim();
-  if (changed) note(`uncommitted changes in ${changed.split("\n").join(", ")} are not sent to the box`);
+  const changed = await changedSubmodules(worktree.path);
+  if (changed.length) note(`uncommitted changes in ${changed.join(", ")} are not sent to the box`);
 }
 
 const SWEEP_EVERY_MS = 6 * 3_600_000;
