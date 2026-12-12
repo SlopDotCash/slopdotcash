@@ -658,3 +658,25 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("run263a app-dir base path", () => {
+  it("asks under the base path when the base url has no trailing slash", async () => {
+    const server = http.createServer((req, res) => {
+      if (req.url === `/app/${APP_DIR_PATH}`) {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end("/tmp/based-app");
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    try {
+      expect(await appDirAt(`http://127.0.0.1:${port}/app`)).toBe("/tmp/based-app");
+    } finally {
+      server.close();
+    }
+  });
+});
