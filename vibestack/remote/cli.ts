@@ -81,13 +81,9 @@ const option = (args: string[], name: string) => {
   if (value === undefined) throw new Error(`${name} needs a value`);
   return value;
 };
-// A numeric option is validated before anything is saved, installed or probed: Number("abc")
-// is NaN, which JSON stores as null, so an unvalidated --port silently became the default
-// port 22 and an unvalidated --idle-minutes silently became the default idle time.
 const wholeOption = (args: string[], name: string, min: number, max: number, label: string) => {
   if (!args.includes(name)) return undefined;
-  const raw = option(args, name);
-  const value = raw === undefined ? NaN : Number(raw);
+  const value = Number(option(args, name));
   if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${name} is ${label}`);
   return value;
 };
