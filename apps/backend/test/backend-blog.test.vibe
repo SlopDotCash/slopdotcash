@@ -99,7 +99,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     ], [[400, "invalid_post"], [409, "slug_fixed"]])
     const edited = try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", [...body, { kind: "list", ordered: false, items: ["Find work", "Ship it"] }]), revision: 3 }, as: admin })
     try same([edited.status, post(edited).status, post(edited).revision], [200, "published", 4])
-    try same((post(try area.request(`${publicPosts}/agents-explained`, {})).body as ReadonlyArray<unknown>).length, 3)
+    const reread = try area.request(`${publicPosts}/agents-explained`, {})
+    try same([(post(reread).body as ReadonlyArray<unknown>).length, reread.headers["cache-control"], (try area.request(publicPosts, {})).headers["cache-control"]], [3, "no-store", "no-store"])
 
     const withdrawn = try area.request(`${managePosts}/${id}/actions`, { json: { action: "withdraw", revision: 4, publishAt: null }, as: admin })
     try same([withdrawn.status, post(withdrawn).status, code(try area.request(`${publicPosts}/agents-explained`, {}))], [200, "withdrawn", [404, "not_found"]])

@@ -5,7 +5,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
-import { blogReadsOf, documents } from "../src/worker/document.vibe"
+import { blogReadsOf, documents, type BlogReads } from "../src/worker/document.vibe"
 import pagesWorker, { type PagesEnv } from "../src/worker/pages.vibe"
 import { pageRequest, postings, publicFile, redirectOf, shellAssets, shellSource, stubCaches, xmlOf } from "./support/served.ts"
 
@@ -216,6 +216,12 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
   try Effect.try(() => assert.deepStrictEqual(
     [missing, scheduled, withdrawnPost, plain, index].map((html) => [count(html, noindex), count(html, 'rel="canonical"')]),
     [[1, 0], [1, 0], [1, 0], [0, 1], [0, 1]],
+  ))
+  const unread: BlogReads = { head: () => Effect.succeed(undefined), file: () => Effect.succeed(undefined) }
+  const outage = try Effect.promise(() => documents(shellAssets(), "local", undefined, unread).fetch(pageRequest("/blog/plain-post")).then((response) => response.text()))
+  try Effect.try(() => assert.deepStrictEqual(
+    [outage.includes("<title>Slop: ship and maintain open source</title>"), count(outage, 'href="https://slop.cash/"'), count(outage, "/blog/plain-post"), count(outage, noindex)],
+    [true, 1, 0, 0],
   ))
   const revalidated = { headers: { "if-none-match": '"shell"' } }
   const post = try blogFile("/blog/plain-post", "local", revalidated)

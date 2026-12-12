@@ -11,6 +11,7 @@ export interface UploadedPart {
 export interface MultipartUpload {
   uploadPart(partNumber: number, value: Uint8Array): Promise<UploadedPart>
   complete(parts: ReadonlyArray<UploadedPart>): Promise<R2Object>
+  abort(): Promise<void>
 }
 
 export interface ByteRange {
@@ -38,6 +39,7 @@ export service BlogMedia {
   begin(key: string, contentType: string): string!MediaUnavailable
   part(key: string, uploadId: string, partNumber: number, bytes: Uint8Array): string!MediaUnavailable
   finish(key: string, uploadId: string, parts: ReadonlyArray<UploadedPart>): number!MediaUnavailable
+  abort(key: string, uploadId: string): void!MediaUnavailable
   size(key: string): (number | undefined)!MediaUnavailable
   open(key: string, range: ByteRange | undefined): (OpenedMedia | undefined)!MediaUnavailable
 }
@@ -53,6 +55,7 @@ export function blogMedia(binding: MediaBucket | undefined) {
       begin: (key) => missing("begin", key),
       part: (key) => missing("part", key),
       finish: (key) => missing("finish", key),
+      abort: (key) => missing("abort", key),
       size: (key) => missing("size", key),
       open: (key) => missing("open", key),
     })
@@ -70,6 +73,7 @@ export function blogMedia(binding: MediaBucket | undefined) {
       tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).complete(parts), catch: failed("finish", key) }),
       (stored) => stored.size,
     ),
+    abort: (key, uploadId) => tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).abort(), catch: failed("abort", key) }),
     size: (key) => Effect.map(
       tryPromise({ try: () => binding.head(key), catch: failed("size", key) }),
       (found) => found === null ? undefined : found.size,

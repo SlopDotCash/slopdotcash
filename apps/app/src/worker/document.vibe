@@ -215,7 +215,7 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
   const sponsor = cash && sponsorPage(pathname)
   const post = slug === undefined || request.method !== "GET" ? undefined : try blog.head(slug)
-  const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor ? addressHead(pathname, search) : undefined
+  const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor && slug === undefined ? addressHead(pathname, search) : undefined
   const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withHead(html, head)
   const headers = documentHeaders(response, !cash)
   if (request.method === "HEAD") return document(response, headers)
