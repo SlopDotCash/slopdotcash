@@ -21,4 +21,8 @@ test("cn merges every token-named utility group", () => {
   expect(cn("shadow-panel", "shadow-glow")).toBe("shadow-glow");
   expect(cn("rounded-chip", "rounded-card")).toBe("rounded-card");
   expect(cn("drop-shadow-sm", "drop-shadow-lg")).toBe("drop-shadow-lg");
+  expect(cn("p-safe-top", "p-4")).toBe("p-4");
+  expect(cn("pt-safe-top", "pt-2")).toBe("pt-2");
+  expect(cn("outline-focus", "outline-4")).toBe("outline-4");
+  expect(cn("outline-offset-focus", "outline-offset-2")).toBe("outline-offset-2");
 });

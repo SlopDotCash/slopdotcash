@@ -14,8 +14,14 @@ const twMerge = extendTailwindMerge({
       text: names("text"), radius: names("rounded"), shadow: names("shadow"), blur: names("blur"), animate: names("animate"),
       font: names("font"), "font-weight": names("weight"), leading: names("leading"), tracking: names("tracking"),
       ease: motionNames("ease"),
+      // generate.ts always emits --spacing-safe-<side> for the four sides, plus any tokens.safe sides.
+      spacing: ["safe-top", "safe-bottom", "safe-left", "safe-right", ...names("safe").map((side) => `safe-${side}`)],
     },
-    classGroups: { z: [{ z: names("z") }], duration: [{ duration: motionNames("duration") }] },
+    classGroups: {
+      z: [{ z: names("z") }], duration: [{ duration: motionNames("duration") }],
+      // generate.ts emits --outline-width-focus / --outline-offset-focus from tokens.focus.
+      "outline-w": [{ outline: ["focus"] }], "outline-offset": [{ "outline-offset": ["focus"] }],
+    },
   },
 });
 
