@@ -319,4 +319,27 @@ describe("verifyDeploymentEndpoints origin confinement and probe validation", ()
     );
     expect(receipt.ok).toBe(true);
   });
+
+  it("reads a commit SHA from a +json body, and not from a neighbouring media type", async () => {
+    const probe = (contentType: string) =>
+      verifyDeploymentEndpoints(
+        "https://preview.slop.cash",
+        [{ path: "/health", expectedCommitSha: "abcdef1" }],
+        {
+          maxAttempts: 1,
+          throwOnFailure: false,
+          fetch: () =>
+            Promise.resolve(
+              new Response(JSON.stringify({ commitSha: "abcdef1234567890" }), {
+                status: 200,
+                headers: { "content-type": contentType },
+              }),
+            ),
+        },
+      );
+    expect((await probe("application/json")).ok).toBe(true);
+    expect((await probe("application/vnd.api+json; charset=utf-8")).ok).toBe(true);
+    expect((await probe("application/jsonl")).ok).toBe(false);
+    expect((await probe('text/plain; note="application/json"')).ok).toBe(false);
+  });
 });

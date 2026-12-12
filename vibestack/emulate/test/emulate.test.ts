@@ -2174,4 +2174,31 @@ describe("emulate/hardening", () => {
     expect(verJson.manifestEntry).toBeUndefined();
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
   });
+
+  it("reads a request body by its media type essence, including +json suffix types", async () => {
+    const srv = await createEmulatorServer<Record<string, never>>({
+      createInitial: () => ({}),
+      onRequest: async (req, res) => sendJson(res, 200, { body: req.body ?? null }),
+    });
+    runningServers.push(srv);
+    const post = async (contentType: string, body: string) => {
+      const res = await fetch(`${srv.origin}/echo`, { method: "POST", headers: { "content-type": contentType }, body });
+      return (await res.json()) as { body: unknown };
+    };
+    // JSON media types: subtype json or a +json suffix, parameters and case aside.
+    expect(await post("application/json", "42")).toEqual({ body: 42 });
+    expect(await post("application/json; charset=utf-8", "42")).toEqual({ body: 42 });
+    expect(await post("Application/VND.API+JSON; charset=utf-8", "42")).toEqual({ body: 42 });
+    expect(await post("application/problem+json", '"oops"')).toEqual({ body: "oops" });
+    expect(await post("application/ld+json", "true")).toEqual({ body: true });
+    expect(await post("text/json", "42")).toEqual({ body: 42 });
+    // Neighbouring types are not JSON, wherever the substring appears.
+    expect(await post("application/jsonl", "42")).toEqual({ body: "42" });
+    expect(await post("application/json-seq", "42")).toEqual({ body: "42" });
+    expect(await post('text/plain; note="application/json"', "42")).toEqual({ body: "42" });
+    // The form type is its essence too, not a substring of a longer subtype.
+    expect(await post("application/x-www-form-urlencoded", "a=1&b=two+words")).toEqual({ body: { a: "1", b: "two words" } });
+    expect(await post("application/x-www-form-urlencoded; charset=UTF-8", "a=1")).toEqual({ body: { a: "1" } });
+    expect(await post("application/x-www-form-urlencoded2", "a=1")).toEqual({ body: "a=1" });
+  });
 });

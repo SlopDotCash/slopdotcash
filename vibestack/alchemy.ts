@@ -504,6 +504,15 @@ function stripRequestBodyHeaders(headers: Readonly<Record<string, string>>): Rec
   return out;
 }
 
+/** A JSON media type: subtype `json` or a `+json` structured syntax suffix (RFC 6839), parameters dropped. */
+function isJsonMediaType(contentType: string): boolean {
+  const essence = contentType.split(";", 1)[0]!.trim().toLowerCase();
+  const slash = essence.indexOf("/");
+  if (slash <= 0) return false;
+  const subtype = essence.slice(slash + 1);
+  return subtype === "json" || (subtype.length > "+json".length && subtype.endsWith("+json"));
+}
+
 function validateProbeResponse(
   check: EndpointCheck,
   method: "GET" | "HEAD" | "POST",
@@ -530,7 +539,7 @@ function validateProbeResponse(
   const fallbackSha = defaultCommitSha && defaultCommitSha.trim().length > 0 ? defaultCommitSha : undefined;
   const expectedSha = check.expectedCommitSha ?? (check.expectJson ? fallbackSha : undefined);
   let parsedJson: unknown;
-  const isJsonContentType = headers.get("content-type")?.toLowerCase().includes("application/json") === true;
+  const isJsonContentType = isJsonMediaType(headers.get("content-type") ?? "");
   const needsJson =
     check.expectJson !== undefined
     || (method !== "HEAD" && expectedSha !== undefined && isJsonContentType);
