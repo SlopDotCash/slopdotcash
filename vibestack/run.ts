@@ -22,6 +22,12 @@ const OUTPUT_LIMIT = 1 << 28;
 const TOOL_TIMEOUT = 60 * 60 * 1000;
 /** How often a running tool's processor time is read: each minute. */
 const WATCH = 60 * 1000;
+/**
+ * Tools that only compute, and wait on nothing but the solvers they started. Dafny waits forever for a solver the kernel
+ * has killed, as when memory runs out, so a minute in which such a tool and its solvers use no processor stops it at any
+ * time, not only after TOOL_TIMEOUT.
+ */
+const COMPUTING_TOOLS = new Set(["dafny"]);
 const ACCOUNTING_TIMEOUT = 5_000;
 
 /** The executable named `name` that the PATH finds first. */
@@ -792,7 +798,7 @@ async function inSlot(cancellation: AbortSignal | undefined, priority: Priority,
  * canceled is stopped: `child`'s group is killed and `end` called. Its processor time counts from when it started, or,
  * for a worker that did other work before (`serve`), from the first reading.
  */
-function supervise(child: ChildProcess, name: string, cancellation: AbortSignal | undefined, end: () => void, fromFirstReading = false) {
+function supervise(child: ChildProcess, name: string, cancellation: AbortSignal | undefined, end: () => void, fromFirstReading = false, idleAfter = TOOL_TIMEOUT) {
   const started = Date.now();
   const output = { stdout: "", stderr: "" };
   let stopped: string | undefined;
@@ -811,6 +817,7 @@ function supervise(child: ChildProcess, name: string, cancellation: AbortSignal 
   const counted = (reading: CpuReading | undefined): CpuReading | undefined => reading && { ...reading, seconds: reading.seconds - (base ??= reading.seconds) };
   let lastComplete: { seconds: number; since: number } | undefined;
   let observedAt = started;
+  let sampledAt = started;
   const partialHigh = new Map<number, number>();
   const observe = (sample: CpuReading | undefined, now: number) => {
     if (!sample) return;
@@ -831,16 +838,22 @@ function supervise(child: ChildProcess, name: string, cancellation: AbortSignal 
     const now = Date.now(), ran = now - started;
     const sample: CpuReading | undefined = WINDOWS ? { seconds: ran / 1000, complete: true } : counted(reading);
     observe(sample, now);
+    // Readings further apart than the timer allows span a suspended machine, in which nothing used the processor.
+    const resumed = now - sampledAt > 2.5 * WATCH;
+    sampledAt = now;
     if (!sample?.complete) lastComplete = undefined;
-    else if (lastComplete?.seconds !== sample.seconds) lastComplete = { seconds: sample.seconds, since: now };
+    else if (lastComplete?.seconds !== sample.seconds || resumed) lastComplete = { seconds: sample.seconds, since: now };
     const over = (sample?.seconds ?? 0) * 1000 > TOOL_TIMEOUT;
-    const idle = ran > TOOL_TIMEOUT && lastComplete !== undefined && now - lastComplete.since >= WATCH;
+    const idle = ran > idleAfter && lastComplete !== undefined && now - lastComplete.since >= WATCH;
     if (!over && !idle && now - observedAt <= TOOL_TIMEOUT) return;
     const confirmed = WINDOWS ? sample : counted(await retry.confirm());
     if (!watched.has(child)) return;
     observe(confirmed, Date.now());
     if (over && confirmed && confirmed.seconds * 1000 > TOOL_TIMEOUT) stop(`used more than ${minutes} minutes of processor time`, retry.cleanupTable());
-    else if (idle && confirmed?.complete && confirmed.seconds === sample?.seconds) stop(`ran for more than ${minutes} minutes, the last minute without the processor,`, retry.cleanupTable());
+    else if (idle && confirmed?.complete && confirmed.seconds === sample?.seconds) {
+      stop(idleAfter < TOOL_TIMEOUT ? "used no processor for a minute, its solvers included,"
+        : `ran for more than ${minutes} minutes, the last minute without the processor,`, retry.cleanupTable());
+    }
     else if (Date.now() - observedAt > TOOL_TIMEOUT) stop(`had no complete processor accounting or measurable progress for ${minutes} minutes`, retry.cleanupTable());
   });
   const take = (stream: "stdout" | "stderr", chunk: string) => {
@@ -875,7 +888,8 @@ export function quoteCmdArg(a: string): string {
  * is an error; one that writes too much, runs too long or is killed by a signal is stopped, and `stopped` says so.
  */
 export function exec(exe: string, args: string[] | ((slots: number) => string[]), cwd: string, env?: NodeJS.ProcessEnv, input?: string | Uint8Array, cancellation?: AbortSignal, priority: Priority = 1, slotOptions?: SlotOptions): Promise<Outcome> {
-  const leaf = LEAF_TOOLS.has(path.basename(exe).replace(/\.(?:cmd|exe)$/i, "").toLowerCase());
+  const tool = path.basename(exe).replace(/\.(?:cmd|exe)$/i, "").toLowerCase();
+  const leaf = LEAF_TOOLS.has(tool);
   const options: SlotOptions = { global: slotOptions?.global ?? leaf, slots: slotOptions?.slots };
   const memKey = slotOptions?.memoryKey ?? memoryKey(exe, args);
   return leaseFor(memKey, cancellation, (held) => inSlot(cancellation, priority, (granted) => new Promise((resolve, reject) => {
@@ -889,7 +903,7 @@ export function exec(exe: string, args: string[] | ((slots: number) => string[])
     const run = supervise(child, path.basename(exe).replace(/\.cmd$/, ""), cancellation, () => {
       child.stdout.destroy();
       child.stderr.destroy();
-    });
+    }, false, COMPUTING_TOOLS.has(tool) ? 0 : TOOL_TIMEOUT);
     for (const stream of ["stdout", "stderr"] as const) child[stream].setEncoding("utf8").on("data", (chunk: string) => run.take(stream, chunk));
     child.once("error", (error) => {
       run.close();
