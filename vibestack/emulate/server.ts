@@ -1167,10 +1167,23 @@ export function tryParseJsonHeuristic(
   }
 }
 
+/** The media type essence of a Content-Type header: lowercased, parameters dropped. */
+function mediaTypeEssence(contentType: string): string {
+  return contentType.split(";", 1)[0]!.trim().toLowerCase();
+}
+
+/** A JSON media type: subtype `json` or a `+json` structured syntax suffix (RFC 6839). */
+function isJsonMediaType(contentType: string): boolean {
+  const essence = mediaTypeEssence(contentType);
+  const slash = essence.indexOf("/");
+  if (slash <= 0) return false;
+  const subtype = essence.slice(slash + 1);
+  return subtype === "json" || (subtype.length > "+json".length && subtype.endsWith("+json"));
+}
+
 function parseRawBody(rawBody: string, contentType: string): unknown {
   if (rawBody.trim() === "") return undefined;
-  const lower = contentType.toLowerCase();
-  if (lower.includes("application/x-www-form-urlencoded")) {
+  if (mediaTypeEssence(contentType) === "application/x-www-form-urlencoded") {
     const form: Record<string, string> = {};
     for (const [key, value] of new URLSearchParams(rawBody)) {
       if (FORBIDDEN_KEYS.has(key)) continue;
@@ -1179,7 +1192,7 @@ function parseRawBody(rawBody: string, contentType: string): unknown {
     return form;
   }
   return tryParseJsonHeuristic(rawBody, {
-    forceJson: lower.includes("application/json"),
+    forceJson: isJsonMediaType(contentType),
     stripForbidden: true,
   });
 }
