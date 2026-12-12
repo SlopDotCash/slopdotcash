@@ -658,3 +658,33 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard null module file (run265)", () => {
+  it("finds a loaded vibe module by its id when the graph file is null", () => {
+    const dir = makeTempDir("vibestack-vite-null-file-");
+    const entry = path.join(dir, "entry.vibe");
+    fs.writeFileSync(entry, 'import { h } from "./helper.ts";\nexport const e = h;\n');
+    fs.writeFileSync(path.join(dir, "helper.ts"), "export const h = 1;\n");
+    fs.writeFileSync(path.join(dir, "unrelated.ts"), "export const u = 1;\n");
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => "export const e = 1;\n",
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({
+      environments: {
+        client: { moduleGraph: { idToModuleMap: new Map([[entry, { id: `${entry}?import`, file: null, importers: [] }]]) } },
+      },
+    });
+    const watch = vibePlugin.watchChange as (id: string, change: { event: string }) => void;
+    watch(path.join(dir, "helper.ts"), { event: "update" });
+    watch(path.join(dir, "unrelated.ts"), { event: "update" });
+    expect(seen).toEqual(["helper.ts"]);
+  });
+});
