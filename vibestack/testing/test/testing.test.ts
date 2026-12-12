@@ -555,5 +555,9 @@ describe("wantsBrowserProject explicit disable", () => {
     expect(wantsBrowserProject(["vitest", "run", "--browser"])).toBe(true);
     expect(wantsBrowserProject(["vitest", "run", "--browser.name=chromium"])).toBe(true);
     expect(wantsBrowserProject(["vitest", "run", "--project=browser", "--browser=false"])).toBe(false);
+    // browser.name after an explicit disable must not re-enable the project.
+    expect(wantsBrowserProject(["vitest", "run", "--browser=false", "--browser.name=chromium"])).toBe(false);
+    expect(wantsBrowserProject(["vitest", "run", "--browser.name=chromium", "--browser=false"])).toBe(false);
+    expect(wantsBrowserProject(["vitest", "run", "--browser.enabled=false", "--browser.name=chromium"])).toBe(false);
   });
 });

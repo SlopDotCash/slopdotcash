@@ -21,11 +21,13 @@ export function wantsBrowserProject(argv: readonly string[]): boolean {
   if (!argv.some((arg) => /vitest/i.test(arg))) return true;
   let explicit: boolean | undefined;
   let projectWants = false;
+  let browserOptions = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--browser") explicit = true;
     else if (arg.startsWith("--browser=")) explicit = arg.slice("--browser=".length) !== "false";
-    else if (arg.startsWith("--browser.")) explicit = !/^--browser\.enabled=false$/.test(arg);
+    else if (arg.startsWith("--browser.enabled=")) explicit = arg.slice("--browser.enabled=".length) !== "false";
+    else if (arg.startsWith("--browser.")) browserOptions = true;
     else if (arg === "--project" || arg === "-p") {
       const value = argv[++i];
       if (value && value !== "node" && value !== "!browser") projectWants = true;
@@ -34,7 +36,7 @@ export function wantsBrowserProject(argv: readonly string[]): boolean {
       if (value && value !== "node" && value !== "!browser") projectWants = true;
     }
   }
-  return explicit ?? projectWants;
+  return explicit ?? (projectWants || browserOptions);
 }
 
 const CONDITIONS = new Set(["node", "import", "require", "module-sync", "module", "development", "default"]);
