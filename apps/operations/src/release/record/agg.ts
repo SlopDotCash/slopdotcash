@@ -305,11 +305,11 @@ export function aggregateDisclosure(dInput: unknown) {
     .filter((time) => time !== "")
     .sort();
   return {
-    projectId: asString(d.projectId),
-    month: asString(d.contributionMonth),
-    status: asString(d.status),
-    network: asString(d.network),
-    asset: asString(d.asset),
+    projectId: asString(d.projectId).trim(),
+    month: asString(d.contributionMonth).trim(),
+    status: asString(d.status).trim(),
+    network: asString(d.network).trim(),
+    asset: asString(d.asset).trim(),
     capUsdc: usdc(basis.capMinor),
     allocatedUsdc: usdc(totals.allocatedMinor),
     paidUsdc: usdc(totals.observedAmountMinor),
@@ -440,9 +440,9 @@ export function aggregateProposal(prInput: unknown) {
   const pr = asRecord(prInput) ?? {};
   const totals = asRecord(pr.totals) ?? {};
   return {
-    projectId: asString(pr.projectId),
-    cycleId: asString(pr.cycleId),
-    status: asString(pr.status),
+    projectId: asString(pr.projectId).trim(),
+    cycleId: asString(pr.cycleId).trim(),
+    status: asString(pr.status).trim(),
     allocations: asArray(pr.allocations).length,
     capUsdc: usdc(pr.capMinor),
     suggestedUsdc: usdc(totals.suggestedMinor),
