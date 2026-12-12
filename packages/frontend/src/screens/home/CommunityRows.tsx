@@ -5,7 +5,7 @@ import { useState } from "react";
 import { communityPageSize } from "../../../gen/frontend__poolListing.ts";
 import { pageRows, usePages } from "../points/pages.ts";
 import { homeCardView, homeDescription, imageOf, type ListedProject } from "./listing.ts";
-import { FundingTags, tierTitle } from "./ProjectCards.tsx";
+import { FundingTags } from "./ProjectCards.tsx";
 
 const avatar = "size-11 shrink-0 rounded-avatar bg-popover";
 
@@ -65,16 +65,13 @@ export function CommunityRows({ projects }: CommunityRowsProps) {
   const [pages, send] = usePages(1, projects.length, communityPageSize);
   if (projects.length === 0) return null;
   return (
-    <section aria-labelledby="community-projects">
-      <h3 id="community-projects" className={tierTitle}>
-        Community
-      </h3>
+    <>
       <ul className="border-t border-border">
         {pageRows(projects, pages, communityPageSize).map((project) => (
           <CommunityRow key={project.id} project={project} />
         ))}
       </ul>
       <Pagination className="mt-8" state={pages} onSend={send} label="Community project pages" pageLabel={(page, count) => `${page} / ${count}`} />
-    </section>
+    </>
   );
 }

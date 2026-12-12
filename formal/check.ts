@@ -110,7 +110,7 @@ for (const model of models) {
   const entry = reconciliation[name]
   if (!entry) { gap("formal/legacy-reconciliation.json", `${name} has no reconciliation`); continue }
   for (const [kind, expected, given] of [["action", model.actions.filter((action) => !generic.has(action)), entry.actions ?? {}], ["scenario", model.scenarios, entry.scenarios ?? {}]] as const) {
-    for (const item of expected) if (!(item in given)) gap("formal/legacy-reconciliation.json", `${name} ${kind} ${item} is not reconciled`)
+    for (const item of expected) if (!Object.hasOwn(given, item)) gap("formal/legacy-reconciliation.json", `${name} ${kind} ${item} is not reconciled`)
     for (const [item, r] of Object.entries(given)) {
       const at = `${name} ${kind} ${item}`
       if (!expected.includes(item)) { gap("formal/legacy-reconciliation.json", `${at} is not in the model`); continue }

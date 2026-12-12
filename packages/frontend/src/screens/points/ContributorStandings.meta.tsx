@@ -23,10 +23,10 @@ export const meta: ComponentMeta<ContributorStandingsProps> = {
     NotCollected: async () => {
       await expect(screen.queryByText(/Counts work through/u)).toBeNull();
     },
-    // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
+    // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
     Default: async () => {
       await expect(screen.getAllByRole("row")).toHaveLength(3);
-      await expect(screen.queryByText("bob")).toBeNull();
+      await expect([screen.queryByText("bob"), screen.queryByText("LalaLune")]).toEqual([null, null]);
     },
     // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
     Lifetime: async () => {

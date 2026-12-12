@@ -1,9 +1,11 @@
-// spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
 import { defaultSeasonCapBasisPoints, type ToolRow } from "@repo/points/kernels/seasons";
 import { Alert, Button, Metric, MetricGrid, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Trophy } from "lucide-react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
+import { noRankedContributorsText } from "../../../gen/frontend__projections.ts";
+import { publicStandings } from "../../projections/standings.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadSeasons, type SeasonTable } from "../../reads/seasons.vibe";
 import { Chip } from "../admin/parts.tsx";
@@ -67,6 +69,7 @@ function ToolTable({ title, heading, rows }: { title: string; heading: string; r
 }
 
 function SeasonSection({ table }: { table: SeasonTable }) {
+  const members = publicStandings(table.members);
   const span = table.season.fromMonth === table.season.throughMonth
     ? formatMonth(table.season.fromMonth)
     : `${formatMonth(table.season.fromMonth)} – ${formatMonth(table.season.throughMonth)}`;
@@ -80,7 +83,7 @@ function SeasonSection({ table }: { table: SeasonTable }) {
       </div>
       <MetricGrid>
         <Metric label="Opted-in projects" value={table.projects.length} />
-        <Metric label="Ranked members" value={table.members.length} />
+        <Metric label="Ranked members" value={members.length} />
         <Metric label="Per-project cap rule" value={`${defaultSeasonCapBasisPoints / 100}%`} />
       </MetricGrid>
       <div className="flex flex-wrap gap-2">
@@ -92,8 +95,8 @@ function SeasonSection({ table }: { table: SeasonTable }) {
       </div>
       <div className="flex flex-col gap-3">
         <h3 className="text-base font-semibold text-foreground">Standings by accepted-work Points</h3>
-        {table.members.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No accepted-work Points recorded for opted-in projects in this season yet.</p>
+        {members.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{table.members.length > 0 ? noRankedContributorsText : "No accepted-work Points recorded for opted-in projects in this season yet."}</p>
         ) : (
           <Table label={`${table.season.id}: contributors ranked by Points`}>
             <TableHeader>
@@ -104,7 +107,7 @@ function SeasonSection({ table }: { table: SeasonTable }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {table.members.map((member) => (
+              {members.map((member) => (
                 <TableRow key={member.actor.id}>
                   <TableCell className="font-mono text-xs tabular-nums">{member.rank}</TableCell>
                   <TableCell className="whitespace-nowrap">

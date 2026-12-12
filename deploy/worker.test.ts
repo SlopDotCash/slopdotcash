@@ -222,6 +222,22 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
         ALCHEMY_STATE_STORE: "cloudflare",
       }),
     ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(describeSlopStateBackend(stagingTarget, {})).toEqual({ kind: "local" });
+    expect(
+      describeSlopStateBackend(prodTarget, {
+        CLOUDFLARE_ACCOUNT_ID: "acct-test",
+        ALCHEMY_STATE_STORE: " Cloudflare ",
+      }),
+    ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(() =>
+      describeSlopStateBackend(stagingTarget, { ...r2Env, R2_STATE_SECRET_ACCESS_KEY: " " }),
+    ).toThrow(/R2_STATE_SECRET_ACCESS_KEY/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { R2_STATE_BUCKET: "slop-state" }),
+    ).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { ALCHEMY_STATE_STORE: "r2" }),
+    ).toThrow(/ALCHEMY_STATE_STORE/);
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
 
@@ -287,6 +303,26 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
   });
 });
 
+describe("staging route isolation", () => {
+  it("refuses a staging route that shares a production route under another spelling", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const productionRoute = reviewed
+      .filter((entry) => entry.environment === "Production" && !entry.template)
+      .flatMap((entry) => entry.file.routes ?? [])
+      .map((route) => route.pattern)
+      .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
+    expect(productionRoute).toBeDefined();
+    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+      const sharingRoute = reviewed.map((entry) =>
+        entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
+          ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
+          : entry,
+      );
+      expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
+    }
+  });
+});
+
 describe("reviewed config loading", () => {
   it("loads reviewed configs written as JSONC with trailing commas", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-jsonc-test-"));
@@ -312,6 +348,36 @@ describe("reviewed config loading", () => {
       expect(reviewed[0]?.file.vars?.NOTE).toBe("keep ,} and // here");
       fs.writeFileSync(configPath, '{"name":"x-staging","vars":{"A":1/**/2}}', "utf8");
       expect(() => loadReviewedConfigs(tmpDir)).toThrow();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("loads reviewed configs, Pages routes, and a release manifest written with a BOM", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bom-test-"));
+    try {
+      const wranglerDir = path.join(tmpDir, "apps", "x", "wrangler");
+      fs.mkdirSync(wranglerDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(wranglerDir, "x.staging.jsonc"),
+        '\uFEFF{ "name": "x-staging", "vars": { "SLOP_ENVIRONMENT": "staging" } }',
+        "utf8",
+      );
+      const reviewed = loadReviewedConfigs(tmpDir);
+      expect(reviewed).toHaveLength(1);
+      expect(reviewed[0]?.file.name).toBe("x-staging");
+
+      const publicDir = path.join(tmpDir, "apps", "app", "public");
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.writeFileSync(path.join(publicDir, "_routes.json"), '\uFEFF{ "include": ["/api/*"] }', "utf8");
+      expect(loadPagesRoutes(tmpDir)).toEqual(["/api/*"]);
+
+      fs.writeFileSync(
+        path.join(tmpDir, "release-manifest.json"),
+        '\uFEFF{ "environment": "staging", "sourceSha": "abc" }',
+        "utf8",
+      );
+      expect(verifyReleaseManifest(tmpDir, undefined, "staging").environment).toBe("staging");
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -350,6 +416,15 @@ describe("staging isolation for rate limits and signer stack", () => {
     expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
       'references mainnet marker "base-mainnet"',
     );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum" }))).toContain(
+      'references mainnet marker "ethereum"',
+    );
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORKS: '["ethereum"]' })),
+    ).toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum-sepolia" })) ?? "",
+    ).not.toContain('references mainnet marker "ethereum"');
     expect(
       findConfigIsolationIssue(
         stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),

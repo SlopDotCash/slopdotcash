@@ -258,8 +258,9 @@ function framed(response: HttpClientResponse.HttpClientResponse, bytes: Uint8Arr
   if (response.status === 206 && range === undefined) return { bytes, complete: false, lengthError: "HTTP 206 response omitted a valid Content-Range header", totalBytes: undefined }
   const expected = range === undefined ? declared : range.end + 1
   const totalBytes = range?.total ?? declared
+  if (declared !== undefined && range !== undefined && declared !== range.end + 1) return { bytes, complete: false, lengthError: "Content-Length does not match Content-Range", totalBytes }
   if (expected !== undefined && ((streamEnded && expected !== bytes.length) || expected < bytes.length)) return { bytes, complete: false, lengthError: "declared response length does not match the received bytes", totalBytes }
-  const complete = range === undefined ? streamEnded || (declared !== undefined && declared === bytes.length) : range.end + 1 === range.total
+  const complete = range === undefined ? streamEnded || (declared !== undefined && declared === bytes.length) : range.end + 1 === range.total && bytes.length === range.total
   return { bytes, complete, lengthError: undefined, totalBytes }
 }
 

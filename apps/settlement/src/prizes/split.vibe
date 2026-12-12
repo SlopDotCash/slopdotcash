@@ -150,7 +150,8 @@ export effect function scorePrizeSplits() {
   for (const pot of pots) {
     const run = scorePot(pot) catch effect (error) => {
       try Effect.logWarning("prize_split_failed", { id: pot.id, kind: error._tag })
-      return { id: pot.id, vault: pot.vault ?? "", network: pot.network, outcome: "failed" }
+      const failed = { id: pot.id, vault: pot.vault ?? "", network: pot.network, outcome: "failed" }
+      return record(failed) catch effect () => failed
     }
     runs.push(run)
   }

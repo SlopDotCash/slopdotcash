@@ -241,6 +241,10 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
     if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
+    if (c === "#" && word === "" && !quoted && !redirect) {
+      while (i + 1 < command.length && command[i + 1] !== "\n") i++;
+      continue;
+    }
     word += c;
   }
   endSegment();
@@ -324,8 +328,10 @@ function decideCommand(line: string, cwd: string): Verdict {
   for (const { words, dir } of segments(line, cwd)) {
     const [tool, ...args] = command(words);
     if ((tool === "vibestack" || tool === "spec") && args[0] === "accept" && args.some((arg) => /^(?:--)?unproved$/.test(arg))) return { kind: "ask", reason: UNPROVED_REASON };
-    if ((tool === "vibestack-remote" && (/^(?:destroy|setup|add|enable|disable)$/.test(args[0] ?? "") || (args[0] === "gc" && args.includes("--yes"))))
-      || (tool === "vibestack" && args[0] === "remote" && args[1] === "setup")) return { kind: "ask", reason: REMOTE_REASON };
+    const remoteArgs = tool === "vibestack-remote" ? args
+      : (tool === "vibestack" || tool === "spec") && args[0] === "remote" ? args.slice(1) : undefined;
+    if (remoteArgs && (/^(?:destroy|setup|add|enable|disable)$/.test(remoteArgs[0] ?? "")
+      || (remoteArgs[0] === "gc" && remoteArgs.includes("--yes")))) return { kind: "ask", reason: REMOTE_REASON };
     const worktree = worktreeTarget(words, dir);
     if (worktree) {
       const target = path.resolve(worktree.base, worktree.target);

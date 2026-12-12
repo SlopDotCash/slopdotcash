@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shellWrites } from "../../guard.ts";
+import { decide, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,5 +26,28 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("decide remote commands", () => {
+  it("asks before destructive remote subcommands in every entry form", () => {
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
+    for (const sub of ["destroy", "setup", "add ssh box", "enable", "disable", "gc --yes"]) {
+      expect(kind(`vibestack-remote ${sub}`)).toBe("ask");
+      expect(kind(`vibestack remote ${sub}`)).toBe("ask");
+      expect(kind(`spec remote ${sub}`)).toBe("ask");
+      expect(kind(`pnpm exec vibestack remote ${sub}`)).toBe("ask");
+    }
+    expect(kind("vibestack remote status")).toBe("allow");
+    expect(kind("vibestack remote gc")).toBe("allow");
+  });
+});
+
+describe("shell comments", () => {
+  it("does not count commented-out redirects or deletes as writes", () => {
+    expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
+    expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });

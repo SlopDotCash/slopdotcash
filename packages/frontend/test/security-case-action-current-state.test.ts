@@ -1,4 +1,4 @@
-// spec/security/remediation.md, "Story: Verify remediation and approve exact disclosure independently"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"
+// spec/security/remediation.md, "Story: Verify remediation and approve exact disclosure independently"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
 import { describe, expect, it } from "vitest";
 import { actionSpec, initialValues } from "../src/screens/security/cases/actionSpec.ts";
 import { maintainerCase } from "../src/screens/security/cases/fixtures.ts";
@@ -20,5 +20,25 @@ describe("security case state forms open on the current state", () => {
     const spec = actionSpec("remediation", { ...maintainerCase, remediationState: "not-started" });
     expect(spec).not.toBeNull();
     expect(initialValues(spec!).remediationState).toBe("investigating");
+  });
+});
+
+describe("security case payment forms open on the settlement network", () => {
+  const awaiting = {
+    ...maintainerCase,
+    paymentNetworks: ["base-mainnet", "solana-mainnet"],
+    settlement: { state: "awaiting-external-payment", network: "solana-mainnet" },
+  };
+
+  it("does not open refresh payment on the first network when the settlement is on another", () => {
+    const spec = actionSpec("prepare-payment", awaiting);
+    expect(spec).not.toBeNull();
+    expect(initialValues(spec!).network).toBe("solana-mainnet");
+  });
+
+  it("still opens on the first network before a settlement exists", () => {
+    const spec = actionSpec("prepare-payment", { ...awaiting, settlement: null });
+    expect(spec).not.toBeNull();
+    expect(initialValues(spec!).network).toBe("base-mainnet");
   });
 });

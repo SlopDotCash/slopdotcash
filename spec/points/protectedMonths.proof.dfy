@@ -85,6 +85,7 @@ lemma HeldRevisionsEmptyAux(known: seq<CandidateRevision>, candidates: seq<Candi
 lemma lawNothingHeldWithoutProtection_ensures(known: seq<CandidateRevision>, candidates: seq<CandidateRevision>)
   ensures (lawNothingHeldWithoutProtection(known, candidates) == true)
 {
+  HeldRevisionsEveryPass(known, Protection([], []), candidates);
   HeldRevisionsEmptyAux(known, candidates, candidates, []);
 }
 
@@ -143,6 +144,37 @@ lemma HeldRevisionsFixedStays(known: seq<CandidateRevision>, scopes: Protection,
   if |steps| > 0 {
     HeldRevisionsFixedStays(known, scopes, candidates, steps[1..], acc);
   }
+}
+
+lemma lawASettledPassStaysSettled_ensures(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>, held: seq<int>)
+  ensures (lawASettledPassStaysSettled(known, scopes, candidates, held) == true)
+{
+  if holdPass(known, scopes, candidates, held) == held {
+    HeldRevisionsFixedStays(known, scopes, candidates, candidates, held);
+  }
+}
+
+lemma HoldSettlesEarly(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>, steps: seq<CandidateRevision>, progress: HoldProgress)
+  requires progress.settled ==> holdPass(known, scopes, candidates, progress.held) == progress.held
+  ensures Std.Collections.Seq.FoldLeft((acc: HoldProgress, r: CandidateRevision) => holdUntilSettled(known, scopes, candidates, acc), progress, steps).held ==
+    Std.Collections.Seq.FoldLeft((acc: seq<int>, r: CandidateRevision) => holdPass(known, scopes, candidates, acc), progress.held, steps)
+  decreases |steps|
+{
+  if |steps| > 0 {
+    HoldSettlesEarly(known, scopes, candidates, steps[1..], holdUntilSettled(known, scopes, candidates, progress));
+  }
+}
+
+lemma HeldRevisionsEveryPass(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>)
+  ensures heldRevisions(known, scopes, candidates) == Std.Collections.Seq.FoldLeft((acc: seq<int>, r: CandidateRevision) => holdPass(known, scopes, candidates, acc), [], candidates)
+{
+  HoldSettlesEarly(known, scopes, candidates, candidates, HoldProgress([], false));
+}
+
+lemma lawStoppingHoldsWhatEveryPassHolds_ensures(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>)
+  ensures (lawStoppingHoldsWhatEveryPassHolds(known, scopes, candidates) == true)
+{
+  HeldRevisionsEveryPass(known, scopes, candidates);
 }
 
 lemma HeldRevisionsClosure(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>, steps: seq<CandidateRevision>, acc: seq<int>)
@@ -210,6 +242,7 @@ lemma CandidateIdsSetCard(candidates: seq<CandidateRevision>)
 lemma lawSharedPoolHeld_ensures(known: seq<CandidateRevision>, scopes: Protection, candidates: seq<CandidateRevision>)
   ensures (lawSharedPoolHeld(known, scopes, candidates) == true)
 {
+  HeldRevisionsEveryPass(known, scopes, candidates);
   HeldRevisionsClosure(known, scopes, candidates, candidates, []);
   var res := heldRevisions(known, scopes, candidates);
   if holdPass(known, scopes, candidates, res) == res {
@@ -261,6 +294,7 @@ lemma lawPublishedCandidatesPassTheImportGuard_ensures(known: seq<CandidateRevis
   ensures (lawPublishedCandidatesPassTheImportGuard(known, scopes, candidates) == true)
 {
   PublishedCandidatesMeaning(known, scopes, candidates);
+  HeldRevisionsEveryPass(known, scopes, candidates);
   HeldRevisionsClosure(known, scopes, candidates, candidates, []);
   var held := heldRevisions(known, scopes, candidates);
   forall r | r in publishedCandidates(known, scopes, candidates)
@@ -307,6 +341,7 @@ lemma lawFrozenRetirementHoldsItsReplacement_ensures(known: seq<CandidateRevisio
     assert points__periods_periodOf(replacementSuccessor.occurredAt) == 24322;
     assert points__periods_periodOf(laterReplacement.occurredAt) == 24322;
     assert points__periods_periodOf(frozenRetirement.occurredAt) == 24321;
+    HeldRevisionsEveryPass(known, scopes, cands);
     FoldFourRev((acc: seq<int>, r: CandidateRevision) => holdPass(known, scopes, cands, acc), [], independentUnit, replacementSuccessor, laterReplacement, frozenRetirement);
     EvalHoldPassFour(known, scopes, independentUnit, replacementSuccessor, laterReplacement, frozenRetirement, []);
     EvalHeldPoolsFour(known, independentUnit, replacementSuccessor, laterReplacement, frozenRetirement, []);

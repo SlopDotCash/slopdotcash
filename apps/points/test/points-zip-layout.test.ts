@@ -69,6 +69,14 @@ describe("zip central directory", () => {
     }
   });
 
+  it("refuses junk bytes inside the declared directory size", () => {
+    const junk = centralDirectory({ padding: 10, directorySize: 57 });
+    expect(directoryRecords(junk, junk.length - 22).error).toBe(2);
+    const empty = centralDirectory({ directorySize: 47 });
+    put16(empty, empty.length - 22 + 10, 0);
+    expect(directoryRecords(empty, empty.length - 22).error).toBe(2);
+  });
+
   it("refuses a record whose extra field or comment crosses the declared directory end", () => {
     for (const bytes of [
       centralDirectory({ extraLength: 100 }),
