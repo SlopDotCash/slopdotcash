@@ -101,7 +101,7 @@ describe("emulate/server", () => {
   it("brackets an IPv6 host in the origin a client fetches, leaving IPv4 and names bare", async () => {
     expect(emulatorOrigin("::", 8080)).toBe("http://[::]:8080");
     expect(emulatorOrigin("[::1]", 8080)).toBe("http://[::1]:8080");
-    for (const [host, originHost] of [["::1", "[::1]"], ["127.0.0.1", "127.0.0.1"], ["localhost", "localhost"]] as const) {
+    for (const [host, originHost] of [["::1", "[::1]"], ["[::1]", "[::1]"], ["127.0.0.1", "127.0.0.1"], ["localhost", "localhost"]] as const) {
       const srv = await createEmulatorServer<Record<string, never>>({
         options: { host },
         createInitial: () => ({}),
