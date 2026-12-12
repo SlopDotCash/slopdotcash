@@ -66,10 +66,15 @@ function asNumber(value: unknown, fallback = 0): number {
 }
 
 function usdc(minor: unknown): number {
-  if (typeof minor === "bigint") return Number(minor) / 1e6;
-  if (typeof minor === "number" && Number.isSafeInteger(minor)) return Number(BigInt(minor)) / 1e6;
-  if (typeof minor === "string" && /^-?\d+$/u.test(minor)) return Number(BigInt(minor)) / 1e6;
-  return 0;
+  const value = typeof minor === "bigint"
+    ? minor
+    : typeof minor === "number" && Number.isSafeInteger(minor)
+      ? BigInt(minor)
+      : typeof minor === "string" && /^\d+$/u.test(minor)
+        ? BigInt(minor)
+        : null;
+  if (value === null || value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) return 0;
+  return Number(value) / 1e6;
 }
 
 const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
