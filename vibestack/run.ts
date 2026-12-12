@@ -1169,13 +1169,16 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
   for (let i = 0; i < command.length; i += 1) {
     const ch = command[i]!;
     if (quote) {
-      if (ch === "\\" && quote === '"' && i + 1 < command.length) {
-        current += command[++i];
+      if (ch === "\\" && quote === '"' && i + 1 < command.length && '"\\$`\n'.includes(command[i + 1]!)) {
+        if (command[++i] !== "\n") current += command[i];
       } else if (ch === quote) {
         quote = null;
       } else {
         current += ch;
       }
+    } else if (ch === "\\" && i + 1 < command.length && /[\s"'$`\\]/.test(command[i + 1]!)) {
+      current += command[++i];
+      inToken = true;
     } else if (ch === "'" || ch === '"') {
       if (!sawEq) quotedBeforeEq = true;
       quote = ch;
