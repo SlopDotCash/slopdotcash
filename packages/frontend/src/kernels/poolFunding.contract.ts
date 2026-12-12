@@ -207,9 +207,9 @@ export const aNewVaultFundedAndThenWithdrawnShowsTheWithdrawal = vectors<readonl
 
 export const payingVaultFreeMinorCanonicalisesUppercaseEvmPrefix = vectors<readonly [ReadonlyArray<string>, ReadonlyArray<string>], string>(
   [
-    [[VAULT.replace("0x", "0X")], [VAULT.toLowerCase()]], "10"],
-    [[VAULT, VAULT.replace("0x", "0X")], [VAULT.toLowerCase(), VAULT.replace("0x", "0X")]], "10"],
-    [[VAULT], [OTHER_VAULT]], "undefined"],
+    [[[VAULT.replace("0x", "0X")], [VAULT.toLowerCase()]], "10"],
+    [[[VAULT, VAULT.replace("0x", "0X")], [VAULT.toLowerCase(), VAULT.replace("0x", "0X")]], "10"],
+    [[[VAULT], [OTHER_VAULT]], "undefined"],
   ],
   ([deployments, vaults]) =>
     String(
