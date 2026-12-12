@@ -9,7 +9,7 @@ import { isExploreExcludedPath, nonTsExploreInputs, resolveExplorePlan } from ".
 import { CHECK_MANIFEST_VERSION, GEN_MANIFEST_VERSION, genManifestInputs, writeCheckManifest, writeGenManifest } from "../../gen-fast.ts";
 import type { Model } from "../../gen.ts";
 import type { Held } from "../../kinds.ts";
-import { mutateSpec } from "../../mutate.ts";
+import { mutateSpec, runMutateCommand } from "../../mutate.ts";
 import type { Spec } from "../../parse.ts";
 import { check, nextStep, parseCheckArgs, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
 import { emitTargetOwners, mirrorGen, publishGen } from "../../units.ts";
@@ -876,6 +876,24 @@ console.log("pyright 1.1.400");
     expect(mutated.total).toBe(2);
     expect(mutated.killed).toBe(2);
     expect(mutated.survived).toBe(0);
+  });
+
+  it("refuses a mutate sample count that is not a positive integer instead of simulating with it", async () => {
+    const root = makeProject({ "spec/counter/index.md": "# Counter\n" });
+    for (const args of [
+      ["spec/counter/index.md", "--samples", "abc"],
+      ["spec/counter/index.md", "--samples=0"],
+      ["spec/counter/index.md", "--samples", "-5"],
+      ["spec/counter/index.md", "--samples", "2.5"],
+      ["spec/counter/index.md", "--samples="],
+      ["spec/counter/index.md", "--samples", "--json"],
+    ]) {
+      await expect(runMutateCommand(args, root)).rejects.toThrow(/--samples must be a positive integer/u);
+    }
+    await expect(runMutateCommand(["spec/counter/index.md", "--samples"], root)).rejects.toThrow("--samples requires a value");
+    await expect(mutateSpec("spec/counter/index.md", { cwd: root, samples: Number.NaN })).rejects.toThrow("samples must be a positive integer");
+    await expect(mutateSpec("spec/counter/index.md", { cwd: root, steps: 0 })).rejects.toThrow("steps must be a positive integer");
+    await expect(mutateSpec("spec/counter/index.md", { cwd: root, concurrency: Number.NaN })).rejects.toThrow("concurrency must be a positive integer");
   });
 
   it("refuses a local import collision instead of comparing against the wrong helper", () => {
