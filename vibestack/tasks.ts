@@ -68,7 +68,7 @@ function isRuntimeToolchainRef(value: string): boolean {
   return value.includes("toolchain-runtime.json");
 }
 
-function stripJsonc(text: string): string {
+export function stripJsonc(text: string): string {
   let out = "";
   let inString = false;
   let escape = false;
@@ -96,7 +96,27 @@ function stripJsonc(text: string): string {
     }
     out += ch;
   }
-  return out.replace(/,(\s*[}\]])/g, "$1");
+  let result = "";
+  let quoted = false;
+  let escaped = false;
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i];
+    if (quoted) {
+      result += ch;
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') quoted = false;
+      continue;
+    }
+    if (ch === '"') { quoted = true; result += ch; continue; }
+    if (ch === ",") {
+      let next = i + 1;
+      while (next < out.length && /\s/.test(out[next])) next++;
+      if (out[next] === "}" || out[next] === "]") continue;
+    }
+    result += ch;
+  }
+  return result;
 }
 
 function readJsonObject(file: string): Record<string, unknown> | undefined {
