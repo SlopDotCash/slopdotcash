@@ -202,7 +202,7 @@ schema ReplacementRow { conversion_id: string; tx_id: string; max_fee_per_gas: s
 schema GasRow {
   id: string; run_id: string; fee_wallet: string; nonce: number; maximum_wei: string; state: "reserved" | "signed" | "abandoned"
   tx_id: string | null; conversion_id: string | null; actual_wei: string | null; settled_day: string | null
-  solana_blockhash_slot: number | null; purpose: string; created_at: string; intent_hash: string; solana_account_proof: string | null; imported: 0 | 1
+  solana_blockhash_slot: number | null; purpose: string; created_at: string; intent_hash: string; solana_account_proof: string | null; imported: 0 | 1; funding: 0 | 1
 }
 schema StepRow { tx_id: string; operator: string; revision: number; run_id: string; scan_json: string; observed_at: string }
 schema ProofRow { tx_id: string; run_id: string; proof_json: string; observed_at: string }
@@ -435,7 +435,7 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
   const pendingImport = rows.filter((row) => awaitingImport.has(row.id) && !foreignRow(row, network))
   const foreignIds = new Set(rows.filter((row) => foreignRow(row, network)).map((row) => row.id))
   const modelIds = new Map(carriers.map((carrier, index) => [carrier.id, index + 1] as const))
-  const isForeignGas = (row: Gas) => row.purpose === "bridge" || (row.conversion_id !== null && foreignIds.has(row.conversion_id))
+  const isForeignGas = (row: Gas) => row.purpose === "bridge" || row.funding === 1 || (row.conversion_id !== null && foreignIds.has(row.conversion_id))
   const reservedNonce = new Map(gasRows.flatMap((row) => row.tx_id === null ? [] : [[row.tx_id, row.nonce] as const]))
 
   const tokens = [...instance.tokens.map((token) => token.address)]

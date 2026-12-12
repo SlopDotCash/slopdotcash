@@ -11,6 +11,8 @@ import { type DistributorView, type Funding, type FundingDecision, type FundingR
 import { reservation, signedFacts } from "../buyback/send.vibe"
 import { balanceCalldata, pausedCalldata, tokenTransfers, transferCalldata } from "../evm/abi.ts"
 import { broadcast } from "../evm/client.vibe"
+import type { PoolInstance } from "../buybackPool/codec.vibe"
+import { sendFloors } from "../buybackPool/store.vibe"
 import * as W from "../journal/writes.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -48,6 +50,7 @@ schema TreeTotalRow { readonly total_base: string }
 export interface FundingSending {
   readonly runId: string
   readonly native: NativeLimits
+  readonly pool: PoolInstance
 }
 
 export type FundingOutcome =
@@ -305,7 +308,8 @@ effect function sent(distribution: Distribution, assessed: Assessed, funded: Fun
   const tree = assessed.request.root
   const value = fromAmount(funded.current.amount)
   const rootTotal = assessed.rootTotal
-  const signing = wallet.sign({ kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: 0n, valueMicro: 0n, root: tree, amount: value, rootTotal, treasury: fromAmount(assessed.request.treasuryInWallet) }, (ready) => admitted(ready, tree, rootTotal, sending.native))
+  const floors = try sendFloors(sending.pool)
+  const signing = wallet.sign({ kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: try decimal(String(floors.evm)), valueMicro: 0n, root: tree, amount: value, rootTotal, treasury: fromAmount(assessed.request.treasuryInWallet) }, (ready) => admitted(ready, tree, rootTotal, sending.native))
   const signed = try signing
   if (signed.family !== "evm") throw refused("SLOP distribution funding is an EVM send")
   const now = try isoAt(try Clock.currentTimeMillis)

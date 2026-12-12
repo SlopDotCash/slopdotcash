@@ -256,7 +256,7 @@ effect function pooled(run: Run, network: EnabledNetwork, facts: ReviewedFacts, 
   })
   const result = try robinhoodPool(pool, { runId, wallet: network.feeWallet, limits, native: network.nativeLimits ?? noBudget, kyber: run.kyber })
   try Effect.logInfo("fee_buyback_pool", { network: network.definition.name, records: result.records })
-  distributed(run, result.state, Redacted.value(try rpcOf(run, network)), { runId, native: network.nativeLimits ?? noBudget }) catch effect (error) => {
+  distributed(run, result.state, Redacted.value(try rpcOf(run, network)), { runId, native: network.nativeLimits ?? noBudget, pool: result.instance }) catch effect (error) => {
     try Effect.logWarning("slop_distribution_error", { error: reasonOf(error) })
   }
 }

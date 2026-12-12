@@ -19,9 +19,12 @@ import { evaluateFunding, fundDistribution } from "../src/buybackDistribution/fu
 import { storedFilings } from "../src/buybackDistribution/store.vibe"
 import type { Runtime } from "../gen/fees__runtime.ts"
 import { initial as runtimeStart, noReadiness } from "../gen/fees__runtime.effect.vibe"
-import { feeChain } from "../src/evm/client.vibe"
+import { ChainRefused, feeChain, freeNonce } from "../src/evm/client.vibe"
+import type { PoolInstance } from "../src/buybackPool/codec.vibe"
+import { sendFloors } from "../src/buybackPool/store.vibe"
+import { type Instance, ledger } from "../src/journal/codec.vibe"
 import type { NativeLimits } from "../src/runtime/config.vibe"
-import { slopToken } from "../src/runtime/pins.ts"
+import { robinhoodUsdg, slopToken } from "../src/runtime/pins.ts"
 import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
 import { FeeWallet, SignRefused } from "../src/wallet/service.vibe"
 import { transferCalldata } from "../src/evm/abi.ts"
@@ -206,6 +209,12 @@ function liveBindingOf(live: LiveChain) {
   return JSON.stringify({ distributor: live.distributor, network: "robinhood-mainnet", deployBlock: Number(live.deployBlock), codeHash: live.codeHash, codeHashBlock: Number(live.deployBlock), token: slopToken, tokenDecimals: 18, owner: live.owner, poster: live.poster, feeWallet: live.feeWallet, referralPoster })
 }
 
+function poolFor(feeWallet: string): PoolInstance {
+  const held = { runtime: liveRuntime, wallets: [feeWallet] }
+  const journal: Instance = { network: "Robinhood", scope: "", epoch: 0, held, tokens: [], receipts: [], vaults: [] }
+  return { scope: "", offset: 0, held, names: ledger(), wallet: feeWallet, journal, assets: [robinhoodUsdg], arrivalEvidence: [], arrivals: [], feeEvidence: [], fees: [], reserved: [], slopEvidence: [], slopFees: [], runs: 0, runFrom: 0, burnsEnded: false }
+}
+
 function signerOf(live: LiveChain, distribution: DistributionSigning | undefined) {
   const chain = feeChain({ network: "Robinhood", wallet: live.feeWallet, urls: Redacted.make([live.chain.url]), timeoutMs: 10_000 })
   return Layer.provideMerge(evmFeeWallet({ network: "Robinhood", wallet: live.feeWallet, key: Redacted.make(fundingKey), runtime: liveRuntime, limits: native, gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined, ...distribution === undefined ? {} : { distribution } } }), chain)
@@ -249,7 +258,7 @@ layer(LiveStarted, { timeout: 300_000 })("live SLOP distribution funding through
       }
 
       try (try D1).batch([sql`INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', 'distribution-run', '2027-01-06T00:00:00.000Z')`])
-      const sending = { runId: "distribution-run", native }
+      const sending = { runId: "distribution-run", native, pool: poolFor(live.feeWallet) }
       provide signerOf(live, signing) {
         const submitted = try fundDistribution(distribution, 300n * unit, live.chain.url, sending)
         assert.deepInclude(submitted, { kind: "submitted", tree: 1, tx: 1, amount: (40n * unit).toString(), accepted: true })
@@ -262,6 +271,49 @@ layer(LiveStarted, { timeout: 300_000 })("live SLOP distribution funding through
       assert.deepStrictEqual(sends, [{ tree_id: 1, amount_base: (40n * unit).toString(), phase: "finalized", transferred_base: (40n * unit).toString() }])
       const rewritten = try Effect.exit((try D1).batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'submitted'`]))
       assert.isTrue(Exit.isFailure(rewritten))
+    }
+  })
+})
+
+schema LostRow { readonly evm_nonce: number; readonly tx_id: string; readonly phase: string }
+
+effect function pendingNonce(live: LiveChain) {
+  const answer = try promise(() => live.chain.rpc("eth_getTransactionCount", [live.feeWallet, "pending"]))
+  return try orDie(Effect.try(() => Number(BigInt(String(answer)))))
+}
+
+layer(LiveStarted, { timeout: 300_000 })("a lost funding broadcast holds its fee-journal nonce", (it) => {
+  it.effect(`A journaled funding transfer whose broadcast was lost keeps its nonce in the Robinhood Chain fee journal, so the next pool send's floor is above it and the fee wallet refuses to sign a pool send at that nonce (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt")`, () => effect {
+    const bench = try LiveBench
+    const { live } = bench
+    const clock = settableClock(Date.UTC(2027, 0, 5))
+    const binding = liveBindingOf(live)
+    provide d1(bench.db), webCrypto, clock.layer, FetchHttpClient.layer, walletPort {
+      try seedFiling()
+      const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: try sha256Hex(binding) })
+      const distribution = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcherEvidence }, "Production")
+      const signing = distributionSigning(distribution)
+      assert.deepInclude(try buildDistributionTree(distribution.setup, try storedFilings(), live.chain.url), { kind: "built", tree: 1, live: true })
+      try (try D1).batch([sql`INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', 'distribution-run', '2027-01-06T00:00:00.000Z')`])
+      const pool = poolFor(live.feeWallet)
+      provide signerOf(live, signing) {
+        assert.strictEqual((try sendFloors(pool)).evm, 0)
+        try promise(() => live.chain.rpc("evm_setAutomine", [false]))
+        assert.deepInclude(try fundDistribution(distribution, 300n * unit, live.chain.url, { runId: "distribution-run", native, pool }), { kind: "submitted", tree: 1, tx: 1, accepted: true })
+        const [lost] = try rows(LostRow, sql`SELECT evm_nonce, tx_id, phase FROM slop_distribution_funding_sends`)
+        if (lost === undefined) throw new SetupFailed({ message: "the funding transfer was not journaled" })
+        assert.strictEqual(lost.phase, "submitted")
+        try promise(() => live.chain.rpc("anvil_dropTransaction", [lost.tx_id]))
+        try promise(() => live.chain.mine(1))
+        assert.strictEqual(try pendingNonce(live), lost.evm_nonce)
+        const floors = try sendFloors(pool)
+        assert.strictEqual(floors.evm, lost.evm_nonce + 1)
+        const reused = freeNonce(try orDie(Effect.try(() => BigInt(floors.evm)))) catch effect (error) => {
+          if (error instanceof ChainRefused) return error.issue
+          throw error
+        }
+        assert.strictEqual(reused, `fee-wallet nonce ${lost.evm_nonce} is held by an open journaled send; next free nonce is ${lost.evm_nonce + 1}`)
+      }
     }
   })
 })

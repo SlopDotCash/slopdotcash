@@ -5,7 +5,7 @@ import { randomId } from "@repo/platform/crypto"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type BridgeOrder, type Buyback, type Event, apply } from "../../gen/fees__buyback.effect.vibe"
 import { type BuybackSend, type BuybackSendKind, buybackSendAdmitted } from "../../gen/fees__buybackBinding.effect.vibe"
-import { type Fee, type Reservation, day, liabilityOf, nonceFloor, solanaSequence } from "../../gen/fees__conversion.effect.vibe"
+import { type Fee, type Reservation, day, liabilityOf, nonceFloor, nonceFloorAbove, solanaSequence } from "../../gen/fees__conversion.effect.vibe"
 import { type Sender, dailyCeilingOf } from "../../gen/fees__runtime.effect.vibe"
 import { exactNumber } from "../evm/abi.ts"
 import { type Instance, type Journal, networkNames, revertedText, unitsOf } from "../journal/codec.vibe"
@@ -336,7 +336,7 @@ export effect function sendFloors(leg: Leg, instance: Instance) {
   const journal = loaded.state.journal
   if (journal === undefined) throw new BuybackRefused({ event: "order", issue: "a buyback send needs its network's fee journal" })
   const used = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
-  const evm = used.reduce((max, entry) => (entry.nonce + 1 > max ? entry.nonce + 1 : max), nonceFloor(journal.state))
+  const evm = nonceFloorAbove(nonceFloor(journal.state), used.map((entry) => entry.nonce))
   return { evm, solana: solanaSequence(journal.state), ledger: loaded.state.ledger } satisfies Floors
 }
 

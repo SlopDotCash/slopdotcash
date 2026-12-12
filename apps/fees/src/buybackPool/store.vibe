@@ -5,7 +5,7 @@ import { randomId } from "@repo/platform/crypto"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Event, type Pool, apply } from "../../gen/fees__buybackPool.effect.vibe"
 import { type BuybackSend, type BuybackSendKind, buybackSendAdmitted } from "../../gen/fees__buybackBinding.effect.vibe"
-import { type Fee, type Reservation, day, liabilityOf, nonceFloor } from "../../gen/fees__conversion.effect.vibe"
+import { type Fee, type Reservation, day, liabilityOf, nonceFloor, nonceFloorAbove } from "../../gen/fees__conversion.effect.vibe"
 import { type Sender, dailyCeilingOf } from "../../gen/fees__runtime.effect.vibe"
 import { type IncomeEntry, matchesIncome } from "../buyback/codec.vibe"
 import { type Loaded as Bound, type ReceiptFacts, type SignedFacts as SentFacts, bound as boundTo, checkedBytes, plain as plainOf, reservation, settlement } from "../buyback/send.vibe"
@@ -360,7 +360,7 @@ export effect function sendFloors(instance: PoolInstance) {
   const loaded = try load(bound(instance, try journalOf(instance, "purchase")))
   const journal = try need(loaded.state.journal, "purchase", "a pool send needs the Robinhood Chain fee journal")
   const held = holding(instance, journal, loaded.state.ledger)
-  const evm = held.reduce((max, entry) => (entry.nonce + 1 > max ? entry.nonce + 1 : max), nonceFloor(journal.state))
+  const evm = nonceFloorAbove(nonceFloor(journal.state), held.map((entry) => entry.nonce))
   return { evm, ledger: loaded.state.ledger } satisfies Floors
 }
 
