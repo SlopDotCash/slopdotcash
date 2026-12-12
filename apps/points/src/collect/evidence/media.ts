@@ -574,7 +574,7 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
     const box = isoBox(bytes, offset, bytes.length, complete);
     if (!box.ok) return none();
     if (box.tag === moov) {
-      if (box.truncated) return none();
+      if (box.truncated || movie.ok) return none();
       movie = box;
     }
     if (box.tag === mdat && box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024) hasMedia = true;
