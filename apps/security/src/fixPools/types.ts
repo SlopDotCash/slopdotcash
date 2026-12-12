@@ -123,7 +123,7 @@ export interface PublicFixProgrammeView {
 const canonicalMinor = /^(?:0|[1-9][0-9]*)$/u;
 const positiveMinor = /^[1-9][0-9]*$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
-const positiveIdPattern = /^[1-9][0-9]*$/u;
+const positiveIdPattern = /^[1-9][0-9]{0,19}$/u;
 const programmeIdPattern = /^sfp_[A-Za-z0-9_-]{6,76}$/u;
 const vulnerabilityIdPattern = /^sfv_[A-Za-z0-9_-]{6,76}$/u;
 
