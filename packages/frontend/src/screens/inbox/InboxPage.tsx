@@ -56,7 +56,7 @@ function NoticePages({ view, send, follow }: { view: InboxView; send: (work: Par
           onAcknowledge={(notice) => send(acknowledgeNotice(notice))}
         />
       )}
-      {view.hasNewer || page.nextCursor !== null ? (
+      {status === "loading" || view.hasNewer || page.nextCursor !== null ? (
         <nav aria-label="Notification pages" className="flex justify-end gap-2">
           <Button variant="ghost" size="sm" aria-disabled={!newer} aria-label="Newer notifications" title="Newer notifications" onClick={() => newer && send(newerNotices())}>
             <ChevronLeft aria-hidden /> Newer

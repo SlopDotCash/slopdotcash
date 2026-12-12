@@ -742,6 +742,7 @@ describe("The author appeals and Slopbot triages first", () => {
     await expect
       .poll(() => site.sql("SELECT read_at IS NOT NULL AS read FROM notifications WHERE event_key = ?", `slopbot-${key}`), { timeout: journeyMs })
       .toEqual([{ read: 1 }]);
+    await expect.poll(() => site.where(), { timeout: journeyMs }).toBe("chrome-error://chromewebdata/");
 
     await site.sql("UPDATE slopbot_appeals SET resolved_at = ?, resolution = 'denied', resolved_by = 'moderator' WHERE appeal_key = ?", new Date().toISOString(), key);
     await site.open("/inbox");
