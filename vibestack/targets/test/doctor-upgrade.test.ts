@@ -812,3 +812,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("run263a web device options", () => {
+  it("rejects a non-http serverUrl and ports that cannot be listened on", () => {
+    const root = makeTempDir("vs-web-invalid-port-");
+    expect(() => planWebDevice({ appDir: root, serverUrl: "ftp://127.0.0.1:5173", lanIps: [] })).toThrow(/http/);
+    expect(() => planWebDevice({ appDir: root, reused: true, port: Number.NaN, lanIps: [] })).toThrow(/port/);
+    expect(() => planWebDevice({ appDir: root, reused: true, port: 65536, lanIps: [] })).toThrow(/port/);
+    expect(planWebDevice({ appDir: root, reused: true, port: 5173, lanIps: [] }).port).toBe(5173);
+  });
+});
