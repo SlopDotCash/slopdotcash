@@ -323,7 +323,7 @@ export function listMarkerEnd(line: string, start: number): number {
 export function leadingSpaces(line: string): number {
   //@ ensures 0 <= \result && \result <= 3 && \result <= line.length
   let i = 0;
-  while (i < 3 && i < line.length && isSpace(line.charCodeAt(i))) {
+  while (i < 3 && i < line.length && line.charCodeAt(i) === 32) {
     //@ invariant 0 <= i && i <= 3 && i <= line.length
     i = i + 1;
   }
@@ -350,6 +350,7 @@ export function fenceOf(line: string): Fence {
     end = end + 1;
   }
   if (end - start < 3) return none;
+  if (code === 96 && line.slice(end).includes("`")) return none;
   let i = end;
   while (i < line.length) {
     //@ invariant end <= i && i <= line.length
