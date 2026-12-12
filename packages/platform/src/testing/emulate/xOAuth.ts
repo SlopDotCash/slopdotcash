@@ -69,6 +69,14 @@ function createInitialState(): XOAuthState {
   };
 }
 
+function decodeFormComponent(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value.replaceAll("+", " "));
+  } catch {
+    return undefined;
+  }
+}
+
 function parseBasicCredentials(authorization: string | undefined): { readonly clientId: string; readonly clientSecret: string } | undefined {
   if (!authorization) return undefined;
   const match = /^Basic\s+(\S+)$/iu.exec(authorization.trim());
@@ -76,10 +84,9 @@ function parseBasicCredentials(authorization: string | undefined): { readonly cl
   const decoded = Buffer.from(match[1], "base64").toString("utf8");
   const separator = decoded.indexOf(":");
   if (separator <= 0) return undefined;
-  return {
-    clientId: decodeURIComponent(decoded.slice(0, separator)),
-    clientSecret: decodeURIComponent(decoded.slice(separator + 1)),
-  };
+  const clientId = decodeFormComponent(decoded.slice(0, separator));
+  const clientSecret = decodeFormComponent(decoded.slice(separator + 1));
+  return clientId === undefined || clientSecret === undefined ? undefined : { clientId, clientSecret };
 }
 
 function clientAuthorized(state: XOAuthState, authorization: string | undefined): { readonly clientId: string } | undefined {
