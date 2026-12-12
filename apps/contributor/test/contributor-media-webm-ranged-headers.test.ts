@@ -37,6 +37,7 @@ const tracks = element(
   element(
     "ae",
     concatBytes([
+      element("d7", Uint8Array.of(1)),
       element("83", Uint8Array.of(1)),
       element("e0", concatBytes([element("b0", Uint8Array.of(0x07, 0x80)), element("ba", Uint8Array.of(0x04, 0x38))])),
     ]),
