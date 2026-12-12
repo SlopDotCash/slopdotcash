@@ -16082,7 +16082,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
+      "sha256": "1205d7f93f16c653a987a18bcbf8329e2c5f154dbbf764160b63b9b9e3cd71b0",
       "module": "frontend__views",
       "stories": [
         {
@@ -16091,11 +16091,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 298
+          "line": 301
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 373
+          "line": 376
         }
       ],
       "rules": [
@@ -16211,7 +16211,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 309,
+          "line": 312,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -16238,7 +16238,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 378,
+          "line": 381,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -16249,7 +16249,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 398,
+          "line": 401,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -16260,7 +16260,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
-          "line": 427,
+          "line": 430,
           "definitions": [
             "PullOutcome",
             "minOutcomeSample",
@@ -16310,7 +16310,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 410
+          "line": 413
         }
       ]
     },
