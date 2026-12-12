@@ -69,7 +69,8 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function networkLabel(network: string): string {
-  return Object.hasOwn(NETWORK_LABELS, network) ? NETWORK_LABELS[network] : network;
+  const recorded = network.trim();
+  return Object.hasOwn(NETWORK_LABELS, recorded) ? NETWORK_LABELS[recorded] : recorded;
 }
 
 /** @throws {never} */
@@ -133,7 +134,8 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
 }
 
 /** @throws {never} */
-export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
+export function knownAsset({ network: recorded, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
+  const network = recorded.trim();
   if (!isNetworkKey(network)) return undefined;
   const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
   return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
@@ -150,14 +152,15 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
-function sameAssetAddress(network: string, left: string, right: string): boolean {
+function sameAssetAddress(recorded: string, left: string, right: string): boolean {
+  const network = recorded.trim();
   return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
 /** @throws {never} */
 export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
   const namedSymbol =
-    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+    named !== undefined && MAINNETS[named.network] === asset.network.trim() && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
   return knownAssetSymbol(asset) ?? namedSymbol;
