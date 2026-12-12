@@ -1,0 +1,21 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { servedReplies } from "../src/projects/feed/bluesky.vibe"
+
+const account = { projectId: "charter", handle: "charter.bsky.social", did: "did:plc:project", maintainerDid: "did:plc:project" } as const
+
+function reply(did: string, rkey: string, indexedAt: string) {
+  return { post: { uri: `at://${did}/app.bsky.feed.post/${rkey}`, author: { did, handle: "reader.bsky.social" }, record: { text: "Nice work" }, indexedAt } }
+}
+
+describe("bluesky feed replies", () => {
+  it('serves each reply once and skips an unreadable indexedAt (spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes")', () => {
+    const served = servedReplies([
+      reply("did:plc:reader", "3kaaa", "2026-12-01T00:00:00.000Z"),
+      reply("did:plc:reader", "3kaaa", "2026-12-01T00:00:00.000Z"),
+      reply("did:plc:other", "3kbbb", "not-a-date"),
+      reply("did:plc:other", "3kccc", "2026-12-02T00:00:00.000Z"),
+    ], account)
+    assert.deepStrictEqual(served.map((entry) => entry.key), ["did:plc:reader/post/3kaaa", "did:plc:other/post/3kccc"])
+  })
+})
