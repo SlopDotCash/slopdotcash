@@ -1249,7 +1249,18 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    // Global RegExp in createCannedMatcher works repeatedly
+    it("caps the request log at the default when the capacity is not finite", () => {
+    for (const capacity of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      const log = new RequestLog(capacity);
+      for (let i = 0; i < 600; i += 1) {
+        log.record({ namespace: "default", method: "GET", pathname: `/x/${i}`, query: {}, headers: {} });
+      }
+      expect(log.size).toBe(500);
+      expect(log.list().at(-1)?.path).toBe("/x/599");
+    }
+  });
+
+  // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });

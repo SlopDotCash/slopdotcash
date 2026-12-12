@@ -922,7 +922,9 @@ export class RequestLog {
   readonly #capacity: number;
 
   constructor(capacity = DEFAULT_MAX_REQUEST_LOG) {
-    this.#capacity = Math.ceil(Math.max(1, capacity));
+    // A non-finite capacity (NaN from a parsed option, Infinity) is no cap at all in the ring
+    // check below, so the log would grow without bound; fall back to the default cap.
+    this.#capacity = Number.isFinite(capacity) ? Math.ceil(Math.max(1, capacity)) : DEFAULT_MAX_REQUEST_LOG;
   }
 
   get size(): number {
@@ -1496,7 +1498,9 @@ export async function createEmulatorServer<S>(config: EmulatorServerConfig<S>): 
   const defaultNamespace = safeNamespaceOrDefault(config.options?.defaultNamespace, DEFAULT_NAMESPACE);
   const stateFile = config.options?.stateFile;
   const maxBodyBytes = config.options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
-  const maxNamespaces = Math.max(1, Math.floor(config.options?.maxNamespaces ?? DEFAULT_MAX_NAMESPACES));
+  const maxNamespaces = Number.isFinite(config.options?.maxNamespaces)
+    ? Math.max(1, Math.floor(config.options!.maxNamespaces!))
+    : DEFAULT_MAX_NAMESPACES;
   const states = loadNamespacesFromFile(stateFile, defaultNamespace, config);
   const sse = new SseHub();
   const faults = new FaultArmory();
