@@ -1,5 +1,7 @@
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +51,14 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shell home paths (run266)", () => {
+  it("resolves a ~ write or delete to the home directory, as the shell does", () => {
+    expect(shellWrites("echo x > ~/gen/f", "/repo")).toEqual([path.join(os.homedir(), "gen/f")]);
+    expect(shellWrites("tee ~/gen/f", "/repo")).toEqual([path.join(os.homedir(), "gen/f")]);
+    expect(shellDeletes("rm ~/test/x.test.ts", "/repo")).toEqual([path.join(os.homedir(), "test/x.test.ts")]);
+    expect(shellWrites("echo x > ~other/gen/f", "/repo")).toEqual(["/repo/~other/gen/f"]);
   });
 });
