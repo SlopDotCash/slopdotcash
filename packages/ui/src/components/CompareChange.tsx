@@ -26,8 +26,8 @@ export function CompareChange({ changes, currentLabel = "Current", proposedLabel
   const value = (exact: boolean | undefined) => (exact ? { tabIndex: 0, className: exactValue } : { className: "min-w-0 wrap-anywhere" });
   return (
     <dl className={cn("grid grid-cols-1 gap-x-4 gap-y-3 text-sm sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] sm:items-baseline sm:gap-y-2", className)} {...props}>
-      {changes.map(({ label, current, proposed, exact }) => (
-        <div key={label} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 last:pb-0 sm:col-span-3 sm:grid sm:grid-cols-subgrid sm:items-baseline sm:border-0 sm:pb-0">
+      {changes.map(({ label, current, proposed, exact }, index) => (
+        <div key={`${index}-${label}`} className="flex flex-col gap-1 border-b border-border pb-2 last:border-0 last:pb-0 sm:col-span-3 sm:grid sm:grid-cols-subgrid sm:items-baseline sm:border-0 sm:pb-0">
           <dt className="text-muted-foreground">{label}</dt>
           <dd className="flex min-w-0 text-muted-foreground">
             <span {...value(exact)}>
