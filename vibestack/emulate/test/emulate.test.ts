@@ -1249,7 +1249,40 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    // Global RegExp in createCannedMatcher works repeatedly
+    it("refuses a WebSocket close frame or text message RFC 6455 forbids", () => {
+    const run = (opcode: number, payload: Buffer) => {
+      const handlers = new Map<string, (arg: Buffer) => void>();
+      const writes: Buffer[] = [];
+      const socket = {
+        destroyed: false,
+        write: (chunk: Buffer) => { writes.push(Buffer.from(chunk)); return true; },
+        end: () => {},
+        destroy: () => {},
+        on: (event: string, fn: (arg: Buffer) => void) => handlers.set(event, fn),
+        once: (event: string, fn: (arg: Buffer) => void) => handlers.set(event, fn),
+      };
+      const closed: Array<{ code: number; reason: string }> = [];
+      const texts: string[] = [];
+      acceptWebSocket(
+        { headers: { "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } } as never,
+        socket as never,
+        { onClose: (code, reason) => closed.push({ code, reason }), onText: (text) => texts.push(text) },
+      );
+      const mask = Buffer.from([1, 2, 3, 4]);
+      const masked = Buffer.from(payload.map((byte, i) => byte ^ mask[i % 4]!));
+      handlers.get("data")!(Buffer.concat([Buffer.from([0x80 | opcode, 0x80 | payload.length]), mask, masked]));
+      return { closed, texts, serverCloseCode: writes[1]?.readUInt16BE(2) };
+    };
+    expect(run(0x8, Buffer.from([0x03])).closed).toEqual([{ code: 1002, reason: "invalid_close_payload" }]);
+    expect(run(0x8, Buffer.from([0x03, 0xe7])).serverCloseCode).toBe(1002);
+    expect(run(0x8, Buffer.from([0x03, 0xee])).closed[0]?.code).toBe(1002);
+    const badText = run(0x1, Buffer.from([0xff, 0xfe]));
+    expect(badText.texts).toEqual([]);
+    expect(badText.closed).toEqual([{ code: 1007, reason: "invalid_utf8" }]);
+    expect(run(0x8, Buffer.from([0x03, 0xe8])).closed).toEqual([{ code: 1000, reason: "" }]);
+  });
+
+  // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });
