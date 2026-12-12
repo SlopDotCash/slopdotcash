@@ -93,7 +93,7 @@ describe("deposit-held report visibility and counts", () => {
       webCrypto,
       clock.layer,
       reportBucket(reports),
-      rolesFrom({}),
+      rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }),
       outbound,
       intakeSettings({ mode: "on", automatic: true }),
       reportDepositSettings("live"),
@@ -119,6 +119,8 @@ describe("deposit-held report visibility and counts", () => {
       } satisfies Restrictions.Shape),
       Layer.succeed(Notices, {
         statements: () => Effect.succeed([]),
+        fanout: () => Effect.succeed([]),
+        payoutRecipient: (project) => Effect.succeed(project.stewardGithubId),
       } satisfies Notices.Shape),
       Layer.succeed(Caller, {
         current: () => Effect.gen(function* () {
@@ -129,7 +131,7 @@ describe("deposit-held report visibility and counts", () => {
       } satisfies Caller.Shape),
     );
     const services = Layer.provideMerge(
-      Layer.mergeAll(reportingProgramsLive, privateRoute({}), ReportDepositsLive),
+      Layer.mergeAll(reportingProgramsLive, privateRoute({ apiKey: undefined }), ReportDepositsLive),
       ports,
     );
     const routes = Layer.mergeAll(submissionReadRoutes, operatorQueueRoutes) as Layer.Layer<never, never, HttpRouter.HttpRouter>;
