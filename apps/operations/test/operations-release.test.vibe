@@ -1394,6 +1394,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const staleStart = try daily({ live: stale }, ["start"])
     const unreadable = try daily({}, ["start"])
     const retriedStart = try daily({ live: fresh, unavailableOnce: "/actions/workflows/monthly-rewards.yml/runs" }, ["start"])
+    const dispatchUnavailable = try daily({ live: fresh, unavailableOnce: "/dispatches" }, ["start"])
+    const rerunUnavailable = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: true }], unavailableOnce: "/rerun-failed-jobs" }, ["follow-up", "1"])
     const publishedAgain = try daily({ runs: [actionRun(1, { event: "push" })], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, { conclusion: "success", published: true }] }, ["follow-up", "1"])
     const withoutRunId = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, returnRunId: false }, ["follow-up", "1"])
     const listedLate = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 2 }, ["follow-up", "1"])
@@ -1422,6 +1424,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: count(staleStart),
       unreadable: count(unreadable),
       retriedStart: { ...count(retriedStart), retried: retriedStart.world.retried },
+      dispatchUnavailable: { ...count(dispatchUnavailable), retried: dispatchUnavailable.world.retried },
+      rerunUnavailable: { ...count(rerunUnavailable), retried: rerunUnavailable.world.retried },
       publishedAgain: { code: publishedAgain.code, dispatched: publishedAgain.world.dispatched },
       withoutRunId: count(withoutRunId),
       listedLate: count(listedLate),
@@ -1478,6 +1482,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: { code: 1, dispatched: 1, reruns: [] },
       unreadable: { code: 1, dispatched: 1, reruns: [] },
       retriedStart: { code: 0, dispatched: 1, reruns: [], retried: ["/actions/workflows/monthly-rewards.yml/runs"] },
+      dispatchUnavailable: { code: 1, dispatched: 0, reruns: [], retried: ["/actions/workflows/deploy.yml/dispatches"] },
+      rerunUnavailable: { code: 1, dispatched: 1, reruns: [], retried: ["/actions/runs/900/rerun-failed-jobs"] },
       publishedAgain: { code: 0, dispatched: [publishing, publishing] },
       withoutRunId: { code: 0, dispatched: 1, reruns: [] },
       listedLate: { code: 0, dispatched: 1, reruns: [] },
