@@ -85,12 +85,17 @@ function logsDir(root: string): string {
   return path.join(path.resolve(root), EMULATE_STATE_DIR, "logs");
 }
 
+function serviceFileStem(service: string): string {
+  const slug = sanitizeServiceSlug(service);
+  return slug === service ? slug : `${slug}~${Buffer.from(service, "utf8").toString("hex")}`;
+}
+
 function pidFileFor(root: string, service: string): string {
-  return path.join(pidsDir(root), `${sanitizeServiceSlug(service)}.json`);
+  return path.join(pidsDir(root), `${serviceFileStem(service)}.json`);
 }
 
 function logFileFor(root: string, service: string): string {
-  return path.join(logsDir(root), `${sanitizeServiceSlug(service)}.log`);
+  return path.join(logsDir(root), `${serviceFileStem(service)}.log`);
 }
 
 export function parseEmulatorStartCommand(raw: string): ParsedEmulatorCommand | undefined {
