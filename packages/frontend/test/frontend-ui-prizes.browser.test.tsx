@@ -18,6 +18,8 @@ interface Account {
   readonly login: string;
 }
 
+type Registration = "sent" | "registered";
+
 interface Posted {
   readonly method: string;
   readonly path: string;
@@ -66,7 +68,7 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<"sent" | "registered">; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings; projects?: ReadonlyArray<object>; pools?: Readonly<Record<string, ReadonlyArray<PrizePot>>> }) {
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<Registration | Promise<Registration>>; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings; projects?: ReadonlyArray<object>; pools?: Readonly<Record<string, ReadonlyArray<PrizePot>>> }) {
   const posted: Posted[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -89,7 +91,7 @@ function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations
     const pot = state.pots.find((entry) => entry.id === match?.[1]);
     if (match && match[2] === undefined) return pot === undefined ? json(404, { error: "not_found", message: "Not found." }) : json(200, pot);
     if (match?.[2] === "vault" && pot !== undefined) {
-      const next = (body as { transactionHash?: string }).transactionHash !== undefined ? "sent" : (state.registrations?.shift() ?? "sent");
+      const next = (body as { transactionHash?: string }).transactionHash !== undefined ? "sent" : await (state.registrations?.shift() ?? "sent");
       state.pots = state.pots.map((entry) => (entry.id === pot.id ? { ...entry, status: next, createCall: undefined, ...(next === "registered" ? { vault, owner: walletAddress, chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } } : {}) } : entry));
       return next === "sent" ? json(202, { status: "sent" }) : json(200, state.pots.find((entry) => entry.id === pot.id));
     }
@@ -272,7 +274,8 @@ describe("Register the vault of a prize pot", () => {
     }
 
     reviewed.push(baseFactory);
-    const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["sent", "registered"] });
+    const finalized = Promise.withResolvers<Registration>();
+    const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["sent", finalized.promise] });
     const wallet = fakeWallet();
     await openPot(backend);
     await expect.element(button("Create the vault")).toBeVisible();
@@ -283,6 +286,7 @@ describe("Register the vault of a prize pot", () => {
     await userEvent.click(button("Create the vault"));
     await expect.poll(() => wallet.sent).toEqual([{ to: factory, data: "0x1234" }]);
     await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    finalized.resolve("registered");
     await expect.element(button("Fund this prize")).toBeVisible();
     await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
     expect(document.body.textContent).not.toContain("Waiting for the network");
