@@ -125,7 +125,7 @@ const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /([?&#])((?:key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|x-amz-signature|x-amz-credential|x-amz-security-token|code)\d*)=([^&#\s"'`<>]+)/gi;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -227,51 +227,54 @@ function splitIdentifierWords(key: string): string[] {
 export function isSecretKeyName(key: string): boolean {
   const lower = key.toLowerCase();
   if (SAFE_TELEMETRY_KEYS.has(lower)) return false;
-  const words = splitIdentifierWords(key);
+  const words = splitIdentifierWords(key)
+    .map((word) => word.replace(/\d+$/u, ""))
+    .filter(Boolean);
   if (words.length === 0) return false;
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
+  const secretWords = [
+    "secret",
+    "secrets",
+    "password",
+    "passwords",
+    "passwd",
+    "passwds",
+    "credential",
+    "credentials",
+    "cookie",
+    "cookies",
+    "authorization",
+    "bearer",
+    "jwt",
+    "jwts",
+    "apikey",
+    "apikeys",
+    "privatekey",
+    "privatekeys",
+    "mnemonic",
+    "mnemonics",
+    "passphrase",
+    "passphrases",
+  ];
   for (const word of words) {
-    if (
-      word === "secret" ||
-      word === "secrets" ||
-      word === "password" ||
-      word === "passwords" ||
-      word === "passwd" ||
-      word === "passwds" ||
-      word === "credential" ||
-      word === "credentials" ||
-      word === "cookie" ||
-      word === "cookies" ||
-      word === "authorization" ||
-      word === "bearer" ||
-      word === "jwt" ||
-      word === "jwts" ||
-      word === "apikey" ||
-      word === "apikeys" ||
-      word === "privatekey" ||
-      word === "privatekeys" ||
-      word === "mnemonic" ||
-      word === "mnemonics" ||
-      word === "passphrase" ||
-      word === "passphrases"
-    ) {
+    if (secretWords.some((secret) => word === secret || word.endsWith(secret))) {
       return true;
     }
   }
   if (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup")) {
     return true;
   }
-  const last = words.at(-1);
+  const last = words.at(-1) ?? "";
   if (
     last === "key" ||
     last === "keys" ||
-    last === "token" ||
-    last === "tokens" ||
     last === "auth" ||
-    last === "signature" ||
-    last === "signatures" ||
-    last === "sig"
+    last === "sig" ||
+    last.endsWith("token") ||
+    last.endsWith("tokens") ||
+    last.endsWith("signature") ||
+    last.endsWith("signatures")
   ) {
     return true;
   }
