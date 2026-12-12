@@ -820,7 +820,7 @@ describe("project CLI", () => {
     }
   });
 
-  test('season-table rebuilds a season from the public record (spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member\'s season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month")', async () => {
+  test('season-table rebuilds a season from the public record (spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member\'s season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month"; spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation")', async () => {
     const hex = (text: string) => createHash("sha256").update(text).digest("hex");
     const members = { ada: "U_ada1", bob: "U_bob1", cy: "U_cy01", eve: "U_eve1", dee: "U_dee1" } as const;
     const revisions: { readonly sequence: number; readonly revision: unknown }[] = [];
@@ -900,8 +900,16 @@ describe("project CLI", () => {
       "/data/leaderboard.json": snapshot,
     };
     let staleShards = 1;
+    const partBodies = new Map<string, Buffer>();
+    const partRequests: string[] = [];
     const server = createServer((req, res) => {
       const [pathname = "", query] = (req.url ?? "").split("?");
+      const part = partBodies.get(pathname);
+      if (part !== undefined) {
+        partRequests.push(pathname);
+        res.end(part);
+        return;
+      }
       const shard = /^\/data\/points\/([0-9a-f])\.json$/u.exec(pathname)?.[1];
       const stale = shard === "0" && query === undefined && staleShards > 0;
       if (stale) staleShards -= 1;
@@ -955,6 +963,42 @@ describe("project CLI", () => {
       fs.writeFileSync(withoutOutcomes, JSON.stringify({ ...snapshot, pullRequestOutcomes: undefined }));
       const unavailable = await tableFor("--leaderboard", withoutOutcomes);
       expect(unavailable.payload.data.tools).toMatchObject({ coverage: "CoverageUnavailable", models: [], clients: [] });
+
+      const partSize = 8 * 1024 * 1024;
+      const bytes = Buffer.from(JSON.stringify(snapshot) + " ".repeat(26 * 1024 * 1024));
+      const hashBytes = (body: Buffer) => createHash("sha256").update(body).digest("hex");
+      const parts = [];
+      for (let start = 0; start < bytes.length; start += partSize) {
+        const body = bytes.subarray(start, start + partSize);
+        const sha256 = hashBytes(body);
+        const pathname = `/data/leaderboard/${sha256}.part`;
+        parts.push({ path: pathname, bytes: body.length, sha256 });
+        partBodies.set(pathname, body);
+      }
+      const index = { format: "slop-leaderboard-parts-v1", bytes: bytes.length, sha256: hashBytes(bytes), parts };
+      record["/data/leaderboard.json"] = index;
+      expect(await tableFor()).toEqual(table);
+      expect(partRequests).toEqual(parts.map((part) => part.path));
+
+      partRequests.length = 0;
+      record["/data/leaderboard.json"] = { ...index, parts: parts.map((part, i) => i === parts.length - 1 ? { ...part, bytes: part.bytes - 1 } : part) };
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Invalid leaderboard part in multipart manifest" } });
+      expect(partRequests).toEqual([]);
+
+      record["/data/leaderboard.json"] = { ...index, sha256: "0".repeat(64) };
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Leaderboard snapshot digest mismatch" } });
+
+      record["/data/leaderboard.json"] = index;
+      const firstPath = parts[0]?.path;
+      if (firstPath === undefined) throw new Error("Expected a multipart fixture");
+      const firstBody = Buffer.from(bytes.subarray(0, partSize));
+      partBodies.set(firstPath, firstBody.subarray(0, -1));
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: `Leaderboard part size or digest mismatch: ${firstPath}` } });
+      firstBody[0] = 0x09;
+      partBodies.set(firstPath, firstBody);
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: `Leaderboard part size or digest mismatch: ${firstPath}` } });
+      expect(await tableFor("--leaderboard", withoutOutcomes)).toEqual(unavailable);
+      record["/data/leaderboard.json"] = snapshot;
 
       record["/api/v1/project-revisions/gamma/3"] = { ...receipt("gamma", 3, manifest(true)), manifestText: manifest(false) };
       const tampered = await tableFor();

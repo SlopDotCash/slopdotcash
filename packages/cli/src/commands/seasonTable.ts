@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineCommand } from "../runner.ts";
 import { inBatches, maxPublicJsonBytes, readJson, readText } from "./publicRead.ts";
+import { maxLeaderboardBytes, readSeasonLeaderboard } from "./seasonLeaderboard.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 const maxShardBytes = 8 * 1024 * 1024;
-const maxLeaderboardBytes = 64 * 1024 * 1024;
 const maxRevisionListBytes = 64 * 1024 * 1024;
 
 function rate(bps: number | null): string {
@@ -124,7 +124,7 @@ export const seasonTableCommand = defineCommand({
         return { index, revisions: await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, `${shard.path}${suffix}`, maxShardBytes))) };
       };
       const { index, revisions } = await readJournal("").catch(async () => readJournal(`?snapshot=${randomUUID()}`));
-      const snapshot = localLeaderboardText === undefined ? await readJson(origin, kernel.leaderboardPath, maxLeaderboardBytes) : (JSON.parse(localLeaderboardText) as unknown);
+      const snapshot = localLeaderboardText === undefined ? await readSeasonLeaderboard(origin, kernel.leaderboardPath) : (JSON.parse(localLeaderboardText) as unknown);
       const table = kernel.seasonTable({ season, admissions, index, revisions, outcomes: kernel.seasonOutcomes(snapshot, { model: exactModelKey, client: clientKey }) });
       const tools = (title: string, rows: typeof table.tools.models) => [
         `  ${title}:`,
