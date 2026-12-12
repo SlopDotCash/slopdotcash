@@ -1346,7 +1346,7 @@ function extractSolidityImports(
 ): void {
   const foundryDir = findEnclosingManifestDir(root, absFile, "foundry.toml") ?? root;
   const remappings = getSolidityRemappings(foundryDir, memo);
-  const solImportRe = /^\s*import\s+(?:[^;"']+\s+from\s+)?["']([^"']+)["']\s*;/gm;
+  const solImportRe = /^\s*import\s+(?:[^;"']+\s+from\s+)?["']([^"']+)["'](?:\s+as\s+[A-Za-z_$][\w$]*)?\s*;/gm;
 
   for (const match of text.matchAll(solImportRe)) {
     const spec = match[1]!.trim();
