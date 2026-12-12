@@ -187,6 +187,16 @@ it("stands the spinner, the skeleton and an unknown progress still under reduced
   expect(indicators()).toEqual(["none", "none", "none"]);
 });
 
+// spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring"
+it("shows an empty bar, not a full one, when the progress total is zero", async () => {
+  const host = await show(<Progress aria-label="Transfers confirmed" value={0} max={0} />);
+  const bar = host.querySelector("[role=progressbar]")!;
+  const indicator = host.querySelector<HTMLElement>("[role=progressbar] > div")!;
+  expect(bar.getAttribute("aria-valuemax")).toBe("100");
+  expect(bar.getAttribute("aria-valuenow")).toBe("0");
+  expect(indicator.style.transform).toBe("scaleX(0)");
+});
+
 // spec/ui/index.md, "Buttons are 48px high, 40px small, fields 52px, and every control can be hit in a 44px square"
 it("lays controls out at the heights the spec gives", async () => {
   const host = await show(<><Button size="sm">Small</Button><Button>Regular</Button><Input aria-label="Name" /><Select aria-label="Network"><option>Base</option></Select></>);
