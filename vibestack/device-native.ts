@@ -227,12 +227,13 @@ function readCargoLibName(crateDir: string): string | undefined {
 }
 
 function normalizeHost(raw: string): string {
-  return raw.trim().replace(/^\[(.*)\]$/, "$1").toLowerCase();
+  const trimmed = raw.trim().toLowerCase();
+  return trimmed.startsWith("[") && trimmed.endsWith("]") && trimmed.includes(":") ? trimmed.slice(1, -1) : trimmed;
 }
 
 export function isLoopbackHost(host: string): boolean {
   const normalized = normalizeHost(host);
-  return normalized === "localhost" || normalized === "::1" || /^127(?:\.\d{1,3}){3}$/.test(normalized);
+  return normalized === "localhost" || normalized === "localhost." || normalized === "::1" || /^127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(normalized);
 }
 
 export function detectNativeMode(appDir: string): NativeMode {
