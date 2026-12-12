@@ -83,6 +83,14 @@ describe("points WebM ranged prefix that ends inside an element header", () => {
     for (const cut of [...blockHeaderCuts(), secondClusterAt + 1, secondClusterAt + 5]) expect(mediaOf(recording.subarray(0, cut), true).kind).toBe(noKind);
   });
 
+  it("refuses a whole-file WebM cut inside SimpleBlock payload, while the same ranged prefix stays video", () => {
+    const firstPayloadCut = firstClusterBlocksAt + (blocks[0].length - blockSizes[0]) + 300;
+    for (const cut of [firstPayloadCut, recording.length - 1000]) {
+      expect([cut, mediaOf(recording.subarray(0, cut), false).kind]).toEqual([cut, videoKind]);
+      expect([cut, mediaOf(recording.subarray(0, cut), true).kind]).toEqual([cut, noKind]);
+    }
+  });
+
   it("still refuses a prefix whose last element header is malformed rather than cut", () => {
     const cut = firstClusterBlocksAt + blocks[0].length;
     expect(mediaOf(concatBytes([recording.subarray(0, cut), Uint8Array.of(0x00, 0x81)]), false).kind).toBe(noKind);
