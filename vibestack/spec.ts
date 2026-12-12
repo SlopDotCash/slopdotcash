@@ -102,6 +102,7 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
     const flag = eq >= 0 ? raw.slice(0, eq) : raw;
     const inline = eq >= 0 ? raw.slice(eq + 1) : undefined;
     if (valueFlags.has(flag)) {
+      if (flag === "--app" && appDir !== undefined) return fail("unexpected argument: --app (pass the app directory once)");
       const taken = takeValue(flag, inline, argv[i + 1]);
       if (taken.error || taken.value === undefined) return fail(taken.error ?? `${flag} requires a value`);
       if (taken.consumed) i++;
