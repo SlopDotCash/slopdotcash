@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { expandInclude, pruneFlags, snapshot } from "../tree.ts";
+import { expandInclude, expandIncludeAsync, pruneFlags, snapshot } from "../tree.ts";
 import { writeFiles } from "./files.ts";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-tree-"));
@@ -71,6 +71,18 @@ describe("expandInclude", () => {
     expect(expandInclude(wt, [])).toEqual([]);
     expect(expandInclude(wt, ["package.json", "vendor/lib/*"])).toEqual(["package.json"]);
     expect(expandInclude(wt, ["package.json", "vendor/lib/*"], { submodules: true })).toEqual(["package.json", "vendor/lib/index.ts"]);
+  });
+
+  it("reads brace and extglob alternation the way matchesGlob does, since git's wildmatch has neither", async () => {
+    expect(expandInclude(wt, ["**/{.env,.env.local}"])).toEqual([".env", "packages/a/.env", "packages/a/.env.local"]);
+    expect(expandInclude(wt, ["**/{.env{,.local},package.json}"])).toEqual([".env", "package.json", "packages/a/.env", "packages/a/.env.local", "packages/a/package.json"]);
+    expect(expandInclude(wt, ["**/{dist,gen}/.env*"])).toEqual(["dist/.env", "gen/.env", "packages/a/dist/.env.local"]);
+    expect(expandInclude(wt, ["{package.json,pnpm-lock.yaml}"])).toEqual(["package.json", "pnpm-lock.yaml"]);
+    expect(expandInclude(wt, ["packages/a/.env.@(local|prod)"])).toEqual(["packages/a/.env.local"]);
+    expect(expandInclude(wt, ["packages/a/.env.!(prod)"])).toEqual(["packages/a/.env.local"]);
+    expect(expandInclude(wt, ["packages/*/package.+(json|yaml)"])).toEqual(["packages/a/package.json"]);
+    expect(expandInclude(wt, ["{package}.json"])).toEqual([]);
+    expect(await expandIncludeAsync(wt, ["**/{.env,.env.local}"])).toEqual([".env", "packages/a/.env", "packages/a/.env.local"]);
   });
 
   it("feeds a snapshot that git add -f accepts", async () => {

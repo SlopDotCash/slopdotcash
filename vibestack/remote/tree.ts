@@ -71,13 +71,91 @@ export function pruneFlags(include: readonly string[]): string[] {
   return ["-x", "node_modules", ...PRUNED.filter((dir) => !named(dir)).flatMap((dir) => ["-x", `${dir}/`])];
 }
 
+/** The end of the group opening at `open` (`{` or an extglob `(`), or -1 where it never closes; a `[...]` class inside is literal. */
+function groupEnd(glob: string, open: number): number {
+  const [start, end] = glob[open] === "{" ? ["{", "}"] : ["(", ")"];
+  let depth = 0;
+  for (let i = open; i < glob.length; i++) {
+    const ch = glob[i]!;
+    if (ch === "[") {
+      const close = glob.indexOf("]", i + 1);
+      if (close > i) { i = close; continue; }
+    }
+    if (ch === start) depth++;
+    else if (ch === end && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** The alternatives of the brace group spanning `open..close`, or undefined where it holds no top-level comma and is literal. */
+function alternatives(glob: string, open: number, close: number): string[] | undefined {
+  const parts: string[] = [];
+  let depth = 0, from = open + 1;
+  for (let i = open + 1; i < close; i++) {
+    const ch = glob[i]!;
+    if (ch === "[") {
+      const classEnd = glob.indexOf("]", i + 1);
+      if (classEnd > i && classEnd < close) { i = classEnd; continue; }
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+    else if (ch === "," && depth === 0) { parts.push(glob.slice(from, i)); from = i + 1; }
+  }
+  if (!parts.length) return undefined;
+  parts.push(glob.slice(from, close));
+  return parts;
+}
+
+/** `glob` with every brace or extglob group widened to the segment (or path) it sits in: a listing that names more than the glob, never less. */
+function widened(glob: string): string {
+  let out = "";
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]!;
+    const open = ch === "{" ? i : "+@?!*".includes(ch) && glob[i + 1] === "(" ? i + 1 : -1;
+    const close = open < 0 ? -1 : groupEnd(glob, open);
+    if (close < 0 || (ch === "{" && !alternatives(glob, open, close))) { out += ch; continue; }
+    out += glob.slice(open, close).includes("/") ? "**" : "*";
+    i = close;
+  }
+  return out;
+}
+
+/**
+ * The git pathspec globs that between them list everything `glob` matches. Git's wildmatch has no brace or
+ * extglob alternation, which `matchesGlob` — the filter below, and every other glob in the remote config
+ * (`outputs`, `lazyOutputs`, `vsr pull`) — reads, so a brace group becomes one pattern per alternative and an
+ * extglob group is widened; past a cap of patterns the whole glob is widened instead. The listing may name
+ * more than the glob; `filterExpanded` keeps the semantics exact.
+ */
+function gitPatterns(glob: string, cap = 128): string[] {
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]!;
+    if (ch === "[") {
+      const close = glob.indexOf("]", i + 1);
+      if (close > i) { i = close; continue; }
+    }
+    if (ch === "{") {
+      const close = groupEnd(glob, i);
+      const parts = close < 0 ? undefined : alternatives(glob, i, close);
+      if (!parts) continue;
+      const expanded = parts.flatMap((part) => gitPatterns(glob.slice(0, i) + part + glob.slice(close + 1), cap));
+      return expanded.length <= cap ? expanded : [widened(glob)];
+    }
+    if ("+@?!*".includes(ch) && glob[i + 1] === "(") {
+      const close = groupEnd(glob, i + 1);
+      if (close < 0) continue;
+      return gitPatterns(glob.slice(0, i) + (glob.slice(i, close).includes("/") ? "**" : "*") + glob.slice(close + 1), cap);
+    }
+  }
+  return [glob];
+}
+
 /**
  * Expands include globs over the files git sees: tracked, untracked and
  * ignored. Git does the walk, so it prunes by pattern prefix, never enters
  * node_modules, a PRUNED directory no glob names, nested repositories, worktrees or submodules (which `git add`
  * would refuse; `submodules` adds their tracked files, for reading), and stays fast in a big worktree; `matchesGlob` then keeps
  * the glob semantics exact (git's `**` also matches dot directories).
- * Brace patterns are not expanded.
  */
 function filterExpanded(worktree: string, include: readonly string[], listed: string): string[] {
   const found = new Set(listed.split(NUL).filter((file) =>
@@ -90,19 +168,21 @@ function filterExpanded(worktree: string, include: readonly string[], listed: st
 
 export function expandInclude(worktree: string, include: readonly string[], { submodules = false } = {}): string[] {
   if (include.length === 0) return [];
-  const patterns = include.map((glob) => `:(glob)${glob}`);
+  const expanded = include.flatMap((glob) => gitPatterns(glob));
+  const patterns = expanded.map((glob) => `:(glob)${glob}`);
   const list = (flags: readonly string[]) => execFileSync("git", ["ls-files", "-z", ...flags, "--", ...patterns], {
     cwd: worktree, encoding: "buffer", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"],
   }).toString();
   // Files inside submodules are listed only when asked: a snapshot cannot add them, a digest must read them.
-  const listed = list(["-c", "-o", ...pruneFlags(include)]) + (submodules && fs.existsSync(path.join(worktree, ".gitmodules")) ? NUL + list(["--recurse-submodules", "-c"]) : "");
+  const listed = list(["-c", "-o", ...pruneFlags(expanded)]) + (submodules && fs.existsSync(path.join(worktree, ".gitmodules")) ? NUL + list(["--recurse-submodules", "-c"]) : "");
   return filterExpanded(worktree, include, listed);
 }
 
 export async function expandIncludeAsync(worktree: string, include: readonly string[], { submodules = false } = {}): Promise<string[]> {
   if (include.length === 0) return [];
-  const patterns = include.map((glob) => `:(glob)${glob}`);
-  const mainList = git(worktree, ["ls-files", "-z", "-c", "-o", ...pruneFlags(include), "--", ...patterns]);
+  const expanded = include.flatMap((glob) => gitPatterns(glob));
+  const patterns = expanded.map((glob) => `:(glob)${glob}`);
+  const mainList = git(worktree, ["ls-files", "-z", "-c", "-o", ...pruneFlags(expanded), "--", ...patterns]);
   const subList = submodules && fs.existsSync(path.join(worktree, ".gitmodules"))
     ? git(worktree, ["ls-files", "-z", "--recurse-submodules", "-c", "--", ...patterns])
     : Promise.resolve(Buffer.alloc(0));
