@@ -129,6 +129,8 @@ export function boundedContribution(value: string, minimum: number, maximum: num
 /** @throws {never} */
 export function slugify(value: string): string {
   const slug = value
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/gu, "-")

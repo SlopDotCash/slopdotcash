@@ -29,6 +29,8 @@ export const normalizingARepositoryTwiceChangesNothing = contract({
 
 export const slugsAreBoundedAndNeverNameTheSetupPage = vectors<string, string>([
   ["My Project!", "my-project"],
+  ["Café Über", "cafe-uber"],
+  ["Naïve Tools", "naive-tools"],
   ["  --Slop  Tools-- ", "slop-tools"],
   ["New", "new-project"],
   ["a".repeat(50), "a".repeat(maxProjectIdLength)],
