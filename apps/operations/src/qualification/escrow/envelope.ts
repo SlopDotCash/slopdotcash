@@ -53,7 +53,8 @@ function lengthAt(bytes: Uint8Array, at: number, size: number, limit: number): n
   return length > 55 ? length : undefined;
 }
 
-function itemAt(bytes: Uint8Array, at: number, limit: number): { readonly item: Item; readonly end: number } | undefined {
+function itemAt(bytes: Uint8Array, at: number, limit: number, depth = 0): { readonly item: Item; readonly end: number } | undefined {
+  if (depth > 8) return undefined;
   const prefix = bytes[at];
   if (prefix === undefined || at >= limit) return undefined;
   if (prefix < 0x80) return { item: { kind: "bytes", value: bytes.subarray(at, at + 1), encoded: bytes.subarray(at, at + 1) }, end: at + 1 };
@@ -71,7 +72,7 @@ function itemAt(bytes: Uint8Array, at: number, limit: number): { readonly item: 
   const items: Item[] = [];
   let cursor = start;
   while (cursor < end) {
-    const next = itemAt(bytes, cursor, end);
+    const next = itemAt(bytes, cursor, end, depth + 1);
     if (next === undefined) return undefined;
     items.push(next.item);
     cursor = next.end;
