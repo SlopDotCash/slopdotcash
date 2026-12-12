@@ -4,7 +4,7 @@ import { isSignature } from "@repo/platform/chain/solana"
 import { type Registrant, depositorLogin, fundersPage } from "../../gen/settlement__vaultDeposits.effect.vibe"
 import type { DepositInvoiceAttribution, VaultDeposit } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { type NetworkKey, chainFamily, isChain, isNetworkKey } from "../kernels/networks.ts"
+import { NETWORKS, type NetworkKey, chainFamily, isChain, isNetworkKey } from "../kernels/networks.ts"
 import { CursorRefused, includeTestnets, testnetFilter } from "./records.vibe"
 
 schema StoredDeposit {
@@ -110,8 +110,9 @@ export function depositCursorOf(query: URLSearchParams): DepositCursor | null | 
   if (before === null) return null
   const [network, transaction, eventIndex, ...rest] = before.split(":")
   if (rest.length > 0 || network === undefined || transaction === undefined || eventIndex === undefined || !isNetworkKey(network)
-    || !(evmTransaction.test(transaction) || isSignature(transaction)) || !eventIndexText.test(eventIndex)) return undefined
-  return { network, transaction, eventIndex: Number(eventIndex) }
+    || !eventIndexText.test(eventIndex)) return undefined
+  if (NETWORKS[network].family === "solana") return isSignature(transaction) ? { network, transaction, eventIndex: Number(eventIndex) } : undefined
+  return evmTransaction.test(transaction) ? { network, transaction: transaction.toLowerCase(), eventIndex: Number(eventIndex) } : undefined
 }
 
 effect function afterCursor(projectId: string, tier: Statement, cursor: DepositCursor | null) {
