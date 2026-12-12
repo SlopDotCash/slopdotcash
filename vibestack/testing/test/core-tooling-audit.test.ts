@@ -303,6 +303,9 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
       "./node_modules/styles.css",
       "./%2e%2e/styles.css",
       "./a%2fstyles.css",
+      "./a\\..\\styles.css",
+      "./..\\styles.css",
+      "./a\\..\\..\\secret.css",
     ]) {
       const msgs = await hits({ ".": "./src/index.ts", "./styles.css": target });
       expect(msgs.some((m) => m.includes("inside its package")), target).toBe(true);
@@ -314,6 +317,8 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(conditional.some((m) => m.includes("inside its package"))).toBe(true);
     const badKey = await hits({ ".": "./src/index.ts", "./a/../styles.css": "./styles.css" });
     expect(badKey.some((m) => m.includes("inside its package"))).toBe(true);
+    const badBackslashKey = await hits({ ".": "./src/index.ts", "./a\\..\\styles.css": "./styles.css" });
+    expect(badBackslashKey.some((m) => m.includes("inside its package"))).toBe(true);
 
     // The same verdict keeps the asset out of the import allowlist.
     writeTree(root, {
