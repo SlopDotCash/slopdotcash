@@ -154,14 +154,26 @@ function findWagmiConfigs(root: string): string[] {
 
 function canonicalizeAbiParam(param: Record<string, unknown>): string {
   const base = String(param.type ?? "");
-  if (Array.isArray(param.components) && param.components.length > 0) {
-    const inner = param.components
+  const core = Array.isArray(param.components) && param.components.length > 0
+    ? `${base}(${param.components
       .filter((c): c is Record<string, unknown> => typeof c === "object" && c !== null)
       .map(canonicalizeAbiParam)
-      .join(",");
-    return `${base}(${inner})`;
-  }
-  return base;
+      .join(",")})`
+    : base;
+  // `indexed` decides whether an event argument is a topic, and the name is part of the
+  // generated call shape; `internalType` is source-dependent (forge writes it, other ABI
+  // sources omit it), so it is not part of an entry's identity.
+  const indexed = param.indexed === true ? " indexed" : "";
+  const name = typeof param.name === "string" && param.name ? ` ${param.name}` : "";
+  return `${core}${indexed}${name}`;
+}
+
+/** An entry's mutability, reading the legacy `constant`/`payable` booleans as the `stateMutability` they spell. */
+function abiMutability(item: Record<string, unknown>): string | undefined {
+  if (typeof item.stateMutability === "string" && item.stateMutability) return item.stateMutability;
+  if (item.payable === true) return "payable";
+  if (item.constant === true) return "view";
+  return undefined;
 }
 
 function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<string, unknown> }[] {
@@ -181,10 +193,20 @@ function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<stri
           .filter((out): out is Record<string, unknown> => typeof out === "object" && out !== null)
           .map(canonicalizeAbiParam)
         : [];
-      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}`;
+      const mutability = abiMutability(item);
+      const anonymous = item.anonymous === true;
+      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}`
+        + `${mutability ? ` ${mutability}` : ""}${anonymous ? " anonymous" : ""}`;
       return {
         key,
-        entry: { type, name, inputs, ...(outputs.length ? { outputs } : {}) },
+        entry: {
+          type,
+          name,
+          inputs,
+          ...(outputs.length ? { outputs } : {}),
+          ...(mutability ? { stateMutability: mutability } : {}),
+          ...(anonymous ? { anonymous: true } : {}),
+        },
       };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
