@@ -36707,7 +36707,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "df4126c4377c7d308f595739fd55c1baeb5e3cd871665e47e0a815843c7c5ab6",
+      "sha256": "6c52f235bef9c8188a058663d170c814a4021cfdcc2c6a26fc130ed5c611a11a",
       "module": "settlement__signer",
       "stories": [
         {
@@ -36716,11 +36716,11 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners",
-          "line": 62
+          "line": 71
         },
         {
           "heading": "Story: Restrict every service operation",
-          "line": 256
+          "line": 265
         }
       ],
       "rules": [
@@ -36740,7 +36740,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A binding needs the account's current intent and the wallet's own signature",
-          "line": 64,
+          "line": 73,
           "definitions": [
             "BindingPhase",
             "WalletSignature",
@@ -36755,7 +36755,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Only the identity authority in force signs; a rotated-out authority cannot sign or cancel",
-          "line": 91,
+          "line": 100,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority",
@@ -36768,7 +36768,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer",
-          "line": 106,
+          "line": 115,
           "definitions": [
             "canCancelBinding",
             "cancelBinding",
@@ -36780,7 +36780,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry",
-          "line": 130,
+          "line": 139,
           "definitions": [
             "canObserveFinalizedTime",
             "observeFinalizedTime",
@@ -36791,7 +36791,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome",
-          "line": 153,
+          "line": 162,
           "definitions": [
             "ReconcileRequest",
             "WinnerEvidence",
@@ -36806,7 +36806,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A bind transaction retires only after its revert is finalized at the canonical block",
-          "line": 204,
+          "line": 213,
           "definitions": [
             "canRetireReverted",
             "retireReverted"
@@ -36814,7 +36814,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Both possible winners stay retained",
-          "line": 234,
+          "line": 243,
           "definitions": [
             "alwaysCanonicalRetained",
             "stepRetainSignedBinding",
@@ -36829,7 +36829,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each service key permits only its named operations and none can pay, withdraw or upgrade",
-          "line": 258,
+          "line": 267,
           "definitions": [
             "Operation",
             "Signer",
@@ -36844,7 +36844,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 292,
+          "line": 301,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -36856,7 +36856,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 324,
+          "line": 333,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -36872,7 +36872,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 359,
+          "line": 368,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -36887,7 +36887,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 396,
+          "line": 405,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -36899,7 +36899,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 425,
+          "line": 434,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -36924,7 +36924,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 477,
+          "line": 486,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -36955,7 +36955,7 @@
         },
         {
           "target": "./executorJournal.md",
-          "line": 220
+          "line": 229
         }
       ]
     },
@@ -37640,7 +37640,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "3f8b15fc62a446d8623ad026ea6669bdb03495a414006e3fe429a53d50b18ad1",
+      "sha256": "a1b07994416b5100f2e86d9d215aa8dbdd3cfd31592740bd68133edbec8f626f",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -37649,23 +37649,23 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves",
-          "line": 162
+          "line": 165
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence",
-          "line": 296
+          "line": 299
         },
         {
           "heading": "Story: Keep each vault's first read of the month",
-          "line": 527
+          "line": 530
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read",
-          "line": 575
+          "line": 578
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero",
-          "line": 616
+          "line": 619
         }
       ],
       "rules": [
@@ -37729,7 +37729,7 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves / A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old",
-          "line": 164,
+          "line": 167,
           "definitions": [
             "SavedState",
             "SavedCreation",
@@ -37776,7 +37776,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / Only a reviewed registry binding can obtain totals",
-          "line": 298,
+          "line": 301,
           "definitions": [
             "canBeginRead",
             "beginBoundRead",
@@ -37799,7 +37799,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / The write compares the latest row atomically",
-          "line": 362,
+          "line": 365,
           "definitions": [
             "countersAdvance",
             "isOlder",
@@ -37855,7 +37855,7 @@
         },
         {
           "heading": "Story: Keep each vault's first read of the month / The first finalized read of each UTC month is recorded once per vault and never changes",
-          "line": 529,
+          "line": 532,
           "definitions": [
             "sameMonthStart",
             "monthStartOf",
@@ -37868,7 +37868,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / An ordinary vault read stores its month pledges, keeping the newest read of each month",
-          "line": 577,
+          "line": 580,
           "definitions": [
             "withMonthPledges",
             "alwaysPledgesOfTheOrdinaryVault",
@@ -37883,7 +37883,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A failed refresh keeps the last totals marked stale",
-          "line": 618,
+          "line": 621,
           "definitions": [
             "Freshness",
             "ShownBalance",
@@ -37918,11 +37918,11 @@
         },
         {
           "target": "../frontend/projections.md",
-          "line": 548
+          "line": 551
         },
         {
           "target": "./monthPledges.md",
-          "line": 580
+          "line": 583
         }
       ]
     },

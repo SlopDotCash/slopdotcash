@@ -409,7 +409,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }))
   })
 
-  it.effect('One account signature binds two ordinary vaults and cannot replace a live handoff or a veto (spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+  it.effect('One account signature binds two ordinary vaults only after both monthly handoffs expire and cannot replace a veto (spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block"; spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => effect {
     const member = "502"
     const actorId = u64(502n) as U64
     const destination = walletOf(0x25)
@@ -436,15 +436,20 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
         return try bindSolanaDestinations(network)
       }
     }
-    for (const { projectIdDigest, reviewed, award } of projects) {
+    for (const { projectIdDigest, reviewed } of projects) {
       accounts.set(reviewed.projectPda, { owner: program, executable: false, data: anchored("Project", 340, [
         [8, keyBytes(owner)], [40, digestBytes(projectIdDigest)], [72, domain()], [104, keyBytes(identity.address)], [136, keyBytes(feeRecipient)],
         [168, keyBytes(SYSTEM_PROGRAM)], [249, word(bindingDelay)], [298, word(rotationDelay)],
       ]) })
+    }
+    const novemberSource = digest("6".repeat(64)) as Digest
+    const novemberAward = awardId(left.reviewed.projectPda, novemberSource)
+    const awards = [...projects.map((item) => ({ ...item, sourceDigest: source })), { ...left, award: novemberAward, sourceDigest: novemberSource }]
+    for (const { reviewed, award, sourceDigest } of awards) {
       accounts.set(awardAddress(program, reviewed.projectPda, award), { owner: program, executable: false, data: anchored("Obligation", 145, [
-        [8, word(gross)], [16, digestBytes(source)], [48, keyBytes(reviewed.projectPda)], [80, digestBytes(award)], [112, word(actorId)], [120, word(gross - fee)], [128, word(fee)],
+        [8, word(gross)], [16, digestBytes(sourceDigest)], [48, keyBytes(reviewed.projectPda)], [80, digestBytes(award)], [112, word(actorId)], [120, word(gross - fee)], [128, word(fee)],
       ]) })
-      try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'reserved', ?, NULL)", award, reviewed.projectId, member, network, reviewed.vault, SYSTEM_PROGRAM, gross.toString(), fee.toString(), source, at)
+      try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'reserved', ?, NULL)", award, reviewed.projectId, member, network, reviewed.vault, SYSTEM_PROGRAM, gross.toString(), fee.toString(), sourceDigest, at)
       try seed("INSERT INTO payment_outbox (obligation_id, state, updated_at) VALUES (?, 'ready', ?)", award, at)
     }
     try claim(claimId, destination, record, null, member)
@@ -452,13 +457,24 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const signed = try authorize(claimId, destination, record, member, nonce, "2026-11-17T03:10:00.000Z")
     const legacyOnly = try run(projects.map((item) => item.legacy))
     const unsupported = try run(projects.map((item) => ({ ...item.legacy, walletAuthorization: "automatic-v1" })))
-    const attemptId = "legacy-left"
-    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", attemptId, left.award, claimId, at)
+    const attemptId = "legacy-left-october"
+    const novemberAttempt = "legacy-left-november"
+    const prepareMonth = (award: Digest, id: string) => effect {
+      try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", id, award, claimId, at)
+      return try prepareSolanaBinding(ORDINARY_SCOPE, { obligationId: award, network, vault: left.reviewed.vault, githubUserId: member, claimId, claimDigest: record, destination: destination.address, idempotencyKey: id })
+    }
     fakeChain.status = null
     fakeChain.blockHeight = 700
     fakeChain.lastValidBlockHeight = 800
     provide try signer([left.legacy]) {
-      try prepareSolanaBinding(ORDINARY_SCOPE, { obligationId: left.award, network, vault: left.reviewed.vault, githubUserId: member, claimId, claimDigest: record, destination: destination.address, idempotencyKey: attemptId })
+      try prepareMonth(left.award, attemptId)
+      fakeChain.lastValidBlockHeight = 850
+      fakeChain.blockhash = walletOf(0x46).address
+      try prepareMonth(novemberAward, novemberAttempt)
+    }
+    const previousTransactions = [transactionOf(try journalled(`solana:attester:${network}:${attemptId}`)), transactionOf(try journalled(`solana:attester:${network}:${novemberAttempt}`))]
+    const retirements = () => effect {
+      return [transactionOf(try journalled(`retired:${network}:${attemptId}`)), transactionOf(try journalled(`retired:${network}:${novemberAttempt}`))]
     }
     accounts.set(program, { owner: "BPFLoader2111111111111111111111111111111111", executable: true, data: executable })
     const migrated = accounts.get(right.reviewed.projectPda)
@@ -472,11 +488,23 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     fakeChain.lastValidBlockHeight = 900
     const live = try run(pins)
     fakeChain.blockHeight = 801
+    const partiallyExpired = try run([left.reviewed])
+    const beforeExpiry = try retirements()
+    fakeChain.blockHeight = 851
+    const otherAward = awardAddress(program, left.reviewed.projectPda, left.award > novemberAward ? left.award : novemberAward)
+    const reserved = accounts.get(otherAward)
+    if (reserved === undefined) return try die(new Error("Missing second monthly award"))
+    const paid = new Uint8Array(reserved.data)
+    paid[136] = 1
+    accounts.set(otherAward, { ...reserved, data: paid })
+    const changed = try run([left.reviewed])
+    const afterChange = try retirements()
+    accounts.set(otherAward, reserved)
     fakeChain.lastValidBlockHeight = 1000
     fakeChain.blockhash = walletOf(0x44).address
     const bound = try run(pins)
     const replay = try run(pins)
-    const retired = try journalled(`retired:${network}:${attemptId}`)
+    const retired = try retirements()
     const submitted = sent.slice(start)
     const observed = submitted.map((base64) => {
       const decoded = decodeTransaction(base64Decode(base64) ?? new Uint8Array())
@@ -511,12 +539,14 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const final = try run(pins)
     try Effect.try(() => assert.deepStrictEqual({
       missing: missing.candidates, legacy: legacyOnly.candidates, unsupported: unsupported.failed, unmigrated: unmigrated.failed,
-      live: [live.failed, live.submitted.length], bound: [bound.failed, bound.submitted.length], retired: transactionOf(retired) !== undefined,
+      live: [live.failed, live.submitted.length], partiallyExpired: [partiallyExpired.failed, partiallyExpired.submitted, beforeExpiry],
+      changed: [changed.failed, changed.submitted, afterChange], bound: [bound.failed, bound.submitted.length], retired, distinctHandoffs: new Set(previousTransactions.filter((id) => typeof id === "string")).size,
       count: sent.length - start, first: observed[0], next: observed.find((wire) => wire?.project === left.reviewed.projectPda), replay: replay.submitted.toSorted(), distinct: new Set(submitted).size,
       final: [final.current, final.waiting, final.submitted],
     }, {
       missing: 0, legacy: 0, unsupported: 2, unmigrated: 1,
-      live: [1, 1], bound: [0, 2], retired: true,
+      live: [1, 1], partiallyExpired: [1, [], [undefined, undefined]],
+      changed: [1, [], [undefined, undefined]], bound: [0, 2], retired: previousTransactions, distinctHandoffs: 2,
       count: 5, first: expectedWire(right.reviewed.projectPda), next: expectedWire(left.reviewed.projectPda), replay: bound.submitted.toSorted(), distinct: 2,
       final: [1, 1, []],
     }))
@@ -528,6 +558,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const next = "1c4822bf-a098-4095-b873-df23e21a9374"
     const held = try rotate(walletOf(0x26), next, claimId, "e053a92a-17d6-4322-8d60-380548475862", "8".repeat(64))
     try seed("UPDATE payment_attempts SET state = 'failed' WHERE id = ?", attemptId)
+    const stillHeld = try run([right.reviewed])
+    try seed("UPDATE payment_attempts SET state = 'failed' WHERE id = ?", novemberAttempt)
     const rotated = try run([right.reviewed])
     const successor = try rotate(walletOf(0x27), "a99ddff9-ceff-4c2f-a5e6-de5436e9e8df", next, "69693c7a-7fe3-49da-bff7-b04656f812d9", "9".repeat(64))
     fakeChain.blockHeight = 1001
@@ -535,8 +567,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     fakeChain.blockhash = walletOf(0x45).address
     const renewed = try run([right.reviewed])
     try Effect.try(() => assert.deepStrictEqual([
-      held.failed, rotated.submitted.length, successor.failed, renewed.submitted.length,
+      held.failed, stillHeld.failed, rotated.submitted.length, successor.failed, renewed.submitted.length,
       rotated.submitted[0] !== renewed.submitted[0], sent.length - start,
-    ], [1, 1, 1, 1, true, 7]))
+    ], [1, 1, 1, 1, 1, true, 7]))
   }, 60000)
 })

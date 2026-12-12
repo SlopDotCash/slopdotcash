@@ -49,7 +49,10 @@ Ordinary vault setup carries [account payout authorization](./signer.md)
 only from a reviewed factory, Solana program or matching ordinary registry
 deployment that explicitly supports `automatic-v1`. Prefer that source
 when multiple reviewed candidates match. Verify the selected deployment
-before registration. On EVM the reviewed upgrade and the limit of one
+before registration. For a new Solana project, verify the deployed program,
+its authority, configuration and any claimed automatic payout capability
+before offering the creation transaction for signature, even when the
+project account does not yet exist. On EVM the reviewed upgrade and the limit of one
 binding nonce per consent are required. A legacy deployment, private
 bounty or prize does not inherit this capability from another vault.
 

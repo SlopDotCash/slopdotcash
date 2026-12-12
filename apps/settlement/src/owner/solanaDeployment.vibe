@@ -103,7 +103,7 @@ function supportsAutomaticBinding(code: Uint8Array) {
   return false
 }
 
-export effect function verifiedDeployment(deployment: SolanaDeployment, executedAtSlot?: number) {
+export effect function verifiedProgram(deployment: SolanaDeployment, executedAtSlot?: number) {
   if (executedAtSlot !== undefined && (!Number.isSafeInteger(executedAtSlot) || executedAtSlot < 0)) throw unverified("Invalid receipt slot")
   const program = try key(deployment.programId, "program")
   const code = try programCode(deployment.upgradeAuthority, program, executedAtSlot)
@@ -114,6 +114,11 @@ export effect function verifiedDeployment(deployment: SolanaDeployment, executed
   if (config.kind !== "decoded") throw unverified("Escrow Config missing")
   if (config.value.feeRecipient !== deployment.feeRecipient || config.value.identityAuthority !== deployment.identityAuthority || config.value.rotationAuthority !== deployment.rotationAuthority)
     throw unverified("Authorities differ from the pinned escrow Config")
+  return { program, automaticWalletBinding }
+}
+
+export effect function verifiedDeployment(deployment: SolanaDeployment, executedAtSlot?: number) {
+  const { program, automaticWalletBinding } = try verifiedProgram(deployment, executedAtSlot)
   const owner = try key(deployment.owner, "owner")
   const purpose: Purpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary"
   const projectId = registryProjectDigest(deployment.projectId)

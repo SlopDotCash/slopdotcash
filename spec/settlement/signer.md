@@ -36,6 +36,15 @@ reservation, a matching predecessor and an unused proof. An unchanged,
 active binding needs no transaction. A veto never triggers an automatic
 retry of the same claim. The keeper remains the only automated payer.
 
+Before signing or broadcasting an automatic Solana binding, reconcile
+every prepared wallet request for the same actor, vault, network and
+current claim across all reserved awards. Match each request to its own
+award, exact attester-signed transaction and journal history. Any request
+that could still land, has a wallet signature or lacks conclusive evidence
+holds the whole group. Only after all earlier requests are proven expired
+without a successful transaction may the signer retire them together. A
+retry must match the retained retirement evidence.
+
 The `automatic-v1` protocol is part of a deployment review. It requires
 verified runtime code. A prize, a private bounty or a deployment with no
 such review continues to require its original proof. The on-chain

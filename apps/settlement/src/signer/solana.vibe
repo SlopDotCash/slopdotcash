@@ -294,7 +294,7 @@ const availableForBinding = sql`o.state = 'reserved' AND o.paid_transaction IS N
     LEFT JOIN payment_outbox b ON b.obligation_id = other.id
     LEFT JOIN payment_attempts t ON t.obligation_id = other.id AND t.state <> 'failed'
     WHERE other.github_user_id = o.github_user_id AND other.network = o.network AND other.vault = o.vault AND other.state = 'reserved'
-      AND (other.paid_transaction IS NOT NULL OR b.state <> 'ready' OR (t.id IS NOT NULL AND (other.id <> o.id OR t.state <> 'prepared' OR t.transaction_id IS NOT NULL OR t.claim_id <> w.id)))
+      AND (other.paid_transaction IS NOT NULL OR b.state <> 'ready' OR (t.id IS NOT NULL AND (b.state IS NULL OR t.state <> 'prepared' OR t.transaction_id IS NOT NULL OR t.claim_id <> w.id)))
   )`
 
 export effect function solanaAuthorization(tables: PaymentTables, request: BindingWork) {
@@ -750,34 +750,88 @@ effect function verifyStoredWire(attempt: SolanaAttempt, context: BindingContext
   if (!sameBytes(messageBytes, expected.bytes)) throw held("Binding transaction differs from current authorization")
 }
 
-effect function checkHandoff(candidate: BindingCandidate, context: BindingContext) {
-  const prepared = try rows(IdRow, sql`SELECT id FROM payment_attempts WHERE obligation_id = ${candidate.obligationId} AND claim_id = ${candidate.claimId} AND state = 'prepared' AND transaction_id IS NULL LIMIT 2`)
-  const [previous] = prepared
-  if (previous === undefined) return
-  if (prepared.length !== 1 || !IDEMPOTENCY.test(previous.id)) throw held("Ambiguous previous attempt")
-  const request = { ...candidate, idempotencyKey: previous.id }
+schema HandoffRow {
+  readonly id: string
+  readonly obligationId: string
+}
+
+schema HandoffRetirement {
+  readonly transactionId: string
+  readonly blockHeight: number
+}
+
+interface CheckedHandoff {
+  readonly key: string
+  readonly retirement: string
+  readonly prior: SolanaAttempt
+  readonly block: number
+}
+
+effect function preparedHandoffs(candidate: BindingCandidate) {
+  return try rows(HandoffRow, sql`SELECT t.id AS id, o.id AS obligationId FROM payment_attempts t
+    JOIN payment_obligations o ON o.id = t.obligation_id
+    WHERE o.github_user_id = ${candidate.githubUserId} AND o.network = ${candidate.network} AND o.vault = ${candidate.vault}
+      AND o.state = 'reserved' AND t.state = 'prepared' AND t.claim_id = ${candidate.claimId} AND t.transaction_id IS NULL
+    ORDER BY o.id, t.id`)
+}
+
+effect function checkHandoff(candidate: BindingCandidate, context: BindingContext, previous: HandoffRow, height: number) {
+  if (!IDEMPOTENCY.test(previous.id)) throw held("Invalid previous attempt")
+  const award = { ...candidate, obligationId: previous.obligationId }
+  const request = { ...award, idempotencyKey: previous.id }
   const key = attemptKey(request)
   const prior = try within(ORDINARY_SCOPE.journal, (entries) => readSolanaAttempt(entries, key))
-  if (prior === undefined || prior.obligationId !== candidate.obligationId || prior.network !== candidate.network || prior.vault !== candidate.vault
+  if (prior === undefined || prior.obligationId !== award.obligationId || prior.network !== award.network || prior.vault !== award.vault
     || prior.cosigner !== context.destination || prior.fingerprint !== (try fingerprintOf(context, request))) throw held("Unresolved earlier payment attempt")
   try verifyStoredWire(prior, context)
-  const height = try (try SolanaRpc).blockHeight("finalized")
   if (height <= prior.lastValidBlockHeight) throw held("Previous wallet handoff is still live")
   const status = try statusOf(prior.transactionId)
   if (status !== undefined && (!status.finalized || !status.failed)) throw held("Previous wallet handoff needs reconciliation")
-  const refreshed = try authorizedBinding(ORDINARY_SCOPE.tables, context.reviewed, context.verified, candidate)
-  if (refreshed.award.paid || refreshed.binding?.version !== context.binding?.version) throw held("Previous wallet handoff needs reconciliation")
+  const refreshed = try authorizedBinding(ORDINARY_SCOPE.tables, context.reviewed, context.verified, award)
+  if (refreshed.award.paid || refreshed.project.identityAuthority !== context.project.identityAuthority || refreshed.binding?.version !== context.binding?.version
+    || refreshed.binding?.claimDigest !== context.binding?.claimDigest || refreshed.binding?.destination !== context.binding?.destination) throw held("Previous wallet handoff needs reconciliation")
+  return { key, prior, retirement: `retired:${candidate.network}:${previous.id}`, block: status?.slot ?? height } satisfies CheckedHandoff
+}
+
+function sameHandoff(current: SolanaAttempt | undefined, prior: SolanaAttempt) {
+  return current !== undefined && current.transactionId === prior.transactionId && current.raw === prior.raw && current.cosigner === prior.cosigner
+    && current.generation === prior.generation && current.lastValidBlockHeight === prior.lastValidBlockHeight && current.fingerprint === prior.fingerprint
+    && current.obligationId === prior.obligationId && current.network === prior.network && current.vault === prior.vault
+}
+
+effect function retireHandoff(entries: Entries, checked: CheckedHandoff, height: number, context: BindingContext) {
+  const { key, prior, retirement, block } = checked
+  if (!sameHandoff(try readSolanaAttempt(entries, key), prior)) throw held("Previous handoff changed")
+  const record = try loadBinding(entries, key)
+  if (record === undefined || record.state.actor !== Number(context.actor) || record.state.wallet !== context.destination
+    || record.authorities[record.state.signedAuthority - 1] !== context.project.identityAuthority.toLowerCase()) throw held("Previous handoff has no matching signing history")
+  const archive = `${key}:expired:${prior.generation}`
+  const marker = try entries.get(retirement)
+  if (marker !== undefined) {
+    const retired = Schema.decodeUnknownEffect(HandoffRetirement)(marker) catch effect () => { throw held("Previous handoff retirement is malformed") }
+    if (retired.transactionId !== prior.transactionId || !Number.isSafeInteger(retired.blockHeight) || retired.blockHeight <= prior.lastValidBlockHeight || retired.blockHeight > height
+      || record.state.phase !== "Retired" || record.state.bindingAttempt !== attemptOf(record, prior.transactionId)
+      || !sameHandoff(try readSolanaAttempt(entries, archive), prior)) throw held("Previous handoff retirement changed")
+    return
+  }
+  if ((try entries.get(archive)) !== undefined) throw held("Previous handoff archive already exists")
+  try retiredRecord(entries, key, record, prior.transactionId, { block, landed: false })
+  try entries.put(archive, prior)
+  try entries.put(retirement, { transactionId: prior.transactionId, blockHeight: height })
+}
+
+effect function checkHandoffs(candidate: BindingCandidate, context: BindingContext) {
+  const prepared = try preparedHandoffs(candidate)
+  if (new Set(prepared.map((row) => row.obligationId)).size !== prepared.length) throw held("Ambiguous previous attempt")
+  const checked: CheckedHandoff[] = []
+  const height = prepared.length === 0 ? 0 : try (try SolanaRpc).blockHeight("finalized")
+  for (const previous of prepared) checked.push(try checkHandoff(candidate, context, previous, height))
+  try solanaAuthorization(ORDINARY_SCOPE.tables, candidate)
+  const current = try preparedHandoffs(candidate)
+  if (current.length !== prepared.length || current.some((row, index) => row.id !== prepared[index].id || row.obligationId !== prepared[index].obligationId)) throw held("Previous handoffs changed")
+  if (checked.length === 0) return
   try within(ORDINARY_SCOPE.journal, (entries) => effect {
-    const current = try readSolanaAttempt(entries, key)
-    if (current === undefined || current.transactionId !== prior.transactionId || current.cosigner !== context.destination || current.generation !== prior.generation || current.raw !== prior.raw) throw held("Previous handoff changed")
-    const retirement = `retired:${candidate.network}:${previous.id}`
-    if ((try entries.get(retirement)) === undefined) {
-      const record = try loadBinding(entries, key)
-      if (record === undefined) throw held("Previous handoff has no signing history")
-      try retiredRecord(entries, key, record, current.transactionId, { block: status?.slot ?? height, landed: false })
-      try entries.put(`${key}:expired:${current.generation}`, current)
-      try entries.put(retirement, { transactionId: current.transactionId, blockHeight: height })
-    }
+    for (const handoff of checked) try retireHandoff(entries, handoff, height, context)
   })
 }
 
@@ -790,7 +844,7 @@ effect function recheckAutomatic(candidate: BindingCandidate, context: BindingCo
     || observed.binding?.claimDigest !== context.binding?.claimDigest || observed.binding?.destination !== context.binding?.destination) throw held("Finalized Solana binding state changed")
   if (observed.binding !== undefined) try rotationAuthorized(ORDINARY_SCOPE.tables, candidate, observed.binding.claimDigest)
   if ((try initializedAccount(walletProofAddress(verified.program, verified.project, context.actor, context.claimDigest))) !== undefined) throw held("Authorization already consumed by this project")
-  try checkHandoff(candidate, observed)
+  try checkHandoffs(candidate, observed)
   try solanaAuthorization(ORDINARY_SCOPE.tables, candidate)
 }
 

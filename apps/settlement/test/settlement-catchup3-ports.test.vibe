@@ -16,8 +16,10 @@ import { PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddre
 import { DirectBountyLive } from "../src/direct/port.vibe"
 import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
 import { DeploymentUnverified, reviewedDeployment, verifiedDeployment } from "../src/owner/solanaDeployment.vibe"
+import { programRecord, solanaReviewed } from "../src/owner/vaultSetup.vibe"
 import { vaultPaymentPage } from "../src/public/records.vibe"
 import { SecurityProgramFundsLive } from "../src/securityScope/programFunds.vibe"
+import type { SolanaDeployment } from "../src/vault/policy.vibe"
 import { type Deployment, escrowDeployment } from "./support/solana/escrow.ts"
 import { submit } from "./support/solana/program.ts"
 
@@ -160,7 +162,7 @@ layer(LedgerStarted, { excludeTestServices: true, timeout: "180 seconds" })((it)
 })
 
 layer(Layer.mergeAll(EscrowStarted, outbound, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
-  it.effect('A reviewed Solana entry verifies at finality, and a program version deployed at or after the claim slot is refused (spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")', () => effect {
+  it.effect('A Solana creation checks program pins before wallet review, a registered entry verifies at finality, and a program version deployed at or after the claim slot is refused (spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")', () => effect {
     const { deployment } = try Escrow
     const { chain } = deployment
     provide solanaRpc({ urls: Redacted.make([chain.validator.url]), genesis: chain.validator.genesis }) {
@@ -200,10 +202,39 @@ layer(Layer.mergeAll(EscrowStarted, outbound, webCrypto), { excludeTestServices:
         registrar: null,
       })
       if (reviewed.family !== "solana") return try die(new Error("a Solana entry parsed as another family"))
-      const deployedAt = Number(readU64(programData.data, 4))
-      const outcome = (slot?: number) => effect {
+      const input = { step: "review", scope: "ordinary", network: reviewed.network, automatic: true, claimId: "holder", expectedRevision: 1, transactionId: undefined } as const
+      const creator = { network: reviewed.network, owner: owner.address, asset: reviewed.asset, cap: 1_000_000n, capDisplay: "1", bounty: false, feeOnTop: false, automatic: true }
+      const program = programRecord({ ...reviewed, walletAuthorization: "automatic-v1" }, "ordinary")
+      const creation = (id: string, record: Readonly<Record<string, unknown>>) => effect {
         return effect {
-          return (try verifiedDeployment(reviewed, slot)).project
+          const plan = try solanaReviewed(id, input, creator, record)
+          return { existing: plan.existingVault, prepared: plan.transaction !== null }
+        } catch effect (error) => {
+          if (error._tag === "DeploymentUnverified" || error._tag === "WalletActionRefused") return error.message
+          throw error
+        }
+      }
+      const fresh = "new-solana-project"
+      try same({
+        fresh: try creation(fresh, program),
+        wrongCode: try creation(fresh, { ...program, codeSha256: "0".repeat(64) }),
+        wrongUpgrade: try creation(fresh, { ...program, upgradeAuthority: null }),
+        wrongConfig: try creation(fresh, { ...program, rotationAuthority: chain.program }),
+        existing: try creation(projectId, program),
+        wrongProject: try creation(projectId, { ...program, bindingDelaySeconds: "1" }),
+      }, {
+        fresh: { existing: null, prepared: true },
+        wrongCode: "Deployed program bytes differ from reviewed digest",
+        wrongUpgrade: "Upgrade authority mismatch",
+        wrongConfig: "Authorities differ from the pinned escrow Config",
+        existing: { existing: vault, prepared: false },
+        wrongProject: "An account already exists at this project address and does not match this creation request.",
+      })
+      const deployedAt = Number(readU64(programData.data, 4))
+      const freshPda = projectAddress(chain.program, owner.address, registryProjectDigest(fresh), "Ordinary")
+      const outcome = (slot?: number, entry: SolanaDeployment = reviewed) => effect {
+        return effect {
+          return (try verifiedDeployment(entry, slot)).project
         } catch effect (refused) => match (refused) {
           when DeploymentUnverified: refused.message;
           default: throw refused;
@@ -211,11 +242,13 @@ layer(Layer.mergeAll(EscrowStarted, outbound, webCrypto), { excludeTestServices:
       }
       try same({
         unbounded: try outcome(),
+        missingProject: try outcome(undefined, { ...reviewed, projectId: fresh, projectPda: freshPda, vault: vaultAddress(chain.program, freshPda), walletAuthorization: "automatic-v1" }),
         atDeploymentSlot: try outcome(deployedAt),
         afterDeploymentSlot: try outcome(deployedAt + 1),
         negativeSlot: try outcome(-1),
       }, {
         unbounded: projectPda,
+        missingProject: "The vault belongs to a different registry project.",
         atDeploymentSlot: "Program version was not effective before the receipt slot",
         afterDeploymentSlot: projectPda,
         negativeSlot: "Invalid receipt slot",
