@@ -91,6 +91,7 @@ AUTH_FILE_RE = re.compile(r"(?:^|/)(?:auth|[^/]+[._]auth)\.py$")
 EGRESS_FILE_RE = re.compile(r"(?:^|/)(?:egress|[^/]+[._]egress)\.py$")
 TEST_FILE_RE = re.compile(r"(?:^|/)tests?/|(?:^|/)(?:test_[^/]+|[^/]+_test)\.py$")
 SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
+ALWAYS_SHELL_FUNCS = {"getoutput", "getstatusoutput"}
 OS_SHELL_FUNCS = {"system", "popen"}
 MARSHAL_FUNCS = {"load", "loads"}
 SAFE_YAML_LOADERS = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
@@ -117,6 +118,27 @@ def dotted_name(node):
         base = dotted_name(node.value)
         return f"{base}.{node.attr}" if base else node.attr
     return None
+
+def constant_truthy(node):
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return not constant_truthy(node.operand) if isinstance(node.operand, ast.Constant) else False
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return constant_truthy(node.operand)
+    return False
+
+def shell_requested(call, is_popen):
+    if is_popen and len(call.args) > 8 and constant_truthy(call.args[8]):
+        return True
+    for kw in call.keywords:
+        if kw.arg == "shell" and constant_truthy(kw.value):
+            return True
+        if kw.arg is None and isinstance(kw.value, ast.Dict):
+            for key, value in zip(kw.value.keys, kw.value.values):
+                if isinstance(key, ast.Constant) and key.value == "shell" and constant_truthy(value):
+                    return True
+    return False
 
 def has_allow(lines, lineno, rule):
     if rule.startswith("machine/"):
@@ -365,6 +387,11 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
 
     pickle_names = set()
     subprocess_names = set()
+    subprocess_aliases = {"subprocess"}
+    always_shell_names = set()
+    popen_names = set()
+    asyncio_aliases = {"asyncio"}
+    create_subprocess_shell_names = set()
     os_shell_names = set()
     marshal_names = set()
     yaml_load_names = set()
@@ -415,6 +442,14 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                 for alias in node.names:
                     if alias.name in SUBPROCESS_FUNCS:
                         subprocess_names.add(alias.asname or alias.name)
+                    if alias.name in ALWAYS_SHELL_FUNCS:
+                        always_shell_names.add(alias.asname or alias.name)
+                    if alias.name == "Popen":
+                        popen_names.add(alias.asname or alias.name)
+            elif mod in {"asyncio", "asyncio.subprocess"}:
+                for alias in node.names:
+                    if alias.name == "create_subprocess_shell":
+                        create_subprocess_shell_names.add(alias.asname or alias.name)
             elif mod == "os":
                 for alias in node.names:
                     if alias.name in OS_SHELL_FUNCS:
@@ -466,7 +501,11 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 bound = alias.asname or alias.name
-                if alias.name == "os":
+                if alias.name == "subprocess":
+                    subprocess_aliases.add(bound)
+                elif alias.name in {"asyncio", "asyncio.subprocess"}:
+                    asyncio_aliases.add(bound if alias.asname else "asyncio")
+                elif alias.name == "os":
                     os_aliases.add(bound)
                 elif alias.name == "yaml":
                     yaml_aliases.add(bound)
@@ -737,18 +776,29 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                 })
 
             is_subproc = (
-                (full.startswith("subprocess.") and fn in SUBPROCESS_FUNCS)
+                (root_mod in subprocess_aliases and fn in SUBPROCESS_FUNCS)
                 or (isinstance(node.func, ast.Name) and node.func.id in subprocess_names)
             )
-            if is_subproc:
-                for kw in node.keywords:
-                    if kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
-                        issues.append({
-                            "rule": "python/safety",
-                            "file": rel,
-                            "line": node.lineno,
-                            "message": "subprocess calls with shell=True are forbidden",
-                        })
+            always_shell = (
+                (root_mod in subprocess_aliases and fn in ALWAYS_SHELL_FUNCS)
+                or (isinstance(node.func, ast.Name) and node.func.id in always_shell_names)
+                or (root_mod in asyncio_aliases and fn == "create_subprocess_shell")
+                or (isinstance(node.func, ast.Name) and node.func.id in create_subprocess_shell_names)
+            )
+            if always_shell:
+                issues.append({
+                    "rule": "python/safety",
+                    "file": rel,
+                    "line": node.lineno,
+                    "message": f"{fn}() runs its command in a shell and is forbidden; use subprocess.run(..., shell=False)",
+                })
+            elif is_subproc and shell_requested(node, fn == "Popen" or (isinstance(node.func, ast.Name) and node.func.id in popen_names)):
+                issues.append({
+                    "rule": "python/safety",
+                    "file": rel,
+                    "line": node.lineno,
+                    "message": "subprocess calls with a truthy shell argument are forbidden",
+                })
 
     check_requests_scope(tree.body, rel, issues)
     if is_egress:
