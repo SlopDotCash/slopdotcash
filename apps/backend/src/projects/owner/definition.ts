@@ -945,7 +945,7 @@ export function registryProblem(values: ReadonlyArray<unknown>, candidate = fals
     ];
     for (const [field, entries] of groups) if (new Set(entries).size !== entries.length) fail(`project registry contains duplicate ${field}`);
     if (candidate && projects.length > 0) {
-      const next = projects[projects.length - 1] as Json;
+      const next = projects[projects.length - 1];
       const others = projects.slice(0, -1);
       const permanent: ReadonlyArray<readonly [string, string, string]> = [
         ["repository github ids", "repositoryId", "githubId"],
