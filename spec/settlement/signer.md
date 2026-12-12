@@ -3,13 +3,14 @@
 PRD sections 3, 6 and 11 restrict application-service signers. The Slop agent policy
 (`docs/slop-agent-policy-source.md`) names every kind of application-service
 key. This document models the escrow identity attester, one fee-wallet hot key
-per fee wallet, the referral root-posting key and the human-check
-dispute-resolver key (owner decision, 11 December 2026). The submission-fee
-resolver keys of the EVM `SubmissionDeposits` contracts and of the Solana
-deposit program (operator decisions of 18 and 25 November 2026, PRD section 6)
-are bounded by [submission-fee sends](../fees/submissionFeeSends.md), not by
-the `Signer` type below. Apart from the dispute resolver's two fixed outcomes,
-Slop operates no payment key or payment relayer in
+per fee wallet, the root-posting keys (the referral poster and, under the owner
+decision of 11 December 2026, the separate SLOP distribution poster) and the
+human-check dispute-resolver key (owner decision, 11 December 2026). The
+submission-fee resolver keys of the EVM `SubmissionDeposits` contracts and of
+the Solana deposit program (operator decisions of 18 and 25 November 2026, PRD
+section 6) are bounded by [submission-fee sends](../fees/submissionFeeSends.md),
+not by the `Signer` type below. Apart from the dispute resolver's two fixed
+outcomes and the fee wallet's distributor funding, Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
 `inactive_attester` and `fee_nonce_reuse`. Development anchors are
@@ -233,48 +234,74 @@ to one of its two fixed outcomes, a whole refund to the requester or the fixed
 split to the assigned checker and the contract's immutable fee wallet, and
 only after a recorded decision ([human checks](../slopbot/humanChecks.md)).
 That settlement pays up to 500 USDC per deposit out of escrow, so it is money
-movement: the dispute resolver is the one payment-capable service key, an
+movement: the dispute resolver is a payment-capable service key, an
 exception the next rule bounds. Apart from it, payments, withdrawals, deposits,
 release submission and upgrades belong to the owner or to anyone the contract
 permits, never to a Slop service key. Owner decision, 11 December 2026: this
 rule's law (`lawServiceKeysNeverMoveFunds`) now exempts exactly the dispute
-resolver's `DisputeResolution`; before the decision no service key moved
-funds.
+resolver's `DisputeResolution` and the fee wallet's `DistributionFunding`
+below; before the decision no service key moved funds.
+
+Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
+Chain fee-wallet key may also transfer SLOP, and only SLOP, to the pinned
+[contributor distributor](./slopDistribution.md) in exactly the amount the
+next filed root needs ([distributor funding](../fees/distributionFunding.md)),
+and a new distribution root-posting key, separate from the referral poster,
+the fee-wallet key, the attester and the distributor owner, posts that
+distributor's roots and nothing else. Both stay in dry run until the owner's
+explicit activation change. Funding a contract whose only purpose is to pay
+members is a movement of funds toward a payment, so `DistributionFunding`
+is money movement: `lawServiceKeysNeverMoveFunds` names this approved
+exception, beside the dispute resolver's, instead of reclassifying it, and
+every other service-key fund movement stays refused. Together the two keys can direct funded SLOP to the
+accounts a posted root names; the off-chain filing bounds and the
+contract's growth cap limit what a stolen pair can take, and the owner's
+void before the first claim and pause are detection, not prevention.
 
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
   | FeeReplacement | BuybackBridge | BuybackPurchase | BuybackBurn | ReferralRoot | Pay | Withdraw | Deposit
-  | ReleaseSubmission | Upgrade | ManualAward | DisputeResolution
-type Signer = IdentityAttester | FeeWallet | ReferralPoster | DisputeResolver | ProjectOwner | Anyone
+  | ReleaseSubmission | Upgrade | ManualAward | DisputeResolution | DistributionFunding | DistributionRoot
+type Signer = IdentityAttester | FeeWallet | ReferralPoster | DistributionPoster | DisputeResolver | ProjectOwner | Anyone
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
-    or operation == BuybackBridge or operation == BuybackPurchase
+    or operation == BuybackBridge or operation == BuybackPurchase or operation == DistributionFunding
   else if (signer == ReferralPoster) operation == ReferralRoot
+  else if (signer == DistributionPoster) operation == DistributionRoot
   else if (signer == DisputeResolver) operation == DisputeResolution
   else if (signer == ProjectOwner) operation == Withdraw or operation == ReleaseSubmission or operation == Upgrade
     or operation == ManualAward or operation == Deposit or operation == Pay or operation == MonthlyRoot
   else operation == Deposit or operation == Pay or operation == MonthlyRoot or operation == FeeClaim
-pure def serviceSigner(signer: Signer): bool =
-  signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster or signer == DisputeResolver
+pure def serviceSigner(signer: Signer): bool = signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster
+  or signer == DistributionPoster or signer == DisputeResolver
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
-    or operation == DisputeResolution
+    or operation == DisputeResolution or operation == DistributionFunding
 pure def ownerApprovedPayment(signer: Signer, operation: Operation): bool =
   signer == DisputeResolver and operation == DisputeResolution
+pure def approvedFundMovement(signer: Signer, operation: Operation): bool =
+  ownerApprovedPayment(signer, operation) or (signer == FeeWallet and operation == DistributionFunding)
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
-  (serviceSigner(signer) and moneyMovement(operation) and not(ownerApprovedPayment(signer, operation))) implies
-    not(permittedOperation(signer, operation))
+  (serviceSigner(signer) and moneyMovement(operation) and not(approvedFundMovement(signer, operation)))
+    implies not(permittedOperation(signer, operation))
+pure def lawOnlyFeeWalletFundsDistributor(signer: Signer): bool =
+  (serviceSigner(signer) and permittedOperation(signer, DistributionFunding)) implies signer == FeeWallet
+pure def lawDistributionPosterOnlyPostsRoots(operation: Operation): bool =
+  permittedOperation(DistributionPoster, operation) implies operation == DistributionRoot
+pure def lawRootPostersStaySeparate(signer: Signer): bool =
+  (permittedOperation(signer, ReferralRoot) implies signer == ReferralPoster)
+    and (permittedOperation(signer, DistributionRoot) implies signer == DistributionPoster)
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
 pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
-pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DisputeResolver, ProjectOwner, Anyone)
+pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DistributionPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
   FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
-  DisputeResolution)
+  DisputeResolution, DistributionFunding, DistributionRoot)
 ```
 
-### The dispute resolver is the one payment-capable service key, and it only settles a disputed human-check deposit
+### The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment
 
 Owner decision, 11 December 2026 (PRD sections 5 and 6, HC-07 and HC-09):
 the dispute resolver's only operation is `DisputeResolution`, the contract's
@@ -282,9 +309,11 @@ the dispute resolver's only operation is `DisputeResolution`, the contract's
 requester or the fixed split to its assigned checker and the immutable fee
 wallet. It is money movement chosen by a recorded decision, which may be
 Slopbot's alone for an obviously one-sided dispute; for exactly that outcome
-the owner's decision supersedes the rule that no automation moves money. No
-other service key may perform it or any other money movement, and the
-resolver holds no other power.
+the owner's decision supersedes the rule that no automation moves money. The
+fee wallet's `DistributionFunding` (owner decision, 11 December 2026,
+"Approve both, dry_run") is the only other money movement a service key may
+sign. No other service key may perform either, and the resolver holds no
+other power.
 
 ```quint
 pure def lawOnlyTheDisputeResolverResolvesChecks(signer: Signer): bool =
@@ -293,7 +322,8 @@ pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
   permittedOperation(DisputeResolver, operation) iff operation == DisputeResolution
 pure def lawDisputeResolutionIsTheOnlyServicePayment(signer: Signer, operation: Operation): bool =
   (serviceSigner(signer) and moneyMovement(operation) and permittedOperation(signer, operation)) implies
-    (signer == DisputeResolver and operation == DisputeResolution)
+    ((signer == DisputeResolver and operation == DisputeResolution)
+      or (signer == FeeWallet and operation == DistributionFunding))
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap

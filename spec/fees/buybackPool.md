@@ -293,10 +293,13 @@ burn and the fee wallet signs none, whatever the clock says. The quarter
 stays in the fee wallet as the contributor share that [monthly distribution
 filings](./buybackDistribution.md) draw on. `contributorShare` is the quarter
 less every burn committed, and never less than zero; what is still to be
-distributed is that share less what earlier filings placed. No transfer of it exists yet:
-funding a distributor contract and posting roots is a later reviewed change
-that needs a deployed contract and an owner-approved signer power. This
-change removes a signing action and adds none.
+distributed is that share less what earlier filings placed. Under the
+owner decision of 11 December 2026 the share leaves the fee wallet only
+through [distributor funding](./distributionFunding.md): a just-in-time
+transfer to the pinned contributor distributor of exactly what the next
+filed root needs, in dry run until the owner's activation change. Ending
+burns removes a signing action; that funding is the one signing action the
+owner added, and this pool signs it nowhere.
 
 Before that release, a burn sent exactly the quarter less every burn already
 committed to the canonical dead address. A paused token, a value below 5

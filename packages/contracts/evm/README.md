@@ -673,6 +673,26 @@ program is inactive; `workers/referral-accrual/wrangler.toml` is unchanged. The 
 the source repository's `docs/security/referral-distributor-ai-review-2026-10-25.md`;
 it is not an audit.
 
+The SLOP contributor distribution (PRD section 6, BUY-15 to BUY-18; owner
+decision, 11 December 2026) is a second instance of this contract with no
+source change. `script/DeploySlopDistributorRobinhood.s.sol` deploys it on
+chain id 4663 with the same token, 2,000,000-token growth limit and 27 days
+between live posts. It takes `DISTRIBUTION_OWNER` and `DISTRIBUTION_POSTER`
+from the environment. The poster may not be the referral distributor's owner
+or poster, the fee wallet, the burn address, the token or either identity
+authority, and the owner may not be the fee wallet. The owner may be the
+referral distributor's owner. The script checks the referral instance against
+its recorded code hash. It refuses a runtime other than
+`0xf1459dd00cc96dbd1f2ec4a77f8f7bb23fef77966d103efd65dc0fd97eae6bf3`, which is
+the current source built with these immutables. That hash differs from the
+referral instance's because `ReferralClaims` was extracted on 19 November
+2026, after the referral deployment. The deployment moves no tokens, and the
+fee wallet funds it just in time. Record the emitted address, block and code
+hash as the distribution binding. `script/DeploySlopDistributorRobinhoodTestnet.s.sol`
+is its chain id 46630 twin: it mints a test token to a test fee wallet, not
+to the distributor. `test/SlopDistributorDeploy.t.sol` covers both scripts.
+Nothing has been deployed.
+
 ## Submission deposits
 
 `src/SubmissionDeposits.sol` is a separate, non-upgradeable contract with no

@@ -561,6 +561,9 @@ importers:
       '@repo/platform':
         specifier: workspace:*
         version: link:../../packages/platform
+      '@repo/points':
+        specifier: workspace:*
+        version: link:../points
       '@repo/ports':
         specifier: workspace:*
         version: link:../../packages/ports

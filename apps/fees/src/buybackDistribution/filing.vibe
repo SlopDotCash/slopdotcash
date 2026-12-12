@@ -67,7 +67,7 @@ export type Unfiled =
   | { readonly kind: "LedgerHeld"; readonly projectId: string; readonly pullRequests: ReadonlyArray<string> }
   | { readonly kind: "InputInvalid"; readonly projectId: string; readonly issue: string }
 
-export type MonthFiling = { readonly kind: "Filed"; readonly filing: Filing } | { readonly kind: "Unfiled"; readonly reason: Unfiled }
+export type MonthFiling = { readonly kind: "Filed"; readonly filing: Filing; readonly inputs: ReadonlyArray<ProjectMonth> } | { readonly kind: "Unfiled"; readonly reason: Unfiled }
 
 const ACTOR = /^[1-9][0-9]{0,19}$/u
 
@@ -143,5 +143,5 @@ export effect function fileMonth(period: Period) {
     carry: fromAmount(result.carry).toString(),
     total: totalText,
   }
-  return { kind: "Filed", filing } satisfies MonthFiling
+  return { kind: "Filed", filing, inputs } satisfies MonthFiling
 }

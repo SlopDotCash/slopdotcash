@@ -1,0 +1,106 @@
+// spec/fees/buybackDistribution.md, "The month's amount is split across projects by weight, and no project receives more than the cap"; spec/fees/buybackDistribution.md, "Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work"; spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"
+import { millisOf } from "@repo/platform/clock"
+import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
+import { fromAmount } from "@repo/settlement/kernels/amounts"
+import { type Period, cutoffAt, formatPeriod, parsePeriod, periodEndSeconds } from "@repo/settlement/kernels/calendar"
+import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
+import { exclusionsOf, manifestOf } from "@repo/settlement/monthly/store"
+import { type DistributionProject, DistributionMonth } from "./filing.vibe"
+import { closeOf, storedFilings } from "./store.vibe"
+
+schema ProjectRow {
+  readonly project_id: string
+  readonly manifest: string
+  readonly base_created_at: string
+  readonly total_gross_base: string | null
+  readonly obligations_created_at: string | null
+  readonly network: string | null
+  readonly asset: string | null
+  readonly asset_decimals: number | null
+}
+
+schema MaintainerRow {
+  readonly project_id: string
+  readonly github_user_id: string
+  readonly decisions: number
+}
+
+export interface Freeze {
+  readonly closed: boolean
+  readonly frozen: boolean
+}
+
+
+function referenceStablecoin(network: string, address: string, decimals: number) {
+  if (!isNetworkKey(network)) return false
+  const evm = address.startsWith("0x")
+  return decimals === 6 && NETWORKS[network].assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === address.toLowerCase() : asset.address === address))
+}
+
+function unavailable(issue: string) {
+  return new RowMismatch({ text: "slop_distribution_month", issue })
+}
+
+effect function projectRows(period: Period) {
+  const month = formatPeriod(period)
+  return try rows(ProjectRow, sql`SELECT b.project_id, b.manifest, b.created_at AS base_created_at, r.total_gross_base, r.obligations_created_at, r.network, json_extract(r.snapshot, '$.asset') AS asset, v.asset_decimals
+    FROM monthly_reward_bases b
+    LEFT JOIN monthly_payment_runs r ON r.project_id = b.project_id AND r.period = b.period
+    LEFT JOIN vault_snapshots v ON v.project_id = r.project_id AND v.network = r.network AND v.vault = r.vault
+    WHERE b.period = ${month} ORDER BY b.project_id`)
+}
+
+export effect function freezeOf(period: Period, now: number) {
+  const end = periodEndSeconds(period) * 1000
+  if (now < end) return { closed: false, frozen: false } satisfies Freeze
+  const cutoff = cutoffAt(period) * 1000
+  const found = try projectRows(period)
+  const frozen = now >= cutoff && found.every((row) => row.total_gross_base !== null || now >= Math.max(end, millisOf(row.base_created_at)) + cutoff - end)
+  return { closed: true, frozen } satisfies Freeze
+}
+
+effect function projectsOf(month: string) {
+  const period = parsePeriod(month)
+  if (period === undefined) throw unavailable(`${month} is not a month`)
+  const found = try projectRows(period)
+  const decisions = try rows(MaintainerRow, sql`SELECT project_id, github_user_id, decisions FROM monthly_maintainer_share_rows WHERE period = ${month} ORDER BY project_id, github_user_id`)
+  const projects: DistributionProject[] = []
+  for (const row of found) {
+    const manifest = manifestOf(row.project_id, row.manifest) catch effect () => { throw unavailable(`the ${row.project_id} manifest of ${month} is not readable`) }
+    const stable = row.network !== null && row.asset !== null && row.asset_decimals !== null && referenceStablecoin(row.network, row.asset, row.asset_decimals)
+    projects.push({
+      projectId: row.project_id,
+      reservedUsdMicro: row.total_gross_base ?? "0",
+      usdMicro: stable,
+      obligationsCreated: row.obligations_created_at !== null,
+      exclusions: exclusionsOf(manifest),
+      maintainers: decisions.filter((entry) => entry.project_id === row.project_id).map((entry) => ({ githubId: entry.github_user_id, decisions: entry.decisions })),
+    })
+  }
+  return projects
+}
+
+effect function shareOf(month: string) {
+  const period = parsePeriod(month)
+  if (period === undefined) throw unavailable(`${month} is not a month`)
+  const close = try closeOf(period)
+  if (close === undefined) throw unavailable(`${month} has no recorded close`)
+  const filings = try storedFilings()
+  return { contributorShare: close.share.toString(), placedBefore: fromAmount(filings.placedTotal).toString() }
+}
+
+export const DistributionMonthLive = Layer.effect(DistributionMonth, effect {
+  const db = try D1
+  return {
+    share: (month) => effect {
+      provide D1 = db {
+        return try shareOf(month)
+      }
+    },
+    projects: (month) => effect {
+      provide D1 = db {
+        return try projectsOf(month)
+      }
+    },
+  } satisfies DistributionMonth.Shape
+})

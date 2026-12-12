@@ -1,0 +1,40 @@
+// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"
+import { slopDecimals } from "@repo/backend/client"
+import { answerSubtree, answered, handle } from "@repo/platform/http"
+import { memberView } from "@repo/settlement/slopDistribution/member"
+import { publishedTree, publishedTrees, treeIndexSchema } from "@repo/settlement/slopDistribution/trees"
+import { distributionAccount, distributionTreesPath } from "../client/distribution.vibe"
+import { storedFilings } from "./store.vibe"
+
+const publicHeaders = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8" }
+
+function refusal(status: number, error: string) {
+  return HttpServerResponse.jsonUnsafe({ error }, { status, headers: { "cache-control": "no-store" } })
+}
+
+effect function treesAnswer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (request.method !== "GET") return refusal(405, "method_not_allowed")
+  const rest = new URL(request.originalUrl).pathname.slice(distributionTreesPath.length).replace(/\/$/u, "")
+  if (rest === "") {
+    const trees = publishedTrees() catch () => undefined
+    if (trees === undefined) return refusal(500, "read_failed")
+    const listed = trees.map((tree) => ({ id: tree.id, period: tree.period, live: tree.live === 1, merkleRoot: tree.merkle_root, totalBase: tree.total_base, bodySha256: tree.body_sha256, url: `${distributionTreesPath}/${tree.id}` }))
+    return HttpServerResponse.jsonUnsafe({ schema: treeIndexSchema, trees: listed }, { status: 200, headers: publicHeaders })
+  }
+  const id = /^\/([1-9][0-9]{0,9})(\.json)?$/u.exec(rest)?.[1]
+  if (id === undefined) return refusal(404, "not_found")
+  const tree = publishedTree(Number(id)) catch () => null
+  if (tree === null) return refusal(500, "read_failed")
+  if (tree === undefined) return refusal(404, "not_found")
+  return HttpServerResponse.text(tree.body, { status: 200, headers: { ...publicHeaders, "x-slop-sha256": tree.body_sha256 } })
+}
+
+export const DistributionRoutes = Layer.mergeAll(
+  handle(distributionAccount, (input) => effect {
+    const view = try memberView(try storedFilings(), input.actor.githubId)
+    return { schema: "slop-distribution-account-v1", decimals: slopDecimals, ...view } as const
+  }),
+  HttpRouter.add("*", distributionTreesPath, answered(treesAnswer())),
+  answerSubtree(distributionTreesPath, treesAnswer()),
+)

@@ -46,3 +46,10 @@ export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readon
 }
 
 export const receivedStatus: Presentation = { tone: "Positive", icon: "Check", label: "Received" };
+
+const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
+
+/** @throws {RangeError} */
+export function formatCycleMonth(period: string): string {
+  return cycleMonth.format(new Date(`${period}-01T00:00:00.000Z`));
+}

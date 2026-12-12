@@ -1,0 +1,41 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { repoRoot } from "@repo/platform/testing/paths"
+import { type Reviewed, isolationIssue, readReviewed } from "../src/release/publish/config.vibe"
+
+function withVars(reviewed: ReadonlyArray<Reviewed>, path: string, vars: Readonly<Record<string, string | undefined>>) {
+  return reviewed.map((entry) => {
+    if (entry.path !== path) return entry
+    const merged = Object.fromEntries(Object.entries({ ...entry.file.vars, ...vars }).filter((pair): pair is [string, string] => pair[1] !== undefined))
+    return { ...entry, file: { ...entry.file, vars: merged } }
+  })
+}
+
+const production = "apps/fees/wrangler/feeConverter.production.jsonc"
+
+function address(digit: string) {
+  return `0x${digit.repeat(40)}`
+}
+const staging = "apps/fees/wrangler/feeConverter.staging.jsonc"
+
+layer(NodeServices.layer)("SLOP distribution release configuration", (it) => {
+  it.effect(`The reviewed fee converter runs the SLOP distribution in dry run on production and off on staging, and a release refuses staging distribution or a live mode without the binding and the owner's activation evidence (spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    assert.strictEqual(reviewed.find((entry) => entry.path === production)?.file.vars?.SLOP_DISTRIBUTION_MODE, "dry_run")
+    assert.strictEqual(reviewed.find((entry) => entry.path === staging)?.file.vars?.SLOP_DISTRIBUTION_MODE, "off")
+    assert.strictEqual(isolationIssue(reviewed), undefined)
+    assert.strictEqual(isolationIssue(withVars(reviewed, staging, { SLOP_DISTRIBUTION_MODE: "dry_run" })), `${staging} enables a staging SLOP distribution`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, staging, { SLOP_DISTRIBUTION_MODE: undefined })), `${staging} enables a staging SLOP distribution`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: undefined })), `${production} must set SLOP_DISTRIBUTION_MODE to off, dry_run or live`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: "{}", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{}", SLOP_DISTRIBUTION_WATCHER_EVIDENCE: "{}" })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    const binding = JSON.stringify({ distributor: address("d"), network: "robinhood-mainnet", deployBlock: 10, codeHash: `0x${"c".repeat(64)}`, codeHashBlock: 10, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: address("1"), poster: address("2"), feeWallet: address("3"), referralPoster: address("4") })
+    const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: "e".repeat(64) })
+    const live = { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("2"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "approved", bindingSha256: "e".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), undefined)
+  })
+})

@@ -1,0 +1,141 @@
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { ConfigInvalid } from "@repo/platform/config"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { type ClosedMonthLedger, ClosedMonth } from "@repo/ports/points"
+import { toAmount } from "@repo/settlement/kernels/amounts"
+import { initial as poolStart } from "../gen/fees__buybackPool.effect.vibe"
+import { decodeDistribution } from "../src/buybackDistribution/config.vibe"
+import { fileDistributionMonths, recordCloses } from "../src/buybackDistribution/job.vibe"
+import { DistributionMonthLive } from "../src/buybackDistribution/month.vibe"
+import { storedFilings } from "../src/buybackDistribution/store.vibe"
+
+error SetupFailed { message: string }
+
+interface Benched {
+  readonly db: D1Database
+  readonly clock: SettableClock
+}
+
+service Bench: Benched {}
+
+const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const vault = "0x00000000000000000000000000000000000000aa"
+const digest = "a".repeat(64)
+const backlogSlop = 4_000_000_000_000_000_000_000_000n
+const closedAt = Date.UTC(2027, 0, 1, 0, 5)
+const cutoffPassed = Date.UTC(2027, 0, 4, 0, 11)
+const lateForJanuary = Date.UTC(2027, 1, 2, 0, 1)
+
+const Started = Layer.effect(Bench, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { FEE_DB: "distribution-filings" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "FEE_DB", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) throw new SetupFailed({ message: `migration ${failed.file} failed: ${failed.error}` })
+  return { db: try promise(() => database(mf, "FEE_DB")), clock: settableClock(Date.UTC(2026, 11, 20)) }
+})
+
+function ledger(weights: ReadonlyArray<readonly [string, number]>): ClosedMonthLedger {
+  return { sha256: "b".repeat(64), weights: weights.map(([githubId, points]) => ({ githubId, login: `user${githubId}`, points })), held: [] }
+}
+
+const ledgers: Readonly<Record<string, ClosedMonthLedger>> = { alpha: ledger([["11", 3], ["12", 1]]), beta: ledger([["21", 5]]) }
+
+effect function services() {
+  const bench = try Bench
+  const closed = Layer.succeed(ClosedMonth, { ledger: (key) => effect { return key.period === "2026-12" ? ledgers[key.projectId] : undefined } })
+  const base = Layer.mergeAll(d1(bench.db), webCrypto, bench.clock.layer)
+  return Layer.provideMerge(Layer.mergeAll(DistributionMonthLive, closed), base)
+}
+
+function manifest(id: string, excluded: string | undefined) {
+  const exclusions = excluded === undefined ? [] : [{ actorId: excluded, relationship: "owner", fromCycle: "2026-01", untilCycle: null }]
+  return JSON.stringify({ id, status: "active", reward: { kind: "monthly-pool", payoutExclusions: exclusions } })
+}
+
+effect function seedMonth() {
+  try (try D1).batch([
+    sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES ('alpha', '2026-12', ${manifest("alpha", "12")}, ${digest}, ${digest}, '50000000', 2, '2027-01-01T00:10:00.000Z')`,
+    sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES ('beta', '2026-12', ${manifest("beta", undefined)}, ${digest}, ${digest}, '10000000', 1, '2027-01-01T00:10:00.000Z')`,
+    sql`INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES ('alpha', '2026-12', 'automatic', NULL, 0, ${JSON.stringify({ asset: usdc, awards: [] })}, ${digest}, 'base-mainnet', ${vault}, '40000000', '2027-01-04T00:00:00.000Z', '2027-01-04T00:00:00.000Z')`,
+    sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at) VALUES ('alpha', 'base-mainnet', 'base', ${vault}, ${usdc}, 6, '0', '0', '0', '0', '0', '0', '1', '2027-01-04T00:00:00.000Z', '2027-01-04T00:00:00.000Z')`,
+  ])
+}
+
+schema CloseRow { readonly period: string }
+schema FilingRow { readonly period: string; readonly kind: string; readonly mode: string; readonly share_base: string; readonly total_base: string; readonly placed_base: string; readonly carry_base: string }
+schema EntryRow { readonly github_id: string; readonly role: string; readonly project_id: string; readonly amount_base: string }
+
+layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) => {
+  it.effect(`December 2026 is filed once from its recorded close, including the whole unburned quarter acquired since 12 November, only after its allocations froze; a repeat adds nothing and the stored rows cannot change (spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month")`, () => effect {
+    const bench = try Bench
+    const layers = try services()
+    const pool = { ...poolStart, purchased: try orDie(Effect.try(() => toAmount(backlogSlop))) }
+    provide layers {
+      try seedMonth()
+      assert.deepStrictEqual(try fileDistributionMonths("Off"), [])
+      try recordCloses(pool)
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [])
+      bench.clock.set(closedAt)
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2026-12", status: "awaiting_close" }])
+      try recordCloses(pool)
+      try recordCloses({ ...pool, purchased: try orDie(Effect.try(() => toAmount(backlogSlop * 2n))) })
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2026-12", status: "awaiting_freeze" }])
+      bench.clock.set(cutoffPassed)
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2026-12", status: "filed" }])
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [])
+      const filings = try rows(FilingRow, sql`SELECT period, kind, mode, share_base, total_base, placed_base, carry_base FROM slop_distribution_filings`)
+      assert.deepStrictEqual(filings, [{ period: "2026-12", kind: "original", mode: "dry_run", share_base: "1000000000000000000000000", total_base: "1000000000000000000000000", placed_base: "200000000000000000000000", carry_base: "800000000000000000000000" }])
+      const entries = try rows(EntryRow, sql`SELECT github_id, role, project_id, amount_base FROM slop_distribution_filing_entries ORDER BY rowid`)
+      assert.deepStrictEqual(entries, [{ github_id: "11", role: "contributor", project_id: "alpha", amount_base: "200000000000000000000000" }])
+      const state = try storedFilings()
+      assert.strictEqual(state.latestPeriod, 202612)
+      assert.strictEqual(state.filed.length, 1)
+      const db = try D1
+      const rewritten = try Effect.exit(db.batch([sql`UPDATE slop_distribution_filings SET placed_base = '1'`]))
+      assert.isTrue(Exit.isFailure(rewritten))
+      const duplicated = try Effect.exit(db.batch([sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES ('2026-12', 'original', 'dry_run', '1', '0', '1', '0', '1', ${"c".repeat(64)}, NULL, NULL, '{}', ${digest}, '2027-01-05T00:00:00.000Z')`]))
+      assert.isTrue(Exit.isFailure(duplicated))
+      const erased = try Effect.exit(db.batch([sql`DELETE FROM slop_distribution_closes`]))
+      assert.isTrue(Exit.isFailure(erased))
+      bench.clock.set(lateForJanuary)
+      try recordCloses({ ...pool, purchased: try orDie(Effect.try(() => toAmount(backlogSlop * 3n))) })
+      const closes = try rows(CloseRow, sql`SELECT period FROM slop_distribution_closes ORDER BY period`)
+      assert.deepStrictEqual(closes.map((row) => row.period), ["2026-12"])
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2027-01", status: "awaiting_close" }])
+    }
+  })
+
+  it.effect(`The distribution mode is off, dry run or live: staging stays off, and live needs production, the recorded binding and the owner's activation evidence (spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet")`, () => effect {
+    provide webCrypto {
+      const binding = JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead" })
+      const refused = (vars: Readonly<Record<string, string>>, environment: "Production" | "Staging") => effect {
+        const exit = try Effect.exit(decodeDistribution(vars, environment))
+        return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
+      }
+      assert.strictEqual((try decodeDistribution({}, "Production")).mode, "Off")
+      assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Production")).mode, "DryRun")
+      assert.strictEqual((try decodeDistribution({}, "Staging")).mode, "Off")
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Staging"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live" }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}" }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000a1") }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000d1", "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "sometimes" }, "Production"))
+      const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: try sha256Hex(binding) })
+      const watcher = JSON.stringify({ operator: "0x00000000000000000000000000000000000000e1", heartbeatBlock: 6 })
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}", SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: "f".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: "0x00000000000000000000000000000000000000b1", heartbeatBlock: 6 }) }, "Production"))
+      const live = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production")
+      assert.strictEqual(live.mode, "Live")
+      assert.isTrue(live.funding.activated && live.funding.watched)
+    }
+  })
+})

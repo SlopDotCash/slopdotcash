@@ -1,0 +1,119 @@
+// spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"
+import { ConfigInvalid } from "@repo/platform/config"
+import type { Hex } from "@repo/platform/chain/evm"
+import type { Binding } from "../../gen/fees__distributionFilings.ts"
+import type { Watcher } from "../../gen/settlement__slopDistribution.ts"
+import { validBinding } from "../../gen/fees__distributionFilings.effect.vibe"
+import { toAmount } from "../kernels/amounts.ts"
+import { type Deployment, type NetworkKey, wide } from "../referrals/distributor.vibe"
+import { ROBINHOOD_MAINNET_CHAIN_ID, ROBINHOOD_TESTNET_CHAIN_ID } from "../referrals/posterLimits.ts"
+
+schema BindingRecord {
+  readonly distributor: string
+  readonly network: "robinhood-testnet" | "robinhood-mainnet"
+  readonly deployBlock: number
+  readonly codeHash: string
+  readonly codeHashBlock: number
+  readonly token: string
+  readonly tokenDecimals: number
+  readonly owner: string
+  readonly poster: string
+  readonly feeWallet: string
+  readonly referralPoster: string
+}
+
+export interface Bound {
+  readonly binding: Binding
+  readonly networkKey: NetworkKey
+  readonly chainId: bigint
+  readonly distributor: Hex
+  readonly token: Hex
+  readonly owner: Hex
+  readonly poster: Hex
+  readonly feeWallet: Hex
+  readonly codeHash: Hex
+  readonly deployBlock: bigint
+  readonly tokenUnit: bigint
+}
+
+export const bindingVar = "SLOP_DISTRIBUTION_BINDING"
+
+const address = /^0x[0-9a-f]{40}$/u
+const digest = /^0x[0-9a-f]{64}$/u
+const rpcDefaults: Readonly<Record<NetworkKey, string>> = {
+  "robinhood-testnet": "https://rpc.testnet.chain.robinhood.com",
+  "robinhood-mainnet": "https://rpc.mainnet.chain.robinhood.com",
+}
+
+function invalid(issue: string) {
+  return new ConfigInvalid({ name: bindingVar, issue })
+}
+
+export effect function decodeBinding(text: string | undefined) {
+  if ((text ?? "").trim() === "") return undefined
+  const parsed = try Effect.try({ try: () => JSON.parse(text ?? "") as unknown, catch: () => invalid("is not a JSON binding record") })
+  const record = Schema.decodeUnknownEffect(BindingRecord)(parsed) catch effect () => { throw invalid("is not a distributor binding record") }
+  const addresses = [record.distributor, record.token, record.owner, record.poster, record.feeWallet, record.referralPoster]
+  if (!addresses.every((value) => address.test(value)) || !digest.test(record.codeHash)) throw invalid("must name lowercase addresses and a 32-byte code hash")
+  if (!Number.isSafeInteger(record.deployBlock) || !Number.isSafeInteger(record.codeHashBlock) || !Number.isInteger(record.tokenDecimals) || record.tokenDecimals < 0 || record.tokenDecimals > 36) throw invalid("has a block or decimals out of range")
+  let unit = 1n
+  for (let digit = 0; digit < record.tokenDecimals; digit++) unit *= 10n
+  const mainnet = record.network === "robinhood-mainnet"
+  const binding: Binding = {
+    distributor: record.distributor,
+    network: mainnet ? "RobinhoodMainnet" : "RobinhoodTestnet",
+    deployBlock: record.deployBlock,
+    codeHash: record.codeHash,
+    codeHashBlock: record.codeHashBlock,
+    token: record.token,
+    tokenUnit: try orDie(Effect.try(() => toAmount(unit))),
+    owner: record.owner,
+    poster: record.poster,
+    feeWallet: record.feeWallet,
+    referralPoster: record.referralPoster,
+  }
+  if (!validBinding(binding) || binding.distributor === "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") throw invalid("must be a second distributor with its own poster, apart from the referral program and the fee wallet")
+  return {
+    binding,
+    networkKey: record.network,
+    chainId: mainnet ? ROBINHOOD_MAINNET_CHAIN_ID : ROBINHOOD_TESTNET_CHAIN_ID,
+    distributor: record.distributor as Hex,
+    token: record.token as Hex,
+    owner: record.owner as Hex,
+    poster: record.poster as Hex,
+    feeWallet: record.feeWallet as Hex,
+    codeHash: record.codeHash as Hex,
+    deployBlock: try wide(record.deployBlock),
+    tokenUnit: unit,
+  } satisfies Bound
+}
+
+export function deploymentOf(bound: Bound, rpcUrl: string | undefined): Deployment {
+  const url = (rpcUrl ?? "").trim() || rpcDefaults[bound.networkKey]
+  return {
+    networkKey: bound.networkKey,
+    network: bound.binding.network,
+    chainId: bound.chainId,
+    distributor: bound.distributor,
+    token: bound.token,
+    poster: bound.poster,
+    deploymentBlock: bound.deployBlock,
+    codeHash: bound.codeHash,
+    urls: Redacted.make([url]),
+  }
+}
+
+schema WatcherRecord {
+  readonly operator: string
+  readonly heartbeatBlock: number
+}
+
+export const watcherVar = "SLOP_DISTRIBUTION_WATCHER_EVIDENCE"
+
+export effect function decodeWatcher(text: string | undefined) {
+  if ((text ?? "").trim() === "") return undefined
+  const parsed = try Effect.try({ try: () => JSON.parse(text ?? "") as unknown, catch: () => new ConfigInvalid({ name: watcherVar, issue: "is not a JSON watcher record" }) })
+  const record = Schema.decodeUnknownEffect(WatcherRecord)(parsed) catch effect () => { throw new ConfigInvalid({ name: watcherVar, issue: "is not a watcher record" }) }
+  if (!address.test(record.operator) || !Number.isSafeInteger(record.heartbeatBlock) || record.heartbeatBlock <= 0) throw new ConfigInvalid({ name: watcherVar, issue: "must name the watcher's operator address and a finalized heartbeat block" })
+  return { operator: record.operator, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: record.heartbeatBlock } satisfies Watcher
+}

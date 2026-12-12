@@ -6,11 +6,12 @@ pool](./buybackPool.md) used to burn is shared once a month among the
 contributors and maintainers of registered projects. PRD section 6 records
 this request ("SLOP contributor distribution", BUY-08 to BUY-14) and lists its
 open owner decisions in section 9. This library computes one
-closed UTC month's distribution. It moves nothing: a filing it produces is
-computed only. Storing it once as an append-only record after the month's
-allocations freeze, publishing it and transferring it are later reviewed
-changes; a transfer, funding a distributor contract or posting a root also
-needs a deployed contract and an owner-approved signer power.
+closed UTC month's distribution. It moves nothing. [Stored
+filings](./distributionFilings.md) keep each month from December 2026 once
+after its allocations freeze (owner decision, 11 December 2026), and the
+[distribution program](../settlement/slopDistribution.md) and [distributor
+funding](./distributionFunding.md) root and fund it, in dry run until the
+owner's activation change.
 
 The distribution reads Points, payout exclusions and the month's reserved
 stablecoin; it never writes them. It never changes a project's Points, a

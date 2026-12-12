@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"
+// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"
 import type { EvmRpc } from "@repo/platform/chain/evm"
 import type { RpcFailure } from "@repo/platform/chain/rpc"
 import { type SignedSend, maximumSafeValue } from "../../gen/fees__conversion.effect.vibe"
@@ -66,6 +66,8 @@ export function activated(runtime: Runtime, intent: EvmIntent) {
     case "DlnCreateOrder":
     case "SlopBurn":
       return buybackSigns(runtime, intent.network)
+    case "SlopDistributionFunding":
+      return intent.network === "Robinhood" && buybackSigns(runtime, intent.network)
     case "EvmReplacement":
       return replacementSigns(runtime, intent.network)
   }
@@ -116,8 +118,9 @@ effect function prepared(options: EvmWalletOptions, intent: EvmIntent) {
   const bridge = bridgeTermsOf(intent)
   if (bridge !== undefined) try bridgeCostWithin(options.network, bridge, { nonce: transaction.nonce, cost: maximumWei }, options.limits.perTransaction, options.kyber)
   if (transaction.value > 0n && (try nativeBalance("latest")) < transaction.value + maximumWei) return try refuse("limits", "Native conversion cannot cover its input and gas")
-  const priced = try nativeValue(options.network, maximumWei, options.kyber)
-  if (priced === undefined || priced * options.gasMultiple > intent.valueMicro) return try refuse("limits", "Final prepared native fee exceeds the gas-cost multiple or cannot be priced")
+  const funding = intent.kind === "SlopDistributionFunding"
+  const priced = funding ? 0n : try nativeValue(options.network, maximumWei, options.kyber)
+  if (priced === undefined || (!funding && priced * options.gasMultiple > intent.valueMicro)) return try refuse("limits", "Final prepared native fee exceeds the gas-cost multiple or cannot be priced")
   const gasUnits = try exact(transaction.gas, "the gas limit")
   const maxFee = try exact(gweiCeiling(transaction.maxFeePerGas), "the maximum fee")
   const priority = try exact(gweiCeiling(transaction.maxPriorityFeePerGas), "the priority fee")

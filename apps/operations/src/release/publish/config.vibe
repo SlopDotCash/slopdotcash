@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"
 import type { Environment } from "../../../gen/operations__release.effect.vibe"
 import { byteOrder } from "../manifest/inventory.vibe"
 
@@ -208,11 +208,59 @@ function stagingIssue(reviewed: Reviewed) {
   const converter = reviewed.app === "fees" || vars.FEE_CONVERTER_MODE !== undefined
   if (converter && vars.FEE_CONVERTER_MODE !== "dry_run") return `${reviewed.path} runs the staging fee converter in a mode other than dry run`
   if ((converter || vars.BUYBACK_MODE !== undefined) && vars.BUYBACK_MODE !== "off") return `${reviewed.path} enables a staging buyback`
+  if ((converter || vars.SLOP_DISTRIBUTION_MODE !== undefined) && vars.SLOP_DISTRIBUTION_MODE !== "off") return `${reviewed.path} enables a staging SLOP distribution`
   const texts = [reviewed.file.name, ...Object.keys(vars), ...Object.values(vars)]
   const marker = mainnetMarkers.find((name) => texts.some((text) => text.includes(name)))
   if (marker !== undefined) return `${reviewed.path} names the mainnet ${marker}`
   const chain = Object.entries(vars).find(([name, value]) => name.endsWith("_CHAIN_ID") && mainnetChainIds.has(value.trim()))
   return chain === undefined ? undefined : `${reviewed.path} names mainnet chain ${chain[1]}`
+}
+
+schema DistributionBindingRecord {
+  readonly distributor: string
+  readonly owner: string
+  readonly poster: string
+  readonly feeWallet: string
+  readonly codeHash: string
+}
+
+schema DistributionActivationRecord {
+  readonly change: string
+  readonly bindingSha256: string
+}
+
+schema DistributionWatcherRecord {
+  readonly operator: string
+  readonly heartbeatBlock: number
+}
+
+const lowerAddress = /^0x[0-9a-f]{40}$/u
+const activationChange = /^https:\/\/github\.com\/SlopDotCash\/slopdotcash\/(pull\/[1-9][0-9]*|commit\/[0-9a-f]{40})$/u
+
+const bindingRecord = Schema.decodeUnknownOption(Schema.fromJsonString(DistributionBindingRecord))
+const activationRecord = Schema.decodeUnknownOption(Schema.fromJsonString(DistributionActivationRecord))
+const watcherRecord = Schema.decodeUnknownOption(Schema.fromJsonString(DistributionWatcherRecord))
+
+function liveEvidenceHolds(vars: Readonly<Record<string, string>>) {
+  const binding = Option.getOrUndefined(bindingRecord((vars.SLOP_DISTRIBUTION_BINDING ?? "").trim()))
+  const activation = Option.getOrUndefined(activationRecord((vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE ?? "").trim()))
+  const watcher = Option.getOrUndefined(watcherRecord((vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE ?? "").trim()))
+  if (binding === undefined || activation === undefined || watcher === undefined) return false
+  const roles = [binding.distributor, binding.owner, binding.poster, binding.feeWallet]
+  return roles.every((role) => lowerAddress.test(role)) && /^0x[0-9a-f]{64}$/u.test(binding.codeHash)
+    && activationChange.test(activation.change) && /^[0-9a-f]{64}$/u.test(activation.bindingSha256)
+    && lowerAddress.test(watcher.operator) && Number.isSafeInteger(watcher.heartbeatBlock) && watcher.heartbeatBlock > 0
+    && ![binding.owner, binding.poster, binding.feeWallet].includes(watcher.operator)
+}
+
+function distributionIssue(reviewed: Reviewed) {
+  const vars = reviewed.file.vars ?? {}
+  const converter = reviewed.app === "fees" && vars.FEE_CONVERTER_MODE !== undefined
+  if (!converter && vars.SLOP_DISTRIBUTION_MODE === undefined) return undefined
+  const mode = vars.SLOP_DISTRIBUTION_MODE
+  if (mode !== "off" && mode !== "dry_run" && mode !== "live") return `${reviewed.path} must set SLOP_DISTRIBUTION_MODE to off, dry_run or live`
+  if (mode === "live" && !liveEvidenceHolds(vars)) return `${reviewed.path} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`
+  return undefined
 }
 
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
@@ -222,6 +270,8 @@ export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
   const owners = new Map<string, Reviewed>()
   for (const entry of deployable.filter((candidate) => candidate.environment === "Production")) {
     for (const key of resourceKeys(entry.file)) owners.set(key, entry)
+    const distribution = distributionIssue(entry)
+    if (distribution !== undefined) return distribution
   }
   for (const entry of deployable.filter((candidate) => candidate.environment === "Staging")) {
     for (const key of resourceKeys(entry.file)) {

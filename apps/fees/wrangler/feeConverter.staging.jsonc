@@ -35,6 +35,7 @@
     "FEE_WALLET_SOLANA": "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY",
     "KYBERSWAP_CLIENT_ID": "slop-fee-converter",
     "BUYBACK_MODE": "off",
+    "SLOP_DISTRIBUTION_MODE": "off",
     "BUYBACK_START_AT": "",
     "BUYBACK_SHARE_BPS": "10000",
     "BUYBACK_MIN_BRIDGE_MICRO": "25000000",
