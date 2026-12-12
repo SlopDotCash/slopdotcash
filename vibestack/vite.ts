@@ -160,9 +160,11 @@ function isNativeVibeDecl(filePath: string, specifier: string): boolean {
     return false;
   }
   const quoted = `"${specifier}"`;
-  return text === `export * from ${quoted};\n`
-    || text === `export * from ${quoted};\nexport { default } from ${quoted};\n`
-    || text === `import vibe = require(${quoted});\nexport = vibe;\n`;
+  // A checkout with CRLF endings (or no final newline) is still the generated declaration.
+  const normalized = text.replace(/\r\n/g, "\n").trimEnd();
+  return normalized === `export * from ${quoted};`
+    || normalized === `export * from ${quoted};\nexport { default } from ${quoted};`
+    || normalized === `import vibe = require(${quoted});\nexport = vibe;`;
 }
 
 function isGeneratedVibeDecl(filePath: string): boolean {
