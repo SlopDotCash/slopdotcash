@@ -658,3 +658,28 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("run264 barrel concatenated specifier", () => {
+  it("flags a subpath import built by concatenating string literals", async () => {
+    const { ESLint } = await loadEslintTools();
+    const root = makeTempDir("vibestack-barrel-concat-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "concat-root", type: "module", private: true }),
+      "pnpm-workspace.yaml": 'packages: ["packages/*"]\n',
+      "packages/alpha/package.json": JSON.stringify({
+        name: "@scope/alpha",
+        type: "module",
+        exports: { ".": "./src/index.js", "./sub": "./src/sub.js" },
+      }),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: withWorkspaceBarrels([], { root }) as never,
+    });
+    const [res] = await lint.lintText('export const load = () => import("@scope/alpha" + "/sub");\n', {
+      filePath: path.join(root, "src/load.js"),
+    });
+    expect(res!.messages.filter((m) => m.ruleId === "barrel/no-subpath-imports")).toHaveLength(1);
+  });
+});
