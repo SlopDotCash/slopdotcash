@@ -12,7 +12,7 @@ function tagged(value: unknown): unknown {
   if (value instanceof Set) return { $set: [...value].map(tagged) };
   if (typeof value === "function") return { $function: value.name };
   if (typeof value === "symbol") return { $symbol: value.description ?? "" };
-  if (Array.isArray(value)) return value.map(tagged);
+  if (Array.isArray(value)) return Array.from(value, (entry, index) => (index in value ? tagged(entry) : { $hole: true }));
   if (value !== null && typeof value === "object") {
     const prototype: unknown = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) {
