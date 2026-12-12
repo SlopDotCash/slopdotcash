@@ -197,13 +197,29 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   return references;
 }
 
+export function artifactIdentity(url: URL): string {
+  if (url.hostname.toLowerCase() !== githubAuthorityHost) return `${url.origin}${url.pathname}`;
+  const segments = url.pathname.split("/");
+  const [, owner, repo, section, ...rest] = segments;
+  if (owner?.toLowerCase() === "user-attachments") return `${url.origin}${url.pathname.toLowerCase()}`;
+  if (owner === undefined || repo === undefined || section === undefined) return `${url.origin}${url.pathname}`;
+  const repository = `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+  if (section.toLowerCase() === "assets" && rest.length === 2) {
+    return `${url.origin}/${repository}/assets/${(rest[0] ?? "").replace(/^0+(?=\d)/u, "")}/${(rest[1] ?? "").toLowerCase()}`;
+  }
+  if (section.toLowerCase() === "releases" && rest[0]?.toLowerCase() === "download") {
+    return `${url.origin}/${repository}/releases/download/${rest.slice(1).join("/")}`;
+  }
+  return `${url.origin}${url.pathname}`;
+}
+
 function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): TrustedArtifact | null {
   const url = URL.parse(reference.url);
   if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
   const hostname = url.hostname.toLowerCase();
   const extension = extensionFromPath(url.pathname);
   if (extension === null || extension === ".zip") return null;
-  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
+  const normalized = { presentation: reference.presentation, url: url.href, identity: artifactIdentity(url), extension };
   if (hostname === githubAuthorityHost) {
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) return { ...normalized, kind: "opaque-upload" };
     if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };

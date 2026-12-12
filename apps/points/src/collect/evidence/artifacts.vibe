@@ -1,4 +1,5 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { artifactIdentity as sharedArtifactIdentity } from "@repo/contributor/artifacts/policy"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type EvidenceCategory, type VerifiedArtifact, assessEvidence } from "../../kernels/scoring/evidence.ts"
@@ -544,7 +545,7 @@ function unavailableMessage(unavailable: ReadonlyArray<UnavailableEvidenceArtifa
 
 function artifactIdentity(url: string) {
   const parsed = URL.parse(url)
-  return parsed === null ? undefined : `${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}`
+  return parsed === null ? undefined : sharedArtifactIdentity(parsed)
 }
 
 function pullRequestRanks(pullRequests: ReadonlyArray<PullRequestRecord>) {
