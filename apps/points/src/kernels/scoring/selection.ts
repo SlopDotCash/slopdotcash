@@ -125,8 +125,34 @@ export function claimWordThenSlug(text: string, words: string[]): boolean {
 }
 
 /** @throws {never} */
+//@ pure
+export function isInvisibleCode(code: number): boolean {
+  return (code < 32 && !(code >= 9 && code <= 13)) || (code >= 127 && code <= 159)
+    || code === 173 || (code >= 1536 && code <= 1541) || code === 1564 || code === 1757
+    || code === 1807 || code === 2192 || code === 2193 || code === 2274 || code === 6158
+    || (code >= 8203 && code <= 8207) || (code >= 8234 && code <= 8238)
+    || (code >= 8288 && code <= 8292) || (code >= 8294 && code <= 8303)
+    || code === 65279 || (code >= 65529 && code <= 65531)
+    || code === 10240 || code === 12644 || code === 65440 || code === 4447 || code === 4448
+    || (code >= 65024 && code <= 65039) || (code >= 57344 && code <= 63743)
+    || code === 8232 || code === 8233;
+}
+
+/** @throws {never} */
+export function withoutInvisible(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    if (!isInvisibleCode(text.charCodeAt(i))) out = out + text.slice(i, i + 1);
+    i = i + 1;
+  }
+  return out;
+}
+
+/** @throws {never} */
 export function normalizeLabel(label: string): string {
-  return label.trim().toLowerCase();
+  return withoutInvisible(label).trim().toLowerCase();
 }
 
 /** @throws {never} */
@@ -183,7 +209,8 @@ export function securityWordEndsAt(label: string, start: number, end: number): b
 }
 
 /** @throws {never} */
-export function isSecuritySensitiveLabel(label: string): boolean {
+export function isSecuritySensitiveLabel(rawLabel: string): boolean {
+  const label = withoutInvisible(rawLabel);
   let start = 0;
   while (start < label.length) {
     //@ invariant 0 <= start && start <= label.length
@@ -203,7 +230,7 @@ export function isSecuritySensitiveLabel(label: string): boolean {
 
 /** @throws {never} */
 export function isEpicLabel(label: string): boolean {
-  const text = label.trim();
+  const text = withoutInvisible(label).trim();
   const end = phraseAt(text, 0, "epic");
   if (end < 0) return false;
   if (end === text.length) return true;
@@ -356,7 +383,7 @@ export function fenceOf(line: string): Fence {
     if (isLineTerminator(line.charCodeAt(i))) return none;
     i = i + 1;
   }
-  return { marker: code, length: end - start, restBlank: line.slice(end).trim().length === 0 };
+  return { marker: code, length: end - start, restBlank: withoutInvisible(line.slice(end)).trim().length === 0 };
 }
 
 /** @throws {never} */
@@ -439,8 +466,14 @@ export function isClaimLine(line: string, review: boolean): boolean {
     if (i < 0) return false;
   }
   if (i >= line.length || line.charCodeAt(i) !== 58) return false;
-  const rest = skipSpaces(line, i + 1);
-  return rest < line.length;
+  let rest = skipSpaces(line, i + 1);
+  while (rest < line.length) {
+    //@ invariant rest <= line.length
+    const code = line.charCodeAt(rest);
+    if (!isSpace(code) && !isInvisibleCode(code)) return true;
+    rest = rest + 1;
+  }
+  return false;
 }
 
 /** @throws {never} */
