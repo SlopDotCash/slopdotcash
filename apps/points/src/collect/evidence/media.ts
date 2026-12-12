@@ -781,18 +781,19 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete:
   //@ requires cluster.payloadStart >= 0
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   const children = ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete);
+  if (complete && children.elements.some((child) => child.truncated)) return false;
   let i = 0;
   while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
     //@ decreases children.elements.length - i
     const child = children.elements[i];
-    if (child.id === simpleBlockId && child.availableEnd - child.payloadStart >= 256) {
+    if (child.id === simpleBlockId && child.availableEnd - child.payloadStart >= 256 && (!complete || !child.truncated)) {
       const vint = ebmlVint(bytes, child.payloadStart);
       if (vint.ok) return true;
     }
     if (child.id === blockGroupId) {
       const block = firstElement(ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete), blockId);
-      if (block.ok && block.availableEnd - block.payloadStart >= 256) return true;
+      if (block.ok && block.availableEnd - block.payloadStart >= 256 && (!complete || (!child.truncated && !block.truncated))) return true;
     }
     i = i + 1;
   }
@@ -809,8 +810,9 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   if (!docType.ok || docType.truncated || docType.end - docType.payloadStart !== 4 || be32(bytes, docType.payloadStart) !== webmDocType) return none();
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
-  if (!segment.ok || segment.id !== segmentId) return none();
+  if (!segment.ok || segment.id !== segmentId || (complete && segment.truncated)) return none();
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
+  if (complete && children.elements.some((child) => child.truncated)) return none();
   let tracks = missingElement();
   let i = 0;
   while (i < children.elements.length && !tracks.ok) {
@@ -822,7 +824,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
     i = i + 1;
   }
   const cluster = firstElement(children, clusterId);
-  if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
+  if (!tracks.ok || !cluster.ok || (complete && cluster.truncated) || !clusterHasPayload(bytes, cluster, complete)) return none();
   return webmTrack(bytes, tracks);
 }
 
