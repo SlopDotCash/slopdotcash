@@ -493,21 +493,37 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
   })
 
   it.effect('Only a complete later cut with disjoint assessments can retain a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
-    for (const scenario of ["unchanged", "race", "scoped", "conflicting", "superseded", "linked", "malformed", "closed"]) {
+    const links: Readonly<Record<string, string>> = {
+      pull: "https://github.com/FiXtUrE/rEpO/pull/7#pullrequestreview-12",
+      issue: "https://github.com/fixture/repo/issues/7",
+      redirect: "https://github.com/fixture/repo/pull/11?redirect_url=%2Ffixture%2Frepo%2Fpull%2F7",
+      slug: "https://github.com/fixture/repo.git/pull/7",
+      escaped: "https://github.com/fixture/repo/%70ull/7",
+      commit: `https://github.com/fixture/repo/commit/${headSha}`,
+    }
+    for (const scenario of ["unchanged", "race", "scoped", "stale", "conflicting", "superseded", "linked", "malformed", "closed", "date", "foreign-review", ...Object.keys(links)]) {
       provide Layer.fresh(Started) {
         const world = try World
         provide d1(world.db), closedContextApi([], graph, restPull(null)) {
           const { packet, donor, qualify, receipt } = try frozenReview()
           try same(receipt.emptyLegacyClosures?.length, 1)
           try same((try qualify()).heads, receipt.heads)
-          try legacy("PR_later_legacy", { number: 11, mergeSha: "1".repeat(40), headSha: "2".repeat(40), occurredAt: later, assessedAt: recordedAt })
+          const link = links[scenario] ?? "https://github.com/fixture/repo/blob/2222222222222222222222222222222222222222/src%2Ffile.ts"
+          try legacy("PR_later_legacy", { number: 11, mergeSha: "1".repeat(40), headSha: "2".repeat(40), occurredAt: later, assessedAt: recordedAt,
+            assessment: { status: "assessed", tier: "micro", evidenceUrls: [link], reviews: [
+              { sourceId: "PRR_later", duplicateOf: null },
+              { sourceId: "PRR_second", duplicateOf: scenario === "foreign-review" ? "PRR_other" : "PRR_later" },
+            ] } })
           if (scenario === "scoped") try legacy("PR_known")
+          if (scenario === "stale") try legacy("PR_known", { headSha: "5".repeat(40), mergeSha: policySha })
           if (scenario === "conflicting") try legacy("PR_relabelled", { occurredAt: later, assessedAt: recordedAt, mergeSha: policySha })
           if (scenario === "superseded") {
             const original = try laterJoint({ sources: [{ ...laterMember, occurredAt }] })
             try laterJoint({ supersedes: [original], revisionReason: "New date for the same source" })
           } else if (scenario === "linked") {
             try laterJoint({ claims: [{ ...laterClaim, id: laterId, carrierPullRequestIds: ["PR_later", "PR_known"], creditPullRequestId: "PR_known", implementationActorNodeIds: ["U_author"] }] })
+          } else if (scenario === "date") {
+            try laterJoint({ sources: [{ ...laterMember, occurredAt: "bad-date" }] })
           } else if (scenario === "malformed") {
             try laterJoint({ producerRevision: "broken" })
           } else if (scenario === "closed") {
@@ -520,6 +536,11 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
           }
           const forged = try Effect.flip(qualify({ ...donor, receiptDigest: sourceDigest }))
           try same(forged.message, "Trusted replay differs from the protected assessment catalog")
+          const overlap = try Effect.flip(qualify(donor, { ...packet, recipientCorrections: [{
+            sourceId: "PR_known", workUnitId: "wu_fixture", recipients: [], evidenceSha256: sourceDigest, evidence: "fixture",
+            expectedAfter: [], claimIds: [laterId], expectedPredecessors: [],
+          }] }))
+          try same(overlap.message, "Historical assessment scope changed")
           const current = try qualify()
           try same([current.heads.jointThrough, current.heads.legacyThrough, current.receipt.receiptSha256, current.closedReviews.size], [1, 2, donor.receiptDigest, 0])
           const candidate = try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-123")
