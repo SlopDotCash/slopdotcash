@@ -358,6 +358,13 @@ function isoTrackIsVideo(bytes: Uint8Array, trak: IsoBox): boolean {
   const entryCount = view.getUint32(stsd.payloadStart + 4);
   const entrySize = view.getUint32(stsd.payloadStart + 8);
   if (entryCount === 0 || entrySize < 86 || stsd.payloadStart + 8 + entrySize > stsd.end) return false;
+  let entryAt = stsd.payloadStart + 8;
+  for (let entry = 0; entry < entryCount; entry += 1) {
+    if (entryAt + 8 > stsd.end) return false;
+    const size = view.getUint32(entryAt);
+    if (size < 8 || entryAt + size > stsd.end) return false;
+    entryAt += size;
+  }
   const codec = ascii(bytes, stsd.payloadStart + 12, stsd.payloadStart + 16);
   const sample = stsd.payloadStart + 16;
   return isoVideoCodecs.has(codec) && usefulImageDimensions(view.getUint16(sample + 24), view.getUint16(sample + 26));
