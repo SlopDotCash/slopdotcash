@@ -402,11 +402,16 @@ export function sendBytes(
 
 /** Format a single SSE envelope into wire frames. */
 export function formatSseFrame(envelope: SseEnvelope): string {
+  for (const [field, value] of [["id", envelope.id], ["event", envelope.event]] as const) {
+    if (value !== undefined && /[\r\n\0]/.test(value)) {
+      throw new Error(`Invalid SSE ${field}: CR, LF, and NUL characters are not allowed`);
+    }
+  }
   let frame = "";
   if (envelope.id !== undefined) frame += `id: ${envelope.id}\n`;
   if (envelope.event !== undefined) frame += `event: ${envelope.event}\n`;
   const payload = typeof envelope.data === "string" ? envelope.data : JSON.stringify(envelope.data);
-  for (const line of payload.split(/\r?\n/)) {
+  for (const line of payload.split(/\r\n|[\r\n]/)) {
     frame += `data: ${line}\n`;
   }
   frame += "\n";

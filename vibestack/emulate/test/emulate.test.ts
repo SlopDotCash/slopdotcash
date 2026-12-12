@@ -24,6 +24,7 @@ import {
   extractWavTranscriptTag,
   FaultArmory,
   formatCannedSseStream,
+  formatSseFrame,
   loadManifest,
   matchesPathGlob,
   paginateSlice,
@@ -97,6 +98,17 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe("emulate/server", () => {
+  it("keeps every CR-separated data line and refuses id/event values that would forge SSE fields", () => {
+    expect(formatSseFrame({ data: "progress 10%\rprogress 20%" })).toBe("data: progress 10%\ndata: progress 20%\n\n");
+    expect(formatSseFrame({ id: "7", event: "delta", data: "line1\rline2\nline3\r\nline4" })).toBe(
+      "id: 7\nevent: delta\ndata: line1\ndata: line2\ndata: line3\ndata: line4\n\n",
+    );
+    expect(() => formatSseFrame({ id: "7\nevent: forged", data: "x" })).toThrow("Invalid SSE id");
+    expect(() => formatSseFrame({ event: "delta\ndata: forged", data: "real" })).toThrow("Invalid SSE event");
+    expect(() => formatSseFrame({ id: "a\0b", data: "x" })).toThrow("Invalid SSE id");
+    expect(formatSseFrame({ id: "7", event: "delta", data: { text: "hi" } })).toBe('id: 7\nevent: delta\ndata: {"text":"hi"}\n\n');
+  });
+
   it("isolates state by x-vibestack-namespace header and vibestack-ns cookie, supports control plane & atomic 0o600 persistence", async () => {
     const dir = makeTempDir("vs-emu-srv-");
     const stateFile = path.join(dir, "state.json");
