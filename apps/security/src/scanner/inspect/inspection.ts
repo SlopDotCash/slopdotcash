@@ -4,7 +4,7 @@ import { templatePrefix } from "../../admission/result.ts";
 import { expandGzipInputs } from "./gzip.ts";
 import { localInstallHelpers } from "./helpers.ts";
 import { wellFormedImage } from "./images.ts";
-import { cmakeIncludedPaths, decodeText, gypIncludedPaths } from "./includes.ts";
+import { cmakeIncludedPaths, decodeText, gypIncludedPaths, makeIncludedPaths } from "./includes.ts";
 import { declaresInterpreter } from "./magic.ts";
 import {
   type Checks,
@@ -148,6 +148,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
     gaps.push(...gyp.unacquired);
   }
   const cmakeIncludes = cmakeIncludedPaths(files);
+  const makeIncludes = makeIncludedPaths(files);
   const texts = new Map(files.map((file) => [file.path, decodeText(file.bytes)]));
   const helpers = localInstallHelpers(
     files.map((file) => ({ path: file.path, text: texts.get(file.path) ?? null })),
@@ -158,7 +159,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       const directory = file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "";
       const hooks = installHookCommands(file.path, text).map((command) => ({ path: file.path, text: command, directory }));
       if (
-        (surfaces.includes("installScripts") || (surfaces.length === 0 && declaresInterpreter(file.bytes)) || gyp.included.has(file.path) || cmakeIncludes.has(file.path)) &&
+        (surfaces.includes("installScripts") || (surfaces.length === 0 && declaresInterpreter(file.bytes)) || gyp.included.has(file.path) || cmakeIncludes.has(file.path) || makeIncludes.has(file.path)) &&
         (/\.(?:sh|bash|zsh)$/iu.test(file.logicalPath ?? file.path) || /^#![^\n]*\b(?:ba|da|k|z)?sh(?:\s|$)/u.test(text))
       )
         return [...hooks, { path: file.path, text, directory, file: true }];
@@ -172,7 +173,7 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
   for (const file of files) {
     const surfaces = surfacesOf(file.logicalPath ?? file.path);
     if (surfaces.length === 0 && declaresInterpreter(file.bytes)) surfaces.push("installScripts", "source");
-    if (gyp.included.has(file.path) || cmakeIncludes.has(file.path) || helpers.included.has(file.path)) withSurface(surfaces, "installScripts", "source");
+    if (gyp.included.has(file.path) || cmakeIncludes.has(file.path) || makeIncludes.has(file.path) || helpers.included.has(file.path)) withSurface(surfaces, "installScripts", "source");
     const unclassified = surfaces.length === 0;
     if (!file.templateInput && file.path.toLowerCase().startsWith(`${templatePrefix}/`)) {
       partial.add("source");

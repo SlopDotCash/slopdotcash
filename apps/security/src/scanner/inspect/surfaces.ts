@@ -144,6 +144,7 @@ export const MSBUILD_RECIPE = new RegExp(String.raw`\.(?:${MSBUILD_EXTENSIONS})$
 export const ANT_BUILD_XML = /(?:^|\/)build\.xml$/iu;
 export const GYP_SOURCE = new RegExp(String.raw`\.(?:${GYP_EXTENSION})$`, "iu");
 export const CMAKE_SOURCE = /(?:^|\/)cmakelists\.txt$|\.cmake$/iu;
+export const MAKE_SOURCE = /(?:^|\/)(?:gnu|bsd)?makefile(?:\.(?:am|in|inc))?$|\.(?:mk|make)$/iu;
 const CARGO_CONFIG = /(?:^|\/)\.cargo\/config(?:\.toml)?$/u;
 const SOURCE_EXTENSIONS =
   /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|kts|swift|c|cc|cpp|h|hpp|cs|php|sh|bash|zsh|ps1|psm1|bat|cmd|lua|pl|r|scala|sol|move|vue|svelte|astro|toml|ya?ml|json|gradle|nix|mk)$/iu;

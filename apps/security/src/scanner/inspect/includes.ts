@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, MAKE_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -614,6 +614,77 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
     const text = decodeText(file.bytes);
     if (text === null) continue;
     for (const specifier of cmakeIncludeSpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
+      included.add(resolved);
+      queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function makeIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  const physical = text.split(/\r\n|\r|\n/u);
+  const logical: string[] = [];
+  for (const line of physical) {
+    const previous = logical[logical.length - 1];
+    if (previous !== undefined && /(?<!\\)\\$/u.test(previous)) {
+      const joined = `${previous.slice(0, -1)} ${line.replace(/^[ \t]+/u, "")}`;
+      logical[logical.length - 1] = previous.startsWith("\t") ? `\t${joined.replace(/^[ \t]+/u, "")}` : joined;
+    } else {
+      logical.push(line);
+    }
+  }
+  let inDefine = false;
+  for (const rawLine of logical) {
+    if (rawLine.startsWith("\t")) continue;
+    const line = rawLine.replace(/^[ ]+/u, "");
+    if (inDefine) {
+      if (/^endef\b/u.test(line)) inDefine = false;
+      continue;
+    }
+    if (/^define\b/u.test(line)) {
+      inDefine = true;
+      continue;
+    }
+    const bsd = /^\.include[ \t]+"([^"]+)"/u.exec(line);
+    if (bsd?.[1] !== undefined) {
+      if (!bsd[1].includes("$")) specifiers.push(bsd[1]);
+      continue;
+    }
+    const gnu = /^(?:-include|sinclude|include)[ \t]+(.+)$/u.exec(line);
+    if (gnu?.[1] === undefined) continue;
+    let rest = "";
+    for (let i = 0; i < gnu[1].length; i += 1) {
+      const char = gnu[1][i] ?? "";
+      if (char === "#" && gnu[1][i - 1] !== "\\") break;
+      rest += char;
+    }
+    for (const token of rest.split(/(?<!\\)[ \t]+/u)) {
+      const name = token.replaceAll("\\ ", " ").replaceAll("\\#", "#").trim();
+      if (name !== "" && !name.includes("$")) specifiers.push(name);
+    }
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function makeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => MAKE_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of makeIncludeSpecifiers(text)) {
       const resolved = resolveBuildInclude(path, specifier);
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
