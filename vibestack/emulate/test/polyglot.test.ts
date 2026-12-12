@@ -371,6 +371,33 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(() => assertNoSecrets(raw)).toThrow(SecretLeakError);
   });
 
+  it("redacts otp and passcode in payloads, headers, urls and inline strings", () => {
+    const raw = {
+      otp: "123456",
+      passcode: "987654",
+      userOtp: 123456,
+      nested: { otpCode: "123456" },
+      label: "otp-enabled",
+    };
+    const scrubbed = redactPayload(raw);
+    expect(scrubbed.otp).toBe(REDACTED);
+    expect(scrubbed.passcode).toBe(REDACTED);
+    expect(scrubbed.userOtp).toBe(REDACTED);
+    expect(scrubbed.nested.otpCode).toBe(REDACTED);
+    expect(scrubbed.label).toBe("otp-enabled");
+    expect(findSecrets(raw).map((m) => m.path)).toEqual(
+      expect.arrayContaining(["$.otp", "$.passcode"]),
+    );
+    expect(redactHeaders({ "x-otp": "123456" })).toEqual({ "x-otp": REDACTED });
+    const url = redactUrl("https://example.test/login?otp=123456&page=2");
+    expect(url).not.toContain("123456");
+    expect(url).toContain("page=2");
+    const inline = redactStringSecrets("https://example.test/login?passcode=987654&page=2");
+    expect(inline).not.toContain("987654");
+    expect(inline).toContain("page=2");
+    expect(() => assertNoSecrets(scrubbed)).not.toThrow();
+  });
+
   it("scrubs Web3/polyglot secrets through captureExchange and verifyEmulatorParity", async () => {
     const srv = await createEmulatorServer<{ calls: number }>({
       createInitial: () => ({ calls: 0 }),
