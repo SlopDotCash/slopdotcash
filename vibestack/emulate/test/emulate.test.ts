@@ -1274,7 +1274,19 @@ describe("emulate/verifier-regressions", () => {
     for (const capacity of [Number.NaN, Number.POSITIVE_INFINITY]) {
       const log = new RequestLog(capacity);
       for (let i = 0; i < 600; i += 1) {
-        log.record({ namespace: "default", method: "GET", pathname: `/x/${i}`, query: {}, headers: {} });
+        log.record({
+          namespace: "default",
+          method: "GET",
+          url: new URL(`http://localhost/x/${i}`),
+          pathname: `/x/${i}`,
+          cookies: {},
+          query: {},
+          headers: {},
+          rawBytes: Buffer.alloc(0),
+          rawBody: "",
+          body: undefined,
+          params: {},
+        });
       }
       expect(log.size).toBe(500);
       expect(log.list().at(-1)?.path).toBe("/x/599");
