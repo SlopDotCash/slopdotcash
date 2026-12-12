@@ -246,7 +246,7 @@ export function validateOwnerDir(value: unknown, field: string, source: string, 
 
 function readJsonFile(file: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
   }
@@ -563,7 +563,7 @@ function resolveDrivers(entries: Record<string, OwnerDriverEntry> | undefined): 
 
 function ownerPackage(dir: string): Record<string, unknown> {
   try {
-    const pkg: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    const pkg = readJsonFile(path.join(dir, "package.json"));
     return isRecord(pkg) ? pkg : {};
   } catch {
     return {};
@@ -1054,7 +1054,7 @@ export function workspaceGlobs(root: string): WorkspaceGlobs {
   const rootPkgPath = path.join(root, "package.json");
   if (fs.existsSync(rootPkgPath)) {
     try {
-      const rootPkg = JSON.parse(fs.readFileSync(rootPkgPath, "utf8")) as { workspaces?: unknown };
+      const rootPkg = readJsonFile(rootPkgPath) as { workspaces?: unknown };
       const raw = Array.isArray(rootPkg.workspaces)
         ? rootPkg.workspaces
         : rootPkg.workspaces && typeof rootPkg.workspaces === "object" && Array.isArray((rootPkg.workspaces as { packages?: unknown }).packages)
