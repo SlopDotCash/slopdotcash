@@ -1,0 +1,23 @@
+// spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"
+import { assert, describe, it } from "@effect/vitest"
+import { advisoryNextPage } from "../src/forwarding/advisories.vibe"
+
+const first = new URL("https://api.github.com/repos/o/r/security-advisories?sort=created&direction=desc&per_page=100")
+const link = (href: string) => `<${href}>; rel="next"`
+
+describe("advisory next page", () => {
+  it("follows an advancing cursor that keeps the list query", () => {
+    const next = advisoryNextPage(link(`${first.href}&after=100`), first, first)
+    assert.strictEqual(next instanceof URL ? next.searchParams.get("after") : next, "100")
+  })
+
+  it("refuses a next link that repeats the current page or flips the list", () => {
+    assert.strictEqual(advisoryNextPage(link(first.href), first, first), "refused")
+    const current = new URL(`${first.href}&after=100`)
+    assert.strictEqual(advisoryNextPage(link(`${first.href}&after=100`), first, current), "refused")
+    assert.strictEqual(
+      advisoryNextPage(link("https://api.github.com/repos/o/r/security-advisories?sort=created&direction=asc&per_page=100&after=100"), first, first),
+      "refused",
+    )
+  })
+})
