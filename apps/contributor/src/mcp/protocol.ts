@@ -1,7 +1,7 @@
 // spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
 import { Schema } from "effect";
 import type { PaymentsAccount } from "@repo/ports/settlement";
-import type { McpTool } from "../../gen/contributor__mcpServer.ts";
+import { type McpTool, mcpClaimStatus } from "../../gen/contributor__mcpServer.ts";
 
 type ProjectSlug = string & { readonly __brand: "ProjectSlug" };
 
@@ -202,13 +202,12 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
     account.wallets.filter((wallet) => wallet.authorized).map((wallet) => wallet.chain),
   );
   const paymentAwards: ReadonlyArray<AwardSummary> = account.payments.map((payment) => {
-    const claimed = payment.state === "paid" || payment.deliveryState !== "needs_wallet";
-    const claimStatus =
-      payment.state === "paid"
-        ? "paid"
-        : payment.deliveryState === "needs_wallet"
-          ? "unclaimed"
-          : payment.deliveryState;
+    const claimStatus = mcpClaimStatus(
+      payment.state === "paid",
+      payment.deliveryState,
+      payment.walletAuthorization === "automatic-v1" && payment.vault !== "" && payment.network !== "",
+      authorizedChains.has(payment.chain),
+    );
     return {
       kind: "payment",
       id: payment.id,
@@ -223,7 +222,7 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
       netBase: payment.netBase,
       state: payment.state,
       deliveryState: payment.deliveryState,
-      claimed,
+      claimed: claimStatus !== "unclaimed",
       claimStatus,
       transactionId: payment.transactionId ?? payment.submittedTransactionId,
     };
