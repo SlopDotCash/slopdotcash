@@ -309,17 +309,17 @@ function nativeReceiptOf(rawTx: string, signature: string, walletPost: number, w
 }
 
 function unreviewedSwap(versioned: boolean) {
-  const message = Uint8Array.from([...versioned ? [128] : [], 1, 0, 1, 2, ...key(wallet), ...key(jupiter.program), ...key(blockhash), 1, 1, 1, 0, 0, ...versioned ? [0] : []])
+  const message = Uint8Array.from([...versioned ? [128] : [], 1, 0, 1, 4, ...key(wallet), ...key(destination), ...key(source), ...key(jupiter.program), ...key(blockhash), 1, 3, 1, 0, 0, ...versioned ? [0] : []])
   const signature = ed25519.sign(message, seed)
   return { rawTx: base64Encode(Uint8Array.from([1, ...signature, ...message])), txId: base58Encode(signature) }
 }
 
 function unreviewedReceiptOf(rawTx: string, signature: string) {
   const body = receiptBody(rawTx, {
-    preBalances: [1_000_000_000, 1_000_000],
-    postBalances: [999_995_000, 1_000_000],
-    preTokenBalances: [balance(2, usdc, TOKEN_PROGRAM, "100"), balance(3, input, TOKEN_2022_PROGRAM, "500")],
-    postTokenBalances: [balance(2, usdc, TOKEN_PROGRAM, "1334"), balance(3, input, TOKEN_2022_PROGRAM, "400")],
+    preBalances: [1_000_000_000, 1_000_000, 1_000_000, 1_000_000],
+    postBalances: [999_995_000, 1_000_000, 1_000_000, 1_000_000],
+    preTokenBalances: [balance(1, usdc, TOKEN_PROGRAM, "100"), balance(2, input, TOKEN_2022_PROGRAM, "500")],
+    postTokenBalances: [balance(1, usdc, TOKEN_PROGRAM, "1334"), balance(2, input, TOKEN_2022_PROGRAM, "400")],
     loadedAddresses: { writable: [], readonly: [] },
   })
   return { signature, body }
