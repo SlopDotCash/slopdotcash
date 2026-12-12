@@ -1040,5 +1040,19 @@ fn parity_runtime_and_conformance() {
     fs.mkdirSync(path.join(root, "crates/app/clippy.toml"), { recursive: true });
     fs.writeFileSync(path.join(root, "clippy.toml"), 'msrv = "1.80"\n', "utf8");
     expect(merged(root, path.join(root, "crates/app"))).toContain('msrv = "1.80"');
+
+    const parent = makeTempDir("vs-rust-clippy-parent-");
+    const nestedRoot = path.join(parent, "project");
+    fs.mkdirSync(path.join(nestedRoot, "crates/app"), { recursive: true });
+    fs.writeFileSync(
+      path.join(parent, "clippy.toml"),
+      'msrv = "1.80"\nallow-panic-in-tests = false\n',
+      "utf8",
+    );
+    expect(merged(nestedRoot, path.join(nestedRoot, "crates/app"))).toBeUndefined();
+    fs.writeFileSync(path.join(parent, "clippy.toml"), 'msrv = "1.80"\n', "utf8");
+    const fromParent = merged(nestedRoot, path.join(nestedRoot, "crates/app"));
+    expect(fromParent).toContain('msrv = "1.80"');
+    expect(fromParent).toContain("allow-panic-in-tests = true");
   });
 });

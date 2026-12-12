@@ -90,7 +90,6 @@ export function resolveUserCargoFmtArgs(ownerDir: string, ownerManifest: string)
 
 export function ensureClippyConfDir(root: string, ownerDir: string): string | undefined {
   let userContent = "";
-  const rootDir = path.resolve(root);
   for (let dir = path.resolve(ownerDir); ; dir = path.dirname(dir)) {
     let found = false;
     for (const name of [".clippy.toml", "clippy.toml"]) {
@@ -104,8 +103,7 @@ export function ensureClippyConfDir(root: string, ownerDir: string): string | un
       found = true;
       break;
     }
-    const withinRoot = dir === rootDir || dir.startsWith(`${rootDir}${path.sep}`);
-    if (found || !withinRoot || dir === rootDir || path.dirname(dir) === dir) break;
+    if (found || path.dirname(dir) === dir) break;
   }
   const lines = userContent.split("\n");
   const present = new Map<string, boolean>();
