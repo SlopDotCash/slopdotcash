@@ -11,7 +11,7 @@ const judge = (text: string) => {
 };
 
 describe("trajectory document judging", () => {
-  it("refuses a deeply nested JSON trajectory as invalid instead of overflowing the stack", () => {
+  it("refuses a deeply nested JSON trajectory as invalid instead of overflowing the stack (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")", () => {
     const deep = "[".repeat(20_000) + "]".repeat(20_000);
     const verdict = judge(`{"provider":"abcd","model":"efgh","input":"12345678","output":"87654321","nested":${deep}}`);
     expect(verdict).toEqual({
@@ -23,7 +23,7 @@ describe("trajectory document judging", () => {
     });
   });
 
-  it("accepts a substantive flat trajectory", () => {
+  it("accepts a substantive flat trajectory (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")", () => {
     const verdict = judge(JSON.stringify({
       provider: "openai",
       model: "claude-sonnet",
