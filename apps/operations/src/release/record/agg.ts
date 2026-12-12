@@ -471,7 +471,7 @@ export function aggregateMonths(
       const counts = { merged: 0, reviews: 0, calendarMerged: 0, calendarReviews: 0 };
       let complete = true;
       for (const key of new Set(all.map((c) => c.sourceSnapshotSha256))) {
-        const snap = snaps[key];
+        const snap = Object.hasOwn(snaps, key) ? snaps[key] : undefined;
         if (snap === undefined) {
           complete = false;
           continue;
@@ -663,20 +663,20 @@ export async function loadAll(
     .map(aggregateProject)
     .sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.name.localeCompare(b.name));
 
-  const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
+  const snaps: Record<string, CycleSnapshotCounts> = Object.assign(Object.create(null), options.cycleSnapshots ?? {});
   if (options.fetchCycleSnapshots === true) {
     for (const c of cycleDocs) {
       const key = c.sourceSnapshotSha256;
-      if (key === "" || snaps[key] !== undefined) continue;
+      if (key === "" || Object.hasOwn(snaps, key)) continue;
       snaps[key] = aggregateCycleSnapshot(
         await raw(`cycles/${c.projectId}/${c.month}/source-snapshot.json`),
         c.month,
       );
     }
   }
-  const usedSnaps: Record<string, CycleSnapshotCounts> = {};
+  const usedSnaps: Record<string, CycleSnapshotCounts> = Object.create(null);
   for (const c of cycleDocs) {
-    const snap = snaps[c.sourceSnapshotSha256];
+    const snap = Object.hasOwn(snaps, c.sourceSnapshotSha256) ? snaps[c.sourceSnapshotSha256] : undefined;
     if (c.sourceSnapshotSha256 !== "" && snap !== undefined) {
       usedSnaps[c.sourceSnapshotSha256] = snap;
     }
