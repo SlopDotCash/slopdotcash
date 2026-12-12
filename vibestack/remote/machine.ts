@@ -209,7 +209,16 @@ export function boxHomeFiles(machine: Pick<MachineConfig, "homeFiles">, homeDir 
     if (full !== resolvedHome && !full.startsWith(resolvedHome + path.sep)) return [];
     let bytes: Buffer;
     try { bytes = fs.readFileSync(full); } catch { return []; }
-    if (path.posix.normalize(normalized) !== TURBO_CACHE) return [[normalized, bytes]];
+    // The turbo cache is recognised by file identity, not only by name: a
+    // home file symlinked or hardlinked to it (or a case-variant path on a
+    // case-insensitive filesystem) must not carry the write token either.
+    const sameFile = () => {
+      try {
+        const [a, b] = [fs.statSync(full), fs.statSync(path.join(resolvedHome, TURBO_CACHE))];
+        return a.dev === b.dev && a.ino === b.ino;
+      } catch { return false; }
+    };
+    if (path.posix.normalize(normalized) !== TURBO_CACHE && !sameFile()) return [[normalized, bytes]];
     let cache: unknown;
     try { cache = JSON.parse(bytes.toString("utf8")); } catch { return []; }
     const { apiUrl, boxToken } = typeof cache === "object" && cache !== null ? cache as Record<string, unknown> : {};

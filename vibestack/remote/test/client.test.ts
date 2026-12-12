@@ -177,6 +177,10 @@ describe("shared spec results", () => {
     expect((["rw", "r", "off", undefined] as const).map((spec) => packRemote(spec ? { sharedCache: { spec } } : {}, home)))
       .toEqual([{ apiUrl, token: boxToken, mode: "rw" }, { apiUrl, token: boxToken, mode: "r" }, null, { apiUrl, token: boxToken, mode: "rw" }]);
 
+    fs.symlinkSync(path.join(home, ".config/vibestack/turbo-cache.json"), path.join(home, "alias.json"));
+    const alias = boxHomeFiles({ homeFiles: ["alias.json"] }, home);
+    expect(alias.map(([file, bytes]) => [file, JSON.parse(bytes.toString())])).toEqual([["alias.json", { apiUrl, boxToken }]]);
+
     const config = project("config", {});
     const before = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = config;
