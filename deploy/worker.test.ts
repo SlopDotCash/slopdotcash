@@ -222,6 +222,22 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
         ALCHEMY_STATE_STORE: "cloudflare",
       }),
     ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(describeSlopStateBackend(stagingTarget, {})).toEqual({ kind: "local" });
+    expect(
+      describeSlopStateBackend(prodTarget, {
+        CLOUDFLARE_ACCOUNT_ID: "acct-test",
+        ALCHEMY_STATE_STORE: " Cloudflare ",
+      }),
+    ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(() =>
+      describeSlopStateBackend(stagingTarget, { ...r2Env, R2_STATE_SECRET_ACCESS_KEY: " " }),
+    ).toThrow(/R2_STATE_SECRET_ACCESS_KEY/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { R2_STATE_BUCKET: "slop-state" }),
+    ).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { ALCHEMY_STATE_STORE: "r2" }),
+    ).toThrow(/ALCHEMY_STATE_STORE/);
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
 
