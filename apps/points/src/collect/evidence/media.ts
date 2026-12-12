@@ -71,6 +71,7 @@ const webp = 1464156752;
 const vp8x = 1448097880;
 const vp8l = 1448097868;
 const vp8 = 1448097824;
+const anmf = 1095650630;
 const ftyp = 1718909296;
 const moov = 1836019574;
 const mdat = 1835295092;
@@ -397,6 +398,7 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasPayload = false;
+  let framePayload = 0;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
     //@ decreases bytes.length - offset
@@ -419,14 +421,16 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
       hasPayload = available >= 256;
+      } else if (tag === anmf && available >= 16) {
+        framePayload += available;
     }
     if (paddedEnd > bytes.length) {
-      if (!complete && hasPayload && useful(width, height)) return image(width, height, []);
+      if (!complete && (hasPayload || framePayload >= 256) && useful(width, height)) return image(width, height, []);
       return none();
     }
     offset = paddedEnd;
   }
-  if (offset === bytes.length && hasPayload && useful(width, height)) return image(width, height, []);
+  if (offset === bytes.length && (hasPayload || framePayload >= 256) && useful(width, height)) return image(width, height, []);
   return none();
 }
 
