@@ -167,6 +167,17 @@ function decodedText(bytes: Uint8Array): string | undefined {
   }
 }
 
+function tooDeep(value: unknown): boolean {
+  const stack: Array<readonly [unknown, number]> = [[value, 0]]
+  while (stack.length > 0) {
+    const [current, depth] = stack.pop() as readonly [unknown, number]
+    if (depth > 512) return true
+    if (Array.isArray(current)) for (const entry of current) stack.push([entry, depth + 1])
+    else if (current !== null && typeof current === "object") for (const entry of Object.values(current)) stack.push([entry, depth + 1])
+  }
+  return false
+}
+
 function documentProblem(bytes: Uint8Array, complete: boolean, reference: Reference, contentType: string): string | undefined {
   if (!complete) return `document exceeds the ${documentReadLimitBytes}-byte verification limit`
   if (bytes.length < 64) return "document is too small to be substantive evidence"
@@ -192,17 +203,22 @@ function documentProblem(bytes: Uint8Array, complete: boolean, reference: Refere
     if (sniffed === undefined) lines = jsonLines(text, complete)
     else if (meaningfulJson(sniffed.value)) structured = sniffed.value
   }
-  if (reference.id === "backend-logs" || reference.id === "frontend-logs") {
-    const lineCount = text.split(/\r?\n/).filter((line) => line.trim() !== "").length
-    const records = (Array.isArray(structured) && structured.length >= 2)
-      || (structured !== null && typeof structured === "object" && !Array.isArray(structured) && Object.keys(structured).length >= 2)
-      || (lines?.length ?? 0) >= 2
-    const structuredText = JSON.stringify(structured ?? lines ?? null) ?? ""
-    if ((!records || !logWords.test(structuredText)) && (lineCount < 3 || !logLines.test(text))) return "log evidence needs at least three recognizable log lines or structured records"
-  }
-  if (reference.id === "llm-trajectory") {
-    const trajectory = structured ?? lines
-    if (trajectory === undefined || (JSON.stringify(trajectory) ?? "").length < 120 || !hasTrajectorySemantics(trajectory)) return "trajectory evidence lacks substantive model/input/output records"
+  if (tooDeep(structured ?? lines)) return reference.id === "llm-trajectory" ? "trajectory evidence lacks substantive model/input/output records" : "log evidence needs at least three recognizable log lines or structured records"
+  try {
+    if (reference.id === "backend-logs" || reference.id === "frontend-logs") {
+      const lineCount = text.split(/\r?\n/).filter((line) => line.trim() !== "").length
+      const records = (Array.isArray(structured) && structured.length >= 2)
+        || (structured !== null && typeof structured === "object" && !Array.isArray(structured) && Object.keys(structured).length >= 2)
+        || (lines?.length ?? 0) >= 2
+      const structuredText = JSON.stringify(structured ?? lines ?? null) ?? ""
+      if ((!records || !logWords.test(structuredText)) && (lineCount < 3 || !logLines.test(text))) return "log evidence needs at least three recognizable log lines or structured records"
+    }
+    if (reference.id === "llm-trajectory") {
+      const trajectory = structured ?? lines
+      if (trajectory === undefined || (JSON.stringify(trajectory) ?? "").length < 120 || !hasTrajectorySemantics(trajectory)) return "trajectory evidence lacks substantive model/input/output records"
+    }
+  } catch {
+    return reference.id === "llm-trajectory" ? "trajectory evidence lacks substantive model/input/output records" : "log evidence needs at least three recognizable log lines or structured records"
   }
   return undefined
 }
