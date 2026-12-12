@@ -3,8 +3,8 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import { ensureTargetsLoaded, getTarget } from "../index.ts";
-import { emitKotlinModule, kotlinTarget } from "../kotlin.ts";
-import { emitSwiftModule, swiftTarget } from "../swift.ts";
+import { emitKotlinModule, kotlinStringLiteral, kotlinTarget } from "../kotlin.ts";
+import { emitSwiftModule, swiftStringLiteral, swiftTarget } from "../swift.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -111,6 +111,25 @@ describe("Swift and Kotlin TargetBackends", () => {
     expect(swiftTarget.isTestFile?.("Sources/Counter.swift")).toBe(false);
     expect(kotlinTarget.isTestFile?.("test/CounterTest.kt")).toBe(true);
     expect(kotlinTarget.isTestFile?.("src/Counter.kt")).toBe(false);
+  });
+
+
+  it("escapes spec string literals for Kotlin templates and Swift escapes, not as JSON", async () => {
+    expect(kotlinStringLiteral("total $amount and ${count} due")).toBe('"total \\$amount and \\${count} due"');
+    expect(kotlinStringLiteral("a\fb")).toBe('"a\\u000cb"');
+    expect(kotlinStringLiteral('say "hi" \\ $')).toBe('"say \\"hi\\" \\\\ \\$"');
+    expect(swiftStringLiteral("a\bb\fc\u0001d")).toBe('"a\\u{8}b\\u{c}c\\u{1}d"');
+    expect(swiftStringLiteral("total $amount due")).toBe('"total $amount due"');
+
+    const labelSpec = COUNTER_SPEC_MD
+      .replace("  mode: Mode,\n  count: int", "  mode: Mode,\n  label: str,\n  count: int")
+      .replace('{ mode: Ready, count: 0 }', '{ mode: Ready, label: "total $amount due", count: 0 }')
+      .replace("{ ...s, count: s.count + delta }", "{ ...s, count: s.count + delta }");
+    const { model } = await compileSpecMarkdown(makeTempDir, "counter", labelSpec, "vs-label");
+    const kotlin = emitKotlinModule(model.ir).bridgeContent;
+    expect(kotlin).toContain('"total \\$amount due"');
+    expect(kotlin).not.toContain('"total $amount due"');
+    expect(emitSwiftModule(model.ir).bridgeContent).toContain('"total $amount due"');
   });
 
   it("emits idiomatic Swift 6, typechecks with swiftc 6.3.1, replays Quint traces, and runs self-tests + custom testCommand", async () => {

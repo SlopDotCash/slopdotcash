@@ -507,6 +507,27 @@ function buildVariantToEnumMap(ctx: TypeEmitContext): Map<string, string> {
   return map;
 }
 
+/** A Solidity string literal for `value`: JSON escaping is not Solidity escaping (`\b`/`\f` were removed in 0.8 and a plain literal holds only printable ASCII, so non-ASCII text needs the `unicode` prefix). */
+export function solidityStringLiteral(value: string): string {
+  let out = '"';
+  let unicode = false;
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (code < 0x20 || code === 0x7f) out += `\\u${code.toString(16).padStart(4, "0")}`;
+    else if (code >= 0xd800 && code <= 0xdfff) out += "\\ufffd";
+    else {
+      if (code > 0x7e) unicode = true;
+      out += ch;
+    }
+  }
+  return `${unicode ? "unicode" : ""}${out}"`;
+}
+
 function translateSolidityExpr(
   expr: Json,
   stateParam: string,
@@ -521,7 +542,7 @@ function translateSolidityExpr(
     case "int":
       return String(expr.value);
     case "str":
-      return JSON.stringify(String(expr.value));
+      return solidityStringLiteral(String(expr.value));
     case "name": {
       const name = String(expr.name);
       if (name === stateParam) return "snap";
@@ -646,19 +667,19 @@ function emitDispatchCounterexampleBody(ctx: TypeEmitContext, interfaceName: str
     }));
     if (!mapped.every((p) => isDispatchableSolType(p.solType, ctx.plainEnums))) continue;
     const prefix = branches.length === 0 ? "if" : "} else if";
-    branches.push(`        ${prefix} (eventHash == keccak256(bytes(${JSON.stringify(t.name)}))) {`);
+    branches.push(`        ${prefix} (eventHash == keccak256(bytes(${solidityStringLiteral(t.name)}))) {`);
     const callArgs: string[] = [];
     for (const p of mapped) {
       usesTrace = true;
       const argVar = `arg_${solIdent(p.name)}`;
       if (ctx.plainEnums.has(p.solType)) {
         branches.push(
-          `            ${interfaceName}.${p.solType} ${argVar} = ${interfaceName}.${p.solType}(abi.decode(vm.parseJson(traceJson, string.concat(stepPrefix, ${JSON.stringify(`.${p.name}`)})), (uint8)));`,
+          `            ${interfaceName}.${p.solType} ${argVar} = ${interfaceName}.${p.solType}(abi.decode(vm.parseJson(traceJson, string.concat(stepPrefix, ${solidityStringLiteral(`.${p.name}`)})), (uint8)));`,
         );
       } else {
         const memLoc = isSolidityValueType(p.solType) ? "" : " memory";
         branches.push(
-          `            ${p.solType}${memLoc} ${argVar} = abi.decode(vm.parseJson(traceJson, string.concat(stepPrefix, ${JSON.stringify(`.${p.name}`)})), (${p.solType}));`,
+          `            ${p.solType}${memLoc} ${argVar} = abi.decode(vm.parseJson(traceJson, string.concat(stepPrefix, ${solidityStringLiteral(`.${p.name}`)})), (${p.solType}));`,
         );
       }
       callArgs.push(argVar);
@@ -779,7 +800,7 @@ function emitConformanceBase(ctx: TypeEmitContext, pascalName: string, interface
     if (ir.roles.stateType) {
       lines.push(`        ${interfaceName}.StateSnapshot memory snap = target.stateSnapshot();`);
       if (translated) {
-        lines.push(`        require(${translated}, ${JSON.stringify(`${rule} violated`)});`);
+        lines.push(`        require(${translated}, ${solidityStringLiteral(`${rule} violated`)});`);
       } else {
         lines.push("        snap;");
       }
@@ -839,7 +860,7 @@ function buildReplayDecoders(ctx: TypeEmitContext, interfaceName: string): strin
         helpers.set(fn, [
           `    function ${fn}(string memory raw, string memory key) internal pure returns (${solType}) {`,
           "        uint256 v = VM.parseJsonUint(raw, key);",
-          `        require(v <= type(${solType}).max, ${JSON.stringify(`${solType} overflow`)});`,
+          `        require(v <= type(${solType}).max, ${solidityStringLiteral(`${solType} overflow`)});`,
           "        // forge-lint: disable-next-line(unsafe-typecast)",
           `        return ${solType}(v);`,
           "    }",
@@ -854,7 +875,7 @@ function buildReplayDecoders(ctx: TypeEmitContext, interfaceName: string): strin
         helpers.set(fn, [
           `    function ${fn}(string memory raw, string memory key) internal pure returns (${solType}) {`,
           "        int256 v = VM.parseJsonInt(raw, key);",
-          `        require(v >= type(${solType}).min && v <= type(${solType}).max, ${JSON.stringify(`${solType} overflow`)});`,
+          `        require(v >= type(${solType}).min && v <= type(${solType}).max, ${solidityStringLiteral(`${solType} overflow`)});`,
           "        // forge-lint: disable-next-line(unsafe-typecast)",
           `        return ${solType}(v);`,
           "    }",
@@ -870,7 +891,7 @@ function buildReplayDecoders(ctx: TypeEmitContext, interfaceName: string): strin
         helpers.set(fn, [
           `    function ${fn}(string memory raw, string memory key) internal pure returns (${interfaceName}.${solType}) {`,
           "        uint256 ord = VM.parseJsonUint(raw, key);",
-          `        require(ord < ${count}, ${JSON.stringify(`${solType} enum out of range`)});`,
+          `        require(ord < ${count}, ${solidityStringLiteral(`${solType} enum out of range`)});`,
           "        // forge-lint: disable-next-line(unsafe-typecast)",
           `        return ${interfaceName}.${solType}(uint8(ord));`,
           "    }",
@@ -919,7 +940,7 @@ function buildReplayDecoders(ctx: TypeEmitContext, interfaceName: string): strin
           const payloadFn = ensureDecoder(v.payloadStruct);
           body.push(
             `        if (tag == ${interfaceName}.${tagged.tagName}.${v.solVariant}) {`,
-            `            out.${v.payloadField} = ${payloadFn}(raw, string.concat(key, ${JSON.stringify(`.${v.payloadField}`)}));`,
+            `            out.${v.payloadField} = ${payloadFn}(raw, string.concat(key, ${solidityStringLiteral(`.${v.payloadField}`)}));`,
             "        }",
           );
         }
@@ -945,10 +966,10 @@ function buildReplayDecoders(ctx: TypeEmitContext, interfaceName: string): strin
           const fFn = ensureDecoder(f.solType);
           if (f.solType.endsWith("[]")) {
             body.push(
-              `        out.${f.solName} = ${fFn}(raw, string.concat(key, ${JSON.stringify(`.${f.name}`)}), string.concat(key, ${JSON.stringify(`.${f.name}__len`)}));`,
+              `        out.${f.solName} = ${fFn}(raw, string.concat(key, ${solidityStringLiteral(`.${f.name}`)}), string.concat(key, ${solidityStringLiteral(`.${f.name}__len`)}));`,
             );
           } else {
-            body.push(`        out.${f.solName} = ${fFn}(raw, string.concat(key, ${JSON.stringify(`.${f.name}`)}));`);
+            body.push(`        out.${f.solName} = ${fFn}(raw, string.concat(key, ${solidityStringLiteral(`.${f.name}`)}));`);
           }
         }
         body.push("    }");
@@ -978,13 +999,13 @@ function emitReplayContract(ctx: TypeEmitContext, pascalName: string, interfaceN
     for (const rule of ir.roles.always) {
       const translated = translateAlwaysInvariant(ctx, rule, interfaceName, variantToEnum);
       if (translated) {
-        invariantChecks.push(`        require(${translated}, ${JSON.stringify(`${rule} violated`)});`);
+        invariantChecks.push(`        require(${translated}, ${solidityStringLiteral(`${rule} violated`)});`);
       }
     }
   }
 
   const eventChecks = ir.roles.transitions.map(
-    (t) => `        if (h == keccak256(bytes(${JSON.stringify(t.name)}))) return true;`,
+    (t) => `        if (h == keccak256(bytes(${solidityStringLiteral(t.name)}))) return true;`,
   );
 
   const lines: string[] = [
