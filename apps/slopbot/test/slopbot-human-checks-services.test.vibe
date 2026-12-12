@@ -508,6 +508,48 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     )
   })
 
+  it.effect("One finalized withdrawal ends the credit of every check credited to its payee, more than one page of them", () => effect {
+    const bench = try Chain
+    wallets.set(requesterId, bench.requester.toLowerCase())
+    wallets.set(checkerId, bench.checker.toLowerCase())
+    try optedIn(checkerId)
+    try send(bench.chain, bench.owner, bench.token, try encodeCall(bench.tokenAbi, "mint", [bench.requester, fee]))
+    try send(bench.chain, bench.requester, bench.token, try encodeCall(bench.tokenAbi, "approve", [bench.deposits, 10n * fee]))
+    const opened = try call(requesterId, "POST", "/api/v1/human-checks", openBody(bench.requester.toLowerCase()))
+    const checkId = String(opened.body.checkId) as `0x${string}`
+    const depositId = String(opened.body.depositId) as `0x${string}`
+    try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "deposit", [checkId, fee, 8500]))
+    try scanned(bench)
+    try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/claim`)
+    try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "assignChecker", [depositId, bench.checker]))
+    try scanned(bench)
+    const delivered = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/deliver`, { verdict: "ReadyToSubmit", notes: "Reviewed the diff." })
+    try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "deliver", [depositId, String(delivered.body.reportDigest) as `0x${string}`]))
+    try scanned(bench)
+    try send(bench.chain, bench.owner, bench.token, try encodeCall(bench.tokenAbi, "setBlocked", [bench.checker, true]))
+    try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "release", [depositId]))
+    try scanned(bench)
+    const db = try D1
+    try db.run(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)
+      INSERT INTO human_checks (check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
+        fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
+      SELECT printf('0x%064x', i), printf('0x%064x', i + 1000), requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet, kind,
+        fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, json_set(state_json, '$.checkId', printf('0x%064x', i)), version, updated_at
+      FROM human_checks, n WHERE check_id = ${checkId}`)
+    const payee = bench.checker.toLowerCase()
+    const owed = (withdrawn: number) => first(CountRow, sql`SELECT count(*) AS n FROM human_checks WHERE json_extract(state_json, '$.creditPayee') = ${payee}
+      AND json_extract(state_json, '$.creditedMinor') > 0 AND json_extract(state_json, '$.creditWithdrawn') = ${withdrawn}`)
+    const before = try owed(0)
+    try send(bench.chain, bench.owner, bench.token, try encodeCall(bench.tokenAbi, "setBlocked", [bench.checker, false]))
+    try send(bench.chain, bench.checker, bench.deposits, try encodeCall(bench.abi, "withdrawCredit", [bench.checker]))
+    try scanned(bench)
+    const after = try owed(0)
+    const withdrawn = try first(CountRow, sql`SELECT count(*) AS n FROM human_checks WHERE json_extract(state_json, '$.creditPayee') = ${payee}
+      AND json_extract(state_json, '$.creditWithdrawn') = 1 AND (check_id = ${checkId} OR check_id GLOB '0x0000000000000000*')`)
+    const settled = try first(PhaseRow, sql`SELECT outcome AS phase FROM human_check_chain_events WHERE event = 'CreditWithdrawn' ORDER BY id DESC LIMIT 1`)
+    assert.deepStrictEqual({ before: before?.n, after: after?.n, withdrawn: withdrawn?.n, settled: settled?.phase }, { before: 121, after: 0, withdrawn: 121, settled: "applied" })
+  })
+
   it.effect("The indexer refuses terms whose resolver or code hash the contract contradicts", () => effect {
     const bench = try Chain
     settings.terms = { network: "anvil", chainId: bench.chain.chainId, confirmations: 2, contract: bench.deposits.toLowerCase(), startBlock: bench.startBlock, token: bench.token.toLowerCase(), feeWallet: bench.feeWallet.toLowerCase(), resolver: bench.stranger.toLowerCase(), codeHash: bench.codeHash }
