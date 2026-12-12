@@ -251,10 +251,11 @@ export function aggregateLeaderboard(lbInput: unknown) {
   for (const entry of asArray(lb.ledger)) {
     const e = asRecord(entry);
     if (e === null) continue;
-    const category = asString(e.category);
-    if (category === "trace-doubling") continue;
+    const category = asString(e.category).trim();
+    if (category === "" || category === "trace-doubling") continue;
     if (category === "merged-pull-request") {
-      merged.add(asString(asRecord(e.source)?.id));
+      const sourceId = asString(asRecord(e.source)?.id).trim();
+      if (sourceId !== "") merged.add(sourceId);
       continue;
     }
     cats[category] = (cats[category] ?? 0) + 1;
@@ -266,8 +267,8 @@ export function aggregateLeaderboard(lbInput: unknown) {
   const counts = asRecord(asRecord(lb.source)?.counts);
   const openPullRequests = typeof counts?.openPullRequests === "number" ? counts.openPullRequests : null;
   return {
-    generatedAt: asString(lb.generatedAt),
-    ruleVersion: asString(lb.ruleVersion),
+    generatedAt: asString(lb.generatedAt).trim(),
+    ruleVersion: asString(lb.ruleVersion).trim(),
     window: lb.window ?? null,
     repositories: asArray(lb.repositories).map((entry) => {
       const r = asRecord(entry) ?? {};
