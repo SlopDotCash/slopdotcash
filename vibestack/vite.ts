@@ -187,7 +187,7 @@ function isCompilerCacheFile(filePath: string): boolean {
 
 function resolveRelativeImport(fromFile: string, specifier: string): string | undefined {
   if (!specifier.startsWith(".")) return undefined;
-  const base = path.resolve(path.dirname(fromFile), specifier);
+  const base = path.resolve(path.dirname(fromFile), specifier.replace(/[?#].*$/, ""));
   const candidates: string[] = [];
   if (/\.[cm]?jsx?$/.test(base)) {
     const stem = base.replace(/\.[cm]?jsx?$/, "");
