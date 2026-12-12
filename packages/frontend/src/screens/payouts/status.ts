@@ -21,7 +21,11 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
 
 /** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const finalized =
+    payment.deliveryState === "paid" &&
+    payment.state === "paid" &&
+    payment.transactionId !== null &&
+    payment.transactionId.replace(/[\s\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u2800\u3164\uffa0\u115f\u1160]|(?![\u200c\u200d])\p{Cf}/gu, "") !== "";
   return {
     ...approved,
     wallet: payment.deliveryState !== "needs_wallet",
