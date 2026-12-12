@@ -575,3 +575,17 @@ describe("parse, prove, review, and units fixes", () => {
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
   });
 });
+
+describe("isolatedCopies with a char literal brace", () => {
+  it("copies a definition whose body holds a '{' char literal", () => {
+    const dfy = ["lemma f_ensures(n: int)", "  ensures n > 0", "{", "  var c := '{';", "  assert n > 0;", "}"].join("\n");
+    const region = { def: "f_ensures", generated: true };
+    const { copies, closed, errors } = isolatedCopies(
+      { dfy, regions: dfy.split("\n").map(() => region) },
+      new Map([["f_ensures", (ensures) => ensures.map((line) => [line])]]),
+    );
+    expect(errors).toEqual([]);
+    expect(closed.size).toBe(0);
+    expect(copies).toHaveLength(1);
+  });
+});

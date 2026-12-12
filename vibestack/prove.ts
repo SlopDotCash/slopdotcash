@@ -104,6 +104,7 @@ const FORBIDDEN = new Set(`
 const ATTRIBUTES = new Set(["trigger", "induction"]);
 
 const STRING = /"(?:[^"\\\n]|\\.)*"/y;
+const CHAR = /'(?:\\.|[^'\\\n])'/y;
 const ATTR = /\{\s*:\s*([A-Za-z_]\w*)?/y;
 const WORD = /[A-Za-z_][\w'?]*/y;
 const sticky = (re: RegExp, text: string, at: number) => { re.lastIndex = at; return re.exec(text); };
@@ -141,6 +142,8 @@ function tokenize(text: string, refuse?: (line: number, why: string) => never): 
       const m = sticky(STRING, text, i);
       if (m) t = m[0];
       else if (refuse) refuse(line, "a string is not closed on its line");
+    } else if (ch === "'" && !refuse && sticky(CHAR, text, i)) {
+      t = sticky(CHAR, text, i)![0];
     } else {
       if (refuse) {
         if (ch === "@") refuse(line, "`@` is not allowed: attributes and verbatim strings could change what is checked");
