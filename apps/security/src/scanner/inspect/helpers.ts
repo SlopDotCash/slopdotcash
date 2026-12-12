@@ -28,6 +28,7 @@ interface ParsedCommands {
   readonly commands: ReadonlyArray<Word[]>;
   readonly subshell: ReadonlySet<Word[]>;
   readonly conditional: ReadonlySet<Word[]>;
+  readonly heredocs: ReadonlyMap<Word[], ReadonlyArray<string>>;
   readonly unresolved: boolean;
 }
 
@@ -101,6 +102,7 @@ function commands(text: string): ParsedCommands {
   const result: Word[][] = [];
   const subshell = new Set<Word[]>();
   const conditional = new Set<Word[]>();
+  const heredocs = new Map<Word[], string[]>();
   let command: Word[] = [];
   let run = "";
   let previous: Word[] | undefined;
@@ -130,6 +132,8 @@ function commands(text: string): ParsedCommands {
       result.push(words);
       subshell.add(words);
       if (inner.conditional.has(words)) conditional.add(words);
+      const bodies = inner.heredocs.get(words);
+      if (bodies !== undefined) heredocs.set(words, [...bodies]);
     }
     unresolved ||= inner.unresolved;
   };
@@ -171,6 +175,8 @@ function commands(text: string): ParsedCommands {
         unresolved = true;
         break;
       }
+      const owner = command;
+      endWord();
       endCommand();
       let cursor = newline + 1;
       let found = false;
@@ -181,6 +187,11 @@ function commands(text: string): ParsedCommands {
         if ((match[1] ? line.replace(/^\t*/u, "") : line) === delimiter) {
           i = stop;
           found = true;
+          if (owner.length > 0) {
+            const bodies = heredocs.get(owner) ?? [];
+            bodies.push(text.slice(newline + 1, cursor));
+            heredocs.set(owner, bodies);
+          }
           break;
         }
         cursor = stop + 1;
@@ -236,7 +247,7 @@ function commands(text: string): ParsedCommands {
   if (depth !== 0) unresolved = true;
   endCommand();
   if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
-  return { commands: result, subshell, conditional, unresolved };
+  return { commands: result, subshell, conditional, heredocs, unresolved };
 }
 
 /** @throws {never} */
@@ -453,6 +464,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
     if (parsed.unresolved) missing(source.path);
     for (let words of parsed.commands) {
       let offset = 0;
+      const heredocBodies = parsed.heredocs.get(words) ?? [];
       inSubshell = parsed.subshell.has(words);
       const first = words[0];
       for (const word of words)
@@ -614,6 +626,11 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
               else missing(source.path);
             } else if (target) include(target, true);
             else if (stdinWords) missing(source.path);
+            else if (heredocBodies.length > 0) {
+              const cwd = inSubshell && subshellCd ? null : directory;
+              if (cwd === null) missing(source.path);
+              else for (const body of heredocBodies) queue.push({ ...source, directory: cwd, text: body });
+            }
           }
           continue;
         }
