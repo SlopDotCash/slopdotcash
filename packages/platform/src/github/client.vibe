@@ -330,15 +330,24 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
+function listQuery(url: URL) {
+  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map(([name, value]) => `${name}=${value}`).sort().join("&")
+}
+
 function continues(first: URL, current: URL, next: URL) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
-  if (next.origin !== first.origin || !samePath) return false
+  if (next.origin !== first.origin || !samePath || listQuery(next) !== listQuery(first)) return false
+  if (next.searchParams.getAll("page").length > 1 || next.searchParams.getAll("after").length > 1) return false
   const page = current.searchParams.get("page")
   const following = next.searchParams.get("page")
-  if (page === null && following === null) return true
-  return following !== null && pageNumber.test(following) && Number(following) === Number(page ?? "1") + 1
+  if (page !== null || following !== null) {
+    return following !== null && pageNumber.test(following) && Number(following) === Number(page ?? "1") + 1
+  }
+  const cursor = current.searchParams.get("after")
+  const followingCursor = next.searchParams.get("after")
+  return followingCursor !== null && followingCursor !== cursor
 }
 
 effect function exchangedOnce(exchange: Exchange, call: Call, limitBytes: number) {
