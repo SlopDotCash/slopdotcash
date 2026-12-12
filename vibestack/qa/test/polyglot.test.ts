@@ -287,6 +287,17 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(isRunnableTestPath("android/app/src/test/kotlin/AppTest.kt", dirs)).toBe(true);
   });
 
+  it("does not discover a cargo workspace crate on the exclude list", () => {
+    const root = makeProject({
+      "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/fuzz"]\n',
+      "crates/api/Cargo.toml": '[package]\nname = "api"\nversion = "0.1.0"\n',
+      "crates/fuzz/Cargo.toml": '[package]\nname = "fuzz"\nversion = "0.1.0"\n',
+    });
+    const dirs = discoverCodeDirs(root);
+    expect(dirs).toContain("crates/api/");
+    expect(dirs).not.toContain("crates/fuzz/");
+  });
+
   it("extracts direct imports across Rust, Python, Solidity (with remappings), Swift, and Kotlin and hashes polyglot locks", () => {
     const root = makeProject({
       "Cargo.toml": '[package]\nname = "my-crate"\nversion = "0.1.0"\n',
