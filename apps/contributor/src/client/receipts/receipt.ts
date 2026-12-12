@@ -443,6 +443,16 @@ export function joinPolicy(receipt: ProjectRunReceipt, project: ReceiptPolicyPro
   const { terms } = project;
   const activation = terms.receiptPolicy;
   const acknowledgement = receipt.policyAcknowledgement;
+  const startedAt = Date.parse(receipt.startedAt);
+  const completedAt = Date.parse(receipt.completedAt);
+  const activatedAt = activation.state === "active" ? Date.parse(activation.activatedAt) : 0;
+  const bindings = activation.bindings.map((binding) => ({
+    disclosure: disclosure(binding.policyRevision, binding.licenseSha256, binding.inboundTermsSha256, binding.prizeRulesSha256),
+    activatedAt: Date.parse(binding.activatedAt),
+  }));
+  if (![startedAt, completedAt, activatedAt, ...bindings.map((binding) => binding.activatedAt)].every(Number.isFinite)) {
+    return { kind: "invalid", reason: "run receipt policy activation time is invalid" };
+  }
   const verdict = policyJoin({
     sameProject: receipt.projectId === project.id,
     v1Schema: receipt.schemaVersion === "1",
@@ -450,15 +460,12 @@ export function joinPolicy(receipt: ProjectRunReceipt, project: ReceiptPolicyPro
     acknowledgement: acknowledgement
       ? disclosure(acknowledgement.policyRevision, acknowledgement.licenseSha256, acknowledgement.inboundTermsSha256, acknowledgement.prizeRulesSha256)
       : disclosure("", null, null, null),
-    startedAt: Date.parse(receipt.startedAt),
-    completedAt: Date.parse(receipt.completedAt),
+    startedAt,
+    completedAt,
     active: activation.state === "active",
-    activatedAt: activation.state === "active" ? Date.parse(activation.activatedAt) : 0,
+    activatedAt,
     disclosed: disclosure(terms.revision, terms.repositoryLicense.fileSha256, terms.inbound.fileSha256, terms.externalPrize?.rulesSha256 ?? null),
-    bindings: activation.bindings.map((binding) => ({
-      disclosure: disclosure(binding.policyRevision, binding.licenseSha256, binding.inboundTermsSha256, binding.prizeRulesSha256),
-      activatedAt: Date.parse(binding.activatedAt),
-    })),
+    bindings,
   });
   return verdict === "Joined" ? { kind: "valid", value: receipt } : { kind: "invalid", reason: JOIN_REFUSALS[verdict] };
 }
