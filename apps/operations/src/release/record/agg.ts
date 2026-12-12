@@ -510,10 +510,13 @@ export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
   const dirs = (xs: ReadonlyArray<RawRecord>) =>
     xs.filter((x) => x.type === "dir" && typeof x.name === "string").map((x) => x.name as string).sort();
   const registryBody = asRecord(await fetchJson(SOURCES.registry));
-  const registry = asArray(registryBody?.projects)
-    .map((p) => asRecord(p)?.id)
-    .filter((id): id is string => typeof id === "string")
-    .sort();
+  const registry = [
+    ...new Set(
+      asArray(registryBody?.projects)
+        .map((p) => asString(asRecord(p)?.id).trim())
+        .filter((id) => id !== ""),
+    ),
+  ].sort();
   const projectSource = registry.length > 0 ? "registry" : "archive";
   const projects = registry.length > 0 ? registry : dirs(await ls("projects"));
   const disclosures = (await ls("disclosures"))
