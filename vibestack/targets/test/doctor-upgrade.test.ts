@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium } from "../../doctor.ts";
 import { parseAppDirResponse, planWebDevice, renderTerminalQr, runWebDevice } from "../../device-web.ts";
 import { planPackage, runPackage, runPackageCommand } from "../../package.ts";
+import { parseUpgradeArgs } from "../../commands.ts";
 import { parseInitArgs } from "../../pipeline.ts";
 import { detectTargetPresets } from "../../remote/presets.ts";
 import {
@@ -539,6 +540,17 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     });
     expect(() => parseInitArgs(["--lang", "rust", "--mode", "vibelang"])).toThrow(/cannot be combined/);
     expect(() => parseInitArgs(["--lang", "bogus"])).toThrow(/--lang must be one of/);
+    expect(() => parseInitArgs(["--exclude", "--yes"])).toThrow(/--exclude requires/);
+    expect(() => parseInitArgs(["--exclude=,,,"])).toThrow(/--exclude requires/);
+    expect(() => parseInitArgs(["", "my-dir"])).toThrow(/unexpected argument/);
+    expect(parseInitArgs(["--exclude", "a,b", "--yes"])).toEqual({
+      dir: undefined,
+      options: { exclude: ["a", "b"], yes: true },
+    });
+    expect(() => parseUpgradeArgs(["--from", "--force"])).toThrow(/--from requires a path/);
+    expect(() => parseUpgradeArgs(["--from-version", "--dry-run"])).toThrow(/--from-version requires/);
+    expect(() => parseUpgradeArgs(["", "1.2.3"])).toThrow(/unexpected argument/);
+    expect(parseUpgradeArgs(["--from", "some/path", "--force"])).toMatchObject({ from: "some/path", force: true });
 
     const rustDir = makeTempDir("vs-init-lang-rust-");
     initProject(rustDir, { lang: "rust", yes: true, warn: () => {} });
