@@ -453,7 +453,7 @@ export function shellQuoteArg(arg: string, platform: string = process.platform):
       return undefined;
     }
   }
-  return /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
+  return arg === "" || /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
 }
 
 export async function resolveDirectCargoCommand(
