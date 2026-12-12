@@ -79,6 +79,15 @@ type MaskFrame = { readonly kind: "template"; readonly keep: boolean } | { kind:
 /** @throws {never} */
 function maskNonCode(text: string): string {
   let out = "";
+  let tailEnd = 0;
+  const append = (chunk: string): void => {
+    for (let at = chunk.length - 1; at >= 0; at -= 1)
+      if (!/\s/u.test(chunk[at] ?? "")) {
+        tailEnd = out.length + at + 1;
+        break;
+      }
+    out += chunk;
+  };
   let index = 0;
   const stack: MaskFrame[] = [];
   const blank = (chunk: string): string => chunk.replace(/[^\n]/gu, " ");
@@ -88,36 +97,36 @@ function maskNonCode(text: string): string {
     const top = stack[stack.length - 1];
     if (top?.kind === "template") {
       if (char === "\\") {
-        out += top.keep ? text.slice(index, index + 2) : blank(text.slice(index, index + 2));
+        append(top.keep ? text.slice(index, index + 2) : blank(text.slice(index, index + 2)));
         index += 2;
       } else if (char === "`") {
-        out += char;
+        append(char);
         stack.pop();
         index += 1;
       } else if (char === "$" && next === "{") {
-        out += "${";
+        append("${");
         stack.push({ kind: "expression", depth: 1 });
         index += 2;
       } else {
-        out += top.keep || char === "\n" ? char : " ";
+        append(top.keep || char === "\n" ? char : " ");
         index += 1;
       }
       continue;
     }
-    const tail = out.slice(-129).trimEnd();
+    const tail = out.slice(Math.max(0, tailEnd - 129), tailEnd);
     if (char === "/" && (next === "/" || next === "*")) {
       const end = next === "/" ? text.indexOf("\n", index) : text.indexOf("*/", index + 2);
       const stop = end === -1 ? text.length : next === "/" ? end : end + 2;
-      out += blank(text.slice(index, stop));
+      append(blank(text.slice(index, stop)));
       index = stop;
     } else if (char === '"' || char === "'") {
       let stop = index + 1;
       while (stop < text.length && text[stop] !== char && text[stop] !== "\n") stop += text[stop] === "\\" ? 2 : 1;
       const chunk = text.slice(index, Math.min(stop + 1, text.length));
-      out += SPECIFIER_BEFORE.test(tail) ? chunk : `${char}${blank(chunk.slice(1, -1))}${chunk.endsWith(char) && chunk.length > 1 ? char : ""}`;
+      append(SPECIFIER_BEFORE.test(tail) ? chunk : `${char}${blank(chunk.slice(1, -1))}${chunk.endsWith(char) && chunk.length > 1 ? char : ""}`);
       index = Math.min(stop + 1, text.length);
     } else if (char === "`") {
-      out += char;
+      append(char);
       stack.push({ kind: "template", keep: SPECIFIER_BEFORE.test(tail) });
       index += 1;
     } else if (char === "/" && (!/[\w$\])}"'`]/u.test(tail.slice(-1)) || /\b(?:return|typeof|case|in|of|new|delete|void|yield|await|do|else)$/u.test(tail))) {
@@ -130,7 +139,7 @@ function maskNonCode(text: string): string {
         else if (text[stop] === "/" && !inClass) break;
         stop += 1;
       }
-      out += blank(text.slice(index, Math.min(stop + 1, text.length)));
+      append(blank(text.slice(index, Math.min(stop + 1, text.length))));
       index = Math.min(stop + 1, text.length);
     } else {
       if (top?.kind === "expression") {
@@ -140,7 +149,7 @@ function maskNonCode(text: string): string {
           if (top.depth === 0) stack.pop();
         }
       }
-      out += char;
+      append(char);
       index += 1;
     }
   }
@@ -203,7 +212,8 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
 /** @throws {never} */
 export function resolveImport(from: string, specifier: string, workspace: Workspace): Resolved {
   if (specifier.startsWith("./") || specifier.startsWith("../")) return located(posix.normalize(posix.join(posix.dirname(from), specifier)), workspace);
-  if (specifier.startsWith("node:")) return { kind: "external" };
+  if (specifier.startsWith("node:") || specifier.startsWith("cloudflare:")) return { kind: "external" };
+  if (specifier.trim() === "" || specifier === "." || specifier === ".." || specifier.startsWith("/") || /^[a-z][a-z0-9+.-]*:/iu.test(specifier)) return { kind: "unresolved" };
   const owner = [...workspace.packages]
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
     .sort((left, right) => right.name.length - left.name.length)[0];
