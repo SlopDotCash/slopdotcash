@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { withLock } from "./lock.ts";
-import { boxCache, specPathPart, type BoxCache } from "./packs.ts";
+import { boxCache, slugPart, specPathPart, type BoxCache } from "./packs.ts";
 
 const HOME = os.homedir();
 const ROOT = path.join(HOME, ".vibestack");
@@ -61,7 +61,7 @@ export const slugOf = (dir: string) => dir.split("/").join("~");
 /** The worktree-relative directory a pool slug names; null for one that could leave the worktree, lies under node_modules or a hidden directory, or is not a spec cache. */
 export function dirOfSlug(slug: string): string | null {
   const parts = slug.split("~");
-  const safe = parts.every((part) => part !== "" && !part.includes("/") && specPathPart(part));
+  const safe = slug.length <= 200 && parts.length <= 8 && parts.every((part) => slugPart.test(part) && specPathPart(part));
   return safe && parts.includes(".spec-cache") ? parts.join("/") : null;
 }
 
