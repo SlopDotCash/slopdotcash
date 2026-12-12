@@ -4,7 +4,7 @@ import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } f
 import type { BlogNoticePost } from "@repo/ports/backend"
 import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
 import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
-import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, BlogNotice, type BlogPost, type BlogPostFields, type BlogPostStatus, type BlogPostSummary } from "../client/blog.vibe"
+import { BlogBlock, type BlogMedia, BlogMediaKind, BlogMediaType, BlogNotice, type BlogPost, type BlogPostFields, type BlogPostStatus, type BlogPostSummary, blogMediaUrl } from "../client/blog.vibe"
 import { titled } from "./body.ts"
 
 schema PostRow {
@@ -57,12 +57,8 @@ const postColumns = sql`id, slug, title, summary, author_name, body_json, block_
 const live = (now: string) => sql`status = 'published' AND published_at <= ${now}`
 const mediaColumns = sql`id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, status, post_id, created_at`
 
-export function mediaUrl(id: string): string {
-  return `/api/v1/blog/media/${id}`
-}
-
 function mediaOf(row: MediaRow): BlogMedia {
-  return { id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, width: row.width, height: row.height, url: mediaUrl(row.id) }
+  return { id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, width: row.width, height: row.height, url: blogMediaUrl(row.id) }
 }
 
 effect function mediaById(ids: ReadonlyArray<string>) {

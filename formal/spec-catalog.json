@@ -1168,7 +1168,7 @@
     },
     {
       "path": "spec/backend/blog.md",
-      "sha256": "2156429645253bdb79cf75f9d4794e015f6485e163ea1765785c3f5fb2a87e43",
+      "sha256": "c87efb70e6eb4baf60146a6def5060e192a3b410c58c7b3c30016e62cdd69771",
       "module": "backend__blog",
       "stories": [
         {
@@ -1177,15 +1177,15 @@
         },
         {
           "heading": "Story: Schedule a post and hear when it is live",
-          "line": 157
+          "line": 229
         },
         {
           "heading": "Story: Upload a video or image to R2 and attach it",
-          "line": 298
+          "line": 376
         },
         {
           "heading": "Story: Share a post on X and embed it elsewhere",
-          "line": 388
+          "line": 515
         }
       ],
       "rules": [
@@ -1220,6 +1220,28 @@
           "heading": "Story: Write, publish and edit a post / A post is published only with a title, a summary and a body, and stays complete while it is live",
           "line": 103,
           "definitions": [
+            "BlogText",
+            "BlockFacts",
+            "CoverFacts",
+            "FieldFacts",
+            "FieldsVerdict",
+            "maxTitleLength",
+            "maxSummaryLength",
+            "maxAuthorLength",
+            "maxTextLength",
+            "maxListItems",
+            "maxItemLength",
+            "maxCiteLength",
+            "maxCaptionLength",
+            "maxAltLength",
+            "within",
+            "filled",
+            "titledText",
+            "refusedFor",
+            "checked",
+            "coverShaped",
+            "blockVerdict",
+            "fieldsVerdict",
             "publishable",
             "canPublish",
             "publish",
@@ -1237,8 +1259,9 @@
         },
         {
           "heading": "Story: Write, publish and edit a post / A post's address never changes once it has been published",
-          "line": 136,
+          "line": 207,
           "definitions": [
+            "slugAllowed",
             "canRename",
             "rename",
             "stepPublishedSlugIsFixed",
@@ -1248,7 +1271,7 @@
         },
         {
           "heading": "Story: Schedule a post and hear when it is live / A scheduled post is public only from its live time, and a post keeps the time it first went live",
-          "line": 163,
+          "line": 235,
           "definitions": [
             "maxScheduleAhead",
             "maxFeedPosts",
@@ -1277,7 +1300,7 @@
         },
         {
           "heading": "Story: Schedule a post and hear when it is live / The administrators are emailed once, when a post is first live, and never again",
-          "line": 230,
+          "line": 302,
           "definitions": [
             "maxNoticesPerRun",
             "canClaimNotice",
@@ -1299,8 +1322,28 @@
         },
         {
           "heading": "Story: Upload a video or image to R2 and attach it / An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part",
-          "line": 303,
+          "line": 381,
           "definitions": [
+            "RangeBound",
+            "ByteRange",
+            "partBytes",
+            "maxRangeBytes",
+            "partCountOf",
+            "expectedPartBytes",
+            "lawPartsAddUpToTheSize",
+            "smaller",
+            "suffixRange",
+            "spanRange",
+            "lastByteOf",
+            "suffixOf",
+            "byteRange",
+            "readBound",
+            "lawARangeStaysInsideTheMedium",
+            "sizeBytesValues",
+            "partNumberValues",
+            "fromByteValues",
+            "toByteValues",
+            "totalValues",
             "partsFor",
             "canReserve",
             "reserve",
@@ -1320,7 +1363,7 @@
         },
         {
           "heading": "Story: Upload a video or image to R2 and attach it / A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached",
-          "line": 349,
+          "line": 476,
           "definitions": [
             "canAttachVideo",
             "attachVideo",
@@ -1340,7 +1383,7 @@
         },
         {
           "heading": "Story: Share a post on X and embed it elsewhere / A video post shares its video, and any other post shares its title",
-          "line": 393,
+          "line": 520,
           "definitions": [
             "ShareCard",
             "EmbedKind",
@@ -1355,7 +1398,7 @@
         },
         {
           "heading": "Story: Share a post on X and embed it elsewhere / oEmbed answers a published post's address with a player no larger than the consumer asked for",
-          "line": 438,
+          "line": 565,
           "definitions": [
             "playerWidth",
             "minEmbedWidth",
@@ -1381,11 +1424,11 @@
         },
         {
           "target": "../slopbot/spendAlerts.md",
-          "line": 246
+          "line": 324
         },
         {
           "target": "../operations/notifications.md",
-          "line": 249
+          "line": 327
         }
       ]
     },

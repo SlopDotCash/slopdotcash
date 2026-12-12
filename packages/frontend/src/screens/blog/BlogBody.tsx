@@ -1,15 +1,11 @@
 // spec/frontend/blog.md, "Story: Read the blog"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
-import { type BlogBlock, type BlogMedia, type BlogPost, shareCarriesText } from "@repo/backend/client";
+import { type BlogBlock, type BlogMedia, type BlogPost, blogMediaUrl, shareCarriesText } from "@repo/backend/client";
 import { ExternalLink } from "@repo/ui";
 import { Fragment, type ReactNode } from "react";
 import { SITE_ORIGIN } from "../../platform/site.ts";
 
 const inline = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/gu;
 const link = "font-medium text-primary underline underline-offset-4";
-
-export function mediaUrlOf(id: string): string {
-  return `/api/v1/blog/media/${id}`;
-}
 
 export function postUrlOf(slug: string): string {
   return `${SITE_ORIGIN}/blog/${slug}`;
@@ -125,14 +121,14 @@ function Block({ block }: { block: BlogBlock }) {
     case "image":
       return (
         <figure className="flex flex-col gap-2">
-          <img src={mediaUrlOf(block.mediaId)} alt={block.alt} loading="lazy" className="h-auto w-full rounded-xl border border-border" />
+          <img src={blogMediaUrl(block.mediaId)} alt={block.alt} loading="lazy" className="h-auto w-full rounded-xl border border-border" />
           {block.caption === "" ? null : <figcaption className="text-sm text-muted-foreground">{block.caption}</figcaption>}
         </figure>
       );
     case "video":
       return (
         <figure className="flex flex-col gap-2">
-          <VideoPlayer media={{ url: mediaUrlOf(block.mediaId), width: 0, height: 0 }} label={block.caption === "" ? "Video" : block.caption} />
+          <VideoPlayer media={{ url: blogMediaUrl(block.mediaId), width: 0, height: 0 }} label={block.caption === "" ? "Video" : block.caption} />
           {block.caption === "" ? null : <figcaption className="text-sm text-muted-foreground">{block.caption}</figcaption>}
         </figure>
       );

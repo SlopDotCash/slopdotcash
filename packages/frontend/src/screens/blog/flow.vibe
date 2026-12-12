@@ -8,7 +8,6 @@ import {
   type BlogPostFields,
   type BlogPostSummary,
   BlogPartStored,
-  blogPartBytes,
   actOnBlogPost,
   attachBlogVideo,
   completeBlogMedia,
@@ -17,6 +16,7 @@ import {
   getBlogPost,
   listBlogDrafts,
   listBlogPosts,
+  partCountOf,
   reserveBlogMedia,
   saveBlogPost,
 } from "@repo/backend/client"
@@ -262,7 +262,7 @@ export function blogSection(target: BlogTarget) {
       const before = try SubscriptionRef.get(shown)
       const current = before.post
       if (current === undefined) return undefined
-      const parts = Math.max(1, Math.ceil(file.size / blogPartBytes))
+      const parts = Math.max(1, partCountOf(file.size))
       if (parts > maxParts) {
         try publish({ done: undefined, problem: blogMessages.tooLarge })
         return undefined

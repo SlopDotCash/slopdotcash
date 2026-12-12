@@ -109,7 +109,78 @@ is public at once, as a new revision, and an edit that would leave a live or
 scheduled post without a title, summary or body is refused. Withdrawing takes
 a live post down, and a scheduled one out of its schedule.
 
+Every create and save first checks the post's fields and refuses with
+`invalid_post` and the first problem it finds: the slug's shape, a title of
+at most 160 characters, a summary of at most 300, an author name of 1 to 80,
+a cover that names an uploaded image's address, and at most 200 blocks.
+Then each block in order: a paragraph or quote of 1 to 6000 characters, a
+quote's source of at most 200, a heading of 1 to 160, a list of 1 to 60
+items of 1 to 1000, a code block with its code and a language name of at
+most 24 lowercase letters, digits, `+`, `#` or `-`, an image with its media
+address, alt text of 1 to 300 and a caption of at most 300, a video with its
+media address and such a caption, and an X post with its `x.com` or
+`twitter.com` status address, an author of 1 to 200 and a text of at most
+6000. A text that must be given is not blank once trimmed, and no text holds
+a NUL character. The service measures each text (its length in UTF-16 code
+units, whether it is blank, whether it holds a NUL) and matches each address
+against its pattern; `fieldsVerdict` decides from those facts. A post is
+`titled` when neither its title nor its summary is blank.
+
 ```quint
+type BlogText = { units: int, blank: bool, nul: bool }
+type BlockFacts =
+  | ParagraphBlock({ text: BlogText })
+  | HeadingBlock({ text: BlogText })
+  | ListBlock({ items: List[BlogText] })
+  | QuoteBlock({ text: BlogText, cite: BlogText })
+  | CodeBlock({ text: BlogText, languageShaped: bool })
+  | ImageBlock({ mediaShaped: bool, alt: BlogText, caption: BlogText })
+  | VideoBlock({ mediaShaped: bool, caption: BlogText })
+  | XPostBlock({ urlShaped: bool, author: BlogText, text: BlogText })
+type CoverFacts = NoCover | CoverNamed({ shaped: bool })
+type FieldFacts = { slugShaped: bool, slug: str, title: BlogText, summary: BlogText, author: BlogText, cover: CoverFacts,
+  body: List[BlockFacts] }
+type FieldsVerdict = FieldsValid | FieldsInvalid({ problem: str })
+pure val maxTitleLength = 160
+pure val maxSummaryLength = 300
+pure val maxAuthorLength = 80
+pure val maxTextLength = 6000
+pure val maxListItems = 60
+pure val maxItemLength = 1000
+pure val maxCiteLength = 200
+pure val maxCaptionLength = 300
+pure val maxAltLength = 300
+pure def within(t: BlogText, limit: int): bool = t.units <= limit and not(t.nul)
+pure def filled(t: BlogText, limit: int): bool = not(t.blank) and within(t, limit)
+pure def titledText(title: BlogText, summary: BlogText): bool = not(title.blank) and not(summary.blank)
+pure def refusedFor(problem: str): FieldsVerdict = FieldsInvalid({ problem: problem })
+pure def checked(ok: bool, problem: str): FieldsVerdict = if (ok) FieldsValid else refusedFor(problem)
+pure def coverShaped(cover: CoverFacts): bool = match cover { | CoverNamed(c) => c.shaped | NoCover => true }
+pure def blockVerdict(block: BlockFacts): FieldsVerdict =
+  match block {
+    | ParagraphBlock(b) => checked(filled(b.text, maxTextLength), "A paragraph needs 1 to 6000 characters.")
+    | HeadingBlock(b) => checked(filled(b.text, maxTitleLength), "A heading needs 1 to 160 characters.")
+    | ListBlock(b) => checked(b.items.length() >= 1 and b.items.length() <= maxListItems
+        and b.items.every(i => filled(i, maxItemLength)), "A list needs 1 to 60 items of 1 to 1000 characters.")
+    | QuoteBlock(b) => checked(filled(b.text, maxTextLength) and within(b.cite, maxCiteLength),
+        "A quote needs its text, and a source of at most 200 characters.")
+    | CodeBlock(b) => checked(b.text.units >= 1 and within(b.text, maxTextLength) and b.languageShaped,
+        "A code block needs its code and a short language name.")
+    | ImageBlock(b) => checked(b.mediaShaped and filled(b.alt, maxAltLength) and within(b.caption, maxCaptionLength),
+        "An image needs an uploaded image and its alt text.")
+    | VideoBlock(b) => checked(b.mediaShaped and within(b.caption, maxCaptionLength), "A video block needs an uploaded video.")
+    | XPostBlock(b) => checked(b.urlShaped and filled(b.author, maxCiteLength) and within(b.text, maxTextLength),
+        "An X post needs its x.com status address, its author and its text.")
+  }
+pure def fieldsVerdict(f: FieldFacts): FieldsVerdict =
+  if (not(slugAllowed(f.slugShaped, f.slug)))
+    refusedFor("The slug must be 3 to 80 lowercase letters, digits and hyphens, and not manage.")
+  else if (not(within(f.title, maxTitleLength))) refusedFor("The title must be at most 160 characters.")
+  else if (not(within(f.summary, maxSummaryLength))) refusedFor("The summary must be at most 300 characters.")
+  else if (not(filled(f.author, maxAuthorLength))) refusedFor("The author name must be 1 to 80 characters.")
+  else if (not(coverShaped(f.cover))) refusedFor("The cover must be an uploaded image.")
+  else if (f.body.length() > maxBlocks) refusedFor("A post has at most 200 blocks.")
+  else f.body.foldl(FieldsValid, (found, block) => if (found == FieldsValid) blockVerdict(block) else found)
 pure def publishable(p: Post): bool = p.titled and p.blocks > 0
 pure def canPublish(p: Post, at: int, by: BlogActor): bool =
   writer(by) and (p.status == Draft or p.status == Withdrawn or scheduled(p)) and publishable(p) and datable(p, at)
@@ -142,6 +213,7 @@ link and its card keep working even after the post is withdrawn and published
 again.
 
 ```quint
+pure def slugAllowed(shaped: bool, slug: str): bool = shaped and slug != "manage"
 pure def canRename(p: Post, slug: str, by: BlogActor): bool =
   writer(by) and p.status == Draft and not(p.everPublished) and slug != "" and slug != p.slug
 pure def rename(p: Post, slug: str, by: BlogActor): Post = { ...p, slug: slug, revision: p.revision + 1 }
@@ -236,7 +308,13 @@ post: <title>" without header controls, and a text with the title, the
 summary, the post's address `https://slop.cash/blog/<slug>`, the time it went
 live, and its editor `https://slop.cash/blog/manage/<id>`, both on the
 deployment's own site (`https://staging.slop.cash` from staging). A post published
-now and one that reached its date are announced the same way.
+now and one that reached its date are announced the same way. The service
+reads its deployment from `SLOP_ENVIRONMENT` (production when unset), and the
+same deployment checks the review address of the project application notice
+it emails the same administrators: from staging only an
+`https://staging.slop.cash/admin` address is accepted and one on
+`https://slop.cash` is refused, so a staging email never links to
+production.
 
 The claim is durable before the send, so overlapping runs cannot send twice.
 The post is then recorded as sent with the number of addresses the mail
@@ -317,7 +395,56 @@ the open one, whose capability stops working. A stored medium is served at
 `/api/v1/blog/media/<id>` with byte ranges to anyone who has its address,
 which only a post or its editor reveals.
 
+A size needs as many parts as it has whole or started 8 MiB pieces
+(`partCountOf`); every part but the last is exactly 8 MiB, and the last holds
+the rest (`expectedPartBytes`), so the parts add up to the size. A `Range`
+header `bytes=<first>-<last>`, `bytes=<first>-` or `bytes=-<suffix>` is
+answered 206 with at most 8 MiB from its first byte, and a last byte beyond
+the medium's end, or a suffix longer than the medium, stops at its end. A
+first byte at or after the end, a last byte before the first, or an empty
+suffix is answered 416. Any other header, or none, serves the whole medium.
+The service reads the header's digits; `byteRange` decides.
+
 ```quint
+type RangeBound = Unbounded | At({ at: int })
+type ByteRange = WholeMedium | Unsatisfiable | Bytes({ offset: int, length: int })
+pure val partBytes = partMebibytes * 1048576
+pure val maxRangeBytes = 8388608
+pure def partCountOf(sizeBytes: int): int = sizeBytes / partBytes + (if (sizeBytes % partBytes > 0) 1 else 0)
+pure def expectedPartBytes(sizeBytes: int, partNumber: int): int =
+  if (partNumber < partCountOf(sizeBytes)) partBytes else sizeBytes - partBytes * (partCountOf(sizeBytes) - 1)
+pure def lawPartsAddUpToTheSize(sizeBytes: int, partNumber: int): bool =
+  (sizeBytes >= 1 and partNumber >= 1 and partNumber <= partCountOf(sizeBytes)) implies (
+    expectedPartBytes(sizeBytes, partNumber) >= 1 and expectedPartBytes(sizeBytes, partNumber) <= partBytes
+      and partBytes * (partCountOf(sizeBytes) - 1) + expectedPartBytes(sizeBytes, partCountOf(sizeBytes)) == sizeBytes
+  )
+pure def smaller(a: int, b: int): int = if (a < b) a else b
+pure def suffixRange(suffix: int, total: int): ByteRange =
+  if (suffix <= 0) Unsatisfiable else Bytes({ offset: total - suffix, length: smaller(suffix, maxRangeBytes) })
+pure def spanRange(start: int, end: int): ByteRange =
+  if (end < start) Unsatisfiable else Bytes({ offset: start, length: smaller(end - start + 1, maxRangeBytes) })
+pure def lastByteOf(toByte: RangeBound, total: int): int = match toByte { | At(l) => smaller(l.at, total - 1) | Unbounded => total - 1 }
+pure def suffixOf(toByte: RangeBound, total: int): ByteRange =
+  match toByte { | At(l) => suffixRange(smaller(l.at, total), total) | Unbounded => WholeMedium }
+pure def byteRange(fromByte: RangeBound, toByte: RangeBound, total: int): ByteRange =
+  match fromByte {
+    | At(f) => if (f.at >= total) Unsatisfiable else spanRange(f.at, lastByteOf(toByte, total))
+    | Unbounded => suffixOf(toByte, total)
+  }
+pure def readBound(bound: RangeBound): bool = match bound { | At(b) => b.at >= 0 | Unbounded => true }
+pure def lawARangeStaysInsideTheMedium(fromByte: RangeBound, toByte: RangeBound, total: int): bool =
+  val served = byteRange(fromByte, toByte, total)
+  (total >= 1 and readBound(fromByte) and readBound(toByte)) implies (
+    match served {
+      | Bytes(r) => r.offset >= 0 and r.length >= 1 and r.length <= maxRangeBytes and r.offset + r.length <= total
+      | _ => true
+    }
+  )
+pure val sizeBytesValues = Set(1, 8388607, 8388608, 8388609, 536870912)
+pure val partNumberValues = Set(0, 1, 2, 63, 64, 65)
+pure val fromByteValues = Set(Unbounded, At({ at: 0 }), At({ at: 5 }), At({ at: 99 }), At({ at: 100 }), At({ at: 9000000 }))
+pure val toByteValues = Set(Unbounded, At({ at: 0 }), At({ at: 4 }), At({ at: 99 }), At({ at: 100 }), At({ at: 9000000 }))
+pure val totalValues = Set(1, 100, 16777216)
 pure def partsFor(kind: MediaKind): int = if (kind == VideoMedia) maxVideoParts else maxImageParts
 pure def canReserve(p: Post, kind: MediaKind, parts: int, by: BlogActor): bool =
   writer(by) and p.status != NoPost and p.upload != Uploading and parts >= 1 and parts <= partsFor(kind)

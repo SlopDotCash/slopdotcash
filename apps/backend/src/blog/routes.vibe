@@ -24,9 +24,10 @@ import {
   embedHeight,
   embedKindOf,
   embedWidth,
+  expectedPartBytes,
   initial,
   liveTime,
-  maxBlocks,
+  partCountOf,
   readable,
   writer,
 } from "../../gen/backend__blog.effect.vibe"
@@ -39,6 +40,7 @@ import {
   actOnBlogPost,
   attachBlogVideo,
   blogOembed,
+  blogMediaUrl,
   blogPartBytes,
   blogPlayer,
   completeBlogMedia,
@@ -52,7 +54,7 @@ import {
   saveBlogPost,
   uploadBlogPart,
 } from "../client/blog.vibe"
-import { escapedHtml, expectedPartBytes, fieldsProblem, mediaIdPattern, parsedRange, partsFor, referencedMedia, titled, validSlug } from "./body.ts"
+import { escapedHtml, fieldsProblem, mediaIdPattern, parsedRange, referencedMedia, titled, validSlug } from "./body.ts"
 import { siteImage, siteOrigin } from "./feed.ts"
 import { BlogMedia } from "./media.vibe"
 import {
@@ -62,7 +64,6 @@ import {
   insertReservation,
   markStored,
   mediaAnswer,
-  mediaUrl,
   modelOf,
   openUpload,
   postRow,
@@ -83,7 +84,6 @@ import {
 } from "./store.vibe"
 
 const capabilityPattern = /^[0-9a-f]{64}$/u
-const maxRangeBytes = 8 * 1024 * 1024
 const privateHeaders = { "cache-control": cacheControl(createBlogPost.cache) }
 
 const kindOf: Readonly<Record<BlogMediaKind, MediaKind>> = { video: "VideoMedia", image: "ImageMedia" }
@@ -122,7 +122,7 @@ effect function guarded<A, E, R>(program: A!E!R) {
 }
 
 effect function checkedMedia(fields: BlogPostFields) {
-  const problem = fieldsProblem(fields, maxBlocks)
+  const problem = fieldsProblem(fields)
   if (problem !== undefined) throw refused(400, "invalid_post", problem)
   const media = referencedMedia(fields)
   if (!(try storedMediaOfKind(media.images, "image"))) throw refused(400, "invalid_post", "Every image must be an uploaded image.")
@@ -201,7 +201,7 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   if (!typesOf[kind].includes(contentType)) throw refused(400, "invalid_media", kind === "video" ? "A video must be MP4 or WebM." : "An image must be PNG, JPEG or WebP.")
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0) throw refused(400, "invalid_media", "The file is empty.")
   if (![width, height].every((side) => Number.isSafeInteger(side) && side >= 1 && side <= 10000)) throw refused(400, "invalid_media", "The file's dimensions are not readable.")
-  const parts = partsFor(sizeBytes, blogPartBytes)
+  const parts = partCountOf(sizeBytes)
   const open = try openUpload(row.id)
   const now = try Clock.currentTimeMillis
   const media = try BlogMedia
@@ -219,7 +219,7 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   const uploadId = media.begin(objectKey, contentType) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.") }
   try insertReservation({ id, kind, contentType, sizeBytes, width, height, parts, objectKey, uploadId, capabilitySha256: try sha256Hex(capability), postId: row.id }, actor.githubId, try isoAt(now))
   return {
-    media: { id, kind, contentType, sizeBytes, width, height, url: mediaUrl(id) },
+    media: { id, kind, contentType, sizeBytes, width, height, url: blogMediaUrl(id) },
     uploadPath: `/api/v1/blog-uploads/${capability}`,
     partBytes: blogPartBytes,
     parts,
@@ -236,7 +236,7 @@ effect function partStored(capability: string, partText: string) {
     throw refused(409, "upload_complete", "Every part is already stored.", { "cache-control": "no-store" })
   }
   const bytes = try bytesBody(blogPartBytes, [media.content_type])
-  if (bytes.length !== expectedPartBytes(media.size_bytes, blogPartBytes, partNumber)) throw refused(400, "invalid_part", "The part is not the size its number needs.", { "cache-control": "no-store" })
+  if (bytes.length !== expectedPartBytes(media.size_bytes, partNumber)) throw refused(400, "invalid_part", "The part is not the size its number needs.", { "cache-control": "no-store" })
   const objects = try BlogMedia
   const etag = objects.part(media.object_key, media.upload_id, partNumber, bytes) catch effect () => { throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.", { "cache-control": "no-store" }) }
   try recordPart(media.id, partNumber, etag, bytes.length, try isoAt(try Clock.currentTimeMillis))
@@ -278,7 +278,7 @@ effect function player(slug: string) {
   const row = validSlug(slug) ? try publishedRow(slug) : undefined
   if (row === undefined || row.video_media_id === null) throw notFound()
   const nonce = try randomToken(16)
-  const html = playerHtml(row.title, absolute(mediaUrl(row.video_media_id)), row.cover_media_id === null ? undefined : absolute(mediaUrl(row.cover_media_id)), nonce)
+  const html = playerHtml(row.title, absolute(blogMediaUrl(row.video_media_id)), row.cover_media_id === null ? undefined : absolute(blogMediaUrl(row.cover_media_id)), nonce)
   return HttpServerResponse.text(html, {
     contentType: "text/html; charset=utf-8",
     headers: {
@@ -339,7 +339,7 @@ effect function oembed(query: URLSearchParams) {
 effect function served(id: string, rangeHeader: string | undefined) {
   const media = mediaIdPattern.test(id) ? try storedMedia(id) : undefined
   if (media === undefined || media.status !== "stored") throw refused(404, "not_found", "Media not found.", { "cache-control": "no-store" })
-  const range = parsedRange(rangeHeader, media.size_bytes, maxRangeBytes)
+  const range = parsedRange(rangeHeader, media.size_bytes)
   const headers = {
     "accept-ranges": "bytes",
     "cache-control": cacheControl(getBlogMedia.cache),
