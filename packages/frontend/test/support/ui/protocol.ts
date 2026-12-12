@@ -165,6 +165,7 @@ export interface Published {
 export interface Box {
   readonly top: number;
   readonly bottom: number;
+  readonly right: number;
 }
 
 export type Op =

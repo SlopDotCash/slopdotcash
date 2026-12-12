@@ -455,9 +455,16 @@ describe("Pick a project from the Featured and Community", () => {
     const fundedView = named("radio", "Funded", { within: projects });
     const allView = named("radio", "All projects", { within: projects });
     await shown(fundedView).toMatchObject({ visible: true, checked: true });
+    const control = { label: "Choose which projects to list", within: projects };
+    for (const width of [320, 1280]) {
+      await site.view(width, 900, true);
+      await site.reveal(control);
+      const title = await site.box(named("heading", "Community", { within: community }));
+      expect(await site.box(control)).toEqual({ top: title?.top, bottom: title?.bottom, right: (await site.box(projects))?.right });
+    }
     await site.click(allView);
     await at("/?projects=all");
-    await shown(allView).toMatchObject({ checked: true });
+    await shown(allView).toMatchObject({ checked: true, focused: true });
     for (const project of [unpaid, unvaulted, emptyVault]) {
       const fundable = project === emptyVault;
       const card = named("link", nameOf(project), { exact: false, within: community });
@@ -493,6 +500,21 @@ describe("Pick a project from the Featured and Community", () => {
     await shown(funds).toMatchObject({ count: 0 });
   });
 
+  // spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"
+  it("keeps the switch available when only All projects has Community rows", async () => {
+    await list(unpaid);
+    await site.open("/");
+    const community = named("region", "Community", { within: projects });
+    await shown({ text: "No funded projects this month.", within: projects }).toMatchObject({ visible: true });
+    await shown(community).toMatchObject({ count: 0 });
+    await site.click(named("radio", "All projects", { within: projects }));
+    await shown(named("link", nameOf(unpaid), { exact: false, within: community })).toMatchObject({ visible: true });
+    await site.press("ArrowLeft");
+    await site.press("Space");
+    await shown(named("radio", "Funded", { within: projects })).toMatchObject({ focused: true, checked: true });
+    await shown(community).toMatchObject({ count: 0 });
+  });
+
   // spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/poolListing.md, "Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount"
   it("choosing a view keeps the reading position", async () => {
     for (const project of [...listed, unvaulted]) await list(project);
@@ -507,6 +529,7 @@ describe("Pick a project from the Featured and Community", () => {
     };
 
     await readFromProjects();
+    await site.reveal(named("radio", "All projects", { within: projects }));
     const reading = await scrollSettled();
     await site.click(named("radio", "All projects", { within: projects }));
     await at("/?utm=a+b&projects=all#projects");

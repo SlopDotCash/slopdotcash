@@ -14210,7 +14210,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "d5c0d40454c8137787342fe2bdfdad63dcbd832ba359bd55340826de7049101d",
+      "sha256": "1b7d907d2e2cf9671bea7cbf24d65be4afdf922caa22d3b2403547e8c64d1d50",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -14303,6 +14303,7 @@
             "noFundedProjectsText",
             "UnfundedLine",
             "UnfundedTarget",
+            "projectsViewHeading",
             "projectsViewOf",
             "projectsViewQuery",
             "projectsViewChanges",
@@ -14331,7 +14332,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 300,
+          "line": 304,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -14400,11 +14401,11 @@
         },
         {
           "target": "./views.md",
-          "line": 235
+          "line": 238
         },
         {
           "target": "./projections.md",
-          "line": 303
+          "line": 307
         }
       ]
     },
