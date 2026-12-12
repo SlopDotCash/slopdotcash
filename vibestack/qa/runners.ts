@@ -203,18 +203,51 @@ export async function spawnSafe(
       }
       try { child.kill(name); } catch { /* already exited */ }
     };
+    let parentSignal: NodeJS.Signals | undefined;
+    let signalTimer: ReturnType<typeof setInterval> | undefined;
+    const groupAlive = (): boolean => {
+      if (!child.pid) return false;
+      try { process.kill(-child.pid, 0); return true; } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EPERM";
+      }
+    };
+    const endOnParentSignal = () => {
+      clearInterval(signalTimer);
+      process.removeListener("SIGINT", onParentSignal);
+      process.removeListener("SIGTERM", onParentSignal);
+      if (parentSignal) process.kill(process.pid, parentSignal);
+    };
     const onParentSignal = (name: NodeJS.Signals) => {
       // A grouped child no longer shares the terminal's signal, so an interrupted
-      // QA run ends the tree itself before ending the way it was asked to.
+      // QA run ends the tree itself before ending the way it was asked to. A
+      // descendant that ignores SIGTERM gets the same grace and SIGKILL
+      // escalation as the timeout path instead of surviving as an orphan; a
+      // second interrupt forces the kill at once.
+      if (parentSignal) {
+        signalTree("SIGKILL");
+        endOnParentSignal();
+        return;
+      }
+      parentSignal = name;
       signalTree("SIGTERM");
-      cleanup();
-      process.kill(process.pid, name);
+      const startedAt = Date.now();
+      let escalated = false;
+      signalTimer = setInterval(() => {
+        if (!groupAlive()) {
+          endOnParentSignal();
+        } else if (!escalated && Date.now() - startedAt >= graceMs) {
+          escalated = true;
+          signalTree("SIGKILL");
+        } else if (escalated && Date.now() - startedAt >= graceMs * 2) {
+          endOnParentSignal();
+        }
+      }, 10);
     };
     const cleanup = () => {
       clearTimeout(timeoutTimer);
       clearTimeout(killTimer);
       clearTimeout(drainTimer);
-      if (grouped) {
+      if (grouped && !parentSignal) {
         process.removeListener("SIGINT", onParentSignal);
         process.removeListener("SIGTERM", onParentSignal);
       }
@@ -239,8 +272,8 @@ export async function spawnSafe(
     }, limits.timeoutMs);
     timeoutTimer?.unref();
     if (grouped) {
-      process.once("SIGINT", onParentSignal);
-      process.once("SIGTERM", onParentSignal);
+      process.on("SIGINT", onParentSignal);
+      process.on("SIGTERM", onParentSignal);
     }
     const append = (current: string, chunk: Buffer) => {
       const combined = current + chunk.toString("utf8");

@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -637,6 +638,45 @@ describe("qa runner timeout", () => {
     expect(result.exitCode).toBe(0);
     expect(elapsedMs).toBeLessThan(4000);
     if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("ends a SIGTERM-ignoring descendant when the parent is interrupted", async () => {
+    if (process.platform === "win32") return;
+    const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qa-parent-signal-")), "grandchild.pid");
+    const grandchild = `process.on("SIGTERM", () => {});`
+      + ` require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`
+      + " setTimeout(() => {}, 8000);";
+    const child = `const { spawn } = require("node:child_process");`
+      + ` spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });`
+      + " setTimeout(() => {}, 8000);";
+    const runnersUrl = new URL("../runners.ts", import.meta.url).href;
+    const parent = `import { spawnSafe } from ${JSON.stringify(runnersUrl)};`
+      + ` await spawnSafe(process.execPath, ["-e", ${JSON.stringify(child)}], ${JSON.stringify(os.tmpdir())}, undefined,`
+      + " { timeoutMs: 30_000, maxOutputChars: 64 * 1024, killGraceMs: 300 });";
+    const helper = spawn(process.execPath, ["--input-type=module", "-e", parent], { stdio: ["ignore", "pipe", "pipe"] });
+    let helperStderr = "";
+    helper.stderr.on("data", (chunk: Buffer) => { helperStderr += chunk.toString("utf8"); });
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+      helper.once("exit", (code, signal) => resolve({ code, signal }));
+    });
+    let grandchildPid = 0;
+    try {
+      for (let i = 0; i < 250 && !grandchildPid; i++) {
+        if (fs.existsSync(pidFile)) grandchildPid = Number(fs.readFileSync(pidFile, "utf8"));
+        else await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(grandchildPid, helperStderr).toBeGreaterThan(0);
+      expect(alive(grandchildPid)).toBe(true);
+      helper.kill("SIGINT");
+      const { signal } = await exited;
+      expect(signal).toBe("SIGINT");
+      expect(await waitDead(grandchildPid)).toBe(true);
+    } finally {
+      try { helper.kill("SIGKILL"); } catch { /* already gone */ }
+      if (grandchildPid) {
+        try { process.kill(grandchildPid, "SIGKILL"); } catch { /* already gone */ }
+      }
+    }
   }, 20_000);
 
   it("returns a quick command's output and exit code unchanged", async () => {
