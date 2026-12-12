@@ -369,6 +369,11 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
     marshal_names = set()
     yaml_load_names = set()
     ctypes_names = set()
+    pickle_aliases = {"pickle"}
+    subprocess_aliases = {"subprocess"}
+    builtins_aliases = {"builtins"}
+    builtin_eval_names = set()
+    builtin_import_names = set()
     ctypes_aliases = {"ctypes"}
     yaml_aliases = {"yaml"}
     os_aliases = {"os"}
@@ -409,8 +414,14 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
             mod_parts = mod.split(".") if mod else []
             if mod == "pickle":
                 for alias in node.names:
-                    if alias.name in {"load", "loads"}:
+                    if alias.name in {"load", "loads", "Unpickler"}:
                         pickle_names.add(alias.asname or alias.name)
+            elif mod == "builtins":
+                for alias in node.names:
+                    if alias.name in {"eval", "exec"}:
+                        builtin_eval_names.add(alias.asname or alias.name)
+                    elif alias.name == "__import__":
+                        builtin_import_names.add(alias.asname or alias.name)
             elif mod == "subprocess":
                 for alias in node.names:
                     if alias.name in SUBPROCESS_FUNCS:
@@ -465,20 +476,27 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                     })
         elif isinstance(node, ast.Import):
             for alias in node.names:
-                bound = alias.asname or alias.name
-                if alias.name == "os":
+                bound = alias.asname or alias.name.split(".")[0]
+                module = alias.name if alias.asname else alias.name.split(".")[0]
+                if module == "pickle":
+                    pickle_aliases.add(bound)
+                elif module == "subprocess":
+                    subprocess_aliases.add(bound)
+                elif module == "builtins":
+                    builtins_aliases.add(bound)
+                elif module == "os":
                     os_aliases.add(bound)
-                elif alias.name == "yaml":
+                elif module == "yaml":
                     yaml_aliases.add(bound)
-                elif alias.name == "marshal":
+                elif module == "marshal":
                     marshal_aliases.add(bound)
-                elif alias.name == "ctypes":
+                elif module == "ctypes":
                     ctypes_aliases.add(bound)
-                elif alias.name == "dataclasses":
+                elif module == "dataclasses":
                     dataclasses_aliases.add(bound)
-                elif alias.name == "shelve":
+                elif module == "shelve":
                     shelve_aliases.add(bound)
-                elif alias.name == "importlib":
+                elif module == "importlib":
                     importlib_aliases.add(bound)
                 parts = alias.name.split(".")
                 if any(p.endswith("_machine") for p in parts):
@@ -653,7 +671,9 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                 })
 
             if (
-                full in {"__import__", "builtins.__import__"}
+                full == "__import__"
+                or (root_mod in builtins_aliases and fn == "__import__")
+                or (isinstance(node.func, ast.Name) and node.func.id in builtin_import_names)
                 or (root_mod in importlib_aliases and fn == "import_module")
                 or (isinstance(node.func, ast.Name) and node.func.id in import_module_names)
             ):
@@ -674,7 +694,11 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                         "message": "reflective access to _Secret__value is forbidden outside gen/",
                     })
 
-            if full in {"eval", "exec", "builtins.eval", "builtins.exec"}:
+            if (
+                full in {"eval", "exec"}
+                or (root_mod in builtins_aliases and fn in {"eval", "exec"})
+                or (isinstance(node.func, ast.Name) and node.func.id in builtin_eval_names)
+            ):
                 issues.append({
                     "rule": "python/safety",
                     "file": rel,
@@ -682,12 +706,12 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                     "message": f"{fn}() is forbidden",
                 })
 
-            if full in {"pickle.load", "pickle.loads"} or (isinstance(node.func, ast.Name) and node.func.id in pickle_names):
+            if (root_mod in pickle_aliases and fn in {"load", "loads", "Unpickler"}) or (isinstance(node.func, ast.Name) and node.func.id in pickle_names):
                 issues.append({
                     "rule": "python/safety",
                     "file": rel,
                     "line": node.lineno,
-                    "message": "pickle.load/loads is forbidden",
+                    "message": "pickle.load/loads/Unpickler is forbidden",
                 })
 
             if (root_mod in os_aliases and fn in OS_SHELL_FUNCS) or (isinstance(node.func, ast.Name) and node.func.id in os_shell_names):
@@ -737,7 +761,7 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                 })
 
             is_subproc = (
-                (full.startswith("subprocess.") and fn in SUBPROCESS_FUNCS)
+                (root_mod in subprocess_aliases and fn in SUBPROCESS_FUNCS)
                 or (isinstance(node.func, ast.Name) and node.func.id in subprocess_names)
             )
             if is_subproc:
