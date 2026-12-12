@@ -384,7 +384,7 @@ function runFoundryVaultTests(
 
 describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
   it("escapes sized elementary type names used as identifiers, and only those", () => {
-    for (const name of ["uint256", "int8", "bytes32", "bytes1", "fixed128x19", "ufixed256x80"]) {
+    for (const name of ["uint256", "int8", "bytes32", "bytes1", "fixed128x19", "ufixed256x80", "fixed128x0", "ufixed256x0"]) {
       expect(toSolidityCamel(name)).toBe(`${name}_`);
     }
     for (const name of ["uint7", "bytes33", "uint264", "fixed128x81", "amount"]) {

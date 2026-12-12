@@ -70,7 +70,7 @@ function isSolidityTypeName(name: string): boolean {
   const bits = Number(sized[2]);
   if (sized[1] === "bytes") return sized[3] === undefined && bits >= 1 && bits <= 32;
   if (bits < 8 || bits > 256 || bits % 8 !== 0) return false;
-  return sized[1]!.endsWith("fixed") ? sized[3] !== undefined && Number(sized[3]) >= 1 && Number(sized[3]) <= 80 : sized[3] === undefined;
+  return sized[1]!.endsWith("fixed") ? sized[3] !== undefined && Number(sized[3]) <= 80 : sized[3] === undefined;
 }
 
 function solIdent(name: string): string {
