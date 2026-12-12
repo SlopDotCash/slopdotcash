@@ -194,6 +194,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let seenIdat = false;
+  let idatEnded = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -205,7 +207,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (chunkEnd > bytes.length) {
-      if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
+      if (!complete && tag === idat && !idatEnded && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
       return none();
     }
     checks.push({ start: offset + 4, end: dataEnd, crcAt: dataEnd });
@@ -220,10 +222,14 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
     } else if (tag === ihdr) {
       return none();
     } else if (tag === idat) {
+      if (idatEnded) return none();
+      seenIdat = true;
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
       if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0) return none();
       return image(width, height, checks);
+    } else if (seenIdat) {
+      idatEnded = true;
     }
     offset = chunkEnd;
   }
