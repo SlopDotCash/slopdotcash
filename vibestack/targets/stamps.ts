@@ -45,6 +45,16 @@ function locateExecutable(name: string, extraDirs: readonly string[] = []): stri
   return onPath(name) ?? extraDirs.map((dir) => path.join(dir, name)).find(isExecutableFile);
 }
 
+function isFileOrSymlinkToFile(dir: string, item: fs.Dirent): boolean {
+  if (item.isFile()) return true;
+  if (!item.isSymbolicLink()) return false;
+  try {
+    return fs.statSync(path.join(dir, item.name)).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function walkMatchingFiles(
   rootDir: string,
   skipDirs: ReadonlySet<string>,
@@ -64,7 +74,7 @@ function walkMatchingFiles(
       if (item.isDirectory()) {
         if (skipDirs.has(item.name) || (skipHiddenDirs && item.name.startsWith("."))) continue;
         visit(path.join(dir, item.name));
-      } else if ((item.isFile() || (item.isSymbolicLink() && fs.statSync(path.join(dir, item.name), { throwIfNoEntry: false })?.isFile())) && matchFile(item.name)) {
+      } else if (isFileOrSymlinkToFile(dir, item) && matchFile(item.name)) {
         collected.push(path.join(dir, item.name));
       }
     }

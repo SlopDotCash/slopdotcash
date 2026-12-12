@@ -1022,3 +1022,14 @@ describe("collectTargetFastStamps symlinked sources", () => {
     expect(names).toContain("src/link.rs");
   });
 });
+
+describe("collectTargetFastStamps symlink loop", () => {
+  it("ignores a symlink loop instead of aborting stamp collection", () => {
+    if (process.platform === "win32") return;
+    const root = makeProject({ "src/lib.rs": "pub fn a() {}\n" });
+    fs.symlinkSync(path.join(root, "src/loop.rs"), path.join(root, "src/loop.rs"));
+    const names = collectTargetFastStamps("rust", root, root).map(([name]) => name);
+    expect(names).toContain("src/lib.rs");
+    expect(names).not.toContain("src/loop.rs");
+  });
+});
