@@ -114,6 +114,21 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       "must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets",
     );
 
+    const productionRoute = reviewed
+      .filter((entry) => entry.environment === "Production" && !entry.template)
+      .flatMap((entry) => entry.file.routes ?? [])
+      .map((route) => route.pattern)
+      .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
+    expect(productionRoute).toBeDefined();
+    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+      const sharingRoute = reviewed.map((entry) =>
+        entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
+          ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
+          : entry,
+      );
+      expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
+    }
+
     expect(() =>
       assertSlopStageIsolation(stagingTarget, reviewed, {
         resourceIds: { WORKER: "slop-slopbot" },
