@@ -28,9 +28,10 @@ describe("project CLI broken pipe", () => {
     expect(result.code).toBe(0);
   });
 
-  test("ends quietly when the stderr reader closes early instead of crashing on EPIPE", async () => {
+  test("keeps the failure exit code when the stderr reader closes early", async () => {
     const result = await runWithClosedPipe(["no-such-command"], "stderr");
     expect(result.stderr).not.toContain("EPIPE");
-    expect(result.code).toBe(0);
+    // Unknown command is exit 2; a broken stderr pipe must not mask it as 0.
+    expect(result.code).toBe(2);
   });
 });
