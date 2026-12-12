@@ -26,8 +26,13 @@ export function dayNumber(text: string): number | undefined {
   return Number.isSafeInteger(day) && day > 0 && dayText(day) === text ? day : undefined;
 }
 
+const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
 /** @throws {never} */
 export function dayOfIso(iso: string): number | undefined {
+  if (!instantShape.test(iso)) return undefined;
   const millis = Date.parse(iso);
-  return Number.isFinite(millis) && millis > 0 ? dayOfMillis(millis) : undefined;
+  if (!Number.isFinite(millis) || millis <= 0) return undefined;
+  const canonical = iso.includes(".") ? iso : `${iso.slice(0, -1)}.000Z`;
+  return new Date(millis).toISOString() === canonical ? dayOfMillis(millis) : undefined;
 }
