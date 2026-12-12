@@ -71,11 +71,11 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
     ]),
     totals: new Map(
       payments.map((row) => [
-        `feed|base-mainnet|${row.asset}`,
+        `feed|${row.network}|${row.asset}`,
         { paid: 100_000_000n, fees: feeOn(100_000_000n, "2026-10"), reserved: 0n },
       ]),
     ),
-    confirmed: new Set(payments.map((row) => `base-mainnet:${row.tx}`)),
+    confirmed: new Set(payments.map((row) => `${row.network}:${row.tx}`)),
     previous: prevItems,
     now: new Date("2026-11-10T00:00:00.000Z"),
     teamIds: [],
@@ -83,6 +83,11 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
 }
 
 describe("receipt anchors", () => {
+  it(`drops payments whose network is only an Object.prototype key (${citation})`, () => {
+    const items = build([{ ...payment("a", assets.stable, 1), network: "constructor" }], [], assets.stable);
+    expect(items).toEqual([]);
+  });
+
   it(`keeps every receipt anchor unique when the project, network and symbol fallbacks are all taken (${citation})`, () => {
     const payments = [
       payment("a", assets.stable, 1),

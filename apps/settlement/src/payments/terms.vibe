@@ -4,6 +4,7 @@ import type { EffectiveWallet, Network as WalletNetwork } from "@repo/ports/back
 import type { Binding, Network, Scope, Target } from "../../gen/settlement__paymentDispatch.effect.vibe"
 import { toAmount } from "../kernels/amounts.ts"
 import type { Chain } from "../kernels/networks.ts"
+import type { ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import type { EvmDeployment } from "../vault/policy.vibe"
 
 export type Kind = "reserved" | "paid"
@@ -24,6 +25,8 @@ export interface EvmPaymentDeployment extends DeploymentCommon {
   readonly chain: "base" | "ethereum" | "robinhood"
   readonly chainId: bigint
   readonly review: EvmDeployment
+  readonly asset?: VaultAsset
+  readonly prizeReviews?: ReadonlyArray<ReviewedPrizeFactory>
 }
 
 export interface SolanaPaymentDeployment extends DeploymentCommon {

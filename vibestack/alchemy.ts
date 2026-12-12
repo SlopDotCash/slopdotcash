@@ -373,7 +373,7 @@ function collectAssetFiles(rootDir: string, relDir = "", out: string[] = []): st
     if (entry.isDirectory()) {
       if (ASSET_SKIP_DIRS.has(entry.name)) continue;
       collectAssetFiles(rootDir, rel, out);
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() || (entry.isSymbolicLink() && fs.statSync(path.join(current, entry.name), { throwIfNoEntry: false })?.isFile() === true)) {
       out.push(rel);
     }
   }
@@ -930,6 +930,10 @@ async function runWithConcurrency<T>(items: readonly T[], limit: number, work: (
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
+function assertR2Key(key: string): void {
+  if (key === "") throw new Error("R2 object key must not be empty");
+}
+
 function buildR2BucketClient(transport: R2Transport): R2BucketClient {
   return {
     async listKeys(prefix) {
@@ -941,6 +945,7 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       return children.map((entry) => entry.slice(normalized.length).replace(/\/$/, "")).filter(Boolean);
     },
     async read(key) {
+      assertR2Key(key);
       const response = await transport.sendObject({ method: "GET", key });
       if (response.status === 404) {
         await cancelBody(response);
@@ -954,6 +959,7 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       return { text, version: response.headers.get("etag") ?? sha256Hex(text) };
     },
     async write(key, body, condition) {
+      assertR2Key(key);
       const headers: Record<string, string> = { "content-type": "application/json; charset=utf-8" };
       const isCreateOnly = Boolean(condition && "ifAbsent" in condition);
       if (isCreateOnly) headers["if-none-match"] = "*";
@@ -971,6 +977,7 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       return response.headers.get("etag") ?? sha256Hex(body);
     },
     async delete(key, ifVersion) {
+      assertR2Key(key);
       const headers = ifVersion ? { "if-match": ifVersion } : undefined;
       const response = await transport.sendObject({ method: "DELETE", key, headers });
       if (response.status === 404 || (ifVersion && (response.status === 412 || response.status === 409))) {
@@ -984,6 +991,7 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       await cancelBody(response);
     },
     async deleteMany(keys) {
+      for (const key of keys) assertR2Key(key);
       if (!keys.length) return;
       if (transport.deleteBatch) {
         const chunks: (readonly string[])[] = [];

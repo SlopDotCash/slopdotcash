@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENT_GUIDANCE, largestBoat, stoppedToDelete, suggestLimit, turboPassesChrome, withAgentBlock, withShellBlock } from "../cli.ts";
+import { AGENT_GUIDANCE, largestBoat, main, stoppedToDelete, suggestLimit, turboPassesChrome, withAgentBlock, withShellBlock } from "../cli.ts";
 import type { RunRecord } from "../wire.ts";
 
 const GB = 1024 ** 3;
@@ -125,5 +125,14 @@ describe("withShellBlock", () => {
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe("main argument validation", () => {
+  it("refuses unknown arguments on destructive commands instead of ignoring them", async () => {
+    expect(await main(["destroy", "--dry-run"], "/tmp")).toBe(2);
+    expect(await main(["stop", "--force"], "/tmp")).toBe(2);
+    expect(await main(["gc", "--stoppedd"], "/tmp")).toBe(2);
+    expect(await main(["template", "--if-stalee"], "/tmp")).toBe(2);
   });
 });

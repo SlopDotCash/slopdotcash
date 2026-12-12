@@ -316,6 +316,36 @@ describe("reviewed config loading", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("loads reviewed configs, Pages routes, and a release manifest written with a BOM", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-bom-test-"));
+    try {
+      const wranglerDir = path.join(tmpDir, "apps", "x", "wrangler");
+      fs.mkdirSync(wranglerDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(wranglerDir, "x.staging.jsonc"),
+        '\uFEFF{ "name": "x-staging", "vars": { "SLOP_ENVIRONMENT": "staging" } }',
+        "utf8",
+      );
+      const reviewed = loadReviewedConfigs(tmpDir);
+      expect(reviewed).toHaveLength(1);
+      expect(reviewed[0]?.file.name).toBe("x-staging");
+
+      const publicDir = path.join(tmpDir, "apps", "app", "public");
+      fs.mkdirSync(publicDir, { recursive: true });
+      fs.writeFileSync(path.join(publicDir, "_routes.json"), '\uFEFF{ "include": ["/api/*"] }', "utf8");
+      expect(loadPagesRoutes(tmpDir)).toEqual(["/api/*"]);
+
+      fs.writeFileSync(
+        path.join(tmpDir, "release-manifest.json"),
+        '\uFEFF{ "environment": "staging", "sourceSha": "abc" }',
+        "utf8",
+      );
+      expect(verifyReleaseManifest(tmpDir, undefined, "staging").environment).toBe("staging");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("staging isolation for rate limits and signer stack", () => {
@@ -350,6 +380,15 @@ describe("staging isolation for rate limits and signer stack", () => {
     expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
       'references mainnet marker "base-mainnet"',
     );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum" }))).toContain(
+      'references mainnet marker "ethereum"',
+    );
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORKS: '["ethereum"]' })),
+    ).toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum-sepolia" })) ?? "",
+    ).not.toContain('references mainnet marker "ethereum"');
     expect(
       findConfigIsolationIssue(
         stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),

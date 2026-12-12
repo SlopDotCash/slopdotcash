@@ -1,8 +1,8 @@
 import { webCrypto } from "@repo/platform/crypto";
-import { base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana";
+import { SYSTEM_PROGRAM, address, base58Decode, base58Encode, base64Decode, base64Encode, decodeMessage, encodeMessage, verifyMessageSignature, type Blockhash, type Message } from "@repo/platform/chain/solana";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { type Digest, type I64, type U64, digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
-import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
+import { COMPUTE_BUDGET_PROGRAM, bindWallet, bindingInstructions, computeUnitLimit } from "@repo/settlement/chain/solana/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
@@ -16,6 +16,8 @@ import { WalletAttempts, attemptJournal, walletAttempts } from "../../src/wallet
 import { PayoutBinding, payoutBinding } from "../../src/wallets/core/binding.vibe";
 import { WalletChoice, walletChoiceServices } from "../../src/wallets/core/discovery.vibe";
 import { connectEvm, sendTransaction } from "../../src/wallets/core/evm.vibe";
+import { connectSolana } from "../../src/wallets/core/solana.vibe";
+import { signAndVerify } from "../../src/wallets/owner/solanaVault.vibe";
 import { evmSigner, registerFamily } from "../../src/wallets/core/registration.vibe";
 
 type Seen = { readonly method: string; readonly path: string; readonly actor: string | null; readonly body: unknown };
@@ -123,6 +125,64 @@ function solanaWallet(owner: Pair, tamper: boolean): Wallet {
           if (tamper) signed[signed.length - 1] = (signed[signed.length - 1] ?? 0) ^ 1;
           signed.set(await owner.sign(signed.slice(129)), 65);
           return [{ signedTransaction: signed }];
+        },
+      },
+    },
+  } as unknown as Wallet;
+}
+
+function preparedFundingWire(owner: Pair) {
+  const payer = address(owner.address);
+  if (payer === undefined) throw new Error("owner address is not an address");
+  const compiled = compileLegacy({ payer, blockhash: "1".repeat(32) as Blockhash, instructions: [{ program: SYSTEM_PROGRAM, accounts: [{ key: payer, signer: true, writable: true }], data: new Uint8Array() }] });
+  if (compiled.kind !== "compiled") throw new Error("prepared wire did not compile");
+  const wire = new Uint8Array(65 + compiled.bytes.length);
+  wire[0] = 1;
+  wire.set(compiled.bytes, 65);
+  return { wire, message: compiled.bytes };
+}
+
+function withComputeBudget(message: Uint8Array): Uint8Array | undefined {
+  const decoded = decodeMessage(message);
+  if (decoded.kind !== "decoded") return undefined;
+  const prepared: Message = decoded.value;
+  const limit = computeUnitLimit(200_000);
+  return encodeMessage({
+    ...prepared,
+    header: { ...prepared.header, readonlyUnsigned: prepared.header.readonlyUnsigned + 1 },
+    accountKeys: [...prepared.accountKeys, COMPUTE_BUDGET_PROGRAM],
+    instructions: [{ programIndex: prepared.accountKeys.length, accounts: [], data: limit.data }, ...prepared.instructions],
+  });
+}
+
+function solanaSendWallet(owner: Pair, mutate: boolean, seen: { mutated?: Uint8Array }): Wallet {
+  const account: WalletAccount = { address: owner.address, publicKey: base58Decoded(owner.address), chains: ["solana:devnet"], features: ["solana:signMessage", "solana:signTransaction", "solana:signAndSendTransaction"] };
+  return {
+    version: "1.0.0",
+    name: mutate ? "Mutating wallet" : "Test Solana",
+    icon: "data:image/svg+xml,<svg/>",
+    chains: ["solana:devnet"],
+    accounts: [account],
+    features: {
+      "standard:connect": { version: "1.0.0", connect: () => Promise.resolve({ accounts: [account] }) },
+      "solana:signMessage": { version: "1.0.0", signMessage: async ({ message }: { message: Uint8Array }) => [{ signedMessage: message, signature: await owner.sign(message) }] },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: ["legacy"],
+        signTransaction: async ({ transaction }: { transaction: Uint8Array }) => {
+          const signed = Uint8Array.from(transaction);
+          signed.set(await owner.sign(signed.slice(129)), 65);
+          return [{ signedTransaction: signed }];
+        },
+      },
+      "solana:signAndSendTransaction": {
+        version: "1.0.0",
+        supportedTransactionVersions: ["legacy"],
+        signAndSendTransaction: async ({ transaction }: { transaction: Uint8Array }) => {
+          const bytes = mutate ? withComputeBudget(transaction.slice(65)) : transaction.slice(65);
+          if (bytes === undefined) throw new Error("undecodable transaction");
+          if (mutate) seen.mutated = bytes;
+          return [{ signature: await owner.sign(bytes) }];
         },
       },
     },
@@ -562,6 +622,41 @@ describe("Sign exactly the binding the server prepared", () => {
         completed: false,
       },
       signedFirst: [true, true],
+    });
+  });
+});
+
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+describe("Owner wallet prefix", () => {
+  it("keeps a compute-budget-prefixed signature for the check step", async () => {
+    const run = async (mutate: boolean) => {
+      const owner = await ed25519Pair();
+      const seen: { mutated?: Uint8Array } = {};
+      const unregister = getWallets().register(solanaSendWallet(owner, mutate, seen));
+      cleanups.push(unregister);
+      const runtime = started(fakeBackend(undefined).fetch);
+      const reviewed = preparedFundingWire(owner);
+      const outcome = await runtime.runPromise(Effect.gen(function* () {
+        const choice = yield* WalletChoice;
+        const id = (yield* choice.current()).find((offer) => offer.family === "solana")?.id ?? 0;
+        const connection = yield* connectSolana(id);
+        const sent = yield* Effect.match(signAndVerify("solana-devnet", connection, reviewed, { kind: "solanaFunding", operation: "deposit", gross: "100", blockhash: "11111111111111111111111111111111" }, () => Effect.void), {
+          onFailure: (error) => ({ kind: "failed", tag: error._tag }) as const,
+          onSuccess: (signature) => ({ kind: "returned", signature }) as const,
+        });
+        return { sent };
+      }));
+      unregister();
+      if (outcome.sent.kind !== "returned") return { sent: outcome.sent.tag, signedPrepared: false, signedMutated: false };
+      const signature = base58Decode(outcome.sent.signature) ?? new Uint8Array();
+      const key = base58Decoded(owner.address);
+      const signedPrepared = await runtime.runPromise(verifyMessageSignature(key, reviewed.message, signature));
+      const signedMutated = seen.mutated === undefined ? false : await runtime.runPromise(verifyMessageSignature(key, seen.mutated, signature));
+      return { sent: "returned", signedPrepared, signedMutated };
+    };
+    expect({ exact: await run(false), prefixed: await run(true) }).toStrictEqual({
+      exact: { sent: "returned", signedPrepared: true, signedMutated: false },
+      prefixed: { sent: "returned", signedPrepared: false, signedMutated: true },
     });
   });
 });

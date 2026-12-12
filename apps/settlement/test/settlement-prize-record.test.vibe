@@ -77,6 +77,16 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     })
   })
 
+  it.effect(`a Solana draft pays in USDC by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
+    try Effect.try(() => {
+    const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    assert.strictEqual(problem({ network: "solana-mainnet", token: usdc }), null)
+    assert.strictEqual(problem({ network: "solana-mainnet", token: usdc.toLowerCase() }), "token")
+    assert.strictEqual(problem({ network: "solana-mainnet", token: good.token }), "token")
+    assert.strictEqual(problem({ network: "solana-mainnet", token: usdc, statedAmount: "99999999" }), "amount")
+    })
+  })
+
   it.effect("refuses an amount under 100 tokens or over 10,000,000", () => effect {
     try Effect.try(() => {
     assert.strictEqual(problem({ statedAmount: "99999999" }), "amount")

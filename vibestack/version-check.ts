@@ -7,7 +7,7 @@ import path from "node:path";
 export const GITHUB_RELEASES_BASE = "https://github.com/lalalune/vibestack/releases";
 const LATEST_RELEASE_URL = `${GITHUB_RELEASES_BASE}/latest`;
 const RELEASE_TAG_PATH_RE = /\/releases\/tag\/([^/?#]+)$/;
-const SEMVER_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
 const MOVING_LATEST_URL_RE = /\/lalalune\/vibestack\/releases\/latest\/download\/vibestack\.tgz(?:$|[?#])/i;
 
 const POSITIVE_TTL_MS = 60 * 60 * 1000;
@@ -77,11 +77,17 @@ function comparePrerelease(a: string | undefined, b: string | undefined): -1 | 0
     if (ia === undefined) return -1;
     if (ib === undefined) return 1;
     if (ia === ib) continue;
-    const na = /^\d+$/.test(ia) ? Number(ia) : undefined;
-    const nb = /^\d+$/.test(ib) ? Number(ib) : undefined;
-    if (na !== undefined && nb !== undefined) return na < nb ? -1 : 1;
-    if (na !== undefined) return -1;
-    if (nb !== undefined) return 1;
+    const numericA = /^\d+$/.test(ia);
+    const numericB = /^\d+$/.test(ib);
+    if (numericA && numericB) {
+      const digitsA = ia.replace(/^0+/, "") || "0";
+      const digitsB = ib.replace(/^0+/, "") || "0";
+      if (digitsA.length !== digitsB.length) return digitsA.length < digitsB.length ? -1 : 1;
+      if (digitsA !== digitsB) return digitsA < digitsB ? -1 : 1;
+      continue;
+    }
+    if (numericA) return -1;
+    if (numericB) return 1;
     return ia < ib ? -1 : 1;
   }
   return 0;
@@ -121,7 +127,7 @@ export function classifyVersionDrift(
 function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -134,7 +140,7 @@ function readWorkspaceCatalogVibestack(root: string): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
-    const lines = fs.readFileSync(wsFile, "utf8").split(/\r?\n/);
+    const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
     let inCatalog = false;
     for (const raw of lines) {
       const line = raw.replace(/\s+#.*$/, "");
@@ -243,8 +249,9 @@ export function readVersionCache(cacheFile = defaultVersionCachePath()): Version
   const parsed = readJsonRecord(cacheFile);
   if (!parsed) return undefined;
   const latest = typeof parsed.latest === "string" ? parseSemver(parsed.latest)?.raw : undefined;
-  const checkedAt = typeof parsed.checkedAt === "number" && Number.isFinite(parsed.checkedAt) ? parsed.checkedAt : undefined;
-  const failedAt = typeof parsed.failedAt === "number" && Number.isFinite(parsed.failedAt) ? parsed.failedAt : undefined;
+  const now = Date.now();
+  const checkedAt = typeof parsed.checkedAt === "number" && Number.isFinite(parsed.checkedAt) && parsed.checkedAt <= now ? parsed.checkedAt : undefined;
+  const failedAt = typeof parsed.failedAt === "number" && Number.isFinite(parsed.failedAt) && parsed.failedAt <= now ? parsed.failedAt : undefined;
   if (!latest && checkedAt === undefined && failedAt === undefined) return undefined;
   return {
     ...(latest ? { latest } : {}),
@@ -360,10 +367,10 @@ export function resolveLatestVersionSync(options: ResolveLatestVersionOptions = 
   const now = options.now ?? Date.now();
   const cached = readVersionCache(cacheFile);
 
-  if (cached?.latest && cached.checkedAt !== undefined && now - cached.checkedAt < POSITIVE_TTL_MS) {
+  if (cached?.latest && cached.checkedAt !== undefined && now - cached.checkedAt >= 0 && now - cached.checkedAt < POSITIVE_TTL_MS) {
     return cached.latest;
   }
-  if (cached?.failedAt !== undefined && now - cached.failedAt < NEGATIVE_TTL_MS) {
+  if (cached?.failedAt !== undefined && now - cached.failedAt >= 0 && now - cached.failedAt < NEGATIVE_TTL_MS) {
     return cached.latest;
   }
   if (options.allowNetwork === false) {

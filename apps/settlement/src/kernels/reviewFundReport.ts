@@ -1,9 +1,9 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
-import { feeMonthOf, parsePeriod } from "./calendar.ts";
+import { feeMonthOf, parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { poolFeeBase } from "./fees.ts";
 import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
@@ -161,6 +161,16 @@ export interface VerifiedDecisionReceipt {
 
 function sha256Hex(text: string): string {
   return bytesToHex(sha256(encoder.encode(text)));
+}
+
+function decidedInPeriod(periodText: string, decidedAt: string): boolean {
+  const period = parsePeriod(periodText);
+  const millis = Date.parse(decidedAt);
+  return period !== undefined
+    && Number.isFinite(millis)
+    && new Date(millis).toISOString() === decidedAt
+    && millis >= periodStartSeconds(period) * 1000
+    && millis < periodEndSeconds(period) * 1000;
 }
 
 /** @throws {RangeError} */
@@ -325,6 +335,9 @@ export function verifyDecisionReceipt(
   if (payload.receipt.authorLogin.toLowerCase() === payload.receipt.deciderLogin.toLowerCase()) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} is a self-decision by ${payload.receipt.deciderLogin}`);
   }
+  if (!decidedInPeriod(payload.period, payload.receipt.decidedAt)) {
+    violations.push(`Receipt #${String(payload.receipt.sequence)} was not decided in ${payload.period}: ${payload.receipt.decidedAt}`);
+  }
   const amount = parseBaseUnits(payload.receipt.amountBase);
   if (amount === undefined) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} has invalid amountBase`);
@@ -425,7 +438,7 @@ export function verifyGivingReport(
       sequenceAndUniqueness = false;
       violations.push(`Expected receipt sequence ${String(expectedSeq)}, got ${String(receipt.sequence)}`);
     }
-    const pullKey = `${receipt.repository}#${String(receipt.pullNumber)}`;
+    const pullKey = `${receipt.repository.toLowerCase()}#${String(receipt.pullNumber)}`;
     if (seenPulls.has(pullKey)) {
       sequenceAndUniqueness = false;
       violations.push(`Duplicate receipt for ${pullKey}`);

@@ -47,6 +47,10 @@ export const NETWORKS: Readonly<Record<string, NetworkInfo>> = {
   },
 };
 
+function networkOf(network: string): NetworkInfo | undefined {
+  return Object.hasOwn(NETWORKS, network) ? NETWORKS[network] : undefined;
+}
+
 export const STABLE: Readonly<Record<string, string>> = {
   "base-mainnet|0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": "USDC",
   "ethereum|0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": "USDC",
@@ -75,7 +79,7 @@ function minor(v: unknown): bigint | null {
 }
 
 function assetKey(network: string, address: string): string {
-  return `${network}|${NETWORKS[network]?.kind === "solana" ? address : address.toLowerCase()}`;
+  return `${network}|${networkOf(network)?.kind === "solana" ? address : address.toLowerCase()}`;
 }
 
 export function groupKey(projectId: string, month: string, network: string, assetAddress: string): string {
@@ -157,7 +161,7 @@ export function assetOf(projectInput: unknown, network: string, address: string)
   const project = asRecord(projectInput);
   const asset = asRecord(project?.rewardAsset);
   if (asset !== null && typeof asset.address === "string") {
-    const same = NETWORKS[network]?.kind === "solana"
+    const same = networkOf(network)?.kind === "solana"
       ? asset.address === address
       : asset.address.toLowerCase() === address.toLowerCase();
     if (same && typeof asset.symbol === "string" && SYMBOL.test(asset.symbol)) {
@@ -270,7 +274,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const existingPublic = publicByAsset.get(ak);
     if (existingPublic === undefined) publicByAsset.set(ak, [p]);
     else existingPublic.push(p);
-    if (p.month === null || NETWORKS[p.network] === undefined) continue;
+    if (p.month === null || networkOf(p.network) === undefined) continue;
     const key = groupKey(p.projectId, p.month, p.network, p.asset);
     const existingGroup = groups.get(key);
     if (existingGroup === undefined) groups.set(key, [p]);
@@ -293,7 +297,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     const firstRow = rows[0];
     if (firstRow === undefined || firstRow.month === null) continue;
     const { projectId, month, network, asset, decimals } = firstRow;
-    const net = NETWORKS[network];
+    const net = networkOf(network);
     if (net === undefined) continue;
     const project = projects.get(projectId);
     const excluded = new Set<string>(teamIds);
@@ -448,7 +452,7 @@ export async function walk(fetchJson: JsonFetcher, url: string): Promise<Readonl
 }
 
 export async function chainFinal(rpcCall: RpcCaller, network: string, tx: string): Promise<boolean> {
-  const net = NETWORKS[network];
+  const net = networkOf(network);
   if (net === undefined) return false;
   try {
     if (net.kind === "solana") {
@@ -502,7 +506,7 @@ export async function loadReceipts(
   }
 
   const recipients = new Map<string, ReceiptRecipientInfo>();
-  const monthly = payments.filter((p) => p.month !== null && NETWORKS[p.network] !== undefined);
+  const monthly = payments.filter((p) => p.month !== null && networkOf(p.network) !== undefined);
   if (monthly.length > 0) {
     const received = asRecord(await fetchJson(`${PAY_API}/received`));
     const people = received?.contributors;

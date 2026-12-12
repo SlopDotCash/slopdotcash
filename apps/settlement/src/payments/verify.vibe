@@ -29,7 +29,7 @@ function reviewedAs(deployment: EvmPaymentDeployment) {
 }
 
 effect function reviewedAt(deployment: EvmPaymentDeployment, block: bigint) {
-  verifyEvmDeployment(deployment.review, block, block) catch effect (error) => match (error) {
+  verifyEvmDeployment(deployment.review, block, block, deployment.prizeReviews) catch effect (error) => match (error) {
     when DeploymentMismatch: throw refused(error.message);
     default: throw error;
   }

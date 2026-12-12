@@ -265,10 +265,10 @@ type DueKind = "unread" | "waiting" | "expired"
 const maxPaused = 60
 const dueKinds: ReadonlyArray<DueKind> = ["unread", "waiting", "expired"]
 
-function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>, after?: DueRow): Statement {
+export function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>, after?: DueRow): Statement {
   const [head, ...rest] = paused
   const unpaused = head === undefined ? sql`` : sql` AND r.installation_id NOT IN ${list([head, ...rest])}`
-  const past = (at: Statement, id: Statement) => after === undefined ? sql`1` : sql`(${at} > ${after.due_at} OR (${at} = ${after.due_at} AND ${id} > ${after.delivery_id}))`
+  const past = (at: Statement, id: Statement) => after === undefined ? sql`1` : sql`(${at}, ${id}) > (${after.due_at}, ${after.delivery_id})`
   if (kind === "unread") {
     return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
       FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
