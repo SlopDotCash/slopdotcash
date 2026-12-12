@@ -363,6 +363,14 @@ describe("U7: configurable remote-cache prefix and vite preview explore command"
     settle();
     expect(isFreshDist(dir)).toBe(false);
     fs.rmSync(path.join(dir, "src", "gone.ts"));
+    // A symlink loop cannot be stat'ed at all (ELOOP, not ENOENT): it stales
+    // the dist instead of throwing out of isFreshDist.
+    fs.symlinkSync(path.join(dir, "src", "loop-b.ts"), path.join(dir, "src", "loop-a.ts"));
+    fs.symlinkSync(path.join(dir, "src", "loop-a.ts"), path.join(dir, "src", "loop-b.ts"));
+    settle();
+    expect(isFreshDist(dir)).toBe(false);
+    fs.rmSync(path.join(dir, "src", "loop-a.ts"));
+    fs.rmSync(path.join(dir, "src", "loop-b.ts"));
     settle();
     expect(isFreshDist(dir)).toBe(true);
 
