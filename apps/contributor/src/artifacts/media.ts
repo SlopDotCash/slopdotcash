@@ -78,6 +78,10 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  let colorType = -1;
+  let bitDepth = 0;
+  let seenPlte = false;
+  let seenIdat = false;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -96,7 +100,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         return null;
       }
       const availableIdat = type === "IDAT" ? Math.min(length, bytes.length - dataStart) : 0;
-      return idatBytes + availableIdat >= 256 ? image : null;
+      return idatBytes + availableIdat >= 256 && (colorType !== 3 || seenPlte) ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
     if (offset === 8) {
@@ -112,16 +116,33 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       ) {
         return null;
       }
+      colorType = bytes[dataStart + 9] ?? -1;
+      bitDepth = bytes[dataStart + 8] ?? 0;
     } else if (type === "IHDR") {
       return null;
+    } else if (type === "PLTE") {
+      if (
+        seenPlte ||
+        seenIdat ||
+        colorType === 0 ||
+        colorType === 4 ||
+        length === 0 ||
+        length % 3 !== 0 ||
+        length / 3 > 256 ||
+        (colorType === 3 && length / 3 > 2 ** bitDepth)
+      ) {
+        return null;
+      }
+      seenPlte = true;
     } else if (type === "IDAT") {
+      seenIdat = true;
       if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
-      return length === 0 && idatBytes > 0 && chunkEnd === bytes.length ? image : null;
+      return length === 0 && idatBytes > 0 && chunkEnd === bytes.length && (colorType !== 3 || seenPlte) ? image : null;
     }
     offset = chunkEnd;
   }
-  return !complete && idatBytes >= 256 ? image : null;
+  return !complete && idatBytes >= 256 && (colorType !== 3 || seenPlte) ? image : null;
 }
 
 function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
