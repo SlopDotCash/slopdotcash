@@ -387,7 +387,7 @@ async function verifyManifestStep(step: PackageStep): Promise<{ ok: boolean; out
   const rel = path.relative(step.cwd, file).split(path.sep).join("/") || path.basename(file);
   if (path.basename(file) === "Dockerfile") {
     const text = fs.readFileSync(file, "utf8");
-    if (!/^\s*FROM\s+\S+/m.test(text)) {
+    if (!/^\s*FROM\s+(?:--platform=\S+\s+)?(?!--)\S+/im.test(text)) {
       return { ok: false, output: `${rel}: missing FROM instruction`, artifacts: [] };
     }
     return { ok: true, output: `Dockerfile valid (${rel})`, artifacts: [rel] };
