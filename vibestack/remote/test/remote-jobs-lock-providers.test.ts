@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
 import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
 import { withLock, withLockBy } from "../lock.ts";
-import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
+import { findWorktree, normalizeOrigin, originOf, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
 import { decodeFromBox, type FromBox, type Numbered, type RunRecord } from "../wire.ts";
@@ -390,5 +390,17 @@ esac`);
     expect(normalizeOrigin("git@github.com:lalalune/vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
     expect(normalizeOrigin("https://x-access-token:abc@github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+  });
+
+  it("reads origin the way git reads its config: last url wins, section and key case-insensitively", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-origin-"));
+    dirs.push(dir);
+    const config = (body: string) => { fs.writeFileSync(path.join(dir, "config"), body); return originOf(dir); };
+    expect(config('[remote "origin"]\n\turl = https://github.com/first/repo.git\n\turl = https://github.com/second/repo.git\n')).toBe("https://github.com/second/repo.git");
+    expect(config('[remote "origin"]\n\tURL = https://github.com/upper/repo.git\n')).toBe("https://github.com/upper/repo.git");
+    expect(config('[REMOTE "origin"]\n\turl = https://github.com/section/repo.git\n')).toBe("https://github.com/section/repo.git");
+    expect(config('[remote "origin"]\n\turl = https://github.com/first/repo.git\n[remote "upstream"]\n\turl = https://github.com/other/repo.git\n[remote "origin"]\n\turl = https://github.com/merged/repo.git\n')).toBe("https://github.com/merged/repo.git");
+    expect(config('[remote "Origin"]\n\turl = https://github.com/cased/repo.git\n')).toBeNull();
+    expect(config('[remote "origin"]\n\tpushurl = https://github.com/push/repo.git\n')).toBeNull();
   });
 });

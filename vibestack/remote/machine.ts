@@ -117,8 +117,25 @@ export function findWorktree(cwd: string): Worktree | null {
 export function originOf(commonDir: string): string | null {
   let config: string;
   try { config = fs.readFileSync(path.join(commonDir, "config"), "utf8"); } catch { return null; }
-  const section = config.split(/^\s*\[/m).find((block) => /^remote\s+"origin"\s*\]/.test(block));
-  return section?.match(/^\s*url\s*=\s*(.+?)\s*$/m)?.[1] ?? null;
+  // Git config section and key names are case-insensitive (the "origin"
+  // subsection is not), repeated sections merge, and the last value of a
+  // single-valued key wins.
+  let inOrigin = false;
+  let url: string | null = null;
+  for (const line of config.split("\n")) {
+    const header = line.match(/^\s*\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]/);
+    if (header) {
+      const section = header[1]!.toLowerCase();
+      inOrigin = header[2] !== undefined
+        ? section === "remote" && header[2].replace(/\\(.)/g, "$1") === "origin"
+        : section === "remote.origin";
+      continue;
+    }
+    if (!inOrigin) continue;
+    const entry = line.match(/^\s*url\s*=\s*(.+?)\s*$/i);
+    if (entry) url = entry[1]!;
+  }
+  return url;
 }
 
 export function readMarker(worktree: Pick<Worktree, "commonDir">): RepoMarker | null {
