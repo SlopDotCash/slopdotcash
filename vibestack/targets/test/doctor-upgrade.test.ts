@@ -395,6 +395,50 @@ describe("initProject and upgradeProject on non-Node / polyglot repos", () => {
     expect(initProject(dir, { yes: true, warn: () => {} })).toEqual([]);
   });
 
+  it("initProject keeps marker examples in list-nested fences instead of treating them as the block", () => {
+    const dir = makeTempDir("vs-init-marker-list-fence-");
+    fs.writeFileSync(path.join(dir, "Cargo.toml"), '[package]\nname = "demo"\nversion = "0.1.0"\n', "utf8");
+    const agents = [
+      "# Mine",
+      "",
+      "- item",
+      "",
+      "    ```md",
+      "  <!-- vibestack:start -->",
+      "  example",
+      "  <!-- vibestack:end -->",
+      "    ```",
+      "- ```md",
+      "  <!-- vibestack:start -->",
+      "  example two",
+      "  <!-- vibestack:end -->",
+      "  ```",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), agents, "utf8");
+
+    initProject(dir, { yes: true, warn: () => {} });
+    const after = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    expect(after.startsWith(agents)).toBe(true);
+    expect(after).toContain("vibestack check");
+    expect(after.split("<!-- vibestack:start -->")).toHaveLength(4);
+    expect(initProject(dir, { yes: true, warn: () => {} })).toEqual([]);
+  });
+
+  it("initProject closes an unclosed fence before appending the block, so a second init is a no-op", () => {
+    const dir = makeTempDir("vs-init-marker-unclosed-fence-");
+    fs.writeFileSync(path.join(dir, "Cargo.toml"), '[package]\nname = "demo"\nversion = "0.1.0"\n', "utf8");
+    const agents = ["# Mine", "", "```md", "<!-- vibestack:start -->", "example", ""].join("\n");
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), agents, "utf8");
+
+    initProject(dir, { yes: true, warn: () => {} });
+    const after = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    expect(after).toContain("example\n```\n\n<!-- vibestack:start -->\n");
+    expect(after).toContain("vibestack check");
+    expect(after.split("<!-- vibestack:start -->")).toHaveLength(3);
+    expect(initProject(dir, { yes: true, warn: () => {} })).toEqual([]);
+  });
+
   it("does not force module type, pnpm@10.24.0, or vibelang deps when default target is non-JS even if package.json exists", () => {
     const dir = makeTempDir("vs-init-sol-with-pkg-");
     writeJson(path.join(dir, "vibestack.json"), { defaults: { lang: "solidity" } });

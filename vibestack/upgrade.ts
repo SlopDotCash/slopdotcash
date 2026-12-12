@@ -307,17 +307,33 @@ function updateMarkedBlock(
   const block = `${startMarker}${eol}${normalizedBody}${eol}${endMarker}`;
   // A marker is a whole line of its own, as written here: naming one in prose, a comment, or a fenced
   // example is not a block, so it neither counts as one nor makes the file look half-marked. In
-  // Markdown up to three leading spaces still make it that line; four is an indented code block.
+  // Markdown up to three leading spaces still make it that line; four is an indented code block. A
+  // fence inside a list item may sit past that cap, up to three spaces past the item's content indent.
   const starts: number[] = [];
   const ends: number[] = [];
   const markdown = startMarker.startsWith("<!--");
-  let fence: { char: string; length: number } | undefined;
+  let fence: { char: string; length: number; closeIndent: number } | undefined;
+  let listIndent: number | undefined;
   let offset = 0;
   for (const line of previous.split("\n")) {
     const text = line.replace(/\r$/, "");
-    const fenceLine = markdown ? /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text) : null;
-    if (fenceLine && (!fence ? !(fenceLine[1]!.startsWith("`") && fenceLine[2]!.includes("`")) : fenceLine[1]![0] === fence.char && fenceLine[1]!.length >= fence.length && !fenceLine[2]!.trim())) {
-      fence = fence ? undefined : { char: fenceLine[1]![0]!, length: fenceLine[1]!.length };
+    const item = markdown && !fence ? /^( *)([-*+]|\d{1,9}[.)])( +)(.*)$/.exec(text) : null;
+    if (item) {
+      listIndent = item[1]!.length + item[2]!.length + (item[3]!.length > 4 ? 1 : item[3]!.length);
+    } else if (markdown && !fence && text.trim() && listIndent !== undefined && /^ */.exec(text)![0].length < listIndent) {
+      listIndent = undefined;
+    }
+    const fenceLine = markdown ? /^( *)(`{3,}|~{3,})(.*)$/.exec(text) : null;
+    const itemFence = item ? /^(`{3,}|~{3,})(.*)$/.exec(item[4]!) : null;
+    const opening = itemFence
+      ? { run: itemFence[1]!, info: itemFence[2]!, closeIndent: listIndent! + 3 }
+      : fenceLine && (fenceLine[1]!.length <= 3 || (listIndent !== undefined && fenceLine[1]!.length <= listIndent + 3))
+        ? { run: fenceLine[2]!, info: fenceLine[3]!, closeIndent: Math.max(3, (listIndent ?? 0) + 3) }
+        : undefined;
+    if (!fence && opening && !(opening.run.startsWith("`") && opening.info.includes("`"))) {
+      fence = { char: opening.run[0]!, length: opening.run.length, closeIndent: opening.closeIndent };
+    } else if (fence && fenceLine && fenceLine[1]!.length <= fence.closeIndent && fenceLine[2]![0] === fence.char && fenceLine[2]!.length >= fence.length && !fenceLine[3]!.trim()) {
+      fence = undefined;
     } else if (!fence) {
       const bare = offset === 0 ? text.replace(/^\uFEFF/, "") : text;
       const at = offset + (text.length - bare.length);
@@ -335,7 +351,9 @@ function updateMarkedBlock(
     ? previous.slice(0, starts[0]) + block + previous.slice(ends[0]! + endMarker.length)
     : previous.trim() === normalizedBody
       ? `${block}${eol}`
-      : `${previous.trimEnd()}${previous.trim() ? eol + eol : ""}${block}${eol}`;
+      : fence
+        ? `${previous.trimEnd()}${eol}${fence.char.repeat(fence.length)}${eol}${eol}${block}${eol}`
+        : `${previous.trimEnd()}${previous.trim() ? eol + eol : ""}${block}${eol}`;
   if (updated === previous) return false;
   if (!dryRun) writeWhole(filePath, updated);
   return true;
