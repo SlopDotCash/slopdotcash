@@ -344,6 +344,100 @@ pure val otherToValues = Set(6, 12, 18)
 pure val pledgeValues = Set(0, 1, 5000, 10000)
 ```
 
+## Story: Read public standings without the owners' own accounts
+
+> As a visitor, I want the public rankings to leave out the accounts of
+> Slop's owners, so a ranking never reads as the owners scoring their own
+> program. Owner decision, 6 December 2026: the owners' high totals read as
+> a conflict of interest, so they are not shown in any public ranking.
+
+### A public ranking leaves out the owner accounts and ranks everyone else among themselves
+
+The owner accounts are the GitHub logins `shawmakesmagic` and `lalalune`, and
+GitHub account 18633264, which is `lalalune`. A public ranking leaves out
+every standing whose actor has that account ID, or whose actor the read names
+by one of those logins. The account ID never changes, so renaming `lalalune`
+does not bring it back. GitHub has no account named `shawmakesmagic` on
+11 December 2026, so only its login is known. Standings group by GitHub actor
+ID, so every commit identity or wallet that [authorship](../points/authorship.md)
+and wallet claims resolve to an owner leaves with it; a wallet is never ranked
+on its own. GitHub logins are ASCII and case-insensitive, so the shell folds
+each login to lower case when it makes a `LoginKey` and compares only keys;
+Quint has no case operations, so that fold is the shell's boundary and a
+journey test covers mixed-case logins. The remaining contributors keep their
+Points and are ranked among themselves, with equal totals at equal ranks, so
+an owner never moves anyone's rank. Where only owners have Points, a season
+table or a project's month page says "No ranked contributors", never that no
+work or Points were recorded. The public rankings are Home's top
+contributors, a project's monthly contributor standings
+(`packages/frontend/src/screens/points/standings.ts` `standingRows`), the
+[project leaderboard of a month with no archived record](#a-month-with-no-archived-record-ranks-everyone-but-the-owner-accounts-and-says-when-a-share-is-not-listed)
+and each [season table](../points/seasons.md) on `/seasons`. The contributor
+directory at `/points` lists people alphabetically with no rank or Points, so
+it is no ranking and keeps everyone.
+
+This is a display decision only. Points accrual, the journal, allocation,
+monthly shares, payouts, frozen months, a cycle's payout record, the profile
+census and a person's own profile are unchanged and still count and show
+the owners' Points. A [prize pot](../settlement/prizePots.md)'s standings and
+proposed split divide money by that pot's own exclusions, so they are
+unchanged too. No [public Slopbot feed](../slopbot/publicFeeds.md) ranks
+contributors, so none changes.
+
+```quint
+type LoginKey = str
+type PublicCandidate = { actor: int, logins: List[LoginKey], points: int }
+pure val ownerLogins: Set[LoginKey] = Set("lalalune", "shawmakesmagic")
+pure val ownerAccountIds = Set(18633264)
+pure val noRankedContributorsText = "No ranked contributors"
+pure def ownerAccount(actor: int, logins: List[LoginKey]): bool =
+  ownerAccountIds.contains(actor) or logins.foldl(false, (found, login) => found or ownerLogins.contains(login))
+pure def publiclyRanked(candidates: List[PublicCandidate]): List[PublicCandidate] =
+  candidates.select(c => not(ownerAccount(c.actor, c.logins)))
+pure def publicTotals(candidates: List[PublicCandidate]): List[int] =
+  publiclyRanked(candidates).foldl(List(), (totals, c) => totals.append(c.points))
+pure def publicRankAt(candidates: List[PublicCandidate], points: int): int = rankAt(publicTotals(candidates), points)
+pure def lawNoOwnerIsPubliclyRanked(candidates: List[PublicCandidate]): bool =
+  publiclyRanked(candidates).foldl(true, (clear, c) => clear and not(ownerAccount(c.actor, c.logins)))
+pure def lawAnOwnerNeverMovesAPublicRank(candidates: List[PublicCandidate], owner: PublicCandidate, points: int): bool =
+  ownerAccount(owner.actor, owner.logins) implies publicRankAt(candidates.append(owner), points) == publicRankAt(candidates, points)
+pure def lawEveryOtherContributorKeepsTheirPoints(candidates: List[PublicCandidate], other: PublicCandidate): bool =
+  not(ownerAccount(other.actor, other.logins)) implies publiclyRanked(candidates.append(other)) == publiclyRanked(candidates).append(other)
+pure def lawRenamingAnOwnerDoesNotListIt(candidates: List[PublicCandidate], renamed: LoginKey, points: int): bool =
+  publiclyRanked(candidates.append({ actor: 18633264, logins: List(renamed), points: points })) == publiclyRanked(candidates)
+pure val candidatesValues = Set(List(),
+  List({ actor: 0, logins: List("lalalune"), points: 90 }, { actor: 1, logins: List("ada"), points: 30 }),
+  List({ actor: 2, logins: List("grace", "shawmakesmagic"), points: 50 }, { actor: 1, logins: List("ada"), points: 50 }, { actor: 3, logins: List("lin"), points: 20 }))
+pure val ownerValues = Set({ actor: 0, logins: List("lalalune"), points: 500 }, { actor: 4, logins: List("old-name", "shawmakesmagic"), points: 0 },
+  { actor: 18633264, logins: List("renamed"), points: 90 })
+pure val otherValues = Set({ actor: 5, logins: List("ada"), points: 40 }, { actor: 6, logins: List(), points: 0 })
+pure val renamedValues: Set[LoginKey] = Set("renamed", "ada")
+pure val pointsValues = Set(0, 20, 30, 50)
+```
+
+### A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed
+
+Until a month's record is archived, its `/cycles/<project>/<month>` page shows
+the project's leaderboard: each contributor's rank, Points and projected share
+or amount. It is a public ranking, so it leaves the owner accounts out and
+ranks the rest among themselves. Each listed share or amount is still worked
+out over everyone, the owners included, so none changes. When an owner left
+out holds a share, the page says that the shares listed do not add up. An
+owner the project excludes from payout holds none. When only owners have
+accepted work, the page says that nobody is ranked. An archived month's record
+still names everyone it pays. A [prize pot](../settlement/prizePots.md)'s month
+page lists its standings and proposed split as they are, owners included, with
+no note.
+
+```quint
+pure val unlistedShareText = "Some accounts with a share are not listed, so the shares shown do not add up to the whole."
+pure def unlistedShareNote(unlistedShares: int): str = if (unlistedShares > 0) unlistedShareText else ""
+pure def emptyLeaderboardText(contributors: int): str = if (contributors > 0) noRankedContributorsText else "No accepted work"
+pure def lawEveryShareListedNeedsNoNote(unlistedShares: int): bool = unlistedShares <= 0 implies unlistedShareNote(unlistedShares) == ""
+pure def lawAnUnlistedShareIsSaid(unlistedShares: int): bool = unlistedShares > 0 implies unlistedShareNote(unlistedShares) == unlistedShareText
+pure val unlistedSharesValues = Set(0, 1, 2)
+```
+
 ## Story: Show a monthly amount only while the vault holds it
 
 ### Pool funding is Funded, Withdrawn or points only

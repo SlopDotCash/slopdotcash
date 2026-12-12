@@ -425,7 +425,7 @@ export function verifyGivingReport(
       sequenceAndUniqueness = false;
       violations.push(`Expected receipt sequence ${String(expectedSeq)}, got ${String(receipt.sequence)}`);
     }
-    const pullKey = `${receipt.repository}#${String(receipt.pullNumber)}`;
+    const pullKey = `${receipt.repository.toLowerCase()}#${String(receipt.pullNumber)}`;
     if (seenPulls.has(pullKey)) {
       sequenceAndUniqueness = false;
       violations.push(`Duplicate receipt for ${pullKey}`);

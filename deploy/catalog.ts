@@ -191,6 +191,10 @@ function byteOrder(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function parseJsonText(text: string): unknown {
+  return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
+}
+
 function stripJsonComments(text: string): string {
   let out = "";
   let index = 0;
@@ -274,7 +278,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
       if (bytes.byteLength > MAX_CONFIG_BYTES) {
         throw new Error(`${relPath} exceeds maximum config size (${String(MAX_CONFIG_BYTES)} bytes)`);
       }
-      const parsed: unknown = JSON.parse(stripJsonComments(bytes.toString("utf8")));
+      const parsed: unknown = parseJsonText(stripJsonComments(bytes.toString("utf8")));
       if (!isRecord(parsed) || typeof parsed.name !== "string" || parsed.name.length === 0) {
         throw new Error(`${relPath} is missing a valid worker name`);
       }
@@ -588,7 +592,7 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
 
 export function loadPagesRoutes(rootDir: string): readonly string[] {
   const routesPath = path.join(rootDir, "apps/app/public/_routes.json");
-  const parsed: unknown = JSON.parse(fs.readFileSync(routesPath, "utf8"));
+  const parsed: unknown = parseJsonText(fs.readFileSync(routesPath, "utf8"));
   if (!isRecord(parsed) || !Array.isArray(parsed.include)) {
     throw new Error("apps/app/public/_routes.json must define an include array");
   }
@@ -613,7 +617,7 @@ export function verifyReleaseManifest(
   if (expectedSha256 && expectedSha256.trim().toLowerCase() !== sha256) {
     throw new Error(`Release manifest SHA-256 mismatch: expected ${expectedSha256}, got ${sha256}`);
   }
-  const parsed: unknown = JSON.parse(raw.toString("utf8"));
+  const parsed: unknown = parseJsonText(raw.toString("utf8"));
   const environment = isRecord(parsed) && typeof parsed.environment === "string" ? parsed.environment : undefined;
   const sourceSha = isRecord(parsed) && typeof parsed.sourceSha === "string" ? parsed.sourceSha : undefined;
   if (

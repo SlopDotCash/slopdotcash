@@ -25,6 +25,16 @@ of the award's family in the same dialog and never replaces a confirmed
 address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
 one link").
 
+The owner's 6 December 2026 decision overrides the PRD's "The homepage shows
+no Points leaderboard" and "Points are not shown as a public score" (section
+7). Home shows the top ten contributors while the published standings were
+collected within the last 36 hours, and every public ranking leaves out the
+owner accounts `shawmakesmagic` and `lalalune` and ranks everyone else among
+themselves (`spec/frontend/presentation.md`, "Story: See who is contributing
+now on Home"; `spec/frontend/projections.md`, "Story: Read public standings
+without the owners' own accounts"). Points, shares, payouts, frozen months and
+prize pot standings are unchanged.
+
 The owner's 11 December 2026 decision extends ordinary contributor payouts.
 An effective signed Slop automatic payout authorization applies to all
 reviewed ordinary projects on the signed chain. The attester brings that
