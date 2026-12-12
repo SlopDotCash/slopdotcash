@@ -272,7 +272,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
       const segmentLength = be16(bytes, segmentAt);
       if (segmentLength < 2 || segmentAt + segmentLength > bytes.length) return none();
       if (startOfFrame(marker)) {
-        if (segmentLength < 8) return none();
+        if (width !== 0 || segmentLength < 8) return none();
         const precision = byteAt(bytes, segmentAt + 2);
         const frameHeight = be16(bytes, segmentAt + 3);
         const frameWidth = be16(bytes, segmentAt + 5);
