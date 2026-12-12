@@ -30,6 +30,8 @@ const SECRET_HEADER_EXACT = new Set([
   "x-cartesia-api-key",
   "x-helius-api-key",
   "x-alchemy-token",
+  "x-session-id",
+  "session-id",
 ]);
 
 const SECRET_HEADER_FRAGMENT = /(?:secret|token|key|password|passwd|credential|auth|cookie|signature)/i;
@@ -125,7 +127,7 @@ const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -231,6 +233,7 @@ export function isSecretKeyName(key: string): boolean {
   if (words.length === 0) return false;
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
+  if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
   for (const word of words) {
     if (
       word === "secret" ||

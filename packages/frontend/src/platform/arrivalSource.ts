@@ -1,0 +1,29 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"
+import { webStorage } from "./webStorage.ts";
+
+const key = "slop:arrival-source";
+const pattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+export function sourceOf(value: string | null | undefined): string | null {
+  return typeof value === "string" && pattern.test(value) ? value : null;
+}
+
+/** @throws {never} */
+export function noteArrivalSource(search: string): void {
+  const source = sourceOf(new URLSearchParams(search).get("src"));
+  if (source === null) return;
+  try {
+    webStorage("session")?.setItem(key, source);
+  } catch {
+    return;
+  }
+}
+
+/** @throws {never} */
+export function arrivalSource(): string | null {
+  try {
+    return sourceOf(webStorage("session")?.getItem(key));
+  } catch {
+    return null;
+  }
+}
