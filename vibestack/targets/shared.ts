@@ -356,25 +356,39 @@ const CARGO_BOOL_FLAGS = new Set(["-q", "--quiet", "--release", "--all-features"
 function tokenizeSimpleCommand(command: string): string[] | undefined {
   const trimmed = command.trim();
   if (!trimmed || /[;&|<>()$`\r\n]/.test(trimmed)) return undefined;
+  const windows = process.platform === "win32";
   const tokens: string[] = [];
   let cur = "";
+  let started = false;
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
     if (quote) {
       if (ch === quote) quote = undefined;
-      else if (ch === "\\" && quote === '"' && i + 1 < trimmed.length) cur += trimmed[++i];
+      else if (ch === "\\" && quote === '"' && (trimmed[i + 1] === '"' || trimmed[i + 1] === "\\")) cur += trimmed[++i];
       else cur += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
+      started = true;
     } else if (/\s/.test(ch)) {
-      if (cur) { tokens.push(cur); cur = ""; }
+      if (started) { tokens.push(cur); cur = ""; started = false; }
+    } else if (ch === "\\" && !windows) {
+      if (i + 1 >= trimmed.length) return undefined;
+      cur += trimmed[++i];
+      started = true;
+    } else if (!windows && ((!started && (ch === "#" || ch === "~")) || ch === "*" || ch === "?" ||
+      (ch === "~" && (/^[A-Za-z_][A-Za-z0-9_]*=$/.test(cur) ||
+        (/^[A-Za-z_][A-Za-z0-9_]*=/.test(cur) && cur.endsWith(":")))) ||
+      (ch === "[" && /\[(?:\][^\]]*|[^\]]+)\]/.test(trimmed.slice(i))) ||
+      (ch === "{" && /^\{[^{}]*([,]|\.\.)[^{}]*\}/.test(trimmed.slice(i))))) {
+      return undefined;
     } else {
       cur += ch;
+      started = true;
     }
   }
   if (quote) return undefined;
-  if (cur) tokens.push(cur);
+  if (started) tokens.push(cur);
   return tokens;
 }
 
@@ -446,9 +460,11 @@ export function resolveCargoTargetExecutable(
 
 function shellQuoteArg(arg: string): string {
   if (process.platform === "win32") {
-    return /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
+    return arg === "" || /[\s"]/.test(arg)
+      ? `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, "$1$1")}"`
+      : arg;
   }
-  return /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
+  return arg === "" || /[^A-Za-z0-9_@%+=:,./-]/.test(arg) ? `'${arg.replaceAll("'", "'\\''")}'` : arg;
 }
 
 export async function resolveDirectCargoCommand(
