@@ -27,17 +27,18 @@ export type MeterProps = Omit<ComponentProps<"figure">, "children"> & {
  */
 // spec/designSystem/index.md, "Each tone is a role that is readable as text"
 export function Meter({ label, segments, legend = true, className, ...props }: MeterProps) {
+  const parts = segments.map(({ label: part, value, tone }) => ({ part, tone, count: Number.isFinite(value) ? Math.max(0, value) : 0 }));
   return (
     <figure aria-label={label} className={cn("flex flex-col gap-2", className)} {...props}>
       <div aria-hidden className="flex h-2 w-full gap-px overflow-hidden rounded-lg bg-secondary">
-        {segments.map(({ label: part, value, tone }) => value > 0 && <div key={part} className={tones[tone].fill} style={{ flexGrow: value }} />)}
+        {parts.map(({ part, count, tone }) => count > 0 && <div key={part} className={tones[tone].fill} style={{ flexGrow: count }} />)}
       </div>
       <ul className={cn("flex flex-wrap gap-x-4 gap-y-1 text-sm", !legend && "sr-only")}>
-        {segments.map(({ label: part, value, tone }) => (
+        {parts.map(({ part, count, tone }) => (
           <li key={part} className="flex items-center gap-1.5 text-muted-foreground">
             <span aria-hidden className={cn("size-2 rounded-sm", tones[tone].fill)} />
             {part}
-            <span className="font-mono text-foreground tabular-nums">{value}</span>
+            <span className="font-mono text-foreground tabular-nums">{count}</span>
           </li>
         ))}
       </ul>
