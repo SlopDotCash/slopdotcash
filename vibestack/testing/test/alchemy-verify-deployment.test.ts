@@ -155,6 +155,23 @@ describe("verifyDeploymentEndpoints origin confinement and probe validation", ()
     expect(attackerHits).toBe(0);
   });
 
+  it("matches a shared global expected-header regex on every endpoint", async () => {
+    const site = await startServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/plain", "x-mode": "live" });
+      res.end("ok");
+    });
+    const expected = /live/g;
+    const receipt = await verifyDeploymentEndpoints(
+      site.origin,
+      [
+        { path: "/one", expectedHeaders: { "x-mode": expected } },
+        { path: "/two", expectedHeaders: { "x-mode": expected } },
+      ],
+      { maxAttempts: 1, initialDelayMs: 0, throwOnFailure: false },
+    );
+    expect(receipt.ok).toBe(true);
+  });
+
   it("follows same-origin redirects across GET and POST 303/307 and bounds redirect loops", async () => {
     const seenRequests: string[] = [];
     const site = await startServer((req, res) => {
