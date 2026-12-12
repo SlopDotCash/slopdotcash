@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shell pushd/popd (run266)", () => {
+  it("resolves writes in the directory pushd names, and back after popd", () => {
+    expect(shellWrites("pushd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd gen && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd gen && cd sub && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("(pushd gen && echo x > f) && echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
+  });
+});
