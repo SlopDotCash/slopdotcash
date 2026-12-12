@@ -1249,18 +1249,7 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    it("does not transcribe shared PCM audio as the later of two transcripts", () => {
-    const map = createVoiceTranscriptMap();
-    const alpha = map.register("alpha", { frequencyHz: 440 });
-    const beta = map.register("beta", { frequencyHz: 440 });
-    expect(alpha.pcm.equals(beta.pcm)).toBe(true);
-    expect(map.transcribe(alpha.pcm)).toBeUndefined();
-    // Each WAV still names its own transcript through the embedded tag.
-    expect(map.transcribe(alpha.wav)).toBe("alpha");
-    expect(map.transcribe(beta.wav)).toBe("beta");
-  });
-
-  // Global RegExp in createCannedMatcher works repeatedly
+    // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });
@@ -1279,6 +1268,17 @@ describe("emulate/verifier-regressions", () => {
     );
     const auditRes = auditExternalServices(auditDir);
     expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
+  });
+
+  it("does not transcribe shared PCM audio as the later of two transcripts", () => {
+    const map = createVoiceTranscriptMap();
+    const alpha = map.register("alpha", { frequencyHz: 440 });
+    const beta = map.register("beta", { frequencyHz: 440 });
+    expect(alpha.pcm.equals(beta.pcm)).toBe(true);
+    expect(map.transcribe(alpha.pcm)).toBeUndefined();
+    // Each WAV still names its own transcript through the embedded tag.
+    expect(map.transcribe(alpha.wav)).toBe("alpha");
+    expect(map.transcribe(beta.wav)).toBe("beta");
   });
 
   it("keeps an unscoped fault armed when resetting a single namespace", async () => {
