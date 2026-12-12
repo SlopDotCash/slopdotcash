@@ -13,7 +13,7 @@ const twMerge = extendTailwindMerge({
     theme: {
       text: names("text"), radius: names("rounded"), shadow: names("shadow"), blur: names("blur"), animate: names("animate"),
       font: names("font"), "font-weight": names("weight"), leading: names("leading"), tracking: names("tracking"),
-      ease: motionNames("ease"), "drop-shadow": names("dropShadow"),
+      ease: motionNames("ease"),
     },
     classGroups: { z: [{ z: names("z") }], duration: [{ duration: motionNames("duration") }] },
   },
