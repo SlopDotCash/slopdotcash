@@ -1042,7 +1042,8 @@ function sanitizeHeadersRecord(raw: unknown): Record<string, string> | undefined
   for (const [key, value] of Object.entries(rec)) {
     const lower = key.toLowerCase();
     if (FORBIDDEN_KEYS.has(lower)) continue;
-    if (typeof value === "string") {
+    if (!/^[!#$%&'*+\-.^_`|~0-9a-z]+$/.test(lower)) continue;
+    if (typeof value === "string" && !CRLF_RE.test(value)) {
       out[lower] = value;
       count += 1;
     }
@@ -1061,6 +1062,16 @@ export class FaultArmory {
 
   arm(rule: FaultRuleInput): FaultRule {
     const remaining = rule.remaining ?? 1;
+    if (!Number.isInteger(remaining) || remaining < 0) {
+      throw new InvalidFaultError(
+        `Invalid fault remaining ${String(remaining)}: expected a non-negative integer count`,
+      );
+    }
+    if (rule.retryAfter !== undefined && (!Number.isInteger(rule.retryAfter) || rule.retryAfter < 0)) {
+      throw new InvalidFaultError(
+        `Invalid fault retryAfter ${String(rule.retryAfter)}: expected a non-negative integer number of seconds`,
+      );
+    }
     const status = validateFaultStatus(rule.status);
     const headers = sanitizeHeadersRecord(rule.headers);
     const normalized: FaultRule = {
