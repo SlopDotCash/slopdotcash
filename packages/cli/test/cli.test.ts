@@ -72,6 +72,19 @@ describe("project CLI", () => {
     });
   });
 
+  test("help help shows global help", async () => {
+    const helpHelp = createRecorder();
+    expect(await runCli({ argv: ["help", "help"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpHelp.io })).toBe(0);
+    expect(helpHelp.out()).toContain("Usage: pnpm cli <command> [options]");
+
+    const helpHelpJson = createRecorder();
+    expect(await runCli({ argv: ["help", "help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: helpHelpJson.io })).toBe(0);
+    const helpHelpPayload = parseJson(helpHelpJson.out()) as { readonly ok: boolean; readonly command: string; readonly data: { readonly commands: readonly unknown[] } };
+    expect(helpHelpPayload.ok).toBe(true);
+    expect(helpHelpPayload.command).toBe("help");
+    expect(helpHelpPayload.data.commands.length).toBe(commands.length);
+  });
+
   test("status inspects workspace packages and specs and supports filtering", async () => {
     const all = createRecorder();
     expect(await runCli({ argv: ["status", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: all.io })).toBe(0);
