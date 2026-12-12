@@ -79,4 +79,7 @@ export const theFindingNamesEachMissingFieldInDevelopmentsOrder = exactly<readon
   [[signed("- Change types: non-ui", tests, logs), [{ ...guide, path: "README.md" }]], null],
   [[signed("- Change types: non-ui", tests, logs), [{ ...guide, text: guideText.replace("- Benchmarks:\n", "") }]], null],
   [[["Work", "## Evidence", "- Change types: non-ui", tests, logs, "## Notes", proof, "", footer].join("\n"), [guide]], missing("CONTRIBUTING.md", "Proof of change")],
+  [[["Work", "", "Evidence", "--------", "- Change types: non-ui", tests, proof, logs, "", footer].join("\n"), [guide]], null],
+  [[["Work", "## Evidence", "- Change types: non-ui", tests, logs, "", "Notes", "-----", proof, "", footer].join("\n"), [guide]], missing("CONTRIBUTING.md", "Proof of change")],
+  [[signed("- Change types: non-ui", tests, logs), [{ ...guide, text: guideText.replace("## Evidence", "Evidence\n--------") }]], missing("CONTRIBUTING.md", "Proof of change")],
 ], ([body, policy]) => missingSubmissionEvidence(body, policy));
