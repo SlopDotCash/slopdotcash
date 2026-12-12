@@ -158,11 +158,44 @@ function visibleLines(markdown: string): string[] {
   });
 }
 
+const setextUnderline = /^ {0,3}(?:=+|-+)[ \t]*$/u;
+const setextEvidenceUnderline = /^ {0,3}-+[ \t]*$/u;
+
+function paragraphLine(line: string): boolean {
+  return /^ {0,3}\S/u.test(line) && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/u.test(line);
+}
+
+function setextHeadingAt(lines: string[], index: number): boolean {
+  return paragraphLine(lines[index] ?? "") && setextUnderline.test(lines[index + 1] ?? "");
+}
+
+function evidenceContentStart(lines: string[]): number {
+  for (let index = 0; index < lines.length; index += 1) {
+    if (lines[index] === evidenceHeading) return index + 1;
+    const before = lines[index - 1] ?? "";
+    if (/^ {0,3}Evidence[ \t]*$/u.test(lines[index] ?? "") && setextEvidenceUnderline.test(lines[index + 1] ?? "") &&
+      (index === 0 || before.trim() === "" || /^#{1,6}\s/u.test(before) || setextUnderline.test(before))) return index + 2;
+  }
+  return -1;
+}
+
 function evidenceSection(lines: string[]): string[] {
-  const start = lines.indexOf(evidenceHeading);
+  const start = evidenceContentStart(lines);
   if (start === -1) return [];
-  const end = lines.findIndex((line, index) => index > start && (/^#{1,2}\s/u.test(line) || line === participationFooter));
-  return lines.slice(start + 1, end === -1 ? undefined : end);
+  let end = lines.length;
+  for (let index = start; index < lines.length; index += 1) {
+    const line = lines[index] ?? "";
+    if (/^#{1,2}\s/u.test(line) || line === participationFooter) {
+      end = index;
+      break;
+    }
+    if (setextHeadingAt(lines, index)) {
+      end = index;
+      while (end > start && paragraphLine(lines[end - 1] ?? "")) end -= 1;
+      break;
+    }
+  }
+  return lines.slice(start, end);
 }
 
 function evidenceValue(section: string[], label: string): string | undefined {
@@ -203,7 +236,7 @@ function hasEvidence(field: EvidenceField, value: string | undefined): boolean {
 
 function publishedGuide(policy: readonly PolicyText[]): PolicyText | undefined {
   return policy.find(({ path, text, truncated }) =>
-    !truncated && /(?:^|\/)contributing\.md$/iu.test(path) && visibleLines(text).includes(evidenceHeading) && guideLabels.every((label) => text.includes(label)));
+    !truncated && /(?:^|\/)contributing\.md$/iu.test(path) && evidenceContentStart(visibleLines(text)) !== -1 && guideLabels.every((label) => text.includes(label)));
 }
 
 function guideListsScreenshots(guide: PolicyText): boolean {
