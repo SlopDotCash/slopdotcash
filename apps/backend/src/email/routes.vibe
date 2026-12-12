@@ -220,10 +220,6 @@ effect function requestVerification() {
   if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !emailAddress.test(address.trim())
     || typeof requestKey !== "string" || !requestKeyShape.test(requestKey) || typeof activity !== "boolean" || typeof security !== "boolean") return privateBare(rows.invalidRequestS400)
   const trimmed = address.trim()
-  // The domain is case-insensitive: normalise it once here so the stored address, the model
-  // and the idempotency replay comparison all see the same string. Without this, replaying a
-  // request key with "nora@example.test" after "nora@Example.Test" was an idempotency
-  // conflict instead of a replay, even though addressKey already treats them as one address.
   const atIndex = trimmed.lastIndexOf("@")
   const email = `${trimmed.slice(0, atIndex)}@${trimmed.slice(atIndex + 1).toLowerCase()}`
   const addressKey = try sha256Hex(email.toLowerCase())
