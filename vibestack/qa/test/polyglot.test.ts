@@ -32,6 +32,7 @@ import {
   pytestRunner,
   readCargoManifestPackageName,
   resolveCargoFileTarget,
+  resolvePolyglotStoryTests,
   resolveSafeGradlewPath,
   selectQaRunner,
   swiftRunner,
@@ -366,6 +367,54 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(plan.stories).toHaveLength(1);
     const rawIndex = JSON.parse(fs.readFileSync(path.join(root, QA_INDEX_FILE), "utf8")) as { version: number };
     expect(rawIndex.version).toBe(2);
+  });
+  it("maps a story cited by Swift Testing tests as it maps XCTest methods", () => {
+    const titles = ["Add numbers", "Add many", "Add each", "Top level", "Legacy", "In extension"];
+    const root = makeProject({
+      "spec/index.md": ["# Counter", "", ...titles.flatMap((title) => [`## Story: ${title}`, "", "Adding increases the count.", ""])].join("\n"),
+      "ios/Tests/CounterTests.swift": [
+        "import Testing",
+        "",
+        "@Suite struct CounterTests {",
+        `  // ${cite("spec/index.md", "Story: Add numbers")}`,
+        "  @Test func addsNumbers() {}",
+        `  // ${cite("spec/index.md", "Story: Add many")}`,
+        '  @Test("adds many") func addsMany() {}',
+        `  // ${cite("spec/index.md", "Story: Add each")}`,
+        "  @Test(arguments: [1, 2])",
+        "  func addsEach(_ value: Int) {}",
+        "  func helper() {}",
+        "}",
+        "",
+        `// ${cite("spec/index.md", "Story: Top level")}`,
+        "@Test func topLevel() {}",
+        "",
+        "final class LegacyTests: XCTestCase {",
+        `  // ${cite("spec/index.md", "Story: Legacy")}`,
+        "  func testLegacy() {}",
+        "}",
+        "",
+        "extension CounterTests {",
+        `  // ${cite("spec/index.md", "Story: In extension")}`,
+        "  @Test func addsInExtension() {}",
+        "}",
+      ].join("\n"),
+    });
+    const stories = discoverStories(root);
+    expect(stories).toHaveLength(titles.length);
+    const mapped = resolvePolyglotStoryTests(
+      path.join(root, "ios/Tests/CounterTests.swift"),
+      "swift",
+      stories,
+    );
+    expect(titles.map((title) => mapped?.get(stories.find((story) => story.title === `Story: ${title}`)!.id))).toEqual([
+      ["CounterTests.addsNumbers"],
+      ["CounterTests.addsMany"],
+      ["CounterTests.addsEach"],
+      ["topLevel"],
+      ["LegacyTests.testLegacy"],
+      ["CounterTests.addsInExtension"],
+    ]);
   });
 });
 
