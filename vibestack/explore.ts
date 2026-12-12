@@ -428,9 +428,10 @@ export function explored(status: number, stdout: string, stderr: string, replay:
     const before = actions.length > last.length ? [`… ${actions.length - last.length} actions before these`] : [];
     return { kind: "broke", properties, report: [...before, ...last, ...last.length ? [""] : [], violations].join("\n") };
   }
-  if (/failed to locate chromium/.test(tail)) return { kind: "failed", why: `Bombadil found no Chromium: run \`${vibestackCommand("doctor --install")}\`, or set CHROME to a Chrome or Chromium executable`, output: tail };
-  if (replay && /reproduction and original test diverged!/.test(tail)) return { kind: "diverged", output: tail };
-  return { kind: "failed", why: /stalled/i.test(tail) ? "the browser stalled while Bombadil explored the page" : `Bombadil could not ${replay ? "replay the trace" : "explore the page"} (exit ${status})`, output: tail };
+  const whole = lines.join("\n");
+  if (/failed to locate chromium/.test(whole)) return { kind: "failed", why: `Bombadil found no Chromium: run \`${vibestackCommand("doctor --install")}\`, or set CHROME to a Chrome or Chromium executable`, output: tail };
+  if (replay && /reproduction and original test diverged!/.test(whole)) return { kind: "diverged", output: tail };
+  return { kind: "failed", why: /stalled/i.test(whole) ? "the browser stalled while Bombadil explored the page" : `Bombadil could not ${replay ? "replay the trace" : "explore the page"} (exit ${status})`, output: tail };
 }
 
 export const MISSING_BOMBADIL_MESSAGE =
