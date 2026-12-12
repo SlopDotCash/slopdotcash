@@ -209,7 +209,7 @@ export async function gweiSigned(generation: number, chainId: number, nonce: num
   return { rawTx, intentHash: keccak256(serializeTransaction(unsigned)) };
 }
 
-function journalRuntime(db: D1Database, clock: SettableClock) {
+export function journalRuntime(db: D1Database, clock: SettableClock) {
   return ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer));
 }
 

@@ -7,8 +7,8 @@ import { type Deployment, DistributorMismatch, onDistributor, readDistributor } 
 import { deploymentOf } from "@repo/settlement/slopDistribution/binding"
 import { treeToFund } from "@repo/settlement/slopDistribution/trees"
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts"
-import { type DistributorView, type Funding, type FundingDecision, type FundingReason, type FundingRequest, type FundingSend, Rejected, apply } from "../../gen/fees__distributionFunding.effect.vibe"
-import { reservation, signedFacts } from "../buyback/send.vibe"
+import { type DistributorView, type Event, type Funding, type FundingDecision, type FundingReason, type FundingReceipt, type FundingRequest, type FundingSend, Rejected, apply } from "../../gen/fees__distributionFunding.effect.vibe"
+import { type SignedFacts, reservation, signedFacts } from "../buyback/send.vibe"
 import { balanceCalldata, pausedCalldata, tokenTransfers, transferCalldata } from "../evm/abi.ts"
 import { broadcast } from "../evm/client.vibe"
 import type { PoolInstance } from "../buybackPool/codec.vibe"
@@ -17,7 +17,7 @@ import * as W from "../journal/writes.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
 import { signedIn } from "../sender.auth.vibe"
 import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
-import type { Distribution } from "./config.vibe"
+import type { Distribution, Party } from "./config.vibe"
 import { storedFilings } from "./store.vibe"
 
 schema DecisionRow {
@@ -118,15 +118,29 @@ effect function decimal(text: string) {
   return try orDie(Effect.try(() => BigInt(text)))
 }
 
+effect function decisionOf(row: DecisionRow) {
+  return { root: row.root, state: modelState(row.state), reason: modelReason(row.reason), amount: try amount(try decimal(row.amount_base)), live: row.live === 1 } satisfies FundingDecision
+}
+
 effect function lastDecision() {
   const row = try first(DecisionRow, sql`SELECT root, state, reason, amount_base, live FROM slop_distribution_funding_decisions ORDER BY seq DESC LIMIT 1`)
   if (row === undefined) return []
-  const decision: FundingDecision = { root: row.root, state: modelState(row.state), reason: modelReason(row.reason), amount: try amount(try decimal(row.amount_base)), live: row.live === 1 }
-  return [decision]
+  return [try decisionOf(row)]
 }
 
 export effect function fundingSends() {
   return try rows(SendRow, sql`SELECT tx, tree_id, amount_base, evm_nonce, tx_id, raw_tx, native_gas_id, phase FROM slop_distribution_funding_sends ORDER BY tx`)
+}
+
+export effect function fundingRecord(base: Funding) {
+  const found = try rows(DecisionRow, sql`SELECT root, state, reason, amount_base, live FROM slop_distribution_funding_decisions ORDER BY seq`)
+  const decisions: FundingDecision[] = []
+  for (const row of found) decisions.push(try decisionOf(row))
+  return try fundingJournal({ ...base, decisions })
+}
+
+effect function fundingState(base: Funding) {
+  return try fundingJournal({ ...base, decisions: try lastDecision() })
 }
 
 export effect function fundingJournal(base: Funding) {
@@ -168,14 +182,9 @@ effect function transferGas(deployment: Deployment, wallet: Hex, needed: bigint)
   return try small(units(limit * price * 2n))
 }
 
-interface Assessed {
+export interface Assessed {
   readonly request: FundingRequest
-  readonly state: Funding
   readonly rootTotal: bigint
-  readonly balance: bigint
-  readonly claimed: bigint
-  readonly walletBalance: bigint
-  readonly block: bigint
 }
 
 effect function assess(distribution: Distribution, treasury: bigint, rpcUrl: string | undefined) {
@@ -193,11 +202,11 @@ effect function assess(distribution: Distribution, treasury: bigint, rpcUrl: str
       when DistributorMismatch: undefined;
       default: throw error;
     }
-    if (chain === undefined) return { tree: undefined, view: undefined, walletBalance, paused, head: head.number, balance: 0n, claimed: 0n, gas: 0 }
+    if (chain === undefined) return { tree: undefined, view: undefined, walletBalance, paused, head: head.number, gas: 0 }
     const tree = try treeToFund(distribution.setup, filings, chain)
     const total = tree === undefined ? 0n : fromAmount(tree.total)
     const view: DistributorView = { address: deployment.distributor, codeHash: deployment.codeHash, token: chain.model.token, owner: chain.owner, poster: chain.poster, paused: chain.paused, balance: try amount(chain.balance), claimed: try amount(chain.totalClaimed), finalizedBlock: try small(chain.head.number) }
-    return { tree, view, walletBalance, paused, head: chain.head.number, balance: chain.balance, claimed: chain.totalClaimed, gas: try transferGas(deployment, bound.feeWallet, total - chain.balance - chain.totalClaimed) }
+    return { tree, view, walletBalance, paused, head: chain.head.number, gas: try transferGas(deployment, bound.feeWallet, total - chain.balance - chain.totalClaimed) }
   })
   const { tree } = observed
   if (observed.view === undefined) {
@@ -207,7 +216,7 @@ effect function assess(distribution: Distribution, treasury: bigint, rpcUrl: str
     if (latest === undefined || id === undefined || id.id === 0) return undefined
     const total = try decimal(latest.total_base)
     const request: FundingRequest = { tx: 0, root: id.id, rootTotal: try amount(total), filedTotal: filings.placedTotal, share: filings.latestShare, view: mismatched, walletBalance: try amount(observed.walletBalance), treasuryInWallet: try amount(treasury), tokenPaused: observed.paused, gas: 0, dayLiability: try dayLiability(now) }
-    return { request, state: try fundingJournal({ ...distribution.funding, decisions: try lastDecision() }), rootTotal: total, balance: 0n, claimed: 0n, walletBalance: observed.walletBalance, block: observed.head } satisfies Assessed
+    return { request, rootTotal: total } satisfies Assessed
   }
   if (tree === undefined) return undefined
   const request: FundingRequest = {
@@ -223,29 +232,34 @@ effect function assess(distribution: Distribution, treasury: bigint, rpcUrl: str
     gas: observed.gas,
     dayLiability: try dayLiability(now),
   }
-  const state = try fundingJournal({ ...distribution.funding, decisions: try lastDecision() })
-  return { request, state, rootTotal: fromAmount(tree.total), balance: observed.balance, claimed: observed.claimed, walletBalance: observed.walletBalance, block: observed.head } satisfies Assessed
+  return { request, rootTotal: fromAmount(tree.total) } satisfies Assessed
 }
 
-effect function recorded(assessed: Assessed, treasury: bigint) {
-  const decided = apply(assessed.state, { type: "decideFunding", request: assessed.request }, signedIn("Worker")) catch effect (error) => match (error) {
+export effect function recordDecision(base: Funding, request: FundingRequest, by: Party) {
+  const state = try fundingState(base)
+  const event: Event = { type: "decideFunding", request }
+  const decided = try apply<Event>(state, event, signedIn(by))
+  const decision = decided.decisions[decided.decisions.length - 1]
+  if (decision === undefined) return undefined
+  if (decided.decisions.length > state.decisions.length) {
+    const decidedAt = try isoAt(try Clock.currentTimeMillis)
+    const digits = (value: FundingRequest["rootTotal"]) => fromAmount(value).toString()
+    try (try D1).batch([sql`INSERT INTO slop_distribution_funding_decisions (root, state, reason, amount_base, root_total_base, distributor_balance_base, claimed_base, wallet_balance_base, treasury_base, finalized_block, live, decided_at) VALUES (${decision.root}, ${rowState(decision.state)}, ${rowReason(decision.reason)}, ${digits(decision.amount)}, ${digits(request.rootTotal)}, ${digits(request.view.balance)}, ${digits(request.view.claimed)}, ${digits(request.walletBalance)}, ${digits(request.treasuryInWallet)}, ${request.view.finalizedBlock}, ${decision.live ? 1 : 0}, ${decidedAt})`])
+  }
+  return decision
+}
+
+effect function recorded(distribution: Distribution, assessed: Assessed) {
+  return recordDecision(distribution.funding, assessed.request, "Worker") catch effect (error) => match (error) {
     when Rejected: undefined;
     default: throw error;
   }
-  if (decided === undefined) return undefined
-  const decision = decided.decisions[decided.decisions.length - 1]
-  if (decision === undefined) return undefined
-  if (decided.decisions.length > assessed.state.decisions.length) {
-    const decidedAt = try isoAt(try Clock.currentTimeMillis)
-    try (try D1).batch([sql`INSERT INTO slop_distribution_funding_decisions (root, state, reason, amount_base, root_total_base, distributor_balance_base, claimed_base, wallet_balance_base, treasury_base, finalized_block, live, decided_at) VALUES (${decision.root}, ${rowState(decision.state)}, ${rowReason(decision.reason)}, ${fromAmount(decision.amount).toString()}, ${assessed.rootTotal.toString()}, ${assessed.balance.toString()}, ${assessed.claimed.toString()}, ${assessed.walletBalance.toString()}, ${treasury.toString()}, ${try small(assessed.block)}, ${decision.live ? 1 : 0}, ${decidedAt})`])
-  }
-  return decision
 }
 
 export effect function evaluateFunding(distribution: Distribution, treasury: bigint, rpcUrl: string | undefined) {
   const assessed = try assess(distribution, treasury, rpcUrl)
   if (assessed === undefined) return undefined
-  return try recorded(assessed, treasury)
+  return try recorded(distribution, assessed)
 }
 
 effect function admitted(prepared: Prepared, tree: number, rootTotal: bigint, native: NativeLimits) {
@@ -283,21 +297,61 @@ effect function landed(distribution: Distribution, row: SendRow, rpcUrl: string 
   })
 }
 
-effect function settleOpen(distribution: Distribution, state: Funding, row: SendRow, rpcUrl: string | undefined) {
+export interface Landed {
+  readonly landedTxId: string
+  readonly actualWei: bigint
+  readonly blockHash: string
+}
+
+export effect function settleFunding(base: Funding, receipt: FundingReceipt, landing: Landed, by: Party) {
+  const state = try fundingState(base)
+  const event: Event = { type: "settleFunding", receipt }
+  const settled = try apply<Event>(state, event, signedIn(by))
+  const row = (try fundingSends()).find((send) => send.tx === receipt.tx)
+  if (row === undefined) throw refused(`funding transfer ${receipt.tx} is not journaled`)
+  const phase = settled.current.phase === "Finalized" ? "Finalized" : "Failed"
+  const now = try isoAt(try Clock.currentTimeMillis)
+  const writes = [sql`UPDATE slop_distribution_funding_sends SET phase = ${phase === "Finalized" ? "finalized" : "failed"}, landed_tx_id = ${landing.landedTxId === "" ? null : landing.landedTxId}, transferred_base = ${phase === "Finalized" ? fromAmount(receipt.transferred).toString() : null}, reason = ${phase === "Finalized" ? null : landing.landedTxId === "" ? "the nonce was finalized without this transfer" : "the transfer reverted"}, updated_at = ${now} WHERE tx = ${row.tx} AND phase IN ('submitted', 'unknown')`]
+  const gas = landing.landedTxId === "" ? [] : W.settled({ ids: [row.native_gas_id], landedTxId: landing.landedTxId, actualWei: landing.actualWei.toString(), day: now.slice(0, 10), blockHash: landing.blockHash })
+  try (try D1).batch([...writes, ...gas])
+  return { kind: "settled", tree: row.tree_id, tx: row.tx, phase } satisfies FundingOutcome
+}
+
+effect function settleOpen(distribution: Distribution, row: SendRow, rpcUrl: string | undefined) {
   const found = try landed(distribution, row, rpcUrl)
   if (found === undefined) return { kind: "open", tree: row.tree_id, tx: row.tx } satisfies FundingOutcome
   const receipt = { tx: found.tx, succeeded: found.succeeded, finalized: true, transferred: try amount(found.transferred), fromFeeWallet: found.fromFeeWallet, toDistributor: found.toDistributor, slopToken: found.slopToken }
-  const settled = apply(state, { type: "settleFunding", receipt }, signedIn("Worker")) catch effect (error) => match (error) {
-    when Rejected: undefined;
+  return settleFunding(distribution.funding, receipt, found, "Worker") catch effect (error) => match (error) {
+    when Rejected: throw refused(`funding transfer ${row.tx_id} landed without moving exactly its amount from the fee wallet to the distributor`);
     default: throw error;
   }
-  if (settled === undefined) throw refused(`funding transfer ${row.tx_id} landed without moving exactly its amount from the fee wallet to the distributor`)
-  const phase = settled.current.phase === "Finalized" ? "Finalized" : "Failed"
+}
+
+export effect function journalFunding(distribution: Distribution, request: FundingRequest, signed: SignedFacts, runId: string, by: Party) {
+  const state = try fundingState(distribution.funding)
+  const event: Event = { type: "fund", request }
+  const funded = try apply<Event>(state, event, signedIn(by))
+  const bound = distribution.bound
+  if (bound === undefined) throw refused("the distributor binding is not recorded")
   const now = try isoAt(try Clock.currentTimeMillis)
-  const writes = [sql`UPDATE slop_distribution_funding_sends SET phase = ${phase === "Finalized" ? "finalized" : "failed"}, landed_tx_id = ${found.landedTxId === "" ? null : found.landedTxId}, transferred_base = ${phase === "Finalized" ? found.transferred.toString() : null}, reason = ${phase === "Finalized" ? null : found.landedTxId === "" ? "the nonce was finalized without this transfer" : "the transfer reverted"}, updated_at = ${now} WHERE tx = ${row.tx} AND phase IN ('submitted', 'unknown')`]
-  const gas = found.landedTxId === "" ? [] : W.settled({ ids: [row.native_gas_id], landedTxId: found.landedTxId, actualWei: found.actualWei.toString(), day: now.slice(0, 10), blockHash: found.blockHash })
-  try (try D1).batch([...writes, ...gas])
-  return { kind: "settled", tree: row.tree_id, tx: row.tx, phase } satisfies FundingOutcome
+  const gasId = `fee-gas-${try randomId()}`
+  const { tx, root } = funded.current
+  try (try D1).batch([
+    W.reserve(reservation("robinhood", gasId, bound.feeWallet, runId, signed, now)),
+    sql`UPDATE fee_native_gas SET state = 'signed', tx_id = ${signed.txId} WHERE id = ${gasId} AND state = 'reserved'`,
+    sql`INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) SELECT ${tx}, ${root}, ${fromAmount(funded.current.amount).toString()}, ${bound.feeWallet}, ${bound.distributor}, ${signed.nonce}, ${signed.txId}, ${signed.rawTx}, ${gasId}, 'submitted', ${now}, ${now} WHERE EXISTS (SELECT 1 FROM fee_native_gas WHERE id = ${gasId} AND state = 'signed')`,
+    sql`SELECT CASE WHEN EXISTS (SELECT 1 FROM slop_distribution_funding_sends WHERE tx = ${tx}) THEN 1 ELSE json('the funding transfer lost its fee-journal lease') END AS journaled`,
+  ])
+  return funded
+}
+
+export effect function loseFunding(base: Funding, tx: number, detail: string, by: Party) {
+  const state = try fundingState(base)
+  const event: Event = { type: "loseFunding", tx }
+  const lost = try apply<Event>(state, event, signedIn(by))
+  const now = try isoAt(try Clock.currentTimeMillis)
+  try (try D1).batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'unknown', reason = ${detail.slice(0, 500)}, updated_at = ${now} WHERE tx = ${tx} AND phase = 'submitted'`])
+  return lost
 }
 
 effect function sent(distribution: Distribution, assessed: Assessed, funded: Funding, sending: FundingSending) {
@@ -312,17 +366,9 @@ effect function sent(distribution: Distribution, assessed: Assessed, funded: Fun
   const signing = wallet.sign({ kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: try decimal(String(floors.evm)), valueMicro: 0n, root: tree, amount: value, rootTotal, treasury: fromAmount(assessed.request.treasuryInWallet) }, (ready) => admitted(ready, tree, rootTotal, sending.native))
   const signed = try signing
   if (signed.family !== "evm") throw refused("SLOP distribution funding is an EVM send")
-  const now = try isoAt(try Clock.currentTimeMillis)
-  const facts = signedFacts(sending.native, signed)
-  const gasId = `fee-gas-${try randomId()}`
-  try (try D1).batch([
-    W.reserve(reservation("robinhood", gasId, bound.feeWallet, sending.runId, facts, now)),
-    sql`UPDATE fee_native_gas SET state = 'signed', tx_id = ${signed.txId} WHERE id = ${gasId} AND state = 'reserved'`,
-    sql`INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) SELECT ${tx}, ${tree}, ${value.toString()}, ${bound.feeWallet}, ${bound.distributor}, ${signed.prepared.nonce}, ${signed.txId}, ${signed.rawTx}, ${gasId}, 'submitted', ${now}, ${now} WHERE EXISTS (SELECT 1 FROM fee_native_gas WHERE id = ${gasId} AND state = 'signed')`,
-    sql`SELECT CASE WHEN EXISTS (SELECT 1 FROM slop_distribution_funding_sends WHERE tx = ${tx}) THEN 1 ELSE json('the funding transfer lost its fee-journal lease') END AS journaled`,
-  ])
+  try journalFunding(distribution, assessed.request, signedFacts(sending.native, signed), sending.runId, "Worker")
   const answer = try broadcast(signed.rawTx)
-  if (answer.kind !== "Accepted") try (try D1).batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'unknown', reason = ${answer.detail.slice(0, 500)}, updated_at = ${now} WHERE tx = ${tx} AND phase = 'submitted'`])
+  if (answer.kind !== "Accepted") try loseFunding(distribution.funding, tx, answer.detail, "Worker")
   return { kind: "submitted", tree, tx, amount: value.toString(), accepted: answer.kind === "Accepted" } satisfies FundingOutcome
 }
 
@@ -330,17 +376,18 @@ export effect function fundDistribution(distribution: Distribution, treasury: bi
   if (distribution.mode === "Off" || distribution.bound === undefined) return undefined
   const journal = try fundingSends()
   const open = journal.find((row) => row.phase === "submitted" || row.phase === "unknown")
-  if (open !== undefined) return try settleOpen(distribution, try fundingJournal(distribution.funding), open, rpcUrl)
+  if (open !== undefined) return try settleOpen(distribution, open, rpcUrl)
   const assessed = try assess(distribution, treasury, rpcUrl)
   if (assessed === undefined) return undefined
   if (distribution.mode === "Live") {
-    const tx = journal.reduce((highest, row) => Math.max(highest, row.tx), 0) + 1
-    const funded = apply(assessed.state, { type: "fund", request: { ...assessed.request, tx } }, signedIn("Worker")) catch effect (error) => match (error) {
+    const request = { ...assessed.request, tx: journal.reduce((highest, row) => Math.max(highest, row.tx), 0) + 1 }
+    const event: Event = { type: "fund", request }
+    const funded = apply(try fundingState(distribution.funding), event, signedIn("Worker")) catch effect (error) => match (error) {
       when Rejected: undefined;
       default: throw error;
     }
-    if (funded !== undefined) return try sent(distribution, assessed, funded, sending)
+    if (funded !== undefined) return try sent(distribution, { ...assessed, request }, funded, sending)
   }
-  const decision = try recorded(assessed, treasury)
+  const decision = try recorded(distribution, assessed)
   return decision === undefined ? undefined : { kind: "decided", decision } satisfies FundingOutcome
 }

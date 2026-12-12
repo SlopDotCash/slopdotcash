@@ -17,7 +17,7 @@ import type { Leg } from "../buyback/codec.vibe"
 import { arrivals, bridgeLeg, bridgeSolanaLeg } from "../buyback/leg.vibe"
 import { poolInstance } from "../buybackPool/evidence.vibe"
 import { robinhoodPool } from "../buybackPool/run.vibe"
-import { decodeDistribution, distributionSigning } from "../buybackDistribution/config.vibe"
+import { admitDistribution, distributionSigning } from "../buybackDistribution/config.vibe"
 import { fileDistributionMonths, recordCloses } from "../buybackDistribution/job.vibe"
 import { DistributionMonthLive } from "../buybackDistribution/month.vibe"
 import { type FundingSending, fundDistribution } from "../buybackDistribution/funding.vibe"
@@ -262,7 +262,7 @@ effect function pooled(run: Run, network: EnabledNetwork, facts: ReviewedFacts, 
 }
 
 effect function distributed(run: Run, pool: Pool, rpcUrl: string, sending: FundingSending) {
-  const distribution = try decodeDistribution(run.env, run.derived.environment)
+  const { distribution } = try admitDistribution(run.env, run.derived.environment)
   if (distribution.mode === "Off") return
   try recordCloses(pool)
   provide DistributionMonthLive, Layer.provide(ClosedMonthLive, RegistryManifestsLive) {
@@ -388,11 +388,11 @@ effect function converted(trigger: Trigger) {
   const receiver = buybackReceiver(config)
   if (config.buybackMode !== "Off" && receiver === undefined) throw new FeeConverterRefused({ message: "The buyback needs robinhood in FEE_CONVERTER_NETWORKS" })
   const endpoints = try decodeEndpoints(config, env)
-  const distribution = decodeDistribution(env, derived.environment) catch effect (error) => {
+  const admitted = admitDistribution(env, derived.environment) catch effect (error) => {
     try Effect.logWarning("slop_distribution_config_error", { error: reasonOf(error) })
     return undefined
   }
-  const distributionSigned = distribution === undefined ? undefined : distributionSigning(distribution)
+  const distributionSigned = admitted === undefined ? undefined : distributionSigning(admitted.distribution)
   const run: Run = {
     trigger,
     env,
