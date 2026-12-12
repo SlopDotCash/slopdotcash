@@ -246,7 +246,9 @@ export function validateOwnerDir(value: unknown, field: string, source: string, 
 
 function readJsonFile(file: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    // A BOM (Windows editors) must not break every command for the project, matching the
+    // pnpm-workspace.yaml and version-check reads.
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
   }

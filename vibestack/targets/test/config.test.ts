@@ -41,6 +41,18 @@ function makeProject(files: Record<string, string>): string {
 afterEach(() => temps.cleanup());
 
 describe("vibestack.json v1 backward compatibility", () => {
+  it("reads BOM-prefixed vibestack.json and package.json", () => {
+    const bomConfig = makeProject({
+      "vibestack.json": "\uFEFF" + JSON.stringify({ mode: "typescript" }),
+      "package.json": JSON.stringify({ name: "bom-config", private: true }),
+    });
+    expect(loadConfig(bomConfig).mode).toBe("typescript");
+    const bomPackage = makeProject({
+      "package.json": "\uFEFF" + JSON.stringify({ name: "bom-package", private: true, vibestack: { mode: "typescript" } }),
+    });
+    expect(loadConfig(bomPackage).mode).toBe("typescript");
+  });
+
   it("resolves defaults when no vibestack.json exists", () => {
     const root = makeProject({
       "package.json": JSON.stringify({ name: "v1-default", private: true }),
