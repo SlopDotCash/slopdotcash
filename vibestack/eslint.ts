@@ -400,7 +400,7 @@ function parsePackageSpecifier(raw: string): { readonly pkg: PackageName; readon
 }
 
 function normalizeRelPath(raw: string, label: string): RelPath {
-  if (!raw || raw.includes("\\") || raw.startsWith("./") || raw.startsWith("/") || raw === "." || raw.split("/").includes("..")) {
+  if (!raw || raw.includes("\\") || raw.startsWith("./") || raw.startsWith("/") || raw === "." || raw.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
     throw new Error(`withWorkspaceBarrels: ${label} key ${JSON.stringify(raw)} must be a normalized repo-relative POSIX path.`)
   }
   return raw as RelPath

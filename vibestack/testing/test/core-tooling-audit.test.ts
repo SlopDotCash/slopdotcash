@@ -658,3 +658,20 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("run264 barrel ratchet key normalization", () => {
+  it("rejects non-normalized ratchet keys instead of silently ignoring them", () => {
+    const root = makeTempDir("vibestack-ratchet-key-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "ratchet-root", type: "module", private: true }),
+    });
+    expect(() => withWorkspaceBarrels([], {
+      root,
+      allowExports: { "packages//alpha/package.json": ["./sub"] },
+    })).toThrow(/normalized/);
+    expect(() => withWorkspaceBarrels([], {
+      root,
+      allowImports: { "src/./load.ts": ["@scope/alpha/sub"] },
+    })).toThrow(/normalized/);
+  });
+});
