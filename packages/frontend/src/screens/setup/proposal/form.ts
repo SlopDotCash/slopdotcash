@@ -374,6 +374,24 @@ function rewardErrors(p: Proposal, nowMs: number | undefined): FieldErrors {
   return errors;
 }
 
+const signingDateTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/u;
+
+function realSigningDateTime(value: string): boolean {
+  const match = signingDateTime.exec(value);
+  if (match === null || Number.isNaN(Date.parse(value))) return false;
+  const [year, month, day, hour, minute, second] = match.slice(1).map((part) => Number(part ?? "0"));
+  const written = new Date(Date.UTC(2000, (month ?? 1) - 1, day, hour, minute, second));
+  written.setUTCFullYear(year ?? 0);
+  return (
+    written.getUTCFullYear() === year &&
+    written.getUTCMonth() === (month ?? 1) - 1 &&
+    written.getUTCDate() === day &&
+    written.getUTCHours() === hour &&
+    written.getUTCMinutes() === minute &&
+    written.getUTCSeconds() === second
+  );
+}
+
 function legalErrors(p: Proposal): FieldErrors {
   const errors: FieldErrors = {};
   if (p.copyrightModel === "sponsor-owned") {
@@ -397,7 +415,7 @@ function legalErrors(p: Proposal): FieldErrors {
     if (!fileDigest.test(p.assignmentDigest)) errors.assignmentDigest = "Enter a 64-character SHA-256.";
     const version = lengthError(p.assignmentVersion, 1, 80);
     if (version) errors.assignmentVersion = version;
-    if (p.assignmentSignedAt.length === 0 || Number.isNaN(Date.parse(p.assignmentSignedAt))) errors.assignmentSignedAt = "Enter the signing date and time.";
+    if (!realSigningDateTime(p.assignmentSignedAt)) errors.assignmentSignedAt = "Enter the signing date and time.";
   }
   return errors;
 }
