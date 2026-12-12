@@ -1180,6 +1180,7 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
       inToken = true;
     }
   }
+  if (quote) return undefined;
   if (inToken) tokens.push({ value: current, quotedBeforeEq });
   if (tokens.length === 0) return undefined;
 
