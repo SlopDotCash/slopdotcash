@@ -111,6 +111,12 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
     expect(hasSlopParticipationFooter(body)).toBe(true);
   });
 
+  it("treats a repeated change type as malformed evidence", () => {
+    const repeated = completeEvidence.replace("- Change types: non-ui", "- Change types: non-ui, non-ui");
+
+    expect(missingSubmissionEvidence(repeated, [guide])?.fields).toEqual(["Change types"]);
+  });
+
   it("still strips real HTML comments and fenced code blocks hiding the participation footer", () => {
     const hiddenByComment = [
       "<!--",
