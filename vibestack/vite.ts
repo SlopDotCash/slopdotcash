@@ -111,9 +111,10 @@ const NON_VIBE_FILE = /\.(?:css|scss|sass|less|md|dfy|jsonl|svg|png|jpe?g|gif|we
 const IGNORED_JSON = /(?:^|\/)(?:tokens|lock|catalog|manifest|serving|state)\.json$/;
 const VIBE_DECL_DIR = /(?:^|\/)\.vibe\/declarations(?:\/|$)/;
 const VIBE_SIDECAR_TMP = /(?:^|\/)\.vibelang-sidecar-[^/]+$/;
-const SIDE_EFFECT_IMPORT = /(?:^|[\n;])\s*import\s+["']([^"']+)["']/gm;
-const FROM_IMPORT = /(?:^|[\n;])\s*(?:import|export)\s+(?:type\s+)?(?:[^;{}]*?|\{[^}]*\})\s+from\s+["']([^"']+)["']/gm;
-const DYNAMIC_IMPORT = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/gm;
+const SIDE_EFFECT_IMPORT = /(?:^|[\n;])\s*import\s*["']([^"']+)["']/gm;
+const FROM_IMPORT = /(?:^|[\n;])\s*(?:import|export)\b(?:\s+type\b)?\s*(?:[^;{}]*?(?:\{[^}]*\}[^;{}]*?)?)\s*\bfrom\s*["']([^"']+)["']/gm;
+const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:["']([^"']+)["']|`([^`$]+)`)\s*(?:[,)])/gm;
+const REQUIRE_IMPORT = /(?<![\w$.])require(?:\.resolve)?\s*\(\s*(?:["']([^"']+)["']|`([^`$]+)`)\s*\)/gm;
 const DEP_CACHE_LIMIT = 4_096;
 const RESOLVE_EXTS = ["", ".ts", ".tsx", ".mts", ".cts", ".vibe", ".vibex", ".js", ".jsx", ".mjs", ".cjs", ".json"] as const;
 const INDEX_FILES = ["index.ts", "index.tsx", "index.vibe", "index.vibex", "index.js", "index.jsx"] as const;
@@ -219,11 +220,11 @@ interface DepCacheEntry {
 
 function extractRelativeSpecifiers(text: string): string[] {
   const specs = new Set<string>();
-  for (const re of [SIDE_EFFECT_IMPORT, FROM_IMPORT, DYNAMIC_IMPORT]) {
+  for (const re of [SIDE_EFFECT_IMPORT, FROM_IMPORT, DYNAMIC_IMPORT, REQUIRE_IMPORT]) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = re.exec(text)) !== null) {
-      const spec = match[1];
+      const spec = match[1] ?? match[2];
       if (spec && spec.startsWith(".")) specs.add(spec);
     }
   }
