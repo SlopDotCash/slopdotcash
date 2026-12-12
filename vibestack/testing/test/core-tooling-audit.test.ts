@@ -553,6 +553,10 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
 
     expect(servedAt("Listening on http://localhost:5173/.")).toBe("http://localhost:5173/");
     expect(servedAt("Server at (http://127.0.0.1:4000/app).")).toBe("http://127.0.0.1:4000/app");
+    expect(servedAt("Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)")).toBe("http://127.0.0.1:8000");
+    expect(servedAt("Listening on http://[::]:8000/app.")).toBe("http://[::1]:8000/app");
+    expect(servedAt("Network: http://192.168.1.5:5173/")).toBeUndefined();
+    expect(servedAt("Local: http://localhost:5173/dashboard?api=http://0.0.0.0:8000/")).toBe("http://localhost:5173/dashboard?api=http://0.0.0.0:8000/");
 
     const regexTokens = tokenize("export default /\\(/;", "a.ts") ?? [];
     expect(regexTokens.some((t) => t.text === "(")).toBe(false);
