@@ -10,10 +10,10 @@ domain ownership, acceptance requirements and external evidence boundaries.
 ## Current phase
 
 This branch implements Slop across the workspace packages (`apps/*` and
-`packages/*`) against the 292-document specification tree (`280` active specs,
-`12` navigation-only indexes; `466` stories, `1,537` formal rules), backed by
-`174` Dafny proof files (`139` under `spec/`, `35` under `apps/` and
-`packages/`) and `90` `//@` verified TypeScript contracts.
+`packages/*`) against the specification tree. The
+[spec catalog](formal/spec-catalog.json) lists every spec document with its
+stories and formal rules. Dafny proofs cover specifications in `spec/`
+and implementation code in `apps/` and `packages/`.
 
 The [formal inventory](formal/README.md) maps all 67 PRD subsections and all
 473 original models to the active spec tree. The pinned PRD is preserved in
@@ -25,9 +25,9 @@ decision), and reverted merges lose credit before month freeze (4 December 2026
 decision).
 
 The [verification record](formal/verification.md) tracks checked proofs, Quint
-replay evidence, `spec/lock.json` acceptance status (`284/292` specs signed
-off; `291` recorded, `8` specs / `16` items pending owner `pnpm accept`), and
-remaining legacy equivalence and external acceptance gates.
+replay evidence, and remaining legacy equivalence and external acceptance
+gates. See the [review lock](spec/lock.json) for recorded spec reviews
+and verified TypeScript contracts.
 
 ## Set up
 
