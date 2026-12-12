@@ -828,6 +828,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   if (project.schemaVersion !== "1") fail("project schemaVersion is unsupported");
   const id = text(project.id, "project.id", { max: maxProjectIdLength, pattern: projectIdPattern });
   if (project.slug !== id) fail("project.slug must equal project.id");
+  if (!historical && id === "new") fail("project.id is reserved for the new-project page");
   text(project.name, "project.name", { max: 80, min: 2 });
   text(project.eyebrow, "project.eyebrow", { max: 80, min: 3 });
   if (project.image !== undefined) assertProjectImage(project.image);
