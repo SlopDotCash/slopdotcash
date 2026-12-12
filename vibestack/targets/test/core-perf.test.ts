@@ -893,6 +893,20 @@ console.log("pyright 1.1.400");
     );
     expect(fs.readFileSync(path.join(destDir, "helper.md"), "utf8")).toBe("# Helper A\n");
   });
+
+  it("copies a local import from a directory whose name starts with two dots", () => {
+    const root = makeProject({
+      "spec/..foo/lib.md": "# Lib\n",
+      "spec/outside.md": "# Outside\n",
+    });
+    const scratch = temps.makeTempDir("vs-copy-dotdot-");
+    const destDir = path.join(scratch, "spec");
+    fs.mkdirSync(destDir, { recursive: true });
+    copyLocalImports('import lib.* from "..foo/lib"\n', path.join(root, "spec"), destDir, new Set(), destDir);
+    expect(fs.readFileSync(path.join(destDir, "..foo/lib.md"), "utf8")).toBe("# Lib\n");
+    copyLocalImports('import outside.* from "../outside"\n', path.join(root, "spec"), destDir, new Set(), destDir);
+    expect(fs.existsSync(path.join(scratch, "outside.md"))).toBe(false);
+  });
 });
 
 describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", () => {
