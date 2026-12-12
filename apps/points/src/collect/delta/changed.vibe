@@ -8,7 +8,7 @@ import type { WindowBounds } from "../../window/window.vibe"
 import type { DecodedBase } from "../base/base.vibe"
 import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchReferences, preflightRepository } from "../merged/census.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
-import { eventLogOrigin, eventPage } from "../merged/keptLog.vibe"
+import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
 import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
 import type { DirtyList } from "./dirty.vibe"
@@ -70,7 +70,6 @@ interface BaseItem {
   readonly commits?: ReadonlyArray<{ readonly oid: string }> | null
 }
 
-const maxEventPages = 2000
 const hub = "\u0000"
 const reference = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
 const token = /[A-Za-z0-9_-]{3,}/gu
@@ -164,21 +163,35 @@ function relations(collection: Collection) {
 export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>): ReadonlySet<string> {
   const { owners, references, units } = relations(collection)
   const result = new Set<string>()
+  const referenced = new Set<string>()
+  const grouped = new Set<string>()
+  const hubs = new Set<string>()
+  const pending: Array<readonly [string, boolean]> = []
   for (const id of seeds) {
-    result.add(id)
+    pending.push([id, false])
     const owner = owners.get(id)
-    if (owner !== undefined) result.add(owner)
+    if (owner !== undefined) pending.push([owner, false])
   }
-  for (const id of [...result]) for (const next of references.get(id) ?? []) result.add(next)
-  const pending = [...result]
-  const visited = new Set(pending)
   while (pending.length > 0) {
-    const id = pending.pop() ?? ""
-    for (const next of units.get(id) ?? []) {
-      if (visited.has(next)) continue
-      visited.add(next)
-      pending.push(next)
-      if (!next.startsWith(hub)) result.add(next)
+    const [id, byReference] = pending.pop() ?? ["", true]
+    if (id.startsWith(hub)) {
+      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, false])
+      continue
+    }
+    result.add(id)
+    if (!byReference && !referenced.has(id)) {
+      referenced.add(id)
+      for (const next of references.get(id) ?? []) pending.push([next, true])
+    }
+    if (!grouped.has(id)) {
+      grouped.add(id)
+      for (const next of units.get(id) ?? []) {
+        if (next.startsWith(hub)) {
+          if (hubs.has(next)) continue
+          hubs.add(next)
+        }
+        pending.push([next, false])
+      }
     }
   }
   return result
@@ -326,7 +339,7 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
   const logged = try loggedChanges(base, options.eventLogOrigin ?? eventLogOrigin, repositories, names)
   const seeds = new Set<string>([...searchIds, ...edgeIds, ...logged.ids, ...openIds, ...base.dirty])
   const nodeIds = relatedClosure(base.collection, seeds)
-  try Console.log(`[slop.cash] delta since ${try isoAt(sinceMs)}: ${nodeIds.size} changed (search ${searchIds.size}, log ${logged.ids.size}${logged.read ? "" : " unread"}, open ${openIds.size}, dirty ${base.dirty.length}, related ${nodeIds.size - seeds.size})`)
+  try Console.log(`[slop.cash] delta since ${try isoAt(sinceMs)}: ${nodeIds.size} changed (search ${searchIds.size}, log ${logged.ids.size}${logged.read ? "" : " unread"}, open ${openIds.size}, dirty ${new Set(base.dirty).size}, related ${nodeIds.size - seeds.size})`)
   return {
     nodeIds,
     newMerged: [...newMerged.values()],
@@ -334,6 +347,6 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     leftWindow: leavingWindow(base.collection, bounds.fromMs),
     open,
     logSeq: logged.seq,
-    sources: { search: searchIds.size, log: logged.ids.size, open: openIds.size, dirty: base.dirty.length, units: nodeIds.size - seeds.size, logRead: logged.read },
+    sources: { search: searchIds.size, log: logged.ids.size, open: openIds.size, dirty: new Set(base.dirty).size, units: nodeIds.size - seeds.size, logRead: logged.read },
   } satisfies ChangedSet
 }

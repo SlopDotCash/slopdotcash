@@ -7,7 +7,7 @@ export interface LogEntry {
   readonly seq: number;
   readonly event: string;
   readonly action: string;
-  readonly repositoryNodeId: string;
+  readonly repositoryNodeId?: string;
   readonly repository: string;
   readonly itemNumber: number;
   readonly nodeIds: ReadonlyArray<string>;

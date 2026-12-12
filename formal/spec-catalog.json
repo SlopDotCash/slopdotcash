@@ -21424,7 +21424,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "cb32af5dbe2424e9e290664fab80ac1b16aa686d61ca956c13dbbdacb5e536ab",
+      "sha256": "8580f297ebacc3c9e14902a2b4456e8f66b430d6389c297df6247cc8b3e1d4ac",
       "module": "points__census",
       "stories": [
         {
