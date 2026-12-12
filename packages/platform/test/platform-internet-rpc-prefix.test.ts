@@ -1,4 +1,5 @@
 // spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+import { Request, Response } from "miniflare";
 import { describe, expect, it } from "vitest";
 import { internet } from "../src/testing/internet.ts";
 
