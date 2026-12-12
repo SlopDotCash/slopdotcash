@@ -40,6 +40,7 @@ const labelPattern = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$/u;
 const digestPattern = /^[a-f0-9]{64}$/u;
 const commitPattern = /^[0-9a-f]{40}$/u;
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 
 export interface Artifact {
   readonly sha256: string;
@@ -192,6 +193,13 @@ function object(value: unknown, name: string, keys: ReadonlyArray<string>): Shap
 function text(value: unknown, name: string, max: number): string {
   if (typeof value !== "string" || value.length < 1 || value.length > max || value.trim() !== value || /\p{Cc}/u.test(value)) reject(`${name} must be 1 to ${max} printable characters`);
   return value;
+}
+
+function repositoryPath(value: unknown, name: string): string {
+  const path = text(value, name, 201);
+  const [owner, repository] = path.split("/");
+  if (!repositoryPattern.test(path) || owner === "." || owner === ".." || repository === "." || repository === "..") reject(`${name} must name an owner/repository path`);
+  return path;
 }
 
 function label(value: unknown, name: string): string {
@@ -377,7 +385,7 @@ function scanResultOf(value: unknown): ScanResult {
     disposition: oneOf(body.disposition, "disposition", dispositions),
     policyVersion: label(body.policyVersion, "policyVersion"),
     assessed: {
-      repository: text(assessed.repository, "assessed.repository", 201),
+      repository: repositoryPath(assessed.repository, "assessed.repository"),
       commitSha,
       templateSha256: digest(assessed.templateSha256, "assessed.templateSha256"),
       inputManifestSha256: digest(assessed.inputManifestSha256, "assessed.inputManifestSha256"),
@@ -442,7 +450,7 @@ function legacyResultOf(value: unknown): LegacyResult {
     disposition: oneOf(body.disposition, "disposition", dispositions),
     policyVersion: label(body.policyVersion, "policyVersion"),
     assessed: {
-      repository: text(assessed.repository, "assessed.repository", 201),
+      repository: repositoryPath(assessed.repository, "assessed.repository"),
       commitSha: gitSha(assessed.commitSha, "assessed.commitSha"),
       templateSha256: digest(assessed.templateSha256, "assessed.templateSha256"),
       inputManifestSha256: digest(assessed.inputManifestSha256, "assessed.inputManifestSha256"),
