@@ -636,7 +636,7 @@ class ExprPrinter {
       const args = this.at("none", () => this.withIntMode("auto", () => [x, y].map((arg) => this.ex(arg, TERNARY)).join(", ")));
       return [helper("union" + index) + "(" + args + ")", ATOM, false];
     }
-    if (SET_OPS[op]) {
+    if (Object.hasOwn(SET_OPS, op)) {
       const t = resolve(this.typeOf(x.id));
       if (t.kind !== "set") return fail(`\`${op}\` is supported on sets only`);
       const { elemType, el } = setElemInfo(t);
@@ -718,7 +718,7 @@ class ExprPrinter {
       return simulatorOnly.has(op) ? this.forSimulator(op) : fail(`\`${op}\` is not in the Quint a spec may use (SPEC.md, "Supported Quint"); write it with the operators listed there`);
     const neg = negative(e);
     if (neg) return this.print(neg, slot);
-    if (BINARY[op]) return this.printBinary(op, a);
+    if (Object.hasOwn(BINARY, op)) return this.printBinary(op, a);
     const builtin = op.match(BUILTIN)?.[1];
     if (builtin === "getOr") return this.lookup(a[0], a[1], a[2]);
     if (builtin === "nthOr") return this.nthOrHelper(a[0], a[1], a[2]);

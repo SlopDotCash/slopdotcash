@@ -606,7 +606,7 @@ function createExprEmitter(ctx: EmitCtx) {
       return `${helperName(`removeAt${i}`)}(${emitExpr(a[0])}, ${emitExpr(a[1])})`;
     }
 
-    if (BINARY_OP[op]) {
+    if (Object.hasOwn(BINARY_OP, op)) {
       const compares = op === "eq" || op === "neq";
       if (compares) {
         comparable(a[0]);

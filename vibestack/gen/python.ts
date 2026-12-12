@@ -945,7 +945,7 @@ function createPyPrinter(ctx: PyModuleContext): ExprPrinter {
       ilt: "<", ilte: "<=", igt: ">", igte: ">=",
       eq: "==", neq: "!=",
     };
-    if (binOps[op]) {
+    if (Object.hasOwn(binOps, op)) {
       if (op === "eq" || op === "neq") {
         const bare = (x: Json) => x.kind === "name" && ir.variants.has(x.name) && !locals.has(x.name) && tagged(ownerOf(x.name).type);
         const lone = a.findIndex(bare);

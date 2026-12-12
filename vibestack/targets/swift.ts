@@ -680,7 +680,7 @@ export function translateNativeExpr(
         idiv: "/",
         imod: "%",
       };
-      if (op in binOps && args.length === 2) {
+      if (Object.hasOwn(binOps, op) && args.length === 2) {
         return `((${rec(args[0])}) ${binOps[op]} (${rec(args[1])}))`;
       }
       return dialect.callHelper(op, args.map((a) => rec(a)));

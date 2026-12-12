@@ -602,7 +602,7 @@ function translateSolidityExpr(
         idiv: "/",
         imod: "%",
       };
-      if (op in binOps && args.length === 2) {
+      if (Object.hasOwn(binOps, op) && args.length === 2) {
         const a = translateSolidityExpr(args[0], stateParam, interfaceName, variantToEnum, locals);
         const b = translateSolidityExpr(args[1], stateParam, interfaceName, variantToEnum, locals);
         return a && b ? `(${a} ${binOps[op]} ${b})` : undefined;
