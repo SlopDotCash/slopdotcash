@@ -8,6 +8,7 @@ import { type Choice, type Lookup, type ReferralPath, type ReferralRoute, Reject
 import { CodeFields, chooseCode } from "../client/referrals.vibe"
 import { getReferralByCode, postProjects, postReferralsCode } from "../client/refusals.vibe"
 import { lookupActor } from "../projects/github/lookup.vibe"
+import { referralCodeText } from "./codeText.ts"
 import { type GitHubLookup, githubEvidence, nameEvidence, referralCode } from "./name.vibe"
 import { ReferredProjectRoutes } from "./projects.vibe"
 import { type Followed, linkOf, send } from "./store.vibe"
@@ -135,7 +136,7 @@ effect function followLink() {
   const url = new URL(request.originalUrl)
   const path = pathOf(url.pathname)
   const safeMethod = request.method === "GET" || request.method === "HEAD"
-  const code = path === "NamedReferral" ? url.pathname.slice(linkPrefix.length).replace(/\/$/u, "") : ""
+  const code = path === "NamedReferral" ? referralCodeText(url.pathname.slice(linkPrefix.length)) : ""
   const syntaxValid = referralCode.test(code)
   const key = syntaxValid ? code.toLowerCase() : ""
   const link = try followed(safeMethod && syntaxValid ? key : undefined)
