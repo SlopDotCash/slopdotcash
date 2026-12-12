@@ -42,3 +42,12 @@ describe("decide remote commands", () => {
     expect(kind("vibestack remote gc")).toBe("allow");
   });
 });
+
+describe("shell comments", () => {
+  it("does not count commented-out redirects or deletes as writes", () => {
+    expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
+    expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
