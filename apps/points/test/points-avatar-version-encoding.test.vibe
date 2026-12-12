@@ -1,0 +1,12 @@
+// spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalAvatar } from "../src/evaluations/manifests.vibe"
+
+describe('canonical avatar urls (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")', () => {
+  it("keeps the version one parameter and drops the fragment", () => {
+    assert.strictEqual(canonicalAvatar("https://avatars.githubusercontent.com/u/1?v=4&s=64"), "https://avatars.githubusercontent.com/u/1?v=4")
+    assert.strictEqual(canonicalAvatar("https://avatars.githubusercontent.com/u/1?v=4%26s%3D9999&x=1#frag"), "https://avatars.githubusercontent.com/u/1?v=4%26s%3D9999")
+    assert.strictEqual(canonicalAvatar("https://avatars.githubusercontent.com/u/1#frag"), "https://avatars.githubusercontent.com/u/1")
+    assert.strictEqual(canonicalAvatar("https://avatars.githubusercontent.com/u/1"), "https://avatars.githubusercontent.com/u/1")
+  })
+})

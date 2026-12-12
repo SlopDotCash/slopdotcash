@@ -91,11 +91,13 @@ function canonicalGitHubUrl(value: string, paths: ReadonlyArray<string>, hash?: 
   return hash === undefined ? url.hash === "" : hash.test(url.hash)
 }
 
-function canonicalAvatar(value: string) {
+export function canonicalAvatar(value: string) {
   const url = value.length <= 512 ? parsedUrl(value) : undefined
   if (url === undefined || url.protocol !== "https:" || url.hostname !== "avatars.githubusercontent.com" || url.username !== "" || url.password !== "" || url.port !== "") return undefined
   const version = url.searchParams.get("v")
-  url.search = version === null ? "" : `v=${version}`
+  url.search = ""
+  url.hash = ""
+  if (version !== null) url.searchParams.set("v", version)
   return url.toString()
 }
 

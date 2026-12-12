@@ -672,7 +672,9 @@ export effect function actorOf(node: ActorNode | null, path: string) {
   const avatar = URL.parse(node.avatarUrl)
   if (avatar === null) throw new MergedRecordInvalid({ message: `${path}.avatarUrl must be a URL` })
   const version = avatar.searchParams.get("v")
-  avatar.search = version === null ? "" : `v=${version}`
+  avatar.search = ""
+  avatar.hash = ""
+  if (version !== null) avatar.searchParams.set("v", version)
   const kind = node.id.startsWith("BOT_") ? "Bot" : actorKinds.includes(node.__typename) ? node.__typename : "Unknown"
   return { id: node.id, login: node.login, avatarUrl: avatar.toString(), url: node.url, kind } satisfies Actor
 }
