@@ -4,10 +4,16 @@ const hex = "#(?:[\\da-f]{3,4}|[\\da-f]{6}|[\\da-f]{8})"
 const functional = "(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix|light-dark)\\("
 // CSS's named colors; `transparent` and `currentColor` name no color of their own.
 const named = "(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgr[ae]y|darkgreen|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategr[ae]y|darkturquoise|darkviolet|deeppink|deepskyblue|dimgr[ae]y|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gr[ae]y|green|greenyellow|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgr[ae]y|lightgreen|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategr[ae]y|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategr[ae]y|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)"
+const gradient = "(?:repeating-)?(?:linear|radial|conic)-gradient\\("
+// A named color as a gradient stop or a declaration value: after `(`, `,`, `:` or Tailwind's `_` for a space, and
+// never the tail of a token name (`var(--brand-blue)`) or a file name (`url(/blue.png)`).
+const stop = `(?<![a-z/-])${named}(?![a-z-])`
 // In a style, a color anywhere in a value; elsewhere a whole hex or a color function, so "#orders" and "Order #1042" pass.
+// A gradient naming its stops is a literal color too; in a class (`bg-[linear-gradient(red,blue)]`) the restricted
+// pattern below owns it, so the `[` and the type hint's `:` keep this from reporting the same class twice.
 const inStyle = new RegExp(`(?<![\\w&-])(?:${hex}\\b|${functional}|${named}(?![\\w-]))`, "i")
 const namedOnly = new RegExp(`(?<![\\w&-])(?:${named})(?![\\w-])`, "i")
-const anywhere = new RegExp(`^${hex}$|(?<![\\w&[/-])${functional}`, "i")
+const anywhere = new RegExp(`^${hex}$|(?<![\\w&[/-])${functional}|(?<![\\w&[/:-])${gradient}(?:[^()]|\\([^()]*\\))*?${stop}`, "i")
 // A style object's property that holds a color, wherever the object is declared.
 const colored = /color$|^(?:background|border|outline|boxShadow|textShadow|textDecoration|columnRule|fill|stroke)/i
 
@@ -96,7 +102,8 @@ export function designSystem<Plugin>({ tailwind, tokens, entryPoint }: { tailwin
   const extraShadows = besides(Object.keys(tokens.shadow))
   const restrict = [
     { pattern: `${variants}[a-z-]+-(?:(?:${palette})-\\d{2,3}|white|black)${opacity}`, message: `"$0" is a palette color. ${colors}` },
-    { pattern: `${variants}[a-z-]+-\\[(?:[^\\]]*(?:#[\\da-fA-F]{3,8}|${functional})[^\\]]*|(?:color:)?${named})\\]${opacity}`, message: `"$0" is an arbitrary color. ${colors}` },
+    { pattern: `${variants}[a-z-]+-\\[(?:[^\\]]*(?i:#[\\da-fA-F]{3,8}|${functional}|${gradient}[^\\]]*?${stop})[^\\]]*|(?i:(?:color:)?${named}))\\]${opacity}`, message: `"$0" is an arbitrary color. ${colors}` },
+    { pattern: `${variants}\\[(?i:(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|inline|block))?-color|outline-color|text-decoration-color|column-rule-color|caret-color|accent-color|fill|stroke|scrollbar-color):[^\\]]*(?:(?<![\\w(])#[\\da-fA-F]{3,8}|${functional}|${stop})[^\\]]*)\\]${opacity}`, message: `"$0" is an arbitrary color. ${colors}` },
     { pattern: `${variants}rounded(?:-[a-z]{1,2})?-\\[.+\\]!?$`, message: `"$0" is an arbitrary radius. ${radius}` },
     ...(extraRadii ? [{ pattern: `${variants}rounded(?:-[a-z]{1,2})?-(?:${extraRadii})!?$`, message: `"$0" is a radius the tokens do not define. ${radius}` }] : []),
     { pattern: `${variants}shadow-\\[.+\\]!?$`, message: `"$0" is an arbitrary shadow. ${shadow}` },
