@@ -728,14 +728,19 @@ export async function checkAnchorIdlDrift(
   };
 }
 
-export function parseCargoAuditJson(stdout: string): { readonly ok: boolean; readonly advisories: readonly string[] } {
+export function parseCargoAuditJson(stdout: string): {
+  readonly ok: boolean;
+  readonly advisories: readonly string[];
+  readonly warnings: readonly string[];
+} {
   const start = stdout.indexOf("{");
-  if (start < 0) return { ok: true, advisories: [] };
+  if (start < 0) return { ok: true, advisories: [], warnings: [] };
   try {
     const parsed = JSON.parse(stdout.slice(start)) as {
       vulnerabilities?: {
         list?: { advisory?: { id?: string; title?: string }; package?: { name?: string; version?: string } }[];
       };
+      warnings?: Record<string, { kind?: string; advisory?: { id?: string; title?: string } | null; package?: { name?: string; version?: string } }[]>;
     };
     const list = Array.isArray(parsed.vulnerabilities?.list) ? parsed.vulnerabilities.list : [];
     const advisories = list.map((v) => {
@@ -744,9 +749,20 @@ export function parseCargoAuditJson(stdout: string): { readonly ok: boolean; rea
       const pkg = v.package?.name ? ` (${v.package.name}@${v.package.version ?? "?"})` : "";
       return `[${id}]${pkg} ${title}`;
     });
-    return { ok: advisories.length === 0, advisories };
+    // cargo-audit groups non-vulnerability advisories under `warnings` by kind
+    // (notice, unmaintained, unsound, yanked); a yanked warning carries no advisory.
+    const warnings = Object.entries(parsed.warnings ?? {}).flatMap(([group, entries]) =>
+      (Array.isArray(entries) ? entries : []).map((w) => {
+        const kind = w.kind ?? group;
+        const id = w.advisory?.id ?? kind;
+        const title = w.advisory?.title ?? `${kind} crate`;
+        const pkg = w.package?.name ? ` (${w.package.name}@${w.package.version ?? "?"})` : "";
+        return `[${id}]${pkg} ${kind}: ${title}`;
+      }),
+    );
+    return { ok: advisories.length === 0, advisories, warnings };
   } catch {
-    return { ok: true, advisories: [] };
+    return { ok: true, advisories: [], warnings: [] };
   }
 }
 
@@ -784,6 +800,7 @@ export async function runCargoSecurityAudit(req: VerifyRequest, explicit: boolea
   }
 
   const summaries: string[] = [];
+  const details: string[] = [];
   if (denyExe) {
     const r = await runCargoCommand(["deny", "check", "advisories"], req.ownerDir, undefined, req.memory.actionSignal);
     if (!r.ok) {
@@ -805,7 +822,7 @@ export async function runCargoSecurityAudit(req: VerifyRequest, explicit: boolea
       return {
         ok: false,
         summary: `cargo-audit found ${parsed.advisories.length} advisory(ies)`,
-        detail: parsed.advisories.join("\n"),
+        detail: [...parsed.advisories, ...parsed.warnings].join("\n"),
         cacheable: false,
       };
     }
@@ -821,10 +838,13 @@ export async function runCargoSecurityAudit(req: VerifyRequest, explicit: boolea
         cacheable: false,
       };
     }
-    summaries.push("cargo-audit passed (0 advisories)");
+    summaries.push(parsed.warnings.length
+      ? `cargo-audit passed (0 vulnerabilities, ${parsed.warnings.length} warning(s))`
+      : "cargo-audit passed (0 advisories)");
+    details.push(...parsed.warnings);
   }
 
-  return { ok: true, summary: summaries.join("; "), detail: "", cacheable: true };
+  return { ok: true, summary: summaries.join("; "), detail: details.join("\n"), cacheable: true };
 }
 
 async function verifySolanaOwner(req: VerifyRequest): Promise<StageOutcome | undefined> {

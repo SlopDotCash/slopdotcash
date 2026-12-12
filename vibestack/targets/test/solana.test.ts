@@ -662,6 +662,32 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     }));
     expect(parsedAudit.ok).toBe(false);
     expect(parsedAudit.advisories[0]).toContain("RUSTSEC-2025-0001");
+    expect(parsedAudit.warnings).toEqual([]);
+
+    // cargo-audit groups notice/unmaintained/unsound/yanked advisories under
+    // `warnings` by kind; a yanked warning carries no advisory metadata.
+    const parsedWarnings = parseCargoAuditJson(JSON.stringify({
+      vulnerabilities: { found: false, count: 0, list: [] },
+      warnings: {
+        unmaintained: [{ kind: "unmaintained", advisory: { id: "RUSTSEC-2025-0002", title: "oldcrate is unmaintained" }, package: { name: "oldcrate", version: "0.2.0" } }],
+        unsound: [{ kind: "unsound", advisory: { id: "RUSTSEC-2025-0003", title: "soundcrate has an unsound API" }, package: { name: "soundcrate", version: "1.1.0" } }],
+        notice: [{ kind: "notice", advisory: { id: "RUSTSEC-2025-0004", title: "noticecrate notice" }, package: { name: "noticecrate", version: "0.3.0" } }],
+        yanked: [{ kind: "yanked", advisory: null, package: { name: "yankedcrate", version: "0.4.0" } }],
+      },
+    }));
+    expect(parsedWarnings.ok).toBe(true);
+    expect(parsedWarnings.advisories).toEqual([]);
+    expect(parsedWarnings.warnings).toEqual([
+      "[RUSTSEC-2025-0002] (oldcrate@0.2.0) unmaintained: oldcrate is unmaintained",
+      "[RUSTSEC-2025-0003] (soundcrate@1.1.0) unsound: soundcrate has an unsound API",
+      "[RUSTSEC-2025-0004] (noticecrate@0.3.0) notice: noticecrate notice",
+      "[yanked] (yankedcrate@0.4.0) yanked: yanked crate",
+    ]);
+    const parsedClean = parseCargoAuditJson(JSON.stringify({
+      vulnerabilities: { found: false, count: 0, list: [] },
+      warnings: {},
+    }));
+    expect(parsedClean).toEqual({ ok: true, advisories: [], warnings: [] });
 
     const prevPath = process.env.PATH ?? "";
     try {
@@ -680,6 +706,22 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
       const auditPass = await runAuditVerify();
       expect(auditPass?.ok, auditPass?.detail).toBe(true);
       expect(auditPass?.summary).toContain("cargo-audit");
+
+      fs.writeFileSync(
+        auditOutputFile,
+        JSON.stringify({
+          vulnerabilities: { found: false, count: 0, list: [] },
+          warnings: {
+            unmaintained: [{ kind: "unmaintained", advisory: { id: "RUSTSEC-2025-0002", title: "oldcrate is unmaintained" }, package: { name: "oldcrate", version: "0.2.0" } }],
+          },
+        }),
+        "utf8",
+      );
+      const auditWarn = await runAuditVerify();
+      expect(auditWarn?.ok, auditWarn?.detail).toBe(true);
+      expect(auditWarn?.summary).toContain("1 warning(s)");
+      expect(auditWarn?.summary).not.toContain("0 advisories");
+      expect(auditWarn?.detail).toContain("RUSTSEC-2025-0002");
 
       fs.writeFileSync(
         auditOutputFile,
