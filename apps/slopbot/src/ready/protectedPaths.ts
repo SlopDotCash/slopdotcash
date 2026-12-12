@@ -29,7 +29,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
   ...[
     ".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "jenkinsfile", "appveyor.yml", ".appveyor.yml",
     "bitbucket-pipelines.yml", ".drone.yml", ".woodpecker.yml", ".woodpecker.yaml", "cloudbuild.yaml",
-    "cloudbuild.yml", ".pre-commit-config.yaml", ".pre-commit-config.yml", ".gitmodules",
+    "cloudbuild.yml", "cloudbuild.json", ".pre-commit-config.yaml", ".pre-commit-config.yml", ".gitmodules",
   ].map((name) => [name, ci] as const),
   ...[
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc",
@@ -37,9 +37,9 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     "deno.lock", "cargo.toml", "cargo.lock", "go.mod", "go.sum", "go.work", "go.work.sum", "pipfile", "pipfile.lock",
     "pyproject.toml", "poetry.lock", "uv.lock", "setup.py", "setup.cfg", "gemfile", "gemfile.lock", "gems.rb", "gems.locked", "composer.json",
     "composer.lock", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts",
-    "gradle.lockfile", "libs.versions.toml", "packages.lock.json", "directory.packages.props", "mix.exs", "mix.lock",
+    "gradle.lockfile", "libs.versions.toml", "packages.lock.json", "directory.packages.props", "nuget.config", "mix.exs", "mix.lock",
     "package.swift", "package.resolved", "podfile", "podfile.lock", "pubspec.yaml", "pubspec.lock", "flake.nix",
-    "flake.lock", "vcpkg.json", "conanfile.txt", "conanfile.py",
+    "flake.lock", "vcpkg.json", "vcpkg-configuration.json", "conanfile.txt", "conanfile.py",
   ].map((name) => [name, dependencies] as const),
   ...["foundry.toml", "anchor.toml", "remappings.txt"].map((name) => [name, payments] as const),
   ...[
