@@ -8,3 +8,9 @@ describe("stripJsonc", () => {
     expect(JSON.parse(stripJsonc('{"tasks":{"build":{"env":["A,]"]}},}'))).toEqual({ tasks: { build: { env: ["A,]"] } } });
   });
 });
+
+describe("stripJsonc BOM (run266)", () => {
+  it("reads a BOM-prefixed turbo.jsonc", () => {
+    expect(JSON.parse(stripJsonc("\uFEFF{\"tasks\":{\"build\":{},},}"))).toEqual({ tasks: { build: {} } });
+  });
+});
