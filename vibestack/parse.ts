@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isExcludedSpecPath, loadConfig } from "./config.ts";
 import { BUILTINS, LIST_HELPERS } from "./gen/print.ts";
-import { plainText, scanSpec } from "./scan.ts";
+import { headingOf, plainText, scanSpec } from "./scan.ts";
 import type { Input } from "./action.ts";
 
 /** `defs` are the rule's top-level definitions and types; `locals` the names it binds inside a definition (`val x = …` in a body). */
@@ -158,7 +158,7 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
       if (!rule) throw new Error(`${file}:${i + 1}: a quint block must sit under a ### rule`);
       quint = true;
     } else if (kind === "story") {
-      story = { title: text.slice(3).trim(), line: i + 1, prose: "" };
+      story = { title: headingOf(text)?.title ?? "", line: i + 1, prose: "" };
       // The ledger records a story under its title, so a second one would share its entry.
       const twin = storyByTitle.get(story.title);
       if (twin) throw new Error(`${file}:${i + 1}: duplicate story "${story.title}" (also at line ${twin.line}); give each ## heading its own title`);
@@ -166,7 +166,7 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
       stories.push(story);
       rule = undefined;
     } else if (kind === "rule") {
-      rule = { key: `${story?.title ?? ""} / ${text.slice(4).trim()}`, story: story?.title ?? "", line: i + 1, prose: "", code: "", defs: [], locals: [] };
+      rule = { key: `${story?.title ?? ""} / ${headingOf(text)?.title ?? ""}`, story: story?.title ?? "", line: i + 1, prose: "", code: "", defs: [], locals: [] };
       if (ruleKeys.has(rule.key)) throw new Error(`${file}:${i + 1}: duplicate rule "${rule.key}"`);
       ruleKeys.add(rule.key);
       rules.push(rule);
