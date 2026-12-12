@@ -1093,6 +1093,28 @@ function hasForbidUnsafeCode(code: readonly RustToken[]): boolean {
   return false;
 }
 
+function rustAllowArgs(attr: readonly RustToken[]): RustToken[][] {
+  const name = attr[0]?.text;
+  if (attr[1]?.text !== "(") return [];
+  const end = findBalancedEnd(attr, 1, "(", ")");
+  if (name === "allow") return [attr.slice(2, end)];
+  if (name !== "cfg_attr") return [];
+  const args: RustToken[][] = [];
+  let depth = 0;
+  let start = 2;
+  for (let i = 2; i < end; i += 1) {
+    const text = attr[i]!.text;
+    if (text === "(" || text === "[" || text === "{") depth += 1;
+    else if (text === ")" || text === "]" || text === "}") depth -= 1;
+    else if (text === "," && depth === 0) {
+      args.push(attr.slice(start, i));
+      start = i + 1;
+    }
+  }
+  args.push(attr.slice(start, end));
+  return args.slice(1).flatMap(rustAllowArgs);
+}
+
 function checkRustAttributes(
   code: readonly RustToken[],
   comments: ReadonlyMap<number, string[]>,
@@ -1105,29 +1127,27 @@ function checkRustAttributes(
     const bracketIdx = isInner ? i + 2 : i + 1;
     if (code[bracketIdx]?.text !== "[") continue;
     const bracketEnd = findBalancedEnd(code, bracketIdx, "[", "]");
-    const attrName = code[bracketIdx + 1]?.text;
-    if (attrName !== "allow") continue;
-
-    const slice = code.slice(bracketIdx + 2, bracketEnd);
-    const joined = slice.map((t) => t.text).join("");
     const line = code[i]!.line;
-    if (/\bunsafe_code\b/.test(joined)) {
-      issues.push({
-        rule: "rust/unsafe",
-        file: rel,
-        line,
-        message: "#[allow(unsafe_code)] is forbidden in src/",
-      });
-    }
-    if (/\bclippy::(?:unwrap_used|expect_used|panic)\b/.test(joined)) {
-      const hasAttrReason = /\breason\s*=/.test(joined);
-      if (!hasAttrReason && !hasReasonComment(comments, line)) {
+    for (const slice of rustAllowArgs(code.slice(bracketIdx + 1, bracketEnd))) {
+      const joined = slice.map((t) => t.text).join("");
+      if (/\bunsafe_code\b/.test(joined)) {
         issues.push({
-          rule: "rust/hygiene",
+          rule: "rust/unsafe",
           file: rel,
           line,
-          message: "#[allow(clippy::unwrap_used|expect_used|panic)] requires a reason (reason = \"...\" or // -- <reason>)",
+          message: "#[allow(unsafe_code)] is forbidden in src/",
         });
+      }
+      if (/\bclippy::(?:unwrap_used|expect_used|panic)\b/.test(joined)) {
+        const hasAttrReason = /\breason\s*=/.test(joined);
+        if (!hasAttrReason && !hasReasonComment(comments, line)) {
+          issues.push({
+            rule: "rust/hygiene",
+            file: rel,
+            line,
+            message: "#[allow(clippy::unwrap_used|expect_used|panic)] requires a reason (reason = \"...\" or // -- <reason>)",
+          });
+        }
       }
     }
   }
@@ -1330,12 +1350,13 @@ function lintRustFile(
     const tok = code[i]!;
 
     if (isSrc) {
-      if (tok.text === "unsafe" && ["{", "fn", "impl", "trait"].includes(code[i + 1]?.text ?? "")) {
+      const afterUnsafe = code[i + 1]?.text ?? "";
+      if (tok.text === "unsafe" && ["{", "fn", "impl", "trait", "extern", "("].includes(afterUnsafe)) {
         issues.push({
           rule: "rust/unsafe",
           file: rel,
           line: tok.line,
-          message: `unsafe ${code[i + 1]!.text} is forbidden in src/`,
+          message: afterUnsafe === "(" ? "unsafe attribute is forbidden in src/" : `unsafe ${afterUnsafe} is forbidden in src/`,
         });
       }
       if (
