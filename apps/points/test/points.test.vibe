@@ -996,6 +996,21 @@ import { seededGithub, slopbotFake } from fakes
     net.reply(trajectoryUrl, { json: record }, { text: "This artifact is a placeholder for the trajectory that will be uploaded later on.", headers: { "content-type": "text/plain" } })
     net.reply(attachment, { status: 302, headers: { location: "https://objects.githubusercontent.com/github-production-user-asset/evidence" } }, { status: 302, headers: { location: "https://evil.example/evidence" } }, { status: 503 }, media(gif("still"), "image/gif"))
     net.reply("https://objects.githubusercontent.com/github-production-user-asset/evidence", media(gif("still"), "image/gif"))
+    const release = "https://github.com/ada/widgets/releases/download/pr-evidence"
+    const report = new TextEncoder().encode([
+      "<!doctype html>",
+      "<html><head><title>Coverage report</title></head><body>",
+      "<h1>Coverage summary for the changed modules</h1>",
+      "<p>Statements 1842 of 1900 covered, branches 640 of 700 covered, functions 210 of 220 covered.</p>",
+      "<p>Uncovered lines are listed per file in the detailed tables below this summary section.</p>",
+      "</body></html>",
+      "",
+    ].join("\n"))
+    const htmlReply = { bytes: report, headers: { "content-type": "text/html; charset=utf-8", "content-length": String(report.length) } }
+    net.reply(`${release}/coverage.html`, htmlReply)
+    net.reply(`${release}/before.png`, htmlReply)
+    net.reply(`${release}/backend.log`, htmlReply)
+    net.reply(`${release}/trivial.html`, { text: "<html><body>hi</body></html>\n", headers: { "content-type": "text/html" } })
     provide outboundVia(net.fetcher), webCrypto {
       effect function statuses(body: string, rows: ReadonlyArray<{ readonly id: string; readonly label: string }>, retries = 0) {
         const verified = try verifyReferencedArtifacts(body, rows, { repositories: ["ada/widgets"], token, contentDigestLimitBytes: 1024 * 1024, transientRetries: retries, transientRetryDelayMs: 0 })
@@ -1012,6 +1027,13 @@ import { seededGithub, slopbotFake } from fakes
       const redirected = try statuses(afterBody, after)
       const untrusted = try statuses(afterBody, after)
       const retried = try statuses(afterBody, after, 1)
+      const domain = [{ id: "domain-artifacts", label: "Domain artifacts" }]
+      const html = [
+        ...(try statuses(`<!-- evidence-row:domain-artifacts -->\n[Coverage](${release}/coverage.html)`, domain)),
+        ...(try statuses(`<!-- evidence-row:before-screenshots -->\n![Before](${release}/before.png)`, before)),
+        ...(try statuses(`<!-- evidence-row:backend-logs -->\n[Logs](${release}/backend.log)`, [{ id: "backend-logs", label: "Backend logs" }])),
+        ...(try statuses(`<!-- evidence-row:domain-artifacts -->\n[Trivial](${release}/trivial.html)`, domain)),
+      ]
       try same({
         screenshots,
         animations,
@@ -1019,6 +1041,7 @@ import { seededGithub, slopbotFake } from fakes
         redirected,
         untrusted,
         retried,
+        html,
         plan: planReferencedArtifacts(`${beforeBody}\n\n${afterBody}\n[again](${attachment})`, [...before, ...after], { repositories: ["ada/widgets"] }),
         credentials: net.seen.filter((request) => request.url.includes("objects.githubusercontent.com") || request.url === attachment).map((request) => [new URL(request.url).hostname, request.authorized]).slice(-5),
         unexpected: net.unexpected,
@@ -1029,6 +1052,7 @@ import { seededGithub, slopbotFake } from fakes
         redirected: ["ok"],
         untrusted: ["artifact-untrusted-redirect"],
         retried: ["ok"],
+        html: ["ok", "artifact-html", "artifact-html", "artifact-invalid"],
         plan: { referenceCount: 2, uniqueArtifactCount: 2 },
         credentials: [["github.com", true], ["objects.githubusercontent.com", false], ["github.com", true], ["github.com", true], ["github.com", true]],
         unexpected: [],
