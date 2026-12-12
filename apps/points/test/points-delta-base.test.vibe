@@ -1,6 +1,8 @@
 import { assert, expect, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
 import type { Collection } from "../src/collect/run/pipeline.vibe"
-import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import { type CollectionBaseFile, type BaseRun, baseUsable, collectionBaseFormat, decodeBase, encodeBase, readBaseFromEnv, writeBaseToEnv } from "../src/collect/base/base.vibe"
 
 const day = 24 * 60 * 60 * 1000
 const lastFullAt = "2026-12-01T00:00:00.000Z"
@@ -30,7 +32,7 @@ const run = (now: number, over: Partial<BaseRun> = {}): BaseRun => ({ now, codeD
 const base = { ...meta, format: collectionBaseFormat, collection } satisfies CollectionBaseFile
 
 it.effect('A saved collection decodes to the same values, with Maps and Sets restored (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const decoded = try decodeBase(encodeBase(collection, meta))
+  const decoded = try decodeBase(try encodeBase(collection, meta))
   const { collection: read, ...fields } = decoded
   try Effect.try(() => {
     assert.deepStrictEqual(fields, { ...meta, format: collectionBaseFormat })
@@ -41,17 +43,38 @@ it.effect('A saved collection decodes to the same values, with Maps and Sets res
 
 it.effect('Encoding is the same whatever order Maps and Sets were filled in (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
   const other = { ...collection, bans: new Map([["ada", "abuse"], ["zed", "spam"]]) } as unknown as Collection
-  try Effect.try(() => assert.strictEqual(encodeBase(other, meta), encodeBase(collection, meta)))
+  const left = try encodeBase(other, meta)
+  const right = try encodeBase(collection, meta)
+  try Effect.try(() => assert.strictEqual(left, right))
 })
 
 it.effect('A file of another format or shape is refused (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const encoded = encodeBase(collection, meta)
+  const encoded = try encodeBase(collection, meta)
   const failures: string[] = []
   for (const source of ['{"format":"x"}', "not json", encoded.replace('"mode":"delta"', '"mode":"sometimes"'), encoded.replace('"eventLogSeq":42', '"eventLogSeq":-1')]) {
     const exit = try Effect.exit(decodeBase(source))
     failures.push(Exit.isFailure(exit) && String(exit.cause).includes("BaseRefused") ? "refused" : "accepted")
   }
   try Effect.try(() => assert.deepStrictEqual(failures, ["refused", "refused", "refused", "refused"]))
+})
+
+it.effect('A collection that would not survive the round trip is refused when it is saved (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, [undefined], new Map([["k", undefined]]), new Set([undefined]), { "$map": [] }, { "$set": [1] }, 10n, Object.create({ inherited: 1 })]
+  const outcomes: string[] = []
+  for (const item of lossy) {
+    const exit = try Effect.exit(encodeBase({ ...collection, work: item } as unknown as Collection, meta))
+    outcomes.push(Exit.isFailure(exit) && String(exit.cause).includes("BaseRefused") ? "refused" : "saved")
+  }
+  const plain = try Effect.exit(encodeBase({ ...collection, work: { null: null, zero: 0, nested: [{ a: 1 }] } } as unknown as Collection, meta))
+  try Effect.try(() => {
+    assert.deepStrictEqual(outcomes, lossy.map(() => "refused"))
+    assert.isTrue(Exit.isSuccess(plain))
+  })
+})
+
+it('A base whose last full read is in the future is not used (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
+  assert.deepStrictEqual(baseUsable(base, run(lastFullMs - 1000)), { usable: false, reason: "last full read is in the future" })
+  assert.deepStrictEqual(baseUsable(base, run(lastFullMs)), { usable: true })
 })
 
 it('A base is used only while it is under 8 days old and every digest matches (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
@@ -61,4 +84,34 @@ it('A base is used only while it is under 8 days old and every digest matches (s
   assert.deepStrictEqual(baseUsable(base, run(now, { codeDigest: "code-2" })), { usable: false, reason: "code changed" })
   assert.deepStrictEqual(baseUsable(base, run(now, { rulesDigest: "rules-2" })), { usable: false, reason: "rules changed" })
   assert.deepStrictEqual(baseUsable(base, run(now, { registryDigest: "registry-2" })), { usable: false, reason: "registry changed" })
+})
+
+effect function readFrom(path: string) {
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_BASE: path })) {
+    return try readBaseFromEnv()
+  }
+}
+
+effect function writeTo(path: string) {
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_BASE_OUT: path })) {
+    try writeBaseToEnv({ ...meta, format: collectionBaseFormat, collection })
+  }
+}
+
+it.live('A missing base file is no base, and a written base is read back (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const directory = try fs.makeTempDirectoryScoped()
+      const path = `${directory}/nested/base.json`
+      const missing = try readFrom(path)
+      try writeTo(path)
+      const read = try readFrom(path)
+      try Effect.try(() => {
+        assert.isUndefined(missing)
+        assert.strictEqual(read?.codeDigest, "code-1")
+        expect(read?.collection).toEqual(collection)
+      })
+    })
+  }
 })
