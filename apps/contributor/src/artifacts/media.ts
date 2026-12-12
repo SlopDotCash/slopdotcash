@@ -266,7 +266,7 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       width = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
       height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
-      if (hasStill) return null;
+      if (hasFrame) return null;
       hasStill = true;
       hasFrame = true;
       const bits = view.getUint32(dataStart + 1, true);
@@ -274,7 +274,7 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       height = ((bits >>> 14) & 0x3fff) + 1;
       hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
-      if (hasStill) return null;
+      if (hasFrame) return null;
       hasStill = true;
       hasFrame = true;
       width = (at(6) | (at(7) << 8)) & 0x3fff;

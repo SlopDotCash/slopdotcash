@@ -36,6 +36,10 @@ function vp8(width: number, height: number): Uint8Array {
   return chunk("VP8 ", payload);
 }
 
+function anmf(): Uint8Array {
+  return chunk("ANMF", new Uint8Array(300));
+}
+
 function vp8x(width: number, height: number): Uint8Array {
   const payload = new Uint8Array(10);
   payload[4] = (width - 1) & 0xff;
@@ -53,5 +57,6 @@ describe('WebP frame chunks (spec/contributor/artifactTransport.md, "Each reques
     expect(mediaKind(webp([vp8(320, 180), vp8(4000, 3000)]), true)).toBeNull();
     expect(mediaKind(webp([vp8(320, 180), vp8x(4000, 3000)]), true)).toBeNull();
     expect(mediaKind(webp([vp8x(640, 360), vp8x(4000, 3000), vp8(640, 360)]), true)).toBeNull();
+    expect(mediaKind(webp([vp8x(640, 360), anmf(), vp8(4000, 3000)]), true)).toBeNull();
   });
 });

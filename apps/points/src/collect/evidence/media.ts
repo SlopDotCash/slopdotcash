@@ -417,7 +417,7 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       width = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
       height = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
-      if (hasStill) return none();
+      if (hasFrame) return none();
       hasStill = true;
       hasFrame = true;
       const bits = le32(bytes, dataStart + 1);
@@ -425,7 +425,7 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       height = Math.floor(bits / 16384) % 16384 + 1;
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
-      if (hasStill) return none();
+      if (hasFrame) return none();
       hasStill = true;
       hasFrame = true;
       width = le16(bytes, dataStart + 6) % 16384;
