@@ -34,7 +34,8 @@ export const approvalScoringEndsAt = 1790812800000;
 /** @throws {never} */
 export function isStrippedMarkup(code: number): boolean {
   return code === 35 || code === 42 || code === 95 || code === 62 || code === 96 || code === 126 || code === 91
-    || code === 93 || code === 40 || code === 41 || code === 33 || code === 45;
+    || code === 93 || code === 40 || code === 41 || code === 33 || code === 45 || code === 173
+    || (code >= 8203 && code <= 8205) || code === 8288 || code === 65279;
 }
 
 /** @throws {never} */
