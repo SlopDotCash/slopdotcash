@@ -352,3 +352,15 @@ describe("bounded package concurrency for the tests stage", () => {
     expect(finished).toEqual([1, 2, 3]);
   });
 });
+
+describe("pool with a NaN concurrency", () => {
+  it("still runs every item instead of resolving to holes", async () => {
+    let ran = 0;
+    const work = async (n: number) => {
+      ran++;
+      return n * 2;
+    };
+    expect(await pool([1, 2, 3], work, Number.NaN)).toEqual([2, 4, 6]);
+    expect(ran).toBe(3);
+  });
+});
