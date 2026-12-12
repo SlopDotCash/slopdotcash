@@ -2,7 +2,20 @@
 import { Arbitrary } from "effect";
 import { type Contract, contract } from "vibestack/testing";
 
-const shown = (value: unknown) => String(JSON.stringify(value, (_key, part: unknown) => (typeof part === "bigint" ? `${part}n` : part)));
+function tagged(value: unknown): unknown {
+  if (typeof value === "bigint") return { $bigint: String(value) };
+  if (value === undefined) return { $undefined: true };
+  if (typeof value === "number" && !Number.isFinite(value)) return { $number: String(value) };
+  if (Object.is(value, -0)) return { $number: "-0" };
+  if (value instanceof Date) return { $date: value.toISOString() };
+  if (value instanceof Map) return { $map: [...value].map(([key, entry]) => [tagged(key), tagged(entry)]) };
+  if (value instanceof Set) return { $set: [...value].map(tagged) };
+  if (Array.isArray(value)) return value.map(tagged);
+  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry)]));
+  return value;
+}
+
+export const shown = (value: unknown) => String(JSON.stringify(tagged(value)));
 
 export function vectors<I, O>(cases: ReadonlyArray<readonly [I, O]>, run: (input: I) => O): Contract<ReadonlyArray<readonly [I, O]>, string[]> {
   return contract({
