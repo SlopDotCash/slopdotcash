@@ -307,7 +307,6 @@ function boundRowBlock(block: string): string {
     }
     if (detailsDepth === 0 && /^#/.test(trimmed)) break;
     if (/<!--\s*evidence-row:/i.test(trimmed)) break;
-    if (detailsDepth === 0 && /^[-*]\s/.test(line) && !/^\s/.test(line)) break;
     out.push(line);
     detailsDepth += (line.match(/<details\b/gi) ?? []).length;
     detailsDepth -= (line.match(/<\/details>/gi) ?? []).length;

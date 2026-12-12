@@ -48,3 +48,23 @@ test("planArtifacts still stops at a blank line after a single-line closed <deta
 
   expect(planned.references.map((ref) => ref.url)).toEqual([logUrl]);
 });
+
+test("planArtifacts keeps a top-level bullet list under a row label", () => {
+  const body = [
+    "- <!-- evidence-row:backend-logs -->Backend logs:",
+    `- [server log](${logUrl})`,
+    `* [worker log](${bulletUrl})`,
+    "",
+    `Unrelated link outside row: ${trailingUrl}`,
+  ].join("\n");
+
+  const selection = {
+    body,
+    rows: [{ id: "backend-logs", label: "Backend logs" }],
+    uploadsOnly: false,
+    repositories: ["SlopDotCash/slopdotcash"],
+  };
+
+  expect(planArtifacts(selection).references.map((ref) => ref.url)).toEqual([logUrl, bulletUrl]);
+  expect(planCounts(selection)).toEqual({ referenceCount: 2, uniqueArtifactCount: 2 });
+});

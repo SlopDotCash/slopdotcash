@@ -38,3 +38,17 @@ test("extractEvidenceRows still stops after a single-line closed <details> block
   const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
   expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl]);
 });
+
+test("extractEvidenceRows keeps a top-level bullet list under a row label", () => {
+  const body = [
+    "- <!-- evidence-row:backend-logs -->Backend logs:",
+    `- [server log](${logUrl})`,
+    `* [worker log](${bulletUrl})`,
+    "",
+    `Unrelated link outside row: ${trailingUrl}`,
+  ].join("\n");
+
+  const rowText = extractEvidenceRows(body).get("backend-logs") ?? "";
+  const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
+  expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl, bulletUrl]);
+});
