@@ -273,11 +273,19 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** A command's file operands: words that are not options, and every word after `--`, even one that starts with a dash. */
+const operands = (words: string[]): string[] => {
+  const at = words.indexOf("--");
+  return at === -1
+    ? words.filter((word) => !word.startsWith("-"))
+    : [...words.slice(0, at).filter((word) => !word.startsWith("-")), ...words.slice(at + 1)];
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? operands(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
@@ -290,7 +298,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+    return operands(args).map((target) => path.resolve(base, target));
   });
 }
 
