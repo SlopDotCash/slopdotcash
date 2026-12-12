@@ -702,8 +702,19 @@ export function appScript(root: string): "start" | "dev" | undefined {
 
 /** A terminal colour code, which development servers print around their address. */
 export const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
-/** The address a development server says it serves at, in a line it printed. @throws {never} */
-export const servedAt = (line: string) => line.replace(COLOUR, "").match(/https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+[^\s]*/)?.[0]?.replace(/[.,;:)\]"'>]+$/, "");
+/** A terminal hyperlink wrapper (OSC 8), which some servers print around their address. */
+const HYPERLINK = new RegExp(`${String.fromCharCode(27)}\\]8;;[^\u0007${String.fromCharCode(27)}]*(?:\u0007|${String.fromCharCode(27)}\\\\)`, "g");
+/**
+ * The address a development server says it serves at, in a line it printed. A wildcard bind (`0.0.0.0`, `[::]`,
+ * as `python3 -m http.server` and `uvicorn --host 0.0.0.0` print) is read as the loopback it also answers on, and
+ * a portless address is the default port's. A host that merely starts with a local name, or a local name in the
+ * userinfo of another host, is not this machine. @throws {never}
+ */
+export const servedAt = (line: string) => line.replace(COLOUR, "").replace(HYPERLINK, "")
+  .match(/https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|\[::\])(?::\d+(?![\d@])|(?=[/?#\s]|$|[.,;:)\]"'>](?:\s|$)))[^\s]*/i)?.[0]
+  ?.replace(/[.,;:)\]"'>]+$/, "")
+  .replace(/^(https?:\/\/)0\.0\.0\.0(?=[:/?#]|$)/i, "$1127.0.0.1")
+  .replace(/^(https?:\/\/)\[::\](?=[:/?#]|$)/i, "$1[::1]");
 
 /** `run()`, or what it returned the last time for the same fingerprint, if `keep` kept it then (cache.ts). */
 export type Remember = <T>(fingerprint: string, run: () => Promise<T>, keep: (result: T) => boolean) => Promise<T>;
