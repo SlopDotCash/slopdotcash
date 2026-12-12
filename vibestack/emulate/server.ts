@@ -532,9 +532,54 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
+/** Close codes RFC 6455 §7.4 allows on the wire (1004/1005/1006/1015 are reserved and must never be sent). */
+function isValidWsCloseCode(code: number): boolean {
+  return (
+    code === 1000 ||
+    code === 1001 ||
+    code === 1002 ||
+    code === 1003 ||
+    code === 1007 ||
+    code === 1008 ||
+    code === 1009 ||
+    code === 1010 ||
+    code === 1011 ||
+    code === 1012 ||
+    code === 1013 ||
+    code === 1014 ||
+    (code >= 3000 && code <= 4999)
+  );
+}
+
+// ignoreBOM keeps a leading U+FEFF: validation must not alter valid text.
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** Decode a text message / close reason, or null when the bytes are not valid UTF-8 (RFC 6455 §8.1). */
+function decodeWsUtf8(payload: Buffer): string | null {
+  try {
+    return strictUtf8Decoder.decode(payload);
+  } catch {
+    return null;
+  }
+}
+
+/** Longest prefix of `reason` whose UTF-8 form fits a close frame (125-byte control payload minus the 2-byte code). */
+function truncateWsCloseReason(reason: string): string {
+  if (Buffer.byteLength(reason, "utf8") <= 123) return reason;
+  let out = "";
+  let bytes = 0;
+  for (const char of reason) {
+    const charBytes = Buffer.byteLength(char, "utf8");
+    if (bytes + charBytes > 123) break;
+    out += char;
+    bytes += charBytes;
+  }
+  return out;
+}
+
 function buildWsClosePayload(code?: number, reason?: string): Buffer {
   if (code === undefined) return Buffer.alloc(0);
-  const reasonBuf = reason ? Buffer.from(reason, "utf8") : Buffer.alloc(0);
+  const reasonBuf = reason ? Buffer.from(truncateWsCloseReason(reason), "utf8") : Buffer.alloc(0);
   const out = Buffer.alloc(2 + reasonBuf.byteLength);
   out.writeUInt16BE(code, 0);
   reasonBuf.copy(out, 2);
@@ -644,11 +689,17 @@ export function acceptWebSocket(
           : Buffer.isBuffer(payload)
             ? payload
             : Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
+      if (buf.byteLength > 125) {
+        throw new Error("Invalid WebSocket ping: control frame payload must not exceed 125 bytes");
+      }
       writeFrame(0x9, buf);
     },
     close(code = 1000, reason = ""): void {
+      if (!isValidWsCloseCode(code)) {
+        throw new Error(`Invalid WebSocket close code: ${code} must not be sent in a close frame`);
+      }
       if (!open) return;
-      failClose(code, reason);
+      failClose(code, truncateWsCloseReason(reason));
     },
   };
 
@@ -705,6 +756,10 @@ export function acceptWebSocket(
         failClose(1009, "frame_too_large");
         return;
       }
+      if ((lenCode === 126 && payloadLen < 126) || (lenCode === 127 && payloadLen < 65_536)) {
+        failClose(1002, "non_minimal_length");
+        return;
+      }
       if (opcode >= 0x8 && (!fin || payloadLen > 125)) {
         failClose(1002, "invalid_control_frame");
         return;
@@ -730,8 +785,20 @@ export function acceptWebSocket(
       pending = frameEnd === pending.byteLength ? Buffer.alloc(0) : pending.subarray(frameEnd);
 
       if (opcode === 0x8) {
+        if (payload.byteLength === 1) {
+          failClose(1002, "invalid_close_payload");
+          return;
+        }
         const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
-        const closeReason = payload.byteLength > 2 ? payload.subarray(2).toString("utf8") : "";
+        if (closeCode !== 1005 && !isValidWsCloseCode(closeCode)) {
+          failClose(1002, "invalid_close_code");
+          return;
+        }
+        const closeReason = payload.byteLength > 2 ? decodeWsUtf8(payload.subarray(2)) : "";
+        if (closeReason === null) {
+          failClose(1007, "invalid_utf8");
+          return;
+        }
         failClose(closeCode === 1005 ? 1000 : closeCode, closeReason);
         return;
       }
@@ -748,8 +815,14 @@ export function acceptWebSocket(
           return;
         }
         if (fin) {
-          if (opcode === 0x1) dispatchCallback(options?.onText?.(payload.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(payload, handle));
+          if (opcode === 0x1) {
+            const text = decodeWsUtf8(payload);
+            if (text === null) {
+              failClose(1007, "invalid_utf8");
+              return;
+            }
+            dispatchCallback(options?.onText?.(text, handle));
+          } else dispatchCallback(options?.onBinary?.(payload, handle));
         } else {
           if (payload.byteLength > maxBufferBytes) {
             failClose(1009, "message_too_large");
@@ -778,8 +851,14 @@ export function acceptWebSocket(
           fragmentOpcode = null;
           fragmentChunks = [];
           fragmentBytes = 0;
-          if (resolvedOpcode === 0x1) dispatchCallback(options?.onText?.(full.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(full, handle));
+          if (resolvedOpcode === 0x1) {
+            const text = decodeWsUtf8(full);
+            if (text === null) {
+              failClose(1007, "invalid_utf8");
+              return;
+            }
+            dispatchCallback(options?.onText?.(text, handle));
+          } else dispatchCallback(options?.onBinary?.(full, handle));
         }
         continue;
       }
