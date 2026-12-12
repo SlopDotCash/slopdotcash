@@ -1219,6 +1219,21 @@ effect function planSolanaResolutions(config: SolanaLedgerConfig) {
   return { entries: entries.sort((left, right) => left.id - right.id), accepted } satisfies PlannedSolanaResolutions
 }
 
+effect function recheckSolanaOne(config: SolanaLedgerConfig, sendConfig: SendConfig, chain: SolanaChain, row: ParkedEntry) {
+  const entry = { id: row.deposit_id, refund: row.refund === 1 } satisfies SendEntry
+  const open = (try chain.deposit(entry.id)).deposit !== null
+  const free = !open || (try chain.probe(entry)) === "ok"
+  const release = canReleaseParked({ ...initial, config: sendConfig, parked: true, parks: 1, stuck: !free, everStuck: true, records: { storedMatches: true, stillOpen: open } }, worker)
+  if (free && !release) throw refused("A parked deposit may be released only in a live run with the key")
+  const at = try isoNow()
+  try (try D1).run(sql`UPDATE submission_fee_parked
+      SET checked_at = ${at}, checks = checks + 1, released_at = CASE WHEN ${release ? 1 : 0} = 1 THEN ${at} ELSE NULL END
+    WHERE network = ${config.network} AND deposit_id = ${entry.id} AND released_at IS NULL`)
+  if (!release) return 0
+  try Effect.logInfo("submission_fee_unparked", { network: config.network, depositId: entry.id, reason: open ? "payout_would_succeed" : "no_longer_open" })
+  return 1
+}
+
 effect function recheckSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, chain: SolanaChain) {
   if (chain.address() === null) return 0
   const before = new Date((try Clock.currentTimeMillis) - parkedRecheckMs).toISOString()
@@ -1227,18 +1242,17 @@ effect function recheckSolana(config: SolanaLedgerConfig, sendConfig: SendConfig
     ORDER BY checked_at, deposit_id LIMIT ${parkedChecksPerRun}`)
   let released = 0
   for (const row of waiting) {
-    const entry = { id: row.deposit_id, refund: row.refund === 1 } satisfies SendEntry
-    const open = (try chain.deposit(entry.id)).deposit !== null
-    const free = !open || (try chain.probe(entry)) === "ok"
-    const release = canReleaseParked({ ...initial, config: sendConfig, parked: true, parks: 1, stuck: !free, everStuck: true, records: { storedMatches: true, stillOpen: open } }, worker)
-    if (free && !release) throw refused("A parked deposit may be released only in a live run with the key")
-    const at = try isoNow()
-    try (try D1).run(sql`UPDATE submission_fee_parked
-        SET checked_at = ${at}, checks = checks + 1, released_at = CASE WHEN ${release ? 1 : 0} = 1 THEN ${at} ELSE NULL END
-      WHERE network = ${config.network} AND deposit_id = ${entry.id} AND released_at IS NULL`)
-    if (!release) continue
-    released += 1
-    try Effect.logInfo("submission_fee_unparked", { network: config.network, depositId: entry.id, reason: open ? "payout_would_succeed" : "no_longer_open" })
+    // As in the EVM recheck: a throwing row is stamped and rotated, never left at the head of
+    // the queue blocking every later release. The release refusal stays fatal.
+    released += recheckSolanaOne(config, sendConfig, chain, row) catch effect (error) => {
+      if (error._tag === "SubmissionFeeRefused") throw error
+      try Effect.logWarning("submission_fee_parked_recheck_failed", { network: config.network, depositId: row.deposit_id })
+      const at = try isoNow()
+      try (try D1).run(sql`UPDATE submission_fee_parked
+          SET checked_at = ${at}, checks = checks + 1
+        WHERE network = ${config.network} AND deposit_id = ${row.deposit_id} AND released_at IS NULL`)
+      return 0
+    }
   }
   return released
 }
