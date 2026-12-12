@@ -426,7 +426,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const fundingChanged = try revise(steward, id, {
       manifest: {
         ...after.manifest,
-        funding: { ...(field(after.manifest, "funding") as Record<string, unknown>), disclosure: "Changed funding disclosure." },
+        funding: { ...(field(after.manifest, "funding") as Record<string, unknown>), addresses: [{ network: "ethereum", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null }] },
         reward: { ...rewardOf(after.manifest), monthlyCapMinor: "3000000000", monthlyCapDisplay: "$3,000" },
       },
       expectedRevision: after.revision,
