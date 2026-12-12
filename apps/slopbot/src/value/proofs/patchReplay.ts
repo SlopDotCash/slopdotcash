@@ -291,7 +291,7 @@ export function hasSubmittedPostimages(source: string, hunks: Hunk[]): boolean {
     //@ decreases hunks.length - i
     const hunk = hunks[i];
     if (hunk.after.length === 0) {
-      if (hunk.newCount !== 0 || hunk.newStart > starts.length) return false;
+      if (hunk.newCount !== 0 || hunk.newStart > starts.length || (hunk.newStart === 0 && source !== "")) return false;
       i = i + 1;
       continue;
     }
