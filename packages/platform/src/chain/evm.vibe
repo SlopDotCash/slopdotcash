@@ -368,6 +368,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
   }
   effect function feeHistory(blocks: number, percentiles: ReadonlyArray<number>) {
     const method = "eth_feeHistory"
+    if (!Number.isSafeInteger(blocks)) throw new RpcMalformed({ method, issue: "block count is not an integer" })
     const wire = try rpc.call(method, [quantityParam(method, BigInt(blocks)), "latest", percentiles], WireFeeHistory)
     const baseFeePerGas: bigint[] = []
     for (const fee of wire.baseFeePerGas) baseFeePerGas.push(try big(method, "baseFeePerGas", fee))
