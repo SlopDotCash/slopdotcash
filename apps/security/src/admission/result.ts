@@ -304,6 +304,9 @@ function scanReviewOf(value: unknown, name: string): ScanReview {
   const status = oneOf(item.status, `${name}.status`, scanReviewStatuses);
   const completed = status === "completed";
   if (!completed && (item.verdict !== null || item.risk !== null)) reject(`${name}.verdict and risk must be null when the review did not run`);
+  const verdict = completed ? oneOf(item.verdict, `${name}.verdict`, reviewVerdicts) : null;
+  const findingCount = count(item.findingCount, `${name}.findingCount`);
+  if (completed && (verdict === "no-findings") !== (findingCount === 0)) reject(`${name}.findingCount must match its verdict`);
   return {
     provider: label(item.provider, `${name}.provider`),
     model: label(item.model, `${name}.model`),
@@ -311,9 +314,9 @@ function scanReviewOf(value: unknown, name: string): ScanReview {
     inputManifestSha256: digest(item.inputManifestSha256, `${name}.inputManifestSha256`),
     runId: label(item.runId, `${name}.runId`),
     status,
-    verdict: completed ? oneOf(item.verdict, `${name}.verdict`, reviewVerdicts) : null,
+    verdict,
     risk: completed ? oneOf(item.risk, `${name}.risk`, risks) : null,
-    findingCount: count(item.findingCount, `${name}.findingCount`),
+    findingCount,
   };
 }
 
@@ -402,6 +405,8 @@ function modelReviewOf(item: unknown, name: string): ModelReview {
   const review = object(item, name, ["reviewer", "provider", "model", "promptPolicyRevision", "inputManifestSha256", "runId", "status", "verdict", "findingCount"]);
   const status = oneOf(review.status, `${name}.status`, reviewStatuses);
   const verdict = status === "completed" ? oneOf(review.verdict, `${name}.verdict`, reviewVerdicts) : review.verdict === null ? null : reject(`${name}.verdict must be null when the review did not run`);
+  const findingCount = count(review.findingCount, `${name}.findingCount`);
+  if (status === "completed" && (verdict === "no-findings") !== (findingCount === 0)) reject(`${name}.findingCount must match its verdict`);
   return {
     reviewer: oneOf(review.reviewer, `${name}.reviewer`, reviewers),
     provider: label(review.provider, `${name}.provider`),
@@ -411,7 +416,7 @@ function modelReviewOf(item: unknown, name: string): ModelReview {
     runId: label(review.runId, `${name}.runId`),
     status,
     verdict,
-    findingCount: count(review.findingCount, `${name}.findingCount`),
+    findingCount,
   };
 }
 
