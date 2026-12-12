@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites in-place editors", () => {
+  it("does not count a sed or perl script as a file it writes", () => {
+    expect(shellWrites("sed -i 's/a/b/' gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sed -i -e 's/a/b/' gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("perl -i -pe 's/a/b/' gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sed -n 'p' gen/f", "/repo")).toEqual([]);
+  });
+});
