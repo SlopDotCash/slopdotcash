@@ -153,7 +153,7 @@ export function arrivalOf(names: Names, entry: ArrivalEntry) {
 }
 
 export effect function arrivalEntry(row: typeof ArrivalRow.Type) {
-  const network = networkOf[row.source_network]
+  const network = Object.hasOwn(networkOf, row.source_network) ? networkOf[row.source_network] : undefined
   const label = `bridge arrival ${row.order_id}`
   if (network === undefined) throw new RowMismatch({ text: label, issue: `${row.source_network} is not a bridge source network` })
   return { network, order: row.order_id, takeAmount: try whole(row.amount, label), height: row.evidence_block } satisfies ArrivalEntry
