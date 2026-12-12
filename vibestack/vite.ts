@@ -567,7 +567,9 @@ export function vibelangHmrGuard(options: VibelangHmrGuardOptions = {}): Plugin 
       ): Promise<M[] | void> {
         if (returned === undefined) return undefined;
         if (returned.length === 0) {
-          if (sentVibeError && rev === env.compileRev) env.lastVibeFailed = true;
+          // An empty result with no vibe error sent is a clean no-op update, not a failure:
+          // clear the flag so unrelated edits stop being treated as relevant.
+          if (rev === env.compileRev) env.lastVibeFailed = sentVibeError;
           return returned;
         }
         if (rev === env.compileRev) env.lastVibeFailed = false;
