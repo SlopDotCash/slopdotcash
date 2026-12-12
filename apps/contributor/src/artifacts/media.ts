@@ -78,6 +78,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  let seenIdat = false;
+  let idatEnded = false;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -85,6 +87,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) {
+      if (type === "IDAT" && idatEnded) return null;
       if (
         complete ||
         width === 0 ||
@@ -115,9 +118,13 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     } else if (type === "IHDR") {
       return null;
     } else if (type === "IDAT") {
+      if (idatEnded) return null;
+      seenIdat = true;
       if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
       return length === 0 && idatBytes > 0 && chunkEnd === bytes.length ? image : null;
+    } else if (seenIdat) {
+      idatEnded = true;
     }
     offset = chunkEnd;
   }
