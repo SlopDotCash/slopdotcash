@@ -644,7 +644,7 @@ export function manifest(dir: string) {
   const cached = manifestCache.get(file);
   if (cached && cached.stamp === at) return cached.value;
   try {
-    const value = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, any>;
+    const value = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as Record<string, any>;
     if (at === undefined) manifestCache.delete(file);
     else putBounded(manifestCache, MANIFEST_CACHE_LIMIT, file, { stamp: at, value });
     return value;

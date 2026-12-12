@@ -246,7 +246,7 @@ export function validateOwnerDir(value: unknown, field: string, source: string, 
 
 function readJsonFile(file: string): unknown {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new Error(`${file}: ${(error as Error).message}`, { cause: error });
   }
@@ -563,7 +563,7 @@ function resolveDrivers(entries: Record<string, OwnerDriverEntry> | undefined): 
 
 function ownerPackage(dir: string): Record<string, unknown> {
   try {
-    const pkg: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+    const pkg: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8").replace(/^\uFEFF/, ""));
     return isRecord(pkg) ? pkg : {};
   } catch {
     return {};

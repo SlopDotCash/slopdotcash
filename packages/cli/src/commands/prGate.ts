@@ -62,12 +62,12 @@ const UNFORMALIZED = new Set(["story has no rules", "not formalized"]);
 
 const git = (cwd: string, args: readonly string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-function checkScript(dir: string): string | undefined {
+export function checkScript(dir: string): string | undefined {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) return undefined;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+    parsed = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch {
     return undefined;
   }
