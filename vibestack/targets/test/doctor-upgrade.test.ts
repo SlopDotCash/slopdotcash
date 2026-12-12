@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium } from "../../doctor.ts";
+import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium, stackProblems } from "../../doctor.ts";
 import { parseAppDirResponse, planWebDevice, renderTerminalQr, runWebDevice } from "../../device-web.ts";
 import { planPackage, runPackage, runPackageCommand } from "../../package.ts";
 import { parseInitArgs } from "../../pipeline.ts";
@@ -810,5 +810,18 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("package");
     expect(helpRes.stdout).toContain("--only");
     expect(helpRes.stdout).toContain("--lang");
+  });
+});
+
+describe("run263a doctor catalog ranges", () => {
+  it("sees an older stack major in an unquoted catalog range containing spaces", () => {
+    const root = makeTempDir("vs-doctor-catalog-range-");
+    writeJson(path.join(root, "package.json"), {
+      name: "catalog-range",
+      private: true,
+      dependencies: { tailwindcss: "catalog:" },
+    });
+    fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "catalog:\n  tailwindcss: >=3.0.0 <4.0.0\n", "utf8");
+    expect(stackProblems(root).join("\n")).toContain("tailwindcss");
   });
 });
