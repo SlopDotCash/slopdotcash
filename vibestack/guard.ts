@@ -162,7 +162,8 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
-  const subshells: string[] = [];
+  const subshells: { dir: string; stack: string[] }[] = [];
+  let dirStack: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
       if (redirect) { writes.push(word); redirect = false; } else words.push(word);
@@ -173,16 +174,30 @@ export function segments(command: string, cwd: string): Segment[] {
     endWord();
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (words[0] === "cd" || words[0] === "pushd") {
       let operand: string | undefined;
+      let noChange = false;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
-        if (/^-[LPe@]+$/.test(words[at]!)) continue;
+        if (/^-[LPe@n]+$/.test(words[at]!)) { noChange ||= words[at]!.includes("n"); continue; }
         operand = words[at];
         break;
       }
-      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
-      if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
+      if (words[0] === "pushd" && operand === undefined && dirStack.length) {
+        const top = dirStack[dirStack.length - 1]!;
+        dirStack[dirStack.length - 1] = dir;
+        dir = top;
+      } else if (words[0] === "pushd" && operand === undefined) {
+        // A bare pushd with an empty stack changes nothing.
+      } else if (!noChange && !(operand !== undefined && /^[+-]\d+$/.test(operand))) {
+        const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
+        if (!/[$`]/.test(target) && target !== "-") {
+          if (words[0] === "pushd") dirStack.push(dir);
+          dir = path.resolve(dir, target);
+        }
+      }
+    } else if (words[0] === "popd" && !words.slice(1).some((word) => /^[+-]\d+$/.test(word) || /^-\w*n/.test(word))) {
+      dir = dirStack.pop() ?? dir;
     }
     words = []; writes = [];
   };
@@ -238,8 +253,8 @@ export function segments(command: string, cwd: string): Segment[] {
       }
       continue;
     }
-    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push(dir); continue; }
-    if (c === ")" && subshells.length) { endSegment(); dir = subshells.pop()!; continue; }
+    if (c === "(" && word === "" && !quoted) { endSegment(); subshells.push({ dir, stack: dirStack }); dirStack = [...dirStack]; continue; }
+    if (c === ")" && subshells.length) { endSegment(); const saved = subshells.pop()!; dir = saved.dir; dirStack = saved.stack; continue; }
     if (c === " " || c === "\t") { endWord(); continue; }
     if (c === "#" && word === "" && !quoted && !redirect) {
       while (i + 1 < command.length && command[i + 1] !== "\n") i++;
