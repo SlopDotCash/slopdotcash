@@ -440,10 +440,17 @@ export function pcm16Tone(options?: Pcm16ToneOptions): Buffer {
   const durationMs = options?.durationMs ?? 250;
   const sampleRate = options?.sampleRate ?? 16_000;
   const frequencyHz = options?.frequencyHz ?? 440;
-  const amplitude = Math.max(0, Math.min(1, options?.amplitude ?? 0.25));
+  const givenAmplitude = options?.amplitude ?? 0.25;
+  const amplitude = Math.max(0, Math.min(1, givenAmplitude));
 
   if (!Number.isFinite(durationMs) || durationMs <= 0) {
     throw new Error(`durationMs must be a positive number, got ${durationMs}`);
+  }
+  if (!Number.isFinite(frequencyHz)) {
+    throw new Error(`frequencyHz must be a finite number, got ${frequencyHz}`);
+  }
+  if (!Number.isFinite(givenAmplitude)) {
+    throw new Error(`amplitude must be a finite number, got ${givenAmplitude}`);
   }
   if (!Number.isInteger(sampleRate) || sampleRate < 1_000 || sampleRate > 192_000) {
     throw new Error(`sampleRate must be an integer between 1000 and 192000, got ${sampleRate}`);
