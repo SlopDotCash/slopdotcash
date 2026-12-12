@@ -612,22 +612,60 @@ function extractStaticString(node: unknown): string | undefined {
   if (ast.type === "TemplateLiteral") {
     const expressions = ast.expressions as readonly unknown[] | undefined
     const quasis = ast.quasis as readonly { readonly value?: { readonly cooked?: string; readonly raw?: string } }[] | undefined
-    if (expressions?.length === 0 && quasis?.length === 1) {
-      return quasis[0].value?.cooked ?? quasis[0].value?.raw
+    if (!expressions || !quasis || quasis.length !== expressions.length + 1) return undefined
+    let value = ""
+    for (let at = 0; at < quasis.length; at++) {
+      const cooked = quasis[at].value?.cooked
+      if (cooked === undefined) return expressions.length === 0 ? quasis[at].value?.raw : undefined
+      value += cooked
+      if (at < expressions.length) {
+        const part = extractStaticString(expressions[at])
+        if (part === undefined) return undefined
+        value += part
+      }
     }
+    return value
+  }
+  if (ast.type === "BinaryExpression" && ast.operator === "+") {
+    const left = extractStaticString(ast.left)
+    const right = extractStaticString(ast.right)
+    return left === undefined || right === undefined ? undefined : left + right
+  }
+  if (ast.type === "TSAsExpression" || ast.type === "TSSatisfiesExpression" || ast.type === "TSNonNullExpression" || ast.type === "TSTypeAssertion") {
+    return extractStaticString(ast.expression)
   }
   return undefined
 }
 
 function extractDynamicPrefix(node: unknown): string | undefined {
+  const whole = extractStaticString(node)
+  if (whole !== undefined) return whole
   if (!node || typeof node !== "object") return undefined
   const ast = node as AstNode
   if (ast.type === "TemplateLiteral") {
+    const expressions = ast.expressions as readonly unknown[] | undefined
     const quasis = ast.quasis as readonly { readonly value?: { readonly cooked?: string; readonly raw?: string } }[] | undefined
-    if (quasis && quasis.length > 0) return quasis[0].value?.cooked ?? quasis[0].value?.raw
+    if (!expressions || !quasis || quasis.length === 0) return undefined
+    let value = ""
+    for (let at = 0; at < quasis.length; at++) {
+      const cooked = quasis[at].value?.cooked
+      if (cooked === undefined) return value === "" ? undefined : value
+      value += cooked
+      if (at < expressions.length) {
+        const part = extractStaticString(expressions[at])
+        if (part === undefined) return value
+        value += part
+      }
+    }
+    return value
   }
   if (ast.type === "BinaryExpression" && ast.operator === "+") {
-    return extractStaticString(ast.left) ?? extractDynamicPrefix(ast.left)
+    const left = extractStaticString(ast.left)
+    if (left !== undefined) return left + (extractDynamicPrefix(ast.right) ?? "")
+    return extractDynamicPrefix(ast.left)
+  }
+  if (ast.type === "TSAsExpression" || ast.type === "TSSatisfiesExpression" || ast.type === "TSNonNullExpression" || ast.type === "TSTypeAssertion") {
+    return extractDynamicPrefix(ast.expression)
   }
   return undefined
 }
