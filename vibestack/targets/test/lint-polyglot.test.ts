@@ -208,6 +208,44 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
     expect(safetyIssues.some((i) => i.message.includes("ctypes"))).toBe(true);
   });
 
+  it("flags every unsafe PyYAML entry point, not only yaml.load", async () => {
+    const dir = makeProject("vs-lint-py-yaml-", {
+      "src/bad_yaml.py": [
+        "import yaml",
+        "from yaml import unsafe_load as load_anything",
+        "from yaml import UnsafeLoader",
+        "from yaml import load_all",
+        "a = yaml.unsafe_load(text)",
+        "b = yaml.unsafe_load_all(text)",
+        "c = yaml.full_load(text)",
+        "d = yaml.full_load_all(text)",
+        "e = yaml.load_all(text, Loader=yaml.Loader)",
+        "f = yaml.load_all(text, yaml.UnsafeLoader)",
+        "g = load_anything(text)",
+        "h = UnsafeLoader(text).get_single_data()",
+        "i = yaml.Loader(text).get_single_data()",
+        "j = yaml.FullLoader(text).get_single_data()",
+        "k = load_all(text)",
+      ].join("\n"),
+      "src/ok_yaml.py": [
+        "import yaml",
+        "a = yaml.safe_load(text)",
+        "b = yaml.safe_load_all(text)",
+        "c = yaml.load(text, Loader=yaml.SafeLoader)",
+        "d = yaml.load_all(text, Loader=yaml.CSafeLoader)",
+        "e = yaml.SafeLoader(text).get_single_data()",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.ok).toBe(false);
+    const safety = result.issues.filter((i) => i.rule === "python/safety");
+    expect(safety.filter((i) => i.file === "src/ok_yaml.py")).toEqual([]);
+    expect(safety.filter((i) => i.file === "src/bad_yaml.py").map((i) => i.line)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    for (const name of ["unsafe_load", "unsafe_load_all", "full_load", "full_load_all", "load_all", "UnsafeLoader", "Loader", "FullLoader"]) {
+      expect(safety.some((i) => i.message.includes(`yaml.${name}`))).toBe(true);
+    }
+  });
+
   it("guards dataclasses.replace, __new__, __dict__, shelve/dynamic imports, and expanded egress sinks without false positives on os.replace", async () => {
     const dir = makeProject("vs-lint-py-wave2-", {
       "src/ok_checkpoint.py": [
