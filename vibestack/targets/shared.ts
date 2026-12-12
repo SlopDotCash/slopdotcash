@@ -377,7 +377,9 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
       cur += trimmed[++i];
       started = true;
     } else if (!windows && ((!started && (ch === "#" || ch === "~")) || ch === "*" || ch === "?" ||
-      (ch === "[" && /\[[^\]]+\]/.test(trimmed.slice(i))) ||
+      (ch === "~" && (/^[A-Za-z_][A-Za-z0-9_]*=$/.test(cur) ||
+        (/^[A-Za-z_][A-Za-z0-9_]*=/.test(cur) && cur.endsWith(":")))) ||
+      (ch === "[" && /\[(?:\][^\]]*|[^\]]+)\]/.test(trimmed.slice(i))) ||
       (ch === "{" && /^\{[^{}]*([,]|\.\.)[^{}]*\}/.test(trimmed.slice(i))))) {
       return undefined;
     } else {
