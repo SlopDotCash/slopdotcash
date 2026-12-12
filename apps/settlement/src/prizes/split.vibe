@@ -150,9 +150,6 @@ export effect function scorePrizeSplits() {
   for (const pot of pots) {
     const run = scorePot(pot) catch effect (error) => {
       try Effect.logWarning("prize_split_failed", { id: pot.id, kind: error._tag })
-      // Record the failure like every other outcome: an unrecorded pot keeps its old (or null)
-      // checked_at, sorts first on every call, and ten such pots starve all the rest forever.
-      // "failed" is not an excluded outcome, so the pot is retried — rotated behind the others.
       const failed = { id: pot.id, vault: pot.vault ?? "", network: pot.network, outcome: "failed" }
       return record(failed) catch effect () => failed
     }
