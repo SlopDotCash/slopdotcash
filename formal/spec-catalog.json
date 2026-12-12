@@ -23560,12 +23560,16 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "8ada45f4db849a8303ee54b32edfe62c229587086beefa1f615b3f2467fe87fc",
+      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
       "module": "points__publication",
       "stories": [
         {
           "heading": "Story: Keep published history stable when imports race or fail",
           "line": 16
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work",
+          "line": 111
         }
       ],
       "rules": [
@@ -23634,6 +23638,18 @@
             "recordIdValues",
             "historicalHoldValues",
             "weight_stage"
+          ]
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
+          "line": 117,
+          "definitions": [
+            "collectedThrough",
+            "lawNoEndIsAfterCollectedThrough",
+            "lawRepublishKeepsCollectedThrough",
+            "lawNewerCollectionMovesCollectedThrough",
+            "coverageEndsValues",
+            "endValues"
           ]
         }
       ],

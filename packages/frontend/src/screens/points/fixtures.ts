@@ -19,6 +19,7 @@ function row(key: string, actor: { id: string; login: string }, category: string
 
 export const journal = {
   generatedAt: "2026-11-17T00:00:00.000Z",
+  collectedThrough: "2026-11-16T14:19:05.000Z",
   revisions: [
     row("a1", actors.alice, "merged-pull-request", 30, "2026-11-05T10:00:00.000Z"),
     row("b1", actors.bob, "merged-pull-request", 30, "2026-11-06T10:00:00.000Z"),
