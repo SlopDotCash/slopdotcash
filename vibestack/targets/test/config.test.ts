@@ -310,6 +310,17 @@ describe("vibestack.json v2 schema and ownerConfigFor", () => {
       }),
     });
     expect(() => loadConfig(badCwd)).toThrow(/must stay within the project root/);
+
+    for (const explore of [
+      { page: "..\\..\\secret.html" },
+      { readyPath: "//evil.example/health" },
+      { readyPath: "/\\evil.example/health" },
+    ]) {
+      const badExplore = makeProject({
+        "vibestack.json": JSON.stringify({ explore }),
+      });
+      expect(() => loadConfig(badExplore)).toThrow(/explore\.(page|readyPath)/u);
+    }
   });
 });
 
