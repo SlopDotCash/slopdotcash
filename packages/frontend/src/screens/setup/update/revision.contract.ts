@@ -172,8 +172,18 @@ export const theReviewNamesTheWebsiteXAccountAndReadyLabelChanges = vectors<read
     [[{ readyLabel: "true" }, "Slopbot ready label", manifest], { field: "readyLabel", label: "Slopbot ready label", current: "Off", proposed: "On: 1 approval, at most 400 lines in 20 files" }],
     [[{ readyLabel: "false" }, "Slopbot ready label", withReady], { field: "readyLabel", label: "Slopbot ready label", current: "On: 2 approvals, at most 300 lines in 12 files, 1 extra protected path", proposed: "Off" }],
     [[{ headline: "A faster engine for building open things." }, "Slopbot ready label", withReady], undefined],
+    [[{}, "Website", { ...manifest, links: { ...manifest.links, website: "https://ntwrk.party/" } }], undefined],
+    [[{ headline: "A faster engine for building open things." }, "Website", { ...manifest, links: { ...manifest.links, website: `https://ntwrk.party/${"ü".repeat(100)}` } }], undefined],
   ],
   ([fields, label, base]) => rowOf(fields, label, base),
+);
+
+export const anUnchangedWebsiteThatCanonicalisesLongerShowsNoError = vectors<Record<string, unknown>, readonly [string | undefined, unknown]>(
+  [[{ ...manifest, links: { ...manifest.links, website: `https://ntwrk.party/${"ü".repeat(100)}` } }, [undefined, `https://ntwrk.party/${"ü".repeat(100)}`]]],
+  (base) => {
+    const review = edited({ headline: "A faster engine for building open things." }, base);
+    return [review?.errors.website, (review?.next.links as { website?: unknown } | undefined)?.website] as const;
+  },
 );
 
 export const turningTheReadyLabelOffKeepsItsSavedNumbers = vectors<readonly [Partial<Record<UpdateField, string>>, Record<string, unknown>], unknown>(
