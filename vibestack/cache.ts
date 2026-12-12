@@ -2030,7 +2030,7 @@ export function explainMisses(root: string): { entries: number; misses: Miss[]; 
       misses.push({ stage: later.why.stage, subject: later.why.subject, at: later.why.at, was: bestEarlier.name, now: later.name, changed: bestChanged ?? [] });
     }
   }
-  const parts: Record<string, number> = {};
+  const parts: Record<string, number> = Object.create(null);
   for (const { changed } of misses) for (const { part } of changed) parts[part] = (parts[part] ?? 0) + 1;
   return { entries: keyed.length, misses: misses.sort((a, b) => a.at.localeCompare(b.at)), parts };
 }
