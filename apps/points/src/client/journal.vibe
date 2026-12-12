@@ -80,6 +80,16 @@ export function journalPenaltyAppliedThirds(journal: { readonly revisions: Reado
   return applied
 }
 
+export function journalCursorOf(query: URLSearchParams): number | undefined {
+  const values = query.getAll("after")
+  if (values.length > 1) return undefined
+  const text = values[0]
+  if (text === undefined) return 0
+  if (!/^(0|[1-9][0-9]*)$/u.test(text)) return undefined
+  const after = Number(text)
+  return Number.isSafeInteger(after) ? after : undefined
+}
+
 export const pointsJournal = route({ method: "GET", path: "/api/v1/points/journal", access: "public", limitKib: 1, request: undefined, answer: JournalPage, rejected: "points_unavailable", cache: "no-store" })
 
 export const api: ReadonlyArray<AnyRoute> = [pointsJournal]

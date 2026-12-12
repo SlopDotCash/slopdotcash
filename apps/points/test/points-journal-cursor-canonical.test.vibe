@@ -1,0 +1,15 @@
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"
+import { assert, describe, it } from "@effect/vitest"
+import { journalCursorOf } from "../src/client/journal.vibe"
+
+describe('points journal cursor (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  it("reads only the canonical decimal cursor the journal issues", () => {
+    const cursor = (query: string) => journalCursorOf(new URLSearchParams(query))
+    assert.strictEqual(cursor(""), 0)
+    assert.strictEqual(cursor("after=0"), 0)
+    assert.strictEqual(cursor("after=500"), 500)
+    for (const query of ["after=", "after=%20", "after=%2B5", "after=05", "after=0x10", "after=1e3", "after=5.0", "after=-1", "after=9007199254740993", "after=1&after=999"]) {
+      assert.strictEqual(cursor(query), undefined, query)
+    }
+  })
+})
