@@ -135,4 +135,14 @@ describe("main argument validation", () => {
     expect(await main(["gc", "--stoppedd"], "/tmp")).toBe(2);
     expect(await main(["template", "--if-stalee"], "/tmp")).toBe(2);
   });
+
+  it("refuses a non-numeric or out-of-range --port / --idle-minutes instead of saving NaN as null", async () => {
+    expect(await main(["add", "ssh", "127.0.0.1", "--port", "abc"], "/tmp")).toBe(1);
+    expect(await main(["add", "ssh", "127.0.0.1", "--port", "99999"], "/tmp")).toBe(1);
+    expect(await main(["add", "ssh", "127.0.0.1", "--port", "22.5"], "/tmp")).toBe(1);
+    expect(await main(["add", "ssh", "127.0.0.1", "--port"], "/tmp")).toBe(1);
+    expect(await main(["add", "boat", "--idle-minutes", "abc"], "/tmp")).toBe(1);
+    expect(await main(["add", "boat", "--idle-minutes", "0"], "/tmp")).toBe(1);
+    expect(await main(["add", "boat", "--idle-minutes", "-5"], "/tmp")).toBe(1);
+  });
 });

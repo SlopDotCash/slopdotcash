@@ -81,6 +81,12 @@ const option = (args: string[], name: string) => {
   if (value === undefined) throw new Error(`${name} needs a value`);
   return value;
 };
+const wholeOption = (args: string[], name: string, min: number, max: number, label: string) => {
+  if (!args.includes(name)) return undefined;
+  const value = Number(option(args, name));
+  if (!Number.isInteger(value) || value < min || value > max) throw new Error(`${name} is ${label}`);
+  return value;
+};
 
 const GB = 1024 ** 3;
 const gb = (bytes: number) => `${(bytes / GB).toFixed(1)} GB`;
@@ -303,7 +309,8 @@ async function add(args: string[]): Promise<number> {
   if (kind === "boat") {
     const { boatPlan } = await import("./boat.ts");
     const maxType = option(args, "--max-type") as BoatType | undefined;
-    const idle = option(args, "--idle-minutes");
+    if (maxType && !BOAT_TYPES.some((t) => t.type === maxType)) throw new Error("--max-type is small, default, large or xlarge");
+    const idleMinutes = wholeOption(args, "--idle-minutes", 1, Number.MAX_SAFE_INTEGER, "a positive whole number of minutes");
     const name = option(args, "--name") ?? "boat";
     if (spawnSync("boat", ["--version"], { stdio: "ignore" }).status !== 0) {
       console.log("installing the boat CLI from https://boat.dev/install");
@@ -315,7 +322,6 @@ async function add(args: string[]): Promise<number> {
       console.log("logging in to boat.dev in your browser");
       if (await run("boat", ["login"]) !== 0) return 1;
     }
-    if (maxType && !BOAT_TYPES.some((t) => t.type === maxType)) throw new Error("--max-type is small, default, large or xlarge");
     const plan = await boatPlan();
     const chosen = BOAT_TYPES.find((t) => t.type === maxType) ?? largestBoat(plan.available);
     await withLocalLock("machine-config", () => {
@@ -325,7 +331,7 @@ async function add(args: string[]): Promise<number> {
         kind: "boat",
         ...(previous?.kind === "boat" ? previous : {}),
         ...(chosen ? { maxType: chosen.type } : {}),
-        ...(idle ? { idleMinutes: Number(idle) } : {}),
+        ...(idleMinutes === undefined ? {} : { idleMinutes }),
       };
       machine.defaultProvider ||= name;
       saveMachine(machine);
@@ -340,17 +346,18 @@ async function add(args: string[]): Promise<number> {
     if (!host) throw new Error("usage: vibestack-remote add ssh <host> [--name N] [--user U] [--port P] [--identity FILE] [--provider NAME]");
     const providerName = option(args, "--provider") ?? "pool";
     const name = option(args, "--name") ?? host.replace(/[^A-Za-z0-9._-]/g, "-");
-    const user = option(args, "--user"), port = option(args, "--port"), identityFile = option(args, "--identity");
+    const user = option(args, "--user"), identityFile = option(args, "--identity");
+    const port = wholeOption(args, "--port", 1, 65_535, "a whole number from 1 to 65535");
     await withLocalLock("machine-config", () => {
       const machine = loadMachine();
       const existing = machine.providers[providerName];
       const boxes = existing?.kind === "ssh" ? existing.boxes.filter((box) => box.name !== name) : [];
-      boxes.push({ name, host, ...(user ? { user } : {}), ...(port ? { port: Number(port) } : {}), ...(identityFile ? { identityFile: path.resolve(identityFile) } : {}) });
+      boxes.push({ name, host, ...(user ? { user } : {}), ...(port === undefined ? {} : { port }), ...(identityFile ? { identityFile: path.resolve(identityFile) } : {}) });
       machine.providers[providerName] = { kind: "ssh", boxes };
       machine.defaultProvider ||= providerName;
       saveMachine(machine);
     });
-    const probe = await sshRun({ host, port: port ? Number(port) : null, user: user ?? null, identityFile: identityFile ? path.resolve(identityFile) : null, hostKeyAlias: null, knownHostsFile: null }, "uname -m && nproc && awk '/MemTotal/ {print int($2/1048576)\" GB\"}' /proc/meminfo", { timeoutMs: 30_000 });
+    const probe = await sshRun({ host, port: port ?? null, user: user ?? null, identityFile: identityFile ? path.resolve(identityFile) : null, hostKeyAlias: null, knownHostsFile: null }, "uname -m && nproc && awk '/MemTotal/ {print int($2/1048576)\" GB\"}' /proc/meminfo", { timeoutMs: 30_000 });
     console.log(probe.code === 0 ? `box ${name}: ${probe.stdout.toString().trim().split("\n").join(", ")}` : `box ${name} added, but ssh failed: ${probe.stderr.trim()}`);
     return 0;
   }
