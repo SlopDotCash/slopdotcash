@@ -2405,10 +2405,10 @@ export function parseCheckArgs(args: readonly string[]): ParsedCheckArgs {
         throw new CliUsageError(`check: --only contains an empty target in "${raw}"`);
       }
       only.push(...tokens);
-    } else if (!arg.startsWith("-") && !dir) {
+    } else if (arg && !arg.startsWith("-") && dir === undefined) {
       dir = arg;
     } else {
-      throw new CliUsageError(`check: unexpected argument ${arg}`);
+      throw new CliUsageError(`check: unexpected argument ${arg || '""'}`);
     }
   }
   return { dir, json, nightly, frozen, timings, skipTests, only };
