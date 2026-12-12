@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, OWNER_MANIFEST_FILES } from "../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig, OWNER_MANIFEST_FILES } from "../config.ts";
 import { DEFAULT_MANIFEST_PATH } from "../emulate/registry.ts";
 import { stampsMatchRestored } from "../installed.ts";
 import { isStd, located, readSpecs, specFiles, type Spec } from "../parse.ts";
@@ -1053,20 +1053,8 @@ function getCargoWorkspaceCrates(root: string, memo: QaFingerprintMemo): Map<str
   };
 
   registerCrateDir(root);
-  const rootCargo = path.join(root, "Cargo.toml");
-  if (isFileMemo(rootCargo, memo)) {
-    try {
-      const text = fs.readFileSync(rootCargo, "utf8");
-      for (const pat of parseTomlStringArray(text, /^\[workspace\]$/i, "members")) {
-        if (!pat.includes("*")) {
-          registerCrateDir(path.join(root, pat));
-        } else {
-          for (const found of fs.globSync(pat, { cwd: root })) {
-            registerCrateDir(path.join(root, found));
-          }
-        }
-      }
-    } catch { /* ignore */ }
+  for (const member of cargoWorkspaceMemberDirs(root)) {
+    registerCrateDir(path.join(root, member));
   }
   for (const dirRel of discoverCodeDirs(root)) {
     if (dirRel) registerCrateDir(path.join(root, dirRel));
