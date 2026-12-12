@@ -37,6 +37,11 @@ export function toQuantity(value: bigint): Hex | undefined {
 }
 
 /** @throws {never} */
+export function countQuantity(value: number): Hex | undefined {
+  return Number.isSafeInteger(value) && value >= 0 ? toQuantity(BigInt(value)) : undefined;
+}
+
+/** @throws {never} */
 export function hash32(value: unknown): Hex | undefined {
   return typeof value === "string" && HASH.test(value) ? (value.toLowerCase() as Hex) : undefined;
 }
