@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hostedCiWorkspace, hostedVerify } from "../../chromium.ts";
 import { assignProofShard, syncSpecCacheRemote } from "../../commands.ts";
 import { isFreshDist, resolveViteServeCommand } from "../../explore.ts";
-import { stampsMatchRestored } from "../../installed.ts";
+import { currentCheckMemo, invalidateCheckInputs, stampsMatchRestored, withCheckMemo } from "../../installed.ts";
 import type { Spec } from "../../parse.ts";
 import { resolvePrefix } from "../../remote-cache.ts";
 import { parseStamps, runtimeToolchainFrom, sameParsed } from "../../toolchain.ts";
@@ -350,5 +350,18 @@ describe("bounded package concurrency for the tests stage", () => {
     await expect(pool([0, 1, 2, 3], work, 2)).rejects.toThrow("first failed");
     expect(running).toBe(0);
     expect(finished).toEqual([1, 2, 3]);
+  });
+});
+
+describe("run264 check memo invalidation", () => {
+  it("clears cached evaluators and the dafny path when check inputs are invalidated", () => {
+    withCheckMemo(() => {
+      const memo = currentCheckMemo()!;
+      memo.evaluators.set("/tmp/root", { id: "stale", unchanged: () => true });
+      memo.dafnyPath = { key: "k", value: "/bin/dafny" };
+      invalidateCheckInputs();
+      expect(memo.evaluators.size).toBe(0);
+      expect(memo.dafnyPath).toBeUndefined();
+    });
   });
 });

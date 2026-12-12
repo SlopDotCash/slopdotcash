@@ -278,6 +278,8 @@ export function invalidateCheckInputs(root?: string) {
     memo.testInputs.clear();
     memo.pageInputs.clear();
     memo.packageManagers.clear();
+    memo.evaluators.clear();
+    memo.dafnyPath = undefined;
     return;
   }
   const resolved = path.resolve(root);
@@ -291,6 +293,8 @@ export function invalidateCheckInputs(root?: string) {
   memo.testInputs.clear();
   memo.pageInputs.clear();
   for (const key of memo.packageManagers.keys()) if (isRelatedPath(key)) memo.packageManagers.delete(key);
+  for (const key of memo.evaluators.keys()) if (isRelatedPath(key) || key === root) memo.evaluators.delete(key);
+  memo.dafnyPath = undefined;
 }
 
 export function checkEvaluator(root: string): Evaluator | undefined {
