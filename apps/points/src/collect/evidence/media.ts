@@ -415,7 +415,7 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       width = bits % 16384 + 1;
       height = Math.floor(bits / 16384) % 16384 + 1;
       hasPayload = available >= 256;
-    } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
+    } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart) % 32 >= 16 && byteAt(bytes, dataStart) % 2 === 0 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
       hasPayload = available >= 256;
