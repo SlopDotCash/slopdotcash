@@ -32,6 +32,7 @@ import {
   pytestRunner,
   readCargoManifestPackageName,
   resolveCargoFileTarget,
+  resolvePolyglotStoryTests,
   resolveSafeGradlewPath,
   selectQaRunner,
   swiftRunner,
@@ -249,6 +250,63 @@ describe("qa/runners parsers and selection", () => {
     const pyEnv = buildQaPytestEnv(root);
     expect(pyEnv.PYTHONPYCACHEPREFIX).toBe(path.join(root, ".spec-cache", "pycache"));
     expect(pyEnv.PYTHONDONTWRITEBYTECODE).toBeUndefined();
+  });
+
+  it("maps Kotlin story citations on backtick, parameterized, qualified, and same-line test forms", () => {
+    const root = makeProject({
+      "spec/index.md": [
+        "# Calc",
+        "",
+        "## Story: Add",
+        "",
+        "Adds numbers.",
+        "",
+        "## Story: Parse",
+        "",
+        "Parses numbers.",
+        "",
+        "## Story: Retry",
+        "",
+        "Retries work.",
+      ].join("\n"),
+      "src/test/kotlin/CalcTest.kt": [
+        "package calc",
+        "",
+        "class CalcTest {",
+        `    // ${cite("spec/index.md", "Story: Add")}`,
+        "    @Test",
+        "    fun `adds two numbers`() {",
+        "    }",
+        "",
+        `    // ${cite("spec/index.md", "Story: Parse")}`,
+        "    @ParameterizedTest",
+        "    @ValueSource(strings = [",
+        '        "1",',
+        '        "2",',
+        "    ])",
+        "    fun parses(value: String) {",
+        "    }",
+        "",
+        `    // ${cite("spec/index.md", "Story: Retry")}`,
+        "    @org.junit.jupiter.api.Test fun retries() {",
+        "    }",
+        "",
+        "    @BeforeEach",
+        "    fun setUp() {",
+        "    }",
+        "}",
+      ].join("\n"),
+    });
+    const stories = discoverStories(root);
+    const mapping = resolvePolyglotStoryTests(
+      path.join(root, "src/test/kotlin/CalcTest.kt"),
+      "gradle",
+      stories,
+      "spec",
+    );
+    expect(mapping?.get(cite("spec/index.md", "Story: Add"))).toEqual(["adds two numbers"]);
+    expect(mapping?.get(cite("spec/index.md", "Story: Parse"))).toEqual(["parses"]);
+    expect(mapping?.get(cite("spec/index.md", "Story: Retry"))).toEqual(["retries"]);
   });
 });
 

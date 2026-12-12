@@ -354,18 +354,57 @@ function findSpanBraceEnd(lines: readonly string[], startIdx: number): number {
   return lines.length;
 }
 
-function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
-  const found: { name: string; lineIdx: number }[] = [];
+const KOTLIN_TEST_ANNO_RE = /^@(?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:ParameterizedTest|RepeatedTest|TestFactory|TestTemplate|Test)\b/;
+const KOTLIN_ANNO_HEAD_RE = /^@(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/;
+const KOTLIN_TEST_FN_RE = /^(?:(?:public|internal|protected|open|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*|`[^`]+`)\s*\(/;
+
+function kotlinAnnoParenDepth(text: string, depth: number): { depth: number; at: number } {
+  let quote = "";
+  for (let at = 0; at < text.length; at += 1) {
+    const ch = text[at]!;
+    if (quote) {
+      if (ch === "\\") at += 1;
+      else if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return { depth, at: at + 1 };
+    }
+  }
+  return { depth, at: text.length };
+}
+
+function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number; startIdx: number }[] {
+  const found: { name: string; lineIdx: number; startIdx: number }[] = [];
   let sawTestAnno = false;
+  let annoStartIdx = 0;
+  let annoDepth = 0;
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i]!.trim();
-    if (/^@Test\b/.test(trimmed)) { sawTestAnno = true; continue; }
-    if (!sawTestAnno) continue;
-    const fnMatch = /^(?:(?:public|internal|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(trimmed);
+    if (annoDepth > 0) {
+      annoDepth = kotlinAnnoParenDepth(trimmed, annoDepth).depth;
+      continue;
+    }
+    let rest = trimmed;
+    let lineSaw: boolean = sawTestAnno;
+    while (rest.startsWith("@")) {
+      const head = KOTLIN_ANNO_HEAD_RE.exec(rest);
+      if (!head) break;
+      if (KOTLIN_TEST_ANNO_RE.test(rest) && !lineSaw) { lineSaw = true; annoStartIdx = i; }
+      rest = rest.slice(head[0].length).trimStart();
+      if (!rest.startsWith("(")) continue;
+      const scanned = kotlinAnnoParenDepth(rest, 0);
+      if (scanned.depth > 0) { annoDepth = scanned.depth; rest = ""; break; }
+      rest = rest.slice(scanned.at).trimStart();
+    }
+    const fnMatch = lineSaw ? KOTLIN_TEST_FN_RE.exec(rest) : null;
     if (fnMatch) {
-      found.push({ name: fnMatch[1]!, lineIdx: i });
+      found.push({ name: fnMatch[1]!.replace(/^`|`$/g, ""), lineIdx: i, startIdx: annoStartIdx });
       sawTestAnno = false;
-    } else if (trimmed && !trimmed.startsWith("@") && !trimmed.startsWith("//")) {
+    } else if (rest === "" || rest.startsWith("//")) {
+      sawTestAnno = lineSaw;
+    } else {
       sawTestAnno = false;
     }
   }
@@ -430,7 +469,7 @@ function parsePolyglotTestSpans(lines: readonly string[], runnerId: QaRunnerId):
   }
   if (runnerId === "gradle") {
     for (const fn of scanKotlinTestFns(lines)) {
-      spans.push({ name: fn.name, startLine: fn.lineIdx + 1, endLine: findSpanBraceEnd(lines, fn.lineIdx) });
+      spans.push({ name: fn.name, startLine: fn.startIdx + 1, endLine: findSpanBraceEnd(lines, fn.lineIdx) });
     }
     return { spans, isSkippable: isCStyleAnnotationSkippable };
   }
@@ -1744,7 +1783,7 @@ function resolveGradleTestFilters(absFile: string, stories: readonly QaStory[], 
     allTests: (lines) => {
       const map = new Map<number, string>();
       for (const fn of scanKotlinTestFns(lines)) {
-        map.set(fn.lineIdx + 1, fqcn ? `${fqcn}.${fn.name}` : fn.name);
+        map.set(fn.startIdx + 1, fqcn ? `${fqcn}.${fn.name}` : fn.name);
       }
       return map;
     },

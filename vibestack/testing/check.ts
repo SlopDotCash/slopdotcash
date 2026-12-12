@@ -720,6 +720,63 @@ function findBraceBlockEnd(lines: readonly string[], startIdx: number): number {
   return lines.length;
 }
 
+const KOTLIN_TEST_ANNO_RE = /^@(?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:ParameterizedTest|RepeatedTest|TestFactory|TestTemplate|Test)\b/;
+const KOTLIN_ANNO_HEAD_RE = /^@(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*/;
+const KOTLIN_TEST_FN_RE = /^(?:(?:public|internal|protected|open|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*|`[^`]+`)\s*\(/;
+
+function kotlinAnnoParenDepth(text: string, depth: number): { depth: number; at: number } {
+  let quote = "";
+  for (let at = 0; at < text.length; at += 1) {
+    const ch = text[at]!;
+    if (quote) {
+      if (ch === "\\") at += 1;
+      else if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return { depth, at: at + 1 };
+    }
+  }
+  return { depth, at: text.length };
+}
+
+function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number; startIdx: number }[] {
+  const found: { name: string; lineIdx: number; startIdx: number }[] = [];
+  let sawTestAnno = false;
+  let annoStartIdx = 0;
+  let annoDepth = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const trimmed = lines[i]!.trim();
+    if (annoDepth > 0) {
+      annoDepth = kotlinAnnoParenDepth(trimmed, annoDepth).depth;
+      continue;
+    }
+    let rest = trimmed;
+    let lineSaw: boolean = sawTestAnno;
+    while (rest.startsWith("@")) {
+      const head = KOTLIN_ANNO_HEAD_RE.exec(rest);
+      if (!head) break;
+      if (KOTLIN_TEST_ANNO_RE.test(rest) && !lineSaw) { lineSaw = true; annoStartIdx = i; }
+      rest = rest.slice(head[0].length).trimStart();
+      if (!rest.startsWith("(")) continue;
+      const scanned = kotlinAnnoParenDepth(rest, 0);
+      if (scanned.depth > 0) { annoDepth = scanned.depth; rest = ""; break; }
+      rest = rest.slice(scanned.at).trimStart();
+    }
+    const fnMatch = lineSaw ? KOTLIN_TEST_FN_RE.exec(rest) : null;
+    if (fnMatch) {
+      found.push({ name: fnMatch[1]!.replace(/^`|`$/g, ""), lineIdx: i, startIdx: annoStartIdx });
+      sawTestAnno = false;
+    } else if (rest === "" || rest.startsWith("//")) {
+      sawTestAnno = lineSaw;
+    } else {
+      sawTestAnno = false;
+    }
+  }
+  return found;
+}
+
 function parsePolyglotTestFunctions(lines: readonly string[], ext: string): PolyglotTestFn[] {
   const fns: PolyglotTestFn[] = [];
   if (ext === ".rs") {
@@ -754,18 +811,20 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
     }
     return fns;
   }
-  if (ext === ".swift" || ext === ".kt") {
-    const annotatedRe = ext === ".swift"
-      ? /^(?:(?:public|internal|private|override|async)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/
-      : /^(?:(?:public|internal|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*|`[^`]+`)\s*\(/;
-    const unannotatedRe = ext === ".swift"
-      ? /^(?:(?:public|internal|private|override|async)\s+)*func\s+(test[A-Za-z0-9_]*)\s*\(/
-      : undefined;
+  if (ext === ".kt") {
+    for (const fn of scanKotlinTestFns(lines)) {
+      fns.push({ name: fn.name, line: fn.startIdx + 1, endLine: findBraceBlockEnd(lines, fn.lineIdx) });
+    }
+    return fns;
+  }
+  if (ext === ".swift") {
+    const annotatedRe = /^(?:(?:public|internal|private|override|async)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/;
+    const unannotatedRe = /^(?:(?:public|internal|private|override|async)\s+)*func\s+(test[A-Za-z0-9_]*)\s*\(/;
     let sawTestAttr = false;
     for (let i = 0; i < lines.length; i += 1) {
       const trimmed = lines[i]!.trim();
       if (/^@Test\b/.test(trimmed)) { sawTestAttr = true; continue; }
-      const m = sawTestAttr ? annotatedRe.exec(trimmed) : unannotatedRe?.exec(trimmed);
+      const m = sawTestAttr ? annotatedRe.exec(trimmed) : unannotatedRe.exec(trimmed);
       if (m) {
         fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
         sawTestAttr = false;
