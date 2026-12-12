@@ -376,23 +376,27 @@ function resolveDepBase(dirs: string[], dep: string): string | undefined {
   return dirs.find((dir) => fs.existsSync(path.join(dir, "node_modules", dep)));
 }
 
-function loadThemeCss(root: string, dirs: string[], useTailwind: boolean): string {
+/** A path as a CSS string: a quote in the path must not end the string early. */
+const cssPath = (file: string) => JSON.stringify(file.replaceAll("\\", "/"));
+
+export function loadThemeCss(root: string, dirs: string[], useTailwind: boolean): string {
   const cached = readProjectTokensCached(root);
   if (!useTailwind) {
     return cached ? `${cached.tokensCssText}\n` : "";
   }
   const sources = ["src", "packages", "apps"]
     .filter((dir) => fs.existsSync(path.join(root, dir)))
-    .map((dir) => `@source "${path.join(root, dir).replaceAll("\\", "/")}";`)
+    .map((dir) => `@source ${cssPath(path.join(root, dir))};`)
     .join("\n");
   const twBase = resolveDepBase(dirs, "tailwindcss");
   const twImport = twBase
-    ? `@import "${path.join(twBase, "node_modules", "tailwindcss", "index.css").replaceAll("\\", "/")}" source(none);`
+    ? `@import ${cssPath(path.join(twBase, "node_modules", "tailwindcss", "index.css"))} source(none);`
     : '@import "tailwindcss" source(none);';
   if (!cached) return `${twImport}\n${sources}\n`;
+  // Function replacements: a path holding $&, $', $` or $$ is the path, not a replacement pattern.
   const body = cached.themeCssText
-    .replace(/@import "tailwindcss"(?:\s+source\([^)]*\))?;/, twImport)
-    .replace('@import "./tokens.css";', sources);
+    .replace(/@import "tailwindcss"(?:\s+source\([^)]*\))?;/, () => twImport)
+    .replace('@import "./tokens.css";', () => sources);
   return `${body}\n${cached.tokensCssText}\n`;
 }
 
