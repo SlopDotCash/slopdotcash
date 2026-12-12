@@ -1052,9 +1052,21 @@ function resolveSafeManifestTarget(root: string, rel: string): string | undefine
   if (!normalized || normalized.startsWith("/") || normalized.split("/").includes("..")) return undefined;
   const resolvedRoot = path.resolve(root);
   const target = path.resolve(resolvedRoot, rel);
-  const relative = path.relative(resolvedRoot, target);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) return undefined;
-  return target;
+  const inside = (base: string, at: string) => {
+    const relative = path.relative(base, at);
+    return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  };
+  if (target === resolvedRoot || !inside(resolvedRoot, target)) return undefined;
+  // A directory inside the project may be a link out of it: the nearest existing ancestor must still be inside.
+  let realRoot = resolvedRoot;
+  try { realRoot = fs.realpathSync(resolvedRoot); } catch { /* the lexical check above stands */ }
+  for (let ancestor = path.dirname(target); ; ancestor = path.dirname(ancestor)) {
+    try {
+      return inside(realRoot, fs.realpathSync(ancestor)) ? target : undefined;
+    } catch {
+      if (ancestor === resolvedRoot || path.dirname(ancestor) === ancestor) return target;
+    }
+  }
 }
 
 async function fetchAndExtractReleasePackage(root: string, version: string): Promise<{ dir?: string; tempDir?: string }> {
