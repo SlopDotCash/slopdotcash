@@ -44,7 +44,8 @@ export function transactionUrl(network: string, id: string | null | undefined): 
 }
 
 /** @throws {never} */
-export function assetUrl({ kind, network, address }: ExplorerAsset): string {
+export function assetUrl({ kind, network, address: recorded }: ExplorerAsset): string {
+  const address = recorded.trim();
   if (network === "solana") {
     if (kind === "native") return "https://solscan.io/";
     return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
