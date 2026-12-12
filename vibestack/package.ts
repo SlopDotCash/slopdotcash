@@ -507,7 +507,9 @@ export async function runPackage(root: string, opts: RunPackageOptions = {}): Pr
 }
 
 export async function runPackageCommand(argv: readonly string[], cwd = process.cwd()): Promise<number> {
-  if (argv.includes("-h") || argv.includes("--help")) {
+  const separator = argv.indexOf("--");
+  const options = separator < 0 ? argv : argv.slice(0, separator);
+  if (options.includes("-h") || options.includes("--help")) {
     console.log(PACKAGE_USAGE);
     return 0;
   }
@@ -516,13 +518,14 @@ export async function runPackageCommand(argv: readonly string[], cwd = process.c
   let owner: string | undefined;
   let target: string | undefined;
   let dir: string | undefined;
+  let positionalOnly = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--") continue;
-    if (arg === "--json") { json = true; continue; }
-    if (arg === "--dry-run") { dryRun = true; continue; }
-    if (arg === "--owner" || arg.startsWith("--owner=")) {
+    if (!positionalOnly && arg === "--") { positionalOnly = true; continue; }
+    if (!positionalOnly && arg === "--json") { json = true; continue; }
+    if (!positionalOnly && arg === "--dry-run") { dryRun = true; continue; }
+    if (!positionalOnly && (arg === "--owner" || arg.startsWith("--owner="))) {
       owner = arg === "--owner" ? argv[++i] : arg.slice("--owner=".length);
       if (!owner || owner.startsWith("-")) {
         console.error("package: --owner requires a value");
@@ -530,7 +533,7 @@ export async function runPackageCommand(argv: readonly string[], cwd = process.c
       }
       continue;
     }
-    if (arg === "--target" || arg.startsWith("--target=")) {
+    if (!positionalOnly && (arg === "--target" || arg.startsWith("--target="))) {
       target = arg === "--target" ? argv[++i] : arg.slice("--target=".length);
       if (!target || target.startsWith("-")) {
         console.error("package: --target requires a value");
@@ -538,7 +541,7 @@ export async function runPackageCommand(argv: readonly string[], cwd = process.c
       }
       continue;
     }
-    if (arg.startsWith("-")) {
+    if (!positionalOnly && arg.startsWith("-")) {
       console.error(`package: unknown option ${arg}`);
       return 2;
     }
