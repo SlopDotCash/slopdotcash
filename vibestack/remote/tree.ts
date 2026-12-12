@@ -62,6 +62,17 @@ export function git(cwd: string, args: readonly string[], options: { env?: NodeJ
 const text = async (cwd: string, args: readonly string[], env?: NodeJS.ProcessEnv) => (await git(cwd, args, { env })).toString().trim();
 const NUL = "\0";
 
+/**
+ * Whether one path segment names a `.git` directory on a filesystem that folds
+ * case (APFS, NTFS), strips trailing dots and spaces (NTFS), ignores zero-width
+ * characters (HFS+), or answers to the 8.3 short name `git~1` (NTFS): writing
+ * `.GIT/hooks/pre-commit` there lands in the real `.git/hooks`.
+ */
+const dotGitAlias = (part: string) => {
+  const folded = part.replace(/[\u200c\u200d\ufeff]/gu, "").replace(/[. ]+$/u, "").toLowerCase();
+  return folded === ".git" || /^git~\d$/u.test(folded);
+};
+
 /** Directories an untracked file is looked for in only when a glob names them: caches and build output, large and nobody's source. */
 const PRUNED = [".turbo", ".spec-cache", "dist", "gen"];
 
@@ -81,7 +92,7 @@ export function pruneFlags(include: readonly string[]): string[] {
  */
 function filterExpanded(worktree: string, include: readonly string[], listed: string): string[] {
   const found = new Set(listed.split(NUL).filter((file) =>
-    file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || part === ".git")
+    file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || dotGitAlias(part))
     && include.some((glob) => path.matchesGlob(file, glob))));
   return [...found].filter((file) => {
     try { return fs.statSync(path.join(worktree, file)).isFile(); } catch { return false; }
@@ -240,8 +251,15 @@ export function planDelta(delta: readonly PathDelta[], current: (file: string) =
   });
 }
 
-/** A path a sync may write: relative, inside the worktree, never into a .git directory. */
-export const safePath = (file: string) => !file.startsWith("/") && !file.split("/").some((part) => part === ".." || part === "." || part === ".git" || part === "");
+/**
+ * A path a sync may write: relative, inside the worktree, never into a .git
+ * directory. Backslash separates segments too, so a name that is one segment
+ * on the box (`..\..\x`, `.git\hooks\x`) cannot traverse or enter `.git`
+ * when the laptop's filesystem reads it as a path.
+ */
+export const safePath = (file: string) =>
+  !/^[\\/]/u.test(file) && !/^[A-Za-z]:/u.test(file) &&
+  !file.split(/[\\/]/u).some((part) => part === ".." || part === "." || part === "" || dotGitAlias(part));
 
 function isInsideRoot(realRoot: string, candidate: string): boolean {
   return candidate === realRoot || candidate.startsWith(realRoot + path.sep);
@@ -311,16 +329,16 @@ function assertSafeSymlinkTarget(
   const outsideError = () => new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
   const innerParent = (value: string) => {
     let named = false;
-    for (const part of value.split("/")) {
+    for (const part of value.split(/[\\/]/u)) {
       if (part === "" || part === ".") continue;
       if (part !== "..") named = true;
       else if (named) return true;
     }
     return false;
   };
-  if (!target || target.includes("\0") || path.isAbsolute(target) || innerParent(target)) throw outsideError();
+  if (!target || target.includes("\0") || path.isAbsolute(target) || /^[A-Za-z]:/u.test(target) || innerParent(target)) throw outsideError();
   let cur = path.dirname(canonicalLinkFull);
-  const remaining = target.split("/");
+  const remaining = target.split(/[\\/]/u);
   let hops = 0;
   while (remaining.length > 0) {
     const part = remaining.shift()!;
@@ -330,7 +348,7 @@ function assertSafeSymlinkTarget(
       if (!isInsideRoot(realRoot, cur)) throw outsideError();
       continue;
     }
-    if (part.toLowerCase() === ".git") {
+    if (dotGitAlias(part)) {
       throw new Error(`refusing symlink target into .git for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
     }
     cur = path.join(cur, part);
@@ -346,10 +364,10 @@ function assertSafeSymlinkTarget(
       if (!isInsideRoot(realRoot, nextTarget)) throw outsideError();
       const suffix = nextTarget.slice(realRoot.length).replace(/^[/\\]+/, "");
       cur = realRoot;
-      if (suffix) remaining.unshift(...suffix.split("/"));
+      if (suffix) remaining.unshift(...suffix.split(/[\\/]/u));
     } else {
       cur = path.dirname(cur);
-      remaining.unshift(...nextTarget.split("/"));
+      remaining.unshift(...nextTarget.split(/[\\/]/u));
     }
   }
 }
