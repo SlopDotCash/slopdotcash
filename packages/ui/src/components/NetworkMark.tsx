@@ -15,6 +15,11 @@ const families = {
   "Robinhood Chain": "Robinhood Chain",
   "Robinhood Chain Testnet": "Robinhood Chain",
   Solana: "Solana",
+  "Base Sepolia (test)": "Base",
+  "Ethereum Sepolia (test)": "Ethereum",
+  "Robinhood Chain Testnet (test)": "Robinhood Chain",
+  "Solana Devnet (test)": "Solana",
+  "Solana Testnet (test)": "Solana",
 } as const;
 
 export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
