@@ -43,5 +43,13 @@ describe("the generated shallowEqual", () => {
     expect(shallowEqual([1, 2], [1, 3])).toBe(false);
     expect(shallowEqual({ [sym]: 1 }, { [sym]: 2 })).toBe(false);
     expect(shallowEqual(Object.assign([1], { foo: 1 }), Object.assign([1], { foo: 2 }))).toBe(false);
+    const hidden = { y: 1 };
+    Object.defineProperty(hidden, "x", { value: 1, enumerable: false });
+    expect(shallowEqual({ x: 1 }, hidden)).toBe(false);
+    expect(shallowEqual(hidden, { x: 1 })).toBe(false);
+    const hiddenSym = { y: 1 };
+    Object.defineProperty(hiddenSym, sym, { value: 1, enumerable: false });
+    expect(shallowEqual({ [sym]: 1 }, hiddenSym)).toBe(false);
+    expect(shallowEqual(hiddenSym, { [sym]: 1 })).toBe(false);
   });
 });

@@ -31,7 +31,7 @@ function shallowEqualLines(): string[] {
     `  const keysB = Reflect.ownKeys(b).filter((k) => Object.prototype.propertyIsEnumerable.call(b, k));`,
     `  if (keysA.length !== keysB.length) return false;`,
     `  for (const k of keysA) {`,
-    `    if (!Object.hasOwn(b, k) || !Object.is((a as Record<PropertyKey, unknown>)[k], (b as Record<PropertyKey, unknown>)[k])) return false;`,
+    `    if (!Object.prototype.propertyIsEnumerable.call(b, k) || !Object.is((a as Record<PropertyKey, unknown>)[k], (b as Record<PropertyKey, unknown>)[k])) return false;`,
     `  }`,
     `  return true;`,
     `}`,
