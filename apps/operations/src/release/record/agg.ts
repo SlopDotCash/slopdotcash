@@ -360,12 +360,20 @@ export function aggregateCycle(
   const pr = asRecord(docs["proposal.json"]) ?? {};
   const st = asRecord(docs["settlement.json"]);
   const allocations = asArray(pr.allocations);
-  const actors = allocations
-    .map((entry) => {
-      const actor = asRecord(asRecord(entry)?.actor);
-      return asNullableString(actor?.id) ?? asNullableString(actor?.login);
-    })
-    .filter((id): id is string => id !== null);
+  const actorName = (value: unknown) => {
+    const name = typeof value === "string" ? value.trim() : "";
+    return name === "" ? null : name;
+  };
+  const actors = [
+    ...new Set(
+      allocations
+        .map((entry) => {
+          const actor = asRecord(asRecord(entry)?.actor);
+          return actorName(actor?.id) ?? actorName(actor?.login);
+        })
+        .filter((id): id is string => id !== null),
+    ),
+  ];
   let settlement: CycleSettlementSummary | null = null;
   if (st !== null && st.status === "paid") {
     const paid = asArray(st.recipients)
@@ -393,7 +401,7 @@ export function aggregateCycle(
     reviewEndsAt: asNullableString(asRecord(pr.review)?.endsAt),
     capUsdc: pr.capMinor !== undefined && pr.capMinor !== null && pr.capMinor !== "" ? usdc(pr.capMinor) : null,
     sourceSnapshotSha256: asString(pr.sourceSnapshotSha256),
-    contributors: allocations.length,
+    contributors: actors.length,
     actors,
     settlement,
   };
