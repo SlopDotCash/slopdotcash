@@ -260,12 +260,19 @@ function resolveScratchRelPath(resolvedSpec: string, cwd: string, specText: stri
   return `${"sub/".repeat(maxParentDepth)}${path.basename(resolvedSpec)}`;
 }
 
+function positiveInteger(name: string, value: number): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer, not ${String(value)}`);
+  }
+  return value;
+}
+
 export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Promise<MutateResult> {
   const cwd = opts.cwd ?? process.cwd();
-  const samples = opts.samples ?? 2000;
-  const steps = opts.steps ?? 20;
+  const samples = positiveInteger("samples", opts.samples ?? 2000);
+  const steps = positiveInteger("steps", opts.steps ?? 20);
   const checkInvariants = opts.checkInvariants ?? true;
-  const concurrency = opts.concurrency ?? Math.min(4, os.availableParallelism());
+  const concurrency = positiveInteger("concurrency", opts.concurrency ?? Math.min(4, os.availableParallelism()));
 
   const resolved = path.resolve(cwd, specPath);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
@@ -431,8 +438,16 @@ export async function runMutateCommand(args: string[], cwd = process.cwd()): Pro
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--json" || arg === "--no-invariants") continue;
-    if (arg === "--samples" && i + 1 < args.length) { samples = Number(args[++i]); continue; }
-    if (arg.startsWith("--samples=")) { samples = Number(arg.slice("--samples=".length)); continue; }
+    if (arg === "--samples" || arg.startsWith("--samples=")) {
+      const raw = arg === "--samples" ? args[++i] : arg.slice("--samples=".length);
+      if (raw === undefined) throw new Error("--samples requires a value");
+      const parsed = Number(raw);
+      if (!Number.isSafeInteger(parsed) || parsed < 1) {
+        throw new Error(`--samples must be a positive integer, not "${raw}"`);
+      }
+      samples = parsed;
+      continue;
+    }
     if (arg.startsWith("-")) throw new Error(`unknown option for mutate: ${arg}`);
     positional.push(arg);
   }
