@@ -50,12 +50,13 @@ export const specOrder = (a: string, b: string, specDir = "spec") => orderKey(a,
 /**
  * The outline of a spec's text. Numbers run from 1 in the order of the text, and each story and rule keeps the key it
  * has in `file` as its origin. Rules before the first story become a story with no heading, which cannot be published
- * until it has one.
+ * until it has one. A leading U+FEFF is the first character of the body, and `textOf` writes it first again.
  */
 export function outlineOf(file: string, text: string): Outline {
   const o: Outline = { title: "", body: "", stories: [], counter: 1 };
   let story: Story | undefined;
   let rule: Rule | undefined;
+  if (text.startsWith("\uFEFF")) o.body = "\uFEFF";
   const lines = scanSpec(text);
   lines.forEach(({ text: line, kind }, i) => {
     const end = i < lines.length - 1 ? "\n" : "";
@@ -71,9 +72,9 @@ export function outlineOf(file: string, text: string): Outline {
       rule = { id: o.counter++, title: heading.slice(4), body: "", origin: nodeId(file, ruleKey(story!.title, heading.slice(4))) };
       story!.rules.push(rule);
     } else if (i === 0 && heading.startsWith("# ")) o.title = heading.slice(2);
-    else if (rule) rule.body += line + end;
-    else if (story) story.body += line + end;
-    else o.body += line + end;
+    else if (rule) rule.body += heading + end;
+    else if (story) story.body += heading + end;
+    else o.body += heading + end;
   });
   return o;
 }
@@ -83,8 +84,9 @@ export function outlineOf(file: string, text: string): Outline {
  * spec that was edited: a story or rule moved to the end of another may have had nothing after it.
  */
 export function textOf(o: Outline, tidy = false): string {
+  const bom = o.body.startsWith("\uFEFF") ? "\uFEFF" : "";
   let text = o.title ? `# ${o.title}\n` : "";
-  text += o.body;
+  text += o.body.slice(bom.length);
   const heading = (line: string) => {
     if (tidy && text && !text.endsWith("\n\n")) text += text.endsWith("\n") ? "\n" : "\n\n";
     text += line;
@@ -94,7 +96,7 @@ export function textOf(o: Outline, tidy = false): string {
     text += s.body;
     for (const r of s.rules) { heading(`### ${r.title}\n`); text += r.body; }
   }
-  return tidy ? text.replace(/\n\n+$/, "\n") : text;
+  return bom + (tidy ? text.replace(/\n\n+$/, "\n") : text);
 }
 
 /** A rule's body as alternating prose and quint code, trimmed, empty runs dropped. */
