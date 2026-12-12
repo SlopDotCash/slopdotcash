@@ -1404,7 +1404,7 @@ export async function boundedJsonBody<T = unknown>(
   request: Request,
   maxBytes = DEFAULT_MAX_JSON_BODY_BYTES,
 ): Promise<BoundedJsonResult<T>> {
-  const limit = Math.max(1, maxBytes);
+  const limit = Number.isFinite(maxBytes) ? Math.max(1, Math.floor(maxBytes)) : DEFAULT_MAX_JSON_BODY_BYTES;
   const declared = request.headers.get("content-length");
   if (declared !== null) {
     const parsedLength = Number(declared);
