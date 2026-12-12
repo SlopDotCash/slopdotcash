@@ -70,4 +70,26 @@ describe("inboxMime", () => {
     });
     expect(raw).toContain("Subject: Slopbot: Surplus request failed\r\n");
   });
+
+  it("strips invisible and bidi characters from headers", () => {
+    const raw = inboxMime({
+      from: "Slop \u202etxt.exe\u202c <notify@slop.cash>",
+      to: "user\u200b@example.com",
+      subject: "Hello",
+      date: "Sat, 05 Dec 2026 00:00:00 +0000",
+      deliveryId: "del\u200b-1",
+      attempt: 1,
+      text: "Hi",
+      unsubscribeUrl: "https://slop.cash/unsub\u202e",
+    });
+    const [headers] = raw.split("\r\n\r\n");
+    expect(headers).toContain("From: Slop txt.exe <notify@slop.cash>");
+    expect(headers).toContain("To: user@example.com");
+    expect(headers).toContain("Message-ID: <slop-notice-del-1-1@slop.cash>");
+    expect(headers).toContain("List-Unsubscribe: <https://slop.cash/unsub>");
+    for (let i = 0; i < (headers ?? "").length; i++) {
+      const code = (headers ?? "").charCodeAt(i);
+      expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
+    }
+  });
 });
