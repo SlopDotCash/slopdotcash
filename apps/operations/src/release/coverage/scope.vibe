@@ -59,11 +59,26 @@ export function selectedModels(files: ReadonlyArray<string>, affectedModels: boo
   return names.size === 0 ? "all" : [...names].sort().join(" ")
 }
 
+export function changedPathsOf(text: string): ReadonlyArray<string> {
+  const fields = text.split("\0").filter((field) => field !== "")
+  const files: string[] = []
+  for (let index = 0; index < fields.length; index += 1) {
+    const status = fields[index] ?? ""
+    const paths = status.startsWith("R") || status.startsWith("C") ? 2 : 1
+    for (let path = 1; path <= paths; path += 1) {
+      const file = fields[index + path]
+      if (file !== undefined && !files.includes(file)) files.push(file)
+    }
+    index += paths
+  }
+  return files
+}
+
 export effect function changedFiles(root: string, base: string, head: string) {
-  const bytes = gitBytes({ args: ["-C", root, "diff", "--name-only", "-z", `${base}...${head}`], limit: 16 * 1024 * 1024, seconds: 120 }, "changed files are unavailable") catch effect () => {
+  const bytes = gitBytes({ args: ["-C", root, "diff", "--name-status", "-z", `${base}...${head}`], limit: 16 * 1024 * 1024, seconds: 120 }, "changed files are unavailable") catch effect () => {
     throw new ScopeUnavailable({ message: `git could not list the files changed between ${base} and ${head}` })
   }
-  return new TextDecoder().decode(bytes).split("\0").filter((file) => file !== "")
+  return changedPathsOf(new TextDecoder().decode(bytes))
 }
 
 export effect function pullRequestScope(facts: RunFacts, root: string) {
