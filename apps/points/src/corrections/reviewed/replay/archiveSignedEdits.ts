@@ -6,13 +6,84 @@ export type AcceptedPath = { path: string; identity: string; supported: boolean;
 export type ArchiveOverlap = { sha: string; path: string; excerpt: string };
 
 const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
-const fileHeader = /^diff --git a\/([A-Za-z0-9_.@/-]+) b\/\1$/u;
 const objectChange = /^index ([a-f0-9]{40})\.\.([a-f0-9]{40})(?: (\d{6}))?$/u;
 const relevantMode = /^(100644|100755)$/u;
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 function requirePatch(holds: unknown): asserts holds {
   if (!holds) throw new Error("Archived accepted work has an unsupported native patch.");
+}
+
+const quotedEscapes: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, "\\": 92, '"': 34 };
+const utf8 = new TextEncoder();
+const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
+
+function quotedPath(text: string): { value: string; rest: string } | undefined {
+  if (!text.startsWith('"')) return undefined;
+  const bytes: number[] = [];
+  let at = 1;
+  while (at < text.length) {
+    const char = text[at] ?? "";
+    if (char === '"') {
+      try {
+        return { value: strictUtf8.decode(Uint8Array.from(bytes)), rest: text.slice(at + 1) };
+      } catch {
+        return undefined;
+      }
+    }
+    if (char !== "\\") {
+      bytes.push(...utf8.encode(char));
+      at += 1;
+      continue;
+    }
+    const escape = text[at + 1] ?? "";
+    const octal = /^[0-7]{3}$/u.test(text.slice(at + 1, at + 4)) ? Number.parseInt(text.slice(at + 1, at + 4), 8) : undefined;
+    if (octal !== undefined && octal <= 255) {
+      bytes.push(octal);
+      at += 4;
+    } else if (quotedEscapes[escape] !== undefined) {
+      bytes.push(quotedEscapes[escape]);
+      at += 2;
+    } else return undefined;
+  }
+  return undefined;
+}
+
+function plainPath(path: string, quoted = false): boolean {
+  return path.length > 0 && !path.includes("\u0000") && (quoted || !/[\u0000-\u001f\u007f"\\]/u.test(path)) &&
+    path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+function sidedPath(text: string, side: string): string | undefined {
+  const quoted = quotedPath(text);
+  const value = quoted === undefined ? text : quoted.rest === "" ? quoted.value : undefined;
+  if (value === undefined || !value.startsWith(`${side}/`)) return undefined;
+  const path = value.slice(side.length + 1);
+  return plainPath(path, quoted !== undefined) ? path : undefined;
+}
+
+function headerPath(line: string): string | undefined {
+  const rest = line.slice("diff --git ".length);
+  if (rest.startsWith('"')) {
+    const before = quotedPath(rest);
+    if (before === undefined || !before.rest.startsWith(' "')) return undefined;
+    const after = quotedPath(before.rest.slice(1));
+    if (after === undefined || after.rest !== "" || !before.value.startsWith("a/") || !after.value.startsWith("b/")) return undefined;
+    const path = before.value.slice(2);
+    return plainPath(path, true) && after.value.slice(2) === path ? path : undefined;
+  }
+  if (!rest.startsWith("a/")) return undefined;
+  const candidates: string[] = [];
+  for (let at = rest.indexOf(" b/"); at >= 0; at = rest.indexOf(" b/", at + 1)) {
+    const path = rest.slice(2, at);
+    if (path.length > 0 && rest.slice(at + 3) === path) candidates.push(path);
+  }
+  return candidates.length === 1 && plainPath(candidates[0] ?? "") ? candidates[0] : undefined;
+}
+
+function sideLinePath(line: string, side: string): string | undefined {
+  const rest = line.slice(4).replace(/\t$/u, "");
+  return rest === "/dev/null" ? rest : sidedPath(rest, side);
 }
 
 function blocks(lines: string[], oldStart: number, newStart: number): Edit[] {
@@ -66,7 +137,7 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
   for (const line of sections) {
     if (line.startsWith("diff --git ")) {
       ended();
-      const found = fileHeader.exec(line)?.[1];
+      const found = headerPath(line);
       requirePatch(found !== undefined && !files.has(found));
       file = { path: found, identity: "", blobs: "", oldMode: "", newMode: "", supported: true, edits: [] };
       files.set(found, file);
@@ -97,7 +168,9 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
       requirePatch(match !== null);
       file.blobs = (match[1] ?? "") + ":" + (match[2] ?? "");
       if (match[3] !== undefined) file.oldMode = file.newMode = match[3];
-    } else requirePatch(line.startsWith("--- ") || line.startsWith("+++ "));
+    } else if (line.startsWith("--- ")) requirePatch([file.path, "/dev/null"].includes(sideLinePath(line, "a") ?? ""));
+    else if (line.startsWith("+++ ")) requirePatch([file.path, "/dev/null"].includes(sideLinePath(line, "b") ?? ""));
+    else requirePatch(false);
   }
   ended();
   for (const row of files.values()) {
