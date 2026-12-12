@@ -291,6 +291,14 @@ export effect function cursorOf(text: string) {
   const parts: unknown = Effect.try(() => JSON.parse(text) as unknown) catch () => undefined
   if (!Array.isArray(parts) || parts.length !== 2) return undefined
   const [sourceAt, eventKey]: ReadonlyArray<unknown> = parts
-  if (typeof sourceAt !== "string" || !Number.isFinite(millisOf(sourceAt)) || !isNotificationEventKey(eventKey)) return undefined
-  return { sourceAt, eventKey } satisfies Cursor
+  if (typeof sourceAt !== "string" || !isNotificationEventKey(eventKey)) return undefined
+  const millis = millisOf(sourceAt)
+  if (!Number.isFinite(millis)) return undefined
+  // The page query compares source_at lexicographically against stored canonical timestamps,
+  // so the cursor must be canonicalised first: an offset form of the same instant
+  // ("2030-01-01T07:00:00.000+07:00") otherwise sorts after every stored row at that instant
+  // and the next page repeats the first. Out-of-Date-range instants are not valid cursors.
+  const canonical = Effect.try(() => new Date(millis).toISOString()) catch () => undefined
+  if (canonical === undefined) return undefined
+  return { sourceAt: canonical, eventKey } satisfies Cursor
 }
