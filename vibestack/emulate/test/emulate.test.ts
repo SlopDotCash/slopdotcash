@@ -2078,6 +2078,144 @@ describe("emulate/hardening", () => {
     sock.destroy();
   });
 
+  it("fails WebSocket connections on invalid UTF-8 text, malformed close frames, and non-minimal lengths", async () => {
+    const texts: string[] = [];
+    const closes: Array<{ code: number; reason: string }> = [];
+    let handle: ReturnType<typeof acceptWebSocket> | null = null;
+    const srv = await createEmulatorServer<Record<string, never>>({
+      createInitial: () => ({}),
+      onRequest: (_req, res) => sendJson(res, 200, { ok: true }),
+      onUpgrade: (req, socket, head) => {
+        handle = acceptWebSocket(req, socket, {
+          head,
+          onText: (text) => texts.push(text),
+          onClose: (code, reason) => closes.push({ code, reason }),
+        });
+      },
+    });
+    runningServers.push(srv);
+
+    const openWs = () =>
+      new Promise<{ sock: net.Socket; chunks: Buffer[] }>((resolve, reject) => {
+        const sock = net.createConnection({ host: "127.0.0.1", port: srv.port }, () => {
+          sock.write(buildWsUpgradeRequest(srv.port, "/ws"));
+        });
+        const chunks: Buffer[] = [];
+        let raw: Buffer | null = Buffer.alloc(0);
+        sock.on("data", (d: Buffer) => {
+          if (raw === null) {
+            chunks.push(d);
+            return;
+          }
+          raw = Buffer.concat([raw, d]);
+          const idx = raw.indexOf("\r\n\r\n");
+          if (idx !== -1) {
+            const rest = raw.subarray(idx + 4);
+            if (rest.byteLength > 0) chunks.push(rest);
+            raw = null;
+            resolve({ sock, chunks });
+          }
+        });
+        sock.once("error", reject);
+      });
+    const waitUntil = async (predicate: () => boolean): Promise<void> => {
+      const deadline = Date.now() + 2000;
+      while (!predicate() && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+    const expectFailClose = async (bytes: Buffer, code: number, reason: string): Promise<void> => {
+      const before = closes.length;
+      const { sock, chunks } = await openWs();
+      sock.write(bytes);
+      await waitUntil(() => closes.length > before);
+      expect(closes[closes.length - 1]).toEqual({ code, reason });
+      const frames = decodeServerFrames(Buffer.concat(chunks));
+      const closeFrame = frames.find((f) => f.opcode === 0x8);
+      expect(closeFrame?.payload.readUInt16BE(0)).toBe(code);
+      sock.destroy();
+    };
+    const nonMinimalFrame = (form: 126 | 127): Buffer => {
+      const mask = Buffer.from([0x12, 0x34, 0x56, 0x78]);
+      const payload = Buffer.from("hi");
+      const header = Buffer.alloc(form === 126 ? 4 : 10);
+      header[0] = 0x81;
+      header[1] = 0x80 | form;
+      if (form === 126) header.writeUInt16BE(payload.byteLength, 2);
+      else header.writeBigUInt64BE(BigInt(payload.byteLength), 2);
+      const masked = Buffer.alloc(payload.byteLength);
+      for (let i = 0; i < payload.byteLength; i += 1) masked[i] = payload[i]! ^ mask[i % 4]!;
+      return Buffer.concat([header, mask, masked]);
+    };
+
+    // Invalid UTF-8 text (single frame, fragmented, overlong) fails with 1007
+    // instead of reaching onText with U+FFFD replacements.
+    await expectFailClose(makeMaskedClientFrame(0x1, Buffer.from([0x68, 0xff, 0x69])), 1007, "invalid_utf8");
+    await expectFailClose(
+      Buffer.concat([
+        makeMaskedClientFrame(0x1, Buffer.from([0xc3]), false),
+        makeMaskedClientFrame(0x0, Buffer.from([0x28]), true),
+      ]),
+      1007,
+      "invalid_utf8",
+    );
+    await expectFailClose(makeMaskedClientFrame(0x1, Buffer.from([0xc0, 0xaf])), 1007, "invalid_utf8");
+    expect(texts).toEqual([]);
+
+    // A valid multi-byte character split across fragments still arrives whole.
+    {
+      const { sock } = await openWs();
+      sock.write(makeMaskedClientFrame(0x1, Buffer.from([0x68, 0xc3]), false));
+      sock.write(makeMaskedClientFrame(0x0, Buffer.from([0xa9, 0x69]), true));
+      await waitUntil(() => texts.length === 1);
+      expect(texts).toEqual(["héi"]);
+      sock.destroy();
+    }
+
+    // Malformed close frames: 1-byte payload, reserved/out-of-range codes
+    // (never echoed back), and a non-UTF-8 reason.
+    await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03])), 1002, "invalid_close_payload");
+    await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xee])), 1002, "invalid_close_code");
+    await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xe7])), 1002, "invalid_close_code");
+    await expectFailClose(
+      makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8]), Buffer.from([0xff])])),
+      1007,
+      "invalid_utf8",
+    );
+
+    // Payload lengths must use the minimal encoding.
+    await expectFailClose(nonMinimalFrame(126), 1002, "non_minimal_length");
+    await expectFailClose(nonMinimalFrame(127), 1002, "non_minimal_length");
+
+    // A well-formed close is still echoed with its code and reason.
+    {
+      const before = closes.length;
+      const { sock, chunks } = await openWs();
+      sock.write(makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8]), Buffer.from("bye")])));
+      await waitUntil(() => closes.length > before);
+      expect(closes[closes.length - 1]).toEqual({ code: 1000, reason: "bye" });
+      const closeFrame = decodeServerFrames(Buffer.concat(chunks)).find((f) => f.opcode === 0x8);
+      expect(closeFrame?.payload.readUInt16BE(0)).toBe(1000);
+      sock.destroy();
+    }
+
+    // The send side must not emit control frames a real client would reject:
+    // oversized ping payloads and reserved close codes throw, and a long
+    // close reason is truncated to the 125-byte control limit.
+    {
+      const { sock, chunks } = await openWs();
+      expect(handle).not.toBeNull();
+      expect(() => handle!.ping(Buffer.alloc(200, 0x61))).toThrow(/125 bytes/);
+      expect(() => handle!.close(1006)).toThrow(/close code/);
+      handle!.close(1000, "x".repeat(200));
+      await waitUntil(() => decodeServerFrames(Buffer.concat(chunks)).some((f) => f.opcode === 0x8));
+      const closeFrame = decodeServerFrames(Buffer.concat(chunks)).find((f) => f.opcode === 0x8);
+      expect(closeFrame?.payload.byteLength).toBe(125);
+      expect(closeFrame?.payload.readUInt16BE(0)).toBe(1000);
+      sock.destroy();
+    }
+  });
+
   it("caps namespace map without evicting default and avoids mutating states on GET /__control/state", async () => {
     const srv = await createEmulatorServer<{ hits: number }>({
       options: { maxNamespaces: 3 },
