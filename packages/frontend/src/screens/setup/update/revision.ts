@@ -514,7 +514,7 @@ function externalPrizeOf(manifest: ManagedManifest, value: UpdateDraft, now: Dat
   return { info, nextBasisPoints: parsedBps, error: undefined };
 }
 
-function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries, prize: PrizePledgeEvaluation): Readonly<Record<string, string>> {
+function errorsOf(value: UpdateDraft, initial: UpdateDraft, added: ReadonlyArray<PendingRepository>, funding: Funding, bountyOnly: boolean, monthly: boolean, entries: Entries, prize: PrizePledgeEvaluation): Readonly<Record<string, string>> {
   const { choice, amount, fixed } = funding;
   const token = !bountyOnly && choice.mode === "monthly" && !fixed && choice.assetKind === "token" ? tokenProblem({ network: choice.network, assetKind: "token", tokenAddress: choice.tokenAddress, tokenSymbol: choice.tokenSymbol }) : undefined;
   const found: ReadonlyArray<readonly [string, string | undefined]> = [
@@ -523,7 +523,7 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
     ["submissionFeeAmount", entries.feeError],
     ["headline", lengthError(value.headline, 8, 120)],
     ["goal", lengthError(value.goal, 24, 600)],
-    ["website", linkError(normalizeWebsiteInput(value.website))],
+    ["website", value.website === initial.website ? undefined : linkError(normalizeWebsiteInput(value.website))],
     ["x", linkError(normalizeXInput(value.x))],
     ["criteria", contributionError(value.criteria, 6, 2_000)],
     ...skillRuleFields.map((field) => [field, value[field].trim() === "" ? undefined : contributionError(value[field], 1, 2_000)] as const),
@@ -624,6 +624,12 @@ function ownerLink(input: LinkInput, published: string | undefined): string | nu
   return input.ok ? input.value : (published ?? null);
 }
 
+function websiteLink(input: LinkInput, published: string | undefined): string | null {
+  if (!input.ok || published === undefined) return ownerLink(input, published);
+  const canonical = normalizeWebsiteInput(published);
+  return canonical.ok && canonical.value === input.value ? published : input.value;
+}
+
 function nextManifest(proposed: Proposed): Json {
   const { managed: { raw, manifest }, value, added, countsFrom, entries, now } = proposed;
   return {
@@ -635,7 +641,7 @@ function nextManifest(proposed: Proposed): Json {
     image: value.image || undefined,
     headline: value.headline.trim(),
     description: value.goal.trim(),
-    links: withOwnerLinks(manifest.links, ownerLink(normalizeWebsiteInput(value.website), manifest.links.website), ownerLink(normalizeXInput(value.x), manifest.links.x)),
+    links: withOwnerLinks(manifest.links, websiteLink(normalizeWebsiteInput(value.website), manifest.links.website), ownerLink(normalizeXInput(value.x), manifest.links.x)),
     contribution: { ...recordOf(raw.contribution), approvedScope: value.criteria.trim(), ...Object.fromEntries(skillRuleFields.map((field) => [field, value[field].trim()])) },
   };
 }
@@ -800,7 +806,7 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
     value,
     added,
     choice: funding.choice,
-    errors: { ...errorsOf(value, added, funding, bountyOnly, monthly, entries, prize), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
+    errors: { ...errorsOf(value, initial, added, funding, bountyOnly, monthly, entries, prize), ...(branchError === undefined ? {} : { integrationBranch: branchError }) },
     next,
     changes,
     changed: branch !== undefined || changes.presentation.length + changes.executable.length + changes.financial.length > 0,
