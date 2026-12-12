@@ -565,8 +565,8 @@ export function parseSseStream(text: string): readonly ParsedSseFrame[] {
       ...(currentEvent !== undefined ? { event: currentEvent } : {}),
       data: parseSseDataValue(rawData),
     });
-      currentEvent = undefined;
-      dataLines = [];
+    currentEvent = undefined;
+    dataLines = [];
   };
 
     for (const rawLine of text.replace(/^\uFEFF/u, "").split(/\r\n|\r|\n/)) {
