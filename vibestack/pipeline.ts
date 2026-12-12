@@ -2418,7 +2418,7 @@ export function parseCheckArgs(args: readonly string[]): ParsedCheckArgs {
 export async function main(argv = process.argv.slice(2)) {
   let root = process.cwd();
   let [command, ...args] = argv;
-  if (command && !["tasks", "create", "stories", "tokens", "emulate", "qa"].includes(command)) {
+  if (command && !["tasks", "create", "stories", "tokens", "emulate", "qa", "package"].includes(command)) {
     const sep = args.indexOf("--");
     if (sep >= 0) args.splice(sep, 1);
   }

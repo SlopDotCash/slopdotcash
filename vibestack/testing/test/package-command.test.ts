@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runPackageCommand } from "../../package.ts";
+import { main } from "../../pipeline.ts";
 
 const roots: string[] = [];
 
@@ -60,5 +61,24 @@ describe("runPackageCommand", () => {
       dryRun: true,
       steps: [],
     });
+  });
+});
+
+describe("spec package", () => {
+  it("treats everything after -- as the directory, as runPackageCommand does", async () => {
+    const root = makeRoot(["--json"]);
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const exitCode = process.exitCode;
+
+    try {
+      await main(["package", "--", "--json"]);
+      expect(process.exitCode).toBe(0);
+    } finally {
+      process.exitCode = exitCode;
+    }
+    expect(log.mock.calls.flat()).toEqual(["no packaging steps detected for this project"]);
+    expect(error).not.toHaveBeenCalled();
   });
 });
