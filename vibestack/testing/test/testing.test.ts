@@ -12,6 +12,7 @@ import { loadConfigFromFile } from "vite";
 import { deterministic, effectDriver, encodesStably, fuzz, holds, idempotent, invariant, inverse, planModel, roundTrips, runModel } from "../index.ts";
 import { tests as checkTests } from "../check.ts";
 import { generateTests } from "../generate.ts";
+import { deepEqual } from "../plain-properties.ts";
 import { project } from "../vitest.ts";
 import { testInputs, testReceipt } from "../../util.ts";
 import { Lamps, lamps } from "./fixture/good/src/lamps.ts";
@@ -545,5 +546,12 @@ it("built", () => expect([kit.transformed, shell.transformed, shell.state === st
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("plain store Set equality", () => {
+  it("does not match two elements against the same element of the other Set", () => {
+    expect(deepEqual(new Set([{ a: 1 }, { a: 1 }]), new Set([{ a: 1 }, { a: 2 }]))).toBe(false);
+    expect(deepEqual(new Set([{ a: 1 }, { a: 2 }]), new Set([{ a: 2 }, { a: 1 }]))).toBe(true);
   });
 });

@@ -81,7 +81,7 @@ function wireValue(value: unknown): unknown {
   return out;
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
+export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== typeof b || a === null || b === null || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -92,7 +92,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
     if (!(a instanceof Set) || !(b instanceof Set) || a.size !== b.size) return false;
     const arrA = [...a];
     const arrB = [...b];
-    return arrA.every((item) => arrB.some((other) => deepEqual(item, other)));
+    const used = new Set<number>();
+    return arrA.every((item) => {
+      const at = arrB.findIndex((other, index) => !used.has(index) && deepEqual(item, other));
+      if (at < 0) return false;
+      used.add(at);
+      return true;
+    });
   }
   if (a instanceof Map || b instanceof Map) {
     if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
