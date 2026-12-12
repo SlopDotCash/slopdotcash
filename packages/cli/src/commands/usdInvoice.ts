@@ -76,10 +76,10 @@ function requireNonEmpty(raw: string | undefined, flagName: string, maxLength: n
   return { ok: true, value: trimmed };
 }
 
-function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true; readonly value: string | null } | { readonly ok: false; readonly message: string } {
+export function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true; readonly value: string | null } | { readonly ok: false; readonly message: string } {
   if (raw === undefined) return { ok: true, value: null };
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > 200 || !trimmed.startsWith("https://")) {
+  if (trimmed.length === 0 || trimmed.length > 200 || !/^https:\/\//iu.test(trimmed) || /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/u.test(trimmed)) {
     return { ok: false, message: "--funder-url must be a valid https:// URL (at most 200 characters)." };
   }
   try {
@@ -87,7 +87,13 @@ function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true;
     if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hostname.length === 0) {
       return { ok: false, message: "--funder-url must be a valid https:// URL without credentials." };
     }
-    return { ok: true, value: trimmed };
+    const authorityEnd = trimmed.slice(8).search(/[/?#]/u);
+    const suffix = authorityEnd === -1 ? "" : trimmed.slice(8 + authorityEnd);
+    const value = `https://${parsed.host}${suffix}`;
+    if (value.length > 200) {
+      return { ok: false, message: "--funder-url must be a valid https:// URL (at most 200 characters)." };
+    }
+    return { ok: true, value };
   } catch {
     return { ok: false, message: "--funder-url must be a valid https:// URL." };
   }
