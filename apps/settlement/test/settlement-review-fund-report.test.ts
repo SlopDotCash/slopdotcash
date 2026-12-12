@@ -8,6 +8,7 @@ import {
   type ReviewFundGivingReportPayload,
   type ReviewFundMetadataPayload,
   type ReviewFundReceiptPayload,
+  verifyDecisionReceipt,
   verifyGivingReport,
 } from "../src/kernels/reviewFundReport.ts";
 
@@ -144,5 +145,27 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
     ]);
+  });
+
+  it('refuses a fund whose chain is not the chain of its network (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const honest = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+      ["101", 2, "50000000"],
+      ["102", 1, "25000000"],
+    ]);
+    const mismatched = verifyGivingReport({ ...honest, fund: { ...fund, chain: "solana" } });
+    assert.strictEqual(mismatched.ok, false);
+    assert.strictEqual(mismatched.checks.conservation, false);
+    assert.deepStrictEqual(mismatched.violations, ["Fund network base-sepolia is on chain base, not solana"]);
+    const solanaFund = { ...fund, network: "solana-mainnet" };
+    const entry = receipt(1, "101");
+    const single = verifyDecisionReceipt({
+      schemaVersion: "1",
+      fund: solanaFund,
+      period,
+      reportSha256: "b".repeat(64),
+      receipt: { ...entry, receiptSha256: computeReceiptSha256(solanaFund, period, entry) },
+    });
+    assert.strictEqual(single.ok, false);
+    assert.deepStrictEqual(single.violations, ["Fund network solana-mainnet is on chain solana, not base"]);
   });
 });
