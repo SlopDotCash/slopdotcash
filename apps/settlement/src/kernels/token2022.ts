@@ -24,6 +24,7 @@ const fixedMessages = {
   MintTooLarge: "Token-2022 mint exceeds the 1024-byte limit",
   TruncatedMint: "Truncated mint account",
   MintNotInitialized: "Mint is not initialized",
+  MintDecimals: "Mint decimals exceed the admitted bound",
   ClassicMintLayout: "Classic mint layout mismatch",
   ClassicAccountLayout: "Classic token account layout mismatch",
   BasePadding: "Unexpected Token-2022 base padding",
@@ -220,6 +221,7 @@ export function readMint({ program, bytes, mint }: { program: string; bytes: Uin
   if (bytes.length < MINT_SIZE) return fixed("TruncatedMint");
   if (bytes[45] !== 1) return fixed("MintNotInitialized");
   const decimals = bytes[44];
+  if (decimals > 36) return fixed("MintDecimals");
   if (program === TOKEN_PROGRAM) return bytes.length === MINT_SIZE ? { kind: "Classic", program, decimals } : fixed("ClassicMintLayout");
   const facts = token2022MintFacts(bytes, mint);
   if ("kind" in facts) return facts;
