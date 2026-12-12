@@ -17,11 +17,13 @@ interface Case {
   readonly honorSystem: boolean;
   readonly read: PoolRead;
   readonly vaults: ReadonlyArray<FundingVault>;
+  readonly recordedVault?: string;
 }
 
-function shown({ honorSystem, read, vaults }: Case): [string, PoolDisplay, string] {
+function shown({ honorSystem, read, vaults, recordedVault }: Case): [string, PoolDisplay, string] {
+  const recorded = recordedVault === undefined ? deployments : [{ network: "base-mainnet", vault: recordedVault }];
   const funding = poolFunding({ pool: { monthlyPool: true, deployments, capFor: () => 250_000_000n }, read, vaults, networkPays, nowMs });
-  const promise = projectPromise({ pool: funding.facts, honorSystem, deployments, vaults, networkPays });
+  const promise = projectPromise({ pool: funding.facts, honorSystem, deployments: recorded, vaults, networkPays });
   const project = { ...pool, reward: { ...pool.reward, monthlyCapMinor: 250_000_000n, monthlyCapDisplay: "$250" }, funding: funding.facts, promise };
   const card = cardReward(project);
   return [promiseText(promiseWarning(promise)), funding.display, [`${card.amount}${card.unit ?? ""}`, card.tag, card.warning].filter((part) => part !== undefined).join(" · ")];
@@ -34,6 +36,8 @@ export const anOwnerPromiseTellsAShortVaultFromAnUnreadOneAndNeverFundsThePool =
   [{ honorSystem: true, read: "PoolCurrent", vaults: [] }, ["Promised · Vault funding unverified", "PointsOnly", "$250/mo · Promised · Vault funding unverified"]],
   [{ honorSystem: true, read: "PoolFailed", vaults: [vaultOf(249_999_999n)] }, ["Promised · Vault funding unverified", "PointsOnly", "$250/mo · Promised · Vault funding unverified"]],
   [{ honorSystem: false, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)] }, ["", "PointsOnly", "$250/mo · Configured · Not vaulted"]],
+  // a recorded vault spelled with a 0X prefix is the same vault the read came back for: read and short, not unread
+  [{ honorSystem: true, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)], recordedVault: `0X${vault.slice(2)}` }, ["Promised · Not vaulted", "PointsOnly", "$250/mo · Promised · Not vaulted"]],
 ], shown);
 
 export const everyRecordedVaultIsUnreadWhileTheReadIsNotCurrent = vectors<[boolean, boolean[]], boolean>([
