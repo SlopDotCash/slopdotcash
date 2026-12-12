@@ -30,7 +30,7 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "secure-your-repo": "Private security reporting for your repo",
 };
 
-const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
+const sponsorProgrammeIdPattern = /^[a-z0-9](?:[a-z0-9-]{2,62})[a-z0-9]$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
   const normalized = pathname.replace(/\/+$/u, "") || "/";
