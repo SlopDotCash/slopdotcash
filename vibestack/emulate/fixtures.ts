@@ -219,6 +219,13 @@ function matchesStringOrRegExp(pattern: string | RegExp, value: string | undefin
 
 /** Create a deterministic rule-table matcher for LLM/tool/API QA fixtures. */
 export function createCannedMatcher<TReq, TRes>(options: CannedMatcherOptions<TReq, TRes>): CannedMatcher<TReq, TRes> {
+  for (const [index, rule] of options.rules.entries()) {
+    if (rule.textContains === undefined) continue;
+    const needles = Array.isArray(rule.textContains) ? rule.textContains : [rule.textContains];
+    if (needles.length === 0 || needles.some((needle) => needle === "")) {
+      throw new Error(`Canned rule ${describeRule(rule, index)} has an empty textContains needle, which would match every request`);
+    }
+  }
   const strict = options.strict ?? true;
   const matcherName = options.name ?? "canned";
   let totalCalls = 0;
