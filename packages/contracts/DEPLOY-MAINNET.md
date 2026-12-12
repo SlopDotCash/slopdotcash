@@ -1098,12 +1098,18 @@ before creating a vault; it does not establish vault or payment readiness.
 
 ### First Solana vault: reviewed program infrastructure
 
-`contracts/solana/programs.ts` holds the program review. It contains no project,
-owner, mint or vault inventory. The mainnet pin records the owner-approved Token-2022 upgrade at slot
-462466131 from source `c9564479a65523756fd2998e04d192be3f88579a`.
-The 731,040 ProgramData bytes after the 45-byte header have SHA-256
-`f250228d87493c024737de9dea4290ed0d28ed777eaddf17b874d493b77274a6`.
-The deployed region and retained artifact have the same length and digest.
+`packages/platform/src/chain/reviewed.ts` holds the program review. It contains no
+project, owner, mint or vault inventory. The [December upgrade](https://solscan.io/tx/2tAdHkHVXAGkyDQrfciqtxmUHXHgTfiGnkXq33mvu5q29YDSdaWgKbxqXVikusMJTApkgV6HWNg9Q9awCVfFp8xe)
+finalized at slot 480394377. The 743,088 ProgramData bytes after the 45-byte
+header match the [verified sBPFv3 build](https://github.com/SlopDotCash/slopdotcash/actions/runs/48786626095)
+from `f489a679aea1ece4b54a5ed1154774b73cae06d8` with SHA-256
+`acbf80a759a3ee33794e0fc51d4cd5cddaa72a040da2849555761044550084e3`.
+The program address and upgrade authority stayed the same. The
+[project migration](https://solscan.io/tx/5zzWiYPFm4VDcBp9vAjVLZX2dUWtSXMRRThQh9P4hDaV5S5nJHP5A66EeY356Sg6ZhM34uoG6f8YpgaPCbmMwxvY)
+finalized at slot 480394393. All six existing project accounts retained their
+332-byte prefixes and gained eight zero bytes for the open pledge total.
+The migration preserved the token vaults and existing monthly accounts.
+
 New mainnet projects use the reviewed replay domain
 `SHA256("slop-escrow:solana-mainnet")`. This first-vault infrastructure choice
 does not change any existing project's recorded domain. Each signed message
