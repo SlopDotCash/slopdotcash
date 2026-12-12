@@ -41,6 +41,12 @@ describe("burn ledger transaction and order ids", () => {
     }
   });
 
+  it("trims padded transaction and order ids before showing them", () => {
+    const entry = view({ landedTxId: " 0xlanded ", orderId: " 0xorder " })?.entries[0];
+    expect(entry?.transaction?.id).toBe("0xlanded");
+    expect(entry?.order).toBe("0xorder");
+  });
+
   it("shows no order for a blank order id", () => {
     for (const orderId of ["", "   ", null]) {
       expect(view({ orderId })?.entries[0]?.order).toBeUndefined();
