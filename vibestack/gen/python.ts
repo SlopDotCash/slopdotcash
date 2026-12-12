@@ -17,7 +17,7 @@ const PY_KEYWORDS = new Set([
 ]);
 
 export function pyIdent(name: string): string {
-  return PY_KEYWORDS.has(name) ? `${name}_` : name;
+  return PY_KEYWORDS.has(name.replace(/_+$/, "")) ? `${name}_` : name;
 }
 
 function pyStr(value: string): string {
