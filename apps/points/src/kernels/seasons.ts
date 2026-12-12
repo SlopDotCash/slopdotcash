@@ -178,6 +178,19 @@ function seasonMonths(season: Season): ReadonlyArray<number> {
 
 /** @throws {RangeError} */
 function instantMs(iso: string, field: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$/u.exec(iso);
+  const year = Number(match?.[1]);
+  const month = Number(match?.[2]);
+  const day = Number(match?.[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  const offsetHour = Number(match?.[8] ?? 0);
+  const offsetMinute = Number(match?.[9] ?? 0);
+  if (
+    match === null || monthDays === undefined || day < 1 || day > monthDays ||
+    Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6]) > 59 ||
+    offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)
+  ) throw new RangeError(`${field} is not an instant`);
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) throw new RangeError(`${field} is not an instant`);
   return ms;

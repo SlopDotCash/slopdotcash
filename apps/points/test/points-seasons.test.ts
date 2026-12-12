@@ -101,4 +101,11 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
+
+  test("refuses an outcome instant the calendar does not contain instead of rolling it into another month", () => {
+    for (const outcomeAt of ["2026-02-30T00:00:00.000Z", "2026-12-15T24:00:00Z", "2026-12-15", "Dec 15 2026"]) {
+      expect(() => seasonOutcomes(snapshot(outcomeAt), keys), outcomeAt).toThrow(RangeError);
+    }
+    expect(seasonOutcomes(snapshot("2024-02-29T12:00:00.000Z"), keys).pulls?.[0]?.month).toBe(202402);
+  });
 });
