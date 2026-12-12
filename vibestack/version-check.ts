@@ -229,7 +229,7 @@ export function detectProjectVibestack(root: string): ProjectVibestackInfo {
       ? parseSemver(rootPkg.version)?.raw
       : undefined;
     const version = readManifestVersion(resolvedRoot) ?? configVersion ?? fileVersion ?? rootVersion;
-    return { mode: "vendored", ...(version ? { version } : {}), ...(specifier ? { specifier } : {}), isLocalLink: false, movingLatestUrl: false };
+    return { mode: "vendored", ...(version ? { version } : {}), ...(specifier ? { specifier } : {}), isLocalLink, movingLatestUrl };
   }
 
   const manifestVersion = readManifestVersion(resolvedRoot);
