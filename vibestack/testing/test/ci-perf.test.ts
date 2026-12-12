@@ -5,7 +5,7 @@ import path from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { hostedCiWorkspace, hostedVerify } from "../../chromium.ts";
-import { assignProofShard, syncSpecCacheRemote } from "../../commands.ts";
+import { assignProofShard, parseInitArgs, syncSpecCacheRemote } from "../../commands.ts";
 import { isFreshDist, resolveViteServeCommand } from "../../explore.ts";
 import { stampsMatchRestored } from "../../installed.ts";
 import type { Spec } from "../../parse.ts";
@@ -350,5 +350,13 @@ describe("bounded package concurrency for the tests stage", () => {
     await expect(pool([0, 1, 2, 3], work, 2)).rejects.toThrow("first failed");
     expect(running).toBe(0);
     expect(finished).toEqual([1, 2, 3]);
+  });
+});
+
+describe("run263a init exclude parsing", () => {
+  it("rejects an --exclude list with no directory names in it", () => {
+    expect(() => parseInitArgs(["--exclude", ", ,"])).toThrow(/--exclude/);
+    expect(() => parseInitArgs(["--exclude=,,"])).toThrow(/--exclude/);
+    expect(parseInitArgs(["--exclude", "a, b"]).options.exclude).toEqual(["a", "b"]);
   });
 });
