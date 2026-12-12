@@ -320,6 +320,10 @@ function routeKey(pattern: string): string {
   return slash === -1 ? host : `${host}${bare.slice(slash)}`;
 }
 
+function emailKey(address: string): string {
+  return `email:${address.trim().toLowerCase()}`;
+}
+
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
   return [
     `worker:${file.name}`,
@@ -336,6 +340,10 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
     ),
     ...(file.routes ?? []).map((route) => `route:${routeKey(route.pattern)}`),
     ...(file.ratelimits ?? []).map((limit) => `ratelimit:${limit.namespace_id}`),
+    ...(file.send_email ?? []).flatMap((binding) => [
+      ...(binding.destination_address ? [emailKey(binding.destination_address)] : []),
+      ...(binding.allowed_destination_addresses ?? []).map(emailKey),
+    ]),
   ];
 }
 
@@ -350,6 +358,12 @@ function stagingViolation(entry: ReviewedConfig): string | undefined {
   }
   if (vars.SIGNER_STACK !== undefined && vars.SIGNER_STACK !== "test") {
     return `${entry.path} runs staging signer stack "${vars.SIGNER_STACK}"`;
+  }
+  const productionService = (entry.file.services ?? []).find(
+    (service) => service.environment?.trim().toLowerCase() === "production",
+  );
+  if (productionService) {
+    return `${entry.path} binds service "${productionService.service}" in the production environment`;
   }
   const normalize = (text: string) => text.toLowerCase().replaceAll("_", "-");
   const texts = [entry.file.name, ...Object.keys(vars), ...Object.values(vars)].map(normalize);
