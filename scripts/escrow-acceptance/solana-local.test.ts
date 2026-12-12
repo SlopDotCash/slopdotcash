@@ -179,3 +179,26 @@ test("changed live genesis refuses the tick before any ledger work or executor c
     db.close();
   }
 });
+
+test("validator mounts are revalidated after symlink resolution", async () => {
+  const { mkdtemp, mkdir, symlink } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const { startLocalSolanaValidator } = await import(
+    "../local-solana-validator.mjs"
+  );
+  const base = await mkdtemp(path.join(tmpdir(), "slop-validator-mount-"));
+  await mkdir(path.join(base, "evil,readonly=false"));
+  await symlink(path.join(base, "evil,readonly=false"), path.join(base, "fixture"));
+  await symlink("/", path.join(base, "rootlink"));
+  for (const mount of [path.join(base, "fixture"), path.join(base, "rootlink")]) {
+    await expect(
+      startLocalSolanaValidator({
+        args: ["--rpc-port", "8899", "--ledger", "/tmp/ledger"],
+        rpcPort: 8899,
+        readonlyMounts: [mount],
+        runtime: "definitely-not-a-runtime",
+      }),
+    ).rejects.toThrow("Declare an absolute fixture file or directory mount");
+  }
+});
