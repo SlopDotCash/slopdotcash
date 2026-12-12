@@ -247,11 +247,19 @@ function selectSpecsWithImports(specs: readonly Spec[], targets: readonly string
   const requested = new Set(targets);
   const byName = new Map(specs.map((spec) => [spec.name, spec]));
   const selected = new Map<string, Spec>();
+  const visiting: string[] = [];
   const include = (name: string) => {
     if (selected.has(name)) return;
     const spec = byName.get(name);
     if (!spec) throw new Error(`no spec has the module name "${name}"`);
-    for (const imported of [...spec.imports, ...spec.kinds.map((kind) => kind.module)]) include(imported);
+    const at = visiting.indexOf(name);
+    if (at >= 0) throw new Error(`spec imports form a cycle: ${[...visiting.slice(at), name].join(" -> ")}`);
+    visiting.push(name);
+    try {
+      for (const imported of [...spec.imports, ...spec.kinds.map((kind) => kind.module)]) include(imported);
+    } finally {
+      visiting.pop();
+    }
     selected.set(name, spec);
   };
   for (const name of requested) include(name);
