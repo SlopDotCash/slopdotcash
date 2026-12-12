@@ -658,3 +658,15 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact protocol-relative URLs", () => {
+  it("keeps the host of a // URL while redacting its secret params", () => {
+    const value = "opaque123456";
+    expect(redactUrl(`//example.test/cb?token=${value}&page=2`)).toBe("//example.test/cb?token=[REDACTED]&page=2");
+    const inline = redactStringSecrets(`see //example.test/cb?token=${value} for details`);
+    expect(inline).not.toContain(value);
+    expect(inline).toContain("//example.test/cb");
+    expect(redactPayload({ callback_url: `//example.test/cb?token=${value}` }).callback_url)
+      .toBe("//example.test/cb?token=[REDACTED]");
+  });
+});
