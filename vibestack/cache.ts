@@ -1316,7 +1316,7 @@ const TOOL_DIRS = ["", "gen", "testing", "stories", "design"];
  * program a run used is in its key (action.ts), so none of them changes what a kept run holds. Any other declaration,
  * a new one included, is part of the code that decides it (`answeringCode`).
  */
-const SCHEDULING = new Set(["TOOL_TIMEOUT", "WATCH", "ACCOUNTING_TIMEOUT", "onPath", "cachedDafnyDir", "findDafny", "writeWhole", "tryLock", "findBin", "bin",
+const SCHEDULING = new Set(["TOOL_TIMEOUT", "WATCH", "COMPUTING_TOOLS", "ACCOUNTING_TIMEOUT", "onPath", "cachedDafnyDir", "findDafny", "writeWhole", "tryLock", "findBin", "bin",
   "seconds", "psArgs", "processTable", "processes", "readCounters", "startedBy", "darwinCpu", "linuxTicksPerSecond", "cpuCounters", "CpuReading",
   "toolCpuSeconds", "CpuRetry", "CpuWatcher", "watched", "watchTimer", "polling", "watchCpu", "signal", "ending", "endAll", "endsWithTheCheck",
   "startAttached", "Priority", "SLOTS", "leaseFor", "memoryKey", "busy", "waiting", "abortedTables", "waitForSlot", "releaseSlot", "inSlot", "startGroup", "NEEDS_DAFNY", "run",

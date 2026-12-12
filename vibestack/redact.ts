@@ -500,6 +500,9 @@ function redactValueInner(
     const scrubbed = currentKey && URL_LIKE_KEY.test(currentKey) ? redactUrl(value) : redactStringSecrets(value);
     return hasEvmKeyContext(currentKey, inheritedSecretKey) ? redactContextualEvmPrivateKeys(scrubbed) : scrubbed;
   }
+  if (typeof value === "number" || typeof value === "bigint") {
+    return inheritedSecretKey !== undefined ? REDACTED : value;
+  }
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return "[Circular]";
   seen.add(value);
@@ -530,6 +533,8 @@ function redactValueInner(
           out[key] = entry.length === 0 ? "" : REDACTED;
         } else if (entry !== null && typeof entry === "object") {
           out[key] = redactValueInner(entry, seen, secretKey, key);
+        } else if (typeof entry === "number" || typeof entry === "bigint") {
+          out[key] = REDACTED;
         } else {
           out[key] = entry;
         }
@@ -669,6 +674,12 @@ function scanSecretsInner(
     }
     scanInlineSecretParams(value, currentPath, out);
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
+      out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
+    }
+    return;
+  }
+  if (typeof value === "number" || typeof value === "bigint") {
+    if (inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;

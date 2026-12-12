@@ -83,6 +83,8 @@ describe('polyglot Studio project metadata (spec/index.md, "Story: Preview the a
       env: { PYTHONPATH: ".:src", APP_ENV: "dev mode", FLAG: "a=b" },
     });
     expect(parseCommandString("ONLY_ENV=1")).toBeUndefined();
+    expect(parseCommandString('cmd "unterminated arg')).toBeUndefined();
+    expect(parseCommandString("cmd 'unterminated arg")).toBeUndefined();
 
     const configuredDir = makeTempDir("studio-cfg-");
     writeFiles(configuredDir, {
