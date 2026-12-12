@@ -27,5 +27,6 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
     );
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "effect", workspace).kind, "external");
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "node:fs", workspace).kind, "external");
+    assert.strictEqual(resolveImport("apps/security/src/a.ts", "cloudflare:workers", workspace).kind, "external");
   });
 });

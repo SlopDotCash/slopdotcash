@@ -205,7 +205,7 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
 /** @throws {never} */
 export function resolveImport(from: string, specifier: string, workspace: Workspace): Resolved {
   if (specifier.startsWith("./") || specifier.startsWith("../")) return located(posix.normalize(posix.join(posix.dirname(from), specifier)), workspace);
-  if (specifier.startsWith("node:")) return { kind: "external" };
+  if (specifier.startsWith("node:") || specifier.startsWith("cloudflare:")) return { kind: "external" };
   if (specifier.trim() === "" || specifier === "." || specifier === ".." || specifier.startsWith("/") || /^[a-z][a-z0-9+.-]*:/iu.test(specifier)) return { kind: "unresolved" };
   const owner = [...workspace.packages]
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
