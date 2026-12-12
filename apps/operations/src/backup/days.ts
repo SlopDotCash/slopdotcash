@@ -23,11 +23,11 @@ export function dayNumber(text: string): number | undefined {
   if (parts === null) return undefined;
   const millis = Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
   const day = millis / dayMillis;
-  return Number.isSafeInteger(day) && day > 0 && dayText(day) === text ? day : undefined;
+  return Number.isSafeInteger(day) && day >= 0 && dayText(day) === text ? day : undefined;
 }
 
 /** @throws {never} */
 export function dayOfIso(iso: string): number | undefined {
   const millis = Date.parse(iso);
-  return Number.isFinite(millis) && millis > 0 ? dayOfMillis(millis) : undefined;
+  return Number.isFinite(millis) && millis >= 0 ? dayOfMillis(millis) : undefined;
 }
