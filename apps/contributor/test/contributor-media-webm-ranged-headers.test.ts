@@ -38,6 +38,7 @@ const tracks = element(
     "ae",
     concatBytes([
       element("83", Uint8Array.of(1)),
+      element("86", new TextEncoder().encode("V_VP9")),
       element("e0", concatBytes([element("b0", Uint8Array.of(0x07, 0x80)), element("ba", Uint8Array.of(0x04, 0x38))])),
     ]),
   ),

@@ -88,6 +88,7 @@ const tracksId = 374648427;
 const clusterId = 524531317;
 const trackEntryId = 174;
 const trackTypeId = 131;
+const codecId = 134;
 const videoId = 224;
 const pixelWidthId = 176;
 const pixelHeightId = 186;
@@ -763,8 +764,9 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
     if (entry.id === trackEntryId && !entry.truncated) {
       const children = ebmlChildren(bytes, entry.payloadStart, entry.end, true);
       const kind = firstElement(children, trackTypeId);
+      const codec = firstElement(children, codecId);
       const picture = firstElement(children, videoId);
-      if (ebmlUnsigned(bytes, kind) === 1 && picture.ok && !picture.truncated) {
+      if (ebmlUnsigned(bytes, kind) === 1 && codec.ok && !codec.truncated && byteAt(bytes, codec.payloadStart) === 86 && byteAt(bytes, codec.payloadStart + 1) === 95 && picture.ok && !picture.truncated) {
         const pictureChildren = ebmlChildren(bytes, picture.payloadStart, picture.end, true);
         const width = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelWidthId));
         const height = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelHeightId));
