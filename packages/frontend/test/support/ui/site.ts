@@ -1,7 +1,8 @@
 // spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"; spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/points/projectionTransport.md, "Story: Read the published projection without mistaking a reset for a refusal"
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Role, templatePaths } from "@repo/contributor/render/fields";
 import { acceptedRevisions, guideRendererPaths, rendererSourcePaths, sha256Hex as templateSha, sourceRepository, templateFilePath, templateGroup, templateSha256 } from "@repo/contributor/render/templateIndex";
@@ -21,7 +22,7 @@ import { createBuilder } from "vite";
 import type { BrowserCommand, BrowserCommandContext } from "vitest/node";
 import { feeNetworks } from "@repo/backend/client";
 import { FEE_RECIPIENT, type EscrowStack, escrowStack, word } from "@repo/settlement/testing/evm";
-import type { Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, VaultPurpose, Verification } from "./protocol.ts";
+import type { Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, Upload, VaultPurpose, Verification } from "./protocol.ts";
 import { enlargeText } from "./textSize.ts";
 import { type Wallets, homeChainId, injectWallets } from "./wallets.ts";
 
@@ -385,6 +386,13 @@ function runningOf(context: BrowserCommandContext): Instance {
   const running = slots.get(context.sessionId)?.instance;
   if (running === undefined) throw new Error("site: start the site first");
   return running;
+}
+
+function sparseUpload(file: Upload, sizeBytes: number): string {
+  const path = join(mkdtempSync(join(tmpdir(), "slop-upload-")), file.name);
+  writeFileSync(path, Buffer.from(file.bytes));
+  truncateSync(path, sizeBytes);
+  return path;
 }
 
 function pageOf(into: Session): Page {
@@ -880,9 +888,11 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
     case "blockCookies":
       session.cookiesBlocked = true;
       return null;
-    case "upload":
-      await locate(pageOf(session), op.target).first().locator("xpath=descendant-or-self::input[@type='file']").first().setInputFiles({ name: op.file.name, mimeType: op.file.mimeType, buffer: Buffer.from(op.file.bytes) });
+    case "upload": {
+      const input = locate(pageOf(session), op.target).first().locator("xpath=descendant-or-self::input[@type='file']").first();
+      await input.setInputFiles(op.file.sizeBytes === undefined ? { name: op.file.name, mimeType: op.file.mimeType, buffer: Buffer.from(op.file.bytes) } : sparseUpload(op.file, op.file.sizeBytes));
       return null;
+    }
     case "fetch":
       return pageOf(session).evaluate(async ({ method, path, body }) => {
         const response = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

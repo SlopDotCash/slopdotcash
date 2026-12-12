@@ -82,6 +82,10 @@ describe("Publish and edit posts", () => {
     await shown(named("textbox", "Title")).toMatchObject({ value: "How Slop works" });
     expect(draft).toMatchObject({ slug: "how-slop-works", status: "draft", cover: 0, video: 0 });
 
+    await site.upload({ label: "Upload video" }, { ...clip, name: "too-large.webm", sizeBytes: 513 * 1024 * 1024 });
+    await shown({ text: "A video can be at most 512 MiB, and an image at most 8 MiB." }).toMatchObject({ visible: true });
+    expect((await site.sent()).filter((sent) => sent.path.startsWith("/api/v1/blog/manage/media"))).toEqual([]);
+
     await site.upload({ label: "Upload cover" }, cover);
     await shown({ text: "Uploaded." }).toMatchObject({ visible: true });
     await site.hold("POST", "/api/v1/blog/manage/media");

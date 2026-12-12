@@ -36,6 +36,7 @@ export interface Upload {
   readonly name: string;
   readonly mimeType: string;
   readonly bytes: ReadonlyArray<number>;
+  readonly sizeBytes?: number;
 }
 
 export interface Shown {
