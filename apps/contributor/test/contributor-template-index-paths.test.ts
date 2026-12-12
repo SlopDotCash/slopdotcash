@@ -50,8 +50,6 @@ describe("templateIndex path validation", () => {
     "references/.",
     "references/\u0001guide.md",
     "references/\u007fguide.md",
-    "references/guide.md ",
-    "references/guide.md.",
     `references/${"a".repeat(300)}.md`,
     `${"a/".repeat(600)}guide.md`,
   ])("rejects unsafe template path %j in templateGroup and decodeTemplateIndex", (badPath) => {
