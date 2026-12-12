@@ -302,16 +302,29 @@ describe("Requested repos", () => {
     await userEvent.fill(repository, "tools");
     await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
     await expect.poll(pageAlerts).toEqual(["Enter the repository as owner/name or paste its GitHub link."]);
+    await userEvent.fill(repository, "git@github.com:acme/gadgets.git");
+    await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
+    await expect.poll(doneText).toBe("Flagged acme/gadgets until Feb 20, 2027.");
+    await userEvent.fill(repository, "ssh://git@ssh.github.com:443/acme/sprockets.git");
+    await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
+    await expect.poll(doneText).toBe("Flagged acme/sprockets until Feb 20, 2027.");
+    await userEvent.fill(repository, "acme/cogs.git");
+    await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
+    await expect.poll(doneText).toBe("Flagged acme/cogs until Feb 20, 2027.");
+    await expect.poll(boardRows).toEqual([["acme/widgets", "2"], ["acme/tools", "1"], ["acme/gadgets", "1"], ["acme/sprockets", "1"], ["acme/cogs", "1"]]);
 
     await visit("?flag=acme/self");
     await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
     await expect.poll(pageAlerts).toEqual(["You cannot flag your own repository."]);
-    expect({ done: doneText(), rows: boardRows() }).toEqual({ done: null, rows: [["acme/widgets", "2"], ["acme/tools", "1"]] });
+    expect({ done: doneText(), rows: boardRows() }).toEqual({ done: null, rows: [["acme/widgets", "2"], ["acme/tools", "1"], ["acme/gadgets", "1"], ["acme/sprockets", "1"], ["acme/cogs", "1"]] });
     expect(backend.flagged).toEqual([
       { repo: "acme/widgets", action: "flag" },
       { repo: "acme/widgets", action: "flag" },
       { repo: "acme/widgets", action: "withdraw" },
       { repo: "acme/tools", action: "flag" },
+      { repo: "acme/gadgets", action: "flag" },
+      { repo: "acme/sprockets", action: "flag" },
+      { repo: "acme/cogs", action: "flag" },
       { repo: "acme/self", action: "flag" },
     ]);
   });

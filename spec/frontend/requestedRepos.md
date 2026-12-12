@@ -14,7 +14,9 @@ contributors want to work on. A count is accounts with merged work on Slop
 that flagged the repo in the last 90 days." Without `?flag=`, a "Flag a repo"
 region holds a Repository field (placeholder `owner/name`, at most 300
 characters) that accepts `owner/name` or a GitHub link to the repository or
-anything inside it (a trailing `.git` and trailing slashes dropped); text
+anything inside it, including a clone address such as
+`git@github.com:owner/name.git` or `ssh://git@ssh.github.com:443/owner/name.git`
+(a trailing `.git` and trailing slashes dropped); text
 that is neither shows "Enter the repository as owner/name or paste its
 GitHub link." A signed-out submit goes to `/requested?flag=<repo>`. With
 `?flag=`, the "Flag a repo" region shows "Enter the repository as
