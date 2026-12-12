@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
 import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
 import {
   allCodeExtensions,
@@ -573,6 +573,24 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
     ]);
     expect(fileCitations("android/src/main/App.kt", `// ${fixtureCitation("spec/android/index.md", "Backstack stays valid")}`)).toEqual([
       { at: "android/src/main/App.kt:1", spec: "spec/android/index.md", heading: "Backstack stays valid" },
+    ]);
+  });
+});
+
+describe("cargo workspace member discovery", () => {
+  it("keeps # and ] inside quoted members and still strips trailing comments", () => {
+    const root = makeProject({
+      "Cargo.toml": '[workspace]\nmembers = ["crates/a#b", "crates/a]b", "crates/o\'brien", "crates/plain"] # comment\n',
+      "crates/a#b/Cargo.toml": "",
+      "crates/a]b/Cargo.toml": "",
+      "crates/o'brien/Cargo.toml": "",
+      "crates/plain/Cargo.toml": "",
+    });
+    expect([...cargoWorkspaceMemberDirs(root)].sort()).toEqual([
+      "crates/a#b",
+      "crates/a]b",
+      "crates/o'brien",
+      "crates/plain",
     ]);
   });
 });
