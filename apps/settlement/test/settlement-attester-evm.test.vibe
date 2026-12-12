@@ -370,7 +370,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     })
   })
 
-  it.effect('A signer stack signs only for its own networks: production refuses relayer pay, every network outside the activation set, and a deployment that differs from its reviewed pin (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('A signer stack signs only for its own networks: production refuses relayer pay, every network outside the activation set, and a deployment that differs from its reviewed pin (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const { escrow, pins } = try Bench
     const watched = try Effect.try(() => rpcFaults(forward(escrow.chain.url), [{ fault: "http500" }]))
     const counting = try acquireRelease(promise(() => serve(watched)), (opened) => promise(() => opened.close()))

@@ -245,7 +245,7 @@ effect function activated(evidence: Partial<Record<"REFERRAL_FUNDING_EVIDENCE" |
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
-  it.effect('Posting is refused without each recorded activation fact and funding other than 2,000,000 tokens, Off posts nothing and DryRun signs no root on either network (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('Posting is refused without each recorded activation fact and funding other than 2,000,000 tokens, Off posts nothing and DryRun signs no root on either network (spec/settlement/referrals.md, "Posting requires every recorded activation fact"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const { deployment } = try Bench
     const posting = try configured({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: "Posting" })
     const dryRun = try decodeProgram({ ...reviewedVars, REFERRAL_ACCRUAL_MODE: "DryRun" })
@@ -312,7 +312,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     })
   })
 
-  it.effect(`The built referral Worker carries only the root-poster signer, its daily cron posts nothing in DryRun and its quarter-hour cron refreshes the claim cache from the finalized distributor (spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively")`, () => effect {
+  it.effect(`The built referral Worker carries only the root-poster signer, its daily cron posts nothing in DryRun and its quarter-hour cron refreshes the claim cache from the finalized distributor (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively")`, () => effect {
     const { chain, vars } = try Bench
     const script = try promise(() => bundle(new URL("..", import.meta.url).pathname, { entry: "referralAccrual" }))
     const text = try Effect.try(() => bundleText(script))
@@ -458,7 +458,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     })
   }, 180_000)
 
-  it.effect('Forged deployment facts, a key that is not the configured poster and an RPC answering another chain are refused before anything is signed or sent (spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively"; spec/settlement/referrals.md, "Posting requires every recorded activation fact")', () => effect {
+  it.effect('Forged deployment facts, a key that is not the configured poster and an RPC answering another chain are refused before anything is signed or sent (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively"; spec/settlement/referrals.md, "Posting requires every recorded activation fact")', () => effect {
     const { chain, deployment } = try Bench
     const before = try rows("SELECT count(*) AS posts FROM referral_root_posts")
     const forgedCode = try post({ deployment: { ...deployment, codeHash: `0x${"ab".repeat(32)}` as Hex } })

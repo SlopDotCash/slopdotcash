@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/money.md, "Token-2022 admission permits only immutable metadata and immutable token ownership"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/money.md, "Token-2022 admission permits only immutable metadata and immutable token ownership"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { type Account, type Simulation, SolanaRpc, decodeTokenAccount } from "@repo/platform/chain/solana"
 import type { Mint } from "@repo/settlement/kernels/token2022"
 import { type AccountObservation, type AccountProof, type RouteExpectation, associatedCreations, isWritable } from "../solana/accounts.vibe"

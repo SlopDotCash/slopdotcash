@@ -106,7 +106,8 @@ alias only.
     approval, no other transfer and no call to the distributor. This is a
     movement of funds toward a payment: one of the two approved exceptions
     to service keys never moving funds, with the human-check dispute
-    resolver's settlement. It stays in dry run until the owner's
+    resolver's settlement; the submission-fee resolvers' fixed refund-or-kept
+    outcomes are bounded separately. It stays in dry run until the owner's
     explicit activation change. For a burn journaled earlier they sign only
     the same-nonce fee replacement, with unchanged content. Transitional: the
     deployed production Worker, released from `main`, keeps its released

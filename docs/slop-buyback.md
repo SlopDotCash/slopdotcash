@@ -12,10 +12,13 @@ weight and Points
 and no new burn is signed. The share never falls below zero. While committed
 burns stay within the quarter, the three quarters stay treasury-held SLOP;
 burns beyond the quarter are possible only under the half rule still running
-from `main`, and how they are attributed is an open owner decision. The
-distribution computes monthly filings only; storing and publishing them is a
-later reviewed change, and no SLOP moves until a distributor contract and a
-new signer power are approved. The deployed production Worker, released from
+from `main`, and how they are attributed is an open owner decision. Under
+the owner decisions of 11 December 2026 each month's filing is stored from
+December 2026, the first distributed month, which includes the unburned
+quarter acquired since 12 November 2026. The fee-wallet key funds only the
+pinned contributor distributor and a separate distribution root-posting key
+posts its roots ("Approve both, dry_run"); both stay in dry run, and no SLOP
+moves, until the owner's activation (PRD BUY-13 to BUY-16). The deployed production Worker, released from
 `main`, keeps its released behaviour (the 10 November rule, including its
 burn of half of the acquired SLOP) until this change is promoted to `main`.
 The pool that release deploys starts with burns ended
@@ -181,8 +184,9 @@ all USDC fee income
                                                    -> exact approval -> swap -> SLOP
                                                  a quarter of acquired SLOP: the
                                                    monthly contributor share, held
-                                                   in the fee wallet until a
-                                                   distributor is approved (no burn)
+                                                   in the fee wallet until a live
+                                                   root needs it, then sent to the
+                                                   pinned distributor (no burn)
                                                  three quarters: treasury-held SLOP
 ```
 
@@ -200,8 +204,8 @@ has already committed:
   earlier filings placed, so what a month carries is offered again the next
   month and nothing is placed twice. Treasury-held: everything acquired less
   the quarter. Because the share is cumulative, the first filed month offers
-  every unburned quarter acquired before it; whether that stands is an open
-  owner decision (PRD section 9), and no month is filed before it is made.
+  every unburned quarter acquired before it; by owner decision of 11 December
+  2026 that month is December 2026, backlog included.
 
 A retry, a restart or a repeated run therefore cannot take a share twice.
 Shares are read as shares of what the buyback acquired, not of the balance on
@@ -262,14 +266,18 @@ amount)` for exactly one purchase, the checked KyberSwap swap into SLOP with
 
 The Worker does not cancel orders, sweep funds, or send SLOP anywhere but the
 burn address. Under the owner decision of 6 December 2026 it sends no new
-burn either, and it sends no SLOP to contributors: a distribution transfer
-needs a new owner-approved signer power. For a burn journaled earlier it signs
+burn either. Under the owner decision of 11 December 2026 ("Approve both,
+dry_run") the Robinhood Chain key may also transfer SLOP, and only SLOP, to
+the pinned contributor distributor in exactly the amount the newest live tree
+needs (PRD BUY-15, signer table); it stays in dry run until the owner's
+activation. For a burn journaled earlier it signs
 only the same-nonce fee replacement, with unchanged content. Until this change
 is promoted to `main`, the deployed production Worker keeps its released burn
 (half of the acquired SLOP under the 10 November rule); the pool that
 release deploys starts with burns ended, and no new burn is decided or
-signed. Pausing burning
-sooner is an open owner decision.
+signed. Owner decision, 11 December 2026: service-key burns stop through this
+change merged into `develop` and then a promotion pull request to `main`, not
+by a separate configuration pause.
 
 ## State models
 
@@ -354,10 +362,11 @@ held for the treasury
 the quarter to contributors: projects weighted by the stablecoin their vault
 reserved or paid that month, at most 20% of the month's amount to one
 project, a quarter of each project's part to its maintainers and the rest by
-that month's accepted-work Points. The fee wallet signs no burn and no
-distribution transfer; funding a distributor and posting claim roots need a
-deployed contract and a new owner-approved signer power. PRD section 9 lists
-the open decisions.
+that month's accepted-work Points. The fee wallet signs no burn. On
+11 December 2026 the owner approved the fee-wallet key's funding of the pinned
+contributor distributor and a separate distribution root-posting key, both in
+dry run until activation, and set December 2026, backlog included, as the
+first distributed month. PRD section 9 lists the decisions still open.
 
 On 6 December 2026, the owner approved lowering the purchase minimum from
 25 USDG to 22.5 USDG. A 25 USDC order can arrive as 22.5 USDG at the 10%
@@ -377,11 +386,10 @@ Still open:
    not, today.
 3. The contributor distribution's per-project cap (20% today; the owner sets
    it and a change applies from the next month), the weight of token pools,
-   the first distributed month, the SLOP acquired before it, how burns beyond
-   the quarter under the half rule are attributed, the
-   treatment of income received before 5 December 2026, whether to pause the
-   deployed burn before the release that ends burns, the distributor contract and
-   the key that funds it or posts its claim roots (PRD section 9).
+   how burns beyond the quarter under the half rule are attributed, the
+   treatment of income received before 5 December 2026, the contributor
+   distributor source, a distribution month closed late, and #4040's treasury
+   rule 7 and counsel gate (PRD section 9).
 
 ## Accepted risks
 

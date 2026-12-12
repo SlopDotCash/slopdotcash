@@ -1,4 +1,4 @@
-// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import type { Hex } from "@repo/platform/chain/evm"
 import { first, rows, sql } from "@repo/platform/d1"
 import type { Filings } from "../../gen/fees__distributionFilings.ts"

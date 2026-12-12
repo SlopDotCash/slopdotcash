@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Both possible winners stay retained"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Both possible winners stay retained"
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { Effect } from "effect";
 import type { DurableObjectNamespace, DurableObjectState, ExecutionContext, ScheduledController } from "@repo/platform/bindings";

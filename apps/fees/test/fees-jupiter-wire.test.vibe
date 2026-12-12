@@ -11,7 +11,7 @@ function decoded(bytes: Uint8Array) {
   return route.kind === "route" ? { kind: route.kind, instruction: route.instruction.name, args: route.args } : route
 }
 
-it.effect('Every recorded route instruction is decided exactly as the old decoder decided it (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+it.effect('Every recorded route instruction is decided exactly as the old decoder decided it (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
   const actual = jupiterFixtures.map((fixture) => ({ name: fixture.name, ...decoded(fixture.bytes) }))
   const expected = jupiterFixtures.map((fixture) => fixture.kind === "route"
     ? { name: fixture.name, kind: fixture.kind, instruction: fixture.instruction, args: fixture.args }
@@ -74,7 +74,7 @@ const routes = Arbitrary.map(Arbitrary.array(Arbitrary.schema(Schema.BigInt.chec
 
 const text = (value: unknown) => JSON.stringify(value, (_, item) => (typeof item === "bigint" ? `${item}n` : item))
 
-it.effect('An admitted route decodes to the amounts it encodes, and every shorter or longer copy is refused (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+it.effect('An admitted route decodes to the amounts it encodes, and every shorter or longer copy is refused (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
   try holds(routes, ({ bytes, expected, cut, extra }) => {
     const whole = decoded(bytes)
     if (bytes.length > 1232) return whole.kind === "refused" && whole.error === sizeRefused

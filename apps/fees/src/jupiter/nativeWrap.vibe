@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { type AccountProof, type RouteExpectation, associatedCreations } from "../solana/accounts.vibe"
 import { joined, sameList, shortVec, u32At, u64At, u64Bytes } from "../solana/bytes.ts"
 import { ASSOCIATED_TOKEN_PROGRAM, MAX_TRANSACTION_BYTES, type ParsedTransaction, SYSTEM_PROGRAM, TOKEN_PROGRAM, type WireInstruction, ata, computeBudgetProgram, keyBytes, refuse, wrappedSol } from "../solana/wire.vibe"
