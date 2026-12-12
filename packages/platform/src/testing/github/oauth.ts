@@ -98,8 +98,8 @@ export class Credentials {
   /** @throws {never} */
   authenticate(authorization: string | null): Authenticated {
     if (authorization === null || authorization === "") return { credential: { kind: "anonymous" } };
-    const [scheme = "", value = ""] = authorization.split(" ");
-    if (!/^(bearer|token)$/iu.test(scheme) || value === "") return { refused: "Bad credentials" };
+    const [scheme = "", value = "", ...extra] = authorization.split(" ");
+    if (!/^(bearer|token)$/iu.test(scheme) || value === "" || extra.length > 0) return { refused: "Bad credentials" };
     if (value.split(".").length === 3) {
       const app = appFromJwt(this.world, value);
       return typeof app === "string" ? { refused: app } : { credential: { kind: "app", app } };
@@ -158,7 +158,9 @@ function decoded(part: string): Record<string, unknown> | undefined {
 
 /** @throws {never} */
 export function appFromJwt(world: GitHubWorld, jwt: string): App | string {
-  const [header = "", payload = "", signature = ""] = jwt.split(".");
+  const parts = jwt.split(".");
+  if (parts.length !== 3) return "A JSON web token could not be decoded";
+  const [header = "", payload = "", signature = ""] = parts;
   const head = decoded(header), claims = decoded(payload);
   if (head?.alg !== "RS256" || claims === undefined) return "A JSON web token could not be decoded";
   const app = world.app(typeof claims.iss === "string" || typeof claims.iss === "number" ? String(claims.iss) : "");
