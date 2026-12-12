@@ -14411,7 +14411,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "1c79493714014d55031f25655b84856ebcd461cfa579e40e251856e4ecf24116",
+      "sha256": "94c896e7b96210d4aeecc841542426768ff9f81c04a1e6a361dfd5d77b06aa93",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14428,35 +14428,35 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness",
-          "line": 397
+          "line": 401
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 554
+          "line": 558
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 600
+          "line": 604
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 656
+          "line": 660
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 707
+          "line": 711
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 731
+          "line": 735
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 788
+          "line": 792
         },
         {
           "heading": "Story: See who is contributing now on Home",
-          "line": 832
+          "line": 836
         }
       ],
       "rules": [
@@ -14607,7 +14607,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / A row's age reads as now, minutes or hours for a day and then as its date",
-          "line": 354,
+          "line": 355,
           "definitions": [
             "AgeUnit",
             "NoticeAge",
@@ -14618,7 +14618,7 @@
         },
         {
           "heading": "Story: Read the Inbox like an email inbox / Opening an unread row marks only that notice read and never acknowledges it",
-          "line": 377,
+          "line": 378,
           "definitions": [
             "readOnOpen",
             "lawOpeningMarksOnlyThatNotice",
@@ -14628,7 +14628,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 399,
+          "line": 403,
           "definitions": [
             "SetupPresentation",
             "honorSystemDefault",
@@ -14673,7 +14673,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 515,
+          "line": 519,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -14689,7 +14689,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 556,
+          "line": 560,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -14700,7 +14700,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 582,
+          "line": 586,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -14711,7 +14711,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 602,
+          "line": 606,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -14728,7 +14728,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 662,
+          "line": 666,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -14747,7 +14747,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 712,
+          "line": 716,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -14757,7 +14757,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 736,
+          "line": 740,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -14777,7 +14777,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 793,
+          "line": 797,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -14796,7 +14796,7 @@
         },
         {
           "heading": "Story: See who is contributing now on Home / Home shows the top ten public contributors only while the standings were collected within the last 36 hours",
-          "line": 839,
+          "line": 843,
           "definitions": [
             "UpdatedAgo",
             "HomeStandingsView",
@@ -14837,31 +14837,31 @@
         },
         {
           "target": "../operations/notifications.md",
-          "line": 380
+          "line": 381
         },
         {
           "target": "./projections.md",
-          "line": 406
+          "line": 410
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 419
+          "line": 423
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 424
+          "line": 428
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 426
+          "line": 430
         },
         {
           "target": "./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
-          "line": 852
+          "line": 856
         },
         {
           "target": "./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history",
-          "line": 862
+          "line": 866
         }
       ]
     },

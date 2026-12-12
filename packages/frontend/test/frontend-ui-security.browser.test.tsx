@@ -3,6 +3,7 @@ import { pointRevisionId } from "@repo/points/client";
 import { REPORT_DEPOSIT_SWITCHED_ON, SECURITY_DEFAULT_EXCLUSIONS, SECURITY_ROUTINE_DECISION_NOTICE, reportDepositItem, reportDepositOn } from "@repo/security/client";
 import { Effect } from "effect";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { formatDateTime } from "../src/app/format.ts";
 import { loginPath } from "../src/platform/environment.ts";
 import { REPORT_DEPOSIT_NOTICE, REPORT_DEPOSIT_SPAM_INFO } from "../src/projections/reportDeposit.ts";
 import { at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
@@ -596,12 +597,18 @@ async function seedNotices(user: User, count: number) {
   );
 }
 
+const heldAt = (i: number) => new Date(Date.UTC(2026, 10, 2, 0, i)).toISOString();
+const heldKey = (i: number) => `payout-held:browser-${i}:${heldAt(i)}`;
+
 async function seedHeldPayouts(user: User, count: number) {
   for (let i = 1; i <= count; i += 1) {
-    const heldAt = new Date(Date.UTC(2026, 10, 2, 0, i)).toISOString();
-    await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'payout_held',?,'/earnings',?,?)", `payout-held:browser-${i}:${heldAt}`, String(user.id), vaultKit, heldAt, heldAt);
+    await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'payout_held',?,'/earnings',?,?)", heldKey(i), String(user.id), vaultKit, heldAt(i), heldAt(i));
   }
 }
+
+const readOf = (eventKey: string) => site.sql("SELECT read_at IS NOT NULL AS read FROM notifications WHERE event_key = ?", eventKey);
+const heldLink = (i: number) => named("link", `Payout held: Open payouts, ${formatDateTime(heldAt(i))}`, { exact: false });
+const marks = "/api/v1/notifications/read";
 
 const unreadOf = (user: User) => site.sql("SELECT count(*) AS unread FROM notifications WHERE recipient_github_id = ? AND read_at IS NULL", String(user.id));
 const noticeRow = (subject: string) => named("button", subject, { exact: false });
@@ -639,19 +646,59 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
     await shown({ text: "Marked read", exact: true }).toMatchObject({ count: 0 });
 
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 (GET|POST) /api/v1/notifications(/read)?$");
+    await site.fail("POST", marks, 503, { error: "unavailable" });
+    await site.click(noticeRow("Paging 100"));
+    await shown({ text: "Not saved", exact: true }).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 099")).toMatchObject({ visible: true });
+    expect(await unreadOf(users.rae)).toEqual([{ unread: 102 }]);
+    await site.unfail("POST", marks);
+    await site.fail("GET", "/api/v1/notifications", 503, { error: "unavailable" });
+    await site.click(noticeRow("Paging 099"));
+    await shown({ text: "Saved, but the list did not refresh", exact: true }).toMatchObject({ visible: true });
+    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 101 }]);
+    await shown(noticeRow("Paging 098")).toMatchObject({ visible: true });
+    await site.unfail("GET", "/api/v1/notifications");
+
     const held = named("button", "Payout held, 2 notices", { exact: false });
     await site.click(named("radio", "Money"));
     await shown(held).toMatchObject({ visible: true });
     await shown(noticeRow("Paging")).toMatchObject({ count: 0 });
     await site.click(held);
     await shown(named("link", "Payout held: Open payouts", { exact: false })).toMatchObject({ count: 2, href: "/earnings" });
+    await shown(heldLink(1)).toMatchObject({ count: 1 });
+    await shown(heldLink(2)).toMatchObject({ count: 1 });
+
+    await site.hold("POST", marks);
+    await site.click(named("radio", "Unread"));
+    await site.click(noticeRow("Paging 098"));
+    await site.click(named("radio", "Money"));
+    await site.click(heldLink(2));
+    await shown(held).toMatchObject({ visible: true });
+    expect(new URL(await site.where()).pathname).toBe("/inbox");
+    await site.release("POST", marks);
+    await at("/earnings");
+    expect(await readOf(heldKey(2))).toEqual([{ read: 1 }]);
+    expect(await unreadOf(users.rae)).toEqual([{ unread: 99 }]);
+
+    await site.open("/inbox");
+    await site.fail("POST", marks, 503, { error: "unavailable" });
+    await site.click(named("radio", "Money"));
+    await site.click(held);
+    await site.click(heldLink(1));
+    await shown({ text: "Not saved", exact: true }).toMatchObject({ visible: true });
+    await shown(heldLink(1)).toMatchObject({ visible: true });
+    expect(new URL(await site.where()).pathname).toBe("/inbox");
+    expect(await readOf(heldKey(1))).toEqual([{ read: 0 }]);
+    await site.unfail("POST", marks);
+
     await site.click(named("radio", "Projects"));
     await shown(named("button", "Mark page read")).toMatchObject({ count: 0 });
     await site.click(named("button", "Mark these read"));
     await shown({ text: "Marked read", exact: true }).toMatchObject({ visible: true });
-    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 5 }]);
+    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 4 }]);
     await site.click(named("radio", "Money"));
-    await shown(named("link", "Unread, ", { exact: false })).toMatchObject({ count: 2 });
+    await shown(named("link", "Unread, ", { exact: false })).toMatchObject({ count: 1 });
     await site.click(named("radio", "All"));
 
     await site.click(named("button", "Mark page read"));
@@ -672,6 +719,12 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(named("radio", "Unread")).toMatchObject({ checked: true });
     await shown({ text: "No unread notices on this page. 3 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
     await shown(named("button", "Newer notifications")).toMatchObject({ focused: true });
+    await site.click(named("button", "Older notifications"));
+    await site.fail("POST", marks, 401, { error: "unauthenticated" });
+    await site.click(noticeRow("Paging 001"));
+    await shown(named("link", "Sign in with GitHub")).toMatchObject({ visible: true });
+    await shown(noticeRow("Paging 002")).toMatchObject({ count: 0 });
+    await site.unfail("POST", marks);
 
     await site.open("/inbox?points");
     await site.open("/account", "other");
@@ -687,7 +740,7 @@ describe("Read, acknowledge and escalate private case notices", () => {
     expect(await unreadOf(users.rae)).toEqual([{ unread: 3 }]);
   });
 
-  // spec/security/intake.md, "Only verified exact object bytes permit an atomic case and Inbox receipt"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
+  // spec/security/intake.md, "Only verified exact object bytes permit an atomic case and Inbox receipt"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
   it("a report receipt reaches the reporter's Inbox as a", async () => {
     await site.allow(...expectedFailures);
     await signIn(users.rae.login, programPath(vaultKit));
@@ -709,6 +762,44 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await expect
       .poll(() => site.sql("SELECT count(*) AS unread FROM notifications WHERE recipient_github_id = ? AND kind = 'security_report_received' AND read_at IS NULL", String(users.rae.id)), { timeout: journeyMs })
       .toEqual([{ unread: 0 }]);
+
+    const [reported] = await casesOf(vaultKit);
+    const caseId = String(reported?.id);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const caseAt = (step: number) => new Date(nowMs + step * 1000).toISOString();
+    const caseKey = (step: number) => `security-case:${caseId}:browser-${String(step)}`;
+    for (const step of [1, 2]) {
+      await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'security_case',?,'/security',?,?)", caseKey(step), String(users.rae.id), caseId, caseAt(step), caseAt(step));
+      await site.sql("UPDATE security_notification_outbox SET acknowledged_at = ? WHERE event_key = ?", caseAt(step), caseKey(step));
+    }
+    await site.sql("UPDATE security_notification_outbox SET state = 'bounced' WHERE event_key = ?", caseKey(1));
+    await site.sql(
+      "INSERT INTO notifications(event_key,recipient_github_id,kind,subject,detail,action_path,source_at,created_at) VALUES(?,?,'project_revision',?,?,'/inbox',?,?)",
+      `security-queue:${vaultKit}:2026-W50`,
+      String(users.rae.id),
+      vaultKit,
+      "2 private reports have waited more than 7 days for a decision. The oldest was received on 1 December 2026.",
+      now,
+      now,
+    );
+    await site.open("/inbox");
+    const waiting = named("button", `Unread, ${vaultKit}: Reports are waiting`, { exact: false });
+    const caseNotices = named("button", `Case ${caseId.slice(-8)} updated, 2 notices`, { exact: false });
+    const acknowledged = (step: number) => named("link", `Case ${caseId.slice(-8)} updated: Open security cases, ${formatDateTime(caseAt(step))}, acknowledged, `, { exact: false });
+    await site.click(named("radio", "Reviews"));
+    await shown(waiting).toMatchObject({ visible: true });
+    await shown(caseNotices).toMatchObject({ visible: true });
+    await shown(named("img", "Email: failed")).toMatchObject({ count: 1 });
+    await shown(named("img", "Acknowledged")).toMatchObject({ count: 0 });
+    await site.click(caseNotices);
+    await shown(acknowledged(1)).toMatchObject({ visible: true, href: `/security?case=${encodeURIComponent(caseId)}` });
+    await shown(acknowledged(2)).toMatchObject({ visible: true });
+    await shown(named("img", "Acknowledged")).toMatchObject({ count: 2 });
+    await shown(named("img", "Email: failed")).toMatchObject({ count: 2 });
+    await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
+    await site.click(named("radio", "Projects"));
+    await shown(waiting).toMatchObject({ count: 0 });
   });
 });
 

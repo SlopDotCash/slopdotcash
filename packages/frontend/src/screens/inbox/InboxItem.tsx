@@ -1,7 +1,7 @@
 // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Marking read takes only the unread notices the filter shows"; spec/frontend/presentation.md, "Rows fall into Today, Yesterday, This week and Earlier sections by the reader's calendar day, keeping the store's order"; spec/frontend/presentation.md, "A run of rows from one sender with one subject inside a section reads as one bundle"; spec/frontend/presentation.md, "A row's age reads as now, minutes or hours for a day and then as its date"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
 import { type InboxNotice, type NotificationsPage, maxNotificationMark } from "@repo/operations/client";
 import { Button, EmptyState, SegmentedControl, cn, focusRing } from "@repo/ui";
-import { ArrowUpRight, CheckCheck, ChevronRight, Inbox, MailWarning } from "lucide-react";
+import { ArrowUpRight, Check, CheckCheck, ChevronRight, Inbox, MailWarning } from "lucide-react";
 import { type MouseEvent, type ReactNode, useId, useState } from "react";
 import { type DaySection, type InboxFilter, type InboxRow, type NoticeBundle, inboxSections, marksWholePage, noticeAge, readOnOpen, shownUnreadKeys } from "../../../gen/frontend__presentation.ts";
 import { formatDateTime, formatNoticeAge } from "../../app/format.ts";
@@ -31,7 +31,7 @@ const minuteOf = (iso: string) => localMinuteOf(Date.parse(iso));
 
 const labelOf = (look: NoticePresentation) => `${look.sender}: ${look.title}`;
 
-const bundleOpenKey = (oldest: string) => `bundle:${oldest}`;
+const bundleOpenKey = (member: string) => `bundle:${member}`;
 
 function rowOf(notice: InboxNotice, openedHere = false): InboxRow {
   const look = noticePresentation(notice);
@@ -49,6 +49,15 @@ function rowOf(notice: InboxNotice, openedHere = false): InboxRow {
 
 function ageOf(at: string, readAtMs: number) {
   return formatNoticeAge(noticeAge(Math.floor(readAtMs / minuteMs), Math.floor(Date.parse(at) / minuteMs)), at, readAtMs);
+}
+
+function AcknowledgedMark({ notice }: { notice: InboxNotice }) {
+  if (notice.kind !== "security_case" || !notice.acknowledgedAt) return null;
+  return (
+    <span role="img" aria-label="Acknowledged" title={`Acknowledged ${formatDateTime(notice.acknowledgedAt)}`} className="inline-flex text-muted-foreground">
+      <Check aria-hidden className="size-3.5" />
+    </span>
+  );
 }
 
 function UnreadMark({ unread }: { unread: boolean }) {
@@ -171,7 +180,9 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
             onToggle();
           },
         };
-  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}, ${age}`;
+  const lead = detail ?? formatDateTime(notice.sourceAt);
+  const acknowledged = notice.kind === "security_case" && notice.acknowledgedAt ? ", acknowledged" : "";
+  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}${inBundle ? `, ${lead}` : ""}${acknowledged}, ${age}`;
   return (
     <li className="border-b border-border last:border-0">
       <div className="flex items-center gap-2">
@@ -180,11 +191,12 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
           name={name}
           unread={unread}
           sender={inBundle ? null : look.sender}
-          subject={inBundle ? (detail ?? formatDateTime(notice.sourceAt)) : look.title}
+          subject={inBundle ? lead : look.title}
           preview={inBundle ? null : detail}
           trailing={
             <>
               <DeliveryMark delivery={delivery} />
+              <AcknowledgedMark notice={notice} />
               {action.kind === "follow" ? <ArrowUpRight aria-hidden className="size-3.5 text-muted-foreground" /> : null}
               <Age at={notice.sourceAt} readAtMs={readAtMs} />
             </>
@@ -218,7 +230,7 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
 
 type RowHandlers = Pick<InboxItemProps, "readAtMs" | "busy" | "onOpen" | "onFollow" | "onAcknowledge"> & {
   opened: ReadonlySet<string>;
-  onToggle: (key: string, also?: ReadonlyArray<string>) => void;
+  onToggle: (keys: ReadonlyArray<string>, opening: boolean) => void;
 };
 
 type BundleProps = RowHandlers & { bundle: NoticeBundle; notices: ReadonlyArray<InboxNotice>; onMark: (eventKeys: ReadonlyArray<string>) => void };
@@ -226,10 +238,10 @@ type BundleProps = RowHandlers & { bundle: NoticeBundle; notices: ReadonlyArray<
 function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onOpen, onFollow, onMark, onAcknowledge }: BundleProps) {
   const id = useId();
   const [newest] = notices;
-  const oldest = notices.at(-1);
-  if (newest === undefined || oldest === undefined) return null;
-  const openKey = bundleOpenKey(oldest.eventKey);
-  const shown = opened.has(openKey) || notices.some((notice) => opened.has(notice.eventKey));
+  if (newest === undefined) return null;
+  const memberKeys = notices.map((notice) => notice.eventKey);
+  const openKeys = memberKeys.map(bundleOpenKey);
+  const shown = [...memberKeys, ...openKeys].some((key) => opened.has(key));
   const look = noticePresentation(newest);
   const count = notices.length;
   const unread = notices.filter((notice) => notice.readAt === null).map((notice) => notice.eventKey);
@@ -238,7 +250,7 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
   return (
     <li className="border-b border-border last:border-0">
       <Summary
-        action={{ kind: "toggle", opened: shown, controls: id, onToggle: () => onToggle(openKey, shown ? notices.map((notice) => notice.eventKey) : []) }}
+        action={{ kind: "toggle", opened: shown, controls: id, onToggle: () => onToggle(shown ? [...openKeys, ...memberKeys] : openKeys, !shown) }}
         name={name}
         unread={bundle.unread > 0}
         sender={look.sender}
@@ -272,7 +284,7 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
                 opened={opened.has(notice.eventKey)}
                 inBundle
                 busy={busy}
-                onToggle={() => onToggle(notice.eventKey)}
+                onToggle={() => onToggle([notice.eventKey], !opened.has(notice.eventKey))}
                 onOpen={onOpen}
                 onFollow={onFollow}
                 onAcknowledge={onAcknowledge}
@@ -313,10 +325,12 @@ export function Notices({ page, filter, readAtMs, busy = false, onFilter, onOpen
     read(keys);
     onFollow(keys, href);
   };
-  const toggle = (key: string, also: ReadonlyArray<string> = []) => {
+  const toggle = (keys: ReadonlyArray<string>, opening: boolean) => {
     const next = new Set(opened);
-    if (next.has(key) || also.length > 0) for (const each of [key, ...also]) next.delete(each);
-    else next.add(key);
+    for (const key of keys) {
+      if (opening) next.add(key);
+      else next.delete(key);
+    }
     setOpened(next);
   };
   const marking = shownUnreadKeys(rows, filter).slice(0, maxNotificationMark);
@@ -359,7 +373,7 @@ export function Notices({ page, filter, readAtMs, busy = false, onFilter, onOpen
                     readAtMs={readAtMs}
                     opened={opened.has(only.eventKey)}
                     busy={busy}
-                    onToggle={() => toggle(only.eventKey)}
+                    onToggle={() => toggle([only.eventKey], !opened.has(only.eventKey))}
                     onOpen={open}
                     onFollow={follow}
                     onAcknowledge={onAcknowledge}

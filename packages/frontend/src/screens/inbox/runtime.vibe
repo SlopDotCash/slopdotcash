@@ -98,8 +98,7 @@ export effect function openNotices(eventKeys: ReadonlyArray<string>) {
 }
 
 export effect function followNotice(eventKeys: ReadonlyArray<string>, href: string) {
-  try (try Inbox).open(eventKeys)
-  leaveFor(href)
+  if (try (try Inbox).follow(eventKeys)) leaveFor(href)
 }
 
 export effect function acknowledgeNotice(notice: InboxNotice) {
@@ -120,7 +119,8 @@ export effect function dismissEmailLink() {
 
 effect function reconciled<A>(outcome: DisputeOutcome<A>, wrote: boolean) {
   const refused = outcome.kind === "accountChanged" || (outcome.kind === "failed" && outcome.accessRefused)
-  if (refused || (wrote && outcome.kind === "done")) try (try Inbox).recheck()
+  const inbox = try Inbox
+  if ((refused || (wrote && outcome.kind === "done")) && !(try inbox.view()).busy) try inbox.recheck()
   return outcome
 }
 

@@ -63,8 +63,9 @@ export function validInboxPage(page: NotificationsPage): boolean {
     && (page.nextCursor === null || validCursor(page.nextCursor))
 }
 
-export function unreadKeys(page: NotificationsPage): ReadonlyArray<string> {
-  return page.notifications.filter((notice) => notice.readAt === null).map((notice) => notice.eventKey).slice(0, maxNotificationMark)
+interface Claimed {
+  readonly before: InboxView
+  readonly expected: string
 }
 
 export function awaitsAcknowledgment(notice: InboxNotice): boolean {
@@ -101,6 +102,7 @@ export service Inbox {
   newer(): InboxView!!HttpClient.HttpClient
   markRead(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient
   open(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient
+  follow(eventKeys: ReadonlyArray<string>): boolean!!HttpClient.HttpClient
   acknowledge(notice: InboxNotice): InboxView!!HttpClient.HttpClient
 }
 
@@ -199,7 +201,9 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   effect function reload(behind: boolean) {
     const mine = try begin()
     try update((view) => behind && view.status === "ready" ? view : { ...view, status: "loading" })
-    return try read(mine)
+    const after = try read(mine)
+    if (opened.length > 0 && !after.busy) fork.in(scope) Effect.provideContext(open([]), services)
+    return after
   }
 
   const load = () => reload(false)
@@ -223,33 +227,64 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     return true
   }
 
-  effect function act(write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string, done: string | undefined) {
-    const before = try SubscriptionRef.get(shown)
-    if (before.busy || before.recipient === null || before.status !== "ready") return before
-    const expected = before.recipient
-    const mine = try begin()
-    try update((view) => ({ ...view, busy: true, done: undefined, actionError: undefined }))
-    const work = effect {
-      if (!(try owns(mine, expected, before, refused))) return
-      const wrote = write(expected) catch (failure) => ({ failure })
-      if (wrote !== undefined && "failure" in wrote) {
-        if (signedOutBy(wrote.failure)) {
-          if (current(mine)) try signedOut()
-          return
-        }
-        const message = writeFailure(wrote.failure, refused)
-        if (try owns(mine, expected, before, message)) try kept(before, message)
-        return
+  effect function claim() {
+    return try SubscriptionRef.modify(shown, (view): readonly [Claimed | undefined, InboxView] =>
+      view.busy || view.recipient === null || view.status !== "ready" ? [undefined, view] : [{ before: view, expected: view.recipient }, { ...view, busy: true, done: undefined, actionError: undefined }])
+  }
+
+  effect function settle() {
+    try update((view) => ({ ...view, busy: false }))
+    if (opened.length > 0) fork.in(scope) Effect.provideContext(open([]), services)
+  }
+
+  effect function written(mine: number, expected: string, before: InboxView, write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string) {
+    if (!(try owns(mine, expected, before, refused))) return false
+    const wrote = write(expected) catch (failure) => ({ failure })
+    if (wrote !== undefined && "failure" in wrote) {
+      if (signedOutBy(wrote.failure)) {
+        if (current(mine)) try signedOut()
+        return false
       }
+      const message = writeFailure(wrote.failure, refused)
+      if (try owns(mine, expected, before, message)) try kept(before, message)
+      return false
+    }
+    return true
+  }
+
+  effect function act(write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string, done: string | undefined) {
+    const claimed = try claim()
+    if (claimed === undefined) return try SubscriptionRef.get(shown)
+    const { before, expected } = claimed
+    const mine = try begin()
+    const work = effect {
+      if (!(try written(mine, expected, before, write, refused))) return
       if (!(try owns(mine, expected, before, inboxMessages.notRefreshed))) return
       const after = try read(mine, before)
       if (current(mine) && after.status === "ready" && after.recipient === expected) try update((view) => ({ ...view, done }))
     }
-    try Effect.ensuring(work, effect {
-      try update((view) => ({ ...view, busy: false }))
-      if (opened.length > 0 && current(mine)) fork.in(scope) Effect.provideContext(open([]), services)
-    })
+    try Effect.ensuring(work, settle())
     return try SubscriptionRef.get(shown)
+  }
+
+  const marking = (keys: ReadonlyArray<string>) => (actor: string) => effect {
+    try call(markNoticesRead, { body: { eventKeys: keys } }, { limitBytes: receiptLimitBytes, expectedActor: actor })
+  }
+
+  effect function follow(eventKeys: ReadonlyArray<string>): boolean!!HttpClient.HttpClient {
+    const keys = [...new Set(eventKeys)]
+    if (keys.length > maxNotificationMark || !keys.every(isNotificationEventKey)) return false
+    if (keys.length === 0) return true
+    let claimed = try claim()
+    while (claimed === undefined) {
+      try Stream.runHead(Stream.filter(SubscriptionRef.changes(shown), (view) => !view.busy && view.status !== "loading"))
+      claimed = try claim()
+      const now = try SubscriptionRef.get(shown)
+      if (claimed === undefined && !now.busy && now.status !== "loading") return false
+    }
+    const { before, expected } = claimed
+    const mine = try begin()
+    return try Effect.ensuring(written(mine, expected, before, marking(keys), inboxMessages.markFailed), settle())
   }
 
   effect function turn(next: string | null, back: Array<string | null>) {
@@ -262,15 +297,13 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   effect function mark(eventKeys: ReadonlyArray<string>, done: string | undefined) {
     const keys = [...new Set(eventKeys)]
     if (keys.length === 0 || keys.length > maxNotificationMark || !keys.every(isNotificationEventKey)) return try SubscriptionRef.get(shown)
-    return try act((actor) => effect {
-      try call(markNoticesRead, { body: { eventKeys: keys } }, { limitBytes: receiptLimitBytes, expectedActor: actor })
-    }, inboxMessages.markFailed, done)
+    return try act(marking(keys), inboxMessages.markFailed, done)
   }
 
   effect function open(eventKeys: ReadonlyArray<string>): InboxView!!HttpClient.HttpClient {
     opened = [...new Set([...opened, ...eventKeys])].slice(0, maxNotificationMark)
     const before = try SubscriptionRef.get(shown)
-    if (before.busy || opened.length === 0) return before
+    if (before.busy || before.status !== "ready" || before.recipient === null || opened.length === 0) return before
     const keys = opened
     opened = []
     return try mark(keys, undefined)
@@ -304,6 +337,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     },
     markRead: (eventKeys: ReadonlyArray<string>) => mark(eventKeys, inboxMessages.marked),
     open,
+    follow,
     effect acknowledge(notice: InboxNotice) {
       if (!awaitsAcknowledgment(notice)) return try SubscriptionRef.get(shown)
       return try act((actor) => effect {
