@@ -165,7 +165,7 @@ export async function listProjects(input, runtime) {
           mint: base58(data.subarray(168, 200)),
           pinned:
             pinned !== null &&
-            [LEGACY_PROJECT_SIZES[1], PROJECT_SIZE].includes(data.length) &&
+            data.length === PROJECT_SIZE &&
             feeRecipient === pinned.feeRecipient.toBase58(),
           migrationRequired: LEGACY_PROJECT_SIZES.includes(data.length),
         };
