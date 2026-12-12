@@ -21,9 +21,9 @@ export const ServerRunId = concreteIdentifier(160);
 
 export const TraceObjectId = Schema.String.check(Schema.isPattern(/^sha256:[0-9a-f]{64}$/));
 
-export const DevicePublicKey = base64url(40);
+export const DevicePublicKey = base64url(59, 59);
 
-export const DeviceSignature = base64url(64);
+export const DeviceSignature = base64url(86, 86);
 
 export const RunUsage = Schema.Struct({
   source: UsageSource,
