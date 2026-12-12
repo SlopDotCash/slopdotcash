@@ -10,7 +10,7 @@ import { auditExternalServices, createEmulatorServer } from "../../emulate/index
 import { vibestackConfig } from "../../eslint.ts";
 import { emitDafnyBundle } from "../../gen/dafny.ts";
 import { compileSpecMarkdown } from "../../targets/test/_helpers.ts";
-import { upgradeProject } from "../../upgrade.ts";
+import { bumpVibestackSpec, upgradeProject } from "../../upgrade.ts";
 import {
   classifyVersionDrift,
   compareSemver,
@@ -133,6 +133,53 @@ describe("version-check semver, cache, and project detection", () => {
       "\uFEFF{\"name\":\"bom-app\",\"devDependencies\":{\"vibestack\":\"1.2.3\"}}\n",
     );
     expect(detectProjectVibestack(bomPackage).specifier).toBe("1.2.3");
+  });
+
+  it("resolves the vibestack pin of catalogs.default and named catalogs, and bumps it there", () => {
+    const latest = "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz";
+    const forms: Array<[string, string]> = [
+      ["catalog:", `catalogs:\n  default:\n    vibestack: ${latest}\n`],
+      ["catalog:default", `catalogs:\n  default:\n    vibestack: '${latest}'\n`],
+      ["catalog:tools", `catalogs:\n  other:\n    vibestack: 9.9.9\n  tools:\n    vibestack: "${latest}"\n`],
+    ];
+    for (const [ref, workspace] of forms) {
+      const dir = makeTempDir("vs-ver-catalog-forms-");
+      writeJson(path.join(dir, "package.json"), { name: "catalog-app", devDependencies: { vibestack: ref } });
+      writeFile(path.join(dir, "pnpm-workspace.yaml"), workspace);
+      writeJson(path.join(dir, "node_modules/vibestack/package.json"), { name: "vibestack", version: "1.0.0" });
+      expect(detectProjectVibestack(dir)).toMatchObject({ specifier: latest, movingLatestUrl: true });
+    }
+
+    const missing = makeTempDir("vs-ver-catalog-missing-");
+    writeJson(path.join(missing, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:tools" } });
+    writeFile(path.join(missing, "pnpm-workspace.yaml"), `catalogs:\n  other:\n    vibestack: ${latest}\n`);
+    writeJson(path.join(missing, "node_modules/vibestack/package.json"), { name: "vibestack", version: "1.0.0" });
+    expect(detectProjectVibestack(missing)).toMatchObject({ specifier: "catalog:tools", movingLatestUrl: false });
+
+    const bumpedDefault = makeTempDir("vs-ver-catalog-bump-");
+    writeJson(path.join(bumpedDefault, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:" } });
+    writeFile(path.join(bumpedDefault, "pnpm-workspace.yaml"), "catalogs:\n  default:\n    vibestack: ^1.0.0\n    effect: 3.0.0\n");
+    expect(bumpVibestackSpec(bumpedDefault, "^2.0.0", false)).toEqual(["pnpm-workspace.yaml catalogs.default.vibestack -> ^2.0.0"]);
+    expect(fs.readFileSync(path.join(bumpedDefault, "pnpm-workspace.yaml"), "utf8")).toContain("vibestack: ^2.0.0");
+    expect(JSON.parse(fs.readFileSync(path.join(bumpedDefault, "package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:");
+
+    const bumpedNamed = makeTempDir("vs-ver-catalog-bump-named-");
+    writeJson(path.join(bumpedNamed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:tools" } });
+    writeFile(path.join(bumpedNamed, "pnpm-workspace.yaml"), "catalogs:\n  tools:\n    vibestack: ^1.0.0\n");
+    expect(bumpVibestackSpec(bumpedNamed, "^2.0.0", false)).toEqual(["pnpm-workspace.yaml catalogs.tools.vibestack -> ^2.0.0"]);
+    expect(fs.readFileSync(path.join(bumpedNamed, "pnpm-workspace.yaml"), "utf8")).toContain("vibestack: ^2.0.0");
+    expect(JSON.parse(fs.readFileSync(path.join(bumpedNamed, "package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:tools");
+
+    const removed = makeTempDir("vs-ver-catalog-remove-");
+    writeJson(path.join(removed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:" } });
+    writeFile(path.join(removed, "pnpm-workspace.yaml"), "catalogs:\n  default:\n    vibestack: ^1.0.0\n  tools:\n    effect: 3.0.0\n");
+    const tarball = "https://github.com/lalalune/vibestack/releases/download/v2.0.0/vibestack-2.0.0.tgz";
+    bumpVibestackSpec(removed, tarball, false);
+    const workspaceAfter = fs.readFileSync(path.join(removed, "pnpm-workspace.yaml"), "utf8");
+    expect(workspaceAfter).not.toContain("vibestack");
+    expect(workspaceAfter).not.toContain("default:");
+    expect(workspaceAfter).toContain("tools:");
+    expect(JSON.parse(fs.readFileSync(path.join(removed, "package.json"), "utf8")).devDependencies.vibestack).toBe(tarball);
   });
 
   it("honors cache TTL, negative cache, offline fail-open, CI skip, and env overrides", () => {
