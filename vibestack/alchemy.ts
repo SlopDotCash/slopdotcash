@@ -932,6 +932,16 @@ async function runWithConcurrency<T>(items: readonly T[], limit: number, work: (
 
 function assertR2Key(key: string): void {
   if (key === "") throw new Error("R2 object key must not be empty");
+  // A key is an opaque string, but both transports address it as URL path
+  // segments, and fetch parses that URL the WHATWG way: a "." or ".."
+  // segment collapses before the request is sent (percent-encoding the dots
+  // collapses too), so the request would read, write or delete a different
+  // object than the key names -- on the S3 transport it would also stop
+  // matching the signed canonical URI. Refuse such a key instead of
+  // silently addressing its neighbour.
+  if (key.split("/").some((segment) => segment === "." || segment === "..")) {
+    throw new Error(`R2 object key must not contain a "." or ".." segment: ${key}`);
+  }
 }
 
 function buildR2BucketClient(transport: R2Transport): R2BucketClient {
