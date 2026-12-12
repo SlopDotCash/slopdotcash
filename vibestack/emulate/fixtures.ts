@@ -556,6 +556,7 @@ export function extractWavTranscriptTag(wav: Uint8Array): string | undefined {
         const subStart = inner + 8;
         const subEnd = Math.min(dataEnd, subStart + subSize);
         if (subId === "ICMT") {
+          if (subStart + subSize > dataStart + size || subStart + subSize > buf.byteLength) return undefined;
           return buf.toString("utf8", subStart, subEnd).replace(/\0+$/, "");
         }
         inner = subStart + subSize + (subSize % 2);
