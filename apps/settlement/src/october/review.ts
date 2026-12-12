@@ -11,7 +11,7 @@ const octoberStart = "2026-10-01T00:00:00.000Z";
 const octoberProjects = new Set(["eliza", "slopdotcash", "asi", "feed", "thenetwork"]);
 const digestPattern = /^[a-f0-9]{64}$/u;
 const numericActor = /^[1-9][0-9]{0,19}$/u;
-const loginPattern = /^[A-Za-z0-9-]{1,39}$/u;
+const loginPattern = /^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}$/u;
 const evidenceKeys = ["census", "assessmentJournal", "pointsBatch", "attribution", "duplicateCredit", "protectedHistory", "eligibility"] as const;
 
 export interface OctoberReviewedIdentity {
