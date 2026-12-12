@@ -423,4 +423,31 @@ describe("deploy URL extraction and destroy flag handling", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("captures alchemy output past the default spawn buffer when --json captures it", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-large-output-"));
+    try {
+      writeFakeAlchemy(
+        scratch,
+        [
+          'process.stdout.write("x".repeat(2 * 1024 * 1024));',
+          'process.stdout.write("\\nDeployed https://worker.example.invalid\\n");',
+        ].join("\n"),
+      );
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--stage", "dev_large_output", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+      expect(code).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as DeployPayload;
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data?.url).toBe("https://worker.example.invalid");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
