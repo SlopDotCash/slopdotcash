@@ -10,6 +10,7 @@ import {
   boundedJsonBody,
   constantTimeTokenEqual,
   createR2BucketClient,
+  resolveStage,
   securityHeaders,
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
@@ -656,5 +657,14 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("resolveStage pull-request fallback", () => {
+  it("reads the pull request number from GITHUB_REF when PR_NUMBER is blank or invalid", () => {
+    const base = { USER: "alice", GITHUB_EVENT_NAME: "pull_request", GITHUB_REF: "refs/pull/42/merge" };
+    expect(resolveStage({ cwd: "/tmp", env: { ...base, PR_NUMBER: "" } })).toEqual({ kind: "preview", stage: "pr-42", pr: 42 });
+    expect(resolveStage({ cwd: "/tmp", env: { ...base, PR_NUMBER: "abc" } })).toEqual({ kind: "preview", stage: "pr-42", pr: 42 });
+    expect(resolveStage({ cwd: "/tmp", env: { ...base, PR_NUMBER: "7" } })).toEqual({ kind: "preview", stage: "pr-7", pr: 7 });
   });
 });
