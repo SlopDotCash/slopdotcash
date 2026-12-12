@@ -179,7 +179,10 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   const facetTokens = (rows: ReadonlyArray<TokenRow>) => {
     const seen = new Set<string>()
     const tokens: string[] = []
-    for (const token of rows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right))) {
+    for (const token of rows.map((entry) => entry.token).sort((left, right) => {
+      if (left.toLowerCase() === right.toLowerCase()) return left < right ? -1 : left > right ? 1 : 0
+      return left.localeCompare(right)
+    })) {
       const key = token.toLowerCase()
       if (!seen.has(key)) {
         seen.add(key)
