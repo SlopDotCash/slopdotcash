@@ -389,7 +389,10 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
       }
       return null;
     }
-    if (box.type === "moov") moov = box;
+    if (box.type === "moov") {
+      if (moov !== null) return null;
+      moov = box;
+    }
     if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
       if (complete) return null;
