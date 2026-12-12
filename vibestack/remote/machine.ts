@@ -88,10 +88,12 @@ const slug = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(
 /** github.com/owner/name, without credentials or .git, for keys and seeding. */
 export function normalizeOrigin(url: string): { key: string; https: string | null } | null {
   const named = (host: string, repoPath: string, port = ""): { key: string; https: string } | null => {
-    const path = repoPath.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/, "");
-    if (!path) return null;
-    // GitHub's SSH-over-443 hosts serve the same repositories as github.com.
+    const stripped = repoPath.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/i, "");
+    if (!stripped) return null;
+    // GitHub's SSH-over-443 hosts serve the same repositories as github.com,
+    // whose owner and repository names are case-insensitive.
     const name = host.toLowerCase().replace(/^(?:alt)?ssh\.github\.com$/, "github.com");
+    const path = name === "github.com" ? stripped.toLowerCase() : stripped;
     return { key: `${name}${port}/${path}`, https: `https://${name}${port}/${path}` };
   };
   // URL form: scheme://[user@]host[:port]/path. The port is the transport's,
