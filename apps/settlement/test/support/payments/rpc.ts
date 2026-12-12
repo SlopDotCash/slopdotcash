@@ -412,7 +412,7 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
   };
 
   const accounts = new Map<string, { readonly owner: Address; readonly lamports: number; readonly data: Uint8Array }>();
-  const transactions = new Map<string, { readonly slot: number; readonly wire: string; readonly err: unknown }>();
+  const transactions = new Map<string, { readonly slot: number; readonly wire: string; readonly err: unknown; readonly accounts: number }>();
 
   function resetBaseAccounts(): void {
     accounts.clear();
@@ -429,7 +429,7 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
     const encoded = encodeTransaction({ signatures, message: compiled.message });
     if (encoded === undefined) throw new Error("failed to encode solana tx");
     const sig = signatureOf(sigBytes) as Signature;
-    transactions.set(sig, { slot, wire: base64Encode(encoded), err });
+    transactions.set(sig, { slot, wire: base64Encode(encoded), err, accounts: compiled.message.accountKeys.length });
     return sig;
   }
 
@@ -469,7 +469,7 @@ export function createSolanaFixture(config: SolanaFixtureConfig): SolanaFixture 
         slot: found.slot,
         blockTime: 1_900_000_000,
         transaction: [found.wire, "base64"],
-        meta: { err: found.err, fee: 5000, preBalances: [], postBalances: [], preTokenBalances: [], postTokenBalances: [], loadedAddresses: { writable: [], readonly: [] }, innerInstructions: [] },
+        meta: { err: found.err, fee: 5000, preBalances: Array.from({ length: found.accounts }, () => 0), postBalances: Array.from({ length: found.accounts }, () => 0), preTokenBalances: [], postTokenBalances: [], loadedAddresses: { writable: [], readonly: [] }, innerInstructions: [] },
       };
     }
     if (method === "getBlock") {
