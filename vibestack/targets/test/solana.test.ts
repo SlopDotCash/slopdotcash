@@ -254,6 +254,43 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     expect(validateCodamaParity(model.ir, anchorIdl)).toEqual([]);
   });
 
+  it("hashes the wire layout an Anchor IDL declares, so drift in it is not a match", () => {
+    const idl = (arg: unknown, discriminator: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8]) => ({
+      address: "11111111111111111111111111111111",
+      metadata: { name: "vault" },
+      instructions: [{ name: "deposit", discriminator, accounts: [], args: [{ name: "proof", type: arg }] }],
+      accounts: [],
+      types: [],
+      errors: [],
+    });
+    const pairs: ReadonlyArray<readonly [unknown, unknown]> = [
+      [{ array: ["u8", 32] }, { array: ["u8", 64] }],
+      [{ array: ["u8", 32] }, "bytes"],
+      [{ array: ["u16", 4] }, { array: ["u16", 8] }],
+      [{ array: ["u16", 4] }, { vec: "u16" }],
+      [{ option: "pubkey" }, { coption: "pubkey" }],
+      [{ defined: { name: "Wrap", generics: [{ kind: "type", type: "u8" }] } }, { defined: { name: "Wrap", generics: [{ kind: "type", type: "u64" }] } }],
+      ["char", { defined: { name: "char" } }],
+    ];
+    for (const [left, right] of pairs) expect(computeIdlHash(idl(left))).not.toBe(computeIdlHash(idl(right)));
+    expect(computeIdlHash(idl("u64"))).not.toBe(computeIdlHash(idl("u64", [9, 9, 9, 9, 9, 9, 9, 9])));
+    const returnsIdl = (returns: unknown) => ({ ...idl("u64"), instructions: [{ name: "deposit", discriminator: [1, 2, 3, 4, 5, 6, 7, 8], accounts: [], args: [], returns }] });
+    expect(computeIdlHash(returnsIdl("u64"))).not.toBe(computeIdlHash(returnsIdl({ array: ["u8", 32] })));
+    expect(computeIdlHash(idl({ array: ["u8", 32] }))).toBe(computeIdlHash(idl({ array: ["u8", 32] })));
+
+    const enumIdl = (fields: readonly unknown[]) => ({
+      ...idl("u64"),
+      types: [{ name: "Mode", type: { kind: "enum", variants: [{ name: "On", fields }] } }],
+    });
+    expect(computeIdlHash(enumIdl(["u8"]))).not.toBe(computeIdlHash(enumIdl(["u64"])));
+
+    const accountIdl = (discriminator: readonly number[]) => ({
+      ...idl("u64"),
+      accounts: [{ name: "VaultAccount", discriminator }],
+    });
+    expect(computeIdlHash(accountIdl([1, 1, 1, 1, 1, 1, 1, 1]))).not.toBe(computeIdlHash(accountIdl([2, 2, 2, 2, 2, 2, 2, 2])));
+  });
+
   it("enforces all 6 failure modes: instruction, width/unbounded int, P0 signer, account fields, errors, SDK hash", async () => {
     const { model } = await compileSpecMd("vault", SOLANA_VAULT_SPEC);
 
