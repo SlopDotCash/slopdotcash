@@ -445,6 +445,11 @@ export function planTauriDev(opts: TauriDevOptions): NativeDevicePlan {
   const cargoBin = opts.cargoBin ?? "cargo";
   const adbBin = opts.adbBin ?? "adb";
   const steps: NativeCommandStep[] = [];
+  for (const port of opts.ports ?? []) {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new NativeDeviceError("INVALID_OPTION", `Invalid Tauri dev port: ${String(port)} must be an integer between 1 and 65535.`);
+    }
+  }
 
   if (platform === "desktop") {
     steps.push({
@@ -463,7 +468,7 @@ export function planTauriDev(opts: TauriDevOptions): NativeDevicePlan {
       shell: false,
     });
   } else {
-    for (const port of opts.ports ?? []) {
+    for (const port of [...new Set(opts.ports ?? [])]) {
       steps.push({
         label: `adb reverse tcp:${String(port)}`,
         command: adbBin,
