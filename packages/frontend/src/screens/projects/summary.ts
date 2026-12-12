@@ -59,14 +59,16 @@ export const historyShown = 3;
 const dayFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function formatDate(iso: string): string {
-  return dayFormat.format(new Date(iso));
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "—" : dayFormat.format(date);
 }
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function formatMonth(month: string): string {
-  return monthFormat.format(new Date(`${month}-01T00:00:00.000Z`));
+  const date = new Date(`${month}-01T00:00:00.000Z`);
+  return Number.isNaN(date.getTime()) ? month : monthFormat.format(date);
 }
 
 /** @throws {never} */
