@@ -273,8 +273,15 @@ function parseTsRuntime(value: unknown, field: string, source: string): TsRuntim
   return value as TsRuntime;
 }
 
+function rejectUnknownKeys(raw: Record<string, unknown>, allowed: readonly string[], field: string, source: string): void {
+  for (const key of Object.keys(raw)) {
+    if (!allowed.includes(key)) throw new Error(`${source}: ${field} has unknown key "${key}"`);
+  }
+}
+
 function parseFaces(raw: unknown, field: string, source: string): OwnerFacesConfig {
   if (!isRecord(raw)) throw new Error(`${source}: ${field} must be an object`);
+  rejectUnknownKeys(raw, ["effect", "store", "react", "uniffi", "hypothesis", "proptest"], field, source);
   const faces: OwnerFacesConfig = {};
   for (const key of ["effect", "store", "react", "uniffi", "hypothesis", "proptest"] as const) {
     if (raw[key] !== undefined) {
@@ -287,6 +294,7 @@ function parseFaces(raw: unknown, field: string, source: string): OwnerFacesConf
 
 function parseExplore(raw: unknown, field: string, source: string): OwnerExploreConfig {
   if (!isRecord(raw)) throw new Error(`${source}: ${field} must be an object`);
+  rejectUnknownKeys(raw, ["command", "url", "page", "spec", "readyPath"], field, source);
   const explore: OwnerExploreConfig = {};
   if (raw.command !== undefined) {
     explore.command = parseNonEmptyString(raw.command, `${field}.command`, source);
@@ -320,6 +328,7 @@ function parseExplore(raw: unknown, field: string, source: string): OwnerExplore
 
 function parseStages(raw: unknown, field: string, source: string): OwnerStagesConfig {
   if (!isRecord(raw)) throw new Error(`${source}: ${field} must be an object`);
+  rejectUnknownKeys(raw, ["types", "tests", "explore", "verify", "format", "audit"], field, source);
   const stages: OwnerStagesConfig = {};
   if (raw.types !== undefined) {
     if (typeof raw.types !== "string" || !TYPES_MODES.has(raw.types)) {
@@ -372,6 +381,7 @@ function parseDrivers(raw: unknown, field: string, source: string): Record<strin
     if (!isRecord(entry)) {
       throw new Error(`${source}: ${entryField} must be a command string or driver config object`);
     }
+    rejectUnknownKeys(entry, ["command", "timeoutMs", "cache", "keys", "probeRaw", "cwd"], entryField, source);
     const cfg: DriverConfig = {
       command: parseNonEmptyString(entry.command, `${entryField}.command`, source),
     };
@@ -438,6 +448,7 @@ function parseOwnersRecord(
     if (typeof entry === "string") {
       parsed = { dir: validateOwnerDir(entry, entryField, source, specDir) };
     } else if (isRecord(entry)) {
+      rejectUnknownKeys(entry, ["dir", "lang", "targets", "runtime", "faces", "stages", "drivers", "explore", "verify", "testCommand", "verifyCommand"], entryField, source);
       const dir = validateOwnerDir(entry.dir, `${entryField}.dir`, source, specDir);
       parsed = { dir };
       if (entry.lang !== undefined) parsed.lang = parseTargetLang(entry.lang, `${entryField}.lang`, source);
@@ -472,6 +483,7 @@ function parseOwnersRecord(
 
 function parseRawConfig(raw: unknown, source: string): VibestackConfig {
   if (!isRecord(raw)) throw new Error(`${source}: configuration must be a JSON object`);
+  rejectUnknownKeys(raw, ["mode", "defaults", "cacheDir", "spec", "signOff", "stages", "drivers", "explore", "studio", "remote"], "configuration", source);
   const parsed: VibestackConfig = {};
   if (raw.mode !== undefined) {
     if (typeof raw.mode !== "string" || !MODES.has(raw.mode)) {
@@ -481,6 +493,7 @@ function parseRawConfig(raw: unknown, source: string): VibestackConfig {
   }
   if (raw.defaults !== undefined) {
     if (!isRecord(raw.defaults)) throw new Error(`${source}: defaults must be an object`);
+    rejectUnknownKeys(raw.defaults, ["lang", "runtime", "faces", "stages"], "defaults", source);
     const defaults: VibestackDefaultsConfig = {};
     if (raw.defaults.lang !== undefined) defaults.lang = parseTargetLang(raw.defaults.lang, "defaults.lang", source);
     if (raw.defaults.runtime !== undefined) defaults.runtime = parseTsRuntime(raw.defaults.runtime, "defaults.runtime", source);
@@ -493,6 +506,7 @@ function parseRawConfig(raw: unknown, source: string): VibestackConfig {
   }
   if (raw.spec !== undefined) {
     if (!isRecord(raw.spec)) throw new Error(`${source}: spec must be an object`);
+    rejectUnknownKeys(raw.spec, ["dir", "exclude", "owners"], "spec", source);
     const spec: VibestackSpecConfig = {};
     if (raw.spec.dir !== undefined) spec.dir = normalizeRelativeDir(raw.spec.dir, "spec.dir", source);
     const specDir = spec.dir ?? "spec";
@@ -522,6 +536,7 @@ function parseRawConfig(raw: unknown, source: string): VibestackConfig {
   }
   if (raw.studio !== undefined) {
     if (!isRecord(raw.studio)) throw new Error(`${source}: studio must be an object`);
+    rejectUnknownKeys(raw.studio, ["dev", "build", "check"], "studio", source);
     const studio: VibestackStudioConfig = {};
     for (const key of ["dev", "build", "check"] as const) {
       if (raw.studio[key] !== undefined) studio[key] = parseNonEmptyString(raw.studio[key], `studio.${key}`, source);
