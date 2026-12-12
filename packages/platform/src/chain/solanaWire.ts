@@ -801,9 +801,12 @@ export function statusesFromRpc(reply: typeof RpcStatusesReply.Type, expected: n
 }
 
 function tokenBalances(balances: ReadonlyArray<typeof RpcTokenBalance.Type> | null | undefined, total: number): ReadonlyArray<TokenBalance> {
+  const seen = new Set<number>();
   return (balances ?? []).map((balance) => {
     const accountIndex = count(balance.accountIndex, "token balance index is not an exact integer");
     if (accountIndex >= total) throw new Unreadable("token balance index is outside the transaction accounts");
+    if (seen.has(accountIndex)) throw new Unreadable("token balance index is duplicated");
+    seen.add(accountIndex);
     const decimals = count(balance.uiTokenAmount.decimals, "token decimals are not an exact integer");
     if (decimals > 255) throw new Unreadable("token decimals exceed a u8");
     return {
@@ -856,15 +859,19 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
         postTokenBalances: tokenBalances(meta.postTokenBalances, total),
         loadedWritable,
         loadedReadonly,
-        innerInstructions: (meta.innerInstructions ?? []).map((inner) => ({
-          index: count(inner.index, "inner instruction index is not an exact integer"),
-          instructions: inner.instructions.map((instruction) => ({
-            programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
-            accounts: instruction.accounts.map((index) => count(index, "inner account index is not an exact integer")),
-            data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
-            stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
-          })),
-        })),
+        innerInstructions: (meta.innerInstructions ?? []).map((inner) => {
+          const index = count(inner.index, "inner instruction index is not an exact integer");
+          if (index >= message.instructions.length) throw new Unreadable("inner instruction index is outside the transaction instructions");
+          return {
+            index,
+            instructions: inner.instructions.map((instruction) => ({
+              programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
+              accounts: instruction.accounts.map((account) => count(account, "inner account index is not an exact integer")),
+              data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
+              stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
+            })),
+          };
+        }),
       },
     };
   });
