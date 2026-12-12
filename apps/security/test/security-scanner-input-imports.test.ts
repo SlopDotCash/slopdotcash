@@ -14,7 +14,7 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
         codeImports(`const loaded = import(/* ${gap} */ "./target.ts");`),
         codeImports("const loaded = require(/* " + gap + ' */ "./target.ts");'),
         codeImports(`import value from${" ".repeat(200)}"./target.ts";`),
-        codeImports(`import value from /* ${gap} */ "./target.ts"; const note = "from \"./other.ts\"";`),
+        codeImports(`import value from /* ${gap} */ "./target.ts"; const note = "from "./other.ts"";`),
       ],
       [["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"], ["./target.ts"]],
     );
