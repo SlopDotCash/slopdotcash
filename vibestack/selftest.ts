@@ -1126,6 +1126,46 @@ assert.equal((await other).status, 0);
     }
   });
 
+  test("a proof tool whose processes use no processor for a minute is stopped at once, a busy one or another tool is not, and a reading after a suspended machine starts the minute again", { skip: process.platform === "win32" }, async () => {
+    const here = import.meta.dirname;
+    const tool = (command: string) => `#!/bin/sh\nexec ${command}\n`;
+    const root = scratch({
+      "short-watchdog.ts": read("run.ts", here).replace(/^const WATCH = .*;$/m, "const WATCH = 1000;").replace(/^const SLOTS = .*;$/m, "const SLOTS = 4;"),
+      "memory.ts": read("memory.ts", here),
+      "remote/project.ts": read("remote/project.ts", here),
+      "idle/dafny": tool("sleep 600"),
+      "idle/quint": tool("sleep 600"),
+      "busy/dafny": tool(`${JSON.stringify(process.execPath)} -e "for (;;);"`),
+      "check.mjs": `import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
+import { exec } from "./short-watchdog.ts";
+const real = performance.now.bind(performance), started = Date.now();
+let from = real(), at = started, rate = 100;
+// Every reading seems minutes after the one before, as after a suspended machine.
+Date.now = () => Math.floor(at + (real() - from) * rate);
+const cancel = new AbortController();
+const run = (exe) => exec(new URL(exe, import.meta.url).pathname, [], import.meta.dirname, undefined, undefined, cancel.signal);
+const waiting = run("idle/dafny"), busy = run("busy/dafny"), other = run("idle/quint");
+const running = async (outcome, ms) => await Promise.race([outcome, delay(ms, "running")]) === "running";
+try {
+  assert.ok(await running(waiting, 4_000), "a reading after a suspended machine starts the minute again");
+  at = Date.now(); from = real(); rate = 1;
+  const stopped = await Promise.race([waiting, delay(15_000, undefined)]);
+  assert.match(stopped?.stopped ?? "", /^dafny used no processor for a minute, its solvers included, and was stopped$/);
+  assert.ok(await running(busy, 1), "a proof tool that uses the processor runs on");
+  assert.ok(await running(other, 1), "another tool that waits is stopped only after the timeout");
+} finally {
+  cancel.abort();
+}
+assert.match((await busy).stopped ?? "", /canceled/);
+assert.match((await other).stopped ?? "", /canceled/);
+`,
+    });
+    for (const exe of ["idle/dafny", "idle/quint", "busy/dafny"]) fs.chmodSync(path.join(root, exe), 0o755);
+    const checked = await exec(process.execPath, ["check.mjs"], root);
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  });
+
   test("event weights, fairness and bounds name real events and rules and stay outside generated code; a weight repeats its event in the simulator's choice", async () => {
     const base = "type S = { n: int }\npure val initial: S = { n: 0 }\npure def add(s: S, k: int): S = { n: s.n + k }\npure def leadsToSome(s: S, later: S): bool = later.n >= s.n\n";
     const model = (quint: string) => { const root = oneRule("w", "Weights", base + quint); return gen(root, parseSpec(root, "spec/w.md")); };

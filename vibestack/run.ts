@@ -23,9 +23,9 @@ const TOOL_TIMEOUT = 60 * 60 * 1000;
 /** How often a running tool's processor time is read: each minute. */
 const WATCH = 60 * 1000;
 /**
- * Tools that only compute, and wait on nothing but the solver they started. Dafny waits for its solver forever once the
- * kernel has killed it for want of memory, so a minute in which such a tool uses no processor stops it at any time, not
- * only after TOOL_TIMEOUT.
+ * Tools that only compute, and wait on nothing but the solvers they started. Dafny waits forever for a solver the kernel
+ * has killed, as when memory runs out, so a minute in which such a tool and its solvers use no processor stops it at any
+ * time, not only after TOOL_TIMEOUT.
  */
 const COMPUTING_TOOLS = new Set(["dafny"]);
 const ACCOUNTING_TIMEOUT = 5_000;
@@ -851,7 +851,7 @@ function supervise(child: ChildProcess, name: string, cancellation: AbortSignal 
     observe(confirmed, Date.now());
     if (over && confirmed && confirmed.seconds * 1000 > TOOL_TIMEOUT) stop(`used more than ${minutes} minutes of processor time`, retry.cleanupTable());
     else if (idle && confirmed?.complete && confirmed.seconds === sample?.seconds) {
-      stop(idleAfter < TOOL_TIMEOUT ? "used no processor for a minute, waiting on a solver that had ended, as when memory runs out,"
+      stop(idleAfter < TOOL_TIMEOUT ? "used no processor for a minute, its solvers included,"
         : `ran for more than ${minutes} minutes, the last minute without the processor,`, retry.cleanupTable());
     }
     else if (Date.now() - observedAt > TOOL_TIMEOUT) stop(`had no complete processor accounting or measurable progress for ${minutes} minutes`, retry.cleanupTable());

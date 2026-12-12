@@ -444,15 +444,21 @@ jobs:
           merge-multiple: true
           path: .
       - id: verify-tasks
-        name: Check in a cgroup that limits memory, so the check admits its programs within it and an overrun ends one program, not the runner
+        name: Check in a cgroup that keeps memory for the runner, so an overrun ends one program, not the runner
         env:
           VITEST_MAX_WORKERS: "3"
+        # The check may use all of the runner's memory but 1.5 GiB, which the runner and the system use about 0.9 GiB
+        # of, and all of its swap. memory.ts admits programs against memory.max. Where the cgroup cannot be set up, the
+        # check runs without it, as before.
         run: |
           check=/sys/fs/cgroup/check
-          sudo mkdir -p "$check"
-          echo $(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) * 1024 * 85 / 100 )) | sudo tee "$check/memory.max" > /dev/null
-          echo 0 | sudo tee "$check/memory.swap.max" > /dev/null
-          echo $$ | sudo tee "$check/cgroup.procs" > /dev/null
+          if sudo mkdir -p "$check" \
+            && echo $(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) * 1024 - 1536 * 1024 * 1024 )) | sudo tee "$check/memory.max" > /dev/null \
+            && echo $$ | sudo tee "$check/cgroup.procs" > /dev/null; then
+            echo "The check runs in $check: memory.max $(< "$check/memory.max") bytes, memory.swap.max $(< "$check/memory.swap.max")."
+          else
+            echo "::warning::$check could not be set up, so the check runs without a memory limit."
+          fi
           pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream
       - name: Report Turbo task timings
         if: ${{ !cancelled() }}
