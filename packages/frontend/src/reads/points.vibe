@@ -97,8 +97,8 @@ export interface StandingsSummary {
   readonly collectedThroughMs: number | undefined
 }
 
-function exactMillis(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined
+function exactMillis(value: string | null): number | undefined {
+  if (value === null) return undefined
   const parsed = Date.parse(value)
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : undefined
 }
@@ -109,8 +109,7 @@ export effect function loadPointsSummary() {
   if (!summary.contributors.every((entry) => actorId.test(entry.actor.id) && login.test(entry.actor.login) && Number.isSafeInteger(entry.total) && entry.total > 0)) {
     throw new Unreadable({ message: pointsMessages.summaryInvalid })
   }
-  const collected: unknown = typeof body === "object" && body !== null && "collectedThrough" in body ? body.collectedThrough : undefined
-  return { contributors: summary.contributors, collectedThroughMs: exactMillis(collected) } satisfies StandingsSummary
+  return { contributors: summary.contributors, collectedThroughMs: exactMillis(summary.collectedThrough) } satisfies StandingsSummary
 }
 
 export effect function pointsSummaryReads() {

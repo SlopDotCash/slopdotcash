@@ -603,9 +603,10 @@ lifetime total of each contributor and `collectedThrough`, the newest end of
 the collected coverage. `collectedThrough` advances only when a new
 collection is published. The summary's `generatedAt` is not used, because
 every journal build re-stamps it even when nothing new was collected. The
-shell parses `collectedThrough` as an exact UTC time. A summary without one,
-or with one that does not parse, has no known collection. A summary whose
-totals or logins do not parse is an invalid read. The section shows only
+shell parses `collectedThrough` as an exact UTC time. A summary whose
+`collectedThrough` is null, or is a time that does not parse, has no known
+collection. A summary without `collectedThrough`, or whose totals or logins
+do not parse, is an invalid read. The section shows only
 when the read is current, its collection is known and under 36 hours old by
 the page's clock, and at least one contributor remains once the
 [owner accounts are left out](./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves).

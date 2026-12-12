@@ -564,7 +564,7 @@ const summaryContributors = [
   { actor: { id: "U_top_grace", login: "top-grace" }, total: 700 },
   ...Array.from({ length: 10 }, (_, index) => ({ actor: { id: `U_top_${String(index + 1).padStart(2, "0")}`, login: `top-${String(index + 1).padStart(2, "0")}` }, total: 600 - index * 10 })),
 ];
-const standingsSummary = (collectedThrough?: string) => ({
+const standingsSummary = (collectedThrough?: string | null) => ({
   schemaVersion: "1",
   ruleVersion: "slop-points-v1",
   generatedAt: new Date().toISOString(),
@@ -601,7 +601,7 @@ describe("See who is contributing now on Home", () => {
     await accessible();
     await site.restore();
 
-    for (const stale of [standingsSummary(hoursAgo(36)), standingsSummary(), standingsSummary("2026-12-06 12:05:00")]) {
+    for (const stale of [standingsSummary(hoursAgo(36)), standingsSummary(null), standingsSummary("2026-12-06 12:05:00"), standingsSummary()]) {
       await site.serve(summaryPath, 200, stale);
       await homeAfterSummary();
       await shown(named("region", "Projects")).toMatchObject({ visible: true });
