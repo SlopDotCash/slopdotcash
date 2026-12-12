@@ -699,6 +699,333 @@ lemma WithAwardUpdate(p: Prize, after: Prize, i: int, updated: Award)
   }
 }
 
+
+lemma BatchesView(p: Prize)
+  ensures alwaysBatchesWellFormed(p) == ((((!((|p.batches| > 0)) || p.rule.SponsorPicks?) && risingSources(allPicks(p))) && (p.lastPickSource == lastSource(allPicks(p)))) && !((exists b :: b in p.batches && !((((((((((|ProofLib.Filter((o: Batch) => (o.batch <= b.batch), p.batches)| == b.batch) && (|b.entries| > 0)) && (|b.entries| <= maxPicksEntries)) && (b.total == totalOf(b.entries))) && (b.committedAt >= p.windowEnd)) && (b.committedAt < p.payoutDeadline)) && (b.awarded >= 0)) && (b.awarded <= b.total)) && wellFormedList(b.entries))))))
+{
+}
+
+lemma RisingFoldSpec(prev: int, xs: seq<Entry>)
+  ensures var r := Std.Collections.Seq.FoldLeft((previous: int, e: Entry) => (if ((previous >= 0) && (e.source > previous)) then e.source else -1), prev, xs);
+    (r >= 0 <==> (prev >= 0 && (|xs| == 0 || (xs[0].source > prev && (forall i, j :: 0 <= i < j < |xs| ==> xs[i].source < xs[j].source)))))
+    && (r >= 0 ==> r == (if |xs| == 0 then prev else xs[|xs| - 1].source))
+  decreases |xs|
+{
+  var f := (previous: int, e: Entry) => (if ((previous >= 0) && (e.source > previous)) then e.source else -1);
+  if |xs| > 0 {
+    var next := f(prev, xs[0]);
+    RisingFoldSpec(next, xs[1..]);
+    if prev >= 0 && xs[0].source > prev && (forall i, j :: 0 <= i < j < |xs| ==> xs[i].source < xs[j].source) {
+      if |xs[1..]| > 0 {
+        assert xs[1..][0] == xs[1];
+        forall i, j | 0 <= i < j < |xs[1..]|
+          ensures xs[1..][i].source < xs[1..][j].source
+        {
+          assert xs[1..][i] == xs[i + 1] && xs[1..][j] == xs[j + 1];
+        }
+      }
+    }
+    if Std.Collections.Seq.FoldLeft(f, prev, xs) >= 0 {
+      assert next >= 0;
+      forall i, j | 0 <= i < j < |xs|
+        ensures xs[i].source < xs[j].source
+      {
+        if i == 0 {
+          if j == 1 {
+            assert xs[1..][0] == xs[1];
+          } else {
+            assert xs[1..][0] == xs[1] && xs[1..][j - 1] == xs[j];
+          }
+        } else {
+          assert xs[1..][i - 1] == xs[i] && xs[1..][j - 1] == xs[j];
+        }
+      }
+    }
+  }
+}
+
+lemma TotalOfConcat(a: seq<Entry>, b: seq<Entry>)
+  ensures totalOf(a + b) == totalOf(a) + totalOf(b)
+  decreases |a|
+{
+  var f := (s: int, e: Entry) => (s + e.gross);
+  var w := (e: Entry) => e.gross;
+  if |a| == 0 {
+    assert a + b == b;
+  } else {
+    assert (a + b)[0] == a[0] && (a + b)[1..] == a[1..] + b;
+    TotalOfConcat(a[1..], b);
+    SumFoldShift(f, w, a[0].gross, a[1..]);
+    SumFoldShift(f, w, a[0].gross, a[1..] + b);
+  }
+}
+
+lemma TotalOfPos(xs: seq<Entry>)
+  requires |xs| > 0
+  requires forall i :: 0 <= i < |xs| ==> xs[i].gross > 0
+  ensures totalOf(xs) > 0
+{
+  var f := (s: int, e: Entry) => (s + e.gross);
+  var w := (e: Entry) => e.gross;
+  SumFoldNonneg(f, w, xs[0].gross, xs[1..]);
+}
+
+lemma ConcatFoldShift<T, U>(f: (seq<T>, U) -> seq<T>, h: U -> seq<T>, init: seq<T>, xs: seq<U>)
+  requires forall acc, x :: f(acc, x) == acc + h(x)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) == init + Std.Collections.Seq.FoldLeft(f, [], xs)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    ConcatFoldShift(f, h, init + h(xs[0]), xs[1..]);
+    ConcatFoldShift(f, h, h(xs[0]), xs[1..]);
+  }
+}
+
+lemma TotalNonneg(xs: seq<Entry>)
+  requires forall e :: e in xs ==> e.gross > 0
+  ensures totalOf(xs) >= 0
+{
+  forall i | 0 <= i < |xs|
+    ensures xs[i].gross >= 0
+  {
+    assert xs[i] in xs;
+  }
+  SumFoldNonneg((s: int, e: Entry) => (s + e.gross), (e: Entry) => e.gross, 0, xs);
+}
+
+lemma RisingConcat(a: seq<Entry>, b: seq<Entry>)
+  requires risingSources(a) && risingSources(b)
+  requires |a| == 0 || |b| == 0 || a[|a| - 1].source < b[0].source
+  ensures risingSources(a + b)
+{
+  RisingFoldSpec(0, a);
+  RisingFoldSpec(0, b);
+  RisingFoldSpec(0, a + b);
+  var ab := a + b;
+  if |a| == 0 {
+    assert ab == b;
+  } else if |b| == 0 {
+    assert ab == a;
+  } else {
+    assert ab[0] == a[0];
+    forall i, j | 0 <= i < j < |ab|
+      ensures ab[i].source < ab[j].source
+    {
+      if j < |a| {
+        assert ab[i] == a[i] && ab[j] == a[j];
+      } else if i >= |a| {
+        assert ab[i] == b[i - |a|] && ab[j] == b[j - |a|];
+      } else {
+        assert ab[i] == a[i] && ab[j] == b[j - |a|];
+        if i < |a| - 1 {
+          assert a[i].source < a[|a| - 1].source;
+        }
+        if j - |a| > 0 {
+          assert b[0].source < b[j - |a|].source;
+        }
+      }
+    }
+  }
+}
+
+lemma RisingFirstPositive(xs: seq<Entry>)
+  requires risingSources(xs) && |xs| > 0
+  ensures xs[0].source > 0
+  ensures forall i :: 0 <= i < |xs| ==> xs[i].source > 0
+{
+  RisingFoldSpec(0, xs);
+  forall i | 0 <= i < |xs|
+    ensures xs[i].source > 0
+  {
+    if i > 0 {
+      assert xs[0].source < xs[i].source;
+    }
+  }
+}
+
+lemma LastSourceSpec(xs: seq<Entry>)
+  ensures lastSource(xs) == (if |xs| == 0 then 0 else xs[|xs| - 1].source)
+{
+  if |xs| > 0 {
+    assert xs == xs[..|xs| - 1] + [xs[|xs| - 1]];
+    ProofLib.FoldLeftAppend((latest: int, e: Entry) => e.source, 0, xs[..|xs| - 1], xs[|xs| - 1]);
+  }
+}
+
+lemma FirstStays(s: int, xs: seq<Entry>)
+  requires s != 0
+  ensures Std.Collections.Seq.FoldLeft((earliest: int, e: Entry) => (if (earliest == 0) then e.source else earliest), s, xs) == s
+  decreases |xs|
+{
+  if |xs| > 0 {
+    FirstStays(s, xs[1..]);
+  }
+}
+
+lemma FirstSourceSpec(xs: seq<Entry>)
+  requires |xs| > 0 && xs[0].source != 0
+  ensures firstSource(xs) == xs[0].source
+{
+  FirstStays(xs[0].source, xs[1..]);
+}
+
+lemma BatchForIn(bs: seq<Batch>, k: int)
+  ensures batchFor(bs, k) == noBatch || (batchFor(bs, k) in bs && batchFor(bs, k).batch == k)
+{
+  LastMatchIn((found: Batch, b: Batch) => (if (b.batch == k) then b else found), (b: Batch) => b.batch == k, noBatch, bs);
+}
+
+lemma BatchForAppend(bs: seq<Batch>, nb: Batch, k: int)
+  requires nb.batch != k
+  ensures batchFor(bs + [nb], k) == batchFor(bs, k)
+{
+  ProofLib.FoldLeftAppend((found: Batch, b: Batch) => (if (b.batch == k) then b else found), noBatch, bs, nb);
+}
+
+lemma BatchNumbers(p: Prize)
+  requires alwaysBatchesWellFormed(p)
+  ensures forall b :: b in p.batches ==> 1 <= b.batch <= |p.batches|
+{
+  BatchesView(p);
+  forall b | b in p.batches
+    ensures 1 <= b.batch <= |p.batches|
+  {
+    ProofLib.FilterMember((o: Batch) => (o.batch <= b.batch), p.batches, b);
+  }
+}
+
+lemma AwardListBound(p: Prize)
+  requires alwaysBatchesWellFormed(p) && alwaysAwardsWellFormed(p)
+  ensures forall a :: a in p.awards ==> 0 <= a.listNo <= |p.batches|
+{
+  BatchNumbers(p);
+  forall a | a in p.awards
+    ensures 0 <= a.listNo <= |p.batches|
+  {
+    if a.listNo != 0 {
+      BatchForIn(p.batches, a.listNo);
+    }
+  }
+}
+
+lemma AwardedFromNone(awards: seq<Award>, k: int)
+  requires forall a :: a in awards ==> a.listNo != k
+  ensures awardedFrom(awards, k) == 0
+{
+  forall i | 0 <= i < |awards|
+    ensures awards[i].listNo != k
+  {
+    assert awards[i] in awards;
+  }
+  LastMatchNoneInt((s: int, a: Award) => (if (a.listNo == k) then (s + a.gross) else s), (a: Award) => a.listNo == k, 0, awards);
+}
+
+lemma LastMatchNoneInt<T>(f: (int, T) -> int, p: T -> bool, init: int, xs: seq<T>)
+  requires forall s, a :: !p(a) ==> f(s, a) == s
+  requires forall j :: 0 <= j < |xs| ==> !p(xs[j])
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) == init
+  decreases |xs|
+{
+  if |xs| > 0 {
+    LastMatchNoneInt(f, p, init, xs[1..]);
+  }
+}
+
+lemma FilterAll<T>(p: T -> bool, xs: seq<T>)
+  requires forall x :: x in xs ==> p(x)
+  ensures |ProofLib.Filter(p, xs)| == |xs|
+  decreases |xs|
+{
+  if |xs| == 0 {
+    ProofLib.FilterNil(p, xs);
+  } else {
+    ProofLib.FilterCons(p, xs);
+    assert forall x :: x in xs[1..] ==> x in xs;
+    FilterAll(p, xs[1..]);
+  }
+}
+
+lemma AppendAward(p: Prize, after: Prize, n: Award)
+  requires alwaysAwardsWellFormed(p)
+  requires after.awards == p.awards + [n]
+  requires !n.paid && !n.reclaimed
+  requires awardFor(p.awards, n.source).actor == 0
+  ensures unpaidPrincipal(after.awards) == unpaidPrincipal(p.awards) + n.gross - n.fee
+  ensures unpaidFees(after.awards) == unpaidFees(p.awards) + n.fee
+  ensures forall k :: awardedFrom(after.awards, k) == awardedFrom(p.awards, k) + (if n.listNo == k then n.gross else 0)
+  ensures stepReclaimAfterAYear(p, after) && stepReclaimedNeverPaid(p, after) && stepFrozenReclaimOnlyAtLongStop(p, after)
+{
+  ProofLib.FoldLeftAppend((s: int, a: Award) => (if (a.paid || a.reclaimed) then s else ((s + a.gross) - a.fee)), 0, p.awards, n);
+  ProofLib.FoldLeftAppend((s: int, a: Award) => (if (a.paid || a.reclaimed) then s else (s + a.fee)), 0, p.awards, n);
+  forall k
+    ensures awardedFrom(after.awards, k) == awardedFrom(p.awards, k) + (if n.listNo == k then n.gross else 0)
+  {
+    ProofLib.FoldLeftAppend((s: int, a: Award) => (if (a.listNo == k) then (s + a.gross) else s), 0, p.awards, n);
+  }
+  AwardForFound(p.awards, n.source);
+  assert !awardFor(p.awards, n.source).reclaimed;
+  forall a | a in after.awards
+    ensures !a.reclaimed || awardFor(p.awards, a.source).reclaimed
+    ensures !awardFor(p.awards, a.source).reclaimed || (a.reclaimed && !a.paid)
+  {
+    if a in p.awards {
+      var k :| 0 <= k < |p.awards| && p.awards[k] == a;
+      AwardForAt(p, k);
+    } else {
+      assert a == n;
+    }
+  }
+}
+
+lemma CommitPicksFacts(p: Prize, batch: int, attested: bool, by_: string)
+  requires inv(p) && canCommitPicks(p, batch, attested, by_)
+  ensures alwaysNonnegative(commitPicks(p, batch, attested, by_))
+  ensures alwaysListsReserved(commitPicks(p, batch, attested, by_))
+  ensures alwaysBatchesWellFormed(commitPicks(p, batch, attested, by_))
+  ensures alwaysAwardedMatchesAwards(commitPicks(p, batch, attested, by_))
+  ensures alwaysAwardsWellFormed(commitPicks(p, batch, attested, by_))
+{
+  var after := commitPicks(p, batch, attested, by_);
+  var i := StagedByAt(p, by_);
+  var entries := stagedBy(p, by_);
+  var nb := Batch(batch, entries, totalOf(entries), p.now, 0, false);
+  assert after.batches == p.batches + [nb];
+  assert wellFormedList(entries);
+  assert forall e :: e in entries ==> e.gross > 0;
+  TotalNonneg(entries);
+  ProofLib.FoldLeftAppend((t: int, b: Batch) => (if b.released then t else ((t + b.total) - b.awarded)), 0, p.batches, nb);
+  ProofLib.FoldLeftAppend((acc: seq<Entry>, b: Batch) => (acc + b.entries), [], p.batches, nb);
+  assert allPicks(after) == allPicks(p) + entries;
+  BatchNumbers(p);
+  RisingFirstPositive(entries);
+  FirstSourceSpec(entries);
+  LastSourceSpec(entries);
+  LastSourceSpec(allPicks(p));
+  LastSourceSpec(allPicks(after));
+  RisingConcat(allPicks(p), entries);
+  BatchesView(p);
+  BatchesView(after);
+  forall b | b in after.batches
+    ensures |ProofLib.Filter((o: Batch) => (o.batch <= b.batch), after.batches)| == b.batch
+  {
+    ProofLib.FilterAppend((o: Batch) => (o.batch <= b.batch), p.batches, nb);
+    if b == nb {
+      FilterAll((o: Batch) => (o.batch <= b.batch), p.batches);
+    } else {
+      assert b in p.batches;
+    }
+  }
+  AwardListBound(p);
+  AwardedFromNone(p.awards, batch);
+  forall a | a in after.awards
+    ensures batchFor(after.batches, a.listNo) == batchFor(p.batches, a.listNo)
+  {
+    BatchForAppend(p.batches, nb, a.listNo);
+  }
+  AwardsView(p);
+  AwardsView(after);
+}
+
 lemma initialHolds_ensures()
   ensures inv(initialHolds())
 {
@@ -2441,5 +2768,119 @@ lemma reclaimAward_ensures(p: Prize, source: int, by_: string)
     var i :| 0 <= i < |p.awards| && p.awards[i] == a;
     var ua := a.(reclaimed := true);
     WithAwardUpdate(p, after, i, ua);
+  }
+}
+
+lemma commitPicks_ensures(p: Prize, batch: int, attested: bool, by_: string)
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysConfigWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysClockStarted(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysKeysSeparate(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysRotationNoticed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysPrizeIdsPerOwner(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysPrizeWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysUncreatedEmpty(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysConserved(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysBalanceCovers(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysFeesAccounted(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysReservedMatchesAwards(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysListsReserved(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysNonnegative(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysStagingWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysSplitWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysProposalCommittableBeforeBackstop(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysPendingSplitFits(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysOneObjection(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysBatchesWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysAwardsWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysAwardedMatchesAwards(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> alwaysBindingsWellFormed(commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepConfigOnlyByUpgradeAuthority(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepUpgradeAuthorityNeverReturns(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepTermsFixed(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepIdentityChangesOnlyAfterNotice(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepDepositsCloseAtWindowEnd(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepVoidOnlyByFrozenRegistrar(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepSplitCommitsAfterReview(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepPicksBeforePayoutDeadline(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepAwardsOnlyFromCommittedLists(p, "commitPicks", commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepReleaseAfterAYear(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepNoCancelWhileLocked(p, "commitPicks", commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepReplacementWaits(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepEveryCancelCounts(p, "commitPicks", commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepVoidedBindingPaysNothing(p, "commitPicks", commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepPaidToPayableBinding(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepNoWithdrawalWhileLocked(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepReclaimAfterAYear(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, commitPicks(p, batch, attested, by_)))
+  ensures (inv(p) ==> canCommitPicks(p, batch, attested, by_) ==> stepReclaimedNeverPaid(p, commitPicks(p, batch, attested, by_)))
+{
+  if inv(p) && canCommitPicks(p, batch, attested, by_) {
+    var after := commitPicks(p, batch, attested, by_);
+    SameAwardsAndBindings(p, after);
+    WithoutStagingWellFormed(p, by_, after);
+    CommitPicksFacts(p, batch, attested, by_);
+  }
+}
+
+lemma proposeSplit_ensures(p: Prize, attested: bool, by_: string)
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysConfigWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysClockStarted(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysKeysSeparate(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysRotationNoticed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysPrizeIdsPerOwner(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysPrizeWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysUncreatedEmpty(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysConserved(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysBalanceCovers(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysFeesAccounted(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysReservedMatchesAwards(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysListsReserved(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysNonnegative(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysStagingWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysSplitWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysProposalCommittableBeforeBackstop(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysPendingSplitFits(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysOneObjection(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysBatchesWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysAwardsWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysAwardedMatchesAwards(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> alwaysBindingsWellFormed(proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepConfigOnlyByUpgradeAuthority(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepUpgradeAuthorityNeverReturns(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepTermsFixed(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepIdentityChangesOnlyAfterNotice(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepDepositsCloseAtWindowEnd(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepVoidOnlyByFrozenRegistrar(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepSplitCommitsAfterReview(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepPicksBeforePayoutDeadline(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepAwardsOnlyFromCommittedLists(p, "proposeSplit", proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepReleaseAfterAYear(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepNoCancelWhileLocked(p, "proposeSplit", proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepReplacementWaits(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepEveryCancelCounts(p, "proposeSplit", proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepVoidedBindingPaysNothing(p, "proposeSplit", proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepPaidToPayableBinding(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepNoWithdrawalWhileLocked(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepReclaimAfterAYear(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, proposeSplit(p, attested, by_)))
+  ensures (inv(p) ==> canProposeSplit(p, attested, by_) ==> stepReclaimedNeverPaid(p, proposeSplit(p, attested, by_)))
+{
+  if inv(p) && canProposeSplit(p, attested, by_) {
+    var after := proposeSplit(p, attested, by_);
+    SameAwardsAndBindings(p, after);
+    WithoutStagingWellFormed(p, by_, after);
+    var i := StagedByAt(p, by_);
+    assert forall e :: e in stagedBy(p, by_) ==> e.gross > 0;
+    TotalNonneg(stagedBy(p, by_));
   }
 }
