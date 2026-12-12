@@ -73,4 +73,30 @@ describe("ranged response framing completeness and header consistency", () => {
       lengthError: null,
     });
   });
+
+  it("reads a Content-Range whose complete length the server does not know as an incomplete prefix", () => {
+    const bytes = new Uint8Array(500);
+    const result = framing({
+      status: 206,
+      contentLength: "500",
+      contentRange: "bytes 0-499/*",
+      bytes,
+      ended: true,
+    });
+
+    expect(result).toEqual({
+      complete: false,
+      totalBytes: null,
+      lengthError: null,
+    });
+  });
+
+  it("still refuses the unsatisfied-range form and a conflicting length beside an unknown total", () => {
+    const bytes = new Uint8Array(500);
+    for (const [contentLength, contentRange] of [["500", "bytes */500"], ["50", "bytes 0-499/*"]] as const) {
+      const result = framing({ status: 206, contentLength, contentRange, bytes, ended: true });
+      expect(result.complete).toBe(false);
+      expect(result.lengthError).not.toBeNull();
+    }
+  });
 });

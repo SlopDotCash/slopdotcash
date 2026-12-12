@@ -651,14 +651,18 @@ function byteCount(value: string): number | null {
 interface ByteRange {
   readonly start: number;
   readonly end: number;
-  readonly total: number;
+  /** The complete length, or null when the server does not know it (`bytes 0-499/*`). */
+  readonly total: number | null;
 }
 
 function byteRange(value: string): ByteRange | null {
-  const match = value.trim().match(/^bytes ([0-9]+)-([0-9]+)\/([0-9]+)$/i);
+  const match = value.trim().match(/^bytes ([0-9]+)-([0-9]+)\/([0-9]+|\*)$/i);
   if (match === null) return null;
-  const [start, end, total] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return [start, end, total].every(Number.isSafeInteger) && start === 0 && end >= start && total > end ? { start, end, total } : null;
+  const [start, end] = [Number(match[1]), Number(match[2])];
+  const total = match[3] === "*" ? null : Number(match[3]);
+  return [start, end, total ?? 0].every(Number.isSafeInteger) && start === 0 && end >= start && (total === null || total > end)
+    ? { start, end, total }
+    : null;
 }
 
 /** @throws {never} */
@@ -676,19 +680,20 @@ export function framing(received: Omit<Received, "contentType">): Framing {
     return { complete: false, totalBytes: null, lengthError: "HTTP 206 response omitted a valid Content-Range header" };
   }
   const rangeLength = range === null ? null : range.end - range.start + 1;
+  const totalBytes = range === null ? contentLength : range.total;
   if (contentLength !== null && rangeLength !== null && contentLength !== rangeLength) {
-    return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "Content-Length does not match Content-Range" };
+    return { complete: false, totalBytes, lengthError: "Content-Length does not match Content-Range" };
   }
   const expected = rangeLength ?? contentLength;
   if (expected !== null && ((received.ended && expected !== length) || expected < length)) {
-    return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "declared response length does not match the received bytes" };
+    return { complete: false, totalBytes, lengthError: "declared response length does not match the received bytes" };
   }
   return {
     complete:
       range === null
         ? received.ended || (contentLength !== null && contentLength === length)
-        : range.end + 1 === range.total && length === range.total,
-    totalBytes: range?.total ?? contentLength,
+        : range.total !== null && range.end + 1 === range.total && length === range.total,
+    totalBytes,
     lengthError: null,
   };
 }
