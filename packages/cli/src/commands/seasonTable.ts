@@ -28,6 +28,13 @@ export function readLocalFile(
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
   const target = resolveLocalTarget(cwd, file);
   try {
+    if (process.platform === "win32") {
+      for (let index = path.parse(target).root.length; index < target.length; index += 1) {
+        if ((target[index] === "/" || target[index] === "\\") && !fs.statSync(target.slice(0, index)).isDirectory()) {
+          return { ok: false, message: `${flag} path "${file}" was not found.`, exitCode: 2 };
+        }
+      }
+    }
     if (!fs.statSync(target).isFile()) {
       return { ok: false, message: `${flag} path "${file}" is not a file.`, exitCode: 2 };
     }
