@@ -1043,10 +1043,15 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
       readonly current: string;
       readonly currentXdist: boolean;
       readonly parallel: boolean;
+      readonly interpreter?: string;
     }> = [
       { cfg: "home = /usr/bin\nversion = 3.12.4\n", stale: "python3.11", staleXdist: true, current: "python3.12", currentXdist: false, parallel: false },
       { cfg: "home = /usr/bin\nversion_info = 3.12.4.final.0\n", stale: "python3.11", staleXdist: false, current: "python3.12", currentXdist: true, parallel: true },
       { cfg: "home = /usr/bin\nversion = 3.13.1\n", stale: "python3.12", staleXdist: true, current: "python3.13t", currentXdist: false, parallel: false },
+      // Same-version upgrade to a free-threaded build: the cfg version line
+      // cannot tell the trees apart, the interpreter name can.
+      { cfg: "home = /usr/bin\nexecutable = /usr/bin/python3.13t\nversion = 3.13.1\n", stale: "python3.13", staleXdist: true, current: "python3.13t", currentXdist: false, parallel: false, interpreter: "python3.13t" },
+      { cfg: "home = /usr/bin\nexecutable = /usr/bin/python3.13\nversion = 3.13.1\n", stale: "python3.13t", staleXdist: true, current: "python3.13", currentXdist: false, parallel: false, interpreter: "python3.13" },
     ];
     for (const scenario of scenarios) {
       const ownerDir = makeTempDir("vs-py-venv-lib-");
@@ -1061,6 +1066,10 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
         `#!/bin/sh\nif [ "$1" = "--version" ]; then echo "pytest 8.0.0"; exit 0; fi\nprintf '%s' "$*" > "${argsLog}"\nexit 0\n`,
         { mode: 0o755 },
       );
+      if (scenario.interpreter) {
+        fs.writeFileSync(path.join(venvBin, scenario.interpreter), "", { mode: 0o755 });
+        fs.symlinkSync(scenario.interpreter, path.join(venvBin, "python3"));
+      }
       fs.writeFileSync(path.join(ownerDir, ".venv", "pyvenv.cfg"), scenario.cfg, "utf8");
       for (const [name, xdist] of [[scenario.stale, scenario.staleXdist], [scenario.current, scenario.currentXdist]] as const) {
         const sp = path.join(ownerDir, ".venv", "lib", name, "site-packages");

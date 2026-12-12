@@ -131,11 +131,40 @@ function venvPythonLibNames(baseDir: string): string[] {
   try {
     const cfg = fs.readFileSync(path.join(baseDir, ".venv", "pyvenv.cfg"), "utf8").replace(/^\uFEFF/, "");
     const version = /^\s*version(?:_info)?\s*=\s*(\d+)\.(\d+)/m.exec(cfg);
-    if (version) return [`python${version[1]}.${version[2]}`, `python${version[1]}.${version[2]}t`];
+    if (!version) return [];
+    const plain = `python${version[1]}.${version[2]}`;
+    const freeThreaded = `${plain}t`;
+    // The cfg version line reads the same for a free-threaded build, so when
+    // both same-version trees exist the fixed order would guess. The venv
+    // names its own interpreter: the cfg `executable` basename, the target
+    // of the unversioned bin links, or the sole versioned bin entry.
+    const named = (name: string): string | undefined =>
+      name === plain || name === freeThreaded ? name : undefined;
+    const executable = /^\s*executable\s*=\s*(.+?)\s*$/m.exec(cfg)?.[1];
+    let preferred = executable ? named(path.basename(executable.replace(/\\/g, "/")).replace(/\.exe$/i, "")) : undefined;
+    if (!preferred) {
+      const binDir = path.join(baseDir, ".venv", "bin");
+      for (const link of ["python3", "python"]) {
+        try {
+          preferred = named(path.basename(fs.readlinkSync(path.join(binDir, link))));
+        } catch {
+          preferred = undefined;
+        }
+        if (preferred) break;
+      }
+      if (!preferred) {
+        try {
+          const entries = fs.readdirSync(binDir).filter((entry) => named(entry));
+          if (entries.length === 1) preferred = entries[0];
+        } catch {
+          preferred = undefined;
+        }
+      }
+    }
+    return preferred === freeThreaded ? [freeThreaded, plain] : [plain, freeThreaded];
   } catch {
     return [];
   }
-  return [];
 }
 
 function venvSitePackagesDir(baseDir: string): string | undefined {
