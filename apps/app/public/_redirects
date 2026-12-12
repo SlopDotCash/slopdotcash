@@ -63,8 +63,8 @@
 /x-sec/ /secure-your-repo?src=x-sec 302
 /list/:owner/:repo https://slop.cash/projects/new 302
 /list/:owner/:repo/ https://slop.cash/projects/new 302
-/go/:src/* https://slop.cash/:splat 302
-/go/:src https://slop.cash/ 302
+/go/:src/* https://slop.cash/:splat?src=:src 302
+/go/:src https://slop.cash/?src=:src 302
 /earnings / 200
 /earnings/ / 200
 /inbox / 200
