@@ -204,14 +204,27 @@ export effect function getAdvisory(app: IntakeAppConfig, grant: ReporterGrant, r
   return { kind: "found", facts } satisfies AdvisoryLookup
 }
 
-function nextPage(link: string | undefined, first: URL) {
+function listQuery(url: URL) {
+  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map(([name, value]) => `${name}=${value}`).sort().join("&")
+}
+
+export function advisoryNextPage(link: string | undefined, first: URL, current: URL) {
   const part = link?.split(",").find((entry) => /;\s*rel="next"(?:\s*;|\s*$)/u.test(entry))
   if (part === undefined) return null
   const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
   const url = target === undefined ? null : URL.parse(target)
   if (url === null || url.origin !== first.origin) return "refused" as const
-  if (url.pathname === first.pathname || repositoryContinuation.test(url.pathname)) return url
-  return "refused" as const
+  if (url.pathname !== first.pathname && !repositoryContinuation.test(url.pathname)) return "refused" as const
+  if (listQuery(url) !== listQuery(first)) return "refused" as const
+  if (url.searchParams.getAll("page").length > 1 || url.searchParams.getAll("after").length > 1) return "refused" as const
+  const page = current.searchParams.get("page")
+  const following = url.searchParams.get("page")
+  if (page !== null || following !== null) {
+    return following !== null && /^[1-9]\d{0,8}$/u.test(following) && Number(following) === Number(page ?? "1") + 1 ? url : "refused" as const
+  }
+  const cursor = current.searchParams.get("after")
+  const followingCursor = url.searchParams.get("after")
+  return followingCursor !== null && followingCursor !== cursor ? url : "refused" as const
 }
 
 export effect function findByMarker(app: IntakeAppConfig, grant: ReporterGrant, repository: string, marker: string, sinceMs: number) {
@@ -224,7 +237,8 @@ export effect function findByMarker(app: IntakeAppConfig, grant: ReporterGrant, 
   let next: URL | null = first
   for (let page = 0; next !== null; page++) {
     if (page >= maxListPages) return { kind: "error" } satisfies MarkerListing
-    const url = next.href
+    const current = next
+    const url = current.href
     const answer = exchanged(exchange, { method: "GET", url, accept: githubJson, bearer: grant.token, followRenamed: false }, maxListBytes) catch () => undefined
     if (answer === undefined || answer.status !== 200) return { kind: "error" } satisfies MarkerListing
     const items = parsed(answer.bytes, url) catch () => undefined
@@ -237,7 +251,7 @@ export effect function findByMarker(app: IntakeAppConfig, grant: ReporterGrant, 
       else if (facts.markerFound && facts.authorId === grant.githubId && sameRepository(facts.repository, repository)) matches.push(facts)
     }
     if (reachedSince) break
-    const continued = nextPage(answer.headers.link, first)
+    const continued = advisoryNextPage(answer.headers.link, first, current)
     if (continued === "refused") return { kind: "error" } satisfies MarkerListing
     next = continued
   }
