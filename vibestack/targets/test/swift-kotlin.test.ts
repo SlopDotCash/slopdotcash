@@ -376,4 +376,19 @@ describe("Swift and Kotlin TargetBackends", () => {
       else delete process.env.CI;
     }
   });
+
+  it("emits a Kotlin JSON codec that reads and writes every JSON string escape", async () => {
+    const { model } = await compileSpecMarkdown(makeTempDir, "counter", COUNTER_SPEC_MD, "vs-kotlin-json");
+    const emittedMod = emitKotlinModule(model.ir);
+
+    expect(emittedMod.bridgeContent).toContain("                '\\b' -> sb.append(\"\\\\b\")");
+    expect(emittedMod.bridgeContent).toContain("                '\\u000C' -> sb.append(\"\\\\f\")");
+    expect(emittedMod.bridgeContent).toContain("sb.append(\"\\\\u\").append(ch.code.toString(16).padStart(4, '0'))");
+    expect(emittedMod.bridgeContent).toContain("                        'b' -> sb.append('\\b')");
+    expect(emittedMod.bridgeContent).toContain("                        'f' -> sb.append('\\u000C')");
+    expect(emittedMod.bridgeContent).toContain("                        'u' -> {");
+    expect(emittedMod.bridgeContent).toContain("if (!hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null");
+    expect(emittedMod.bridgeContent).toContain("sb.append(hex.toInt(16).toChar())");
+    expect(emittedMod.bridgeContent).toContain("                        else -> return null");
+  });
 });
