@@ -299,7 +299,7 @@ export type Route =
 const PNPM_LOCAL = new Set(["-v", "--version", "help", "-h", "--help", "config", "c", "get", "set", "store", "setup", "env",
   "self-update", "login", "logout", "adduser", "completion", "root", "bin", "server", "doctor"]);
 /** pnpm options that take a value, so the subcommand is found after them. */
-const PNPM_VALUE_FLAGS = new Set(["-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel", "--filter-prod", "--test-pattern", "--changed-files-ignore-pattern"]);
+const PNPM_VALUE_FLAGS = new Set(["-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel", "--filter-prod", "--test-pattern", "--changed-files-ignore-pattern", "--package", "--allow-build", "--use-node-version"]);
 
 /** vibestack commands about this machine: its remote runs, its worktrees, local devices and what fills its disk. */
 const LOCAL_COMMANDS = new Set(["remote", "worktrees", "clean", "device"]);
@@ -350,16 +350,41 @@ function programScript(argv: readonly string[]): string | null {
   return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
 }
 
+/** Options of `pnpm dlx`/`pnpx` and `npx` that take a value, so the program is found after them, not in them. */
+const DLX_VALUE_FLAGS = new Set(["--package", "--allow-build", "--use-node-version"]);
+const NPX_VALUE_FLAGS = new Set(["--package", "-p", "--workspace", "-w"]);
+
+/** The command line after a tool's own options: `dlx --package typescript tsc` runs `tsc`, not `typescript`. */
+function afterToolOptions(args: readonly string[], valueFlags: ReadonlySet<string>): readonly string[] {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (valueFlags.has(arg)) i++;
+    else if (arg === "--") return args.slice(i + 1);
+    else if (!arg.startsWith("-")) return args.slice(i);
+  }
+  return [];
+}
+
+/** The program `pnpm exec`/`dlx`/`pnpx` runs; in shell mode (`-c`) its command is one string, named by its first word. */
+function dlxScript(args: readonly string[]): string | null {
+  const program = afterToolOptions(args, new Set([...PNPM_VALUE_FLAGS, ...DLX_VALUE_FLAGS]));
+  if (!program.length) return null;
+  const shell = args.slice(0, args.length - program.length).some((arg) => arg === "-c" || arg === "--shell-mode");
+  return programScript(shell ? [...(program[0] ?? "").split(/\s+/).filter(Boolean), ...program.slice(1)] : program);
+}
+
 /** The name `commands` overrides are looked up by. */
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
-  if (tool !== "pnpm") return args.find((arg) => !arg.startsWith("-")) ?? null;
-  const { name, index } = pnpmSubcommand(args);
-  if (name === "exec" || name === "dlx") {
-    const rest = args.slice(index + 1);
-    const program = rest.findIndex((arg) => !arg.startsWith("-"));
-    return program < 0 ? null : programScript(rest.slice(program));
+  if (tool === "npx") {
+    const call = args.findIndex((arg) => arg === "-c" || arg === "--call");
+    if (call >= 0) return programScript((args[call + 1] ?? "").split(/\s+/).filter(Boolean));
+    const program = afterToolOptions(args, NPX_VALUE_FLAGS);
+    return program.length ? programScript(program) : null;
   }
+  if (tool === "pnpx") return dlxScript(args);
+  const { name, index } = pnpmSubcommand(args);
+  if (name === "exec" || name === "dlx") return dlxScript(args.slice(index + 1));
   return pnpmScript(args).name;
 }
 

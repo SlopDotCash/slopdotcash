@@ -99,6 +99,23 @@ describe("command names", () => {
     expect(scriptOf("pnpm", ["exec", "vitest", "run"])).toBe("vitest");
     expect(scriptOf("pnpm", ["--filter", "web", "exec", "tsc", "--noEmit"])).toBe("tsc");
     expect(scriptOf("pnpm", ["dlx", "cowsay", "hi"])).toBe("cowsay");
+    // A value-taking option names a package to install, not the program run: in its space form, before or after
+    // `dlx`, the override is still looked up by the program (`tsc`), as it already was in the `--package=` form.
+    expect([
+      scriptOf("pnpm", ["dlx", "--package", "typescript", "tsc", "--noEmit"]),
+      scriptOf("pnpm", ["--package", "typescript", "dlx", "tsc"]),
+      scriptOf("pnpm", ["dlx", "--package=typescript", "tsc"]),
+      scriptOf("pnpm", ["dlx", "--allow-build", "esbuild", "my-bundler"]),
+      scriptOf("pnpm", ["dlx", "--package", "cowsay", "--package", "lolcatjs", "-c", "echo hi"]),
+      scriptOf("pnpx", ["--package", "typescript", "tsc"]),
+      scriptOf("npx", ["--package", "typescript", "tsc"]),
+      scriptOf("npx", ["-p", "typescript", "tsc"]),
+      scriptOf("npx", ["--yes", "--package", "typescript", "tsc"]),
+      scriptOf("npx", ["-c", "tsc --noEmit"]),
+      scriptOf("npx", ["--workspace", "web", "tsc"]),
+      scriptOf("vsr", ["pnpm", "dlx", "--package", "typescript", "tsc"]),
+      scriptOf("vsr", ["npx", "-p", "typescript", "tsc"]),
+    ]).toEqual(["tsc", "tsc", "tsc", "my-bundler", "echo", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc"]);
     expect(scriptOf("vsr", ["/usr/local/bin/dafny", "verify"])).toBe("dafny");
     expect(scriptOf("vsr", ["node", "vibestack/spec.ts", "check"])).toBe("node");
     expect([
