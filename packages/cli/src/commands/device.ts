@@ -124,6 +124,20 @@ function isLoopbackHost(host: string): boolean {
   return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
 }
 
+function parseAppDirBody(body: string): string | undefined {
+  const trimmed = body.trim();
+  if (trimmed.length === 0) return undefined;
+  if (!trimmed.startsWith("{")) return trimmed;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (typeof parsed !== "object" || parsed === null || !("root" in parsed)) return undefined;
+    const root: unknown = parsed.root;
+    return typeof root === "string" && root.trim().length > 0 ? root.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function probeAppDir(baseUrl: string): Promise<string | undefined> {
   const parsed = new URL(baseUrl);
   const host = unbracketHost(parsed.hostname);
@@ -134,7 +148,7 @@ async function probeAppDir(baseUrl: string): Promise<string | undefined> {
     const onResponse = (response: http.IncomingMessage) => {
       if (response.statusCode === 200) {
         void text(response).then(
-          (body) => resolve(body.trim() || undefined),
+          (body) => resolve(parseAppDirBody(body)),
           () => resolve(undefined),
         );
       } else {
@@ -377,6 +391,15 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   return { ok: true, rel: relative.split(path.sep).join("/") || ".", abs: realAbs };
 }
 
+function canonicalDir(dir: string): string {
+  const resolved = path.resolve(dir);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
 function buildCommands(appRel: string, port: number, platform: NodeJS.Platform): readonly string[] {
   const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${appRel}`;
   return [
@@ -451,7 +474,8 @@ export async function runDeviceWith(
   const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
   const probeUrl = `${protocol}://${localHost}:${String(port)}/`;
   const existingDir = await ops.probeAppDir(probeUrl);
-  const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
+  const existingCanonical = existingDir === undefined ? undefined : canonicalDir(existingDir);
+  const reused = existingCanonical !== undefined && existingCanonical === app.abs;
 
   let activePort = port;
   let startedStop: (() => void) | undefined;

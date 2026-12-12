@@ -203,4 +203,72 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
       ws.cleanup();
     }
   });
+
+  test("defaultDeviceOps.probeAppDir reads the root from a JSON app-dir answer and refuses malformed JSON", async () => {
+    let body = JSON.stringify({ root: "/workspace/apps/app", name: "app", lang: "python" });
+    const server = http.createServer((req, res) => {
+      if (req.url === "/__vibestack/app-dir") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(body);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    const listened = await new Promise<boolean>((resolve) => {
+      server.once("error", () => resolve(false));
+      server.listen(0, "127.0.0.1", () => resolve(true));
+    });
+    if (!listened) return;
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("expected tcp address");
+      const url = `http://127.0.0.1:${String(address.port)}/`;
+      expect(await defaultDeviceOps.probeAppDir(url)).toBe("/workspace/apps/app");
+      body = "{not json";
+      expect(await defaultDeviceOps.probeAppDir(url)).toBeUndefined();
+      body = JSON.stringify({ name: "missing-root" });
+      expect(await defaultDeviceOps.probeAppDir(url)).toBeUndefined();
+      body = JSON.stringify({ root: "  /workspace/apps/app  " });
+      expect(await defaultDeviceOps.probeAppDir(url)).toBe("/workspace/apps/app");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  test("reuses a running server whose app-dir answer names the app through a symlink", async () => {
+    const ws = makeWorkspace();
+    try {
+      const link = path.join(ws.rootDir, "app-link");
+      fs.symlinkSync(path.join(ws.rootDir, "apps", "app"), link);
+      let starts = 0;
+      const result = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "127.0.0.1",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": false,
+          },
+        },
+        makeCtx(ws.rootDir),
+        makeOps({
+          probeAppDir: () => Promise.resolve(link),
+          startServer: ({ port }) => {
+            starts += 1;
+            return Promise.resolve({ ok: true, port });
+          },
+        }),
+      );
+      expect(result.ok).toBe(true);
+      expect(starts).toBe(0);
+      expect(result.data).toMatchObject({ reused: true });
+    } finally {
+      ws.cleanup();
+    }
+  });
 });
