@@ -389,17 +389,24 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
 
   let parsedUrlPort: number | undefined;
   if (opts.serverUrl) {
+    let u: URL;
     try {
-      const u = new URL(opts.serverUrl);
-      parsedUrlPort = u.port ? Number(u.port) : (u.protocol === "https:" ? 443 : 80);
+      u = new URL(opts.serverUrl);
     } catch {
       throw new NativeDeviceError("INVALID_OPTION", `Invalid --url value: "${opts.serverUrl}".`);
     }
+    if (u.protocol !== "http:" && u.protocol !== "https:") {
+      throw new NativeDeviceError("INVALID_OPTION", `Invalid --url value: "${opts.serverUrl}" must use http or https.`);
+    }
+    parsedUrlPort = u.port ? Number(u.port) : (u.protocol === "https:" ? 443 : 80);
   }
 
   const ips = opts.lanIps ?? lanAddresses();
   const host = opts.host ?? (platform === "web" ? (ips.length > 0 ? "0.0.0.0" : "127.0.0.1") : "127.0.0.1");
   const port = opts.port ?? parsedUrlPort ?? (rawCommand ? parsePortFromCommand(rawCommand) : undefined) ?? DEFAULT_WEB_PORT;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new NativeDeviceError("INVALID_OPTION", `Invalid web device port: ${String(port)} must be an integer between 1 and 65535.`);
+  }
   const localUrl = opts.serverUrl ?? `http://127.0.0.1:${String(port)}`;
   const exposed = !isLoopbackHost(host);
   const networkUrls = exposed ? ips.map((ip) => `http://${ip}:${String(port)}`) : [];
