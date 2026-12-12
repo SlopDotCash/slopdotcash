@@ -146,6 +146,12 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength < 8 + components * 3) {
         return null;
       }
+      for (let component = 0; component < components; component += 1) {
+        const sampling = bytes[offset + 9 + component * 3] ?? 0;
+        const horizontal = sampling >> 4;
+        const vertical = sampling & 0x0f;
+        if (horizontal < 1 || horizontal > 4 || vertical < 1 || vertical > 4) return null;
+      }
     }
     if (marker === 0xda) {
       const scanStart = offset + segmentLength;
