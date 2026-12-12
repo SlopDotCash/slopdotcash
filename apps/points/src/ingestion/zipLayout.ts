@@ -79,10 +79,13 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
   //@ ensures \result.records.length < 65535
   //@ ensures forall(k, 0 <= k && k < \result.records.length ==> recordWithin(\result.records[k], bytes.length))
   const records: ZipRecord[] = [];
+  const disk = uint16At(bytes, end + 4);
+  const directoryDisk = uint16At(bytes, end + 6);
+  const diskCount = uint16At(bytes, end + 8);
   const count = uint16At(bytes, end + 10);
   const directorySize = uint32At(bytes, end + 12);
   let at = uint32At(bytes, end + 16);
-  if (count === maximumUint16 || directorySize === maximumUint32 || at === maximumUint32 || at + directorySize > end) return { error: 1, records };
+  if (disk !== 0 || directoryDisk !== 0 || diskCount !== count || count === maximumUint16 || directorySize === maximumUint32 || at === maximumUint32 || at + directorySize > end) return { error: 1, records };
   const directoryEnd = at + directorySize;
   let i = 0;
   while (i < count) {
