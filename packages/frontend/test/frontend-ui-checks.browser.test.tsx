@@ -1,6 +1,6 @@
 import { feeNetworks } from "@repo/backend/client";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
-import { accessible, named, shown, signIn, site } from "./support/ui/browser.ts";
+import { accessible, at as onPath, named, shown, signIn, site } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
 const users = {
@@ -294,10 +294,19 @@ describe("Only an independent, eligible human checker claims a check", () => {
 
 // spec/slopbot/humanChecks.md, "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision"
 describe("A moderator decides an escalated dispute", () => {
-  // spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"
+  // spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"
   it("the emailed link opens the check, and the moderator's refund is recorded once", async () => {
     const checkId = await seed({ id: 51, requester: users.ana, requesterWallet: strangerWallet, phase: "Disputed", checker: users.ben, checkerWallet: `0x${"cb".repeat(20)}`, ago: hour, delivery: { verdict: "ReadyToSubmit", notes: "All good." }, reason: "Only one of three requests was run.", escalated: true });
-    await signIn(users.root.login, `/checks?check=${checkId}`);
+    const noticeAt = new Date().toISOString();
+    await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'human_check_dispute_review','Paid human check',?,?,?)", `human-check-dispute:${checkId}:escalated`, String(users.root.id), `/checks?check=${checkId}`, noticeAt, noticeAt);
+    await signIn(users.root.login, "/inbox");
+    const disputeNotice = named("link", "Dispute to decide", { exact: false });
+    await site.click(named("radio", "Money"));
+    await shown(disputeNotice).toMatchObject({ count: 0 });
+    await site.click(named("radio", "Reviews"));
+    await shown(disputeNotice).toMatchObject({ count: 1, href: `/checks?check=${checkId}` });
+    await site.click(disputeNotice);
+    await onPath(`/checks?check=${checkId}`);
     const disputed = article("Manual QA");
     await shown(disputed).toMatchObject({ text: expect.stringContaining("Dispute reason: Only one of three requests was run.") as unknown });
     expect((await site.read(disputed)).text).toContain("A moderator decides this dispute.");
