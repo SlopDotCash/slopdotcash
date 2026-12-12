@@ -6,6 +6,7 @@ import type { HistoricalClosedContext } from "@repo/ports/points"
 import { identities } from "../../census/collect.vibe"
 import { collectedTargets, defaultRegistryOrigin, fetchRegistry } from "../../census/projects.vibe"
 import type { Recollection } from "../../census/reviews.vibe"
+import { type Registry, actorProblem, findRepository, registryOf, repositoryUrl, sameActor } from "../../client/snapshot/checks.vibe"
 import { type HistoricalPin, type HistoricalProject, historicalRepository, historicalScopeRefused } from "../../client/snapshot/validate.vibe"
 import type { HistoricalAssessmentHeads } from "../../corrections/reviewed/audit/catalog.vibe"
 import type { AuditedSource, SourceAudit } from "../../corrections/reviewed/packet.vibe"
@@ -109,12 +110,40 @@ effect function pinnedTarget(request: HistoricalRequest) {
   return { target: { ...target, expectedNodeId: pin.repositoryNodeId, role: "primary" as const }, views: new Map([[entry.projectId, entry.view] as const]) }
 }
 
+effect function historicalReviews(source: Collection["acceptedReviewHistory"], registry: Registry, repository: string) {
+  const { events, attributions } = source.value
+  const bySource = new Map<string, typeof events[number]>()
+  for (const event of events) {
+    if (event.category !== "substantive-review" || event.source.kind !== "review" || !event.id.startsWith("PR_") ||
+      event.source.id === "" || bySource.has(event.source.id) || findRepository(registry, event.repository)?.id !== event.repository ||
+      actorProblem(event.actor, "review.actor") !== undefined ||
+      repositoryUrl(registry, event.source.url, "review.url", "review", event.source.number, event.repository) !== undefined) {
+      throw new HistoricalCollectionRefused({ message: "Retained review does not identify one registered repository source" })
+    }
+    bySource.set(event.source.id, event)
+  }
+  const attributed = new Set<string>()
+  for (const entry of attributions) {
+    const event = bySource.get(entry.sourceId)
+    if (event === undefined || attributed.has(entry.sourceId) || entry.sourceUrl !== event.source.url ||
+      entry.artifactId !== event.id.split(":", 1)[0] || entry.actor === null || entry.actor.id !== event.actor.id || !sameActor(entry.actor, event.actor) ||
+      (entry.run !== null && (entry.run.repositoryId !== event.repository || entry.run.projectId !== findRepository(registry, event.repository)?.projectId))) {
+      throw new HistoricalCollectionRefused({ message: "Retained attribution does not match exactly one review" })
+    }
+    attributed.add(entry.sourceId)
+  }
+  return { ...source, value: {
+    events: events.filter((event) => event.repository === repository),
+    attributions: attributions.filter((entry) => bySource.get(entry.sourceId)?.repository === repository),
+  } }
+}
+
 export effect function collectHistorical(request: HistoricalRequest, setPhase: (phase: HistoricalCollectionPhase) => void = () => undefined) {
   const { pin, project, mergedScope } = request
   setPhase("historical collection checkpoint")
   try assertCheckpoint(request)
   const registry = try readRegistry(request.registryPath)
-  try historicalRepository(registry, pin, project)
+  const repository = try historicalRepository(registry, pin, project)
   const bounds = try windowBounds(millisOf(mergedScope.through))
   if (bounds.from !== mergedScope.from) throw new HistoricalCollectionRefused({ message: windowChanged })
   const { target, views } = try pinnedTarget(request)
@@ -158,7 +187,7 @@ export effect function collectHistorical(request: HistoricalRequest, setPhase: (
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([pin.projectId], cutoff)
   const root = request.dataRoot ?? "."
-  const reviewHistory = try acceptedReviewHistory(root)
+  const reviewHistory = try historicalReviews(try acceptedReviewHistory(root), registryOf(registry), repository.id)
   const evaluated = try evaluatedContributions(root)
   const { openIssues, openPullRequests, generatedAt, verificationWindowFrom, latestPreflightUpdate, source } = try collectSourceMetadata(work, held, value.heldWorkUnits, cutoff, verificationFromMs)
   const collection: Collection = {
