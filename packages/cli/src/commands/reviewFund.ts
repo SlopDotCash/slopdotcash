@@ -34,7 +34,7 @@ export const reviewFundCommand = defineCommand({
       description: "Origin whose public record is read (defaults to https://slop.cash)",
     },
   },
-  run: async ({ flags, positionals }) => {
+  run: async ({ flags, positionals }, ctx) => {
     const action = positionals[0];
     if (positionals.length > 1) {
       return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
@@ -104,6 +104,7 @@ export const reviewFundCommand = defineCommand({
           ...verified.violations.map((violation) => `  VIOLATION: ${violation}`),
         ];
         if (!verified.ok) {
+          if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
           return { ok: false, message: `Giving report verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
         }
         return { ok: true, data: verified, lines };
@@ -123,6 +124,7 @@ export const reviewFundCommand = defineCommand({
         ...verified.violations.map((violation) => `  VIOLATION: ${violation}`),
       ];
       if (!verified.ok) {
+        if (!ctx.json) ctx.io.writeErr(`${lines.join("\n")}\n`);
         return { ok: false, message: `Receipt verification failed (${String(verified.violations.length)} violation(s)).`, data: verified, exitCode: 1 };
       }
       return { ok: true, data: verified, lines };
