@@ -261,7 +261,10 @@ cycle index has loaded, a selection that no published cycle carries is dropped
 and the address is rewritten without it. A filter control appears only when
 the records offer more than one value or a value is selected. "No cycles match
 these filters." with Clear filters appears only when records exist and the
-remaining valid selections together match none.
+remaining valid selections together match none. Each filter dropdown lists
+its options in the order a reader sees them: projects by their shown project
+name and states by their shown state label, both alphabetical, and months
+newest first.
 
 ```quint
 type CycleRecord = { project: str, month: str, cycleState: str }

@@ -1,6 +1,7 @@
 // spec/frontend/views.md, "Cycle archive filters keep only selections that a published cycle supports"
 import type { CycleIndexEntry } from "@repo/settlement/client";
 import { type ArchiveFilter, type CycleRecord, cycleMatches, keptFilter, noMatchNotice } from "../../../gen/frontend__views.ts";
+import { cycleStateLabel } from "./labels.ts";
 
 export type FilterKey = "project" | "month" | "state";
 
@@ -48,12 +49,17 @@ export function archiveOrder(cycles: ReadonlyArray<CycleIndexEntry>): ReadonlyAr
 }
 
 /** @throws {never} */
-export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, requested: ArchiveFilter): ArchiveView {
+export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, requested: ArchiveFilter, nameOf: (projectId: string) => string = (projectId) => projectId): ArchiveView {
   const cycles = all ?? [];
   const records = cycles.map(recordOf);
   const filter = keptFilter(records, requested, all !== undefined);
-  const distinct = (pick: (cycle: CycleIndexEntry) => string) => [...new Set(cycles.map(pick))];
-  const options = { project: distinct((cycle) => cycle.projectId), month: distinct((cycle) => cycle.cycleId), state: distinct((cycle) => cycle.state) };
+  const distinct = <Value extends string>(pick: (cycle: CycleIndexEntry) => Value, labelOf: (value: Value) => string, direction: 1 | -1): ReadonlyArray<Value> =>
+    [...new Set(cycles.map(pick))].sort((left, right) => direction * (labelOf(left).localeCompare(labelOf(right)) || left.localeCompare(right)));
+  const options = {
+    project: distinct((cycle) => cycle.projectId, nameOf, 1),
+    month: distinct((cycle) => cycle.cycleId, (month) => month, -1),
+    state: distinct((cycle) => cycle.state, cycleStateLabel, 1),
+  };
   return {
     filter,
     changed: filterKeys.some((key) => selected(filter, key) !== selected(requested, key)),
