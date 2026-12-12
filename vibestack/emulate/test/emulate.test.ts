@@ -27,6 +27,7 @@ import {
   loadManifest,
   matchesPathGlob,
   paginateSlice,
+  parseCookies,
   pcm16Tone,
   REDACTED,
   redactHeaders,
@@ -439,6 +440,17 @@ describe("emulate/server", () => {
 // ---------------------------------------------------------------------------
 
 describe("emulate/fixtures", () => {
+  it("reads quoted cookie values and keeps the first of duplicate cookie names", () => {
+    expect(parseCookies('session="abc123"; theme=dark')).toEqual({ session: "abc123", theme: "dark" });
+    expect(parseCookies('session="a=b%20c"')).toEqual({ session: "a=b c" });
+    expect(parseCookies('empty=""; bare=; lone="')).toEqual({ empty: "", bare: "", lone: '"' });
+    expect(parseCookies("vibestack-ns=beta; vibestack-ns=default; other=1")).toEqual({
+      "vibestack-ns": "beta",
+      other: "1",
+    });
+    expect(parseCookies('__proto__=polluted; session="ok"')).toEqual({ session: "ok" });
+  });
+
   it("matches canned rules by textContains/model/tool/path/turn/callCount, sequences tool loops, and throws strictly on unmatched", () => {
     interface ChatReq {
       path?: string;
