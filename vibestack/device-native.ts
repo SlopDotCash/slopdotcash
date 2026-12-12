@@ -163,10 +163,14 @@ function findCapacitorConfig(appDir: string): string | undefined {
   return undefined;
 }
 
+const TAURI_CONFIG_FILES = ["tauri.conf.json", "tauri.conf.json5", "Tauri.toml"] as const;
+
 function findTauriConfig(appDir: string): string | undefined {
-  for (const rel of [path.join("src-tauri", "tauri.conf.json"), "tauri.conf.json"]) {
-    const candidate = path.join(appDir, rel);
-    if (isFile(candidate)) return candidate;
+  for (const dir of [path.join(appDir, "src-tauri"), appDir]) {
+    for (const name of TAURI_CONFIG_FILES) {
+      const candidate = path.join(dir, name);
+      if (isFile(candidate)) return candidate;
+    }
   }
   return undefined;
 }
@@ -376,7 +380,7 @@ function requireTauriContext(
 ): { appDir: string; platform: NativePlatform } {
   const appDir = path.resolve(rawAppDir);
   if (findTauriConfig(appDir) === undefined) {
-    throw new NativeDeviceError("NO_CONFIG", `No Tauri config (src-tauri/tauri.conf.json) found in ${appDir}.`);
+    throw new NativeDeviceError("NO_CONFIG", `No Tauri config (src-tauri/tauri.conf.json, tauri.conf.json5 or Tauri.toml) found in ${appDir}.`);
   }
   const platform: NativePlatform = rawPlatform ?? "desktop";
   if (platform === "ios" && (rawRuntimePlatform ?? process.platform) !== "darwin") {

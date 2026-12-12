@@ -161,6 +161,28 @@ describe("detectNativeMode", () => {
     fs.writeFileSync(path.join(webDir, "package.json"), '{"name":"web"}\n', "utf8");
     expect(detectNativeMode(webDir)).toBe("web");
   });
+
+  it("detects Tauri JSON5 and TOML config forms, but not a platform override alone", () => {
+    for (const rel of [
+      path.join("src-tauri", "tauri.conf.json5"),
+      path.join("src-tauri", "Tauri.toml"),
+      "tauri.conf.json5",
+      "Tauri.toml",
+    ]) {
+      const dir = makeTempDir("vs-tauri-form-");
+      fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), "{}\n", "utf8");
+      expect(detectNativeMode(dir)).toBe("tauri");
+      expect(planTauriDev({ appDir: dir }).steps).toEqual([
+        { label: "tauri dev (desktop)", command: "cargo", args: ["tauri", "dev"], cwd: dir, shell: false },
+      ]);
+    }
+
+    const overrideDir = makeTempDir("vs-tauri-override-");
+    fs.mkdirSync(path.join(overrideDir, "src-tauri"), { recursive: true });
+    fs.writeFileSync(path.join(overrideDir, "src-tauri", "tauri.linux.conf.json"), "{}\n", "utf8");
+    expect(detectNativeMode(overrideDir)).toBe("web");
+  });
 });
 
 describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
