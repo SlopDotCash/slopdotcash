@@ -140,14 +140,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function decodeUtf8(pathname: string, bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error(`${pathname} is not valid UTF-8`);
+  }
+}
+
 async function readBoundedText(response: Response, pathname: string): Promise<string> {
   const body = response.body;
   if (body === null) {
-    const text = await response.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_OPERATOR_RESPONSE_BYTES) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > MAX_OPERATOR_RESPONSE_BYTES) {
       throw new Error(`${pathname} exceeded ${String(MAX_OPERATOR_RESPONSE_BYTES)} bytes`);
     }
-    return text;
+    return decodeUtf8(pathname, bytes);
   }
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
@@ -172,7 +180,7 @@ async function readBoundedText(response: Response, pathname: string): Promise<st
     joined.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder("utf-8").decode(joined);
+  return decodeUtf8(pathname, joined);
 }
 
 interface OperatorCallResult {

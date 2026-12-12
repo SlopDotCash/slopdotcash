@@ -194,4 +194,56 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("refuses an operator invoice response that is not valid UTF-8 instead of showing replacement characters", async () => {
+    let mode: "invalid" | "valid" = "invalid";
+    const server = createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "application/json" });
+      if (mode === "invalid") {
+        res.end(
+          Buffer.concat([
+            Buffer.from('{"invoices":[{"id":7,"invoiceNumber":"INV-7","projectId":"demo","funderName":"', "utf8"),
+            Buffer.from([0xff]),
+            Buffer.from('","amountCents":12345,"status":"issued"}]}', "utf8"),
+          ]),
+        );
+        return;
+      }
+      res.end(
+        Buffer.concat([
+          Buffer.from([0xef, 0xbb, 0xbf]),
+          Buffer.from(
+            JSON.stringify({
+              invoices: [
+                { id: 7, invoiceNumber: "INV-7", projectId: "demo", funderName: "김철수", amountCents: 12345, status: "issued" },
+              ],
+            }),
+            "utf8",
+          ),
+        ]),
+      );
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address() as AddressInfo;
+    const originUrl = `http://127.0.0.1:${String(address.port)}`;
+    const scratch = os.tmpdir();
+    const argv = ["usd-invoice", "list", "--url", originUrl, "--cookie", "slop_session=test", "--json"];
+
+    try {
+      const badRec = createRecorder();
+      expect(await runCli({ argv, commands, rootDir: scratch, cwd: scratch, io: badRec.io })).toBe(1);
+      expect(badRec.out()).toContain("/api/v1/operator/usd-invoices is not valid UTF-8");
+      expect(badRec.out()).not.toContain("\uFFFD");
+      expect(badRec.out()).not.toContain("INV-7");
+
+      mode = "valid";
+      const okRec = createRecorder();
+      expect(await runCli({ argv, commands, rootDir: scratch, cwd: scratch, io: okRec.io })).toBe(0);
+      expect(okRec.out()).toContain("김철수");
+      expect(okRec.out()).toContain("INV-7");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
