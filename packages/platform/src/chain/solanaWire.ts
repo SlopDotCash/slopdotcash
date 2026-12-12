@@ -243,7 +243,7 @@ function readMessage(cursor: Cursor): Message {
   if (versioned && cursor.byte() !== 0x80) throw new Malformed<WireIssue>("unsupportedVersion");
   const header = { requiredSignatures: cursor.byte(), readonlySigned: cursor.byte(), readonlyUnsigned: cursor.byte() };
   const accountKeys = cursor.list(() => cursor.key());
-  if (accountKeys.length < header.requiredSignatures || header.readonlySigned > header.requiredSignatures || header.readonlyUnsigned > accountKeys.length - header.requiredSignatures)
+  if (accountKeys.length < header.requiredSignatures || header.readonlySigned >= header.requiredSignatures || header.readonlyUnsigned > accountKeys.length - header.requiredSignatures)
     throw new Malformed<WireIssue>("invalidSignerHeader");
   const recentBlockhash = base58.encode(cursor.take(32)) as Blockhash;
   const instructions = cursor.list((): CompiledInstruction => {
@@ -329,7 +329,7 @@ function writeMessage(writer: Writer, message: Message): void {
   const total = lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length, accountKeys.length);
   if (
     accountKeys.length < header.requiredSignatures ||
-    header.readonlySigned > header.requiredSignatures ||
+    header.readonlySigned >= header.requiredSignatures ||
     header.readonlyUnsigned > accountKeys.length - header.requiredSignatures ||
     total > 256 ||
     instructions.some((instruction) => instruction.programIndex >= accountKeys.length || instruction.accounts.some((index) => index >= total))
