@@ -74,5 +74,6 @@ export function evaluateVault(expected: RegisteredVault, response: unknown, now:
   if (!refreshedNetworks.has(expected.network)) return { ok: true, check, detail: `network not activated, no refresh expected; last observed ${String(observedAt)}` }
   const age = now - observed
   const detail = `observed ${String(observedAt)}, age ${minutes(age)} (limit ${minutes(staleAfterMs)})`
+  if (age < 0) return fail(`observed in the future: ${detail}`)
   return age > staleAfterMs ? fail(`stale: ${detail}`) : { ok: true, check, detail }
 }
