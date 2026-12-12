@@ -127,6 +127,8 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
       { path: "pkg/__init__.py", text: "print('init')\n" },
       { path: "pkg/__main__.py", text: "print('main')\n" },
       { path: "pkg/sub.py", text: "print('sub')\n" },
+      { path: "pkg/subpkg/__init__.py", text: "print('subinit')\n" },
+      { path: "pkg/subpkg/__main__.py", text: "print('submain')\n" },
       { path: "script.php", text: "<?php echo 1;\n" },
       { path: "php.ini", text: "[PHP]\n" },
       { path: "filter.pl", text: "print;\n" },
@@ -136,7 +138,11 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
       return { included: [...result.included].sort(), gaps: result.unacquired.length };
     };
     assert.deepStrictEqual(run("python3 -m helper"), { included: ["helper.py"], gaps: 0 });
-    assert.deepStrictEqual(run("python -m pkg"), { included: ["pkg/__main__.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python -m pkg"), { included: ["pkg/__init__.py", "pkg/__main__.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python3 -m pkg.subpkg"), {
+      included: ["pkg/__init__.py", "pkg/subpkg/__init__.py", "pkg/subpkg/__main__.py"],
+      gaps: 0,
+    });
     assert.deepStrictEqual(run("python3 -m pkg.sub"), { included: ["pkg/__init__.py", "pkg/sub.py"], gaps: 0 });
     assert.deepStrictEqual(run("python3 -u -m helper"), { included: ["helper.py"], gaps: 0 });
     assert.deepStrictEqual(run("python3 -mhelper"), { included: ["helper.py"], gaps: 0 });
