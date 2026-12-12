@@ -72,8 +72,10 @@ it('refuses two projects listing one permanent repository id under different pat
   const appendedDuplicate = project("beta-demo", "owner/beta", "4101", "R_4101", appended("owner/renamed", "3101", "R_9999"));
   const nodeDuplicate = project("beta-demo", "owner/beta", "4101", "R_4101", appended("owner/renamed", "9999", "R_3101"));
   const distinct = project("beta-demo", "owner/beta", "4101", "R_4101", appended("owner/extra", "9999", "R_9999"));
-  expect(registryProblem([first, renamed])).toMatch(/duplicate repository github ids/);
-  expect(registryProblem([first, appendedDuplicate])).toMatch(/duplicate repository github ids/);
-  expect(registryProblem([first, nodeDuplicate])).toMatch(/duplicate repository node ids/);
-  expect(registryProblem([first, distinct])).toBeUndefined();
+  expect(registryProblem([first, renamed], true)).toMatch(/duplicate repository github ids/);
+  expect(registryProblem([first, appendedDuplicate], true)).toMatch(/duplicate repository github ids/);
+  expect(registryProblem([first, nodeDuplicate], true)).toMatch(/duplicate repository node ids/);
+  expect(registryProblem([first, distinct], true)).toBeUndefined();
+  expect(registryProblem([first, renamed, distinct])).toBeUndefined();
+  expect(registryProblem([first, renamed, distinct], true)).toBeUndefined();
 });
