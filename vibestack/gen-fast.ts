@@ -416,6 +416,8 @@ function wrapperDotnet(file: string): string | undefined {
     const st = fs.statSync(file);
     if (!st.isFile() || st.size > 8192) return undefined;
     const text = fs.readFileSync(file, "utf8");
+    const quoted = text.match(/(["'])((?:\/|[A-Za-z]:[\\/])[^"'\r\n]*?dotnet(?:\.exe)?)\1/);
+    if (quoted) return quoted[2];
     const match = text.match(/(?:^|[\s"'=])((?:\/|[A-Za-z]:[\\/])[^\s"'`]*?dotnet(?:\.exe)?)(?=[\s"'`]|$)/);
     return match?.[1];
   } catch {

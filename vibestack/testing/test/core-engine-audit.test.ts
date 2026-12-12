@@ -575,3 +575,24 @@ describe("parse, prove, review, and units fixes", () => {
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
   });
 });
+
+describe("run264 dafny wrapper dotnet path", () => {
+  it("reads a quoted dotnet path with spaces from a dafny wrapper", () => {
+    withTempDir("vibestack-dafny-dotnet-", (xdg) => {
+      const dir = path.join(xdg, "vibestack", "dafny", "4.11");
+      const dafnyExe = path.join(dir, process.platform === "win32" ? "dafny.exe" : "dafny");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(dafnyExe, '#!/bin/sh\nexec "/opt/my tools/dotnet" "$@"\n');
+      fs.chmodSync(dafnyExe, 0o755);
+      const prevXdg = process.env.XDG_CACHE_HOME;
+      process.env.XDG_CACHE_HOME = xdg;
+      try {
+        const stamps = dafnyFastStamps(dir);
+        expect(stamps.find(([k]) => k === "dafny:dotnet")?.[1]).toContain("/opt/my tools/dotnet");
+      } finally {
+        if (prevXdg === undefined) delete process.env.XDG_CACHE_HOME;
+        else process.env.XDG_CACHE_HOME = prevXdg;
+      }
+    });
+  });
+});
