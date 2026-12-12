@@ -53,7 +53,7 @@ export interface FactsPool {
 
 const firstReadWindowSeconds = 60 * 60;
 
-const canonicalVault = (vault: string) => (vault.startsWith("0x") ? vault.toLowerCase() : vault);
+const canonicalVault = (vault: string) => (/^0x/iu.test(vault) ? vault.toLowerCase() : vault);
 
 const vaultKey = (network: string, vault: string) => `${network}\n${canonicalVault(vault)}`;
 

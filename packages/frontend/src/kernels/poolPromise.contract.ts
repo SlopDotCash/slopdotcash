@@ -22,7 +22,7 @@ interface Case {
 
 function shown({ honorSystem, read, vaults, recordedVault }: Case): [string, PoolDisplay, string] {
   const recorded = recordedVault === undefined ? deployments : [{ network: "base-mainnet", vault: recordedVault }];
-  const funding = poolFunding({ pool: { monthlyPool: true, deployments, capFor: () => 250_000_000n }, read, vaults, networkPays, nowMs });
+  const funding = poolFunding({ pool: { monthlyPool: true, deployments: recorded, capFor: () => 250_000_000n }, read, vaults, networkPays, nowMs });
   const promise = projectPromise({ pool: funding.facts, honorSystem, deployments: recorded, vaults, networkPays });
   const project = { ...pool, reward: { ...pool.reward, monthlyCapMinor: 250_000_000n, monthlyCapDisplay: "$250" }, funding: funding.facts, promise };
   const card = cardReward(project);
@@ -38,6 +38,7 @@ export const anOwnerPromiseTellsAShortVaultFromAnUnreadOneAndNeverFundsThePool =
   [{ honorSystem: false, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)] }, ["", "PointsOnly", "$250/mo · Configured · Not vaulted"]],
   // a recorded vault spelled with a 0X prefix is the same vault the read came back for: read and short, not unread
   [{ honorSystem: true, read: "PoolCurrent", vaults: [vaultOf(249_999_999n)], recordedVault: `0X${vault.slice(2)}` }, ["Promised · Not vaulted", "PointsOnly", "$250/mo · Promised · Not vaulted"]],
+  [{ honorSystem: true, read: "PoolCurrent", vaults: [vaultOf(250_000_000n)], recordedVault: `0X${vault.slice(2)}` }, ["", "PoolFunded", "$250/mo · Vaulted"]],
 ], shown);
 
 export const everyRecordedVaultIsUnreadWhileTheReadIsNotCurrent = vectors<[boolean, boolean[]], boolean>([
