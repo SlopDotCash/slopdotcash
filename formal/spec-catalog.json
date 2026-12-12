@@ -2892,7 +2892,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "7fe7cf28392eec3081f604a97a89ddaff395f71b1e6a1d6f3c67e34ec72ad1a9",
+      "sha256": "d7d7679533a0da61ddf3d07eb8c383ff01c27820edfb3d9ce2232e18ebd2dda4",
       "module": "backend__projects",
       "stories": [
         {
@@ -2901,11 +2901,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 331
+          "line": 333
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 844
+          "line": 846
         }
       ],
       "rules": [
@@ -2981,7 +2981,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 208,
+          "line": 210,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -2995,7 +2995,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 261,
+          "line": 263,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3007,7 +3007,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 282,
+          "line": 284,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3020,7 +3020,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 314,
+          "line": 316,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3028,7 +3028,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 333,
+          "line": 335,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3056,7 +3056,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 469,
+          "line": 471,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3070,7 +3070,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 503,
+          "line": 505,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3089,7 +3089,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 563,
+          "line": 565,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3103,7 +3103,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 604,
+          "line": 606,
           "definitions": [
             "appendable",
             "facts2",
@@ -3118,7 +3118,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 641,
+          "line": 643,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3126,7 +3126,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 665,
+          "line": 667,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3140,7 +3140,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 707,
+          "line": 709,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3159,7 +3159,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 779,
+          "line": 781,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3174,7 +3174,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 846,
+          "line": 848,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3193,7 +3193,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 970,
+          "line": 972,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3206,7 +3206,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 999,
+          "line": 1001,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3217,7 +3217,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1025,
+          "line": 1027,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3276,79 +3276,79 @@
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 240
+          "line": 242
         },
         {
           "target": "../frontend/projections.md",
-          "line": 243
+          "line": 245
         },
         {
           "target": "../settlement/money.md",
-          "line": 319
+          "line": 321
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 340
+          "line": 342
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 343
-        },
-        {
-          "target": "./intakeCap.md",
-          "line": 344
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 344
-        },
-        {
-          "target": "./evaluationOptIn.md",
           "line": 345
         },
         {
-          "target": "../points/seasons.md",
+          "target": "./intakeCap.md",
           "line": 346
         },
         {
+          "target": "./submissionFeeSettings.md",
+          "line": 346
+        },
+        {
+          "target": "./evaluationOptIn.md",
+          "line": 347
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 348
+        },
+        {
           "target": "./closureConsent.md",
-          "line": 351
+          "line": 353
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 357
-        },
-        {
-          "target": "./closureConsent.md",
           "line": 359
         },
         {
+          "target": "./closureConsent.md",
+          "line": 361
+        },
+        {
           "target": "./projectComposition.md",
-          "line": 387
+          "line": 389
         },
         {
           "target": "../frontend/views.md",
-          "line": 527
+          "line": 529
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 530
+          "line": 532
         },
         {
           "target": "./projectComposition.md",
-          "line": 675
+          "line": 677
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 729
+          "line": 731
         },
         {
           "target": "../security/program.md",
-          "line": 733
+          "line": 735
         },
         {
           "target": "./projectComposition.md",
-          "line": 789
+          "line": 791
         }
       ]
     },
