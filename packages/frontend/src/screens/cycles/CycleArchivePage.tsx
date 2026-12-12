@@ -88,9 +88,9 @@ function Archive({ cycles, boot, nowMs }: { cycles: Shown<CycleIndex>; boot: Reg
   const { params } = useQuery();
   const requested = requestedFilter(params);
   const all = cycles.value === undefined ? undefined : archiveOrder(cycles.value.cycles);
-  const view = archiveView(all, requested);
-  if (view.changed) writeQuery(filterQuery(view.filter), false);
   const nameOf = (projectId: string) => (boot === undefined ? undefined : projectName(boot, projectId)) ?? projectId;
+  const view = archiveView(all, requested, nameOf);
+  if (view.changed) writeQuery(filterQuery(view.filter), false);
   const count = all?.length ?? 0;
   return (
     <>
