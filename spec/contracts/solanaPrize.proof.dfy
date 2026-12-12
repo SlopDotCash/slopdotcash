@@ -1,7 +1,7 @@
 // spec/contracts/solanaPrize.md, "Solana prize program"
 
 lemma AwardsView(p: Prize)
-  ensures alwaysAwardsWellFormed(p) ==> forall a :: a in p.awards ==> |ProofLib.Filter((o: Award) => (o.source == a.source), p.awards)| == 1
+  ensures alwaysAwardsWellFormed(p) == !((exists a :: a in p.awards && !((((((((((|ProofLib.Filter((o: Award) => (o.source == a.source), p.awards)| == 1) && (a.actor > 0)) && (a.gross > 0)) && (a.source > 0)) && (a.fee == settlement__money_ordinaryFee(a.gross))) && (a.committedAt >= p.windowEnd)) && (a.committedAt <= p.now)) && !((a.paid && a.reclaimed))) && (if (a.listNo == 0) then ((p.split.committed && (a.committedAt == p.split.committedAt)) && (Entry(a.actor, a.gross, a.source) in p.split.entries)) else (((batchFor(p.batches, a.listNo).batch == a.listNo) && (a.committedAt == batchFor(p.batches, a.listNo).committedAt)) && (Entry(a.actor, a.gross, a.source) in batchFor(p.batches, a.listNo).entries)))))))
 {
 }
 
@@ -530,6 +530,172 @@ lemma ReplaceBinding(p: Prize, after: Prize, nb: Binding)
     ReplaceBindingExisting(p, after, nb);
   } else {
     ReplaceBindingNew(p, after, nb);
+  }
+}
+
+
+lemma SumFoldShift<T>(f: (int, T) -> int, w: T -> int, init: int, xs: seq<T>)
+  requires forall t, a :: f(t, a) == t + w(a)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) == init + Std.Collections.Seq.FoldLeft(f, 0, xs)
+  decreases |xs|
+{
+  if |xs| > 0 {
+    SumFoldShift(f, w, f(init, xs[0]), xs[1..]);
+    SumFoldShift(f, w, f(0, xs[0]), xs[1..]);
+  }
+}
+
+lemma SumFoldChangeOne<T>(f: (int, T) -> int, w: T -> int, init: int, xs: seq<T>, ys: seq<T>, i: int)
+  requires forall t, a :: f(t, a) == t + w(a)
+  requires |xs| == |ys| && 0 <= i < |xs|
+  requires forall j :: 0 <= j < |xs| && j != i ==> xs[j] == ys[j]
+  ensures Std.Collections.Seq.FoldLeft(f, init, ys) == Std.Collections.Seq.FoldLeft(f, init, xs) + w(ys[i]) - w(xs[i])
+  decreases |xs|
+{
+  if i == 0 {
+    assert xs[1..] == ys[1..];
+    SumFoldShift(f, w, f(init, xs[0]), xs[1..]);
+    SumFoldShift(f, w, f(init, ys[0]), ys[1..]);
+  } else {
+    assert xs[0] == ys[0];
+    forall j | 0 <= j < |xs[1..]| && j != i - 1
+      ensures xs[1..][j] == ys[1..][j]
+    {
+      assert xs[j + 1] == ys[j + 1];
+    }
+    SumFoldChangeOne(f, w, f(init, xs[0]), xs[1..], ys[1..], i - 1);
+  }
+}
+
+lemma SumFoldNonneg<T>(f: (int, T) -> int, w: T -> int, init: int, xs: seq<T>)
+  requires forall t, a :: f(t, a) == t + w(a)
+  requires forall i :: 0 <= i < |xs| ==> w(xs[i]) >= 0
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init
+  decreases |xs|
+{
+  if |xs| > 0 {
+    SumFoldNonneg(f, w, f(init, xs[0]), xs[1..]);
+  }
+}
+
+lemma SumFoldAtLeastOne<T>(f: (int, T) -> int, w: T -> int, init: int, xs: seq<T>, i: int)
+  requires forall t, a :: f(t, a) == t + w(a)
+  requires forall j :: 0 <= j < |xs| ==> w(xs[j]) >= 0
+  requires 0 <= i < |xs|
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init + w(xs[i])
+  decreases |xs|
+{
+  if i == 0 {
+    SumFoldNonneg(f, w, f(init, xs[0]), xs[1..]);
+  } else {
+    forall j | 0 <= j < |xs[1..]|
+      ensures w(xs[1..][j]) >= 0
+    {
+      assert xs[1..][j] == xs[j + 1];
+    }
+    SumFoldAtLeastOne(f, w, f(init, xs[0]), xs[1..], i - 1);
+  }
+}
+
+lemma FeeWithinGross(g: int)
+  requires g > 0
+  ensures 0 <= settlement__money_ordinaryFee(g) <= g
+{
+  assert settlement__money_quotient_settlement__money(g, 50) == g / 50;
+  var r := settlement__money_remainder_settlement__money(g, 50);
+  assert r == g - 50 * (g / 50);
+  if r != 0 {
+    assert g / 50 < g;
+  }
+}
+
+lemma WithAwardUpdate(p: Prize, after: Prize, i: int, updated: Award)
+  requires alwaysAwardsWellFormed(p) && alwaysReservedMatchesAwards(p)
+  requires 0 <= i < |p.awards|
+  requires updated.source == p.awards[i].source && updated.actor == p.awards[i].actor
+  requires updated.gross == p.awards[i].gross && updated.fee == p.awards[i].fee
+  requires updated.committedAt == p.awards[i].committedAt && updated.listNo == p.awards[i].listNo
+  requires !(updated.paid && updated.reclaimed)
+  requires !p.awards[i].paid && !p.awards[i].reclaimed
+  requires updated.paid || updated.reclaimed
+  requires after.awards == withAward(p.awards, updated)
+  requires after.windowEnd == p.windowEnd && after.now == p.now && after.split == p.split && after.batches == p.batches
+  ensures |after.awards| == |p.awards|
+  ensures forall k :: 0 <= k < |p.awards| && k != i ==> after.awards[k] == p.awards[k]
+  ensures after.awards[i] == updated
+  ensures alwaysAwardsWellFormed(after)
+  ensures unpaidPrincipal(after.awards) == unpaidPrincipal(p.awards) - (p.awards[i].gross - p.awards[i].fee)
+  ensures unpaidFees(after.awards) == unpaidFees(p.awards) - p.awards[i].fee
+  ensures unpaidPrincipal(p.awards) >= p.awards[i].gross - p.awards[i].fee
+  ensures unpaidFees(p.awards) >= p.awards[i].fee
+  ensures 0 <= p.awards[i].fee <= p.awards[i].gross
+  ensures forall s :: awardFor(after.awards, s).actor == 0 <==> awardFor(p.awards, s).actor == 0
+  ensures forall a :: a in after.awards ==> a == updated || (a in p.awards && a.source != updated.source && awardFor(p.awards, a.source) == a)
+  ensures forall n :: awardedFrom(after.awards, n) == awardedFrom(p.awards, n)
+  ensures awardFor(p.awards, updated.source) == p.awards[i]
+{
+  var xs := p.awards;
+  var ys := after.awards;
+  var f := (acc: seq<Award>, a: Award) => (acc + [(if (a.source == updated.source) then updated else a)]);
+  var g := (a: Award) => (if (a.source == updated.source) then updated else a);
+  MapFoldSpec(f, g, [], xs);
+  forall k | 0 <= k < |xs| && k != i
+    ensures ys[k] == xs[k]
+  {
+    if xs[k].source == updated.source {
+      AwardSourceUnique(p, k, i);
+    }
+  }
+  AwardsView(p);
+  AwardsView(after);
+  forall a | a in ys
+    ensures |ProofLib.Filter((o: Award) => (o.source == a.source), ys)| == 1
+    ensures a == updated || (a in xs && a.source != updated.source && awardFor(xs, a.source) == a)
+  {
+    var k :| 0 <= k < |ys| && ys[k] == a;
+    var old_ := xs[k];
+    assert old_ in xs;
+    ProofLib.FilterLengthPointwise((o: Award) => (o.source == a.source), (o: Award) => (o.source == old_.source), ys, xs);
+    if k != i {
+      AwardForAt(p, k);
+    }
+  }
+  var fp := (s: int, a: Award) => (if (a.paid || a.reclaimed) then s else ((s + a.gross) - a.fee));
+  var wp := (a: Award) => (if (a.paid || a.reclaimed) then 0 else a.gross - a.fee);
+  var ff := (s: int, a: Award) => (if (a.paid || a.reclaimed) then s else (s + a.fee));
+  var wf := (a: Award) => (if (a.paid || a.reclaimed) then 0 else a.fee);
+  forall k | 0 <= k < |xs|
+    ensures wp(xs[k]) >= 0 && wf(xs[k]) >= 0
+  {
+    assert xs[k] in xs;
+    FeeWithinGross(xs[k].gross);
+  }
+  FeeWithinGross(xs[i].gross);
+  SumFoldChangeOne(fp, wp, 0, xs, ys, i);
+  SumFoldChangeOne(ff, wf, 0, xs, ys, i);
+  SumFoldAtLeastOne(fp, wp, 0, xs, i);
+  SumFoldAtLeastOne(ff, wf, 0, xs, i);
+  AwardForAt(p, i);
+  forall n
+    ensures awardedFrom(ys, n) == awardedFrom(xs, n)
+  {
+    ProofLib.FoldLeftPointwise((s: int, a: Award) => (if (a.listNo == n) then (s + a.gross) else s), (s: int, a: Award) => (if (a.listNo == n) then (s + a.gross) else s), 0, ys, xs);
+  }
+  forall s
+    ensures awardFor(ys, s).actor == 0 <==> awardFor(xs, s).actor == 0
+  {
+    AwardForFound(xs, s);
+    AwardForFound(ys, s);
+    if awardFor(xs, s) != noAward {
+      var k :| 0 <= k < |xs| && xs[k] == awardFor(xs, s);
+      assert ys[k].source == s && ys[k].actor == xs[k].actor;
+      AwardForAt(after, k);
+    }
+    if awardFor(ys, s) != noAward {
+      var k :| 0 <= k < |ys| && ys[k] == awardFor(ys, s);
+      assert xs[k].source == s && xs[k].actor == ys[k].actor;
+      AwardForAt(p, k);
+    }
   }
 }
 
@@ -2151,5 +2317,129 @@ lemma voidBinding_ensures(p: Prize, actor: int, by_: string)
     var nb := prev.(cancelled := true, activatesAt := p.now, prior := 0);
     ReplaceBinding(p, after, nb);
     assert payableVersion(after, nb) == 0;
+  }
+}
+
+lemma pay_ensures(p: Prize, source: int, expectedVersion: int)
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysConfigWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysClockStarted(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysKeysSeparate(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysRotationNoticed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysPrizeIdsPerOwner(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysPrizeWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysUncreatedEmpty(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysConserved(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysBalanceCovers(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysFeesAccounted(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysReservedMatchesAwards(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysListsReserved(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysNonnegative(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysStagingWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysSplitWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysProposalCommittableBeforeBackstop(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysPendingSplitFits(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysOneObjection(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysBatchesWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysAwardsWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysAwardedMatchesAwards(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> alwaysBindingsWellFormed(pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepConfigOnlyByUpgradeAuthority(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepUpgradeAuthorityNeverReturns(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepTermsFixed(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepIdentityChangesOnlyAfterNotice(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepSplitSignerChangesOnlyAfterNotice(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepRegistrarChangesOnlyAfterNotice(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepUnfrozenOnlyWithNoRotationPending(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepDepositsCloseAtWindowEnd(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepVoidOnlyByFrozenRegistrar(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepSplitCommitsAfterReview(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepPicksBeforePayoutDeadline(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepAwardsOnlyFromCommittedLists(p, "pay", pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepReleaseAfterAYear(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepFrozenReleaseOnlyAtLongStop(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepNoCancelWhileLocked(p, "pay", pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepReplacementWaits(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepEveryCancelCounts(p, "pay", pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepVoidedBindingPaysNothing(p, "pay", pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepPaidToPayableBinding(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepFrozenStopsAwardsBindingsAndPayments(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepNoWithdrawalWhileLocked(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepReclaimAfterAYear(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepFrozenReclaimOnlyAtLongStop(p, pay(p, source, expectedVersion)))
+  ensures (inv(p) ==> canPay(p, source, expectedVersion) ==> stepReclaimedNeverPaid(p, pay(p, source, expectedVersion)))
+{
+  if inv(p) && canPay(p, source, expectedVersion) {
+    var after := pay(p, source, expectedVersion);
+    var a := awardFor(p.awards, source);
+    AwardForFound(p.awards, source);
+    assert a in p.awards;
+    var i :| 0 <= i < |p.awards| && p.awards[i] == a;
+    var ua := a.(paid := true);
+    WithAwardUpdate(p, after, i, ua);
+    var b := bindingFor(p.bindings, a.actor);
+    BindingForFound(p.bindings, a.actor);
+    assert b in p.bindings;
+    var nb := b.(paidVersion := payableVersion(p, b), cancels := 0);
+    ReplaceBinding(p, after, nb);
+  }
+}
+
+lemma reclaimAward_ensures(p: Prize, source: int, by_: string)
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysConfigWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysClockStarted(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysKeysSeparate(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysRotationNoticed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysPrizeIdsPerOwner(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysPrizeWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysUncreatedEmpty(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysConserved(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysBalanceCovers(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysFeesAccounted(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysReservedMatchesAwards(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysListsReserved(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysNonnegative(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysStagingWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysSplitWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysProposalCommittableBeforeBackstop(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysPendingSplitFits(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysOneObjection(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysBatchesWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysAwardsWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysAwardedMatchesAwards(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> alwaysBindingsWellFormed(reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepConfigOnlyByUpgradeAuthority(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepUpgradeAuthorityNeverReturns(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepTermsFixed(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepIdentityChangesOnlyAfterNotice(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepDepositsCloseAtWindowEnd(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepVoidOnlyByFrozenRegistrar(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepSplitCommitsAfterReview(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepPicksBeforePayoutDeadline(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepAwardsOnlyFromCommittedLists(p, "reclaimAward", reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepReleaseAfterAYear(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepNoCancelWhileLocked(p, "reclaimAward", reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepReplacementWaits(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepEveryCancelCounts(p, "reclaimAward", reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepVoidedBindingPaysNothing(p, "reclaimAward", reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepPaidToPayableBinding(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepNoWithdrawalWhileLocked(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepReclaimAfterAYear(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, reclaimAward(p, source, by_)))
+  ensures (inv(p) ==> canReclaimAward(p, source, by_) ==> stepReclaimedNeverPaid(p, reclaimAward(p, source, by_)))
+{
+  if inv(p) && canReclaimAward(p, source, by_) {
+    var after := reclaimAward(p, source, by_);
+    SameBindings(p, after);
+    var a := awardFor(p.awards, source);
+    AwardForFound(p.awards, source);
+    assert a in p.awards;
+    var i :| 0 <= i < |p.awards| && p.awards[i] == a;
+    var ua := a.(reclaimed := true);
+    WithAwardUpdate(p, after, i, ua);
   }
 }
