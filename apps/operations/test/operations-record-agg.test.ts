@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { aggregateLeaderboard, aggregateModels } from "../src/release/record/agg.ts";
 
-const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 
 describe("record aggregation source ids", () => {
-  it(`id-less merged entries are not a merged pull request (${citation})`, () => {
+  it(`id-less merged entries are not a merged pull request (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")`, () => {
     const ledger = [
       { category: "merged-pull-request", source: {}, actor: { id: "1" } },
       { category: "merged-pull-request", actor: { id: "1" } },
@@ -14,7 +13,7 @@ describe("record aggregation source ids", () => {
     expect(aggregateLeaderboard({ ledger }).mergedPullRequests).toBe(0);
   });
 
-  it(`identified merged entries still count once (${citation})`, () => {
+  it(`identified merged entries still count once (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")`, () => {
     const ledger = [
       { category: "merged-pull-request", source: { id: "pr-1" }, actor: { id: "1" } },
       { category: "merged-pull-request", source: { id: "pr-1" }, actor: { id: "1" } },
