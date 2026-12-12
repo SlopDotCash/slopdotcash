@@ -1,3 +1,3 @@
-import { defineMain } from "../../../stories/storybook.ts";
+import { defineMain } from "vibestack/stories/storybook";
 
 export default defineMain(import.meta.dirname);

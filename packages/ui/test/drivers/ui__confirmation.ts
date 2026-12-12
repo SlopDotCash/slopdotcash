@@ -1,5 +1,6 @@
-// spec/ui/confirmation.md, "Story: Confirm an irreversible step"; "Only an explicit confirm starts the work"; "The work's answer closes the dialog or keeps it open with the reason"
+// spec/ui/confirmation.md, "Story: Confirm an irreversible step"; spec/ui/confirmation.md, "Only an explicit confirm starts the work"; spec/ui/confirmation.md, "The work's answer closes the dialog or keeps it open with the reason"
 import path from "node:path";
+import { scheduler } from "node:timers/promises";
 import { act, createElement, type FunctionComponent } from "react";
 import { createRoot } from "react-dom/client";
 import { createServer } from "vite";
@@ -40,7 +41,7 @@ export async function mount(view: FunctionComponent): Promise<Page> {
   const settle = (work: () => unknown) =>
     act(async () => {
       await work();
-      await new Promise((resolve) => setImmediate(resolve));
+      await scheduler.wait(0);
     });
   await settle(() => root.render(createElement(view)));
   return {

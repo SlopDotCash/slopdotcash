@@ -69,7 +69,7 @@ const Fixture = areaLayer({
 error Rejected { reason: string }
 
 layer(Fixture, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('An area Worker starts on every migration, retries a failing job into its dead-letter queue and runs its cron (spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows")', () => effect {
+  it.effect('An area Worker starts on every migration, retries a failing job into its dead-letter queue and runs its cron (spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows")', () => effect {
     const area = try Area
     const sent = try.all [area.post("/jobs", { key: "good", fail: false }), area.post("/jobs", { key: "bad", fail: true })]
     const jobs = try eventually(area.sql("SELECT kind, detail FROM fixture_events WHERE kind <> 'cron' ORDER BY detail"), (rows) => rows.length >= 2)

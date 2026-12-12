@@ -44,9 +44,67 @@ export function acceptedWorkUnitCommits(evidence: Evidence) {
   ).flatMap((index) => evidence.commits[index] ?? [])
 }
 
+export function lockedMergedEvidence(evidence: Evidence): Evidence {
+  const mergedAt = evidence.pull.merged_at
+  if (mergedAt === null) return evidence
+  const mergedMs = millis(mergedAt)
+  if (!Number.isFinite(mergedMs)) return evidence
+  const comments = evidence.comments.filter((comment) => {
+    const at = millis(comment.created_at)
+    return !Number.isFinite(at) || at <= mergedMs
+  })
+  const reviewComments = evidence.reviewComments.filter((comment) => {
+    const at = millis(comment.created_at)
+    return !Number.isFinite(at) || at <= mergedMs
+  })
+  const reviews = evidence.reviews.filter((review) => {
+    if (review.submitted_at === null) return true
+    const at = millis(review.submitted_at)
+    return !Number.isFinite(at) || at <= mergedMs
+  })
+  const updatedMs = millis(evidence.pull.updated_at)
+  const clampedUpdated = Number.isFinite(updatedMs) && updatedMs > mergedMs
+  const dropped = comments.length !== evidence.comments.length ||
+    reviewComments.length !== evidence.reviewComments.length ||
+    reviews.length !== evidence.reviews.length
+  if (!dropped && !clampedUpdated) return evidence
+  const droppedUrls = new Set<string>([
+    ...evidence.comments.filter((comment) => !comments.includes(comment)).map((comment) => comment.html_url),
+    ...evidence.reviewComments.filter((comment) => !reviewComments.includes(comment)).map((comment) => comment.html_url),
+    ...evidence.reviews.filter((review) => !reviews.includes(review)).map((review) => review.html_url),
+  ])
+  const keptUrls = new Set<string>([
+    evidence.pull.html_url,
+    ...evidence.relatedPullRequests.map((pull) => pull.url),
+    ...evidence.files.flatMap((file) => file.blob_url === null ? [] : [file.blob_url]),
+    ...(evidence.mergeCommitEvidence === null ? [] : [evidence.mergeCommitEvidence.html_url, ...evidence.mergeCommitEvidence.files.flatMap((file) => file.blob_url === null ? [] : [file.blob_url])]),
+    ...evidence.commits.map((commit) => commit.html_url),
+    ...reviews.map((review) => review.html_url),
+    ...comments.map((comment) => comment.html_url),
+    ...reviewComments.map((comment) => comment.html_url),
+  ])
+  const evidenceUrls = droppedUrls.size === 0
+    ? evidence.evidenceUrls
+    : evidence.evidenceUrls.filter((url) => !droppedUrls.has(url) || keptUrls.has(url))
+  const keptReviewIds = new Set(reviews.map((review) => review.node_id))
+  return {
+    ...evidence,
+    pull: {
+      ...evidence.pull,
+      updated_at: clampedUpdated ? mergedAt : evidence.pull.updated_at,
+      ...(dropped ? { comments: comments.length, review_comments: reviewComments.length } : {}),
+    },
+    comments,
+    reviewComments,
+    reviews,
+    evidenceUrls,
+    eligibleReviewIds: evidence.eligibleReviewIds.filter((id) => keptReviewIds.has(id)),
+  }
+}
+
 export effect function sourceDigestOf(evidence: Evidence, policy: Policy) {
-  const { collectedAt: _collectedAt, ...sourceEvidence } = evidence
-  return try orDie(Effect.try(() => jsonDigest({ policy: { sha: policy.sha, text: policy.text }, evidence: sourceEvidence })))
+  const { collectedAt: _collectedAt, ...sourceEvidence } = lockedMergedEvidence(evidence)
+  return try orDie(Effect.try(() => jsonDigest({ policy: { sha: policy.sha, text: policy.pinnedText ?? policy.text }, evidence: sourceEvidence })))
 }
 
 function creditEligible(author: Actor | null): author is Actor {
@@ -155,7 +213,7 @@ function commitPaths(group: Group, evidence: Evidence, commit: Commit) {
 function commitActors(evidence: Evidence, repository: RegisteredRepository, commit: Commit) {
   const { pull } = evidence
   const actors = new Set<string>()
-  if (pull.user.type !== "Bot") actors.add(pull.user.node_id)
+  if (creditEligible(pull.user)) actors.add(pull.user.node_id)
   const integration = pull.base.ref === repository.integrationBranch || matchesHistoricalIntegrationBranch(evidence.historicalBranchPolicy, pull.base)
   if (integration && creditEligible(commit.author)) actors.add(commit.author.node_id)
   return ordered(actors)
@@ -245,7 +303,7 @@ effect function retainedClaim(group: Group, collected: Collected, carriers: Read
   const repository = group.repositories.find((entry) => evidenceMatchesRepository(origin, entry))
   if (originCommit === undefined || repository === undefined) throw new WorkUnitRefused({ reason: "Retained original identity is missing" })
   const actors = new Set<string>()
-  if (origin.pull.user.type !== "Bot") actors.add(origin.pull.user.node_id)
+  if (creditEligible(origin.pull.user)) actors.add(origin.pull.user.node_id)
   const acceptedAuthor = copied.integration.evidence.commits.find((commit) => commit.sha === copied.acceptedCommitSha)?.author
   const authorsDiffer = (acceptedAuthor?.node_id ?? null) !== (originCommit.author?.node_id ?? null)
   const repair = copied.mergeResolution !== true && authorsDiffer
@@ -269,6 +327,10 @@ effect function retainedClaim(group: Group, collected: Collected, carriers: Read
       ...(repair === undefined ? {} : { repair }),
     },
   } satisfies WorkUnitClaim
+}
+
+export function workUnitDigest({ projectId, sourceDigests, claims, limitations }: Pick<WorkUnitEvidence, "projectId" | "sourceDigests" | "claims" | "limitations">) {
+  return sha256Of(JSON.stringify({ version: workUnitEvidenceVersion, projectId, sourceDigests, claims, limitations }))
 }
 
 export effect function prepareWorkUnitEvidence(input: ReadonlyArray<WorkUnitSource>, repositories: ReadonlyArray<RegisteredRepository>) {
@@ -323,7 +385,7 @@ export effect function prepareWorkUnitEvidence(input: ReadonlyArray<WorkUnitSour
     sourceDigests,
     claims: prepared,
     limitations,
-    sourceDigest: sha256Of(JSON.stringify({ version: workUnitEvidenceVersion, projectId, sourceDigests, claims: prepared, limitations })),
+    sourceDigest: workUnitDigest({ projectId, sourceDigests, claims: prepared, limitations }),
   } satisfies WorkUnitEvidence
 }
 

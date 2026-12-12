@@ -133,7 +133,7 @@ export async function startSite(assets: string): Promise<Site> {
       const method = call.method ?? (call.json === undefined && call.body === undefined ? "GET" : "POST");
       const headers = { ...call.json === undefined ? {} : { "content-type": "application/json" }, ...call.headers };
       const body = call.json === undefined ? call.body : JSON.stringify(call.json);
-      return answerOf(await mf.dispatchFetch(`${origin}${path}`, { method, headers, redirect: "manual", ...body === undefined ? {} : { body } }));
+      return answerOf(await mf.dispatchFetch(new URL(path, origin), { method, headers, redirect: "manual", ...body === undefined ? {} : { body } }));
     },
     assertion,
     rows: async (text, ...params) => (await (await database(mf, "SLOP_DB")).prepare(text).bind(...params).all()).results,

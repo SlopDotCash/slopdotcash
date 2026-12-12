@@ -7,27 +7,16 @@ import { PayoutAmount, type PayoutAmountProps } from "./PayoutAmount.tsx";
 import type { Presentation } from "./status.ts";
 
 export type PayoutRowProps = {
-  /** The chain whose mark stands for the network. */
   chain: Chain;
-  /** The network the payout is on. */
   network: string;
-  /** The project that funds it; absent for a payout no project funds. */
   projectId?: string;
-  /** The amount and, for an award, its gross and fee. */
   amount: PayoutAmountProps;
-  /** Context beside the project, such as the award month. */
   note?: string;
-  /** The payout's state as its owning spec presents it. */
   status: Presentation;
-  /** The full wording of the state, when its word is short. */
   statusTitle?: string;
-  /** Where the person resolves this state; the status becomes the link. */
   statusHref?: string;
-  /** The finalized or submitted transaction on the network's explorer. */
   explorerUrl?: string;
-  /** The explorer link's words. */
   explorerLabel?: string;
-  /** What the person can do for this payout. */
   children?: ReactNode;
 };
 
@@ -38,7 +27,6 @@ function testNetwork(network: string): boolean {
   return /test/iu.test(networkLabel(network));
 }
 
-/** One payout on one line: its network, exact amount, project, state and transaction. */
 export function PayoutRow({ chain, network, projectId, amount, note, status, statusTitle, statusHref, explorerUrl, explorerLabel = "View transaction", children }: PayoutRowProps) {
   const name = networkLabel(network);
   const context = [testNetwork(network) ? name : undefined, note].filter((part): part is string => part !== undefined);

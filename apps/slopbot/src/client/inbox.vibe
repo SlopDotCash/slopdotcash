@@ -21,6 +21,7 @@ export const assessmentRefusals = {
   invalidProject: refusal(refusals.invalidProject),
   githubUnavailable: refusal(refusals.githubUnavailable),
   projectChanged: refusal(refusals.projectChanged),
+  internalError: refusal(refusals.internalError),
   methodNotAllowed: refusal(refusals.otherMethods.methodNotAllowed),
 } satisfies Readonly<Record<string, Refusal>>
 

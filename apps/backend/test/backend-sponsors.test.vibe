@@ -1,0 +1,504 @@
+// spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { Response } from "miniflare"
+import { listReceipts, loadProgrammeRow, syncRotationState } from "../src/sponsors/store.vibe"
+import { SPONSOR_PROGRAMME_TERMS } from "../src/sponsors/terms.ts"
+
+const origin = "http://localhost:8787"
+const storySetup = 'spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"'
+const storyOut = 'spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"'
+const ruleOwner = `spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"`
+
+const Backend = areaLayer({
+  root: new URL("../../points", import.meta.url).pathname,
+  config: "test/support/backendRoutes/vite.config.ts",
+  entry: "backendRoutes",
+  origin,
+  d1: { SLOP_DB: "slop-private" },
+  vars: {
+    ADMIN_GITHUB_IDS: "7",
+    PROJECT_MODERATOR_GITHUB_IDS: "",
+    SLOP_ENVIRONMENT: "local",
+    PAYMENTS_ALLOWED_ORIGIN: origin,
+    SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+    TRACE_AUTH_SECRET: "trace-auth-secret-for-sponsors-journey-0001",
+  },
+  services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+})
+
+type Body = Readonly<Record<string, unknown>>
+
+interface Member {
+  readonly githubId: string
+  readonly nodeId: string
+  readonly login: string
+  readonly cookie: string
+}
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function fresh() {
+  const area = try Area
+  try area.sql("DELETE FROM repository_merge_activity")
+}
+
+effect function member(githubId: string, login: string) {
+  const area = try Area
+  const nodeId = `U_sponsor_${login}`
+  const token = `sponsor-session-${login}-`.padEnd(48, "s")
+  try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", nodeId, githubId, login, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, "2099-01-01T00:00:00.000Z")
+  return { githubId, nodeId, login, cookie: `__Host-slop_points=${token}` } satisfies Member
+}
+
+function projectManifest(projectId: string, ownerGithubId: string, ownerLogin: string) {
+  return JSON.stringify({
+    id: projectId,
+    slug: projectId,
+    name: projectId,
+    status: "active",
+    listingTier: "verified",
+    steward: {
+      displayName: ownerLogin,
+      kind: "individual",
+      website: null,
+      github: {
+        actorId: ownerGithubId,
+        login: ownerLogin,
+        nodeId: `U_sponsor_${ownerLogin}`,
+        profileUrl: `https://github.com/${ownerLogin}`,
+        type: "User",
+      },
+    },
+    reward: {
+      kind: "monthly-pool",
+      monthlyCapMinor: "1000000000",
+    },
+  })
+}
+
+effect function seedProject(projectId: string, ownerGithubId: string, ownerLogin: string) {
+  const area = try Area
+  const manifest = projectManifest(projectId, ownerGithubId, ownerLogin)
+  const digest = try sha256Hex(manifest)
+  try area.sql(
+    "INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Registered', ?)",
+    projectId,
+    manifest,
+    digest,
+    "2026-11-01T00:00:00.000Z",
+  )
+  try area.sql(
+    "INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)",
+    projectId,
+    manifest,
+    digest,
+    "2026-11-01T00:00:00.000Z",
+    "2026-11-01T00:00:00.000Z",
+  )
+}
+
+effect function setProjectSteward(projectId: string, revision: number, ownerGithubId: string, ownerLogin: string) {
+  const area = try Area
+  const manifest = projectManifest(projectId, ownerGithubId, ownerLogin)
+  const digest = try sha256Hex(manifest)
+  const at = `2026-11-0${revision}T00:00:00.000Z`
+  try area.sql(
+    "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, ?, ?, ?, 'StewardChanged', ?)",
+    projectId,
+    revision,
+    manifest,
+    digest,
+    at,
+  )
+  try area.sql(
+    "UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?",
+    revision,
+    manifest,
+    digest,
+    at,
+    projectId,
+  )
+}
+
+const sampleRulesSha = "a".repeat(64)
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`sponsorProgrammeLifecycleAndOwnerProtection: external sponsor sets up, funds, protects balance from owner, and reallocates/refunds when out of rotation (${storySetup}; ${storyOut}; ${ruleOwner})`, () => effect {
+    try fresh()
+    const area = try Area
+    const admin = try member("7", "settlement-admin")
+    const owner = try member("101", "proj-owner")
+    const sponsor = try member("202", "acme-sponsor")
+    const bystander = try member("303", "bystander")
+    try seedProject("proj-alpha", owner.githubId, owner.login)
+    try seedProject("proj-beta", owner.githubId, owner.login)
+    try seedProject("proj-gamma", owner.githubId, owner.login)
+    try seedProject("proj-owned-by-sponsor", sponsor.githubId, sponsor.login)
+
+    const canonicalTermsDigestMatches = (try sha256Hex(SPONSOR_PROGRAMME_TERMS.canonicalText)) === SPONSOR_PROGRAMME_TERMS.sha256
+
+    const payload = {
+      id: "acme-alpha-q1",
+      projectId: "proj-alpha",
+      sponsorName: "Acme Foundation",
+      sponsorWebsite: "https://acme.example",
+      startMonth: "2026-12",
+      months: 3,
+      monthlyBudgetMinor: "5000000000",
+      asset: "USDC",
+      network: "base",
+      rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+      rulesSha256: sampleRulesSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+    }
+
+    const wrongAssetRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, asset: "USDG", network: "base" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const wrongTermsVersionRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, termsVersion: "sponsor-programme-fake-v99" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const wrongTermsDigestRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, termsSha256: "b".repeat(64) },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const signedOutCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload }))
+    const ownerCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: owner.cookie } }))
+    const crossOriginCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie }, origin: "https://evil.example" }))
+    const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
+    const createdProg = fields(created).programme as Body
+
+    const deposited = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", txHash: "0x1234567890abcdef1234", note: "December + January tranche" },
+      headers: { cookie: sponsor.cookie },
+    })
+
+    const ownerPayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12" },
+      headers: { cookie: owner.cookie },
+    }))
+    const sponsorPayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const monthlyPayout = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12", txHash: "0xabcdef1234567890abcd", note: "December Points close" },
+      headers: { cookie: admin.cookie },
+    })
+
+    const ownerDepositRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
+      json: { amountMinor: "1000000" },
+      headers: { cookie: owner.cookie },
+    }))
+    const ownerWithdrawRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "1000000" },
+      headers: { cookie: owner.cookie },
+    }))
+    const bystanderRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "1000000" },
+      headers: { cookie: bystander.cookie },
+    }))
+    const inRotationIntentRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "1000000" },
+      headers: { cookie: sponsor.cookie },
+    }))
+
+    const nowIso = new Date().toISOString()
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-alpha",
+      "proj-owner/proj-alpha",
+      nowIso,
+      nowIso,
+    )
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-gamma",
+      "proj-owner/proj-gamma",
+      nowIso,
+      nowIso,
+    )
+
+    const outDetail = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1")
+    const outProg = fields(outDetail).programme as Body
+
+    const overBalanceRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "20000000000" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const selfReallocateRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-alpha" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const ownedTargetReallocateRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-owned-by-sponsor" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const outOfRotationTargetRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "4000000000", targetProjectId: "proj-gamma" },
+      headers: { cookie: sponsor.cookie },
+    }))
+
+    const firstIntentAns = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "8000000000", note: "Initial refund request" },
+      headers: { cookie: sponsor.cookie },
+    })
+    const payoutOverReservedRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "3000000000", month: "2027-01" },
+      headers: { cookie: admin.cookie },
+    }))
+    const firstIntentId = String((fields(firstIntentAns).intent as Body).id)
+    const cancelledAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${firstIntentId}/cancel`, {
+      json: {},
+      headers: { cookie: sponsor.cookie },
+    })
+
+    const reallocIntentAns = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "reallocate", amountMinor: "6000000000", targetProjectId: "proj-beta", note: "Move to active project beta" },
+      headers: { cookie: sponsor.cookie },
+    })
+    const reallocIntentId = String((fields(reallocIntentAns).intent as Body).id)
+    const ownerExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: owner.cookie },
+    }))
+    const bystanderExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: bystander.cookie },
+    }))
+    try setProjectSteward("proj-beta", 2, sponsor.githubId, sponsor.login)
+    const targetBecameSponsorOwnedExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try setProjectSteward("proj-beta", 3, owner.githubId, owner.login)
+    try area.sql(
+      "INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES (?, ?, ?, ?, NULL, 55, 0, 0, NULL)",
+      "proj-beta",
+      "proj-owner/proj-beta",
+      nowIso,
+      nowIso,
+    )
+    const targetLeftRotationExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    }))
+    try area.sql("DELETE FROM repository_merge_activity WHERE project_id = ?", "proj-beta")
+    const reallocExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${reallocIntentId}/execute`, {
+      json: {},
+      headers: { cookie: admin.cookie },
+    })
+
+    const refundIntentAns = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/intents", {
+      json: { kind: "refund", amountMinor: "4000000000", note: "Refund remaining unspent funds" },
+      headers: { cookie: sponsor.cookie },
+    })
+    const refundIntentId = String((fields(refundIntentAns).intent as Body).id)
+    try setProjectSteward("proj-alpha", 2, sponsor.githubId, sponsor.login)
+    const sponsorBecameOwnerExecRefused = shown(try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
+      json: {},
+      headers: { cookie: sponsor.cookie },
+    }))
+    try setProjectSteward("proj-alpha", 3, owner.githubId, owner.login)
+    const refundExecAns = try area.request(`/api/v1/sponsor-programmes/acme-alpha-q1/intents/${refundIntentId}/execute`, {
+      json: {},
+      headers: { cookie: sponsor.cookie },
+    })
+
+    const listed = try area.request("/api/v1/sponsor-programmes?projectId=proj-alpha")
+    const finalDetail = try area.request("/api/v1/sponsor-programmes/acme-alpha-q1")
+    const finalProg = fields(finalDetail).programme as Body
+    const finalReceipts = (fields(finalDetail).receipts as ReadonlyArray<Body>).map((entry) => entry.kind)
+
+    try same({
+      canonicalTermsDigestMatches,
+      wrongAssetRefused: wrongAssetRefused[0],
+      wrongTermsVersionRefused: wrongTermsVersionRefused[0],
+      wrongTermsDigestRefused: wrongTermsDigestRefused[0],
+      signedOutCreate: signedOutCreate[0],
+      ownerCreate,
+      crossOriginCreate: crossOriginCreate[0],
+      createdStatus: created.status,
+      feeBasisPoints: createdProg.feeBasisPoints,
+      rulesSha256: createdProg.rulesSha256,
+      hasTermsAcceptedAt: typeof createdProg.termsAcceptedAt === "string" && createdProg.termsAcceptedAt.length > 0,
+      depositedStatus: deposited.status,
+      ownerPayoutRefused,
+      sponsorPayoutRefused,
+      monthlyPayoutStatus: monthlyPayout.status,
+      ownerDepositRefused,
+      ownerWithdrawRefused,
+      bystanderRefused,
+      inRotationIntentRefused,
+      outOfRotation: outProg.outOfRotation,
+      overBalanceRefused,
+      selfReallocateRefused: selfReallocateRefused[0],
+      ownedTargetReallocateRefused,
+      outOfRotationTargetRefused,
+      payoutOverReservedRefused,
+      cancelledStatus: (fields(cancelledAns).intent as Body).status,
+      ownerExecRefused,
+      bystanderExecRefused,
+      targetBecameSponsorOwnedExecRefused,
+      targetLeftRotationExecRefused,
+      sponsorBecameOwnerExecRefused,
+      reallocExecStatus: reallocExecAns.status,
+      refundExecStatus: refundExecAns.status,
+      listedCount: (fields(listed).programmes as ReadonlyArray<unknown>).length,
+      finalBalances: {
+        deposited: finalProg.depositedMinor,
+        spent: finalProg.spentMinor,
+        reallocated: finalProg.reallocatedMinor,
+        refunded: finalProg.refundedMinor,
+        available: finalProg.availableMinor,
+        status: finalProg.status,
+      },
+      receiptKinds: finalReceipts,
+    }, {
+      canonicalTermsDigestMatches: true,
+      wrongAssetRefused: 400,
+      wrongTermsVersionRefused: 400,
+      wrongTermsDigestRefused: 400,
+      signedOutCreate: 401,
+      ownerCreate: [403, "sponsor_cannot_own_project"],
+      crossOriginCreate: 403,
+      createdStatus: 201,
+      feeBasisPoints: 1000,
+      rulesSha256: sampleRulesSha,
+      hasTermsAcceptedAt: true,
+      depositedStatus: 201,
+      ownerPayoutRefused: [403, "sponsor_balance_protected"],
+      sponsorPayoutRefused: [403, "settlement_required"],
+      monthlyPayoutStatus: 201,
+      ownerDepositRefused: [403, "sponsor_balance_protected"],
+      ownerWithdrawRefused: [403, "sponsor_balance_protected"],
+      bystanderRefused: [403, "sponsor_required"],
+      inRotationIntentRefused: [409, "project_in_rotation"],
+      outOfRotation: true,
+      overBalanceRefused: [422, "insufficient_balance"],
+      selfReallocateRefused: 400,
+      ownedTargetReallocateRefused: [403, "sponsor_cannot_own_project"],
+      outOfRotationTargetRefused: [422, "target_project_out_of_rotation"],
+      payoutOverReservedRefused: [422, "insufficient_unreserved_balance"],
+      cancelledStatus: "cancelled",
+      ownerExecRefused: [403, "sponsor_balance_protected"],
+      bystanderExecRefused: [403, "sponsor_required"],
+      targetBecameSponsorOwnedExecRefused: [403, "sponsor_cannot_own_project"],
+      targetLeftRotationExecRefused: [422, "target_project_out_of_rotation"],
+      sponsorBecameOwnerExecRefused: [403, "sponsor_balance_protected"],
+      reallocExecStatus: 200,
+      refundExecStatus: 200,
+      listedCount: 1,
+      finalBalances: {
+        deposited: "12000000000",
+        spent: "2000000000",
+        reallocated: "6000000000",
+        refunded: "4000000000",
+        available: "0",
+        status: "reallocated",
+      },
+      receiptKinds: [
+        "terms_signed",
+        "deposit",
+        "monthly_payout",
+        "out_of_rotation",
+        "refund_intent",
+        "reallocation_intent",
+        "reallocation_executed",
+        "refund_intent",
+        "refund_executed",
+      ],
+    })
+  })
+
+  it.effect(`sponsorTextCountsCharactersNotUtf16Units: a 61-character sponsor name and 251-character deposit note of non-BMP characters are accepted, a 1-character name is refused (${storySetup})`, () => effect {
+    const area = try Area
+    const owner = try member("111", "emoji-owner")
+    const sponsor = try member("222", "emoji-sponsor")
+    try seedProject("proj-emoji", owner.githubId, owner.login)
+    const payload = {
+      id: "emoji-alpha-q1",
+      projectId: "proj-emoji",
+      sponsorName: "🚀".repeat(61),
+      startMonth: "2026-12",
+      months: 3,
+      monthlyBudgetMinor: "5000000000",
+      asset: "USDC",
+      network: "base",
+      rulesUrl: "https://acme.example/sponsor-rules-v1.md",
+      rulesSha256: sampleRulesSha,
+      termsVersion: SPONSOR_PROGRAMME_TERMS.version,
+      termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
+    }
+    const shortNameRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, id: "emoji-short-q1", sponsorName: "🚀" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
+    const deposited = try area.request("/api/v1/sponsor-programmes/emoji-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", note: "🚀".repeat(251) },
+      headers: { cookie: sponsor.cookie },
+    })
+    try same(
+      { shortNameRefused, createdStatus: created.status, depositedStatus: deposited.status },
+      { shortNameRefused: [400, "invalid_request"], createdStatus: 201, depositedStatus: 201 },
+    )
+  })
+})
+
+const DirectDb = Layer.effect(D1, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "sponsors-rotation-race" } })), (running) => promise(() => running.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  return try Layer.build(d1(db)).pipe(Effect.map((context) => Context.get(context, D1)))
+})
+
+layer(Layer.merge(DirectDb, webCrypto), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(`syncRotationState records at most one out_of_rotation receipt when concurrent reads observe the same 0 -> 1 transition (${ruleOwner})`, () => effect {
+    const db = try D1
+    const manifest = JSON.stringify({
+      id: "proj-race",
+      status: "active",
+      listingTier: "community",
+      reward: { kind: "monthly-pool", monthlyCapMinor: "1000000000" },
+      repositories: [{ id: "owner/proj-race", githubUrl: "https://github.com/owner/proj-race" }],
+    })
+    const digest = "b".repeat(64)
+    const nowMs = Date.parse("2026-12-08T12:00:00.000Z")
+    const nowIso = "2026-12-08T12:00:00.000Z"
+    try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('proj-race', 1, ${manifest}, ${digest}, 'Registered', ${nowIso})`)
+    try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('proj-race', 'active', 1, ${manifest}, ${digest}, ${nowIso}, ${nowIso})`)
+    try db.run(sql`INSERT INTO sponsor_programmes (id, project_id, sponsor_github_id, sponsor_login, sponsor_name, sponsor_website, start_month, months, monthly_budget_minor, asset, network, rules_url, rules_sha256, terms_version, terms_sha256, terms_accepted_at, fee_basis_points, deposited_minor, spent_minor, reallocated_minor, refunded_minor, out_of_rotation, created_at, updated_at) VALUES ('prog-race', 'proj-race', '200', 'sponsor-200', 'Acme', NULL, '2026-12', 3, '1000000', 'USDC', 'base', 'https://acme.example/rules', ${digest}, '2026-12-01', ${digest}, ${nowIso}, 1000, '1000000', '0', '0', '0', 0, ${nowIso}, ${nowIso})`)
+    const initial = try loadProgrammeRow("prog-race", nowMs)
+    if (initial === undefined) return try die(new Error("programme not found"))
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES ('proj-race', 'owner/proj-race', ${nowIso}, ${nowIso}, NULL, 55, 0, 0, NULL)`)
+    const [first, second] = try Effect.all([syncRotationState(initial, nowMs), syncRotationState(initial, nowMs)], { concurrency: "unbounded" })
+    const receipts = try listReceipts("prog-race")
+    try same({ firstOut: first.out_of_rotation, secondOut: second.out_of_rotation, kinds: receipts.map((entry) => entry.kind) }, {
+      firstOut: 1,
+      secondOut: 1,
+      kinds: ["out_of_rotation"],
+    })
+  })
+})

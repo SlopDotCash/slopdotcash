@@ -1,7 +1,7 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { active } from "../../../gen/slopbot__installation.effect.vibe"
@@ -263,14 +263,16 @@ export interface DueRequests {
 type DueKind = "unread" | "waiting" | "expired"
 
 const maxPaused = 60
+const dueKinds: ReadonlyArray<DueKind> = ["unread", "waiting", "expired"]
 
-function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>): Statement {
+function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>, after?: DueRow): Statement {
   const [head, ...rest] = paused
   const unpaused = head === undefined ? sql`` : sql` AND r.installation_id NOT IN ${list([head, ...rest])}`
+  const past = (at: Statement, id: Statement) => after === undefined ? sql`1` : sql`(${at} > ${after.due_at} OR (${at} = ${after.due_at} AND ${id} > ${after.delivery_id}))`
   if (kind === "unread") {
     return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
       FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
-      WHERE p.delivery_id IS NULL${unpaused}
+      WHERE p.delivery_id IS NULL${unpaused} AND ${past(sql`r.received_at`, sql`r.delivery_id`)}
       ORDER BY r.received_at, r.delivery_id
       LIMIT ${limit}`
   }
@@ -280,7 +282,7 @@ function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArra
   const at = kind === "waiting" ? sql`p.retry_at` : sql`p.lease_until`
   return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, ${at} AS due_at
     FROM slopbot_value_processing p JOIN slopbot_value_requests r ON r.delivery_id = p.delivery_id
-    WHERE ${due}
+    WHERE ${due} AND ${past(at, sql`p.delivery_id`)}
     ORDER BY ${at}, p.delivery_id
     LIMIT ${limit}`
 }
@@ -310,17 +312,16 @@ function byDue(left: DueRow, right: DueRow) {
   return left.delivery_id < right.delivery_id ? -1 : left.delivery_id > right.delivery_id ? 1 : 0
 }
 
-export effect function dueRequests(limit: number, pausedInstallations: ReadonlyArray<number> = []) {
+export effect function dueRequests(limit: number, pausedInstallations: ReadonlyArray<number> = [], until = Number.POSITIVE_INFINITY) {
   const now = try isoAt((try nowSeconds()) * 1000)
   const read = limit * 2
   const paused = pausedInstallations.slice(0, maxPaused)
-  const unread = try rows(DueRow, dueRead("unread", now, read, paused))
-  const waiting = try rows(DueRow, dueRead("waiting", now, read, paused))
-  const expired = try rows(DueRow, dueRead("expired", now, read, paused))
-  const candidates = [...unread, ...waiting, ...expired]
-  const pairs = [...new Map(candidates.map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
-  const pulls = pairs.length === 0 ? [] : try rows(PullRow, pullsRead(JSON.stringify(pairs), now))
-  const states = new Map(pulls.map((pull) => [pullKey(pull.repository_id, pull.pull_request_number), pull]))
+  const states = new Map<string, PullRow>()
+  effect function learn(found: ReadonlyArray<DueRow>) {
+    const pairs = [...new Map(found.filter((row) => !states.has(pullKey(row.repository_id, row.pull_request_number))).map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
+    if (pairs.length === 0) return
+    for (const pull of try rows(PullRow, pullsRead(JSON.stringify(pairs), now))) states.set(pullKey(pull.repository_id, pull.pull_request_number), pull)
+  }
   const free = (kind: DueKind) => (row: DueRow) => {
     const pull = states.get(pullKey(row.repository_id, row.pull_request_number))
     if (pull === undefined) return false
@@ -328,7 +329,25 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
     if (kind === "expired") return true
     return pull.backing_off !== 1 && !(kind === "unread" && pull.parked === 1)
   }
-  const open = { unread: unread.filter(free("unread")), waiting: waiting.filter(free("waiting")), expired: expired.filter(free("expired")) }
+  const first: Readonly<Record<DueKind, ReadonlyArray<DueRow>>> = {
+    unread: try rows(DueRow, dueRead("unread", now, read, paused)),
+    waiting: try rows(DueRow, dueRead("waiting", now, read, paused)),
+    expired: try rows(DueRow, dueRead("expired", now, read, paused)),
+  }
+  try learn([...first.unread, ...first.waiting, ...first.expired])
+  const open: Record<DueKind, ReadonlyArray<DueRow>> = { unread: [], waiting: [], expired: [] }
+  for (const kind of dueKinds) {
+    let page = first[kind]
+    open[kind] = page.filter(free(kind))
+    for (;;) {
+      if (page.length < read || open[kind].length >= limit) break
+      const at = try nowSeconds()
+      if (at >= until) break
+      page = try rows(DueRow, dueRead(kind, now, read, paused, page[page.length - 1]))
+      try learn(page)
+      open[kind] = [...open[kind], ...page.filter(free(kind))]
+    }
+  }
   const fresh = open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1)
   const oldest = [...open.unread, ...open.waiting, ...open.expired].sort(byDue)
   return { expired: open.expired.slice(0, limit).map(requestOf), fresh: fresh.slice(0, limit).map(requestOf), oldest: oldest.slice(0, limit).map(requestOf) } satisfies DueRequests
@@ -443,6 +462,15 @@ export effect function startRequest(run: Run, deliveryId: string) {
   return started
 }
 
+export effect function releaseUnqueuedClaim(claim: Claim) {
+  const now = try isoAt((try nowSeconds()) * 1000)
+  return try (try D1).run(sql`UPDATE slopbot_value_processing
+    SET state = 'waiting', outcome = 'retry', claim_token = '', retry_at = ${now}, lease_until = ${now}, updated_at = ${now},
+      unfinished_claims = 0,
+      reason = 'queue-send-failed'
+    WHERE delivery_id = ${claim.deliveryId} AND claim_token = ${claim.token} AND state = 'running'`)
+}
+
 export effect function claimed(claim: Claim, wanted: ReadonlyArray<string>) {
   const now = try nowSeconds()
   return (try load(aggregate(claimScope(claim.deliveryId), { now, run: idle, wanted }))).state
@@ -496,17 +524,19 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ) parked LEFT JOIN slopbot_value_parked_checks c
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
-  let resumed = 0
-  const failed: number[] = []
-  for (const row of targets) {
+  const results = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
     const outcome = try exit(checkedTarget(target))
-    if (Exit.isSuccess(outcome)) resumed += outcome.value
-    else {
-      failed.push(row.repository_id)
-      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
-      try deferParked(target)
-    }
+    if (Exit.isSuccess(outcome)) return { resumed: outcome.value, failedId: undefined } as const
+    try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+    try deferParked(target)
+    return { resumed: 0, failedId: row.repository_id } as const
+  }, { concurrency: 4 })
+  let resumed = 0
+  const failed: number[] = []
+  for (const entry of results) {
+    resumed += entry.resumed
+    if (entry.failedId !== undefined) failed.push(entry.failedId)
   }
   if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed

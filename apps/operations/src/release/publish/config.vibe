@@ -11,7 +11,10 @@ schema D1Binding {
   readonly migrations_dir?: string
 }
 
-schema BucketBinding { readonly bucket_name: string }
+schema BucketBinding {
+  readonly binding?: string
+  readonly bucket_name: string
+}
 
 schema QueueProducer { readonly queue: string }
 
@@ -229,8 +232,27 @@ export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
     if (issue !== undefined) return issue
   }
   for (const environment of ["Production", "Staging"] as const) {
-    const databases = new Set(deployable.filter((entry) => entry.environment === environment).flatMap((entry) => (entry.file.d1_databases ?? []).map((database) => database.database_id)))
+    const inEnv = deployable.filter((entry) => entry.environment === environment)
+    const databases = new Set(inEnv.flatMap((entry) => (entry.file.d1_databases ?? []).map((database) => database.database_id)))
     if (databases.size > 1) return `${tierName(environment)} configurations bind more than one D1 database`
+    const traceBuckets = new Set<string>()
+    const reportBuckets = new Set<string>()
+    for (const entry of inEnv) {
+      const buckets = entry.file.r2_buckets ?? []
+      const trace = buckets.find((bucket) => bucket.binding === "PRIVATE_TRACES")
+      const reports = buckets.find((bucket) => bucket.binding === "SECURITY_REPORTS")
+      if (trace !== undefined) traceBuckets.add(trace.bucket_name)
+      if (reports !== undefined) reportBuckets.add(reports.bucket_name)
+      if (trace !== undefined && reports !== undefined && trace.bucket_name === reports.bucket_name) {
+        return `${entry.path} binds PRIVATE_TRACES and SECURITY_REPORTS to the same bucket ${trace.bucket_name}`
+      }
+      if (isPages(entry) && (trace !== undefined) !== (reports !== undefined)) {
+        return `${entry.path} must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets`
+      }
+    }
+    for (const bucketName of traceBuckets) {
+      if (reportBuckets.has(bucketName)) return `${tierName(environment)} configurations share bucket ${bucketName} between PRIVATE_TRACES and SECURITY_REPORTS`
+    }
   }
   const exposed = deployable.find((entry) => !isPages(entry) && (entry.file.workers_dev !== false || entry.file.preview_urls !== false))
   return exposed === undefined ? undefined : `${exposed.path} must disable workers.dev and preview URLs`

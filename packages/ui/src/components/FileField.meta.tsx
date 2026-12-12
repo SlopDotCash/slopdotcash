@@ -5,7 +5,6 @@ import type { FileFieldProps } from "./FileField.tsx";
 
 const chosen = fn();
 const removed = fn();
-// One transparent pixel, standing for the caller's object URL of the chosen image.
 const pixel = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
 
 export const meta: ComponentMeta<FileFieldProps> = {

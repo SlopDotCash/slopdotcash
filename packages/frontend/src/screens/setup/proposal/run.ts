@@ -74,7 +74,6 @@ function entryOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, ke
   return entry;
 }
 
-/** The answer of `work` for `key`, run on `runtime` while a component shows it and interrupted, to run again on the next watch, when none does before it settles; `settle` sees each success and `fail` each failure. No key, no work. */
 export function useRun<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key: string | undefined, work: () => Effect.Effect<A, E, R>, fallback: string, outcome: Outcome<A> = {}): Settled<A> | undefined {
   const store = key === undefined ? idle : entryOf(runtime, key, work, fallback, outcome);
   return useSyncExternalStore(store.subscribe, store.get, store.get) as Settled<A> | undefined;

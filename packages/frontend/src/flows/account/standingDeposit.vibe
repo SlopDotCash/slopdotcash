@@ -1,4 +1,5 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"
+import { SLOP_TOKEN } from "../../kernels/assetText.ts"
 import { formatSlopAmount, standingDepositItem } from "../../kernels/standingDepositItem.ts"
 import { boundedJson } from "../../platform/bounded.vibe"
 
@@ -8,7 +9,6 @@ export const STANDING_DEPOSIT_NETWORK = "robinhood-mainnet"
 export const STANDING_DEPOSIT_CONTRACT = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993"
 export const STANDING_DEPOSIT_START_BLOCK = 122128533
 export const STANDING_DEPOSIT_SWITCHED_ON = STANDING_DEPOSIT_CONTRACT !== null && STANDING_DEPOSIT_START_BLOCK > 0
-export const STANDING_DEPOSIT_SLOP_TOKEN = "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE"
 export const STANDING_DEPOSIT_BURN_ADDRESS = "0x000000000000000000000000000000000000dEaD"
 export const STANDING_DEPOSIT_RECLAIM_DAYS = 365
 export const STANDING_DEPOSIT_STRIKE_WINDOW_DAYS = 21
@@ -141,7 +141,7 @@ function verifyStandingRecord(record: StandingDepositRecord, githubId: string): 
       way.network !== STANDING_DEPOSIT_NETWORK ||
       way.kind !== "slop" ||
       !sameAddress(way.contract, STANDING_DEPOSIT_CONTRACT) ||
-      !sameAddress(way.token, STANDING_DEPOSIT_SLOP_TOKEN) ||
+      !sameAddress(way.token, SLOP_TOKEN) ||
       !sameAddress(way.keptTo, STANDING_DEPOSIT_BURN_ADDRESS)
     ) {
       return false

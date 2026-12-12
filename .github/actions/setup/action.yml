@@ -171,6 +171,7 @@ runs:
       env:
         AGAVE_VERSION: ${{ steps.solana-tools.outputs.agave }}
         SBF_TOOLS: ${{ steps.solana-tools.outputs.tools }}
+        TOOLS_RESTORED: ${{ steps.restore-solana-tools.outputs.cache-hit }}
       run: |
         set -euo pipefail
         target="$RUNNER_TEMP/agave-$AGAVE_VERSION"
@@ -190,6 +191,7 @@ runs:
         [[ $("$agave_bin/solana-genesis" --version) == "solana-genesis $AGAVE_VERSION "* ]]
         printf 'SLOP_CONTRACT_SOLANA_TOOLS=%s\n' "$agave_bin" >> "$GITHUB_ENV"
         mkdir -p "$HOME/.cache/solana"
+        [[ $TOOLS_RESTORED != true ]] || exit 0
         cd packages/contracts/solana
         CARGO_TARGET_DIR="$PWD/.cache/target" cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml --tools-version "$SBF_TOOLS" --sbf-out-dir "$RUNNER_TEMP/sbf-tools-check" -- --locked
     - if: steps.solana-tools.outputs.key != '' && steps.restore-solana-tools.outputs.cache-hit != 'true'
@@ -263,7 +265,7 @@ runs:
       env:
         JOB: ${{ inputs.job }}
       run: |
-        [[ $JOB != simulate-* ]] || JOB=verify
+        case $JOB in simulate-* | tests | browser | lint | test-deploy) JOB=verify ;; esac
         lock='${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}'
         named="spec-${{ runner.os }}-${{ runner.arch }}-${JOB}-"
         prefix="${named}${lock}-"
@@ -297,8 +299,16 @@ runs:
         path: ${{ steps.spec-cache.outputs.path }}
         key: ${{ steps.spec-cache.outputs.key }}
         restore-keys: ${{ steps.spec-cache.outputs.restore }}
+    - id: restore-gen-memo
+      if: steps.spec-cache.outputs.key != '' && !startsWith(inputs.job, 'selftest-')
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .git/vibestack-spec-cache
+        key: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-
     - id: turbo-cache
-      if: inputs.publication != 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && inputs.job == 'verify' && env.TURBO_CACHE == 'local:rw'))
+      if: inputs.publication != 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref_type == 'branch' && (!env.TURBO_CACHE || env.TURBO_CACHE == 'local:rw')))
       shell: bash
       env:
         JOB: ${{ inputs.job }}
@@ -308,7 +318,9 @@ runs:
       with:
         path: .turbo/cache
         key: ${{ steps.turbo-cache.outputs.key }}
-        restore-keys: turbo-${{ runner.os }}-${{ runner.arch }}-${{ inputs.job }}-
+        restore-keys: |
+          turbo-${{ runner.os }}-${{ runner.arch }}-${{ inputs.job }}-
+          turbo-${{ runner.os }}-${{ runner.arch }}-verify-
     - id: gen-seed
       if: >-
         inputs.job == 'verify' && inputs.cache-verification == 'true' &&

@@ -1,0 +1,187 @@
+// spec/backend/accessComposition.md, "Story: A ban refuses new participation and keeps existing rights"; spec/backend/accessComposition.md, "Story: A project restriction closes new case work and keeps existing cases moving"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { rolesFrom } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { AccessJournal, type AccountRecord } from "@repo/ports/security"
+import {
+  type CaseAction,
+  type Composed,
+  advanceTime,
+  begin,
+  caseActionOpen,
+  commit,
+  credited,
+  decideProjectBan,
+  initial,
+  observeEvent,
+  recordVettingBan,
+  reinstateAccounts,
+  scheduler,
+  useKept,
+} from "../gen/backend__accessComposition.effect.vibe"
+import { activeBans, admitted, loadAccess, restrictionStateOf, send } from "../src/access/store.vibe"
+import { publicReadOf } from "../src/listing/view.vibe"
+
+const moderatorA = 18633264
+const moderatorB = 202660855
+const actor = 7
+const journalColumns = sql`e.rowid AS row, e.id, e.project_id, e.sequence, e.action, e.state_after, e.appeal_after, e.reason, e.evidence_reference, e.repository_github_id, e.repository_keys, e.actor_github_id, e.actor_github_login, e.system_issuer, e.actor_role, e.decision_source, e.before_revision, e.before_manifest_sha256, e.after_revision, e.after_manifest_sha256, e.result, e.created_at, r.assessment_id AS review_assessment_id, r.malicious_assessment_ids AS review_malicious_assessment_ids`
+const repositoryOf = sql`COALESCE((SELECT latest.repository_github_id FROM project_enforcements latest WHERE latest.project_id = p.id ORDER BY latest.sequence DESC LIMIT 1), CAST(json_extract(p.manifest, '$.authority.repositoryId') AS TEXT))`
+const keysOf = sql`COALESCE((SELECT latest.repository_keys FROM project_enforcements latest WHERE latest.project_id = p.id ORDER BY latest.sequence DESC LIMIT 1), json_array(json_extract(p.manifest, '$.repositories[0].id')))`
+const nextSequenceOf = sql`(SELECT COALESCE(MAX(sequence), 0) + 1 FROM project_enforcements WHERE project_id = p.id)`
+const vettingIssuer = JSON.stringify({ kind: "vetting-service", keySha256: "c".repeat(64), assessmentId: "va-access-comp", policyVersion: "1", rule: "confirmed-malicious" })
+
+const journalLayer = Layer.succeed(AccessJournal, {
+  rows: () => Effect.succeed(sql`SELECT ${journalColumns} FROM project_enforcements e LEFT JOIN project_vetting_reinstatements r ON r.enforcement_id = e.id ORDER BY e.rowid`),
+  version: () => Effect.succeed(sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements)`),
+  recordAt: (projectId: string, sequence: number) => Effect.succeed(sql`SELECT id FROM project_enforcements WHERE project_id = ${projectId} AND sequence = ${sequence}`),
+  append: (record: AccountRecord) => Effect.succeed([
+    sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+      SELECT ${record.id}, p.id, ${nextSequenceOf}, ${record.action}, ${record.stateAfter}, ${record.appealAfter}, 'access composition test', 'test', ${repositoryOf}, ${keysOf}, ${record.actor?.githubId ?? null}, ${record.actor?.login ?? null}, NULL, ${record.role}, ${record.role === "banned-account" ? "account-request" : "admin-panel"}, p.revision, p.manifest_sha256, NULL, NULL, 'no_revision_needed', ${record.at} FROM projects p WHERE p.id = ${record.projectId}`,
+  ]),
+})
+
+function layerFor(db: ReturnType<typeof openMemoryD1>["database"]) {
+  const mods = `${moderatorA},${moderatorB}`
+  return Layer.mergeAll(d1(db), webCrypto, journalLayer, Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: mods, PROJECT_MODERATOR_GITHUB_IDS: mods })))
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect('A ban refuses new participation at start and commit, preserves appeals and kept rights, stops score credit at ban start, and restores writes after independent release (spec/backend/accessComposition.md, "Story: A ban refuses new participation and keeps existing rights")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide layerFor(memory.database) {
+        const db = try D1
+        const projectId = "access-comp-project"
+        const manifest = JSON.stringify({ id: projectId, status: "active", listingTier: "community", authority: { repositoryId: "9201" }, repositories: [{ id: `owner/${projectId}` }] })
+        const digest = "a".repeat(64)
+        const at = "2026-11-15T00:00:00.000Z"
+        try db.batch([
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${digest}, 'seed', ${at})`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${digest}, ${at}, ${at})`,
+        ])
+        const [row] = try db.all(sql`SELECT rowid AS row FROM projects WHERE id = ${projectId}`)
+        const projectRow = Number(row?.row)
+
+        let model: Composed = initial
+        model = observeEvent(model, scheduler, actor)
+        model = begin(model, actor, "BountyReservation")
+        model = advanceTime(model, scheduler, 1)
+
+        try admitted({ type: "recordVettingBan", project: projectRow, decision: 1 }, -1)
+        try db.run(sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+          SELECT 'enf_comp_0001', p.id, 1, 'ban', 'banned', 'none', 'confirmed malice', 'test', '9201', '["owner/access-comp-project"]', NULL, NULL, ${vettingIssuer}, 'vetting-service', 'standing-rule', 1, p.manifest_sha256, NULL, NULL, 'no_revision_needed', ${at} FROM projects p WHERE p.id = ${projectId}`)
+        try admitted({ type: "decideProjectBan", project: projectRow, decision: 2, accounts: [actor] }, moderatorA)
+        try db.batch([
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            SELECT 'enf_comp_0002', p.id, 2, 'ban', 'banned', 'none', 'confirmed malice', 'test', '9201', '["owner/access-comp-project"]', ${String(moderatorA)}, 'moderator-a', NULL, 'project-moderator', 'admin-panel', 1, p.manifest_sha256, NULL, NULL, 'no_revision_needed', ${at} FROM projects p WHERE p.id = ${projectId}`,
+          sql`INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_comp_0002', ${String(actor)}, 'actor-7')`,
+        ])
+
+        const whileBanned = activeBans(try loadAccess()).map((ban) => ban.githubId)
+        model = recordVettingBan(model, -1, 1, 1)
+        model = decideProjectBan(model, moderatorA, 1, 2, [actor])
+        model = commit(model, actor, "BountyReservation")
+        model = useKept(model, actor, "FlagWithdrawal")
+        model = observeEvent(model, scheduler, actor)
+
+        const appealed = try send({ type: "appeal", project: projectRow }, actor, {
+          actor: { githubId: String(actor), login: "actor-7" },
+          reason: "Requesting review",
+          evidenceReference: "appeal-1",
+          moderators: [String(moderatorA), String(moderatorB)],
+        })
+        const { nextDecision } = try loadAccess()
+        const released = try send({ type: "reinstateAccounts", decision: nextDecision, project: projectRow, targets: [actor], projectRequest: "NoProjectRequest" }, moderatorB, {
+          actor: { githubId: String(moderatorB), login: "moderator-b" },
+          reason: "Independent reinstatement",
+          evidenceReference: "release-1",
+          moderators: [String(moderatorA), String(moderatorB)],
+        })
+        const afterRelease = activeBans(try loadAccess()).map((ban) => ban.githubId)
+        const postReleaseModel = commit(begin(advanceTime(reinstateAccounts(model, moderatorB, 3, 1, [actor], "NoProjectRequest"), scheduler, 2), actor, "BountyReservation"), actor, "BountyReservation")
+
+        try same({
+          whileBanned,
+          refusedAtCommit: model.refused.map((w) => w.gate),
+          committedWhileBanned: model.committed.length,
+          keptWhileBanned: model.kept.map((k) => k.kept),
+          creditedWhileBanned: credited(model),
+          appealedCount: appealed.after.appeals.length,
+          releasedCount: released.after.releases.length,
+          afterRelease,
+          committedAfterRelease: postReleaseModel.committed.map((w) => w.gate),
+        }, {
+          whileBanned: ["7"],
+          refusedAtCommit: ["BountyReservation"],
+          committedWhileBanned: 0,
+          keptWhileBanned: ["FlagWithdrawal"],
+          creditedWhileBanned: [{ actor: 7, at: 0 }],
+          appealedCount: 1,
+          releasedCount: 1,
+          afterRelease: [],
+          committedAfterRelease: ["BountyReservation"],
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('A project restriction closes new case work and public reads while existing case analysis and appeal triage stay open (spec/backend/accessComposition.md, "Story: A project restriction closes new case work and keeps existing cases moving")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide layerFor(memory.database) {
+        const db = try D1
+        const projectId = "restricted-cases"
+        const manifest = JSON.stringify({ id: projectId, status: "active", listingTier: "community", authority: { repositoryId: "9202" }, repositories: [{ id: `owner/${projectId}` }] })
+        const digest = "b".repeat(64)
+        const at = "2026-11-15T00:00:00.000Z"
+        try db.batch([
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${digest}, 'seed', ${at})`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${digest}, ${at}, ${at})`,
+        ])
+        const facts = { id: projectId, revision: 1, manifest, listingTier: "community", skillSource: "skills/project-contributor-template", contribution: true }
+        const clearRead = publicReadOf(facts, undefined)
+        const actions: ReadonlyArray<CaseAction> = ["AnalyzeCase", "TriageCaseAppeal", "NewReport", "CheckReceipt", "NewAward"]
+        const clearOpen = actions.filter((action) => caseActionOpen("Clear", action))
+
+        try db.run(sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+          SELECT 'enf_quar_0001', p.id, 1, 'quarantine', 'quarantined', 'none', 'suspicious pattern', 'test', '9202', '["owner/restricted-cases"]', ${String(moderatorA)}, 'moderator-a', NULL, 'project-moderator', 'admin-panel', 1, p.manifest_sha256, NULL, NULL, 'no_revision_needed', ${at} FROM projects p WHERE p.id = ${projectId}`)
+        const stateAfterQuarantine = restrictionStateOf(try loadAccess(), projectId)
+        const quarantinedRead = publicReadOf(facts, { projectId, restriction: "ModeratorQuarantine", appeal: "none", since: at, repositoryGithubId: "9202", repositoryKeys: [`owner/${projectId}`] })
+        const restrictedOpen = (["FlagQuarantine", "ModeratorQuarantine", "ServiceBan", "ModeratorBan"] as const).map((restriction) =>
+          actions.filter((action) => caseActionOpen(restriction, action)),
+        )
+
+        try same({
+          clearRead,
+          clearOpen,
+          stateAfterQuarantine,
+          quarantinedRead,
+          restrictedOpen,
+        }, {
+          clearRead: "Listed",
+          clearOpen: ["AnalyzeCase", "TriageCaseAppeal", "NewReport", "CheckReceipt", "NewAward"],
+          stateAfterQuarantine: "quarantined",
+          quarantinedRead: "Gone",
+          restrictedOpen: [
+            ["AnalyzeCase", "TriageCaseAppeal"],
+            ["AnalyzeCase", "TriageCaseAppeal"],
+            ["AnalyzeCase", "TriageCaseAppeal"],
+            ["AnalyzeCase", "TriageCaseAppeal"],
+          ],
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})

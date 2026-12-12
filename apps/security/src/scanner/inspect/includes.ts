@@ -178,16 +178,21 @@ class GypReader {
   }
 
   readConcatenatedString(): string | null {
+    const firstQuote = this.stringAt(this.i);
+    if (firstQuote === null) return null;
+    this.i = firstQuote;
     const first = this.readString();
     if (first === null) return null;
     let value = first;
     while (this.i < this.n) {
       const mark = this.i;
       this.skipSpaceAndComments();
-      if (!isQuote(this.text[this.i])) {
+      const nextQuote = this.stringAt(this.i);
+      if (nextQuote === null) {
         this.i = mark;
         return value;
       }
+      this.i = nextQuote;
       const next = this.readString();
       if (next === null) return value;
       value += next;
@@ -200,7 +205,7 @@ class GypReader {
     if (this.i >= this.n) return false;
     const start = this.text[this.i];
     if (start === "," || start === "]" || start === "}" || start === ")") return false;
-    if (isQuote(start)) {
+    if (this.stringAt(this.i) !== null) {
       this.readConcatenatedString();
       return true;
     }
@@ -383,11 +388,12 @@ function gypIncludeSpecifiers(text: string): { paths: string[]; unresolved: bool
   while (reader.i < reader.n) {
     reader.skipSpaceAndComments();
     if (reader.i >= reader.n) break;
-    if (!isQuote(reader.text[reader.i])) {
-      reader.i += 1;
+    const beforeKey = reader.i;
+    const key = reader.readConcatenatedString();
+    if (key === null) {
+      if (reader.i === beforeKey) reader.i += 1;
       continue;
     }
-    const key = reader.readConcatenatedString();
     if (key !== "includes") continue;
     const afterKey = reader.i;
     reader.skipSpaceAndComments();
@@ -451,16 +457,144 @@ export function gypIncludedPaths(files: ReadonlyArray<ScanInputFile>): { include
 }
 
 /** @throws {never} */
+function readCmakeBracket(text: string, start: number): { readonly value: string; readonly next: number } | null {
+  if (text[start] !== "[") return null;
+  let equals = 0;
+  while (text[start + 1 + equals] === "=") equals += 1;
+  if (text[start + 1 + equals] !== "[") return null;
+  const openLen = 2 + equals;
+  const close = `]${"=".repeat(equals)}]`;
+  const end = text.indexOf(close, start + openLen);
+  if (end < 0) return { value: "", next: text.length };
+  let innerStart = start + openLen;
+  if (text[innerStart] === "\r" && text[innerStart + 1] === "\n") innerStart += 2;
+  else if (text[innerStart] === "\n") innerStart += 1;
+  return { value: text.slice(innerStart, end), next: end + close.length };
+}
+
+/** @throws {never} */
+function cmakeBracketEnd(text: string, start: number): number {
+  const bracket = readCmakeBracket(text, start);
+  return bracket === null ? -1 : bracket.next;
+}
+
+/** @throws {never} */
+function skipCmakeSpaceAndComments(text: string, start: number): number {
+  let i = start;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f" || c === "\v") {
+      i += 1;
+      continue;
+    }
+    if (c === "#") {
+      const bracketEnd = cmakeBracketEnd(text, i + 1);
+      if (bracketEnd >= 0) {
+        i = bracketEnd;
+        continue;
+      }
+      const newline = text.indexOf("\n", i + 1);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    return i;
+  }
+  return i;
+}
+
+/** @throws {never} */
+function readCmakeQuoted(text: string, start: number): { readonly value: string; readonly next: number } {
+  let i = start + 1;
+  let value = "";
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === '"') return { value, next: i + 1 };
+    if (c === "\\") {
+      const next = text[i + 1];
+      if (next === undefined) return { value: `${value}\\`, next: i + 1 };
+      if (next === "\n") {
+        i += 2;
+        continue;
+      }
+      if (next === "\r") {
+        i += text[i + 2] === "\n" ? 3 : 2;
+        continue;
+      }
+      value += next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next;
+      i += 2;
+      continue;
+    }
+    value += c;
+    i += 1;
+  }
+  return { value, next: i };
+}
+
+/** @throws {never} */
 function cmakeIncludeSpecifiers(text: string): string[] {
   const specifiers: string[] = [];
-  for (const line of text.split(/\r?\n/u)) {
-    const code = line.replace(/#.*$/u, "");
-    for (const match of code.matchAll(/\binclude\s*\(/giu)) {
-      const rest = code.slice((match.index ?? 0) + match[0].length);
-      const argument = /^\s*(?:"([^"]*)"|([^\s")]+))/u.exec(rest);
-      const value = argument?.[1] ?? argument?.[2];
-      if (value !== undefined && value !== "") specifiers.push(value);
+  let i = 0;
+  while (i < text.length) {
+    i = skipCmakeSpaceAndComments(text, i);
+    if (i >= text.length) break;
+    const c = text[i] ?? "";
+    if (c === '"') {
+      i = readCmakeQuoted(text, i).next;
+      continue;
     }
+    if (c === "[") {
+      const bracketEnd = cmakeBracketEnd(text, i);
+      if (bracketEnd >= 0) {
+        i = bracketEnd;
+        continue;
+      }
+    }
+    if (/[A-Za-z_]/u.test(c)) {
+      const start = i;
+      while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
+      const preceded = start > 0 && /[A-Za-z0-9_-]/u.test(text[start - 1] ?? "");
+      if (!preceded && text.slice(start, i).toLowerCase() === "include") {
+        let open = i;
+        while (open < text.length && (text[open] === " " || text[open] === "\t" || text[open] === "\r")) open += 1;
+        if (text[open] === "(") {
+          const argStart = skipCmakeSpaceAndComments(text, open + 1);
+          if (argStart < text.length && text[argStart] !== ")") {
+            if (text[argStart] === '"') {
+              const quoted = readCmakeQuoted(text, argStart);
+              if (quoted.value !== "") specifiers.push(quoted.value);
+              i = quoted.next;
+              continue;
+            }
+            if (text[argStart] === "[") {
+              const bracket = readCmakeBracket(text, argStart);
+              if (bracket !== null) {
+                if (bracket.value !== "") specifiers.push(bracket.value);
+                i = bracket.next;
+                continue;
+              }
+            }
+            let argEnd = argStart;
+            let value = "";
+            while (argEnd < text.length && !/[\s()"#]/u.test(text[argEnd] ?? "")) {
+              if (text[argEnd] === "\\" && argEnd + 1 < text.length) {
+                value += text[argEnd + 1];
+                argEnd += 2;
+                continue;
+              }
+              value += text[argEnd];
+              argEnd += 1;
+            }
+            if (value !== "") specifiers.push(value);
+            i = argEnd;
+            continue;
+          }
+          i = open + 1;
+          continue;
+        }
+      }
+      continue;
+    }
+    i += 1;
   }
   return specifiers;
 }

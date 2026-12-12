@@ -1,0 +1,247 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { maxProgrammeMonths, minProgrammeMonths, sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
+import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "../sponsors/terms.ts"
+import { NoFields } from "./accounts.vibe"
+
+export { SPONSOR_PROGRAMME_TERMS, maxProgrammeMonths, minProgrammeMonths, sponsorAssetForNetwork, sponsorFeeBasisPoints }
+
+export schema SponsorAsset = "USDC" | "USDG"
+export schema SponsorNetwork = "base" | "solana" | "robinhood" | "ethereum"
+export schema SponsorProgrammeStatus = "active" | "completed" | "reallocated" | "refunded"
+export schema SponsorIntentKind = "reallocate" | "refund"
+export schema SponsorIntentStatus = "pending" | "executed" | "cancelled"
+export schema SponsorReceiptKind =
+  | "terms_signed"
+  | "deposit"
+  | "monthly_payout"
+  | "out_of_rotation"
+  | "reallocation_intent"
+  | "reallocation_executed"
+  | "refund_intent"
+  | "refund_executed"
+
+export schema SponsorProgrammeSummary {
+  readonly id: string
+  readonly projectId: string
+  readonly sponsorGithubId: string
+  readonly sponsorLogin: string
+  readonly sponsorName: string
+  readonly sponsorWebsite: string | null
+  readonly startMonth: string
+  readonly months: number
+  readonly monthlyBudgetMinor: string
+  readonly asset: SponsorAsset
+  readonly network: SponsorNetwork
+  readonly rulesUrl: string
+  readonly rulesSha256: string
+  readonly termsVersion: string
+  readonly termsSha256: string
+  readonly termsAcceptedAt: string
+  readonly feeBasisPoints: number
+  readonly depositedMinor: string
+  readonly spentMinor: string
+  readonly reallocatedMinor: string
+  readonly refundedMinor: string
+  readonly availableMinor: string
+  readonly outOfRotation: boolean
+  readonly status: SponsorProgrammeStatus
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export schema SponsorProgrammeList {
+  readonly programmes: ReadonlyArray<SponsorProgrammeSummary>
+}
+
+export schema SponsorProgrammeReceipt {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: SponsorReceiptKind
+  readonly month: string | null
+  readonly amountMinor: string
+  readonly targetProjectId: string | null
+  readonly txHash: string | null
+  readonly note: string
+  readonly recordedAt: string
+}
+
+export schema SponsorBalanceIntent {
+  readonly id: string
+  readonly programmeId: string
+  readonly kind: SponsorIntentKind
+  readonly amountMinor: string
+  readonly targetProjectId: string | null
+  readonly status: SponsorIntentStatus
+  readonly note: string
+  readonly createdAt: string
+  readonly resolvedAt: string | null
+}
+
+export schema SponsorProgrammeDetailAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly receipts: ReadonlyArray<SponsorProgrammeReceipt>
+  readonly intents: ReadonlyArray<SponsorBalanceIntent>
+}
+
+export schema CreateSponsorProgrammeBody {
+  readonly id?: string
+  readonly projectId: string
+  readonly sponsorName: string
+  readonly sponsorWebsite?: string | null
+  readonly startMonth: string
+  readonly months: number
+  readonly monthlyBudgetMinor: string
+  readonly asset: SponsorAsset
+  readonly network: SponsorNetwork
+  readonly rulesUrl: string
+  readonly rulesSha256: string
+  readonly termsVersion: string
+  readonly termsSha256: string
+}
+
+export schema CreateSponsorProgrammeAnswer {
+  readonly programme: SponsorProgrammeSummary
+}
+
+export schema RecordSponsorDepositBody {
+  readonly amountMinor: string
+  readonly month?: string | null
+  readonly txHash?: string | null
+  readonly note?: string
+}
+
+export schema RecordSponsorDepositAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly receipt: SponsorProgrammeReceipt
+}
+
+export schema RecordSponsorPayoutBody {
+  readonly amountMinor: string
+  readonly month: string
+  readonly txHash?: string | null
+  readonly note?: string
+}
+
+export schema RecordSponsorPayoutAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly receipt: SponsorProgrammeReceipt
+}
+
+export schema CreateSponsorIntentBody {
+  readonly kind: SponsorIntentKind
+  readonly amountMinor: string
+  readonly targetProjectId?: string | null
+  readonly note?: string
+}
+
+export schema CreateSponsorIntentAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly intent: SponsorBalanceIntent
+  readonly receipt: SponsorProgrammeReceipt
+}
+
+export schema ResolveSponsorIntentAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly intent: SponsorBalanceIntent
+  readonly receipt: SponsorProgrammeReceipt | null
+}
+
+export const listSponsorProgrammes = route({
+  method: "GET",
+  path: "/api/v1/sponsor-programmes",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: SponsorProgrammeList,
+  rejected: "invalid_request",
+  cache: { browserSeconds: 60 },
+})
+
+export const getSponsorProgramme = route({
+  method: "GET",
+  path: "/api/v1/sponsor-programmes/:id",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: SponsorProgrammeDetailAnswer,
+  rejected: "not_found",
+  cache: { browserSeconds: 60 },
+})
+
+export const createSponsorProgramme = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes",
+  access: "sessionWrite",
+  limitKib: 8,
+  request: CreateSponsorProgrammeBody,
+  answer: CreateSponsorProgrammeAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const recordSponsorDeposit = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/deposits",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: RecordSponsorDepositBody,
+  answer: RecordSponsorDepositAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const recordSponsorPayout = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/payouts",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: RecordSponsorPayoutBody,
+  answer: RecordSponsorPayoutAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const createSponsorIntent = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/intents",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: CreateSponsorIntentBody,
+  answer: CreateSponsorIntentAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
+export const cancelSponsorIntent = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/intents/:intentId/cancel",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: NoFields,
+  answer: ResolveSponsorIntentAnswer,
+  rejected: "not_found",
+  cache: "private",
+})
+
+export const executeSponsorIntent = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/intents/:intentId/execute",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: NoFields,
+  answer: ResolveSponsorIntentAnswer,
+  rejected: "not_found",
+  cache: "private",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [
+  listSponsorProgrammes,
+  getSponsorProgramme,
+  createSponsorProgramme,
+  recordSponsorDeposit,
+  recordSponsorPayout,
+  createSponsorIntent,
+  cancelSponsorIntent,
+  executeSponsorIntent,
+]

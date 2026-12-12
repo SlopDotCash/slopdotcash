@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
-import { type AssetTicker, assetSymbol, formatAssetAmount, formatRewardCapDisplay, formatRewardMinor, knownAsset, monthlyPoolLabel, networkLabel, type PaymentAsset, type PoolCommitment, type RewardAmountAsset } from "./assetText.ts";
+import { type AssetTicker, assetSymbol, formatAssetAmount, formatRewardCapDisplay, formatRewardMinor, knownAsset, monthlyPoolLabel, networkLabel, type NamedRewardAsset, type PaymentAsset, type PoolCommitment, type RewardAmountAsset } from "./assetText.ts";
 import { vectors } from "./vectors.ts";
 
 const oneEth = 10n ** 18n;
@@ -49,6 +49,10 @@ export const capDisplaysSwapOnlyTheirUnit = vectors<readonly [string, AssetTicke
   [["$1,000", usdc], "$1,000"],
   [["$1,000", undefined], "$1,000"],
   [["0 TOKEN", { kind: "token", symbol: "CREDIT" }], "0 $CREDIT"],
+  [["$250", { kind: "token", symbol: "CREDIT" }], "$250"],
+  [["250", { kind: "token", symbol: "CREDIT" }], "250"],
+  [["1,000.5 CREDIT ", { kind: "token", symbol: "CREDIT" }], "1,000.5 $CREDIT"],
+  [["", { kind: "token", symbol: "CREDIT" }], ""],
 ], ([display, asset]) => formatRewardCapDisplay(display, asset));
 
 export const monthlyPoolLabelsNameTheirFunding = vectors<readonly [PoolCommitment, RewardAmountAsset | undefined], string>([
@@ -80,6 +84,9 @@ export const knownAssetsKeepTheirKind = vectors<PaymentAsset, AssetTicker | unde
   [{ network: "solana-mainnet", assetAddress: "11111111111111111111111111111111", assetDecimals: 9 }, { kind: "native", symbol: "SOL" }],
   [{ network: "base-mainnet", assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 }, { kind: "stablecoin", symbol: "USDC" }],
   [{ network: "base-mainnet", assetAddress: "0x0000000000000000000000000000000000000000", assetDecimals: 6 }, undefined],
+  [{ network: "robinhood-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, { kind: "token", symbol: "SLOP" }],
+  [{ network: "base-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, undefined],
+  [{ network: "robinhood-mainnet", assetAddress: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", assetDecimals: 18 }, { kind: "native", symbol: "ETH" }],
 ], knownAsset);
 
 export const networksShowTheirRecordedLabel = vectors<string, string>([
@@ -88,4 +95,17 @@ export const networksShowTheirRecordedLabel = vectors<string, string>([
   ["robinhood-testnet", "Robinhood Chain Testnet (test)"],
   ["anvil", "Local EVM test"],
   ["unlisted-network", "unlisted-network"],
+  ["__proto__", "__proto__"],
+  ["constructor", "constructor"],
+  ["toString", "toString"],
 ], networkLabel);
+
+export const paymentAmountsNameTheProjectsOwnToken = vectors<readonly [bigint, PaymentAsset, NamedRewardAsset | undefined], string>([
+  [[530_000_000_000_000_000_000_000n, { network: "robinhood-mainnet", assetAddress: "0x0088ce7905025c4b5ea1d49ab6179b6aaadb3b9c", assetDecimals: 18 }, { kind: "token", network: "robinhood", symbol: "FLYAI", decimals: 18, address: "0x0088CE7905025C4B5EA1D49AB6179B6AAADB3B9C" }], "530,000 $FLYAI"],
+  [[1_021_896_788n, { network: "solana-mainnet", assetAddress: "2AF7CqwieUjUPALL7icuZtL3X7wENdjUjGBMmfV2pump", assetDecimals: 6 }, { kind: "token", network: "solana", symbol: "TINY", decimals: 6, address: "2AF7CqwieUjUPALL7icuZtL3X7wENdjUjGBMmfV2pump" }], "1,021.896788 $TINY"],
+  [[5n, { network: "solana-mainnet", assetAddress: "2AF7CqwieUjUPALL7icuZtL3X7wENdjUjGBMmfV2pump", assetDecimals: 6 }, { kind: "token", network: "solana", symbol: "TINY", decimals: 6, address: "2af7cqwieujupall7icuztL3x7wendjujgbmmfv2pump" }], "0.000005 token 2AF7Cq…pump"],
+  [[5n, { network: "robinhood-mainnet", assetAddress: "0x0088ce7905025c4b5ea1d49ab6179b6aaadb3b9c", assetDecimals: 6 }, { kind: "token", network: "robinhood", symbol: "FLYAI", decimals: 18, address: "0x0088ce7905025c4b5ea1d49ab6179b6aaadb3b9c" }], "0.000005 token 0x0088…3b9c"],
+  [[1_500_000n, { network: "base-mainnet", assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 }, { kind: "token", network: "base", symbol: "FAKE", decimals: 6, address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" }], "1.5 USDC"],
+  [[5n, { network: "robinhood-mainnet", assetAddress: "0x0088ce7905025c4b5ea1d49ab6179b6aaadb3b9c", assetDecimals: 18 }, undefined], "0.000000000000000005 token 0x0088…3b9c"],
+  [[1_000_000_000_000_000_000n, { network: "base-mainnet", assetAddress: "0x111111111111111111111111111111111111aaaa", assetDecimals: 18 }, { kind: "token", network: "robinhood", symbol: "PROJECT", decimals: 18, address: "0x111111111111111111111111111111111111aaaa" }], "1 token 0x1111…aaaa"],
+], ([value, asset, named]) => formatAssetAmount(value, asset, named));

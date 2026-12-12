@@ -259,14 +259,16 @@ export effect function exactReport(submissionId: string, version: number) {
 export effect function priorCases(projectId: string, caseId: string | null) {
   const found = try rows(PriorRow, sql`SELECT c.id, c.root_cause_key, (SELECT a.summary FROM security_case_analyses a
       LEFT JOIN security_submission_intake i ON i.case_id=a.case_id
-      WHERE a.case_id=c.id AND a.state='complete' AND a.report_version IS i.report_version
+      WHERE a.case_id=c.id AND a.state='complete' AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)
         AND (i.case_id IS NULL OR i.review_decision='forward'
              OR (i.review_decision IS NULL AND i.screening_state='legitimate'))
       ORDER BY a.attempt DESC LIMIT 1) AS summary
      FROM security_cases c
     WHERE c.project_id = ${projectId} AND c.id <> ${caseId ?? ""} AND c.submission_state = 'verified'
+      AND (${caseId} IS NULL OR EXISTS (SELECT 1 FROM security_cases r WHERE r.id = ${caseId}
+        AND (c.received_at < r.received_at OR (c.received_at = r.received_at AND c.rowid < r.rowid))))
       AND NOT ${depositHeldOn("c.id")}
-    ORDER BY c.received_at DESC LIMIT ${priorCaseLimit}`)
+    ORDER BY c.received_at DESC, c.rowid DESC LIMIT ${priorCaseLimit}`)
   return found.map((row) => ({ id: row.id, rootCauseKey: row.root_cause_key, summary: row.summary }) satisfies PriorCase)
 }
 

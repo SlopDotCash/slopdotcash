@@ -1,11 +1,19 @@
-// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"
 import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema FinalizedTraceRunPullRequest {
+  readonly nodeId: string
+  readonly outcome: "merged" | "closed"
+  readonly at: string
+  readonly mergeCommitSha: string | null
+}
 
 export schema FinalizedTraceRunRow {
   readonly serverRunId: string
   readonly clientRunId: string
   readonly githubLogin: string
   readonly sha256: string
+  readonly pullRequest?: FinalizedTraceRunPullRequest
 }
 
 export schema FinalizedTraceRuns {

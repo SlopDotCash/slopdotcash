@@ -34,6 +34,7 @@ import {
   withRepository,
   type Wizard,
 } from "./form.ts";
+import { ExternalPrizeFields } from "./ExternalPrizeFields.tsx";
 import { FundingFields, type FundingField } from "./FundingFields.tsx";
 import { draftManifest } from "./manifest.ts";
 import { ProjectStep } from "./ProjectStep.tsx";
@@ -52,9 +53,7 @@ export interface CreatedProject {
 }
 
 export type ProposalPageProps = PageProps & {
-  /** The signed-in account's pending applications, shown above the steps. */
   pendingApplications?: ReactNode;
-  /** The readiness of a project just created. */
   setupStatus?: (created: CreatedProject) => ReactNode;
 };
 
@@ -80,7 +79,6 @@ function focusHeading() {
   document.getElementById("proposal-step-heading")?.focus();
 }
 
-/** Add a project: Project, Rewards and Review, restored from this tab's saved draft and created paused as revision 1. */
 export function ProposalPage({ runtime, pendingApplications, setupStatus }: ProposalPageProps) {
   const address = useAddress();
   const store = useWizardStore(runtime, new URL(address, location.origin).search);
@@ -119,13 +117,13 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
     fail: (message) => settleLookup({ state: "error", message }),
   });
   const lookup = lookupOf(key, read);
+  const nowMs = useNow();
   const p = saved.proposal;
-  const errors = setupErrors(p, lookup);
+  const errors = setupErrors(p, lookup, nowMs);
   const valid = Object.keys(errors).length === 0;
   const step = saved.step;
   const facts = branchesOf(p, lookup);
   const shownFor = (field: ProposalField) => shownError(saved, errors, field);
-  const nowMs = useNow();
   const { manifest, bounty } = draftManifest({ proposal: p, actor, valid, now: new Date(nowMs).toISOString() });
 
   const pendingFocusRef = useRef<(() => void) | null>(null);
@@ -247,17 +245,22 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
           />
         ) : null}
         {step === 1 ? (
-          <FundingFields
-            compact
-            bounty={p.fundingMode === "bounty"}
-            onBounty={() => change("fundingMode", "bounty")}
-            networkError={shownFor("settlementChain")}
-            choice={fundingOf(p)}
-            networkFixed={false}
-            error={(field) => shownFor(field === "monthlyAmount" ? "monthlyPool" : field === "tokenAddress" ? "rewardAssetAddress" : "rewardAssetSymbol")}
-            onChange={(field, value) => change(fundingFields[field], value)}
-            promise={{ checked: p.honorSystem === "true", onChange: (checked) => change("honorSystem", String(checked)) }}
-          />
+          <div className="flex flex-col gap-6">
+            <FundingFields
+              compact
+              bounty={p.fundingMode === "bounty"}
+              onBounty={() => change("fundingMode", "bounty")}
+              externalPrize={p.fundingMode === "external-prize"}
+              onExternalPrize={() => change("fundingMode", "external-prize")}
+              networkError={shownFor("settlementChain")}
+              choice={fundingOf(p)}
+              networkFixed={false}
+              error={(field) => shownFor(field === "monthlyAmount" ? "monthlyPool" : field === "tokenAddress" ? "rewardAssetAddress" : "rewardAssetSymbol")}
+              onChange={(field, value) => change(fundingFields[field], value)}
+              promise={{ checked: p.honorSystem === "true", onChange: (checked) => change("honorSystem", String(checked)) }}
+            />
+            {p.fundingMode === "external-prize" ? <ExternalPrizeFields proposal={p} shown={shownFor} onChange={change} /> : null}
+          </div>
         ) : null}
         {step === 2 ? (
           <>

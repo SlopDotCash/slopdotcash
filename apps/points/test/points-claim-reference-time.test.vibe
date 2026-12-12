@@ -1,0 +1,99 @@
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { type Seeded, repository, seeded, start } from "./support/u5/github.ts"
+import { acceptedReviewHistoryJson, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+
+interface QueuedIssue {
+  readonly id: string
+  readonly claim: { readonly status: string; readonly source: string; readonly actors: ReadonlyArray<{ readonly login: string }> }
+}
+
+function layers(world: Seeded, collections: Array<Collection>, assembled: Array<unknown>) {
+  const outbound = outboundVia(served(world).fetcher)
+  const values = Layer.succeed(ValueInputs, {
+    load: (census: ValueCensus) => effect {
+      return {
+        valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+        jointValueDecisions: [],
+        valueActors: [],
+        retainedCommitCredits: [],
+        attributionHolds: [],
+        heldWorkUnits: [],
+      }
+    },
+  })
+  const recorded = Layer.effect(SnapshotAssembly, effect {
+    const real = try SnapshotAssembly
+    return { assemble: (collection: Collection) => effect {
+      collections.push(collection)
+      const raw = try real.assemble(collection)
+      assembled.push(raw)
+      return raw
+    } }
+  })
+  return Layer.mergeAll(
+    outbound,
+    Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outbound),
+    Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), outbound),
+    values,
+    Layer.provide(recorded, snapshotAssembly),
+  )
+}
+
+it.live('A claim comment inside seven days at the collection reference time claims the queued issue exactly as the census selection claims it (spec/points/census.md, "A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days")', () => effect {
+  const world = try Effect.try(() => seeded())
+  const fake = world.fake.world
+  const labelledIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Claimed by label", labels: ["mission-ready", "claimed"], createdAt: "2026-11-06T12:00:00Z" }))
+  const commentIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Claimed by a fresh claim comment", labels: ["mission-ready"], createdAt: "2026-11-06T12:00:00Z" }))
+  const lapsedIssue = try Effect.try(() => fake.addIssue({ repo: repository, author: "linus", title: "Claim comment lapsed before the reference time", labels: ["mission-ready"], createdAt: "2026-11-06T12:00:00Z" }))
+  try Effect.try(() => fake.addComment(repository, commentIssue, { author: "ada", body: "CLAIMING: taking this", createdAt: "2026-11-10T12:00:00Z" }))
+  try Effect.try(() => fake.addComment(repository, lapsedIssue, { author: "ada", body: "CLAIMING: taking this", createdAt: "2026-11-08T12:00:00Z" }))
+  const labelledIssueId = try Effect.try(() => fake.item(repository, labelledIssue).nodeId)
+  const commentIssueId = try Effect.try(() => fake.item(repository, commentIssue).nodeId)
+  const lapsedIssueId = try Effect.try(() => fake.item(repository, lapsedIssue).nodeId)
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const directory = try fs.makeTempDirectoryScoped()
+      try fs.makeDirectory(`${directory}/data`, { recursive: true })
+      try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+      try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+      const collections: Array<Collection> = []
+      const assembled: Array<unknown> = []
+      try Effect.provide(collectSnapshot({ registryPath: `${directory}/registry.json`, cutoffMs: start, dataRoot: directory, output: `${directory}/leaderboard.json` }), layers(world, collections, assembled))
+      const census = collections.at(-1)?.work.collections.flatMap((collected) => collected.open.census.issues.entries) ?? []
+      const claimedIn = (id: string) => census.find((entry) => entry.reference.nodeId === id)?.item.claimed
+      const queued = (assembled.at(-1) as { readonly workQueue: { readonly issues: ReadonlyArray<QueuedIssue> } }).workQueue.issues
+      const claimOf = (id: string) => {
+        const claim = queued.find((item) => item.id === id)?.claim
+        return claim === undefined ? undefined : { status: claim.status, source: claim.source, actors: claim.actors.map((actor) => actor.login) }
+      }
+      try same({
+        census: { labelled: claimedIn(labelledIssueId), comment: claimedIn(commentIssueId), lapsed: claimedIn(lapsedIssueId) },
+        queue: { labelled: claimOf(labelledIssueId), comment: claimOf(commentIssueId), lapsed: claimOf(lapsedIssueId) },
+      }, {
+        census: { labelled: true, comment: true, lapsed: false },
+        queue: {
+          labelled: { status: "claimed", source: "label", actors: [] },
+          comment: { status: "claimed", source: "claim-comment", actors: ["ada"] },
+          lapsed: { status: "unclaimed", source: "none", actors: [] },
+        },
+      })
+    })
+  }
+})

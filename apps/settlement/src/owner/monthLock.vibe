@@ -83,6 +83,7 @@ function pledgeRead(chain: ChainPledges | undefined): PledgeRead {
     tag: "PledgesRead",
     openPledged: amountOfBigint(chain.openPledgedGross),
     pledges: chain.pledges.map((pledge) => ({ period: pledge.period, amount: amountOfBigint(pledge.amount), open: pledge.open })),
+    block: amountOfBigint(chain.block),
   })
 }
 

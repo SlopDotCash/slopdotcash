@@ -1,4 +1,5 @@
 // spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/review.md, "Story: Read the whole bounded input and keep one disclosed review comment"; spec/slopbot/budgetBlocks.md, "Story: Block a review on a Surplus spending denial and resume it once"; spec/backend/intakeCap.md, "Slopbot skips only a new outside pull request of a paused project, and scoring never reads the cap"
+import { RunEvidenceLive } from "@repo/contributor/live"
 import type { D1Database } from "@repo/platform/bindings"
 import { jsonVar } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
@@ -12,6 +13,7 @@ import { initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
 import { resumeBudgetBlocks } from "../../src/budget/store.vibe"
 import { type Job, JobQueue, ReviewJob } from "../../src/jobs/job.vibe"
 import { type ReviewHooks, type ReviewOutcome, type ReviewSettings, reviewItem } from "../../src/review/run.vibe"
+import { reviewView } from "../../src/review/store.vibe"
 import { routeProviders } from "../../src/route/route.vibe"
 import { Participation } from "../../src/routing/facts.vibe"
 import { reviewIntakeGate } from "./intakeGate.vibe"
@@ -37,6 +39,8 @@ schema TestProject {
 const TestProjects = Schema.Array(TestProject)
 
 schema IntakeSwitch { readonly paused: boolean }
+
+schema ViewAsk { readonly reviewKey: string }
 
 const registryReads = { count: 0 }
 
@@ -146,13 +150,18 @@ const resumed = HttpRouter.add("POST", "/test/budget-resume", answered(effect {
   return json({ sent, queued: queued.map((job) => job.deliveryId) })
 }))
 
+const viewed = HttpRouter.add("POST", "/test/review-view", answered(effect {
+  const { reviewKey } = try body(ViewAsk, 1)
+  return json(try reviewView(reviewKey))
+}))
+
 function services(env: Env) {
   return Layer.mergeAll(
     d1(env.SLOPBOT_DB),
     webCrypto,
     Layer.provide(github({ authority: env.GITHUB_API, token: Redacted.make(env.GITHUB_TOKEN), userAgent: "slopbot-review-test" }), outbound),
     Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto)),
-    registryOver(env.TEST_PROJECTS),
+    Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), registryOver(env.TEST_PROJECTS))),
     nobody,
     queue,
     reviewIntakeGate(() => intake.paused),
@@ -160,4 +169,4 @@ function services(env: Env) {
   )
 }
 
-export default worker({ services, routes: Layer.mergeAll(HttpRouter.add("POST", "/test/review", reviewed()), reads, resumed, pausing) })
+export default worker({ services, routes: Layer.mergeAll(HttpRouter.add("POST", "/test/review", reviewed()), reads, resumed, pausing, viewed) })

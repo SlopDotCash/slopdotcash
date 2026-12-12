@@ -84,6 +84,15 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const alchemyUrlWithoutKey = "https://eth-mainnet.g.alchemy.com/v2/";
   const alchemyShortSegment = "https://g.alchemy.com/v2/a1b2c3d4";
   const alchemyLongSegment = `https://g.alchemy.com/v2/${"0".repeat(64)}`;
+  const extendedPrivateKey = `xprv9s21ZrQH143K${"X".repeat(95)}`;
+  const testnetExtendedPrivateKey = `tprv8ZgxMBicQKsP${"X".repeat(95)}`;
+  const segwitExtendedPrivateKey = `zprvAWgYBBk7JR8G${"X".repeat(95)}`;
+  const extendedPublicKey = `xpub661MyMwAqRbc${"X".repeat(95)}`;
+  const ageSecretKey = `AGE-SECRET-KEY-1${"Q".repeat(58)}`;
+  const agePqSecretKey = `AGE-SECRET-KEY-PQ-1${"Q".repeat(58)}`;
+  const ageRecipient = `age1${"q".repeat(58)}`;
+  const tailscaleAuthKey = `tskey-auth-k${"Ab".repeat(6)}CNTRL-${"0123456789abcdefghijklmnopqrstuv"}`;
+  const tailscaleApiKey = `tskey-api-k${"Cd".repeat(6)}CNTRL-${"0123456789abcdefghijklmnopqrstuv"}`;
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
     { kind: "tool_call", tool: "shell", args: { command: `echo '${keypair}' > payer.json` } },
@@ -120,13 +129,20 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_call", tool: "shell", args: { command: `az storage container list --account-key ${azureAccountKey}` } },
     { kind: "tool_result", tool: "shell", text: `rpc ${alchemyUrlWithoutKey} ${alchemyShortSegment} ${alchemyLongSegment} https://eth-mainnet.g.alchemy.com/v2/${alchemyDefaultKey} https://g.alchemy.com/v2/${alchemyHexKey}` },
     { kind: "tool_result", tool: "shell", text: `build 0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ` },
+    { kind: "assistant", text: `wallet ${extendedPrivateKey} watches ${extendedPublicKey}` },
+    { kind: "tool_result", tool: "shell", text: `bitcoin-cli listdescriptors true\nwpkh(${testnetExtendedPrivateKey}/84h/1h/0h/0/*) ${segwitExtendedPrivateKey}` },
+    { kind: "tool_result", tool: "shell", text: `# public key: ${ageRecipient}\n${ageSecretKey}` },
+    { kind: "assistant", text: `identity ${agePqSecretKey}` },
+    { kind: "tool_call", tool: "shell", args: { command: `tailscale up --authkey=${tailscaleAuthKey}` } },
+    { kind: "assistant", text: `tailscale ${tailscaleApiKey} placeholder tskey-auth-xxxxx` },
+    { kind: "tool_result", tool: "shell", text: JSON.stringify({ "age.agekey": `# public key: ${ageRecipient}\n${ageSecretKey}\n` }) },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey, extendedPrivateKey, testnetExtendedPrivateKey, segwitExtendedPrivateKey, ageSecretKey, agePqSecretKey, tailscaleAuthKey, tailscaleApiKey]) {
     expect(serialized).not.toContain(secret);
   }
-  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ"]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 54 });
+  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, txHash3, blockHash, blockHash2, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ", extendedPublicKey, ageRecipient, "tskey-auth-xxxxx"]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 62 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
@@ -185,6 +201,29 @@ export async function theSessionCleanerRedactsProviderCredentials(): Promise<voi
   expect(counts).toEqual({ CREDENTIAL: 20 });
 }
 
+export async function theSessionCleanerRedactsPasswordOnlyUrlCredentials(): Promise<void> {
+  const { cleaner, context } = await sessionCleaner();
+  const redacted = "[REDACTED:CREDENTIAL]";
+  const password = "S3cretPassw0rd";
+  const results = cleaner.cleanEvents([
+    { kind: "assistant", text: `REDIS_URL=redis://:${password}@redis.internal:6379/0` },
+    { kind: "tool_call", tool: "shell", args: { command: `psql postgresql://:${password}@db.internal:5432/app -c 'select 1'` } },
+    { kind: "tool_result", tool: "shell", text: `connected mongodb+srv://:${password}@cluster0.abc12.mongodb.net/db` },
+    { kind: "tool_result", tool: "shell", text: `amqps://:${password}@mq.internal:5671/vhost` },
+    { kind: "assistant", text: `postgres://app:${password}@db.internal:5432/app` },
+    { kind: "tool_result", tool: "shell", text: "redis://redis.internal:6379/0 amqp://mq.internal/vhost postgres://app@db.internal:5432/app git@github.com:octocat/app.git" },
+  ], context);
+  expect(results.events).toEqual([
+    { kind: "assistant", text: `REDIS_URL=redis://${redacted}@redis.internal:6379/0` },
+    { kind: "tool_call", tool: "shell", args: { command: `psql postgresql://${redacted}@db.internal:5432/app -c 'select 1'` } },
+    { kind: "tool_result", tool: "shell", text: `connected mongodb+srv://${redacted}@cluster0.abc12.mongodb.net/db` },
+    { kind: "tool_result", tool: "shell", text: `amqps://${redacted}@mq.internal:5671/vhost` },
+    { kind: "assistant", text: `postgres://${redacted}@db.internal:5432/app` },
+    { kind: "tool_result", tool: "shell", text: "redis://redis.internal:6379/0 amqp://mq.internal/vhost postgres://app@db.internal:5432/app git@github.com:octocat/app.git" },
+  ]);
+  expect(results.counts).toEqual({ CREDENTIAL: 5 });
+}
+
 export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): Promise<void> {
   const cleaner = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
   const home = mkdtempSync(join(tmpdir(), "cleaner-home-"));
@@ -198,6 +237,7 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
     gemini: "gemini-access-token-0001",
     geminiRefresh: "gemini-refresh-token-0001",
     git: "git-credential-token-0001",
+    gitPasswordOnly: "git-password-only-token-001",
     wrangler: "wrangler-oauth-token-0001",
     wranglerRefresh: "wrangler-refresh-token-001",
     kube: "kube-bearer-token-0000001",
@@ -214,11 +254,13 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
     writeFileSync(join(home, ".codex", "auth.json"), JSON.stringify({ OPENAI_API_KEY: tokens.codexKey, tokens: { access_token: tokens.codexToken, refresh_token: tokens.codexRefresh, id_token: tokens.codexId } }));
     writeFileSync(join(home, ".gemini", "oauth_creds.json"), JSON.stringify({ access_token: tokens.gemini, refresh_token: tokens.geminiRefresh }));
     writeFileSync(join(home, ".config", "git", "credentials"), `https://octocat:${tokens.git}@github.com`);
+    writeFileSync(join(home, ".git-credentials"), `https://:${tokens.gitPasswordOnly}@github.com\n`);
     writeFileSync(join(home, ".wrangler", "config", "default.toml"), `oauth_token = "${tokens.wrangler}"\nrefresh_token = "${tokens.wranglerRefresh}"\n`);
     writeFileSync(join(home, ".kube", "config"), `users:\n- name: minikube\n  user:\n    token: ${tokens.kube}\n    client-key-data: ${tokens.kubeKey}\n`);
     const context = { repoRoot: templateScripts, homeDir: home, env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
     const raw: Event[] = [
       { kind: "tool_result", tool: "shell", text: `dump ${Object.values(tokens).join(" ")}` },
+      { kind: "tool_result", tool: "shell", text: `remote: Invalid username or password for 'https://github.com/octocat/app.git' (${tokens.gitPasswordOnly})` },
       { kind: "tool_result", tool: "shell", text: "plain output kept as written" },
     ];
     const known = cleaner.collectKnownSecrets(cleaner.makeRepoIndex(raw, templateScripts, home), home);

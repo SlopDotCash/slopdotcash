@@ -177,18 +177,23 @@ pure def stepOpensOnePage(before: Shell, after: Shell): bool = after.opened == b
 pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 ```
 
-### The record, receipts, deposit and terms addresses are unknown to the shell
+### The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell
 
-`/record`, `/receipts`, `/deposit` and the terms pages `/referrals`,
-`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy`,
-`/secure-your-repo` and `/sloperator` name no route kind. `/prize-pots`, the
+`/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`,
+`/proving-ground`, `/sponsor-programmes` (and `/sponsor-programmes/<id>`),
+`/recruiting` and the terms pages `/referrals`,
+`/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy` and
+`/secure-your-repo` name no route kind. `/prize-pots`, the
 old address of the prizes explainer, is a permanent redirect to `/prizes`
-(operator decision, 8 December 2026). The shell opens the unknown route for each, and the frontend shows
-the page the address names instead of the not-found page.
+(operator decision, 8 December 2026), and `/sloperator`, the old address of
+Sloperator's page, redirects permanently to `https://app.slop.cash/` (owner
+decision, 11 December 2026). The shell opens the unknown route for each, and
+the frontend shows the page the address names instead of the not-found page.
 
 ```quint
-pure val frontendAddresses = Set("record", "receipts", "deposit", "referrals", "buyback", "october-allocation",
-  "sponsored-pools", "privacy", "secure-your-repo", "sloperator")
+pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "seasons", "proving-ground",
+  "sponsor-programmes", "recruiting", "referrals", "buyback", "october-allocation",
+  "sponsored-pools", "privacy", "secure-your-repo")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
 pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))

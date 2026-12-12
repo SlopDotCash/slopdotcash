@@ -1,7 +1,8 @@
-// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload"; spec/contributor/runEvidence.md, "A retained digest can be finalized again while changed local bytes fail"; spec/contributor/evidence.md, "The server's retained digest is learned once and never replaced"; spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload"; spec/contributor/runEvidence.md, "A retained digest can be finalized again while changed local bytes fail"; spec/contributor/evidence.md, "The server's retained digest is learned once and never replaced"; spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
 import { millisOf } from "@repo/platform/clock"
 import { DeploymentTier } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
+import { ConstraintViolation, DatabaseFailure } from "@repo/platform/d1"
 import { type Admission, type Bearer, bytesBody, handleRaw, strictBody } from "@repo/platform/http"
 import { IntakeHealth } from "@repo/ports/operations"
 import { traceCollectionReadyAt } from "../../gen/operations__intakeHealth.effect.vibe"
@@ -10,9 +11,10 @@ import { getPrivateRequestIntake, postRuns, postRunsByIdEvents, postRunsByIdFina
 import { createRunRoute, eventRoute, finalizeRoute, privateIntakeRoute, traceApiOrigins, traceIntentRoute, traceUploadRoute } from "../client/traces.vibe"
 import { writerRole } from "../session/bearer.ts"
 import { type RunRow, StoredEventKind, StoredSource, TraceTermsVersion, contentTypeOf } from "../traces/codec.vibe"
+import { evaluationAcceptance, markedEvaluation, runKeyed } from "../traces/evaluation.vibe"
 import { bannedOf } from "../traces/facts.vibe"
 import { qualify } from "../traces/qualification.vibe"
-import { type Settled, appendEvent, attachPut, beginPut, capability, createIntent, createRun, finalize, inspect, stampTermsVersion, writeBytes } from "../traces/store.vibe"
+import { type Settled, appendEvent, attachPut, beginPut, capability, createIntent, createRun, finalize, inspect, writeBytes } from "../traces/store.vibe"
 import { type Row, type Stated, bare, header, offHost, refused, settledOr, traceJson } from "./answers.vibe"
 import { uploadCapability } from "./capability.vibe"
 import { declaredDigest, exactClient, exactClientVersion, exactModel, exactProvider, traceContentType, validCapability, validGitSha, validGithubUrl, validIdempotencyKey, validIdentifier, validIsoTimestamp, validRepository, validSha256 } from "./validation.ts"
@@ -97,14 +99,25 @@ effect function created(input: Admission<"bearer">) {
     client: try required(fields, "client", exactClient, rows.invalidRequestInvalidClient),
     clientVersion: try required(fields, "clientVersion", exactClientVersion, rows.invalidRequestInvalidClientVersion),
   }
+  const evaluation = fields.evaluation === undefined ? false : fields.evaluation
+  if (typeof evaluation !== "boolean") throw refused(rows.invalidRequestInvalidEvaluation)
   const key = try idempotencyKey(rows.invalidIdempotencyKey)
   const actor = input.actor
-  const settled = try settledOr(createRun({ run: { owner: actor.githubId, createKey: key }, owner: actor.githubId, login: actor.login, key, request }), rows.idempotencyConflictIdempotencyKeyWasReused)
+  const acceptance = evaluation ? try evaluationAcceptance(request.projectId) : undefined
+  if (acceptance !== undefined && !acceptance.accepted && !(try runKeyed(actor.githubId, key))) throw refused(rows.evaluationNotAccepted)
+  const mark = acceptance?.accepted === true ? { evaluation: { revision: acceptance.revision } } : {}
+  const settled = try settledOr(effect {
+    return createRun({ run: { owner: actor.githubId, createKey: key }, owner: actor.githubId, login: actor.login, key, request, ...mark }) catch effect (error) => {
+      if ((error instanceof ConstraintViolation || error instanceof DatabaseFailure) && error.message.includes("the current project revision does not accept evaluation runs")) throw refused(rows.evaluationNotAccepted)
+      throw error
+    }
+  }, rows.idempotencyConflictIdempotencyKeyWasReused)
   const reply = settled.state.reply
   if (reply === "ReplyBanned") throw refused(rows.participationBanned)
   if (reply === "ReplyConflict") throw refused(rows.idempotencyConflictIdempotencyKeyWasReused)
   if (reply !== "ReplyCreated" && reply !== "ReplyExisting") return try unexpected(reply)
   const run = try recorded(settled.run)
+  if (reply === "ReplyExisting" && (try markedEvaluation(run.id)) !== evaluation) throw refused(rows.idempotencyConflictIdempotencyKeyWasReused)
   return traceJson({ serverRunId: run.id, clientRunId: run.client_run_id, state: run.state }, reply === "ReplyCreated" ? 201 : 200)
 }
 
@@ -127,17 +140,9 @@ effect function intended(input: Admission<"bearer">) {
   const rawTerms = fields.termsVersion
   const termsVersion = rawTerms === undefined ? "private-trace-v1" : rawTerms
   if (rawTerms === null || !isTraceTermsVersion(termsVersion)) throw refused(rows.invalidRequestInvalidTermsVersion)
-  const stamped = try stampTermsVersion(runId, actor.githubId, termsVersion)
-  if (stamped === "conflict") {
-    if (try bannedOf(actor.githubId)) throw refused(rows.participationBanned)
-    const current = try inspect({ run: { runId }, owner: actor.githubId, digests: [], puts: [] })
-    const run = current.rows.run
-    if (run === undefined || run.github_user_id !== actor.githubId) throw refused(rows.notFoundRunNotFound)
-    if (run.state === "finalized") throw refused(rows.runFinalized)
-    throw refused(rows.traceTermsConflict)
-  }
   const capabilityText = try uploadCapability({ actor: actor.githubId, runId, key, digest })
-  const settled = try settledOr(createIntent({ run: { runId }, by, key, digest, byteCount, contentType, tokenHash: try sha256Hex(capabilityText) }), rows.idempotencyConflictIdempotencyKeyWasReused)
+  const settled = try settledOr(createIntent({ run: { runId }, by, key, digest, byteCount, contentType, tokenHash: try sha256Hex(capabilityText), termsVersion }), rows.idempotencyConflictIdempotencyKeyWasReused)
+  if (settled.termsConflict === true) throw refused(rows.traceTermsConflict)
   const refusal = refusalOf({
     ReplyConflict: rows.idempotencyConflictIdempotencyKeyWasReused,
     ReplyFinalized: rows.runFinalized,

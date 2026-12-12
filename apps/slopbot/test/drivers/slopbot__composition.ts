@@ -2,6 +2,7 @@
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { d1, sql } from "@repo/platform/d1";
+import { rolesFrom } from "@repo/platform/roles";
 import { database, migrate, startWorker } from "@repo/platform/testing";
 import { settableClock } from "@repo/platform/testing/clock";
 import { migrationsDir } from "@repo/platform/testing/paths";
@@ -83,7 +84,7 @@ const ports = Layer.mergeAll(
     unbanned: () => Effect.succeed(sql`1`),
   }),
 );
-const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, ports, noticePorts));
+const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, ports, Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" })), noticePorts));
 const run: typeof runtime.runPromise = (effect, options) => runtime.runPromise(effect, options);
 
 type Observable = Pick<Slopbot, "attempt" | "lease" | "penalties" | "appeal" | "confirmedReopen">;

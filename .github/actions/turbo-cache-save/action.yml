@@ -1,0 +1,40 @@
+name: turbo-cache-save
+description: Keep only the Turborepo cache entries this job hit or wrote since it started, then save them under the given key.
+inputs:
+  key:
+    description: The cache key, unique to this job, commit and attempt.
+    required: true
+  since:
+    description: A file touched when the job started; entries no newer than it and not hit by this job are dropped.
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: prune
+      shell: bash
+      env:
+        SINCE: ${{ inputs.since }}
+      run: |
+        [[ -d .turbo/cache && -f $SINCE ]] || exit 0
+        shopt -s nullglob
+        summaries=(.turbo/runs/*.json)
+        if (( ${#summaries[@]} )); then
+          jq -r '
+            .tasks[] | select(.cache.status == "HIT")
+            | .hash | select(type == "string" and test("^[a-f0-9]{16}$"))
+            | ".turbo/cache/\(.)" as $entry
+            | $entry + (".tar.zst", "-meta.json", "-manifest.json")
+          ' "${summaries[@]}" | xargs -r touch -c --
+        fi
+        find .turbo/cache -type f ! -newer "$SINCE" -delete
+        for archive in .turbo/cache/*.tar.zst; do
+          metadata="${archive%.tar.zst}-meta.json"
+          [[ -f "$archive" && -s "$archive" && -f "$metadata" && -s "$metadata" ]] || continue
+          echo "populated=true" >> "$GITHUB_OUTPUT"
+          break
+        done
+    - if: steps.prune.outputs.populated == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .turbo/cache
+        key: ${{ inputs.key }}

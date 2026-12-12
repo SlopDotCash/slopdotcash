@@ -19,12 +19,102 @@ export interface MergedCommit {
 
 export interface LineWeight { actorId: string; lines: number }
 
+export interface CommitLineCount { additions: number; deletions: number }
+
 export type LineWeights = { kind: "weights"; weights: LineWeight[] } | { kind: "incomplete" };
 
 /** @throws {never} */
 //@ pure
 export function isAgentAccount(id: string): boolean {
   return id === "MDQ6VXNlcjgxODQ3" || id === "U_kgDOD-0LXg" || id === "U_kgDOC972lw";
+}
+
+/** @throws {never} */
+export function hasSuffix(text: string, suffix: string): boolean {
+  if (text.length < suffix.length) return false;
+  const start = text.length - suffix.length;
+  let i = 0;
+  while (i < suffix.length) {
+    //@ invariant 0 <= i && i <= suffix.length
+    if (text.charCodeAt(start + i) !== suffix.charCodeAt(i)) return false;
+    i = i + 1;
+  }
+  return true;
+}
+
+/** @throws {never} */
+export function hasExactBasename(path: string, name: string): boolean {
+  if (path.length < name.length) return false;
+  const start = path.length - name.length;
+  if (start > 0 && path.charCodeAt(start - 1) !== 47) return false;
+  let i = 0;
+  while (i < name.length) {
+    //@ invariant 0 <= i && i <= name.length
+    if (path.charCodeAt(start + i) !== name.charCodeAt(i)) return false;
+    i = i + 1;
+  }
+  return true;
+}
+
+/** @throws {never} */
+export function hasDirectorySegment(path: string, segment: string): boolean {
+  if (segment.length === 0 || path.length <= segment.length) return false;
+  let pos = 0;
+  while (pos + segment.length < path.length) {
+    //@ invariant 0 <= pos && pos <= path.length
+    const atBoundary = pos === 0 || path.charCodeAt(pos - 1) === 47;
+    if (atBoundary && path.charCodeAt(pos + segment.length) === 47) {
+      let i = 0;
+      let matched = true;
+      while (i < segment.length && matched) {
+        //@ invariant 0 <= i && i <= segment.length
+        if (path.charCodeAt(pos + i) !== segment.charCodeAt(i)) matched = false;
+        i = i + 1;
+      }
+      if (matched) return true;
+    }
+    pos = pos + 1;
+  }
+  return false;
+}
+
+/** @throws {never} */
+export function isExcludedLineWeightPath(path: string): boolean {
+  return hasExactBasename(path, "pnpm-lock.yaml")
+    || hasExactBasename(path, "package-lock.json")
+    || hasExactBasename(path, "yarn.lock")
+    || hasExactBasename(path, "bun.lock")
+    || hasExactBasename(path, "bun.lockb")
+    || hasExactBasename(path, "Cargo.lock")
+    || hasExactBasename(path, "go.sum")
+    || hasExactBasename(path, "poetry.lock")
+    || hasExactBasename(path, "composer.lock")
+    || hasExactBasename(path, "Gemfile.lock")
+    || hasDirectorySegment(path, "gen")
+    || hasDirectorySegment(path, "dist")
+    || hasDirectorySegment(path, "vendor")
+    || hasSuffix(path, ".min.js")
+    || hasSuffix(path, ".min.css")
+    || hasSuffix(path, ".snap");
+}
+
+/** @throws {never} */
+export function survivingCommitLines(commits: CommitLineCount[]): number {
+  //@ ensures \result >= 0
+  let openAdded = 0;
+  let survivingDeleted = 0;
+  let idx = 0;
+  while (idx < commits.length) {
+    //@ invariant 0 <= idx && idx <= commits.length && openAdded >= 0 && survivingDeleted >= 0
+    const commit = commits[idx];
+    const add = commit.additions > 0 ? commit.additions : 0;
+    const del = commit.deletions > 0 ? commit.deletions : 0;
+    const canceled = del < openAdded ? del : openAdded;
+    openAdded = openAdded - canceled + add;
+    survivingDeleted = survivingDeleted + (del - canceled);
+    idx = idx + 1;
+  }
+  return openAdded + survivingDeleted;
 }
 
 /** @throws {never} */
@@ -152,7 +242,7 @@ export function implementationLineWeights(sourceAuthor: CommitActor | null, comm
 }
 
 /** @throws {never} */
-export function creditedCommitAuthor(commit: MergedCommit): CommitActor | null {
+export function mergedCommitCreditAuthor(commit: MergedCommit): CommitActor | null {
   //@ ensures isCreditEligibleCommitAuthor(commit.author) ==> \result === commit.author
   if (isCreditEligibleCommitAuthor(commit.author)) return commit.author;
   return commit.retainedAuthor !== null ? commit.retainedAuthor : commit.author;
@@ -161,24 +251,20 @@ export function creditedCommitAuthor(commit: MergedCommit): CommitActor | null {
 /** @throws {never} */
 export function ownsNoImplementation(commits: MergedCommit[]): boolean {
   if (commits.length === 0) return false;
-  let ordinary = false;
   for (const commit of commits) {
     if (commit.parentCount < 0) return false;
-    if (commit.parentCount <= 1) {
-      if (commit.owned) return false;
-      ordinary = true;
-    }
+    if (commit.parentCount <= 1 && commit.owned) return false;
   }
-  return ordinary;
+  return true;
 }
 
 /** @throws {never} */
 export function mergeCreditActors(pullAuthor: CommitActor | null, commits: MergedCommit[]): CommitActor[] {
-  const author = pullAuthor !== null && pullAuthor.kind !== "Bot" ? pullAuthor : null;
+  const author = isCreditEligibleCommitAuthor(pullAuthor) ? pullAuthor : null;
   if (ownsNoImplementation(commits)) return [];
   const authors: (CommitActor | null)[] = [];
   for (const commit of commits) {
-    if (commit.parentCount <= 1 && commit.owned) authors.push(creditedCommitAuthor(commit));
+    if (commit.parentCount <= 1 && commit.owned) authors.push(mergedCommitCreditAuthor(commit));
   }
   return implementationCreditActors(author, authors);
 }
@@ -202,7 +288,7 @@ export function mergeCreditLineWeights(pullAuthor: CommitActor | null, commits: 
   for (const commit of commits) {
     if (commit.parentCount <= 1 && commit.owned && !seenOid(oids, commit.oid)) {
       oids.push(commit.oid);
-      owned.push({ author: creditedCommitAuthor(commit), additions: commit.additions, deletions: commit.deletions });
+      owned.push({ author: mergedCommitCreditAuthor(commit), additions: commit.additions, deletions: commit.deletions });
     }
   }
   if (owned.length === 0) return { kind: "incomplete" };

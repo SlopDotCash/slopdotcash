@@ -21,13 +21,9 @@ import { CommitmentResult, OwnerCommitment } from "./OwnerCommitment.tsx";
 import { OwnerReserveRelease } from "./ReserveRelease.tsx";
 
 export type OwnerAwardsProps = {
-  /** The page's runtime, which knows the signed-in account. */
   runtime: PageRuntime;
-  /** The project whose monthly awards these are. */
   project: FundingProject;
-  /** The months the public cycle index lists for the project, `YYYY-MM`. */
   awardMonths: ReadonlyArray<string>;
-  /** Whether payments run on a network. */
   networkPays: NetworkPays;
 };
 
@@ -51,7 +47,7 @@ function AwardMonth({ project, period, account, githubId, loginHref, networkPays
   const [reserved, setReserved] = useState<Checked>();
   const state = monthly.state;
   const loading = followed.status === "running";
-  const shownError = error || (followed.status === "failed" ? followed.message : "");
+  const shownError = error || (followed.status === "failed" && view === undefined ? followed.message : "");
   const deployment = view === undefined ? undefined : deploymentOf(view.deployment);
   const family = deployment === undefined ? undefined : familyOf(deployment);
   const registered = deployment === undefined ? undefined : deploymentsOf(project).find((entry) => entry.network === deployment.network && entry.vault === deployment.vault);
@@ -129,7 +125,6 @@ function AwardMonth({ project, period, account, githubId, loginHref, networkPays
   );
 }
 
-/** A project's monthly awards for its owner: month by month, the allocations before the freeze and the frozen awards the owner's wallet reserves. */
 export function OwnerAwards({ runtime, project, awardMonths, networkPays }: OwnerAwardsProps) {
   const shown = useSession(runtime);
   const address = useAddress();

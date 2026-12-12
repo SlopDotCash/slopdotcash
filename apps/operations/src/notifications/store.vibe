@@ -88,18 +88,27 @@ function consentRows(where: Statement, ids: ReadonlyArray<string>): Statement {
     ORDER BY i.place`
 }
 
-export function aggregate(scope: Scope, release: Release): Aggregate<Projection, RowMismatch | NotAState, never> {
+function referenceRows(candidate: string | undefined): Statement {
+  return candidate === undefined
+    ? sql`SELECT NULL AS evidence_reference WHERE 0`
+    : sql`SELECT evidence_reference FROM security_notification_delivery_events WHERE evidence_reference = ${candidate}
+      UNION SELECT evidence_reference FROM activity_notification_delivery_events WHERE evidence_reference = ${candidate}`
+}
+
+export function aggregate(scope: Scope, release: Release, candidate?: string): Aggregate<Projection, RowMismatch | NotAState, never> {
   const notices = noticeRows(scope.where)
   const events = eventRows(scope.where)
   const consents = consentRows(scope.where, involved(scope, release))
+  const references = referenceRows(candidate)
   return {
     name: scope.name,
     version: sql`SELECT json_array(
         (SELECT json_group_array(json_array(event_key, recipient_github_id, read_at, outbox_id, state, attempts, next_attempt_at, claimed_at, destination_digest, destination_version, acknowledged_at, escalation_of)) FROM (${notices})),
         (SELECT json_group_array(json_array(channel, delivery_id, state, evidence_reference, attempt)) FROM (${events})),
-        (SELECT json_group_array(json_array(github_id, enabled, security_enabled, preference_version, revision, destination_version, verified_at)) FROM (${consents}))
+        (SELECT json_group_array(json_array(github_id, enabled, security_enabled, preference_version, revision, destination_version, verified_at)) FROM (${consents})),
+        (SELECT json_group_array(evidence_reference) FROM (${references}))
       ) AS version`,
-    reads: [notices, events, consents],
+    reads: [notices, events, consents, references],
     decode: (rows) => effect {
       return try projected(try loaded(rows), release, try Clock.currentTimeMillis)
     },
@@ -361,7 +370,7 @@ export effect function observe(scope: Scope, release: Release) {
 }
 
 export effect function send(scope: Scope, change: Change, by: string, release: Release) {
-  return try update(aggregate(scope, release), (projection) => decide(projection, change, by))
+  return try update(aggregate(scope, release, change.type === "reconcile" ? change.evidence.reference : undefined), (projection) => decide(projection, change, by))
 }
 
 export effect function readMany(request: ReadMany, release: Release) {

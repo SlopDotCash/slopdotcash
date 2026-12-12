@@ -14,7 +14,11 @@ failing step does to the others.
 
 A run takes its steps in a fixed order: synchronize the registry vaults,
 recover uncertain attempts, reconcile failed attempts, run the monthly
-coordinator, send the monthly commitments, and dispatch payments. A step
+coordinator, send the monthly commitments, dispatch payments, pay private
+security awards (a step that does nothing when no network is configured for
+them), record the finalized deposits of the ordinary vaults, and remind
+contributors of awards still waiting on them
+([reserved awards](../settlement/reservedAwardsFeed.md)). A step
 that fails, a single network or candidate within it included, records its
 failure and the run goes on to the next step; no failure skips a later step.
 After the last step the run reports every recorded failure together, and a
@@ -35,16 +39,18 @@ does for its jobs. The owner's decision is pending; the alternative is to
 allow overlapping runs as before.
 
 ```quint
-type RunStep = SyncVaults | RecoverUncertain | ReconcileFailed | Coordinate | CommitMonthly | Dispatch
+type RunStep = SyncVaults | RecoverUncertain | ReconcileFailed | Coordinate | CommitMonthly | Dispatch | PaySecurity
+  | RecordDeposits | RemindReserved
 type StepOutcome = StepSucceeded | StepFailed
 type RunPhase = Idle | Running | Reported
 type PaymentRun = { phase: RunPhase, runs: int, position: int, failures: List[RunStep], reportedFailures: int,
   overlapsRefused: int }
-pure val runOrder: List[RunStep] = List(SyncVaults, RecoverUncertain, ReconcileFailed, Coordinate, CommitMonthly, Dispatch)
-pure val stepCount = 6
+pure val runOrder: List[RunStep] = List(SyncVaults, RecoverUncertain, ReconcileFailed, Coordinate, CommitMonthly, Dispatch,
+  PaySecurity, RecordDeposits, RemindReserved)
+pure val stepCount = 9
 pure val initial: PaymentRun = { phase: Idle, runs: 0, position: 0, failures: List(), reportedFailures: 0,
   overlapsRefused: 0 }
-pure def currentStep(r: PaymentRun): RunStep = runOrder.nthOr(r.position, Dispatch)
+pure def currentStep(r: PaymentRun): RunStep = runOrder.nthOr(r.position, RemindReserved)
 pure def canBegin(r: PaymentRun): bool = r.phase != Running
 pure def begin(r: PaymentRun): PaymentRun = { ...r, phase: Running, runs: r.runs + 1, position: 0, failures: List(),
   reportedFailures: 0 }

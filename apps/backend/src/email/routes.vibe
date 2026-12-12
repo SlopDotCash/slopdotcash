@@ -184,7 +184,8 @@ effect function replayedOrLimited(githubId: string, requestKey: string, email: s
   const replay = try first(RequestRow, sql`SELECT email, activity_enabled, security_enabled FROM notification_email_verifications WHERE github_id = ${githubId} AND request_key = ${requestKey}`)
   if (replay !== undefined && replay.email === email && replay.activity_enabled === Number(activity) && replay.security_enabled === Number(security)) return try view(githubId, 202)
   if (replay !== undefined) return privateBare(rows.idempotencyConflict)
-  return privateBare(rows.verificationRateLimited, { retryAfter: try retryAfterOf(githubId, addressKey) })
+  const retryAfter = try retryAfterOf(githubId, addressKey)
+  return privateBare(rows.verificationRateLimited, { retryAfter }, { "retry-after": String(retryAfter) })
 }
 
 effect function requestRefused(error: Rejected, githubId: string, requestKey: string, email: string, activity: boolean, security: boolean, addressKey: string) {

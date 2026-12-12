@@ -35,6 +35,7 @@ export const reviewExclusionReasons = [
 ] as const
 export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missing", "incomplete", "stale", "unresolved", "assessed", "reverted", "revert"] as const
 export const externalPlatforms = ["discord", "web", "x", "youtube"] as const
+export const pullRequestOutcomeStates = ["open", "merged", "closed"] as const
 
 export schema GitHubActor { readonly id: string; readonly login: string; readonly avatarUrl: string; readonly url: string; readonly kind: string }
 
@@ -95,6 +96,10 @@ export schema TraceQualificationRecord {
   readonly pullRequestNodeId: string
   readonly traceSha256: string
   readonly finalizedAt: string
+  readonly endCommit?: string | null
+  readonly sessionStartedAt?: string | null
+  readonly sessionEndedAt?: string | null
+  readonly runCreatedAt?: string
 }
 
 export schema PublishedPenalty {
@@ -399,6 +404,19 @@ export schema PaymentReviewBasis {
 export schema PaymentReviewBasisOmitted { readonly policy: string; readonly effectiveAt: string; readonly reason: string }
 export schema WorkQueue { readonly issues: ReadonlyArray<WorkItem>; readonly pullRequests: ReadonlyArray<WorkItem> }
 
+export schema PullRequestOutcome {
+  readonly id: string
+  readonly repository: string
+  readonly number: number
+  readonly state: string
+  readonly openedAt: string
+  readonly outcomeAt: string | null
+  readonly actorId: string | null
+  readonly models: ReadonlyArray<string>
+  readonly clients: ReadonlyArray<string>
+  readonly signed: boolean
+}
+
 export schema LeaderboardSnapshot {
   readonly schemaVersion: string
   readonly repository: string | null
@@ -428,6 +446,7 @@ export schema LeaderboardSnapshot {
   readonly invalidAttributionMarkers: ReadonlyArray<InvalidAttributionMarker>
   readonly attributionCoverage: AttributionCoverage
   readonly workQueue: WorkQueue
+  readonly pullRequestOutcomes?: ReadonlyArray<PullRequestOutcome>
   readonly traceQualifications?: ReadonlyArray<TraceQualificationRecord>
 }
 

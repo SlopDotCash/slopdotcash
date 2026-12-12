@@ -1,6 +1,6 @@
 // spec/frontend/presentation.md, "Project tokens have one dollar prefix while native and approved stablecoin tickers have none"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, EVM_NATIVE_ASSET, isNetworkKey, type Network, NETWORKS, type ReferenceAsset, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET, isNetworkKey, type Network, type NetworkKey, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { type DecodedTicker, displayTicker, type TickerKind, type TickerView } from "../../gen/frontend__presentation.ts";
 
 export type AssetKind = "native" | "stablecoin" | "token";
@@ -12,6 +12,11 @@ export interface AssetTicker {
 
 export interface RewardAmountAsset extends AssetTicker {
   readonly decimals: number;
+}
+
+export interface NamedRewardAsset extends RewardAmountAsset {
+  readonly network: Chain;
+  readonly address: string;
 }
 
 export interface PaymentAsset {
@@ -35,6 +40,20 @@ export const CHAIN_NAMES = Object.freeze({
   solana: "Solana",
 } as const satisfies Record<Chain, string>);
 
+export const MAINNETS = Object.freeze({
+  base: "base-mainnet",
+  ethereum: "ethereum",
+  robinhood: "robinhood-mainnet",
+  solana: "solana-mainnet",
+} as const satisfies Record<Chain, NetworkKey>);
+
+export const SLOP_TOKEN = "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE";
+
+interface ListedAsset extends AssetTicker {
+  readonly address: string;
+  readonly decimals: number;
+}
+
 const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
   "base-mainnet": "Base",
   "base-sepolia": "Base Sepolia (test)",
@@ -50,7 +69,7 @@ const NETWORK_LABELS: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function networkLabel(network: string): string {
-  return NETWORK_LABELS[network] ?? network;
+  return Object.hasOwn(NETWORK_LABELS, network) ? NETWORK_LABELS[network] : network;
 }
 
 /** @throws {never} */
@@ -85,7 +104,9 @@ export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): str
 /** @throws {never} */
 export function formatRewardCapDisplay(display: string, asset?: AssetTicker): string {
   const ticker = asset && asset.kind !== "stablecoin" ? assetSymbol(asset) : undefined;
-  return ticker === undefined ? display : display.replace(/\S+$/u, () => ticker);
+  if (ticker === undefined) return display;
+  const trimmed = display.trimEnd();
+  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : display;
 }
 
 /** @throws {never} */
@@ -99,16 +120,29 @@ export function monthlyPoolLabel(reward: PoolCommitment, asset?: RewardAmountAss
   return monthlyPoolUnfunded(reward) ? `${cap} monthly · not funded` : `${formatRewardMinor(reward.committedMinor, asset)} funded · ${cap} monthly`;
 }
 
+function listedAssets(network: NetworkKey, assetAddress: string): readonly ListedAsset[] {
+  const policy: Network = NETWORKS[network];
+  const natives: readonly ListedAsset[] =
+    policy.family === "solana"
+      ? [{ kind: "native", address: SOLANA_NATIVE_ASSET, symbol: "SOL", decimals: 9 }]
+      : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
+  const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
+  const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
+  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
+}
+
 /** @throws {never} */
 export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsset): AssetTicker | undefined {
   if (!isNetworkKey(network)) return undefined;
-  const policy: Network = NETWORKS[network];
-  const assets: readonly ReferenceAsset[] = policy.assets;
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
-  const native = policy.family === "solana" ? { address: SOLANA_NATIVE_ASSET, symbol: "SOL", decimals: 9 } : { address: EVM_NATIVE_ASSET, symbol: "ETH", decimals: 18 };
-  if (assetDecimals === native.decimals && same(native.address)) return { kind: "native", symbol: native.symbol };
-  const reviewed = assets.find((asset) => asset.decimals === assetDecimals && same(asset.address));
-  return reviewed === undefined ? undefined : { kind: "stablecoin", symbol: reviewed.symbol };
+  const listed = listedAssets(network, assetAddress).find((asset) => asset.decimals === assetDecimals);
+  return listed === undefined ? undefined : { kind: listed.kind, symbol: listed.symbol };
+}
+
+/** @throws {never} */
+export function listedAsset(network: NetworkKey, assetAddress: string): PaymentAsset | undefined {
+  const [listed] = listedAssets(network, assetAddress);
+  return listed === undefined ? undefined : { network, assetAddress, assetDecimals: listed.decimals };
 }
 
 /** @throws {never} */
@@ -116,8 +150,16 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
   return knownAsset(payment)?.symbol;
 }
 
+function sameAssetAddress(network: string, left: string, right: string): boolean {
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+}
+
 /** @throws {RangeError} */
-export function formatAssetAmount(value: bigint, asset: PaymentAsset): string {
-  const label = knownAssetSymbol(asset) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
+  const namedSymbol =
+    named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
+      ? assetSymbol(named)
+      : undefined;
+  const label = knownAssetSymbol(asset) ?? namedSymbol ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }

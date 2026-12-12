@@ -6,10 +6,6 @@ const refuse = (event: SyntheticEvent) => {
   event.stopPropagation();
 };
 
-/**
- * The attributes of a control that may be disabled or busy. A busy control keeps its focus and name and says it is
- * busy; both refuse a click, and Enter and Space, which arrive as a click.
- */
 // spec/ui/controls.md, "A disabled or busy control refuses activation and stays named"
 export function controlState(disabled = false, busy = false) {
   const control = { disabled, busy, named: true };

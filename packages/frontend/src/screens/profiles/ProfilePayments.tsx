@@ -16,19 +16,12 @@ import { type CycleShare, moneyReceived, shownRecords } from "./profile.ts";
 import { profileCard, profileCardTitle } from "./ProfileActivity.tsx";
 
 export type ProfilePaymentsProps = {
-  /** The member's archived cycle rows, once the cycle index is read. */
   cycles: ReadonlyArray<CycleShare> | undefined;
-  /** The decimal GitHub id the payment records are kept under, when it is known. */
   githubId: string | undefined;
-  /** Direct transfers to the member. */
   direct: Shown<ReadonlyArray<DirectTransfer>>;
-  /** Finalized ordinary vault payments to the member. */
   vault: Shown<ReadonlyArray<PublicVaultPayment>>;
-  /** The listed name of a project, when the registry lists it. */
   nameOf: (projectId: string) => string | undefined;
-  /** Now, in milliseconds, against which a cycle's review window is judged. */
   nowMs: number;
-  /** The deployment tier; testnet payments count toward money received only on staging. */
   tier: Tier;
 };
 
@@ -139,7 +132,6 @@ function Notices({ direct, vault }: Pick<ProfilePaymentsProps, "direct" | "vault
   return null;
 }
 
-/** One record list keeping archived awards, direct transfers and vault payments distinct, with the money received over all time. */
 export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs, tier }: ProfilePaymentsProps) {
   const [showAll, setShowAll] = useState(false);
   const directRows = settled.has(direct.status) ? (direct.value ?? []) : undefined;

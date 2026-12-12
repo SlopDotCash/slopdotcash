@@ -71,7 +71,7 @@ function answered(response: Response, data: unknown, errors?: unknown): Response
   return new Response(JSON.stringify(errors === undefined ? { data } : { data, errors }), { status: response.status, headers: response.headers });
 }
 
-/** The fake has no Commit.repository field and does not resolve review nodes; this boundary fills both from its world. @throws {never} */
+/** @throws {never} */
 export function fetcherOf(world: Seeded): Fetcher {
   return {
     fetch: async (request) => {
@@ -118,7 +118,7 @@ export function requestsMatching(world: Seeded, name: string): number {
   return world.operations.filter((operation) => operation === name).length;
 }
 
-/** GitHub answers one commit's line statistics with SERVICE_UNAVAILABLE and a null node. @throws {never} */
+/** @throws {never} */
 export function statisticsUnavailableAt(fake: GitHubFake, index: number): void {
   fake.alterNext(/^POST \/graphql$/u, async (response) => {
     const payload = (await response.json()) as { data: { nodes: unknown[] } & Record<string, unknown> };

@@ -5,7 +5,7 @@ export type Tier = "production" | "staging" | "local"
 
 const tiers: ReadonlyArray<Tier> = ["production", "staging", "local"]
 const githubId = /^[1-9][0-9]{0,19}$/u
-const loopback = /^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}$/u
+const loopback = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})$/u
 const localDevelopment = /^http:\/\/(?:localhost|127\.0\.0\.1):([1-9][0-9]{3,4})$/u
 
 export effect function idList(name: string, text: string | undefined) {
@@ -74,7 +74,8 @@ export function deploymentOrigins(tier: PublicTier): Origins {
 }
 
 export function loopbackOrigin(origin: string | undefined) {
-  return origin !== undefined && loopback.test(origin)
+  const port = origin === undefined ? undefined : loopback.exec(origin)?.[1]
+  return port !== undefined && Number(port) <= 65_535
 }
 
 export const productionBeaconTag = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"230b277fc6fe4a279c8b06cf7e569719","spa":true,"send":{"to":"/cdn-cgi/rum"}}'></script>`

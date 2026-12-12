@@ -12,6 +12,7 @@ const capabilityPattern = /^[A-Za-z0-9_-]{40,128}$/u;
 const assertionPattern = /^[A-Za-z0-9._~-]{32,2048}$/u;
 const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
 const digestPattern = /^sha-256=([a-f0-9]{64})$/u;
+const httpsAddressPattern = /^https:\/\/[^/\\\s]/iu;
 const contentTypes: ReadonlyArray<TraceContentType> = ["text/plain", "application/x-ndjson"];
 
 /** @throws {never} */
@@ -62,7 +63,7 @@ export function validIsoTimestamp(value: unknown): value is string {
 
 /** @throws {never} */
 export function validGithubUrl(value: unknown): value is string {
-  if (typeof value !== "string" || !URL.canParse(value)) return false;
+  if (typeof value !== "string" || !httpsAddressPattern.test(value) || !URL.canParse(value)) return false;
   const authority = value.replace(/[\t\n\r]/gu, "").replace(/^[^:]*:[/\\]*/u, "").split(/[/?#\\]/u, 1)[0] ?? "";
   if (authority.includes("@")) return false;
   const url = new URL(value);

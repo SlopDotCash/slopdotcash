@@ -3,10 +3,11 @@ import type { D1 } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { type ProgramChange, ProgramRefused, SecurityProgramFunds, SecurityProgramPublication } from "@repo/ports/security"
 import type { Event, Offer, Program } from "../../gen/security__program.ts"
-import { Rejected, apply, fundedEnough, fundingObserver, offerShapeValid } from "../../gen/security__program.effect.vibe"
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
+import { Rejected, apply, feeModeKept, fundedEnough, fundingObserver, offerShapeValid } from "../../gen/security__program.effect.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { type OwnerVerdict, ownerVerdict } from "./kernel.ts"
-import { type Json, type ManifestContext, canonical, fundingEvidence, isFullAwardSplit, offerOf, ownerChangeOf, securityBountyProblem } from "./manifest.ts"
+import { type Json, type ManifestContext, canonical, fundingEvidence, offerOf, ownerChangeOf, securityBountyProblem, splitKindOf } from "./manifest.ts"
 import { programFunds } from "./funds.vibe"
 import { programOf } from "./store.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -28,11 +29,16 @@ const ownerRefusals = {
   FundingUnavailable: { kind: "FundingUnavailable", message: "Opening requires available funds in a verified bounty vault with a current finalized balance" },
 } as const satisfies Readonly<Record<Exclude<OwnerVerdict, "Allowed">, Refusal>>
 
+const newSplitMessage = `A new bounty pays the researcher the whole award and charges its sponsor Slop's ${securityFeeOnTopBasisPoints / 100}% security fee on top`
+
 const newProgramRefusals = {
   setup: { kind: "InvalidManifest", message: "A new security bounty must pledge funding without an unverified vault; only an after-approval offer can open during setup" },
-  split: { kind: "NewSplitRestricted", message: "A new bounty uses the 75/25 researcher/Slop split; an admin must approve any full-award exception" },
+  split: { kind: "NewSplitRestricted", message: newSplitMessage },
+  feeMode: { kind: "SplitRestricted", message: "A bounty keeps whether it charges the security fee on top; existing reports and awards keep their terms" },
   contacts: { kind: "ContactsRestrictedNew", message: "A new bounty names its signed-in creator as its private-case contact and sponsor; verified owners can manage contacts after setup" },
 } as const satisfies Readonly<Record<string, Refusal>>
+
+const returnedToDraft: Refusal = { kind: "InvalidManifest", message: "A published bounty program cannot return to draft; close it instead" }
 
 const pledged: Json = { state: "pledged" }
 
@@ -86,6 +92,7 @@ effect function stepped(program: Program, event: Event, by: number) {
 }
 
 function publishRefusal(program: Program, offer: Offer): Refusal {
+  if (!feeModeKept(program, offer)) return program.feeOnTop && program.revision === 0 ? newProgramRefusals.split : newProgramRefusals.feeMode
   if (!offerShapeValid(program, offer, program.revision + 1)) return offer.split === "FullAward" ? ownerRefusals.SplitRestricted : { kind: "InvalidManifest", message: "project.securityBounty is invalid" }
   if (!fundedEnough(program, offer) || (offer.status === "Open" && offer.policy === "Prefunded")) return ownerRefusals.FundingUnavailable
   return { kind: "InvalidManifest", message: "project.securityBounty is invalid" }
@@ -93,7 +100,11 @@ function publishRefusal(program: Program, offer: Offer): Refusal {
 
 effect function recorded(program: Program, change: ProgramChange, terms: Terms, administrator: boolean, nowMs: number) {
   const offer = offerOf(terms)
-  if (offer.status === "Unpublished") return { securityBounty: terms }
+  if (!feeModeKept(program, offer)) try refuse(publishRefusal(program, offer))
+  if (offer.status === "Unpublished") {
+    if (program.revision > 0) try refuse(returnedToDraft)
+    return { securityBounty: terms }
+  }
   const by = githubNumber(change.actor.githubId)
   const approved = offer.split === "FullAward" && administrator ? (try stepped(program, { type: "approveFullSplit" }, by)) ?? program : program
   const owner = { actor: by, project: change.projectId, projectRevision: approved.projectRevision }
@@ -107,7 +118,7 @@ effect function created(change: ProgramChange, after: Terms, status: unknown, ad
   try valid(terms, contextOf(change.next, undefined))
   const opens = status === "paused" || status === "pending-approval" || (status === "open" && member(after, "fundingPolicy") === "after-approval")
   if (!opens || member(member(after, "funding"), "state") !== "pledged" || deploymentCount(after) > 0) try refuse(newProgramRefusals.setup)
-  if (isFullAwardSplit(member(after, "split"))) try refuse(newProgramRefusals.split)
+  if (splitKindOf(member(after, "split")) !== "FeeOnTop") try refuse(newProgramRefusals.split)
   const login = change.actor.login.toLowerCase()
   const sponsor = member(member(after, "sponsor"), "githubId")
   const others = people(after).some((person) => member(person, "githubId") !== change.actor.githubId || String(member(person, "githubLogin")).toLowerCase() !== login)
@@ -155,9 +166,20 @@ effect function publish(change: ProgramChange) {
   return change.creating ? try created(change, after, status, administrator, nowMs) : try revised(change, after, status, administrator, nowMs)
 }
 
+effect function keepsFeeMode(projectId: string, next: unknown) {
+  const after = member(next, "securityBounty")
+  if (after === undefined) return
+  const history = try programOf(projectId)
+  if (canonical(after) === canonical(history.terms)) return
+  const offer = offerOf(after)
+  if (!feeModeKept(history.program, offer)) try refuse(publishRefusal(history.program, offer))
+  if (offer.status === "Unpublished" && history.program.revision > 0) try refuse(returnedToDraft)
+}
+
 export const SecurityProgramPublicationLive = Layer.effect(SecurityProgramPublication, effect {
   const services = try Effect.context<D1 | Roles | SecurityProgramFunds>()
   return {
     publish: (change) => Effect.provide(publish(change), services),
+    keepsFeeMode: (change) => Effect.provide(keepsFeeMode(change.projectId, change.next), services),
   } satisfies SecurityProgramPublication.Shape
 })

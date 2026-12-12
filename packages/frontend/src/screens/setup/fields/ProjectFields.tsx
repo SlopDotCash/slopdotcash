@@ -45,7 +45,6 @@ export type TextFieldProps = {
   type?: "text" | "url" | "datetime-local";
 };
 
-/** A text field whose control, error and hint keep the ids `field-<name>`, `field-<name>-error` and `field-<name>-hint`. */
 export function TextField({ label, name, value, onChange, error, hint, multiline = false, inputMode, placeholder, type = "text" }: TextFieldProps) {
   const { control, messages } = description(name, error, hint);
   return (
@@ -74,7 +73,6 @@ export type SelectFieldProps = {
   loading?: string;
 };
 
-/** A choice from a list, with the same stable ids as `TextField`; while its choices load, a field-shaped placeholder named by `loading` stands in. */
 export function SelectField({ label, name, value, options, onChange, error, disabled = false, loading }: SelectFieldProps) {
   const { control, messages } = description(name, error, undefined);
   return (
@@ -107,13 +105,11 @@ export type ChoiceFieldProps = {
   error?: string;
 };
 
-/** One choice among a few, all visible; the group keeps the id `field-<name>`. */
 export function ChoiceField({ label, name, value, options, onChange, error }: ChoiceFieldProps) {
   const choices: RadioOption[] = options.map(([option, text]) => ({ value: option, label: text }));
   return <RadioGroup id={fieldId(name)} name={name} legend={label} options={choices} value={value} error={error} onValueChange={onChange} />;
 }
 
-/** Moves focus to a field by its name: the control itself, or the first control of a group. */
 export function focusField(name: string): void {
   const target = document.getElementById(fieldId(name));
   const control = target?.matches("input, select, textarea, button, a") ? target : target?.querySelector<HTMLElement>("input, select, textarea, button, [role=radio]");

@@ -5,12 +5,12 @@ export const audienceParameter = "audience";
 
 export const journeys: ReadonlyArray<HomeAudience> = ["Contributor", "Maintainer"];
 
-/** The journey an address names by its `audience` query parameter. @throws {never} */
+/** @throws {never} */
 export function journeyOf(address: URL): HomeAudience {
   return audienceOf(address.searchParams.get(audienceParameter) ?? "");
 }
 
-/** The same address with only `audience` set for the journey, or removed for the Contributor journey; other parameters and the fragment stay. @throws {never} */
+/** @throws {never} */
 export function journeyAddress(address: URL, journey: HomeAudience): URL {
   const next = new URL(address);
   const query = audienceQuery(journey);

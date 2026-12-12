@@ -25,7 +25,7 @@ import { replayReview } from "../corrections/reviewed/replay/review.vibe"
 import { replayUsage } from "../corrections/reviewed/replay/run.vibe"
 import { phased, reviewedServices } from "../corrections/reviewed/replay/services.vibe"
 import { type VerifiedClosedReviews, assertRemovedMergeGroupsPreserved } from "../corrections/reviewed/replay/value.vibe"
-import { type OwnerAuthorityStep, enforcementGeneration, historicalStatements, recordHistorical, verifyCarrierTips, verifyHistoricalAcceptedSquashes, verifyHistoricalCensus, verifyHistoricalDuplicateAcceptanceOrder, verifyHistoricalIdenticalAcceptedChanges, verifyHistoricalProtection, verifyHistoricalValueRecords, verifyOwnerAuthority, verifyRecipientAccounts, verifyUnchangedBaseline } from "../corrections/reviewed/verify.vibe"
+import { type OwnerAuthorityFailure, type OwnerAuthorityStep, enforcementGeneration, historicalStatements, recordHistorical, verifyCarrierTips, verifyHistoricalAcceptedSquashes, verifyHistoricalCensus, verifyHistoricalDuplicateAcceptanceOrder, verifyHistoricalIdenticalAcceptedChanges, verifyHistoricalProtection, verifyHistoricalValueRecords, verifyOwnerAuthority, verifyRecipientAccounts, verifyUnchangedBaseline } from "../corrections/reviewed/verify.vibe"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -39,7 +39,7 @@ type AuthorityPhase = "owner authority verification" | "apply authority recheck"
 export type PublicationPhase =
   | AuditPhase
   | AuthorityPhase
-  | `${AuthorityPhase} (${OwnerAuthorityStep | "App settings"}${"" | `, HTTP ${number}`})`
+  | `${AuthorityPhase} (${OwnerAuthorityStep | "App settings"}${"" | `, ${OwnerAuthorityFailure}`}${"" | `, HTTP ${number}`}${"" | `, retry at ${string}`})`
   | "trusted invocation"
   | "private packet read"
   | "reviewed packet validation"
@@ -130,8 +130,11 @@ effect function ownerReader() {
 }
 
 function authorityPhase(setPhase: (phase: PublicationPhase) => void, phase: AuthorityPhase) {
-  return (step: OwnerAuthorityStep, status?: number) => {
-    setPhase(status === undefined ? `${phase} (${step})` : `${phase} (${step}, HTTP ${status})`)
+  return (step: OwnerAuthorityStep, status?: number, failure?: OwnerAuthorityFailure, retryAt?: string) => {
+    const category = failure === undefined ? "" : `, ${failure}` as const
+    const http = status === undefined ? "" : `, HTTP ${status}` as const
+    const retry = retryAt === undefined ? "" : `, retry at ${retryAt}` as const
+    setPhase(`${phase} (${step}${category}${http}${retry})`)
   }
 }
 
@@ -146,7 +149,15 @@ effect function retainedActors(packet: HistoricalPacket, baseline: Journal) {
 effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) => void, invocation: Invocation,
   verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>, verifyNativeDistinct?: VerifyNativeDistinctCarrier<D, T>) {
   setPhase("main source verification")
-  try exactMainHead("Historical publication source changed")
+  const verifyMain = () => exactMainHead("Historical publication source changed")
+  try verifyMain()
+  const authorityRetry = {
+    wait: (millis: number) => sleep(Duration.millis(millis)),
+    verifyMain: () => effect {
+      setPhase("main source verification")
+      try verifyMain()
+    },
+  }
   setPhase("private packet read")
   const read = try privatePacket()
   setPhase("reviewed packet validation")
@@ -158,7 +169,7 @@ effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) 
   const registry = try readRegistry(invocation.registryPath)
   setPhase("owner authority verification (App settings)")
   try ownerReader()
-  try verifyOwnerAuthority(packet, project.manifest, authorityPhase(setPhase, "owner authority verification"))
+  try verifyOwnerAuthority(packet, project.manifest, authorityPhase(setPhase, "owner authority verification"), authorityRetry)
   setPhase("historical census verification")
   try verifyHistoricalCensus(packet)
   setPhase("duplicate acceptance order verification")
@@ -235,8 +246,8 @@ effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) 
     try recordHistorical(prepared, candidate, {
       verifyAuthority: () => effect {
         setPhase("apply authority recheck")
-        try exactMainHead("Historical publication source changed")
-        try verifyOwnerAuthority(packet, project.manifest, authorityPhase(setPhase, "apply authority recheck"))
+        try verifyMain()
+        try verifyOwnerAuthority(packet, project.manifest, authorityPhase(setPhase, "apply authority recheck"), authorityRetry)
         setPhase("apply authority recheck")
         try verifyHistoricalProtection(packet)
         try verifyCarrierTips(packet, identical)
@@ -246,6 +257,7 @@ effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) 
           { baselineDigest, revisions: currentBaseline.revisions }, verifyNativeDistinct)
         try require(JSON.stringify([...currentNativeCarriers]) === JSON.stringify([...verifiedNativeCarriers]), "Native recipient evidence changed before import")
         for (const check of beforeImport) try check
+        try verifyMain()
         setPhase("protected import and readback")
       },
       loadPublic: publishedJournal,

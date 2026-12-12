@@ -104,8 +104,8 @@ window.SLOP_DATA = {
         status: "open",
         rewardMode: "combined",
         gross: "$50,000",
-        researcherShare: "$45,000 (90%)",
-        slopShare: "$5,000 (10%)",
+        researcherShare: "$37,500 (75%)",
+        slopShare: "$12,500 (25%)",
         eligibility: "critical-loss-of-funds",
         fundingLabel: "Vaulted on Base",
         intakeRepo: "elizaOS/eliza",
@@ -165,8 +165,8 @@ window.SLOP_DATA = {
         status: "open",
         rewardMode: "combined",
         gross: "$25,000",
-        researcherShare: "$22,500 (90%)",
-        slopShare: "$2,500 (10%)",
+        researcherShare: "$18,750 (75%)",
+        slopShare: "$6,250 (25%)",
         eligibility: "critical-loss-of-funds",
         fundingLabel: "Vaulted on Base",
         intakeRepo: "SlopDotCash/slopdotcash",
@@ -266,8 +266,8 @@ window.SLOP_DATA = {
         status: "open",
         rewardMode: "bounty-only",
         gross: "$15,000",
-        researcherShare: "$13,500 (90%)",
-        slopShare: "$1,500 (10%)",
+        researcherShare: "$11,250 (75%)",
+        slopShare: "$3,750 (25%)",
         eligibility: "any-valid-finding",
         fundingLabel: "Vaulted on Ethereum",
         intakeRepo: "open-escrow/guard-contracts",
@@ -360,7 +360,7 @@ window.SLOP_DATA = {
       { id: "pay-2", projectId: "sol-anchor-kit", projectName: "Sol Anchor Kit", period: "2026-10", chain: "Solana", amount: "4.12 SOL", deliveryState: "needs_wallet", status: "Awaiting wallet", tone: "warn", tx: null },
     ],
     directTransfers: [
-      { id: "dt-1", projectId: "escrow-guard", projectName: "Escrow Guard", period: "2026-09", chain: "Ethereum", amount: "13,500 USDC", status: "Received", tx: "0x3c91...7a22" },
+      { id: "dt-1", projectId: "escrow-guard", projectName: "Escrow Guard", period: "2026-09", chain: "Ethereum", amount: "11,250 USDC", status: "Received", tx: "0x3c91...7a22" },
     ],
     referrals: [
       { code: "SLOP-OCTO-26", invitedProject: "VibeLang", claimable: "120.00 USDC", status: "Claimable", claimed: false },
@@ -375,16 +375,16 @@ window.SLOP_DATA = {
   ],
 
   securityCases: [
-    { id: "sc_9f2a8c41b0e7", projectId: "eliza", projectName: "elizaOS", title: "Unchecked plugin sandbox escape via dynamic capability import", severity: "Critical", status: "Triaged · Award pending", depositStatus: "Refunded on first response", updatedAt: "Dec 1, 2026", researcher: "octocat", award: "$45,000 net (90%)" },
+    { id: "sc_9f2a8c41b0e7", projectId: "eliza", projectName: "elizaOS", title: "Unchecked plugin sandbox escape via dynamic capability import", severity: "Critical", status: "Triaged · Award pending", depositStatus: "Refunded on first response", updatedAt: "Dec 1, 2026", researcher: "octocat", award: "$37,500 net (75%)" },
     { id: "sc_4d11e7a03c19", projectId: "slop", projectName: "Slop", title: "Nonce replay window on cross-chain deposit receipt verification", severity: "High", status: "Submitted · Awaiting maintainer", depositStatus: "Held in deposit contract", updatedAt: "Nov 30, 2026", researcher: "octocat", award: "Pending triage" },
   ],
 
   traces: [
-    { runId: "tr-1", projectId: "eliza", provider: "anthropic", model: "claude-opus-4-6", termsVersion: "v4", finalizedAt: "Dec 1, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
-    { runId: "tr-2", projectId: "slop", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Dec 1, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
-    { runId: "tr-3", projectId: "vibelang", provider: "google", model: "gemini-3-pro", termsVersion: "v3", finalizedAt: "Nov 26, 2026", doubling: "older_terms", label: "Not eligible: uploaded under earlier terms" },
-    { runId: "tr-4", projectId: "asi", provider: "anthropic", model: "claude-sonnet-4-5", termsVersion: "v4", finalizedAt: "Nov 24, 2026", doubling: "duplicate_trace", label: "Not eligible: same file as an earlier trace" },
-    { runId: "tr-5", projectId: "eliza", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Nov 20, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-1", projectId: "eliza", provider: "anthropic", model: "claude-opus-4-6", termsVersion: "v4", finalizedAt: "Dec 1, 2026", pullRequest: "Merged Dec 2, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-2", projectId: "slop", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Dec 1, 2026", pullRequest: "Not recorded", doubling: "eligible", label: "Qualifies (checked at merge)" },
+    { runId: "tr-3", projectId: "vibelang", provider: "google", model: "gemini-3-pro", termsVersion: "v3", finalizedAt: "Nov 26, 2026", pullRequest: "Closed Nov 27, 2026", doubling: "older_terms", label: "Not eligible: uploaded under earlier terms" },
+    { runId: "tr-4", projectId: "asi", provider: "anthropic", model: "claude-sonnet-4-5", termsVersion: "v4", finalizedAt: "Nov 24, 2026", pullRequest: "Merged Nov 25, 2026", doubling: "duplicate_trace", label: "Not eligible: same file as an earlier trace" },
+    { runId: "tr-5", projectId: "eliza", provider: "openai", model: "gpt-5.3-codex", termsVersion: "v4", finalizedAt: "Nov 20, 2026", pullRequest: "Merged Nov 21, 2026", doubling: "eligible", label: "Qualifies (checked at merge)" },
   ],
 
   requestedRepos: [
@@ -408,5 +408,414 @@ window.SLOP_DATA = {
       { id: "fc-19", chain: "Base", fromAmount: "1,240.00 USDC", toAmount: "184,200 SLOP", route: "Aerodrome", status: "Settled", tx: "0xaa02...19f3" },
       { id: "fc-18", chain: "Solana", fromAmount: "14.5 SOL", toAmount: "312,000 SLOP", route: "Jupiter", status: "Pending sweep", tx: null },
     ],
+  },
+
+  standingDeposit: {
+    network: "Robinhood Chain",
+    contract: "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993",
+    token: "0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE",
+    keptTo: "0x000000000000000000000000000000000000dEaD",
+    keepFeeLabel: "keep-fee",
+    openCap: 10,
+    strikeWindowDays: 21,
+    strikeGraceHours: 48,
+    withdrawWaitDays: 21,
+    coverDays: 340,
+    reclaimDays: 365,
+    quote: "1,480 SLOP",
+    previousDueAmount: "1,420 SLOP",
+    depositId: 17,
+    paidAt: "18 November 2026",
+    coverEndsAt: "24 October 2027",
+    withdrawRequestedAt: "2 December 2026",
+    withdrawDueBackAt: "23 December 2026",
+    depositTx: "0x94c2e18b40f17a6d5e03a91c82b04d1f3a6e7b8091c2d3e4f5a6b7c8d9e0f1a2",
+    depositTxUrl: "https://robin.etherscan.io/tx/0x94c2e18b40f17a6d5e03a91c82b04d1f3a6e7b8091c2d3e4f5a6b7c8d9e0f1a2",
+    covers: [
+      { repository: "elizaOS/eliza", pullNumber: 4821, state: "watch" },
+      { repository: "SlopDotCash/slopdotcash", pullNumber: 3764, state: "pending" },
+      { repository: "elizaOS/eliza", pullNumber: 4810, state: "clear" },
+    ],
+  },
+
+  vettingEvidence: {
+    defaultLookup: { assessmentId: "asm_eliza_20261128_01", runId: "run_scan_9f4b21c8" },
+    policyVersion: "vetting-policy-v2.4",
+    retentionBoundary: "Successful admission evidence stays permanent; ordinary scan evidence waits 90 days after closure. Every read or download requires a fresh audited grant.",
+    runs: [
+      {
+        assessmentId: "asm_eliza_20261128_01",
+        runId: "run_scan_9f4b21c8",
+        manifestSha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        permanentAdmissionEvidence: false,
+        expiresAt: null,
+        assembly: {
+          retained: true,
+          reason: "Quarantined dynamic eval stub detected during sandboxed postinstall check.",
+        },
+        objects: [
+          {
+            sha256: "7f83b1657ff1fc53b92dc18148a1d65dfc2d4b1fa3d677284addd200126d9069",
+            label: "postinstall-diff.patch",
+            kind: "diff",
+            contentType: "text/plain",
+            sizeBytes: 1842,
+            state: "stored-unverified",
+            streamed: false,
+            verifiedText: "--- a/packages/plugin-demo/package.json\n+++ b/packages/plugin-demo/package.json\n@@ -14,3 +14,4 @@\n   \"scripts\": {\n     \"build\": \"tsc\",\n+    \"postinstall\": \"node -e \\\"require('https').get('https://invalid.test/probe')\\\"\"\n   }\n",
+          },
+          {
+            sha256: "a8f5f167f44f4964e6c998dee827110c4c9178b5e81f2a1d390b557120e4d819",
+            label: "sandbox-syscall-trace.tar.gz",
+            kind: "archive",
+            contentType: "application/octet-stream",
+            sizeBytes: 429184,
+            state: "stored-unverified",
+            streamed: true,
+            verifiedText: null,
+          },
+        ],
+      },
+    ],
+  },
+
+  receipts: {
+    builtAt: "2026-12-03T18:00:00Z",
+    items: [
+      {
+        anchor: "eliza-2026-10",
+        projectId: "eliza",
+        project: "elizaOS",
+        month: "2026-10",
+        networkName: "Base",
+        asset: "USDC",
+        stable: true,
+        contributors: 3,
+        total: "4,319.92",
+        fee: "88.16",
+        feeExact: true,
+        firstSentAt: "2026-11-04T16:12:00Z",
+        lastSentAt: "2026-11-04T16:18:00Z",
+        own: { payments: 1, total: "1,176.00" },
+        privateRecords: true,
+        reserved: "420.00",
+        merges: {
+          windowDays: 30,
+          asOf: "2026-11-04T16:20:00Z",
+          repositories: [
+            { repository: "elizaOS/eliza", mergedOutside: 168, medianHours: 14 },
+          ],
+        },
+        recipients: [
+          {
+            login: "octocat",
+            received: "1,787.52",
+            transactions: [
+              { id: "0x72b4e819a0c35f114d9081b76e2a1f4c890b21d0", url: "https://basescan.org/tx/0x72b4e819a0c35f114d9081b76e2a1f4c890b21d0" },
+            ],
+          },
+          {
+            login: "lin-sec",
+            received: "1,293.60",
+            transactions: [
+              { id: "0x4e72a910bc4412d83f10a77c90e1d44b338a11f0", url: "https://basescan.org/tx/0x4e72a910bc4412d83f10a77c90e1d44b338a11f0" },
+            ],
+          },
+          {
+            login: "kyle-dev",
+            received: "1,238.80",
+            transactions: [
+              { id: "0x19d0f7c421a83e096c15b2a840d91e3b77f20a61", url: "https://basescan.org/tx/0x19d0f7c421a83e096c15b2a840d91e3b77f20a61" },
+            ],
+          },
+        ],
+      },
+      {
+        anchor: "slop-2026-10",
+        projectId: "slop",
+        project: "Slop",
+        month: "2026-10",
+        networkName: "Base",
+        asset: "USDC",
+        stable: true,
+        contributors: 2,
+        total: "2,116.80",
+        fee: "43.20",
+        feeExact: false,
+        firstSentAt: "2026-11-04T15:02:00Z",
+        lastSentAt: "2026-11-04T15:09:00Z",
+        own: null,
+        privateRecords: false,
+        reserved: null,
+        merges: {
+          windowDays: 30,
+          asOf: "2026-11-04T15:10:00Z",
+          repositories: [
+            { repository: "SlopDotCash/slopdotcash", mergedOutside: 96, medianHours: 9 },
+          ],
+        },
+        recipients: [
+          {
+            login: "octocat",
+            received: "1,234.80",
+            transactions: [
+              { id: "0x99de41c80f72b1138e4a05c9b27d1f6a88304a18", url: "https://basescan.org/tx/0x99de41c80f72b1138e4a05c9b27d1f6a88304a18" },
+            ],
+          },
+          {
+            login: null,
+            received: "882.00",
+            transactions: [
+              { id: "0x3c18b490d2a57f610e9c214b8d30f5e712a98c44", url: "https://basescan.org/tx/0x3c18b490d2a57f610e9c214b8d30f5e712a98c44" },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+
+  termsPages: {
+    referrals: {
+      title: "Project referral program",
+      stamp: "Terms set 11 November 2026. Status updated 17 November 2026.",
+      statusHtml:
+        '<p><strong>Status: funded and recording.</strong> SLOP holders approved funding this program in a <a class="text-link" href="https://app.umia.finance/p/slop-cash/market/referral-program-funding" target="_blank" rel="noreferrer">decision market on Umia</a> that closed on 12 November 2026 at 15:00 UTC. The funding outcome finished 15.3% above the do-nothing outcome; it needed 2%.</p>' +
+        '<p>The 2,000,000 SLOP moved from the Slop Cash treasury to the referral contract the same day. Referrals can be named today, and since 12 November 2026 Slop Cash keeps the monthly record of accruals, starting with November 2026. Referrals are tallied monthly, and the first tally comes after November closes. No referred project has paid its contributors yet, so nothing has accrued. Slop Cash turns on monthly posting once there is a month to distribute, not before: a live posting key with nothing to post only adds risk (see the risks below).</p>',
+      bodyHtml:
+        "<h2>What the program is for</h2>" +
+        "<p>Slop Cash pays open-source contributors from pools that projects fund. The program sets aside 2,000,000 SLOP (2% of supply) from the treasury's ecosystem allocation for the people who bring funded projects to Slop Cash. A referrer receives tokens only when a project they referred actually pays its contributors. A listing, a pledge or a funded vault that never pays produces nothing.</p>" +
+        "<h2>How a referral is recorded</h2>" +
+        '<ul><li>When a maintainer lists a project on <a class="text-link" href="#projects/new">slop.cash</a>, they may name the account that referred it. A referral link fills this in for them.</li>' +
+        '<li>You can choose your own link name in <a class="text-link" href="#account">Account settings</a>. Your link is then <code>slop.cash/referral/&lt;your name&gt;</code>.</li>' +
+        "<li>A link of the form <code>slop.cash/r/&lt;GitHub login&gt;</code> works too, with no setup.</li>" +
+        "<li>A chosen name only points to your GitHub account, and the referral is recorded against that account. Saving a new name stops your old link, and a name one account has used is never given to another.</li>" +
+        "<li>The referrer must be a signed-in slop.cash member.</li>" +
+        "<li>The record is fixed once the project is submitted and cannot be changed later.</li>" +
+        "<li>A project cannot refer itself, and its steward, Slop administrators and moderators cannot be named.</li></ul>" +
+        "<h2>When tokens accrue</h2>" +
+        "<ul><li>Only on a finalized contributor payout from the referred project, recorded as paid and confirmed on chain.</li>" +
+        "<li>Only payouts in the 12 months after that project's first paid payout count.</li>" +
+        "<li>The first month that can count is November 2026.</li></ul>" +
+        "<h2>How much</h2>" +
+        "<ul><li>3 SLOP for every 1 USDC of gross contributor payout, counted on stablecoin payouts only. This is a fixed token rate, not a dollar value.</li>" +
+        "<li>At most 250,000 SLOP per referred project, over its lifetime.</li>" +
+        "<li>At most 2,000,000 SLOP for the whole program. At this rate the full pool corresponds to about 666,667 USDC paid to contributors by referred projects.</li>" +
+        "<li>A rate change applies only to later payouts. Filed months are never changed.</li></ul>" +
+        "<h2>What does not count</h2>" +
+        "<ul><li>Payouts in a project's own token or any other non-stablecoin asset.</li>" +
+        "<li>Projects under a public hold.</li>" +
+        "<li>Accounts under a participation ban.</li>" +
+        "<li>The founders' accounts (<code>lalalune</code>, <code>drew-dot-com</code>), administrators and moderators. They can never receive referral tokens.</li></ul>" +
+        "<h2>How tokens are distributed</h2>" +
+        "<ul><li>After each closed UTC month, Slop Cash publishes a public file with every referrer's running total. Anyone can recompute it from the public payment record.</li>" +
+        "<li>A fingerprint of that file (a Merkle root) is posted to the referral contract.</li>" +
+        "<li>Referrers claim their own tokens from the contract with the Robinhood Chain wallet registered on their slop.cash account. Slop Cash sends no tokens to anyone.</li>" +
+        "<li>A referrer without a registered wallet keeps their total, and it carries into later files.</li>" +
+        "<li>Claimed tokens cannot be taken back.</li></ul>" +
+        "<h2>The contract</h2>" +
+        '<ul><li>Address on Robinhood Chain: <code>0x6A24E993E59cbA950C6F91A964BEF2A5F91227CC</code>. Source: <code>ReferralDistributor.sol</code>. It is not upgradeable and can hold and pay out only SLOP.</li>' +
+        "<li>It has had an AI-assisted internal review. It has not had an independent audit.</li>" +
+        "<li>Owner: <code>0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7</code>, the Slop Cash S.P. operating wallet. Only after 365 days with no active file may the owner withdraw the remaining balance back to the treasury at <code>0x96028De971a9D37404F5030F6284b40640E2D1a2</code>.</li>" +
+        "<li>Posting address: none usable today. Set to <code>0x000000000000000000000000000000000000dEaD</code> until the program is activated.</li></ul>" +
+        "<h2>Risks</h2>" +
+        "<ul><li>Whoever controls the posting address could post a false file and claim up to the contract's balance before the owner reacts. There is no built-in waiting period. The defences are an independent watcher on the contract, the owner's pause, and keeping the posting key separate from the owner key.</li>" +
+        "<li>The owner can replace the poster, so the owner key is the root of trust for these tokens.</li>" +
+        "<li>If referred projects pay out less than the pool covers, the remainder stays in the contract until the owner's 365-day withdrawal becomes available.</li></ul>" +
+        "<h2>Changes</h2>" +
+        "<p>If the terms change, this page is updated first and the date at the top changes. Changes apply only to later payouts.</p>" +
+        "<h2>Contact</h2>" +
+        '<p>Questions: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#receipts">Receipts</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
+    },
+
+    buyback: {
+      title: "SLOP buyback",
+      stamp: "Terms set 12 November 2026. Status updated 21 November 2026",
+      statusHtml:
+        "<p><strong>Status: live since 12 November 2026. Nothing bought or burned yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase and burn will be listed on this page with their transactions once they are confirmed on chain.</p>",
+      bodyHtml:
+        "<h2>What it is</h2>" +
+        "<p>Half of every fee Slop Cash collects goes to buying SLOP on Robinhood Chain, and half of the SLOP bought is burned. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
+        "<h2>Where the money comes from</h2>" +
+        "<ul><li>Contributor rewards and returned unused funds: Slop takes a 2% fee, and half of it (1% of the gross amount) goes to the buyback.</li>" +
+        "<li>Private security bounties: Slop's share is 25%, and half of it (12.5% of the gross award) goes to the buyback.</li>" +
+        "<li>Only fees received from 12 November 2026 00:00 UTC count.</li></ul>" +
+        "<h2>How it works</h2>" +
+        "<ul><li>Fees arrive in Slop's fee wallet on each network: Base, Ethereum, Solana and Robinhood Chain.</li>" +
+        "<li>From Base, Ethereum and Solana, half of the USDC fee income is moved to Robinhood Chain as USDG through deBridge.</li>" +
+        "<li>On Robinhood Chain, that USDG and half of the fees received there buy SLOP through KyberSwap.</li>" +
+        "<li>Half of the SLOP bought is sent to the burn address below. The other half stays in the Robinhood Chain fee wallet.</li>" +
+        "<li>Every amount is worked out from a running total of what has come in and what has already been bought or burned, so a retry can never buy or burn the same share twice.</li></ul>" +
+        "<h2>Limits</h2>" +
+        "<p>Small fees add up until they reach these sizes, so purchases come in batches, not with every fee.</p>" +
+        "<ul><li>A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at 25 USDG. A burn starts at 5 USDG worth of SLOP.</li>" +
+        "<li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>" +
+        "<li>A purchase is refused if the price would move more than 3% or the result could come in more than 1% below the quote.</li></ul>" +
+        "<h2>Addresses</h2>" +
+        "<ul><li>SLOP token on Robinhood Chain: <code>0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE</code></li>" +
+        "<li>Burn address: <code>0x000000000000000000000000000000000000dEaD</code>. Its SLOP balance is the public record of every burn.</li>" +
+        "<li>Fee wallet on Robinhood Chain, Base and Ethereum: <code>0x8f77C37D8650776bFe73c9b12B15209eE15D9b86</code></li>" +
+        "<li>Fee wallet on Solana: <code>9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY</code></li></ul>" +
+        "<h2>What to know</h2>" +
+        "<ul><li>Nothing about the buyback is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
+        "<li>The SLOP token has no burn function for holders, so a burn is a transfer to an address nobody controls. The token's reported total supply stays at 100,000,000; the burn address balance shows what is out of circulation.</li>" +
+        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above.</li>" +
+        "<li>The token's owner can pause the token. A pause stops purchases and burns until it ends.</li>" +
+        "<li>The half of the bought SLOP that is not burned stays in Slop's fee wallet. If that changes, this page says so first.</li></ul>" +
+        "<h2>Details</h2>" +
+        '<p>The full design, the contract review and the test evidence are in <code>docs/slop-buyback.md</code>. Questions: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#receipts">Receipts</a> · <a class="text-link" href="#referrals">Referral program</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
+    },
+
+    "october-allocation": {
+      title: "October contributor allocation",
+      stamp: "Terms set 11 November 2026. Status updated 18 November 2026.",
+      statusHtml:
+        '<p><strong>Status: not approved.</strong> SLOP holders decided this proposal in a one-day decision market on Umia, 16 November 2026, 17:00 UTC to 17 November 2026, 17:00 UTC, and it resolved to Do Nothing: <a class="text-link" href="https://app.umia.finance/p/slop-cash/market/october-contributor-allocation" target="_blank" rel="noreferrer">the market on Umia</a>.</p>' +
+        "<p>No SLOP moved from the treasury, and no October allocation will be sent. The 30 September Contributors list is unchanged. Any later allocation would need a new holder decision; none is filed.</p>",
+      bodyHtml:
+        "<h2>What this is</h2>" +
+        "<p>Slop Cash set its Contributors distribution (2,000,000 SLOP) from a snapshot on 30 September 2026. That list is published and does not change. People who began contributing in October are not on it.</p>" +
+        "<p>This proposal asked holders whether to recognise October work with a second, smaller allocation of 1,000,000 SLOP (1% of supply) from the treasury's ecosystem and contributor programs reserve, which can be released only by a decision market.</p>" +
+        "<p>The first distribution is not reduced, re-split or delayed. Tokens from it that are not claimed by 8 February 2027 return to the treasury as already published.</p>" +
+        "<h2>Who would receive it</h2>" +
+        "<ul><li>GitHub accounts with at least one accepted pull request or accepted review on a Slop-listed repository between 1 October 2026 00:00 UTC and 31 October 2026 23:59 UTC, as recorded in Slop's public contribution record.</li>" +
+        "<li>About 190 accounts on the record published 11 November 2026.</li>" +
+        "<li>The founders' accounts are excluded.</li>" +
+        "<li>Accounts the S.P. identifies as farming volume are removed before the list is published.</li>" +
+        "<li>Being on the first list does not exclude an account. October work counts for this allocation; earlier work does not.</li></ul>" +
+        "<h2>How it is split</h2>" +
+        "<ul><li>Every eligible account receives a base amount. The rest is weighted by accepted October work in the record, so more work receives more.</li>" +
+        "<li>No account receives more than 10% of the allocation (100,000 SLOP).</li>" +
+        "<li>The S.P. publishes the full list, every account and amount, before any transfer. The list states the date of the record it was built from.</li></ul>" +
+        "<h2>How the tokens are delivered</h2>" +
+        '<ul><li>Each recipient registers a Robinhood Chain wallet on <a class="text-link" href="#earnings">slop.cash Payouts</a>. The deadline is the same as the first distribution: 8 February 2027, 17:00 UTC.</li>' +
+        "<li>The S.P. sends in batches from <code>0xbCA4736F59d03F07cFac9415A5936fECb06b2eA7</code> to registered wallets and publishes each transaction.</li>" +
+        "<li>Tokens are unlocked on receipt.</li>" +
+        "<li>Any part of the 1,000,000 SLOP not sent once the final batch is recorded goes back to the treasury at <code>0x96028De971a9D37404F5030F6284b40640E2D1a2</code>.</li>" +
+        "<li>There is nothing to apply for. Nobody from Slop Cash will message you about this allocation.</li></ul>" +
+        "<h2>What passing does and does not do</h2>" +
+        "<ul><li>Passing moves 1,000,000 SLOP from the treasury to the S.P. operating wallet. Nothing else.</li>" +
+        "<li>It does not change the first Contributors distribution.</li>" +
+        "<li>It creates no continuing program. Work after 31 October is not covered, and any later allocation would need its own proposal.</li></ul>" +
+        "<h2>Risks</h2>" +
+        "<ul><li>The receiving address is an ordinary wallet controlled by the S.P.'s Operator, not a contract. Holders rely on the S.P. to send according to the published list and to return the remainder.</li>" +
+        "<li>October activity was concentrated. Before the cap, the ten most active accounts account for more than half of recorded October work, and much of it was produced by AI coding agents at high volume. The 10% cap and the removal of farming accounts limit this; they do not remove it.</li>" +
+        "<li>Slop's review of how October work is sized is not finished, and one project's record ends early on 31 October. The list is built from the record as published on a stated date and is not rebuilt afterwards.</li>" +
+        "<li>Up to 1,000,000 SLOP becomes freely transferable as batches go out.</li></ul>" +
+        "<h2>Changes</h2>" +
+        "<p>If the terms change before the market opens, this page is updated first and the date at the top changes. Once the market is open the terms do not change.</p>" +
+        "<h2>Contact</h2>" +
+        '<p>Questions: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#referrals">Referral terms</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
+    },
+
+    privacy: {
+      title: "Privacy policy",
+      stamp: "Last updated 7 November 2026",
+      statusHtml: "",
+      bodyHtml:
+        '<p>This policy covers the publishing tool that Slop Cash S.P. ("Slop Cash", "we") uses to post to its own official accounts: the Slop Cash Page on LinkedIn and @SlopCash on X. The tool is used only by us, for our own accounts. It is not offered to anyone else.</p>' +
+        "<h2>What the tool does</h2>" +
+        "<ul><li>Publishes posts written for the official Slop Cash accounts.</li>" +
+        "<li>Reads statistics about those posts, such as impressions, clicks, reactions, comments and shares, so we can see which posts are useful to readers and write better ones.</li></ul>" +
+        "<h2>What we collect</h2>" +
+        "<ul><li>The posts we publish and their identifiers.</li>" +
+        "<li>Statistics for our own posts and Page, as totals. We do not request or store lists of the individual members who viewed, reacted to or followed our accounts.</li>" +
+        "<li>The access tokens LinkedIn and X issue to us so the tool can act for our accounts.</li></ul>" +
+        "<p>We do not collect personal data about LinkedIn or X members, build profiles of anyone, use the data for advertising, or sell or share it with anyone.</p>" +
+        "<h2>Where it is kept</h2>" +
+        "<p>Post records and statistics are stored on servers we control. Access tokens are kept as secrets on those servers, never in source code or public files. Statistics are kept for up to 24 months and then deleted. Tokens are deleted when they expire or when access is revoked.</p>" +
+        "<h2>Revoking access</h2>" +
+        "<p>Any administrator of a Slop Cash account can revoke the tool's access at any time from that platform's settings for connected apps. The tool stops working for that account immediately.</p>" +
+        "<h2>Changes</h2>" +
+        "<p>If the tool starts collecting anything beyond what is listed here, we will update this page first and change the date at the top.</p>" +
+        "<h2>Contact</h2>" +
+        '<p>Questions about this policy: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a>',
+    },
+
+    "secure-your-repo": {
+      title: "Private security reporting for your repo",
+      stamp: "Updated 3 December 2026.",
+      statusHtml:
+        "<p><strong>List your open-source repo on Slop Cash and get a private inbox for security reports, with the noise filtered out before it reaches you. Free.</strong></p>" +
+        '<div style="margin-top:0.5rem"><a class="btn btn-sm" href="#projects/new" data-proto-id="secure-repo-list-cta">List your repo</a></div>',
+      bodyHtml:
+        "<h2>The problem</h2>" +
+        "<p>Maintainers are getting more vulnerability reports than ever, and many are written by AI tools and never checked by the person sending them. Each one still takes a maintainer's time to read, reproduce and answer.</p>" +
+        "<h2>What you get</h2>" +
+        "<ul><li><strong>Reports stay private.</strong> Researchers report through Slop, never in a public issue or pull request. A report you accept can be sent to GitHub as a private security advisory on your repo.</li>" +
+        "<li><strong>A deposit on every report.</strong> The reporter puts down about 5 US dollars before the report is screened. They get it back unless the report is closed as spam, a duplicate or out of scope. You can turn this off.</li>" +
+        "<li><strong>Proof required.</strong> A report must come with steps you can run. Theory, scanner output and AI output the reporter cannot reproduce or explain do not qualify, and that rule is published on your project's security page before anyone reports.</li>" +
+        '<li><strong>Routine reports handled for you.</strong> Exact duplicates, reports that match your published "does not qualify" list, and reports with no proof are closed with a plain reason or sent back to the reporter. A close is made only when two separate checks agree, never when a loss of funds looks possible, and the reporter can appeal it once, to you.</li>' +
+        "<li><strong>You decide the rest.</strong> Everything else reaches your inbox on slop.cash, already screened and ranked, with a weekly reminder if reports are waiting.</li>" +
+        "<li><strong>Free pull request review too.</strong> Slopbot reviews new pull requests on your repo at no cost.</li></ul>" +
+        "<h2>What it costs</h2>" +
+        "<p>Listing, private reporting, screening and Slopbot review are free. If you choose to offer a reward for critical findings, you set the amount, and Slop keeps 25% of any reward paid. A reward is optional.</p>" +
+        "<h2>How to set it up</h2>" +
+        '<ol><li>List your repo at <a class="text-link" href="#projects/new">slop.cash/projects/new</a>. Sign in with GitHub.</li>' +
+        '<li>Install Slopbot when the setup asks. Choose "Only select repositories" and pick this repo. Slopbot gets no access to your other repositories.</li>' +
+        "<li>Your project is checked automatically, then it goes live with its own security page.</li></ol>" +
+        "<h2>Questions</h2>" +
+        '<p>Email <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#how-it-works">How it works</a> · <a class="text-link" href="#projects/new">List your repo</a>',
+    },
+
+    "sponsored-pools": {
+      title: "Sponsored pools",
+      stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
+      statusHtml:
+        "<p><strong>Status: open for entries until Friday 11 December 2026. Nothing is funded or approved.</strong> Holders vote on Tuesday 15 December 2026, from 17:00 UTC, for 24 hours. The proposal will state each repo and its amount.</p>" +
+        "<p>The link to the market will be on this page when it opens.</p>",
+      bodyHtml:
+        "<h2>What a sponsored pool is</h2>" +
+        "<p>On Slop Cash a project funds a monthly pool, contributors send pull requests, and the pool is split each month among the people whose work the maintainers accepted. Work that is not merged counts for nothing.</p>" +
+        '<p>A sponsored pool is one where the Slop Cash treasury puts up the money instead of the project. SLOP holders choose which repos are sponsored in a <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">decision market on Umia</a>. Nothing is funded unless that market passes.</p>' +
+        "<h2>Who can enter</h2>" +
+        "<ul><li>A public repo with an open-source licence.</li>" +
+        "<li>It already merges pull requests from outside contributors.</li>" +
+        "<li>It has no ban on AI-assisted contributions.</li>" +
+        "<li>It is entered by one of its maintainers, with admin rights on the repo.</li></ul>" +
+        "<p>Repos run by Slop Cash's founders, or by a company a founder is a partner in, are left out of the first round.</p>" +
+        "<h2>How to enter</h2>" +
+        '<ol><li>List your repo at <a class="text-link" href="#projects/new">slop.cash/projects/new</a>. Listing is free. When the setup asks you to install Slopbot, choose "Only select repositories" and pick this repo.</li>' +
+        '<li>Email <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a> with the link to your project\'s page on slop.cash, and say whether we may name your repo publicly.</li></ol>' +
+        "<p>Anyone can suggest a repo, but only its maintainers can enter it. A suggestion is a reason for us to write to them.</p>" +
+        "<h2>What maintainers get</h2>" +
+        "<ul><li>A funded monthly pool that pays outside contributors for merged work on your repo, with no money from you.</li>" +
+        "<li>A maintainer share, if you set one. A project can direct up to 30% of its monthly pool to the people who merge or close outside pull requests. You set it on your project's manage page, under Monthly rewards, and it starts with the next month.</li>" +
+        "<li>Free Slopbot review of new pull requests, and a setting that caps how many outside pull requests the project takes at once.</li>" +
+        "<li>A place on the slop.cash home page and in the project list that contributors' agents read, for as long as the pool is funded.</li></ul>" +
+        "<p>You are never required to merge anything. You decide what is accepted, as you do today.</p>" +
+        "<h2>What happens after you enter</h2>" +
+        "<ul><li>We check each entry against the list above.</li>" +
+        "<li>A repo is named in our posts, in any poll and in the proposal only after its maintainer has said yes.</li>" +
+        "<li>The finalists go into one decision market, beside an outcome that funds nothing. The proposal states the repos, the amount for each and how many months it covers.</li>" +
+        "<li>Holders trade the outcomes. A funding outcome has to finish above the do-nothing outcome by the market's threshold, which was 2% in earlier Slop Cash markets.</li></ul>" +
+        "<h2>If your repo is funded</h2>" +
+        "<ul><li>You create the project's vault on your manage page, which takes a couple of minutes. You own the vault.</li>" +
+        "<li>Slop Cash deposits into it one month at a time. The treasury holds USDG on Robinhood Chain, so pools are expected to be funded in USDG there.</li>" +
+        "<li>A month counts as funded when the vault holds its amount at the start of that UTC month, on top of anything still to be paid for the month before.</li>" +
+        "<li>After each month ends, the pool is split among contributors with accepted work, and your maintainer share if you set one. Slop Cash deducts a 2% fee from each payout.</li>" +
+        "<li>Sponsorship runs for the number of months in the proposal and then ends. Continuing it would need a new holder decision or your own funding.</li>" +
+        "<li>Withdrawing sponsored funds from the vault ends the sponsorship.</li></ul>" +
+        "<h2>What to know before entering</h2>" +
+        "<ul><li>Entering is not a promise of funding. Holders may choose to fund nothing.</li>" +
+        "<li>A funded pool attracts pull requests, many of them written with AI agents. The intake cap and Slopbot review are there for that, and the maintainer share pays for the time it takes.</li>" +
+        "<li>Payouts run from the project's vault contract. Slop Cash holds the upgrade keys for these contracts and the key that confirms contributors' payout wallets.</li>" +
+        "<li>Contributors need a wallet registered on slop.cash for the chain the pool is on. An amount set aside for someone without one waits for them.</li></ul>" +
+        "<h2>Changes</h2>" +
+        "<p>If these terms change, this page is updated first and the date at the top changes.</p>" +
+        "<h2>Contact</h2>" +
+        '<p>Entries and questions: <a class="text-link" href="mailto:hello@slop.cash">hello@slop.cash</a>.</p>',
+      linksHtml:
+        '<a class="text-link" href="#home">slop.cash</a> · <a class="text-link" href="#record">Slop Cash live record</a> · <a class="text-link" href="#receipts">Receipts</a> · <a class="text-link" href="#referrals">Referral program</a> · <a class="text-link" href="https://app.umia.finance/p/slop-cash" target="_blank" rel="noreferrer">SLOP on Umia</a>',
+    },
   },
 };

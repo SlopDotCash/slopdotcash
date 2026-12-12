@@ -1,0 +1,399 @@
+// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
+import { assert, layer } from "@effect/vitest"
+import { isoAt } from "@repo/platform/clock"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { Response } from "miniflare"
+
+const origin = "http://localhost:8787"
+const storyOptIn = 'spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"'
+const storyIntro = 'spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"'
+const ruleZeroEmail = 'spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"'
+const ruleLoginLookup = 'spec/backend/accounts.md, "Public reads show only public open members and never publish anything"'
+
+const Backend = areaLayer({
+  root: new URL("../../points", import.meta.url).pathname,
+  config: "test/support/backendRoutes/vite.config.ts",
+  entry: "backendRoutes",
+  origin,
+  d1: { SLOP_DB: "slop-private" },
+  vars: {
+    ADMIN_GITHUB_IDS: "7",
+    PROJECT_MODERATOR_GITHUB_IDS: "",
+    SLOP_ENVIRONMENT: "local",
+    PAYMENTS_ALLOWED_ORIGIN: origin,
+    SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+    TRACE_AUTH_SECRET: "trace-auth-secret-for-recruiting-journey-0001",
+  },
+  services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+})
+
+type Body = Readonly<Record<string, unknown>>
+
+interface Member {
+  readonly githubId: string
+  readonly nodeId: string
+  readonly login: string
+  readonly cookie: string
+}
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function member(githubId: string, login: string) {
+  const area = try Area
+  const nodeId = `U_recruiting_${login}`
+  const token = `recruiting-session-${login}-`.padEnd(48, "r")
+  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3600 * 1000)
+  try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", nodeId, githubId, login, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, expiresAt)
+  return { githubId, nodeId, login, cookie: `__Host-slop_points=${token}` } satisfies Member
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`recruitingOptInDirectoryAndZeroEmailInboxIntro: off by default, filters by language and project, delivers strictly via Inbox with zero emails or exposed addresses (${storyOptIn}; ${storyIntro}; ${ruleZeroEmail})`, () => effect {
+    const area = try Area
+    const alice = try member("501", "alice-dev")
+    const bob = try member("502", "bob-dev")
+    const employer = try member("601", "acme-hiring")
+    const employerTwo = try member("602", "beta-hiring")
+
+    try area.sql(
+      "INSERT OR REPLACE INTO notification_email_preferences (github_id, enabled, destination_version, updated_at) VALUES (?, 1, ?, ?)",
+      alice.githubId,
+      try sha256Hex("alice@secret.invalid"),
+      "2026-11-01T00:00:00.000Z",
+    )
+
+    const initialOwn = fields(try area.request("/api/v1/recruiting/opt-in", { headers: { cookie: alice.cookie } }))
+    const initialDir = fields(try area.request("/api/v1/recruiting/directory"))
+    const initialProfile = fields(try area.request("/api/v1/recruiting/profiles/alice-dev"))
+    const introBeforeOptIn = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "We loved your TypeScript work on Slop." },
+      headers: { cookie: employer.cookie },
+    }))
+
+    const aliceEnabled = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages: ["TypeScript", "Rust"], projects: ["slop", "vibestack"], note: "Interested in formal tools" },
+      headers: { cookie: alice.cookie },
+    })
+    const bobEnabled = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages: ["Go"], projects: ["other-proj"], note: "Backend Go" },
+      headers: { cookie: bob.cookie },
+    })
+
+    const allDir = fields(try area.request("/api/v1/recruiting/directory"))
+    const rustDir = fields(try area.request("/api/v1/recruiting/directory?language=rust"))
+    const projectDir = fields(try area.request("/api/v1/recruiting/directory?project=vibestack"))
+    const combinedMiss = fields(try area.request("/api/v1/recruiting/directory?language=Go&project=vibestack"))
+    const aliceProfile = fields(try area.request("/api/v1/recruiting/profiles/alice-dev"))
+
+    const selfIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "SelfCo", roleTitle: "Engineer", message: "Attempting to introduce myself here." },
+      headers: { cookie: alice.cookie },
+    }))
+    const signedOutIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "Signed out request should fail." },
+    }))
+    const crossOriginIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "Cross origin request should fail." },
+      headers: { cookie: employer.cookie },
+      origin: "https://elsewhere.example",
+    }))
+
+    const maximumMessage = `${"We saw your Rust and TypeScript commits. ".repeat(23)}0123456789012345678901234567890123456789012345TAIL-MARKER`
+    const introSent = try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: maximumMessage, projectId: "slop" },
+      headers: { cookie: employer.cookie },
+    })
+    const longMessage = `${"Your Go services look great. ".repeat(32)}🚀🚀🚀🚀🚀🚀🚀🚀🚀TAIL-MARKER`
+    const longIntroSent = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "Beta", roleTitle: "Engineer", message: longMessage },
+      headers: { cookie: employerTwo.cookie },
+    })).status
+    const bobInboxRows = try area.sql("SELECT subject, detail FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", bob.githubId)
+    const emojiShortRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "Acme", roleTitle: "Engineer", message: "🚀".repeat(5) },
+      headers: { cookie: employer.cookie },
+    }))
+    const emojiCompanyRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "🚀", roleTitle: "Engineer", message: "We are hiring a compiler engineer." },
+      headers: { cookie: employer.cookie },
+    }))
+    const emojiIntroSent = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "🚀".repeat(51), roleTitle: "Engineer", message: "🚀".repeat(501) },
+      headers: { cookie: employer.cookie },
+    })).status
+    const duplicateIntroRefused = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Acme", roleTitle: "Staff Engineer", message: "Second request should be refused." },
+      headers: { cookie: employer.cookie },
+    }))
+
+    const inboxRows = try area.sql("SELECT event_key, recipient_github_id, kind, subject, detail, action_path FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", alice.githubId)
+    const activityOutboxRows = try area.sql("SELECT event_key FROM activity_notification_outbox WHERE recipient_github_id = ?", alice.githubId)
+    const securityOutboxRows = try area.sql("SELECT event_key FROM security_notification_outbox WHERE recipient_github_id = ?", alice.githubId)
+
+    const aliceDisabled = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: false },
+      headers: { cookie: alice.cookie },
+    })
+    const aliceEventsAfterDisable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
+    const aliceDisabledAgain = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: false },
+      headers: { cookie: alice.cookie },
+    })
+    const aliceEventsAfterRepeatDisable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
+    const afterOptOutDir = fields(try area.request("/api/v1/recruiting/directory?language=rust"))
+    const introAfterOptOut = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "alice-dev", company: "Beta", roleTitle: "Engineer", message: "Should be refused after opt-out." },
+      headers: { cookie: employerTwo.cookie },
+    }))
+
+    const walletToken = "recruiting-wallet-session-token-".padEnd(48, "w")
+    try area.sql("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (?, ?, ?, ?, ?)", try sha256Hex(walletToken), employer.nodeId, "0x1111111111111111111111111111111111111111", "recruiting-wallet-challenge-1", "2099-01-01T00:00:00.000Z")
+    const walletCookie = `__Host-slop_points=${walletToken}`
+    const walletGetRefused = (try area.request("/api/v1/recruiting/opt-in", { headers: { cookie: walletCookie } })).status
+    const walletPostRefused = (try area.request("/api/v1/recruiting/opt-in", { json: { optedIn: true }, headers: { cookie: walletCookie } })).status
+    const walletIntroRefused = (try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "bob-dev", company: "WalletCo", roleTitle: "Engineer", message: "Wallet sessions must not send recruiting intros." },
+      headers: { cookie: walletCookie },
+    })).status
+
+    const bobClosed = try area.request("/api/v1/points/account/close", {
+      json: { login: "bob-dev" },
+      headers: { cookie: bob.cookie },
+    })
+    const bobRowAfterClose = try area.sql("SELECT opted_in, opted_in_at FROM recruiting_opt_in WHERE github_id = ?", bob.githubId)
+    const bobEventsAfterClose = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", bob.githubId)
+    const dirAfterBobClose = fields(try area.request("/api/v1/recruiting/directory"))
+    try area.sql("UPDATE points_members SET closed_at = NULL, public = 1 WHERE github_id = ?", bob.githubId)
+    const dirAfterBobReopen = fields(try area.request("/api/v1/recruiting/directory"))
+    const bobProfileAfterReopen = fields(try area.request("/api/v1/recruiting/profiles/bob-dev"))
+
+    const allPayloads = JSON.stringify({ initialOwn, allDir, aliceProfile, introSent: introSent.body })
+
+    try same({
+      defaultOptIn: initialOwn.optedIn,
+      hasDisclosure: typeof initialOwn.disclosure === "string" && initialOwn.disclosure.includes("Slop Inbox") && initialOwn.disclosure.includes("never shares your email"),
+      initialDirCount: (initialDir.members as ReadonlyArray<unknown>).length,
+      initialProfileOptedIn: initialProfile.optedIn,
+      introBeforeOptIn,
+      aliceEnabledStatus: aliceEnabled.status,
+      bobEnabledStatus: bobEnabled.status,
+      allDirLogins: (allDir.members as ReadonlyArray<Body>).map((entry) => entry.login).sort(),
+      rustDirLogins: (rustDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
+      projectDirLogins: (projectDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
+      combinedMissCount: (combinedMiss.members as ReadonlyArray<unknown>).length,
+      combinedMissFacets: { languages: combinedMiss.languages, projects: combinedMiss.projects },
+      aliceProfileOptedIn: aliceProfile.optedIn,
+      selfIntroRefused,
+      signedOutIntroRefused: signedOutIntroRefused[0],
+      crossOriginIntroRefused: crossOriginIntroRefused[0],
+      introSentStatus: introSent.status,
+      introDeliveredVia: fields(introSent).deliveredVia,
+      duplicateIntroRefused,
+      inboxCount: inboxRows.length,
+      inboxSubject: inboxRows[0]?.subject,
+      inboxActionPath: inboxRows[0]?.action_path,
+      inboxDetail: inboxRows[0]?.detail,
+      longIntroSent,
+      emojiShortRefused,
+      emojiCompanyRefused,
+      emojiIntroSent,
+      bobInbox: bobInboxRows.map((row) => [row.subject, row.detail]),
+      activityEmailsQueued: activityOutboxRows.length,
+      securityEmailsQueued: securityOutboxRows.length,
+      emailLeakedAnywhere: /secret\.invalid|email_ciphertext/iu.test(allPayloads),
+      aliceDisabledStatus: aliceDisabled.status,
+      aliceDisabledAgainStatus: aliceDisabledAgain.status,
+      aliceAuditEvents: aliceEventsAfterDisable.map((row) => row.opted_in),
+      aliceAuditEventsUnchanged: aliceEventsAfterRepeatDisable.length === aliceEventsAfterDisable.length,
+      afterOptOutCount: (afterOptOutDir.members as ReadonlyArray<unknown>).length,
+      introAfterOptOut,
+      walletRefusals: [walletGetRefused, walletPostRefused, walletIntroRefused],
+      bobClosedStatus: bobClosed.status,
+      bobOptedInAfterClose: bobRowAfterClose[0]?.opted_in,
+      bobOptedInAtAfterClose: bobRowAfterClose[0]?.opted_in_at,
+      bobAuditAfterClose: bobEventsAfterClose.map((row) => row.opted_in),
+      dirCountAfterBobClose: (dirAfterBobClose.members as ReadonlyArray<unknown>).length,
+      dirCountAfterBobReopen: (dirAfterBobReopen.members as ReadonlyArray<unknown>).length,
+      bobProfileOptedInAfterReopen: bobProfileAfterReopen.optedIn,
+    }, {
+      defaultOptIn: false,
+      hasDisclosure: true,
+      initialDirCount: 0,
+      initialProfileOptedIn: false,
+      introBeforeOptIn: [404, "recruiting_not_opted_in"],
+      aliceEnabledStatus: 200,
+      bobEnabledStatus: 200,
+      allDirLogins: ["alice-dev", "bob-dev"],
+      rustDirLogins: ["alice-dev"],
+      projectDirLogins: ["alice-dev"],
+      combinedMissCount: 0,
+      combinedMissFacets: { languages: ["Go", "Rust", "TypeScript"], projects: ["other-proj", "slop", "vibestack"] },
+      aliceProfileOptedIn: true,
+      selfIntroRefused: [400, "self_introduction_refused"],
+      signedOutIntroRefused: 401,
+      crossOriginIntroRefused: 403,
+      introSentStatus: 201,
+      introDeliveredVia: "inbox",
+      duplicateIntroRefused: [409, "introduction_already_sent"],
+      inboxCount: 1,
+      inboxSubject: "@acme-hiring · Acme",
+      inboxActionPath: "/account#recruiting",
+      inboxDetail: maximumMessage,
+      longIntroSent: 201,
+      emojiShortRefused: [400, "invalid_request"],
+      emojiCompanyRefused: [400, "invalid_request"],
+      emojiIntroSent: 201,
+      bobInbox: [["@beta-hiring · Beta", `Recruiting introduction from @beta-hiring at Beta…: ${longMessage}`]],
+      activityEmailsQueued: 0,
+      securityEmailsQueued: 0,
+      emailLeakedAnywhere: false,
+      aliceDisabledStatus: 200,
+      aliceDisabledAgainStatus: 200,
+      aliceAuditEvents: [1, 0],
+      aliceAuditEventsUnchanged: true,
+      afterOptOutCount: 0,
+      introAfterOptOut: [404, "recruiting_not_opted_in"],
+      walletRefusals: [401, 401, 401],
+      bobClosedStatus: 200,
+      bobOptedInAfterClose: 0,
+      bobOptedInAtAfterClose: null,
+      bobAuditAfterClose: [1, 0],
+      dirCountAfterBobClose: 0,
+      dirCountAfterBobReopen: 0,
+      bobProfileOptedInAfterReopen: false,
+    })
+  })
+
+  it.effect(`recruitingConcurrentIntroductionsStayAtomic: identical concurrent introductions deliver once, and concurrent introductions at the daily limit deliver once (${storyIntro}; ${ruleZeroEmail})`, () => effect {
+    const area = try Area
+    const carol = try member("711", "carol-atomic")
+    const dave = try member("712", "dave-atomic")
+    const erin = try member("713", "erin-atomic")
+    const pairEmployer = try member("811", "pair-atomic")
+    const limitEmployer = try member("812", "limit-atomic")
+    for (const target of [carol, dave, erin]) {
+      try area.request("/api/v1/recruiting/opt-in", {
+        json: { optedIn: true, languages: ["TypeScript"], projects: ["slop"], note: "Open to roles" },
+        headers: { cookie: target.cookie },
+      })
+    }
+    const intro = (targetLogin: string, cookie: string) => area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin, company: "Acme", roleTitle: "Staff Engineer", message: "We loved your TypeScript work on Slop." },
+      headers: { cookie },
+    })
+    const introRows = (requesterGithubId: string) => area.sql("SELECT target_github_id FROM recruiting_introductions WHERE requester_github_id = ?", requesterGithubId)
+    const inboxRows = (recipientGithubId: string) => area.sql("SELECT event_key FROM notifications WHERE recipient_github_id = ? AND event_key GLOB 'recruiting-intro:*'", recipientGithubId)
+
+    const pairAnswers = try Effect.all([intro("carol-atomic", pairEmployer.cookie), intro("carol-atomic", pairEmployer.cookie)], { concurrency: "unbounded" })
+    const pairIntroRows = try introRows(pairEmployer.githubId)
+    const pairInbox = try inboxRows(carol.githubId)
+
+    const seededAt = try isoAt(try Clock.currentTimeMillis)
+    for (let index = 0; index < 9; index += 1) {
+      try area.sql(
+        "INSERT INTO recruiting_introductions (id, requester_github_id, requester_login, target_github_id, target_login, company, role_title, message, project_id, event_key, created_at) VALUES (?, ?, ?, ?, ?, 'Acme', 'Staff Engineer', 'Seeded earlier introduction.', NULL, ?, ?)",
+        `intro-seeded-${index}`,
+        limitEmployer.githubId,
+        limitEmployer.login,
+        `90${index}`,
+        `seeded-${index}`,
+        `recruiting-intro:intro-seeded-${index}`,
+        seededAt,
+      )
+    }
+    const limitAnswers = try Effect.all([intro("dave-atomic", limitEmployer.cookie), intro("erin-atomic", limitEmployer.cookie)], { concurrency: "unbounded" })
+    const limitIntroRows = try introRows(limitEmployer.githubId)
+    const limitInbox = [...(try inboxRows(dave.githubId)), ...(try inboxRows(erin.githubId))]
+
+    try same({
+      pairOutcomes: pairAnswers.map(shown).sort(([left], [right]) => left - right).map(([status, error]) => status === 201 ? [201] : [status, error]),
+      pairIntroRows: pairIntroRows.length,
+      pairInbox: pairInbox.length,
+      limitOutcomes: limitAnswers.map(shown).sort(([left], [right]) => left - right).map(([status, error]) => status === 201 ? [201] : [status, error]),
+      limitIntroRows: limitIntroRows.length,
+      limitInbox: limitInbox.length,
+    }, {
+      pairOutcomes: [[201], [409, "introduction_already_sent"]],
+      pairIntroRows: 1,
+      pairInbox: 1,
+      limitOutcomes: [[201], [429, "rate_limited"]],
+      limitIntroRows: 10,
+      limitInbox: 1,
+    })
+  })
+
+  it.effect(`recruitingLoginCollisionFailsClosed: a login two members hold names no recruiting profile and routes no introduction (${ruleZeroEmail}; ${ruleLoginLookup})`, () => effect {
+    const area = try Area
+    const renamed = try member("701", "carol-dev")
+    const employer = try member("801", "gamma-hiring")
+    const optedIn = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages: ["Rust"], projects: ["slop"], note: "Former carol-dev" },
+      headers: { cookie: renamed.cookie },
+    })
+    const soleProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+
+    const holder = try member("702", "Carol-Dev")
+    const collidedProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+    const collidedIntro = shown(try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "carol-dev", company: "Gamma", roleTitle: "Engineer", message: "We liked the work on your profile page." },
+      headers: { cookie: employer.cookie },
+    }))
+    const deliveredWhileCollided = try area.sql("SELECT recipient_github_id FROM notifications WHERE event_key GLOB 'recruiting-intro:*' AND recipient_github_id IN (?, ?)", renamed.githubId, holder.githubId)
+
+    try area.sql("UPDATE points_members SET login = ? WHERE github_id = ?", "carol-renamed", renamed.githubId)
+    const holderProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-dev"))
+    const renamedProfile = fields(try area.request("/api/v1/recruiting/profiles/carol-renamed"))
+    const renamedIntro = try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: "carol-renamed", company: "Gamma", roleTitle: "Engineer", message: "We liked the work on your profile page." },
+      headers: { cookie: employer.cookie },
+    })
+    const deliveredAfter = try area.sql("SELECT recipient_github_id FROM notifications WHERE event_key GLOB 'recruiting-intro:*' AND recipient_github_id IN (?, ?)", renamed.githubId, holder.githubId)
+
+    try same({
+      optedInStatus: optedIn.status,
+      soleProfile: [soleProfile.login, soleProfile.optedIn, soleProfile.note],
+      collidedProfile: [collidedProfile.optedIn, collidedProfile.note],
+      collidedIntro,
+      deliveredWhileCollided: deliveredWhileCollided.map((row) => row.recipient_github_id),
+      holderProfile: holderProfile.optedIn,
+      renamedProfile: [renamedProfile.login, renamedProfile.optedIn],
+      renamedIntroStatus: renamedIntro.status,
+      deliveredAfter: deliveredAfter.map((row) => row.recipient_github_id),
+    }, {
+      optedInStatus: 200,
+      soleProfile: ["carol-dev", true, "Former carol-dev"],
+      collidedProfile: [false, ""],
+      collidedIntro: [404, "recruiting_not_opted_in"],
+      deliveredWhileCollided: [],
+      holderProfile: false,
+      renamedProfile: ["carol-renamed", true],
+      renamedIntroStatus: 201,
+      deliveredAfter: ["701"],
+    })
+  })
+
+  it.effect(`recruitingMaximumCharacterIntroductionFitsByteBudget: a 100-character company, 100-character role and 1000-character message of non-BMP characters are accepted (${storyIntro}; ${ruleZeroEmail})`, () => effect {
+    const area = try Area
+    const sender = try member("901", "max-hiring")
+    const target = try member("902", "max-dev")
+    const opt = try area.request("/api/v1/recruiting/opt-in", { json: { optedIn: true }, headers: { cookie: target.cookie } })
+    try same(opt.status, 200)
+    const answer = try area.request("/api/v1/recruiting/introductions", {
+      json: { targetLogin: target.login, company: "🚀".repeat(100), roleTitle: "🚀".repeat(100), message: "🚀".repeat(1000) },
+      headers: { cookie: sender.cookie },
+    })
+    try same([answer.status, fields(answer).error ?? null], [201, null])
+  })
+})

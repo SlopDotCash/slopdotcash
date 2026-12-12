@@ -7,13 +7,10 @@ export type RemoveProjectProps = {
   name: string;
   revision: number;
   disabled: boolean;
-  /** Runs the removal once confirmed; true when it is done. */
   remove: () => Promise<boolean>;
-  /** Why the last removal was refused, with its recovery. */
   reason: ReactNode;
 };
 
-/** Removing a project, asked for once and started only by the explicit confirm; a refusal keeps the dialog open with its reason. */
 export function RemoveProject({ name, revision, disabled, remove, reason }: RemoveProjectProps) {
   const [confirmation, send] = useConfirmation();
   const [previousRevision, setPreviousRevision] = useState(revision);
@@ -45,7 +42,6 @@ export function RemoveProject({ name, revision, disabled, remove, reason }: Remo
   );
 }
 
-/** The page once the project is removed. */
 export function ProjectRemoved({ name }: { name: string }) {
   return (
     <main className={pageShellClass("lg", "6")}>

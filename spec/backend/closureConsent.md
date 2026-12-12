@@ -26,7 +26,7 @@ payload. An existing edit reflects the approved registry revision. Proceeding
 through setup or installing the App supplies no consent on its own. A saved
 `slopbot` settings object may omit `automaticClosure` while it carries any of
 the other Slopbot settings (ready label, intake cap, submission fee, wanted
-issues); the omitted field is the absent consent, never a given one, so a
+issues, [season opt-in](../points/seasons.md)); the omitted field is the absent consent, never a given one, so a
 project without consent can still save every other Slopbot setting.
 
 ```quint
@@ -57,4 +57,33 @@ pure def lawUncheckingDisablesClosure(prior: SavedConsent): bool = not(consents(
 pure def lawUntouchedExistingConsentRetainsMeaning(prior: SavedConsent): bool =
   savedEdit(prior, checkedOnLoad(prior)) == prior
 pure def lawCheckingEnablesClosure(prior: SavedConsent): bool = consents(savedEdit(prior, true))
+```
+
+### Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests
+
+Even when automatic closure is enabled, Slopbot closes only `slop.cash` pull
+requests (`SlopOnly`) by default. A missing saved `closureScope` always means
+`SlopOnly`. Only when automatic closure consent is enabled on an ordinary
+(non-bounty) project and the maintainer explicitly selects `AllPullRequests`
+(`"all_prs"`) may Slopbot close non-`slop.cash` pull requests. Disabling
+automatic closure consent or choosing a bounty-only setup forces the effective
+closure scope back to `SlopOnly`.
+
+```quint
+type ClosureScope = SlopOnly | AllPullRequests
+pure val defaultClosureScope = SlopOnly
+pure def effectiveClosureScope(saved: SavedConsent, scope: ClosureScope): ClosureScope =
+  if (consents(saved) and scope == AllPullRequests) AllPullRequests else SlopOnly
+pure def newProjectClosureScope(fundingChoice: FundingChoice, checked: bool, scope: ClosureScope): ClosureScope =
+  if (fundingChoice == OrdinarySetup and checked and scope == AllPullRequests) AllPullRequests else SlopOnly
+pure def savedClosureScope(saved: SavedConsent, scope: ClosureScope): ClosureScope =
+  if (consents(saved) and scope == AllPullRequests) AllPullRequests else SlopOnly
+pure def lawDefaultClosureScopeIsSlopOnly(saved: SavedConsent): bool =
+  effectiveClosureScope(saved, defaultClosureScope) == SlopOnly
+pure def lawNoConsentMeansSlopOnlyScope(saved: SavedConsent, scope: ClosureScope): bool =
+  not(consents(saved)) implies effectiveClosureScope(saved, scope) == SlopOnly
+pure def lawBountyOnlyScopeIsSlopOnly(checked: bool, scope: ClosureScope): bool =
+  newProjectClosureScope(BountyOnly, checked, scope) == SlopOnly
+pure def lawAllPullRequestsNeedsConsentAndOptIn(saved: SavedConsent, scope: ClosureScope): bool =
+  effectiveClosureScope(saved, scope) == AllPullRequests iff (consents(saved) and scope == AllPullRequests)
 ```

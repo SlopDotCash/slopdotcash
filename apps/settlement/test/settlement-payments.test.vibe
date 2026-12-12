@@ -853,8 +853,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
       outbox,
       walleted: try phaseOf(deployment, walleted.id),
       walletless: try phaseOf(deployment, walletless.id),
-      holds: holdsAward(awards.get(word(0x1502n).slice(2)), { githubUserId: "49", grossBase: "3000000" }),
-      foreign: holdsAward(awards.get(word(0x1502n).slice(2)), { githubUserId: "48", grossBase: "3000000" }),
+      holds: holdsAward(awards.get(word(0x1502n).slice(2)), { githubUserId: "49", grossBase: "3000000" }, 202611),
+      foreign: holdsAward(awards.get(word(0x1502n).slice(2)), { githubUserId: "48", grossBase: "3000000" }, 202611),
     }, {
       indexedPayout: "Recorded",
       released: 0,

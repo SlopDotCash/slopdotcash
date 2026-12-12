@@ -1,0 +1,25 @@
+// spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"
+import { RunEvidence } from "@repo/ports/contributor"
+import { evaluationLabelName } from "../../gen/slopbot__evaluationLabel.effect.vibe"
+import type { ReviewContext, ReviewTarget } from "../context/load.vibe"
+import { addLabels } from "../publish/labels.vibe"
+import type { RepositoryRef } from "../scope/facts.vibe"
+
+export effect function labelEvaluation(target: ReviewTarget, context: ReviewContext, ref: RepositoryRef) {
+  if (target.securityOnly || target.itemKind !== "pull_request") return
+  if ((context.issue.labels ?? []).some((label) => label.name === evaluationLabelName)) return
+  const pull = context.pull
+  if (pull?.created_at == null) return
+  const endedAt = pull.merged ? pull.merged_at : context.issue.state === "closed" ? context.issue.closed_at : null
+  if ((pull.merged || context.issue.state === "closed") && endedAt == null) return
+  const evaluation = try (try RunEvidence).evaluationOpened({
+    repositoryId: String(target.repositoryId),
+    repositoryFullName: context.repository.full_name,
+    projectId: target.projectId,
+    pullRequestNodeId: context.issue.node_id,
+    authorGithubId: String(context.issue.user.id),
+    createdAt: pull.created_at,
+    endedAt: endedAt ?? null,
+  })
+  if (evaluation) try addLabels({ ref, projectId: target.projectId, number: target.number, itemNodeId: context.issue.node_id }, [evaluationLabelName])
+}

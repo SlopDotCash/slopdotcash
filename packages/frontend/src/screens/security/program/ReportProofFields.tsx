@@ -79,7 +79,6 @@ export type ReportProofFieldsProps = {
   onProof: (proofName: string, proofText: string) => void;
 };
 
-/** The report's files, read in the browser: a Markdown or text file that fills the Description, and the optional proof-of-concept file, a patch or a test file checked before and after it is read. */
 export function ReportProofFields({ description, proofName, proofText, disabled, onDescription, onProof }: ReportProofFieldsProps) {
   return (
     <>
@@ -94,7 +93,6 @@ export type ProofFileViewProps = {
   labelledBy?: string;
 };
 
-/** A saved proof file: its name, a download of its exact text, and the text in a named scroll region. */
 export function ProofFileView({ proof, labelledBy }: ProofFileViewProps) {
   const headingId = useId();
   return (

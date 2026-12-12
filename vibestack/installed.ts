@@ -95,16 +95,55 @@ const keepSaid = () => {
   }
 };
 const hookExit = () => { if (!exitHooked) { exitHooked = true; process.once("exit", keepSaid); } };
+
+export function isRestoredCiCache(): boolean {
+  return process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
+}
+
+export function stampsMatchRestored(recorded: string, current: string): boolean {
+  if (recorded === current) return true;
+  if (!isRestoredCiCache()) return false;
+  const recLines = recorded.split(/[\n ]/);
+  const curLines = current.split(/[\n ]/);
+  if (recLines.length !== curLines.length) return false;
+  for (let i = 0; i < recLines.length; i++) {
+    if (recLines[i] === curLines[i]) continue;
+    const r = recLines[i].split(":");
+    const c = curLines[i].split(":");
+    if (r.length !== 5 || c.length !== 5) return false;
+    if (r[0] === c[0] && r[1] === c[1]) return false;
+    if (r[2] !== c[2]) return false;
+    if (r[3] !== c[3]) {
+      try {
+        const rm = BigInt(r[3]);
+        const cm = BigInt(c[3]);
+        const secMatch = (cm % 1_000_000_000n === 0n && cm === (rm / 1_000_000_000n) * 1_000_000_000n)
+          || (rm % 1_000_000_000n === 0n && rm === (cm / 1_000_000_000n) * 1_000_000_000n);
+        if (!secMatch) return false;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function lasting(key: string, files: string[], now = stamp(files)) {
   if (!said) {
     said = readSaid(true);
     if (needsCompact) hookExit();
   }
   const known = said[key];
-  const hit = known?.stamp === now;
+  const exact = known?.stamp === now;
+  const restored = !exact && known !== undefined && stampsMatchRestored(known.stamp, now);
+  const hit = exact || restored;
   if (hit) {
     const ts = Date.now();
-    if ((known.at ?? 0) < ts - TOUCH_FLUSH_AGE_MS) {
+    if (restored) {
+      known.stamp = now;
+      learned[key] = known;
+      hookExit();
+    } else if ((known.at ?? 0) < ts - TOUCH_FLUSH_AGE_MS) {
       needsCompact = true;
       hookExit();
     }
@@ -159,21 +198,34 @@ export function packageRoots(exe: string, name: string, exists: (file: string) =
 
 const evaluatorVersion = lastingFile("quint-eval-ver", (bytes) => bytes.toString("utf8").match(/QUINT_EVALUATOR_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1]);
 
-function readEvaluator(root: string, observed?: string[]): string | undefined {
+/** An evaluator a Quint that a project runs pins: the version its `binaryManager.js` names, and where it keeps that build. */
+export interface PinnedEvaluator { readonly manager: string; readonly version: string; readonly file: string }
+
+/** The evaluators each Quint that `root` runs looks for; undefined when one of them cannot say which. */
+export function pinnedEvaluators(root: string): { exe: string; home: string; pinned: PinnedEvaluator[] } | undefined {
   const exe = findBin("quint", root);
-  if (!exe) return undefined;
-  const roots = new Set(packageRoots(exe, "@informalsystems/quint"));
   const home = process.env.QUINT_HOME ?? path.join(os.homedir(), ".quint");
-  if (!path.isAbsolute(home)) return undefined;
+  if (!exe || !path.isAbsolute(home)) return undefined;
   const binary = process.platform === "win32" ? "quint_evaluator.exe" : "quint_evaluator";
-  const digests = new Set<string>();
-  for (const location of roots) {
+  const pinned: PinnedEvaluator[] = [];
+  for (const location of new Set(packageRoots(exe, "@informalsystems/quint"))) {
     if (!location) return undefined;
+    const manager = path.join(location, "dist/src/rust/binaryManager.js");
+    let version: string | undefined;
+    try { version = evaluatorVersion(manager); } catch { return undefined; }
+    if (!version) return undefined;
+    pinned.push({ manager, version, file: path.join(home, `rust-evaluator-${version}`, binary) });
+  }
+  return { exe, home, pinned };
+}
+
+function readEvaluator(root: string, observed?: string[]): string | undefined {
+  const found = pinnedEvaluators(root);
+  if (!found) return undefined;
+  const { exe, home } = found;
+  const digests = new Set<string>();
+  for (const { manager, file } of found.pinned) {
     try {
-      const manager = path.join(location, "dist/src/rust/binaryManager.js");
-      const version = evaluatorVersion(manager);
-      if (!version) return undefined;
-      const file = path.join(home, `rust-evaluator-${version}`, binary);
       fs.accessSync(file, fs.constants.X_OK);
       const stat = fs.statSync(file, { bigint: true });
       if (!stat.isFile()) return undefined;

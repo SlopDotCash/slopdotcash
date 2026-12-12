@@ -158,7 +158,7 @@ const dispatch = async (event: Event, by: string) => {
   }
   if (event.type === "retainLegacy") await persistLegacy(w, event.legacy);
   if ((event.type === "signEvm" || event.type === "signSolana") && next.attempts.length > w.attemptIds.size) {
-    w.attemptIds.set(event.root, event.attemptId);
+    w.attemptIds.set(event.type === "signEvm" ? `evm:${next.attempts.at(-1)?.sourceSequence ?? 0}` : event.root, event.attemptId);
     if (event.type === "signSolana") w.signers.set(event.root, addressOf(by));
   }
   w.observed = observedFrom(next, w.attemptIds, w.signers);

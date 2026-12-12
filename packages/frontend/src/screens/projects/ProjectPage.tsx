@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
 import { Alert, Button, cn, DataState, NotFound, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { useState } from "react";
@@ -16,6 +16,7 @@ import { maintainerShareLines } from "../../projections/maintainerShare.ts";
 import { findProject, loadRegistry, type RegistryBoot } from "../../reads/registry.vibe";
 import { BountyFunding, BountyIntroduction, type BountyProject, bountyProjectOf } from "../funding/awards/index.ts";
 import { ProjectStandings } from "../points/index.ts";
+import { EventPools } from "../prizes/index.ts";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
 import { copyText } from "../home/prompt.vibe";
 import type { NetworkPays } from "../public/funding.ts";
@@ -23,7 +24,7 @@ import { retryOnce, type Settled, useMounted, useNow, useOnce } from "../../app/
 import { managementAccess } from "../security/settings/runtime.vibe";
 import { FundsAndAwards } from "./FundsAndAwards.tsx";
 import { useShownRead } from "./hooks.ts";
-import { clearanceOf, InstallPanel } from "./InstallPanel.tsx";
+import { clearanceOf, ProjectInstallPanel } from "./ProjectInstallPanel.tsx";
 import { MergeActivity } from "./MergeActivity.tsx";
 import { Participation } from "./Participation.tsx";
 import { PaymentHistory } from "./PaymentHistory.tsx";
@@ -37,9 +38,7 @@ import { RewardSummary } from "./RewardSummary.tsx";
 import { awardMonths, projectCycles, projectFunding, projectHeldOrOutOfRotation, projectListing, projectPromiseOf, type ShownWanted, suggestedWork, wantedReadOf } from "./summary.ts";
 
 export type ProjectPageProps = PageProps & {
-  /** Whether payments run on a network: only vaults on paying networks hold a pool's monthly amount. */
   networkPays: NetworkPays;
-  /** The repository registry the public snapshot is checked against, from the project registry. */
   repositoryRegistry: RepositoryRegistryOf;
 };
 
@@ -73,7 +72,6 @@ function Loading() {
   );
 }
 
-/** "Project not found" for an address that names no listed project; the page is noindex with no canonical while it is mounted. */
 export function ProjectNotFound() {
   return (
     <NotFound title="Project not found" className={pageClass}>
@@ -133,7 +131,7 @@ function Install({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "r
   const merge = useShownRead(reads.merge, "all");
   const pool = useShownRead(reads.pool, "all");
   return (
-    <InstallPanel
+    <ProjectInstallPanel
       key={project.id}
       project={project}
       clearance={clearanceOf(discovery, project.id)}
@@ -236,6 +234,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
             <FundedMeter label="Reviews" fundedMinor={budget.committedMinor} funded={formatRewardMinor(budget.committedMinor)} cap={budget.monthlyCapDisplay} />
           </p>
         ) : null}
+        <EventPools runtime={runtime} project={project} />
         <Participation project={project} successorName={successor} install={<Install runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />} />
       </section>
       {feedRequested(project.id) ? <Feed runtime={runtime} project={project} reads={reads} /> : null}

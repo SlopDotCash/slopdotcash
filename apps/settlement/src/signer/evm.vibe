@@ -160,6 +160,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
   const registry = NETWORKS[served.network]
   if (pin === undefined || selected.length !== 1 || registry.family !== "evm" || pin.chain !== registry.chain || pin.chainId !== String(registry.chainId)) throw new DeploymentRefused({ reason: "Test deployment required" })
   if (pin.bindingConsentNonceLimit !== undefined && pin.bindingConsentNonceLimit !== 1) throw new DeploymentRefused({ reason: "Test deployment required" })
+  if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
   if (pin.kind === "prize" && (pin.prizeId === undefined || !PRIZE_NETWORKS.includes(served.network))) throw new DeploymentRefused({ reason: "Prize deployment requires a prize ID on a reviewed prize network" })
   const gasCeiling = gasCeilingOf(pin.gasCeiling)
   if (gasCeiling === undefined) throw new DeploymentRefused({ reason: "Reviewed gas ceiling required" })
@@ -181,6 +182,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     sourceCommit: pin.sourceCommit,
     codeSha256: pin.codeSha256,
     bindingDelaySeconds: pin.bindingDelaySeconds,
+    ...(pin.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}),
     family: "evm",
     chain: registry.chain,
     chainId,

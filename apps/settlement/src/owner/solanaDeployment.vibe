@@ -1,4 +1,4 @@
-// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/money.md, "Each fee rate is named once"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Account, type Address, SYSTEM_PROGRAM, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address, addressOf } from "@repo/platform/chain/solana"
 import { decodeConfig, decodeProject, decodeVault } from "../chain/solana/accounts.ts"
@@ -6,7 +6,8 @@ import { digest, readU32, readU64 } from "../chain/solana/bytes.ts"
 import { type Purpose, UPGRADEABLE_LOADER, configAddress, keyBytes, projectAddress, vaultAddress } from "../chain/solana/pda.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { readMint } from "../kernels/token2022.ts"
-import { type Chain, PAYOUT_FEE_BASIS_POINTS, SECURITY_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../kernels/networks.ts"
+import { payoutFeeBasisPoints, securityFeeOnTopBasisPoints, withdrawalFeeBasisPoints } from "../../gen/settlement__money.ts"
+import { type Chain, SECURITY_FEE_BASIS_POINTS } from "../kernels/networks.ts"
 import { PolicyInvalid, type PolicyScope, type SolanaDeployment, reviewedPolicy } from "../vault/policy.vibe"
 import { type FundingAsset, registryProjectDigest } from "./ownerInstructions.ts"
 
@@ -22,6 +23,7 @@ export interface VerifiedDeployment {
   readonly owner: Address
   readonly asset: FundingAsset
   readonly decimals: number
+  readonly scope: PolicyScope
 }
 
 export interface FundsRead {
@@ -75,14 +77,15 @@ effect function assetOf(mintText: string) {
   return { asset: { kind: "Token", mint, tokenProgram } as FundingAsset, decimals: read.decimals }
 }
 
-export effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain: Chain, entry: unknown) {
+export effect function reviewedDeployment(projectId: string, scope: PolicyScope, chain: Chain, entry: unknown, feeMode: "deduct-from-gross" | "charged-on-top" = "deduct-from-gross") {
+  const onTop = scope === "security-bounty" && feeMode === "charged-on-top"
   const [deployment] = try reviewedPolicy(projectId, {
     schemaVersion: "1",
     effectiveCycle: "2026-01",
     chain,
-    feeBasisPoints: scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : PAYOUT_FEE_BASIS_POINTS,
-    withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS,
-    feeMode: "deduct-from-gross",
+    feeBasisPoints: onTop ? securityFeeOnTopBasisPoints : scope === "security-bounty" ? SECURITY_FEE_BASIS_POINTS : payoutFeeBasisPoints,
+    withdrawalFeeBasisPoints,
+    feeMode: onTop ? "charged-on-top" : "deduct-from-gross",
     deployments: [entry],
   }, scope)
   if (deployment === undefined) throw new PolicyInvalid({ message: "Invalid escrow policy fields" })
@@ -99,7 +102,7 @@ export effect function verifiedDeployment(deployment: SolanaDeployment, executed
   if (config.value.feeRecipient !== deployment.feeRecipient || config.value.identityAuthority !== deployment.identityAuthority || config.value.rotationAuthority !== deployment.rotationAuthority)
     throw unverified("Authorities differ from the pinned escrow Config")
   const owner = try key(deployment.owner, "owner")
-  const purpose: Purpose = deployment.scope === "security-bounty" ? "Bounty" : "Ordinary"
+  const purpose: Purpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary"
   const projectId = registryProjectDigest(deployment.projectId)
   const project = projectAddress(program, owner, projectId, purpose)
   const vault = vaultAddress(program, project)
@@ -111,7 +114,7 @@ export effect function verifiedDeployment(deployment: SolanaDeployment, executed
     || state.owner !== deployment.owner || state.feeRecipient !== deployment.feeRecipient || state.mint !== deployment.asset || state.network !== digest(deployment.networkDomain))
     throw unverified("Reviewed project authorities or asset mismatch")
   const { asset, decimals } = try assetOf(deployment.asset)
-  return { program, project, vault, owner, asset, decimals } satisfies VerifiedDeployment
+  return { program, project, vault, owner, asset, decimals, scope: deployment.scope } satisfies VerifiedDeployment
 }
 
 export effect function finalizedFunds(verified: VerifiedDeployment) {

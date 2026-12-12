@@ -3,7 +3,7 @@ import { D1, type Statement, first, sql } from "@repo/platform/d1"
 import { type RunRow, TraceContentType } from "./codec.vibe"
 import { TraceObjects } from "./objects.vibe"
 
-export const validatorVersion = "slop-trace-structure-2"
+export const validatorVersion = "slop-trace-structure-3"
 
 export schema StructureReason = "session_export" | "not_session_export" | "unknown_cleaner" | "identity_mismatch" | "repository_mismatch" | "invalid_window" | "missing_commit" | "too_few_events"
 
@@ -51,17 +51,18 @@ export effect function structureOf(bytes: Uint8Array, run: Pick<RunRow, "provide
   const values: unknown[] = []
   for (const line of lines) values.push(try lineValue(line))
   const [header, ...events] = values
-  if (!isHeader(header) || !events.every(isEvent)) return "not_session_export" satisfies StructureReason
-  if (!cleanerPattern.test(header.cleaner)) return "unknown_cleaner" satisfies StructureReason
-  if (header.provider !== run.provider || header.model !== run.model || header.client !== run.client) return "identity_mismatch" satisfies StructureReason
-  if (header.repository.toLowerCase() !== run.repository.toLowerCase()) return "repository_mismatch" satisfies StructureReason
+  if (!isHeader(header) || !events.every(isEvent)) return { reason: "not_session_export" satisfies StructureReason, endCommit: null, startedAt: null, endedAt: null }
+  const binding = { endCommit: header.endCommit, startedAt: header.startedAt, endedAt: header.endedAt }
+  if (!cleanerPattern.test(header.cleaner)) return { reason: "unknown_cleaner" satisfies StructureReason, ...binding }
+  if (header.provider !== run.provider || header.model !== run.model || header.client !== run.client) return { reason: "identity_mismatch" satisfies StructureReason, ...binding }
+  if (header.repository.toLowerCase() !== run.repository.toLowerCase()) return { reason: "repository_mismatch" satisfies StructureReason, ...binding }
   const started = instantOf(header.startedAt)
   const ended = instantOf(header.endedAt)
-  if (!(started <= ended && ended <= finalizedAt + clockSkewMs)) return "invalid_window" satisfies StructureReason
-  if (header.endCommit === null || !commitPattern.test(header.endCommit)) return "missing_commit" satisfies StructureReason
+  if (!(started <= ended && ended <= finalizedAt + clockSkewMs)) return { reason: "invalid_window" satisfies StructureReason, ...binding }
+  if (header.endCommit === null || !commitPattern.test(header.endCommit)) return { reason: "missing_commit" satisfies StructureReason, ...binding }
   const kinds = new Set(events.map((event) => event.kind))
-  if (!kinds.has("assistant") || !kinds.has("tool_call")) return "too_few_events" satisfies StructureReason
-  return "session_export" satisfies StructureReason
+  if (!kinds.has("assistant") || !kinds.has("tool_call")) return { reason: "too_few_events" satisfies StructureReason, ...binding }
+  return { reason: "session_export" satisfies StructureReason, ...binding }
 }
 
 const openedCount = sql`(SELECT count(DISTINCT opened.github_object_id) FROM run_progress_events opened WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL)`
@@ -90,11 +91,11 @@ export effect function qualify(run: RunRow) {
     try Effect.logWarning("trace qualification could not read the stored trace", { runId: run.id })
     return
   }
-  const reason = try structureOf(bytes, run, Date.parse(run.finalized_at))
+  const checked = try structureOf(bytes, run, Date.parse(run.finalized_at))
   const at = new Date(try Clock.currentTimeMillis).toISOString()
-  const outcome = reason === "session_export" ? "qualified" : "unqualified"
-  try (try D1).run(sql`INSERT INTO trace_qualifications (run_id, github_user_id, trace_sha256, validator_version, outcome, reason, at)
-    SELECT run.id, run.github_user_id, run.trace_sha256, ${validatorVersion}, ${outcome}, ${reason}, ${at}
+  const outcome = checked.reason === "session_export" ? "qualified" : "unqualified"
+  try (try D1).run(sql`INSERT INTO trace_qualifications (run_id, github_user_id, trace_sha256, validator_version, outcome, reason, at, end_commit, session_started_at, session_ended_at)
+    SELECT run.id, run.github_user_id, run.trace_sha256, ${validatorVersion}, ${outcome}, ${checked.reason}, ${at}, ${checked.endCommit}, ${checked.startedAt}, ${checked.endedAt}
     FROM trace_runs run WHERE run.id = ${run.id} AND run.state = 'finalized' AND run.trace_sha256 = ${digest}
     ON CONFLICT (run_id) DO NOTHING`)
 }

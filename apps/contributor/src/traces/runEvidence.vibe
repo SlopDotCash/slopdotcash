@@ -1,7 +1,9 @@
-// spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"
-import { D1, decoded, list, sql } from "@repo/platform/d1"
+// spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/evaluationRun.md, "An evaluation pull request is the author's own opened evidence on an evaluation run"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { D1, type Statement, decoded, list, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
-import { RunEvidence } from "@repo/ports/contributor"
+import { type OpenedPullRequest, RunEvidence } from "@repo/ports/contributor"
+import { recordOutcome } from "./outcomes.vibe"
 
 schema Recorded {
   readonly ok: number
@@ -10,15 +12,26 @@ schema Recorded {
 export const RunEvidenceLive = Layer.effect(RunEvidence, effect {
   const db = try D1
   const registry = try Registry
+  const opened = (pullRequest: OpenedPullRequest, mark: Statement) => effect {
+    if (pullRequest.pullRequestNodeId === "" || pullRequest.authorGithubId === "") return false
+    const path = pullRequest.repositoryFullName.toLowerCase()
+    const project = try registry.project(pullRequest.projectId)
+    const registered = (project?.repositories ?? []).map((repository) => ({ id: repository.id, names: [repository.fullName, ...repository.aliases].map((each) => each.toLowerCase()) }))
+    const aliases = new Set(registered.filter((repository) => (repository.id !== "" && repository.id === pullRequest.repositoryId) || repository.names.includes(path)).flatMap((repository) => repository.names).filter((each) => each !== path))
+    const found = try db.all(sql`SELECT 1 AS ok FROM run_progress_events e JOIN trace_runs r ON r.id = e.run_id AND r.github_user_id = e.github_user_id${mark} WHERE e.github_user_id = ${pullRequest.authorGithubId} AND e.kind = 'pull_request_opened' AND e.source = 'agent' AND r.project_id = ${pullRequest.projectId} AND lower(r.repository) IN ${list([path, ...aliases])} AND e.github_object_id = ${pullRequest.pullRequestNodeId} LIMIT 1`)
+    return (try decoded(Recorded, found, "recorded skill run")).length > 0
+  }
   return {
-    prOpened: (pullRequest) => effect {
-      if (pullRequest.pullRequestNodeId === "" || pullRequest.authorGithubId === "") return false
-      const path = pullRequest.repositoryFullName.toLowerCase()
-      const project = try registry.project(pullRequest.projectId)
-      const registered = (project?.repositories ?? []).map((repository) => ({ id: repository.id, names: [repository.fullName, ...repository.aliases].map((each) => each.toLowerCase()) }))
-      const aliases = new Set(registered.filter((repository) => (repository.id !== "" && repository.id === pullRequest.repositoryId) || repository.names.includes(path)).flatMap((repository) => repository.names).filter((each) => each !== path))
-      const found = try db.all(sql`SELECT 1 AS ok FROM run_progress_events e JOIN trace_runs r ON r.id = e.run_id AND r.github_user_id = e.github_user_id WHERE e.github_user_id = ${pullRequest.authorGithubId} AND e.kind = 'pull_request_opened' AND e.source = 'agent' AND r.project_id = ${pullRequest.projectId} AND lower(r.repository) IN ${list([path, ...aliases])} AND e.github_object_id = ${pullRequest.pullRequestNodeId} LIMIT 1`)
-      return (try decoded(Recorded, found, "recorded skill run")).length > 0
+    prOpened: (pullRequest) => opened(pullRequest, sql``),
+    evaluationOpened: (pullRequest) => effect {
+      const created = millisOf(pullRequest.createdAt)
+      const ended = pullRequest.endedAt === null ? undefined : millisOf(pullRequest.endedAt)
+      if (!Number.isSafeInteger(created) || created <= 0 || (ended !== undefined && (!Number.isSafeInteger(ended) || ended <= created))) return false
+      const at = try isoAt(created)
+      const beforeEnd = ended === undefined ? sql`` : sql`AND e.created_at < ${try isoAt(ended)}`
+      return try opened(pullRequest, sql` JOIN evaluation_runs m ON m.run_id = r.id AND m.github_user_id = r.github_user_id AND m.project_id = r.project_id
+        AND m.created_at > '1970-01-01T00:00:00.000Z' AND m.created_at <= ${at} AND e.created_at >= ${at} ${beforeEnd}`)
     },
+    recordOutcome: (outcome) => Effect.provideService(recordOutcome(outcome), D1, db),
   } satisfies RunEvidence.Shape
 })

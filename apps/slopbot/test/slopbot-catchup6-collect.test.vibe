@@ -461,7 +461,7 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
       const sampledOpened = try memoFrom(`${directory}/changed.json`, `${directory}/sampled.json`)
       const sampled = try attributed(reads, sampledOpened, try cutoffWhere(outcome.id, true), census, { deferRetainedAttribution: true })
       try same({ holds: heldSources(sampled.result).map(([source]) => source), stats: sampled.stats, recorded: sampled.recorded }, { holds: [outcome.id], stats: stats(0, 1, 0, 0, 0), recorded: [] })
-      const again = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again", parents: [kept.base], message: "Add a (carried from #1 again)", author: "ada", date: "2026-11-05T12:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
+      const again = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again", parents: [kept.base], message: "Add a (carried from #1 again)", author: "grace", date: "2026-11-05T12:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
       const againMerge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again-merge", parents: [kept.base, again], message: "Merge pull request #3", author: "grace", date: "2026-11-06T00:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
       try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 3, author: "grace", title: "Carry a again", createdAt: "2026-11-05T12:00:00Z", headSha: again, commits: [again], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: againMerge, mergedBy: "grace" }))
       try Effect.try(() => kept.fake.world.addComment(keptRepository, 3, { author: "grace", body: "Carries #1.", createdAt: "2026-11-06T01:00:00Z" }))
@@ -508,7 +508,7 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
       const fs = try FileSystem.FileSystem
       const directory = try fs.makeTempDirectory()
       const kept = try seededKept()
-      const again = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again", parents: [kept.base], message: "Add a (carried from #1 again)", author: "ada", date: "2026-11-05T12:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
+      const again = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again", parents: [kept.base], message: "Add a (carried from #1 again)", author: "grace", date: "2026-11-05T12:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
       const againMerge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again-merge", parents: [kept.base, again], message: "Merge pull request #3", author: "grace", date: "2026-11-06T00:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
       try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 3, author: "grace", title: "Carry a again", createdAt: "2026-11-05T12:00:00Z", headSha: again, commits: [again], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: againMerge, mergedBy: "grace" }))
       for (const number of [2, 3]) try Effect.try(() => kept.fake.world.addComment(keptRepository, number, { author: "grace", body: "Carries #1.", createdAt: "2026-11-06T01:00:00Z" }))
@@ -606,7 +606,7 @@ function notUsed(reason: string) {
   return [JSON.stringify({ event: "value_history_journal_not_used", reason })]
 }
 
-describe('Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => {
+describe(`Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them")`, () => {
   it.live("whole journals answer eight outcomes with two requests and decide what page-by-page reading decides", () => effect {
     const world = try seeded()
     const paged = try historiesAt(world, 6)

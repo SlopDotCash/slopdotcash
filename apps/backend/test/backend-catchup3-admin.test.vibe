@@ -204,7 +204,7 @@ effect function exception(as: Session, projectId: string, expectedRevision: numb
 function securityBounty(amount: Readonly<Record<string, unknown>>) {
   return {
     version: "1", status: "paused", rewardMode: "bounty-only", eligibility: "in-scope-security", amount,
-    split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+    split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
     sponsor: { name: "Slop", githubId: null },
     funding: { state: "pledged" },
     capacity: { awards: 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." },

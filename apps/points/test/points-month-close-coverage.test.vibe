@@ -133,7 +133,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.deepStrictEqual((try ledger())?.held, [])
 
     const repairBaseline = { ...closing, generatedAt: "2026-12-01T00:11:50.000Z" }
-    const otherMonth = { pullRequestId: "PR_alias_december", repository, occurredAt: "2026-12-02T00:00:00.000Z" }
+    const otherMonth = { pullRequestId: "PR_alias", repository, occurredAt: "2026-12-02T00:00:00.000Z" }
     const categoryOfRecognition = "payout-received"
     const sourceId = `payout:2026-10:${graceId}`
     const payout = {
@@ -199,7 +199,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       })
       assert.deepStrictEqual(noOp, { digest: candidateDigest, revisions: counted.length + 1, attempt: 0, recordedAfterError: false })
       assert.equal(try recognitionHoldsMatch(base.digest, candidateDigest), true)
-      const currentHolds = try store.all(sql`SELECT pull_request_id, occurred_at FROM points_assembly_holds WHERE batch_digest=${candidateDigest} AND pull_request_id IN ('PR_alias', 'PR_alias_december') ORDER BY occurred_at`)
+      const currentHolds = try store.all(sql`SELECT pull_request_id, occurred_at FROM points_assembly_holds WHERE batch_digest=${candidateDigest} AND pull_request_id='PR_alias' ORDER BY occurred_at`)
       assert.deepStrictEqual(currentHolds.map((row) => row.occurred_at), ["2026-11-25T00:00:00.000Z", "2026-12-02T00:00:00.000Z"])
       const stale = Effect.as(repairRecognitionBatch(repairBaseline, corruptCoverage, fresh), "activated") catch (failure) => failure._tag
       assert.equal(stale, "ImportFailed")

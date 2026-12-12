@@ -53,7 +53,6 @@ function prizeRecord(route: Route, pot: PrizeRecord | null | undefined): RouteRe
   return pot === null ? undefined : { name: `${pot.title} · Prize`, segments: { prize: route.prizeId } };
 }
 
-/** The head of `route`, or undefined while a project route waits for the registry that names its project or a prize route for its pot. */
 export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?: PrizeRecord | null): DocumentHead | undefined {
   const record = route.kind === "Profile" ? { name: route.login, segments: { login: route.login } }
     : route.kind === "Prize" ? prizeRecord(route, pot)
@@ -66,5 +65,4 @@ export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?:
   };
 }
 
-/** The domain the wordmark names: slop.tech where the page was served from it, slop.cash everywhere else. */
 export const domainOf = (hostname: string) => (publicDomain(hostname.toLowerCase().replace(/\.$/u, "")) === "SlopTech" ? "slop.tech" : "slop.cash");

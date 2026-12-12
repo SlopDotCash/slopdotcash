@@ -9,12 +9,9 @@ import { type ChangeField, type ChangeRow, effectOf } from "./revision.ts";
 export type ChangeReviewProps = {
   changes: RevisionChanges;
   rows: ReadonlyArray<ChangeRow>;
-  /** Repositories this edit adds: each needs its own scan, cleared project or not. */
   addedRepositories: number;
-  /** The project's admission is cleared, so routine contribution edits need no new scan. */
   scanCleared: boolean;
   active: boolean;
-  /** The UTC month financial changes start, as YYYY-MM. */
   nextCycle: string;
 };
 
@@ -42,7 +39,6 @@ function ChangeValue({ field, value }: { field: ChangeField; value: string }) {
   return <span>{value}</span>;
 }
 
-/** What publishing does: each value now beside the value proposed with its effect, and the effects of changes that have no row of their own. */
 export function ChangeReview({ changes, rows, addedRepositories, scanCleared, active, nextCycle }: ChangeReviewProps) {
   const executableCleared = scanCleared && addedRepositories === 0;
   const executable = changes.executable.length > 0;

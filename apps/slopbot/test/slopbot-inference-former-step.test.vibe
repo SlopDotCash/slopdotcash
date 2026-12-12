@@ -1,0 +1,101 @@
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { ProviderCall } from "@repo/platform/testing/providers"
+import { producerAdmitted } from "../src/value/inference/publish.vibe"
+import { consumePendingValueRequests } from "./support/valueJobs.vibe"
+import { type World, installed, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+
+service Journey {
+  readonly world: World
+  readonly db: D1Database
+}
+
+const Started = Layer.unwrap(effect {
+  const world = try seeded()
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "value-inference-former-step-journey" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  provide d1(db), webCrypto {
+    try (try D1).batch([...try revised("active", "Created"), installed()])
+  }
+  return Layer.mergeAll(Layer.provideMerge(services(world, db), webCrypto), Layer.succeed(Journey, { world, db }))
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function batch(statements: ReadonlyArray<Statement>) {
+  try (try D1).batch(statements)
+}
+
+const formerModel = "claude-sonnet-5.5"
+const sol = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
+const aboutThree = (call: ProviderCall) => call.messages.some((message) => message.content.includes("Fix 3"))
+
+effect function consumed() {
+  const { world } = try Journey
+  try scripted(world, 3)
+  return try consumePendingValueRequests()
+}
+
+effect function journal() {
+  return try (try D1).all(sql`SELECT json_extract(record_json, '$.model.provider') AS provider, json_extract(record_json, '$.model.requested') AS requested,
+      json_extract(record_json, '$.model.reported') AS reported FROM slopbot_value_journal
+    WHERE json_extract(record_json, '$.repository') = ${repository} AND json_extract(record_json, '$.pullRequestNumber') = 3`)
+}
+
+schema TriggerRow { readonly sql: string }
+schema ResultRow { readonly inference_key: string; readonly result_json: string }
+
+effect function servedByTheFormerFirstStep(db: D1Database) {
+  const guards = try promise(() => db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name IN ('slopbot_value_inference_results_no_update', 'slopbot_costs_immutable')").all())
+  const kept = try Schema.decodeUnknownEffect(Schema.Array(TriggerRow))(guards.results)
+  const found = try Schema.decodeUnknownEffect(Schema.Array(ResultRow))((try promise(() => db.prepare("SELECT inference_key, result_json FROM slopbot_value_inference_results").all())).results)
+  const rewrites: Statement[] = [sql`DROP TRIGGER slopbot_value_inference_results_no_update`, sql`DROP TRIGGER slopbot_costs_immutable`]
+  for (const row of found) {
+    const resultJson = row.result_json.replaceAll("gpt-6.1-sol", formerModel)
+    rewrites.push(sql`UPDATE slopbot_value_inference_results SET result_json = ${resultJson}, result_digest = ${try sha256Hex(resultJson)} WHERE inference_key = ${row.inference_key}`)
+  }
+  rewrites.push(sql`UPDATE slopbot_costs SET requested_model = ${formerModel}, served_model = ${formerModel} WHERE review_key LIKE 'value:%' AND requested_model = 'gpt-6.1-sol'`)
+  try batch(rewrites)
+  try promise(() => db.batch(kept.map((trigger) => db.prepare(trigger.sql))))
+  return found.length
+}
+
+const recognized = () => {
+  const by = (provider: string, model: string) => producerAdmitted({ provider, requested: model, reported: model })
+  return { former: by("surplus", formerModel), otherGateway: by("orbio", formerModel), laterSonnet: by("surplus", "claude-sonnet-5.6"), earlierSonnet: by("surplus", "claude-sonnet-4.5") }
+}
+
+layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('A result Surplus Claude Sonnet 5.5 served before the first step became GPT-6.1 Sol is published without another call and then read as current (spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/slopbot/valueHistory.md, "A record from a retired producer stays readable and is reused without a new call")', () => effect {
+    const { world, db } = try Journey
+    try batch(requested("former-step-a", 3, "2026-11-10T00:20:00.000Z"))
+    try Effect.try(() => world.providers.reply((call) => sol(call) && aboutThree(call), { text: unresolvedVerdict(3), model: "gpt-6.1-sol" }, { input: 100, output: 60, costMicro: 1300 }))
+    world.hooks.push(runOn(db, try revised("paused", "AdminHold")))
+    const paused = try consumed()
+    const retained = try servedByTheFormerFirstStep(db)
+    try batch(try revised("active", "Activated"))
+    try batch([sql`UPDATE slopbot_value_processing SET retry_at = '2026-11-10T00:00:00.000Z' WHERE state = 'waiting' AND retry_at IS NOT NULL`])
+    try batch(requested("former-step-b", 3, "2026-11-10T00:21:00.000Z"))
+    const resumed = try consumed()
+    try batch(requested("former-step-c", 3, "2026-11-10T00:22:00.000Z"))
+    const again = try consumed()
+    try same({ paused, retained, resumed, again, published: try journal(), calls: world.providers.calls.filter(aboutThree).length, collected: recognized() }, {
+      paused: ["AuthorityWait"],
+      retained: 1,
+      resumed: ["Published"],
+      again: ["Current"],
+      published: [{ provider: "surplus", requested: formerModel, reported: formerModel }],
+      calls: 1,
+      collected: { former: true, otherGateway: false, laterSonnet: false, earlierSonnet: false },
+    })
+  })
+})

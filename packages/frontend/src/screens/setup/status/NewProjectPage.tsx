@@ -4,7 +4,6 @@ import { ProposalPage } from "../proposal/ProposalPage.tsx";
 import { PendingApplications } from "./PendingApplications.tsx";
 import { SetupStatusPanel } from "./SetupStatusPanel.tsx";
 
-/** Add a project, with the account's saved applications above the steps and the new project's setup status once created. */
 export function NewProjectPage(props: PageProps) {
   return (
     <ProposalPage

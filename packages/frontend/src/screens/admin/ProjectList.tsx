@@ -6,11 +6,9 @@ import { Fact, Facts, openWithin } from "./parts.tsx";
 import { type AdminProject, adminHref, networkName, projectCounts, projectPresentation } from "./projects.ts";
 
 export type ProjectListProps = {
-  /** The projects to list, in the order shown. */
   projects: ReadonlyArray<AdminProject>;
 };
 
-/** The projects as rows that open their administration, those needing a decision first. */
 export function ProjectList({ projects }: ProjectListProps) {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
@@ -31,7 +29,6 @@ export function ProjectList({ projects }: ProjectListProps) {
   );
 }
 
-/** The counts above the list: every project, the active ones and those that need review. */
 export function ProjectCounts({ projects }: { projects: ReadonlyArray<AdminProject> }) {
   const counts = projectCounts(projects);
   return (
@@ -43,7 +40,6 @@ export function ProjectCounts({ projects }: { projects: ReadonlyArray<AdminProje
   );
 }
 
-/** The facts an administrator checks first: repositories, placement, revision and reward asset. */
 export function ProjectFacts({ project }: { project: AdminProject }) {
   const asset = project.manifest.rewardAsset;
   return (

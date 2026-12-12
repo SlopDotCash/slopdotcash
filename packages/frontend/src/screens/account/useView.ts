@@ -34,16 +34,18 @@ function storeFor<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: 
       listeners.add(notify);
       if (!stop) {
         const fiber = runtime.runFork(watch((value) => Effect.sync(() => publish({ value }))));
+        const interrupt = () => fiber.interruptUnsafe();
+        stop = interrupt;
         fiber.addObserver((exit) => {
-          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) publish({ ...seen, cause: exit.cause });
+          if (stop === interrupt && Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) publish({ ...seen, cause: exit.cause });
         });
-        stop = () => fiber.interruptUnsafe();
       }
       return () => {
         listeners.delete(notify);
         if (listeners.size === 0) {
           stop?.();
           stop = undefined;
+          if (seen.cause) seen = { value: seen.value };
         }
       };
     },
@@ -52,7 +54,6 @@ function storeFor<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: 
   return store;
 }
 
-/** The latest value a service publishes through `watch` in `runtime`; a failure that stops it reaches the error boundary. */
 export function useView<A, R, E>(runtime: ManagedRuntime.ManagedRuntime<R, E>, watch: Watch<A, R>): A | undefined {
   const store = storeFor(runtime, watch);
   const { value, cause } = useSyncExternalStore(store.subscribe, store.get, store.get);

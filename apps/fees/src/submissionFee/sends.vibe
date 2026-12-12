@@ -4,6 +4,7 @@ import { isoNow } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, first, sql } from "@repo/platform/d1"
 import { type Actor, type SendConfig, type Sends, canRebroadcast, canRecordFailed, canRecordFinalized, canRecordList, canRefuseOverBudget, canSign, initial, machineOver, maxBatch, recordList } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import { decimal, exactNumber } from "../evm/abi.ts"
 import { GasBudget, type PreparedSend, type SendEntry, type SubmissionFeeChain, SubmissionFeeRefused } from "./chain.vibe"
 import type { GasLimits, NetworkConfig } from "./config.vibe"
 import { park, probeAlone } from "./parked.vibe"
@@ -151,10 +152,13 @@ effect function insertSend(row: SendRow, gas: GasLimits, siblings: ReadonlyArray
     SELECT ${row.id}, ${row.network}, ${row.mode}, ${row.contract}, ${JSON.stringify(row.deposits)}, ${row.resolver}, ${row.txId}, ${row.rawTx},
            ${row.evmNonce}, ${row.maximumNativeWei}, ${row.state}, NULL, NULL, ${row.createdAt}, ${row.createdAt}, NULL`
   const reserve = row.maximumNativeWei ?? ""
-  if (row.mode === "live" && (!/^[1-9][0-9]*$/u.test(reserve) || Number(reserve) > Number(gas.perTransactionWei)))
+  const reserveWei = /^[1-9][0-9]*$/u.test(reserve) ? decimal(reserve) : undefined
+  const reserveSafe = reserveWei === undefined ? undefined : exactNumber(reserveWei)
+  const perDaySafe = exactNumber(gas.perDayWei)
+  if (row.mode === "live" && (reserveWei === undefined || reserveWei > gas.perTransactionWei || reserveSafe === undefined || perDaySafe === undefined))
     throw new GasBudget({ issue: "The transaction exceeds the native fee limit; nothing was signed" })
   const statement = row.mode === "dry_run" ? insert
-    : sql`${insert} WHERE ${spentSince([row.network, ...siblings], utcDay(row.createdAt))} + ${Number(reserve)} <=${Number(gas.perDayWei)}
+    : sql`${insert} WHERE ${spentSince([row.network, ...siblings], utcDay(row.createdAt))} + ${reserveSafe ?? 0} <= ${perDaySafe ?? 0}
         AND NOT EXISTS (${openAmong(siblings)})`
   const changes = (try D1).run(statement) catch effect (error) => {
     if (error._tag === "ConstraintViolation") throw new SendConflict({ network: row.network })
@@ -183,7 +187,10 @@ effect function broadcastFailure(chain: SubmissionFeeChain, rawTx: Hex) {
 }
 
 effect function authorize(networks: ReadonlyArray<string>, config: SendConfig, maximumNativeWei: string) {
-  const cost = { maximum: Number(maximumNativeWei) }
+  const parsed = /^[1-9][0-9]*$/u.test(maximumNativeWei) ? decimal(maximumNativeWei) : undefined
+  const maximum = parsed === undefined ? undefined : exactNumber(parsed)
+  if (maximum === undefined) throw new GasBudget({ issue: "The transaction exceeds the native fee limit; nothing was signed" })
+  const cost = { maximum }
   const view = { ...initial, config, spentToday: try spentToday(networks) }
   if (canSign(view, cost, worker)) return
   if (canRefuseOverBudget(view, cost, worker)) throw new GasBudget({ issue: "The day's native fee limit is reached; nothing was signed" })
@@ -256,14 +263,13 @@ effect function broadcastSigned(network: NetworkConfig, chain: SubmissionFeeChai
 export effect function send(network: NetworkConfig, config: SendConfig, chain: SubmissionFeeChain, planned: ReadonlyArray<SendEntry>, siblings: ReadonlyArray<string> = []) {
   const entries: SendEntry[] = []
   for (const entry of planned) {
-    if (entries.length === maxBatch) break
     const stored = try storedDeposit(network.network, entry.id)
     const onChain = try chain.deposit(entry.id)
     if (stored === null || lower(onChain.payer) !== lower(stored.payer) || lower(onChain.token) !== lower(stored.token) || onChain.amount !== stored.amount
       || lower(onChain.keptTo) !== lower(stored.keptTo) || lower(onChain.item) !== lower(stored.item))
       throw refused("A stored deposit differs from the contract's record")
     if (onChain.state !== 1) continue
-    entries.push(entry)
+    if (entries.length < maxBatch) entries.push(entry)
   }
   if (entries.length === 0) return { send: "none", parked: 0 } satisfies Sent
   const at = try isoNow()

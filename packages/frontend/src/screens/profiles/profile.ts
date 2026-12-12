@@ -47,7 +47,7 @@ export const penaltyLabels: Readonly<Record<string, string>> = {
 
 const avatarActor = /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/u;
 
-/** Every actor the current snapshot names: leaders, user reviewers of excluded reviews, and each view's leaders and opportunities; the signed-in member first. @throws {never} */
+/** @throws {never} */
 export function currentActors(snapshot: LeaderboardSnapshot, views: ReadonlyArray<ProjectCycleView>, signedIn: ProfileActorSource | undefined): ReadonlyArray<ProfileActorSource> {
   return [
     ...(signedIn ? [signedIn] : []),
@@ -57,7 +57,7 @@ export function currentActors(snapshot: LeaderboardSnapshot, views: ReadonlyArra
   ];
 }
 
-/** The decimal GitHub user id of an actor: its numeric id, its node id decoded, or the id in its avatar address. @throws {never} */
+/** @throws {never} */
 export function githubIdOf(actor: Pick<ProfileActor, "id" | "avatarUrl">): string | undefined {
   if (/^[1-9]\d*$/u.test(actor.id)) return actor.id;
   const decoded = githubUserIdFromNodeId(actor.id);
@@ -65,7 +65,7 @@ export function githubIdOf(actor: Pick<ProfileActor, "id" | "avatarUrl">): strin
   return avatarActor.exec(actor.avatarUrl)?.[1];
 }
 
-/** The member's archived cycle rows, newest cycle first. @throws {never} */
+/** @throws {never} */
 export function cycleShares(cycles: ReadonlyArray<CycleIndexEntry>, actorId: string): ReadonlyArray<CycleShare> {
   return cycles
     .flatMap((cycle) => cycle.contributors.filter((contributor) => contributor.actor.id === actorId).map((contributor) => ({ contributor, cycle })))
@@ -77,7 +77,7 @@ function minor(value: string): bigint {
   return parseBaseUnits(value) ?? 0n;
 }
 
-/** A six-decimal reference asset of the payment's network, whose base units are micro-dollars; testnet payments count only on staging. @throws {never} */
+/** @throws {never} */
 function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
   if (!isNetworkKey(payment.network)) return false;
   const network = NETWORKS[payment.network];
@@ -86,7 +86,7 @@ function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
   return payment.assetDecimals === 6 && network.assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === payment.assetAddress.toLowerCase() : asset.address === payment.assetAddress));
 }
 
-/** Money received over all time in USDC micro-units: paid archived cycles, disclosed direct transfers and finalized vault payments in a USD reference stablecoin; unknown until every part has been read. @throws {never} */
+/** @throws {never} */
 export function moneyReceived({ tier, cycles, direct, vault }: MoneyParts): bigint | undefined {
   if (cycles === undefined || direct === undefined || vault === undefined) return undefined;
   const fromCycles = cycles.reduce((sum, { contributor }) => sum + (contributor.state === "paid" ? minor(contributor.paidMinor) : 0n), 0n);
@@ -95,7 +95,7 @@ export function moneyReceived({ tier, cycles, direct, vault }: MoneyParts): bigi
   return fromCycles + fromDirect + fromVault;
 }
 
-/** The census records of one actor, or of one login when no actor is known. @throws {never} */
+/** @throws {never} */
 export function censusMatches(people: ReadonlyArray<ProfileRecord>, login: string, actorId: string | undefined): ReadonlyArray<ProfileRecord> {
   return people.filter((person) => (actorId ? person.id === actorId : person.login.toLowerCase() === login.toLowerCase()));
 }
@@ -105,7 +105,7 @@ export function shortAddress(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
 
-/** Each project's current cycle view, the cross-project standings and the debit applied to each open-month penalty, or undefined when the snapshot contradicts the registry. @throws {never} */
+/** @throws {never} */
 export function snapshotStandings(snapshot: LeaderboardSnapshot, payment: LeaderboardSnapshot | undefined, registry: RepositoryRegistry, projects: ReadonlyArray<ProjectTerms>, cycles: ReadonlyArray<CycleIndexEntry>): SnapshotStandings | undefined {
   try {
     const views = projectCycleViews({ snapshot, payment, registry, projects });

@@ -4,7 +4,7 @@ import type { ProgramTerms } from "./terms.schema.ts";
 
 export type { SharePreview };
 
-/** The published gross and its researcher and Slop shares, or undefined when the gross does not split exactly. @throws {never} */
+/** @throws {never} */
 export function programShares(terms: Pick<ProgramTerms, "amount" | "split">): SharePreview | undefined {
   return bountySharePreview(terms.amount, terms.amount.grossMinor, terms.amount.grossMinor, terms.split);
 }

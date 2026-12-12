@@ -365,6 +365,34 @@ pub mod slop_escrow {
             gross / 4,
         )
     }
+    /// A sponsored bounty project reserves the accepted award plus the security fee charged on
+    /// top, and pays the researcher the whole award.
+    pub fn commit_sponsored_bounty(
+        mut ctx: Context<Commit>,
+        award_id: [u8; 32],
+        source_digest: [u8; 32],
+        actor_id: u64,
+        award: u64,
+    ) -> Result<()> {
+        require!(
+            ctx.accounts.project.purpose == Purpose::SponsoredBounty,
+            EscrowError::WrongPurpose
+        );
+        let fee = sponsored_bounty_fee(award);
+        let gross = add(award, fee)?;
+        let a = &mut ctx.accounts;
+        commit_with_fee(
+            &mut a.project,
+            &a.vault,
+            &mut a.origin,
+            &mut a.obligation,
+            award_id,
+            source_digest,
+            actor_id,
+            gross,
+            fee,
+        )
+    }
     // The owner sets the monthly cap and turns monthly commitments on or off. While they are
     // off, no new monthly allocation can be recorded. Already reserved awards remain available.
     pub fn set_monthly_commitment(
@@ -1338,6 +1366,11 @@ fn verify_attestation(
 fn fee_for(gross: u64) -> u64 {
     gross.div_ceil(FEE_DIVISOR)
 }
+/// The 15% security fee a sponsored bounty project charges its sponsor on top of `award`,
+/// rounded up once in Slop's favour (owner decision of 4 December 2026).
+fn sponsored_bounty_fee(award: u64) -> u64 {
+    (award / 20) * 3 + ((award % 20) * 3).div_ceil(20)
+}
 fn valid_delay(binding_delay: i64) -> bool {
     (MIN_BINDING_DELAY..=MAX_BINDING_DELAY).contains(&binding_delay)
 }
@@ -1902,6 +1935,7 @@ pub struct MonthPledge {
 pub enum Purpose {
     Ordinary,
     Bounty,
+    SponsoredBounty,
 }
 /// One period's recorded allocation root and the gross committed from it so far.
 #[account]
@@ -2364,5 +2398,21 @@ mod tests {
         assert_eq!(fee_for(99), 2);
         assert_eq!(fee_for(100), 2);
         assert_eq!(fee_for(u64::MAX), u64::MAX / 50 + 1);
+    }
+    #[test]
+    fn sponsored_bounty_fee_is_fifteen_percent_on_top_rounded_up() {
+        assert_eq!(sponsored_bounty_fee(0), 0);
+        assert_eq!(sponsored_bounty_fee(1), 1);
+        assert_eq!(sponsored_bounty_fee(100_000_000), 15_000_000);
+        assert_eq!(sponsored_bounty_fee(100_000_001), 15_000_001);
+        let mut awards: Vec<u64> = (0..=10_000).collect();
+        awards.extend([u64::MAX - 20, u64::MAX - 1, u64::MAX]);
+        for award in awards {
+            let fee = u128::from(sponsored_bounty_fee(award));
+            let owed = u128::from(award) * 1500;
+            assert!(fee * 10_000 >= owed && fee * 10_000 < owed + 10_000);
+            assert!(fee <= u128::from(award));
+        }
+        assert!(add(u64::MAX, sponsored_bounty_fee(u64::MAX)).is_err());
     }
 }

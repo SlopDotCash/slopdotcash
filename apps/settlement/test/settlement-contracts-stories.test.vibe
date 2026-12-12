@@ -1,0 +1,334 @@
+// spec/contracts/evmEscrow.md, "Story: Deploy the factory with separate keys"; spec/contracts/evmEscrow.md, "Story: Create one vault per owner, project, token and purpose"; spec/contracts/evmEscrow.md, "Story: Commit awards from free funds"; spec/contracts/evmEscrow.md, "Story: Admit one monthly allocation per period within the owner's cap"; spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"; spec/contracts/ledger.md, "Story: Charge the published fee once per award or withdrawal"; spec/contracts/ledger.md, "Story: Reserve each award until it is paid"; spec/contracts/ledger.md, "Story: Bound the owner's binding cancellations"; spec/contracts/ledger.md, "Story: Admit one monthly allocation per period inside its window"; spec/contracts/solanaEscrow.md, "Story: Pin the program's authorities"; spec/contracts/solanaEscrow.md, "Story: Rotate the identity authority with the owner and the rotation authority"; spec/contracts/solanaEscrow.md, "Story: Hold funds in one vault"; spec/contracts/solanaEscrow.md, "Story: Commit awards from free funds"
+import { assert, it } from "@effect/vitest"
+import type { Address } from "@repo/platform/chain/solana"
+import { maxCancelsBetweenPayments } from "../gen/settlement__bindingAuthority.effect.vibe"
+import { baseAsset, origin } from "../gen/settlement__escrow.effect.vibe"
+import { windowClosesAt, windowOpensAt } from "../gen/settlement__monthlyCommitment.effect.vibe"
+import { awardId as evmAwardId, U128_MAX, bytes32, evmAddress } from "../src/chain/evm/abi.ts"
+import { commitAwardCalldata } from "../src/chain/evm/actions.ts"
+import { creationOf, roleConflict } from "../src/chain/evm/creation.ts"
+import { createVaultCalldata, reviewedFactory, vaultKey } from "../src/chain/evm/factories.ts"
+import { allocationRoot, monthlyReserveDigest, reserveMonthlyCalldata } from "../src/chain/evm/monthlyRoot.ts"
+import { bindingDigest } from "../src/chain/evm/typedData.ts"
+import { type Digest, type U64, digest, u64 } from "../src/chain/solana/bytes.ts"
+import { commitAward as solanaCommitAward, decodeEscrowCall } from "../src/chain/solana/instructions.ts"
+import { awardAddress, awardId as solanaAwardId, configAddress, programDataAddress, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { fromAmount } from "../src/kernels/amounts.ts"
+import { isPeriod, periodEndSeconds } from "../src/kernels/calendar.ts"
+import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, payoutFeeAccepted, privateSplitPossibleBase } from "../src/kernels/fees.ts"
+import { bindingAuthoritySession } from "../src/journal/bindings.vibe"
+import { escrowSession } from "../src/monthlySettlement/store.vibe"
+import { vaultSession } from "../src/payments/obligation.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
+
+const cleanMint = {
+  mintBytes: 82,
+  mintAuthority: false,
+  freezeAuthority: false,
+  pointerAuthority: false,
+  updateAuthority: false,
+  selfHosted: true,
+  mintExtensions: [] as string[],
+  accountExtensions: [] as string[],
+}
+
+const ownerAddress = evmAddress("0x1111111111111111111111111111111111111111")!
+const attesterAddress = evmAddress("0x2222222222222222222222222222222222222222")!
+const feeRecipientAddress = evmAddress("0x3333333333333333333333333333333333333333")!
+const tokenAddress = evmAddress("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913")!
+const vaultEvmAddress = evmAddress("0x4444444444444444444444444444444444444444")!
+const destinationAddress = evmAddress("0x5555555555555555555555555555555555555555")!
+const sourceDigestHex = bytes32(`0x${"ab".repeat(32)}`)!
+const solanaProgram = "11111111111111111111111111111111" as Address
+const solanaOwner = "So11111111111111111111111111111111111111112" as Address
+const solanaAsset = { network: "Solana" as const, token: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", decimals: 6, native: false, kind: "Classic" as const }
+
+it.effect(`EVM factory requires distinct authority keys and reviewed factory configuration (spec/contracts/evmEscrow.md, "Story: Deploy the factory with separate keys")`, () => effect {
+  const factory = reviewedFactory("base-mainnet")
+  try Effect.sync(() => {
+    assert.notEqual(factory, undefined)
+    assert.equal(roleConflict(ownerAddress, attesterAddress, feeRecipientAddress), false)
+    assert.equal(roleConflict(ownerAddress, attesterAddress, attesterAddress), true)
+    assert.equal(roleConflict(ownerAddress, attesterAddress, ownerAddress), true)
+  })
+})
+
+it.effect(`EVM factory derives one unique vault identity per owner, project, token and purpose (spec/contracts/evmEscrow.md, "Story: Create one vault per owner, project, token and purpose")`, () => effect {
+  const projectHex = "ab".repeat(32)
+  const ordinary = creationOf({
+    owner: ownerAddress,
+    projectDigest: projectHex,
+    asset: tokenAddress,
+    bounty: false,
+    monthlyCap: 1000n,
+    automatic: true,
+  })
+  const bounty = creationOf({
+    owner: ownerAddress,
+    projectDigest: projectHex,
+    asset: tokenAddress,
+    bounty: true,
+    monthlyCap: 0n,
+    automatic: false,
+  })
+  const sponsored = creationOf({
+    owner: ownerAddress,
+    projectDigest: projectHex,
+    asset: tokenAddress,
+    bounty: true,
+    feeOnTop: true,
+    monthlyCap: 0n,
+    automatic: false,
+  })
+  const ordinaryKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "OrdinaryPurpose" })
+  const bountyKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "BountyPurpose" })
+  const sponsoredKey = vaultKey({ owner: ownerAddress, projectId: sourceDigestHex, asset: tokenAddress, purpose: "SponsoredBountyPurpose" })
+  const ordinaryData = ordinary === undefined ? undefined : try Effect.try(() => createVaultCalldata(ordinary))
+  const bountyData = bounty === undefined ? undefined : try Effect.try(() => createVaultCalldata(bounty))
+  const sponsoredData = sponsored === undefined ? undefined : try Effect.try(() => createVaultCalldata(sponsored))
+  const solanaDigest = digest(projectHex)!
+  const solanaOrdinary = projectAddress(solanaProgram, solanaOwner, solanaDigest, "Ordinary")
+  const solanaBounty = projectAddress(solanaProgram, solanaOwner, solanaDigest, "Bounty")
+  const solanaSponsored = projectAddress(solanaProgram, solanaOwner, solanaDigest, "SponsoredBounty")
+  try Effect.sync(() => {
+    assert.notEqual(ordinary, undefined)
+    assert.notEqual(bounty, undefined)
+    assert.notEqual(sponsored, undefined)
+    assert.equal(sponsored?.purpose, "SponsoredBountyPurpose")
+    assert.notEqual(ordinaryKey, bountyKey)
+    assert.notEqual(bountyKey, sponsoredKey)
+    assert.notEqual(ordinaryKey, sponsoredKey)
+    assert.notEqual(ordinaryData, bountyData)
+    assert.notEqual(bountyData, sponsoredData)
+    assert.notEqual(solanaOrdinary, solanaBounty)
+    assert.notEqual(solanaBounty, solanaSponsored)
+    assert.notEqual(solanaOrdinary, solanaSponsored)
+  })
+})
+
+it.effect(`EVM escrow commits ordinary and bounty awards from free funds with exact fees (spec/contracts/evmEscrow.md, "Story: Commit awards from free funds")`, () => effect {
+  const id = try Effect.try(() => evmAwardId(8453n, vaultEvmAddress, sourceDigestHex))
+  const ordinaryCall = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id, actor: 17n, gross: 100n, sourceDigest: sourceDigestHex }))
+  const bountyCall = try Effect.try(() => commitAwardCalldata({ purpose: "BountyPurpose", id, actor: 17n, gross: 100n, sourceDigest: sourceDigestHex }))
+  const sponsoredCall = try Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 17n, award: 100n, sourceDigest: sourceDigestHex }))
+  const sponsoredOverflow = Effect.try(() => commitAwardCalldata({ purpose: "SponsoredBountyPurpose", id, actor: 17n, award: U128_MAX, sourceDigest: sourceDigestHex })) catch () => undefined
+  const solanaDigest = digest("ab".repeat(32))!
+  const solanaProject = projectAddress(solanaProgram, solanaOwner, solanaDigest, "SponsoredBounty")
+  const solanaSponsoredIx = solanaCommitAward({ program: solanaProgram, project: solanaProject, owner: solanaOwner, purpose: "SponsoredBounty", source: solanaDigest, actor: u64(17n)!, award: u64(100n)! })
+  const solanaDecoded = decodeEscrowCall(solanaSponsoredIx.data)
+  const escrow = try escrowSession()
+  const ev = (block: number, time: number) => ({ block, index: 0, time, transaction: `tx-${block}` })
+  try escrow.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [0, 1], turnOn: true }, signedIn("owner"))
+  try escrow.send({ type: "deposit", funds: { vault: "vault", network: "Base", token: "usdc", amount: [100] }, ev: ev(1, origin.time + 1) }, signedIn("depositor"))
+  const committed = try escrow.send({ type: "commitAward", source: { origin: "eliza", period: 202611, actor: 17 }, actor: 17, gross: [100], ev: ev(2, origin.time + 2) }, signedIn("owner"))
+  const exceeded = escrow.send({ type: "commitAward", source: { origin: "eliza", period: 202611, actor: 18 }, actor: 18, gross: [1], ev: ev(3, origin.time + 3) }, signedIn("owner")) catch () => undefined
+  try Effect.sync(() => {
+    assert.notEqual(ordinaryCall, bountyCall)
+    assert.notEqual(bountyCall, sponsoredCall)
+    assert.notEqual(ordinaryCall, sponsoredCall)
+    assert.equal(sponsoredOverflow, undefined)
+    assert.deepStrictEqual(solanaDecoded, { name: "commit_sponsored_bounty", awardId: solanaAwardId(solanaProject, solanaDigest), source: solanaDigest, actor: u64(17n)!, award: u64(100n)! })
+    assert.equal(fromAmount(committed.free), 0n)
+    assert.equal(fromAmount(committed.reserved), 100n)
+    assert.equal(fromAmount(committed.reservedFees), 2n)
+    assert.equal(exceeded, undefined)
+  })
+})
+
+it.effect(`EVM escrow admits one monthly allocation per period within the owner's cap (spec/contracts/evmEscrow.md, "Story: Admit one monthly allocation per period within the owner's cap")`, () => effect {
+  const nov: number = 202611
+  if (!isPeriod(nov)) return try die(new Error("invalid period"))
+  const entries = [{ actor: 7n, gross: 40n, sourceDigest: sourceDigestHex }]
+  const root = try Effect.try(() => allocationRoot(entries))
+  const reservation = {
+    allocationDigest: sourceDigestHex,
+    allocationRoot: root,
+    wholeGross: 40n,
+    remainingGross: 40n,
+    count: 1,
+    sourceSequence: 0n,
+  }
+  const digestHex = try Effect.try(() => monthlyReserveDigest({ chainId: 8453n, vault: vaultEvmAddress }, nov, reservation))
+  const calldata = try Effect.try(() => reserveMonthlyCalldata(nov, reservation, `0x${"11".repeat(65)}`))
+  const escrow = try escrowSession()
+  const openAt = windowOpensAt(202611)
+  const ev = (block: number, time: number) => ({ block, index: 0, time, transaction: `tx-${block}` })
+  try escrow.send({ type: "deploy", asset: baseAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [50], turnOn: true }, signedIn("owner"))
+  try escrow.send({ type: "deposit", funds: { vault: "vault", network: "Base", token: "usdc", amount: [100] }, ev: ev(1, openAt) }, signedIn("depositor"))
+  const overCap = escrow.send({
+    type: "admitRoot",
+    authorization: { period: 202611, vault: "vault", network: "Base", allocationDigest: "d1", root: "r1", wholeGross: [60], remainingGross: [60], leafCount: 1, sourceSequence: 0, frozenAt: openAt, signer: "attester", pledgeAccount: false },
+    ev: ev(2, openAt + 1),
+  }, signedIn("anyone")) catch () => undefined
+  const admitted = try escrow.send({
+    type: "admitRoot",
+    authorization: { period: 202611, vault: "vault", network: "Base", allocationDigest: "d1", root: "r1", wholeGross: [40], remainingGross: [40], leafCount: 1, sourceSequence: 0, frozenAt: openAt, signer: "attester", pledgeAccount: false },
+    ev: ev(2, openAt + 1),
+  }, signedIn("anyone"))
+  const duplicatePeriod = escrow.send({
+    type: "admitRoot",
+    authorization: { period: 202611, vault: "vault", network: "Base", allocationDigest: "d2", root: "r2", wholeGross: [10], remainingGross: [10], leafCount: 1, sourceSequence: 0, frozenAt: openAt, signer: "attester", pledgeAccount: false },
+    ev: ev(3, openAt + 2),
+  }, signedIn("anyone")) catch () => undefined
+  try Effect.sync(() => {
+    assert.equal(digestHex.startsWith("0x"), true)
+    assert.equal(calldata.startsWith("0x"), true)
+    assert.equal(overCap, undefined)
+    assert.equal(admitted.months.length, 1)
+    assert.equal(fromAmount(admitted.pending), 40n)
+    assert.equal(duplicatePeriod, undefined)
+  })
+})
+
+it.effect(`EVM escrow binds each actor's destination only with both the identity authority and wallet signature (spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet")`, () => effect {
+  const digestHex = try Effect.try(() => bindingDigest({ chainId: 8453n, vault: vaultEvmAddress }, {
+    actor: 9n,
+    destination: destinationAddress,
+    expectedVersion: 0n,
+    claimDigest: sourceDigestHex,
+    expiresAt: 1796349999n,
+  }))
+  const bindings = try bindingAuthoritySession()
+  try bindings.send({ type: "deploy", chain: "EvmChain", delay: 0, rotation: 0 }, signedIn("owner"))
+  const wrongWalletSig = bindings.send({ type: "bind", request: { actor: 9, destination: destinationAddress, expectedVersion: 0, claimDigest: sourceDigestHex, expiresAt: 1796349999, walletSigner: ownerAddress } }, signedIn("attester")) catch () => undefined
+  const wrongAuthority = bindings.send({ type: "bind", request: { actor: 9, destination: destinationAddress, expectedVersion: 0, claimDigest: sourceDigestHex, expiresAt: 1796349999, walletSigner: destinationAddress } }, signedIn("owner")) catch () => undefined
+  const bound = try bindings.send({ type: "bind", request: { actor: 9, destination: destinationAddress, expectedVersion: 0, claimDigest: sourceDigestHex, expiresAt: 1796349999, walletSigner: destinationAddress } }, signedIn("attester"))
+  try Effect.sync(() => {
+    assert.equal(digestHex.length, 66)
+    assert.equal(wrongWalletSig, undefined)
+    assert.equal(wrongAuthority, undefined)
+    assert.equal(bound.actors[0]?.current.destination, destinationAddress)
+    assert.equal(bound.actors[0]?.current.version, 1)
+  })
+})
+
+it.effect(`Ledger charges ceil(gross / 50) for ordinary awards and withdrawals and 25% for bounty awards without lowering fees on split (spec/contracts/ledger.md, "Story: Charge the published fee once per award or withdrawal")`, () => effect {
+  try Effect.sync(() => {
+    assert.equal(ordinaryFeeBase(1n), 1n)
+    assert.equal(ordinaryFeeBase(50n), 1n)
+    assert.equal(ordinaryFeeBase(51n), 2n)
+    assert.equal(ordinaryNetBase(51n) + ordinaryFeeBase(51n), 51n)
+    assert.equal(ordinaryFeeBase(25n) + ordinaryFeeBase(26n) >= ordinaryFeeBase(51n), true)
+    assert.equal(privateSplitPossibleBase(100n), true)
+    assert.equal(privateSplitPossibleBase(101n), false)
+    assert.equal(bountyFeeBase(100n), 25n)
+    assert.equal(bountyResearcherBase(100n), 75n)
+    assert.equal(payoutFeeAccepted(100n, 25n, true, 202611), true)
+    assert.equal(payoutFeeAccepted(100n, 2n, false, 202611), true)
+    assert.equal(payoutFeeAccepted(100n, 1n, false, 202611), false)
+  })
+})
+
+it.effect(`Ledger reserves each award's exact principal and fee until paid once (spec/contracts/ledger.md, "Story: Reserve each award until it is paid")`, () => effect {
+  const vault = try vaultSession()
+  try vault.send({ type: "deposit", amount: [100], asset: "asset", receipt: 1, finalized: true }, signedIn("depositor"))
+  const reserved = try vault.send({ type: "reserve", amount: [60], actor: 3, obligation: 1 }, signedIn("owner"))
+  const paid = try vault.send({ type: "payReserved", amount: [60], vault: "vault", asset: "asset", actor: 3, recipient: "dest3", obligation: 1, receipt: 2, finalizedHeight: 10, transaction: "tx-pay" }, signedIn("anyone"))
+  const doublePay = vault.send({ type: "payReserved", amount: [60], vault: "vault", asset: "asset", actor: 3, recipient: "dest3", obligation: 1, receipt: 3, finalizedHeight: 11, transaction: "tx-pay-2" }, signedIn("anyone")) catch () => undefined
+  try Effect.sync(() => {
+    assert.equal(fromAmount(reserved.reserved), 60n)
+    assert.equal(fromAmount(reserved.free), 40n)
+    assert.equal(fromAmount(paid.reserved), 0n)
+    assert.equal(fromAmount(paid.paid), 60n)
+    assert.equal(doublePay, undefined)
+  })
+})
+
+it.effect(`Ledger bounds owner binding cancellations to three between payments unless a rotation is pending (spec/contracts/ledger.md, "Story: Bound the owner's binding cancellations")`, () => effect {
+  const bindings = try bindingAuthoritySession()
+  try bindings.send({ type: "deploy", chain: "EvmChain", delay: 3600, rotation: 0 }, signedIn("owner"))
+  for (let version = 0; version < maxCancelsBetweenPayments; version++) {
+    try bindings.send({ type: "bind", request: { actor: 3, destination: `w${version}`, expectedVersion: version, claimDigest: `c${version}`, expiresAt: 1796349999, walletSigner: `w${version}` } }, signedIn("attester"))
+    try bindings.send({ type: "cancel", actor: 3, expectedVersion: version + 1, named: 0 }, signedIn("owner"))
+  }
+  try bindings.send({ type: "bind", request: { actor: 3, destination: "w3", expectedVersion: 3, claimDigest: "c3", expiresAt: 1796349999, walletSigner: "w3" } }, signedIn("attester"))
+  const blockedFourth = bindings.send({ type: "cancel", actor: 3, expectedVersion: 4, named: 0 }, signedIn("owner")) catch () => undefined
+  const current = try bindings.get()
+  try bindings.send({ type: "observeTime", now: current.clock + 3600 }, signedIn("clock"))
+  const paid = try bindings.send({ type: "pay", actor: 3, expectedVersion: 4 }, signedIn("anyone"))
+  try Effect.sync(() => {
+    assert.equal(maxCancelsBetweenPayments, 3)
+    assert.equal(blockedFourth, undefined)
+    assert.equal(paid.actors[0]?.cancelCount, 0)
+  })
+})
+
+it.effect(`Ledger monthly allocation window opens 72 hours after month end and closes 72 hours after next month end (spec/contracts/ledger.md, "Story: Admit one monthly allocation per period inside its window")`, () => effect {
+  const nov: number = 202611
+  const dec: number = 202612
+  if (!isPeriod(nov) || !isPeriod(dec)) return try die(new Error("invalid period"))
+  const novOpens = windowOpensAt(nov)
+  const novCloses = windowClosesAt(nov)
+  try Effect.sync(() => {
+    assert.equal(novOpens, Date.parse("2026-12-04T00:00:00.000Z") / 1000)
+    assert.equal(novCloses, Date.parse("2027-01-04T00:00:00.000Z") / 1000)
+    assert.equal(novOpens - periodEndSeconds(nov), 72 * 3600)
+    assert.equal(novCloses - periodEndSeconds(dec), 72 * 3600)
+  })
+})
+
+it.effect(`Solana escrow pins Config and program data authorities deterministically (spec/contracts/solanaEscrow.md, "Story: Pin the program's authorities")`, () => effect {
+  const config = configAddress(solanaProgram)
+  const programData = programDataAddress(solanaProgram)
+  try Effect.sync(() => {
+    assert.notEqual(config, solanaProgram)
+    assert.notEqual(programData, solanaProgram)
+    assert.notEqual(config, programData)
+  })
+})
+
+it.effect(`Solana escrow rotates the identity authority only with owner proposal, rotation authority confirmation and delay (spec/contracts/solanaEscrow.md, "Story: Rotate the identity authority with the owner and the rotation authority")`, () => effect {
+  const bindings = try bindingAuthoritySession()
+  try bindings.send({ type: "deploy", chain: "SolanaChain", delay: 600, rotation: 3600 }, signedIn("owner"))
+  const nonOwnerPropose = bindings.send({ type: "proposeRotation", nextAuthority: "attester2" }, signedIn("registrar")) catch () => undefined
+  try bindings.send({ type: "proposeRotation", nextAuthority: "attester2" }, signedIn("owner"))
+  const wrongConfirmer = bindings.send({ type: "confirmRotation" }, signedIn("owner")) catch () => undefined
+  try bindings.send({ type: "confirmRotation" }, signedIn("rotation"))
+  const beforeDelay = bindings.send({ type: "executeRotation" }, signedIn("anyone")) catch () => undefined
+  const current = try bindings.get()
+  try bindings.send({ type: "observeTime", now: current.authority.effectiveAt }, signedIn("clock"))
+  const rotated = try bindings.send({ type: "executeRotation" }, signedIn("anyone"))
+  try Effect.sync(() => {
+    assert.equal(nonOwnerPropose, undefined)
+    assert.equal(wrongConfirmer, undefined)
+    assert.equal(beforeDelay, undefined)
+    assert.equal(rotated.authority.current, "attester2")
+  })
+})
+
+it.effect(`Solana escrow holds all project funds in one vault PDA and credits deposits into free balance (spec/contracts/solanaEscrow.md, "Story: Hold funds in one vault")`, () => effect {
+  const projectDigest = digest("11".repeat(32)) as Digest
+  const project = projectAddress(solanaProgram, solanaOwner, projectDigest, "Ordinary")
+  const vault = vaultAddress(solanaProgram, project)
+  const escrow = try escrowSession()
+  try escrow.send({ type: "deploy", asset: solanaAsset, mint: cleanMint, purpose: "OrdinaryPurpose", delay: 0, cap: [500], turnOn: true }, signedIn("owner"))
+  const funded = try escrow.send({ type: "deposit", funds: { vault: "vault", network: "Solana", token: solanaAsset.token, amount: [400] }, ev: { block: 1, index: 0, time: origin.time + 1, transaction: "sig-1" } }, signedIn("depositor"))
+  try Effect.sync(() => {
+    assert.notEqual(project, vault)
+    assert.equal(fromAmount(funded.deposited), 400n)
+    assert.equal(fromAmount(funded.free), 400n)
+    assert.equal(fromAmount(funded.held), 400n)
+  })
+})
+
+it.effect(`Solana escrow commits ordinary and bounty awards from free funds with exact fees (spec/contracts/solanaEscrow.md, "Story: Commit awards from free funds")`, () => effect {
+  const projectDigest = digest("11".repeat(32)) as Digest
+  const source = digest("22".repeat(32)) as Digest
+  const project = projectAddress(solanaProgram, solanaOwner, projectDigest, "Ordinary")
+  const id = solanaAwardId(project, source)
+  const pda = awardAddress(solanaProgram, project, id)
+  const instruction = solanaCommitAward({ program: solanaProgram, project, owner: solanaOwner, purpose: "Ordinary", source, actor: 19n as U64, gross: 200n as U64 })
+  const escrow = try escrowSession()
+  const ev = (block: number, time: number) => ({ block, index: 0, time, transaction: `sig-${block}` })
+  try escrow.send({ type: "deploy", asset: solanaAsset, mint: cleanMint, purpose: "BountyPurpose", delay: 0, cap: [0], turnOn: false }, signedIn("owner"))
+  try escrow.send({ type: "deposit", funds: { vault: "vault", network: "Solana", token: solanaAsset.token, amount: [200] }, ev: ev(1, origin.time + 1) }, signedIn("depositor"))
+  const committed = try escrow.send({ type: "commitAward", source: { origin: "eliza", period: 202611, actor: 19 }, actor: 19, gross: [200], ev: ev(2, origin.time + 2) }, signedIn("owner"))
+  try Effect.sync(() => {
+    assert.notEqual(pda, project)
+    assert.equal(instruction.program, solanaProgram)
+    assert.equal(fromAmount(committed.free), 0n)
+    assert.equal(fromAmount(committed.reserved), 200n)
+    assert.equal(fromAmount(committed.reservedFees), 50n)
+    assert.equal(fromAmount(committed.reservedPrincipal), 150n)
+  })
+})

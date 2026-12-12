@@ -3,6 +3,7 @@ import { first, rows, sql } from "@repo/platform/d1"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Roles } from "@repo/platform/roles"
 import { ReferralAttributions, Restrictions } from "@repo/ports/backend"
+import { type Holds, initial as holdsInitial, machineOver as holdsMachineOver } from "../../gen/settlement__referralHolds.effect.vibe"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import type { Period } from "../kernels/calendar.ts"
 import { periodBounds } from "./periods.ts"
@@ -151,4 +152,9 @@ export effect function freezeMonth(period: Period, excluded: ReadonlySet<string>
     } satisfies SourceRow
   })
   return try snapshotOf(period, found, found.every((row) => row.referrerGithubId !== "" && row.referrerGithubLogin !== ""))
+}
+
+export effect function referralHoldsSession(start: Holds = holdsInitial) {
+  const held = try Ref.make<Holds>(start)
+  return try holdsMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

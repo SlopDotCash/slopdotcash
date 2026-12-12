@@ -7,18 +7,28 @@
     "node": ">=26"
   },
   "scripts": {
-    "check": "node ../../spec.ts check",
-    "gen": "node ../../spec.ts gen",
-    "accept": "node ../../spec.ts accept",
+    "check": "spec check",
+    "gen": "spec gen",
+    "accept": "spec accept",
     "build": "vibelang",
+    "typecheck": "vibelang --noEmit -p tsconfig.json && vibelang --noEmit -p deploy/tsconfig.json",
     "test": "vitest run",
-    "demo": "pnpm -s gen && node --import vibelang/register src/demo.vibe"
+    "demo": "pnpm -s gen && node --import vibelang/register src/demo.vibe",
+    "dev:cf": "ALCHEMY_FAST_DISTILLED=1 alchemy dev",
+    "deploy": "ALCHEMY_FAST_DISTILLED=1 alchemy deploy --yes --no-input",
+    "deploy:plan": "ALCHEMY_FAST_DISTILLED=1 alchemy plan",
+    "test:deploy": "ALCHEMY_FAST_DISTILLED=1 vitest run -c deploy/vitest.config.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.0.0",
+    "@alchemy.run/cloudflare": "2.0.0-beta.85",
+    "@alchemy.run/test": "2.0.0-beta.85",
+    "@cloudflare/workers-types": "^4.20260429.1",
     "@effect/vitest": "4.1.1",
+    "@types/node": "^26.0.0",
+    "alchemy": "2.0.0-beta.85",
     "vibelang": "0.0.13",
     "vibelang-vite": "0.0.13",
+    "vibestack": "file:../../packages/vibestack",
     "vite": "8.3.5",
     "vitest": "5.1.0"
   },

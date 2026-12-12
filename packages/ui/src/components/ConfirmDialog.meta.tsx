@@ -5,7 +5,6 @@ import type { ConfirmDialogProps } from "./ConfirmDialog.tsx";
 
 const onSend = fn();
 
-/** Tries every way out of the shown dialog and returns the events its owner received. */
 const leave = async () => {
   onSend.mockClear();
   await screen.findByRole("alertdialog", { name: "Remove Umia Protocol?" });

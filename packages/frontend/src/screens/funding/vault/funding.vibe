@@ -140,7 +140,7 @@ function deskOf(project: FundingProject, deployment: FundingDeployment, period: 
     const bounty = policy === "security-bounty"
     const solana: SolanaVault | undefined = terms === undefined ? undefined : { projectId: project.id, network: deployment.network, vault: deployment.vault, terms, ...(bounty ? { purpose: "security-bounty" as const } : {}) }
     const monthlyPool = project.reward.kind === "monthly-pool"
-    const evm = evmVaultOf(deployment, bounty ? "BountyPurpose" : "OrdinaryPurpose")
+    const evm = evmVaultOf(deployment, bounty ? (project.escrow?.feeMode === "charged-on-top" ? "SponsoredBountyPurpose" : "BountyPurpose") : "OrdinaryPurpose")
     return { deployment, reward: project.reward, monthlyPool, unreadPool: unreadPool(monthlyPool, period), family: familyOf(deployment), evm, solana, page, batch, monthly, keys }
   })
 }

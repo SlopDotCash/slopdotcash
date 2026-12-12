@@ -10,6 +10,7 @@ import type { NativeLimits } from "../runtime/config.vibe"
 import { type EvmSigned, FeeWallet, SignRefused } from "../wallet/service.vibe"
 import type { EvmReplacement, FirstEvmIntent, PreparationAttempt } from "../wallet/intents.ts"
 import { megaweiCeiling, weiOfMegawei } from "../kernels/verified.vibe"
+import { replacementCeiling } from "./ceiling.vibe"
 
 export interface ReplacementInput {
   readonly fee: Fee
@@ -43,7 +44,7 @@ function withinUnit(target: bigint, units: number) {
   return ceiling !== undefined && ceiling > 0n && target > weiOfMegawei(ceiling - 1n) && target <= weiOfMegawei(ceiling)
 }
 
-function unusedTx(fee: Fee) {
+export function unusedTx(fee: Fee) {
   return Math.max(0, ...fee.rows.flatMap((row) => row.attempts.map((attempt) => attempt.tx)), ...fee.gas.map((entry) => entry.tx)) + 1
 }
 
@@ -85,7 +86,7 @@ export effect function replacementPlan<E, R>(input: ReplacementInput, settings: 
   const target = nextReplacement({
     original: { maxFeePerGas: original.maxFeePerGas, maxPriorityFeePerGas: original.maxPriorityFeePerGas },
     latest: { maxFeePerGas: previous.maxFeePerGas, maxPriorityFeePerGas: previous.maxPriorityFeePerGas },
-    ceiling: original.maxFeePerGas * 3n,
+    ceiling: replacementCeiling(network, original),
   })
   if (target.kind === "Keep") return wait("fee replacement cap reached")
   const { maxFeePerGas, maxPriorityFeePerGas } = target.fees

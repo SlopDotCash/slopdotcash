@@ -3,7 +3,8 @@ import { D1, type Statement, decoded, first, rows as selected, sql } from "@repo
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type Aggregate, type Rows, load, update } from "@repo/platform/stored"
-import { type Evidence, type ScanResult, canCloseReference, canRegisterReference, canStartUpload, decodeState, initial } from "../../gen/security__evidence.effect.vibe"
+import { type Event as EvidenceEvent, type Evidence, Machine as EvidenceMachine, type ScanResult, canCloseReference, canRegisterReference, canStartUpload, decodeState, initial, machineOver as evidenceOver } from "../../gen/security__evidence.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 import { type EvidenceChunk, storedLayout } from "./layout.ts"
 import { type StorageRow, readPart, registrationStatement, verifySequence } from "./objects.vibe"
 import { refused, rows } from "./refused.vibe"
@@ -272,4 +273,17 @@ export effect function storedDigests(assessment: string, runId: string) {
     if (complete) stored.push(row.sha256)
   }
   return stored
+}
+
+export effect function evidenceRun(start: Evidence = initial) {
+  const held = try Ref.make(start)
+  return try evidenceOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function evidenceSend(run: EvidenceMachine.Shape, event: EvidenceEvent, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function evidenceReceive(run: EvidenceMachine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
 }

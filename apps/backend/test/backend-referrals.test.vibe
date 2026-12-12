@@ -27,9 +27,6 @@ const Built = Layer.effect(World, effect {
   return { github, net: internet({ github: github.handler }) }
 })
 
-// The project routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = Layer.provideMerge(Layer.unwrap(effect {
   const { github, net } = try World
   const reader = try orDie(Effect.try(() => github.tokens.user("slop-reader")))
@@ -382,7 +379,6 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       schema: "slop-referred-projects-v1",
       projects: [
         { projectId: "referred-active", status: "active", listedAt: "2026-10-01T00:00:00.000Z", referrer: { githubId: "41", githubLogin: "member-41" } },
-        // The query filters no listing or restriction: a retired row with a referrer appears (spec/backend/referralProjects.md).
         { projectId: "referred-retired", status: "paused", listedAt: "2026-10-15T00:00:00.000Z", referrer: { githubId: "42", githubLogin: "member-42" } },
         { projectId: "referred-paused", status: "paused", listedAt: "2026-11-01T00:00:00.000Z", referrer: { githubId: "42", githubLogin: "member-42" } },
         { projectId: "referred-tie", status: "active", listedAt: "2026-11-01T00:00:00.000Z", referrer: { githubId: "41", githubLogin: "member-41" } },

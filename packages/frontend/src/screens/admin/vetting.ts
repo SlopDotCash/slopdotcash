@@ -69,7 +69,7 @@ export function clearanceStateLabel(state: string): string {
   return stateLabels[state] ?? state;
 }
 
-/** A cleared project reads as what cleared it, so an exemption is never shown as a passed scan. @throws {never} */
+/** @throws {never} */
 export function clearanceLabel(clearance: Clearance | null): string {
   if (clearance === null) return "No vetting record";
   if (clearance.state !== "cleared") return clearanceStateLabel(clearance.state);
@@ -77,13 +77,13 @@ export function clearanceLabel(clearance: Clearance | null): string {
   return bases.length === 0 ? clearanceStateLabel(clearance.state) : bases.join(" · ");
 }
 
-/** Cleared, restricted, or anything short of cleared. @throws {never} */
+/** @throws {never} */
 export function clearanceTone(clearance: Clearance | null): "Positive" | "Negative" | "Caution" {
   const state = clearance?.state ?? "unscanned";
   return state === "cleared" ? "Positive" : state === "banned" || state === "quarantined" ? "Negative" : "Caution";
 }
 
-/** Each repository's clearance and what decided it, named where the project lists its repositories. @throws {never} */
+/** @throws {never} */
 export function decidedBy(project: VettedProject): ReadonlyArray<{ readonly repository: string | null; readonly text: string }> {
   return (project.clearance?.repositories ?? []).map((entry) => ({
     repository: project.repositories?.find((repository) => repository.githubId === entry.repositoryId)?.id ?? (project.repositories ? entry.repositoryId : null),
@@ -91,7 +91,7 @@ export function decidedBy(project: VettedProject): ReadonlyArray<{ readonly repo
   }));
 }
 
-/** A clearance that only exemptions decided is already named by its badge. @throws {never} */
+/** @throws {never} */
 export function decidedByExemption(clearance: Clearance | null): boolean {
   return clearance !== null && clearance.state === "cleared" && clearance.repositories.length > 0 && clearance.repositories.every((entry) => entry.basis !== admissionBasis);
 }
@@ -103,14 +103,14 @@ export function assessmentPresentation(state: Assessment["state"]): Presentation
   return { tone: state === "malicious" ? "Negative" : "Caution", icon: state === "pending" ? "Clock" : "Alert", label };
 }
 
-/** The recorded result as this page reads it. @throws {never} */
+/** @throws {never} */
 export function resultOf(assessment: Assessment): ReadResult {
   if (assessment.result === null || assessment.result === undefined) return { kind: "none" };
   const decoded = decodeResult(assessment.result);
   return Result.isSuccess(decoded) ? { kind: "read", result: decoded.success } : { kind: "unreadable" };
 }
 
-/** Where a result's retained evidence lives; a reused scan points at its original. @throws {never} */
+/** @throws {never} */
 export function evidenceRunOf(assessment: Assessment, result: AssessmentResult): EvidenceRunLink | undefined {
   if (result.scan) return { assessmentId: result.reusedAssessmentId ?? assessment.id, runId: result.scan.runId };
   if (result.environment) return { assessmentId: assessment.id, runId: result.environment.runId };
@@ -128,22 +128,22 @@ export function scanLabel(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Incomplete surfaces first. @throws {never} */
+/** @throws {never} */
 export function coverageRows(result: AssessmentResult): ReadonlyArray<readonly [string, { readonly state: string; readonly items: number }]> {
   return Object.entries(result.coverage ?? {}).sort((a, b) => Number(a[1].state === "complete") - Number(b[1].state === "complete"));
 }
 
-/** Checks that did not pass first. @throws {never} */
+/** @throws {never} */
 export function checkRows(result: AssessmentResult): ReadonlyArray<readonly [string, string]> {
   return Object.entries(result.checks ?? {}).sort((a, b) => Number(a[1] === "passed") - Number(b[1] === "passed"));
 }
 
-/** The tampering signal and the visibility gaps a run reported. @throws {never} */
+/** @throws {never} */
 export function visibilityOf(result: AssessmentResult): { readonly tampered: boolean; readonly gaps: ReadonlyArray<string> } {
   return { tampered: result.telemetry?.tamperDetected === true, gaps: result.telemetry?.visibilityGaps ?? result.visibilityGaps ?? [] };
 }
 
-/** One project's vetting: its scan history newest first, whether its current revision is queued, its exemptions and active flags. @throws {never} */
+/** @throws {never} */
 export function projectVetting(overview: Overview, projectId: string): ProjectVetting | undefined {
   const project = overview.projects.find((entry) => entry.id === projectId);
   if (project === undefined) return undefined;
@@ -159,7 +159,7 @@ export function projectVetting(overview: Overview, projectId: string): ProjectVe
   };
 }
 
-/** The current revision's clearance, or why it cannot be shown. @throws {never} */
+/** @throws {never} */
 export function activationClearance(overview: Overview, projectId: string, revision: number): { readonly kind: "ready"; readonly clearance: Clearance | null } | { readonly kind: "message"; readonly text: string } {
   const project = overview.projects.find((entry) => entry.id === projectId);
   return !project || project.revision !== revision ? { kind: "message", text: "Revision changed. Reload the page." } : { kind: "ready", clearance: project.clearance };

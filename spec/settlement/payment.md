@@ -6,13 +6,13 @@ PRD sections 3, 6, 8 and 10 require exact reconciliation before paid. One instan
 
 ### An approved obligation retains its immutable amount and purpose
 
-The sponsor approval that creates an obligation is modeled in private-case specifications. A purpose binds its permitted payment rail. Full-award cases use DirectFull and cannot use a standard bounty vault. Discovered by the proof: before admission, its empty state contains no amount, destination or signed attempt, so it cannot be held or resumed as an approved obligation. Configuring the obligation supplies the approved amount and purpose, and binds its target: the award actor, obligation, project, vault and asset the approval names, with the scope its rail implies. Ordinary amounts use the fixed 2% fee. Private standard awards use the exact 75/25 split. The standard bounty vault is the private-standard rail owned here. The [direct standard award journal](./directBounty.md) owns independent EVM payment legs and the atomic Solana transfer. An approved full-award case requires its separately released payment rail. No full-award payment path exists yet. Only the platform owner releases it, with a recorded owner decision, the reviewed revision that implements it and its qualification run; a project owner cannot. Until then the full-award obligation cannot be journaled or paid. Slop's own security program follows the operator decision of 20 November 2026 (SECURITY.md; PRD section 8, "Slop payout code"), which replaces the offer of 28 October 2026: it opens only if the Slop Cash decision market of 24 November 2026 passes, offers no paid award for Slop's own code until then, and pays each approved award directly from the Slop Cash S.P., with no Slop vault or payment rail.
+The sponsor approval that creates an obligation is modeled in private-case specifications. A purpose binds its permitted payment rail. Full-award cases use DirectFull and cannot use a standard bounty vault. Discovered by the proof: before admission, its empty state contains no amount, destination or signed attempt, so it cannot be held or resumed as an approved obligation. Configuring the obligation supplies the approved amount and purpose, and binds its target: the award actor, obligation, project, vault and asset the approval names, with the scope its rail implies. Ordinary amounts use the 2% fee of the reward months through December 2026, and raised ordinary amounts (`RaisedOrdinary`) the 10% fee of the later months that [the project pool fee](./money.md) names, on the same vault; an amount whose fee both rates set the same is ordinary. Private standard awards use the exact 75/25 split. Private sponsored awards charge the 15% security fee on top of the researcher's award and use the sponsored bounty vault (`SponsoredBountyVault`), reserving `award + securityFeeOnTopAmount(award)` as gross so the researcher receives the full award and Slop receives the fee on top. The standard bounty vault is the private-standard rail owned here. The [direct standard award journal](./directBounty.md) owns independent EVM payment legs and the atomic Solana transfer. An approved full-award case requires its separately released payment rail. No full-award payment path exists yet. Only the platform owner releases it, with a recorded owner decision, the reviewed revision that implements it and its qualification run; a project owner cannot. Until then the full-award obligation cannot be journaled or paid. Slop's own security program follows the operator decision of 20 November 2026 (SECURITY.md; PRD section 8, "Slop payout code"), which replaces the offer of 28 October 2026: it opens only if the Slop Cash decision market of 24 November 2026 passes, offers no paid award for Slop's own code until then, and pays each approved award directly from the Slop Cash S.P., with no Slop vault or payment rail.
 
 ```quint
 import money as M from "./money"
 import paymentDispatch as D from "./paymentDispatch"
-type Purpose = Ordinary | PrivateStandard | PrivateFull
-type PaymentRail = OrdinaryVault | StandardBountyVault | DirectStandard | DirectFull
+type Purpose = Ordinary | RaisedOrdinary | PrivateStandard | PrivateSponsored | PrivateFull
+type PaymentRail = OrdinaryVault | StandardBountyVault | SponsoredBountyVault | DirectStandard | DirectFull
 type PaymentEvidence = { attempt: int, obligation: int, source: str, asset: str, recipient: str,
   feeRecipient: str, principal: M::Amount, fee: M::Amount, height: int, finalized: bool, succeeded: bool }
 type VaultPaymentEvidence = { obligation: int, gross: M::Amount, principal: M::Amount,
@@ -27,16 +27,28 @@ pure val initial: Payment = { configured: false, phase: AwaitingWallet, purpose:
   target: { ...D::ordinaryTarget, asset: "asset" }, vaultReceipt: D::noReceipt, recipient: "", gross: M::zero, principal: M::zero, fee: M::zero, consent: 0, request: 1,
   attempt: 0, attempts: List(), failedAttempts: List(), canonical: 0, finalizedHeight: 0,
   observedPrincipal: M::zero, observedFee: M::zero, fullRailReleased: false }
-pure val grossValues = Set(List(1), List(4), List(100), List(0, 1))
+pure val grossValues = Set(List(1), List(4), List(100), List(115), List(0, 1))
 pure val targetValues = Set(initial.target, { ...initial.target, actor: 8, obligation: 2 }, { ...initial.target, actor: 0 })
 pure def canConfigure(p: Payment, purpose: Purpose, rail: PaymentRail, gross: M::Amount, target: D::Target): bool =
   p.phase == AwaitingWallet and not(p.configured) and M::validAmount(gross) and M::positiveAmount(gross) and D::validTarget(target)
-    and rail != DirectStandard and (purpose != PrivateStandard or M::privateSplitPossible(gross)) and railMatchesPurpose(purpose, rail)
+    and rail != DirectStandard
+    and (purpose != RaisedOrdinary or M::raisedFeeAmount(gross) != M::ordinaryFeeAmount(gross))
+    and (purpose != PrivateStandard or M::privateSplitPossible(gross))
+    and (purpose != PrivateSponsored or M::sponsoredSplitPossible(gross))
+    and railMatchesPurpose(purpose, rail)
 pure def configure(p: Payment, purpose: Purpose, rail: PaymentRail, gross: M::Amount, target: D::Target): Payment =
-  val fee = if (purpose == Ordinary) M::ordinaryFeeAmount(gross) else if (purpose == PrivateStandard) M::privateFeeAmount(gross) else M::zero
-  val principal = if (purpose == Ordinary) M::ordinaryNetAmount(gross) else if (purpose == PrivateStandard) M::privateResearcherAmount(gross) else gross
+  val fee = if (purpose == Ordinary) M::ordinaryFeeAmount(gross)
+    else if (purpose == RaisedOrdinary) M::raisedFeeAmount(gross)
+    else if (purpose == PrivateStandard) M::privateFeeAmount(gross)
+    else if (purpose == PrivateSponsored) M::sponsoredFeeFromGross(gross)
+    else M::zero
+  val principal = if (purpose == Ordinary) M::ordinaryNetAmount(gross)
+    else if (purpose == RaisedOrdinary) M::poolNetAmount(M::poolFeeRaisedFrom, gross)
+    else if (purpose == PrivateStandard) M::privateResearcherAmount(gross)
+    else if (purpose == PrivateSponsored) M::sponsoredPrincipalAmount(gross)
+    else gross
   { ...p, configured: true, purpose: purpose, rail: rail, obligation: target.obligation, vault: target.vault, asset: target.asset,
-    target: { ...target, scope: if (rail == StandardBountyVault) D::PrivateBounty else D::Ordinary }, feeRecipient: if (purpose == PrivateFull) "" else "fees", gross: gross, fee: fee, principal: principal }
+    target: { ...target, scope: if (rail == StandardBountyVault or rail == SponsoredBountyVault) D::PrivateBounty else D::Ordinary }, feeRecipient: if (purpose == PrivateFull) "" else "fees", gross: gross, fee: fee, principal: principal }
 type RailRelease = { rail: PaymentRail, decision: str, reviewedRevision: int, qualificationRun: str }
 pure def canReleaseFullRail(p: Payment, release: RailRelease, by: str): bool =
   p.phase != Paid and p.configured and p.purpose == PrivateFull and not(p.fullRailReleased)
@@ -50,7 +62,7 @@ pure val releaseValues = Set({ rail: DirectFull, decision: "owner-decision", rev
   { rail: StandardBountyVault, decision: "owner-decision", reviewedRevision: 1, qualificationRun: "run" })
 pure val recipientValues = Set("wallet", "wrong")
 pure val principalValues = Set(List(0), List(1), List(3), List(4), List(98), List(99), List(100))
-pure val feeValues = Set(List(0), List(1), List(2), List(3), List(25))
+pure val feeValues = Set(List(0), List(1), List(2), List(3), List(15), List(25))
 ```
 
 ### A destination requires the current account and wallet consent
@@ -161,6 +173,7 @@ pure def sometimesVaultReserved(p: Payment): bool = p.phase == VaultReserved
 pure def sometimesUncertain(p: Payment): bool = p.phase == Uncertain
 pure def sometimesPaid(p: Payment): bool = p.phase == Paid
 pure def sometimesPrivate(p: Payment): bool = p.configured and p.purpose == PrivateStandard
+pure def sometimesSponsored(p: Payment): bool = p.configured and p.purpose == PrivateSponsored
 pure def sometimesFullHeld(p: Payment): bool = p.configured and p.purpose == PrivateFull and not(p.fullRailReleased)
 pure def sometimesHeld(p: Payment): bool = p.phase == Held
 ```
@@ -196,13 +209,17 @@ pure def validSplit(purpose: Purpose, gross: M::Amount, principal: M::Amount, fe
   M::validAmount(gross) and M::validAmount(principal) and M::validAmount(fee) and M::positiveAmount(gross)
     and M::equalAmounts(gross, M::addAmounts(principal, fee)) and
     (if (purpose == Ordinary) M::equalAmounts(fee, M::ordinaryFeeAmount(gross))
+     else if (purpose == RaisedOrdinary) M::equalAmounts(fee, M::raisedFeeAmount(gross))
      else if (purpose == PrivateStandard) M::privateSplitPossible(gross)
        and M::equalAmounts(principal, M::privateResearcherAmount(gross)) and M::equalAmounts(fee, M::privateFeeAmount(gross))
+     else if (purpose == PrivateSponsored) M::sponsoredSplitPossible(gross)
+       and M::equalAmounts(principal, M::sponsoredPrincipalAmount(gross)) and M::equalAmounts(fee, M::sponsoredFeeFromGross(gross))
      else M::equalAmounts(principal, gross) and M::equalAmounts(fee, M::zero))
 
 pure def railMatchesPurpose(purpose: Purpose, rail: PaymentRail): bool =
-  if (purpose == Ordinary) rail == OrdinaryVault
+  if (purpose == Ordinary or purpose == RaisedOrdinary) rail == OrdinaryVault
   else if (purpose == PrivateStandard) rail == StandardBountyVault or rail == DirectStandard
+  else if (purpose == PrivateSponsored) rail == SponsoredBountyVault
   else rail == DirectFull
 pure def railReleased(release: RailRelease): bool = release.rail == DirectFull and release.decision != ""
   and release.reviewedRevision > 0 and release.qualificationRun != ""
@@ -220,7 +237,8 @@ pure val receiptSample: D::Receipt = { ...D::paidReceipt, target: initial.target
 pure val rValues = Set(receiptSample)
 pure val vaultEvidenceSample: VaultPaymentEvidence = { obligation: 1, gross: List(100),
   principal: List(98), fee: List(2), feeRecipient: "fees", height: 1 }
-pure val vaultEvidenceValues = Set(vaultEvidenceSample, { ...vaultEvidenceSample, fee: List(3) })
+pure val vaultEvidenceValues = Set(vaultEvidenceSample, { ...vaultEvidenceSample, fee: List(3) },
+  { obligation: 1, gross: List(115), principal: List(100), fee: List(15), feeRecipient: "fees", height: 1 })
 pure val attemptValues = Set(0, 1, 2)
 pure val consentValues = Set(0, 1, 2)
 pure val failureValues = Set({ attempt: 1, height: 2, status: FinalizedReverted }, { attempt: 1, height: 2, status: ReceiptMissing },

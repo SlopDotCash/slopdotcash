@@ -103,6 +103,13 @@ pure def decode(w: Webhook, requestId: int, decodedBytes: Bytes, strictUtf8: boo
 
 ## Story: Record the delivery and make independent routing decisions
 
+Before the claim, a verified `pull_request` `closed` or `reopened` delivery
+also writes the pull request's outcome on the trace runs that opened it,
+under the contributor rule
+[A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent](../contributor/traceServer.md#a-pull-requests-merge-or-close-reaches-the-runs-that-opened-it-from-github-never-from-the-agent).
+That write is independent of the receipt, and a failure to write it never
+changes the webhook's answer.
+
 ### An ordinary pending receipt does not claim exclusive execution
 
 A processed receipt replies as duplicate before the value or queue path.

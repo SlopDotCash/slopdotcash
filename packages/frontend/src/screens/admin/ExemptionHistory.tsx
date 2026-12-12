@@ -7,11 +7,9 @@ import type { Exemption } from "./vetting.ts";
 const nullTime = (value: string | null) => (value === null ? "—" : formatDateTime(value));
 
 export type ExemptionHistoryProps = {
-  /** Every grant of the project, active or revoked. */
   exemptions: ReadonlyArray<Exemption>;
 };
 
-/** Every grant and revocation of the project, each with its owner decision, repository identity and approved manifest digest. */
 export function ExemptionHistory({ exemptions }: ExemptionHistoryProps) {
   if (exemptions.length === 0) return null;
   return (

@@ -14,7 +14,7 @@ function stoppedBy(cause: Cause.Cause<unknown>): { readonly message: string; rea
   return { message, stale };
 }
 
-/** Runs `work` on `runtime`; a refusal says whether the case changed under it. @throws {never} */
+/** @throws {never} */
 export async function act<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, work: Effect.Effect<A, E, R>): Promise<Acted<A>> {
   const exit = await runtime.runPromiseExit(work);
   return Exit.isSuccess(exit) ? { ok: true, value: exit.value } : { ok: false, ...stoppedBy(exit.cause) };
@@ -27,7 +27,6 @@ export interface Action {
   run<A>(work: () => Promise<Acted<A>>, done?: (value: A) => void): void;
 }
 
-/** One control group's running action: a second start while one runs is ignored, as the old `sending` guard did. `onStart` runs when an action really starts. */
 export function useAction(onStart?: () => void): Action {
   const [state, setState] = useState<{ busy: boolean; error: string | null; stale: boolean }>({ busy: false, error: null, stale: false });
   const running = useRef(false);

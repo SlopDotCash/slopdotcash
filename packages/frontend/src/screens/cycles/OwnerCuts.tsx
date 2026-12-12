@@ -8,9 +8,7 @@ import type { Shown } from "../home/listing.ts";
 import { formatDateTime } from "../../app/format.ts";
 
 export type OwnerCutsProps = {
-  /** The month's public cuts, as their read shows them. */
   cuts: Shown<ReadonlyArray<MonthlyCut>>;
-  /** The project's reward asset, which the amounts are in. */
   asset?: RewardAmountAsset;
 };
 
@@ -39,7 +37,6 @@ function CutList({ cuts, asset }: { cuts: ReadonlyArray<MonthlyCut>; asset: Rewa
   );
 }
 
-/** Each current cut below a proposed amount with the owner's public reason; loading, failure, no cuts and a stale list each read differently. */
 export function OwnerCuts({ cuts, asset }: OwnerCutsProps) {
   const view = cutListView(cuts.status);
   return (

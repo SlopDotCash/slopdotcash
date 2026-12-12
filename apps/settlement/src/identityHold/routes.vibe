@@ -1,0 +1,264 @@
+// spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "Private identity checks and tax forms never appear in public reads"
+import { isoNow } from "@repo/platform/clock"
+import { Caller, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { privateReadAccess } from "../../gen/settlement__payoutIdentityHold.effect.vibe"
+import {
+  type PayerSlug,
+  type ProgrammeSlug,
+  type StoredTaxForm,
+  cancelPayoutHold,
+  operatorHeldPayouts,
+  operatorProgrammeConfig,
+  operatorVerificationStatus,
+  recordIdentityVerification,
+  releasePayoutHold,
+  revokeIdentityVerification,
+  setProgrammePayerEntity,
+  setProgrammeThreshold,
+} from "./store.vibe"
+
+const noStore = { "cache-control": "private, no-store" } as const
+const UnknownBody = Schema.Record(Schema.String, Schema.Unknown)
+const UnknownAnswer = Schema.Record(Schema.String, Schema.Unknown)
+
+export const operatorThresholdRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/thresholds",
+  access: "sessionWrite",
+  limitKib: 16,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorPayerEntityRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/payer-entities",
+  access: "sessionWrite",
+  limitKib: 16,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorVerificationRecordRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/verifications",
+  access: "sessionWrite",
+  limitKib: 16,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorVerificationReadRoute = route({
+  method: "GET",
+  path: "/api/v1/operator/identity-holds/verifications/:githubUserId",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorVerificationRevokeRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/verifications/:githubUserId/revoke",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorHeldListRoute = route({
+  method: "GET",
+  path: "/api/v1/operator/identity-holds/held",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorReleaseHoldRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/payouts/:obligationId/release",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const operatorCancelHoldRoute = route({
+  method: "POST",
+  path: "/api/v1/operator/identity-holds/payouts/:obligationId/cancel",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: UnknownBody,
+  answer: UnknownAnswer,
+  rejected: "identity_hold_rejected",
+  cache: "no-store",
+  refusalHeaders: noStore,
+})
+
+export const identityHoldApi: ReadonlyArray<AnyRoute> = [
+  operatorThresholdRoute,
+  operatorPayerEntityRoute,
+  operatorVerificationRecordRoute,
+  operatorVerificationReadRoute,
+  operatorVerificationRevokeRoute,
+  operatorHeldListRoute,
+  operatorReleaseHoldRoute,
+  operatorCancelHoldRoute,
+]
+
+const programmeSlugs = new Set<string>(["ordinary-monthly", "prize-programme", "security-bounty", "sponsor-programme"])
+const payerSlugs = new Set<string>(["slop-entity", "partner-entity", "project-sponsor"])
+const taxForms = new Set<string>(["W9", "W8BEN", "W8BENE"])
+const actorPattern = /^[1-9]\d{0,15}$/u
+
+function isProgrammeSlug(value: unknown): value is ProgrammeSlug {
+  return typeof value === "string" && programmeSlugs.has(value)
+}
+
+function isPayerSlug(value: unknown): value is PayerSlug {
+  return typeof value === "string" && payerSlugs.has(value)
+}
+
+function isTaxForm(value: unknown): value is StoredTaxForm {
+  return typeof value === "string" && taxForms.has(value)
+}
+
+effect function requireOperator(descriptor: AnyRoute, write: boolean) {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (write && !(try sameOriginWrite())) {
+    throw refuse(403, "origin_not_allowed", "Same-origin JSON access is required")
+  }
+  if (request.headers.authorization !== undefined) {
+    throw refuse(403, "forbidden", "Session authentication is required")
+  }
+  const actor = (try Caller).current(descriptor) catch effect (error) => {
+    if (error._tag === "Unauthenticated" || error._tag === "SessionExpired") {
+      privateReadAccess("PublicVisitor")
+      throw refuse(401, "unauthorized", "Authentication required")
+    }
+    throw error
+  }
+  const isOp = try (try Roles).has(actor.githubId, "operator")
+  const access = privateReadAccess(isOp ? "OperatorViewer" : "MemberViewer")
+  if (access !== "AccessGranted") throw refuse(403, "forbidden", "Operator access is required")
+  return actor
+}
+
+effect function mapped<A, E extends { readonly _tag: string }, R>(program: A!E!R) {
+  return program catch effect (error) => {
+    if (error._tag === "Refused") throw error
+    if (error._tag === "IdentityHoldInputInvalid") throw refuse(400, "invalid_request", "Invalid identity hold input")
+    if (error._tag === "Rejected") throw refuse(409, "identity_hold_rejected", "Transition not permitted in current state")
+    throw refuse(503, "identity_hold_unavailable", "Identity hold service unavailable")
+  }
+}
+
+function parseObligationId(raw: string | undefined): number | undefined {
+  if (raw === undefined || !/^[1-9]\d{0,15}$/u.test(raw)) return undefined
+  const num = Number(raw)
+  return Number.isSafeInteger(num) ? num : undefined
+}
+
+export const identityHoldRoutes = Layer.mergeAll(
+  handleRaw(operatorThresholdRoute, () => effect {
+    const actor = try requireOperator(operatorThresholdRoute, true)
+    const body = try jsonBody(operatorThresholdRoute.limitKib)
+    const programme = body.programme
+    const thresholdMicro = body.thresholdMicro
+    const reason = body.reason
+    if (!isProgrammeSlug(programme) || (thresholdMicro !== null && (typeof thresholdMicro !== "number" || !Number.isSafeInteger(thresholdMicro) || thresholdMicro <= 0)) || typeof reason !== "string") {
+      throw refuse(400, "invalid_request", "programme, thresholdMicro (positive integer or null), and reason are required")
+    }
+    const nowIso = try isoNow()
+    const saved = try mapped(setProgrammeThreshold({ programme, thresholdMicro, reason, operatorGithubId: actor.githubId, nowIso }))
+    const config = try mapped(operatorProgrammeConfig(saved.programme))
+    return json(config, 200, noStore)
+  }),
+  handleRaw(operatorPayerEntityRoute, () => effect {
+    const actor = try requireOperator(operatorPayerEntityRoute, true)
+    const body = try jsonBody(operatorPayerEntityRoute.limitKib)
+    const programme = body.programme
+    const payer = body.payer
+    const reason = body.reason
+    if (!isProgrammeSlug(programme) || !isPayerSlug(payer) || typeof reason !== "string") {
+      throw refuse(400, "invalid_request", "programme, payer, and reason are required")
+    }
+    const nowIso = try isoNow()
+    const saved = try mapped(setProgrammePayerEntity({ programme, payer, reason, operatorGithubId: actor.githubId, nowIso }))
+    const config = try mapped(operatorProgrammeConfig(saved.programme))
+    return json(config, 200, noStore)
+  }),
+  handleRaw(operatorVerificationRecordRoute, () => effect {
+    const actor = try requireOperator(operatorVerificationRecordRoute, true)
+    const body = try jsonBody(operatorVerificationRecordRoute.limitKib)
+    const githubUserId = body.githubUserId
+    const formKind = body.formKind
+    const evidenceRef = body.evidenceRef
+    if (typeof githubUserId !== "string" || !actorPattern.test(githubUserId) || !isTaxForm(formKind) || typeof evidenceRef !== "string" || evidenceRef.trim().length < 1) {
+      throw refuse(400, "invalid_request", "githubUserId, formKind, and evidenceRef are required")
+    }
+    const nowIso = try isoNow()
+    const saved = try mapped(recordIdentityVerification({ githubUserId, formKind, evidenceRef, operatorGithubId: actor.githubId, nowIso }))
+    return json({ githubUserId: saved.githubUserId, status: saved.status, formKind: saved.formKind, evidenceRefSha256: saved.evidenceRefSha256 }, 200, noStore)
+  }),
+  handleRaw(operatorVerificationReadRoute, (input) => effect {
+    try requireOperator(operatorVerificationReadRoute, false)
+    const githubUserId = input.params.githubUserId ?? ""
+    if (!actorPattern.test(githubUserId)) throw refuse(400, "invalid_request", "Invalid githubUserId")
+    const found = try mapped(operatorVerificationStatus(githubUserId))
+    return json(found, 200, noStore)
+  }),
+  handleRaw(operatorVerificationRevokeRoute, (input) => effect {
+    const actor = try requireOperator(operatorVerificationRevokeRoute, true)
+    const githubUserId = input.params.githubUserId ?? ""
+    if (!actorPattern.test(githubUserId)) throw refuse(400, "invalid_request", "Invalid githubUserId")
+    const nowIso = try isoNow()
+    const saved = try mapped(revokeIdentityVerification({ githubUserId, operatorGithubId: actor.githubId, nowIso }))
+    return json({ githubUserId: saved.githubUserId, status: saved.status }, 200, noStore)
+  }),
+  handleRaw(operatorHeldListRoute, () => effect {
+    try requireOperator(operatorHeldListRoute, false)
+    const holds = try mapped(operatorHeldPayouts())
+    return json({ holds }, 200, noStore)
+  }),
+  handleRaw(operatorReleaseHoldRoute, (input) => effect {
+    const actor = try requireOperator(operatorReleaseHoldRoute, true)
+    const obligationId = parseObligationId(input.params.obligationId)
+    if (obligationId === undefined) throw refuse(400, "invalid_request", "Invalid obligationId")
+    const nowIso = try isoNow()
+    const released = try mapped(releasePayoutHold({ obligationId, resolvedByGithubId: actor.githubId, nowIso, caller: "operator" }))
+    return json({ obligationId: released.obligationId, status: released.status }, 200, noStore)
+  }),
+  handleRaw(operatorCancelHoldRoute, (input) => effect {
+    const actor = try requireOperator(operatorCancelHoldRoute, true)
+    const obligationId = parseObligationId(input.params.obligationId)
+    if (obligationId === undefined) throw refuse(400, "invalid_request", "Invalid obligationId")
+    const nowIso = try isoNow()
+    const cancelled = try mapped(cancelPayoutHold({ obligationId, operatorGithubId: actor.githubId, nowIso }))
+    return json({ obligationId: cancelled.obligationId, status: cancelled.status }, 200, noStore)
+  }),
+)

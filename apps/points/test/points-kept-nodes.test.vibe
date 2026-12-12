@@ -3,7 +3,7 @@ import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { hydrateIssues } from "../src/collect/merged/hydrate.vibe"
-import { type KeptNodeOptions, keptGraphql, keptNodeStats, keptUpdatesQuery } from "../src/collect/merged/kept.vibe"
+import { type KeptNodeOptions, keptGraphql, keptNodeStats, keptReferenceStatesQuery, keptUpdatesQuery } from "../src/collect/merged/kept.vibe"
 import { keptNodeOptions } from "../src/collect/merged/keptLog.vibe"
 import { issueDetailsQuery, moreIssueReferencesQuery, pullRequestDetailsQuery } from "../src/collect/merged/wire.vibe"
 import { Graphql, executeNodeBatch } from "../src/ingestion/graphql.vibe"
@@ -42,7 +42,7 @@ effect function batch(fake: Fake, options: KeptNodeOptions, ids: ReadonlyArray<s
   }
 }
 
-it.live('A refresh reads only the pull requests that changed, and a verification reads all and counts differences (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub\'s, and uses only the live answer")', () => effect {
+it.live(`A refresh reads only the pull requests that changed, and a verification reads all and counts differences (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem
@@ -77,7 +77,7 @@ it.live('A refresh reads only the pull requests that changed, and a verification
   }
 })
 
-it.live('Issue reference count drift refreshes a kept first page and persistent drift refuses (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")', () => effect {
+it.live(`Issue reference count drift refreshes a kept first page and persistent drift refuses (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem
@@ -96,6 +96,10 @@ it.live('Issue reference count drift refreshes a kept first page and persistent 
         tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
         execute: (query, variables) => effect {
           if (query === keptUpdatesQuery) return { nodes: [{ __typename: "Issue", id, updatedAt }] }
+          if (query === keptReferenceStatesQuery) {
+            const ids = variables?.ids as ReadonlyArray<string>
+            return { nodes: ids.map((id) => ({ __typename: "PullRequest", id, state: "OPEN" })) }
+          }
           if (query === issueDetailsQuery) {
             const cursor = firstCount === 2 ? "old" : "fresh"
             return { nodes: [{
@@ -128,7 +132,7 @@ it.live('Issue reference count drift refreshes a kept first page and persistent 
   }
 })
 
-it.live('A folder whose first event-log read failed starts its record at the first event it later reads from sequence 1, or now when the log is empty (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")', () => effect {
+it.live(`A folder whose first event-log read failed starts its record at the first event it later reads from sequence 1, or now when the log is empty (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")`, () => effect {
   provide NodeServices.layer, webCrypto {
     try scoped(effect {
       const fs = try FileSystem.FileSystem
@@ -167,6 +171,65 @@ it.live('A folder whose first event-log read failed starts its record at the fir
         first: ["PR_1:pull 1"],
         second: ["PR_1:pull 1"],
         details: [["PR_1"]],
+      }))
+    })
+  }
+})
+
+it.live('A kept issue answer whose referenced pull request changed state is read live (spec/points/keptNodeAnswers.md, "Story: Read only the pull requests and issues that changed")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectoryScoped()
+      const updatedAt = "2026-12-06T00:00:00Z"
+      const empty = { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+      const states = new Map([["pr-77", "OPEN"], ["pr-78", "CLOSED"]])
+      const issueOf = (id: string, number: number, pull: string) => ({
+        __typename: "Issue", id, number, title: "Open issue", state: "OPEN",
+        url: `https://github.com/ada/widgets/issues/${number}`, body: "", createdAt: updatedAt, updatedAt,
+        closedAt: null, stateReason: null, author: null, labels: empty, assignees: empty, comments: empty,
+        closedByPullRequestsReferences: empty,
+        timelineItems: { totalCount: 1, nodes: [{ id: `reference-${pull}`, isCrossRepository: false, source: { __typename: "PullRequest", id: pull, state: states.get(pull) ?? "OPEN" } }], pageInfo: { hasNextPage: false, endCursor: null } },
+      })
+      const unsupported = () => die("Unexpected GitHub read")
+      const inner = Layer.succeed(Graphql, {
+        compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+        tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+        execute: (query, variables) => effect {
+          const ids = variables?.ids as ReadonlyArray<string>
+          if (query === keptUpdatesQuery) return { nodes: ids.map((id) => ({ __typename: "Issue", id, updatedAt })) }
+          if (query === keptReferenceStatesQuery) return { nodes: ids.map((id) => ({ __typename: "PullRequest", id, state: states.get(id) ?? "OPEN" })) }
+          if (query === issueDetailsQuery) return { nodes: ids.map((id) => id === "issue-905" ? issueOf(id, 905, "pr-77") : issueOf(id, 906, "pr-78")) }
+          return try die("Unexpected query")
+        },
+      })
+      effect function referenced(id: string) {
+        const stats = keptNodeStats()
+        provide Layer.provide(keptGraphql({ directory, verifying: false, events: [], logComplete: true, logFrom: 0, collected: ["ada/widgets"], stats }), inner) {
+          const issues = try hydrateIssues([{ id, kind: "Issue" as const, outcome: null, commitPage: null }], "open")
+          return { references: issues.flatMap((issue) => issue.referencedPullRequestIds ?? []), reused: stats.reused, live: stats.live }
+        }
+      }
+      effect function keep(id: string) {
+        provide Layer.provide(keptGraphql({ directory, verifying: false, events: [], logComplete: true, logFrom: 0, collected: ["ada/widgets"], stats: keptNodeStats() }), inner) {
+          try executeNodeBatch(issueDetailsQuery, [id], { includeReferences: true })
+        }
+      }
+      try keep("issue-905")
+      try keep("issue-906")
+      const baselineOpen = try referenced("issue-905")
+      const baselineClosed = try referenced("issue-906")
+      states.set("pr-77", "CLOSED")
+      states.set("pr-78", "OPEN")
+      const afterClose = try referenced("issue-905")
+      const afterReopen = try referenced("issue-906")
+      const unchanged = try referenced("issue-905")
+      try Effect.try(() => assert.deepStrictEqual({ baselineOpen, baselineClosed, afterClose, afterReopen, unchanged }, {
+        baselineOpen: { references: ["pr-77"], reused: 1, live: 0 },
+        baselineClosed: { references: [], reused: 1, live: 0 },
+        afterClose: { references: [], reused: 0, live: 1 },
+        afterReopen: { references: ["pr-78"], reused: 0, live: 1 },
+        unchanged: { references: [], reused: 1, live: 0 },
       }))
     })
   }

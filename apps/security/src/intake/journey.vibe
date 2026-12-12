@@ -1,0 +1,16 @@
+// spec/security/journey.md, "Story: Carry one report from durable receipt to a decision and optional forwarding"
+import { type Event, type Journey, Machine, initial, machineOver } from "../../gen/security__journey.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
+
+export effect function journeyRun(start: Journey = initial) {
+  const held = try Ref.make(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function journeySend(run: Machine.Shape, event: Event, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function journeyReceive(run: Machine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
+}

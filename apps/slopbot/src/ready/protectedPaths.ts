@@ -1,24 +1,28 @@
-// spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending"
+// spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending"; spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"
 import type { ReadyLabelConfig } from "../../gen/backend__readyLabelSettings.ts";
 import { type ChangedFile, type FileChange, type ReadyReason, largeDeletionLines, readyLabelName, readyLineMarker } from "../../gen/slopbot__readyLabel.ts";
+import { neutralize } from "../publish/text.ts";
 
 const ci = "CI or GitHub settings";
 const dependencies = "a dependency manifest or lockfile";
 const payments = "contracts or payment code";
 const policy = "a skill, agent or policy file";
+const vibestack = "a Vibestack specification, proof or generated file";
 const manifest = "the Slop project manifest";
 const security = "SECURITY.md";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
 
-const rootDirectories: ReadonlyMap<string, string> = new Map(
-  [".github", ".circleci", ".buildkite", ".woodpecker", ".gitlab", ".azure-pipelines"].map((name) => [name, ci] as const),
-);
+const rootDirectories: ReadonlyMap<string, string> = new Map([
+  ...[".github", ".circleci", ".buildkite", ".woodpecker", ".gitlab", ".azure-pipelines"].map((name) => [name, ci] as const),
+  ...["spec", "vibestack"].map((name) => [name, vibestack] as const),
+]);
 
 const anyDirectories: ReadonlyMap<string, string> = new Map([
   ...["contracts", "contract", "payments", "payment", "escrow", "billing", "wallet", "wallets"].map((name) => [name, payments] as const),
-  ...["skills", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
+  ...["skills", ".agents", ".claude", ".cursor", ".windsurf"].map((name) => [name, policy] as const),
+  ...["gen", ".spec-cache", ".studio"].map((name) => [name, vibestack] as const),
 ]);
 
 const fileNames: ReadonlyMap<string, string> = new Map([
@@ -41,6 +45,7 @@ const fileNames: ReadonlyMap<string, string> = new Map([
     "skill.md", "agents.md", "claude.md", "gemini.md", "contributing.md", "codeowners", "code_of_conduct.md",
     ".cursorrules", ".windsurfrules",
   ].map((name) => [name, policy] as const),
+  ...["spec.md", "vibestack.json", "lemmascript.json"].map((name) => [name, vibestack] as const),
   ["slop-project.json", manifest],
   ["slopbot.json", manifest],
   ["security.md", security],
@@ -52,6 +57,7 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
   [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
+  [/\.proof\.dfy$/u, vibestack],
 ];
 
 const binaryExtensions: ReadonlySet<string> = new Set([
@@ -107,13 +113,19 @@ function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>
   return next;
 }
 
+function segmentStars(pattern: string): string {
+  return pattern.replace(/\*+/gu, (run: string, at: number) =>
+    run.length > 1 && (at === 0 || pattern[at - 1] === "/") && (at + run.length === pattern.length || pattern[at + run.length] === "/") ? "**" : "*");
+}
+
 /** @throws {never} */
 export function ownerPatternMatches(pattern: string, path: string): boolean {
   const dirOnly = pattern.endsWith("/");
   const trimmed = dirOnly ? pattern.slice(0, -1) : pattern;
   if (trimmed === "") return false;
-  const steps = globSteps(trimmed);
-  const floating = !trimmed.includes("/");
+  const glob = segmentStars(trimmed);
+  const steps = globSteps(glob);
+  const floating = !glob.includes("/");
   let states = steps.map(() => false).concat(false);
   for (let at = 0; ; at += 1) {
     states[0] ||= at === 0 || (floating && path[at - 1] === "/");
@@ -168,11 +180,18 @@ export function changedFileOf(file: GitHubFile, ownerPatterns: ReadonlyArray<str
   };
 }
 
+const lineBreaking = /[\p{Cc}\u2028\u2029]/gu;
+
+/** @throws {never} */
+function shown(path: string): string {
+  return neutralize(path.replace(lineBreaking, " "));
+}
+
 function fileReason(file: GitHubFile, ownerPatterns: ReadonlyArray<string>): string | null {
-  if (file.status === "removed") return `${deleted} (${file.filename})`;
+  if (file.status === "removed") return `${deleted} (${shown(file.filename)})`;
   const found = pathsOf(file).map((path) => [path, protectedPathReason(path, ownerPatterns)] as const).find(([, reason]) => reason !== null);
-  if (found !== undefined) return `${found[1]} (${found[0]})`;
-  return typeof file.patch !== "string" && !pureRename(file) ? `${binary} (${file.filename})` : null;
+  if (found !== undefined) return `${found[1]} (${shown(found[0])})`;
+  return typeof file.patch !== "string" && !pureRename(file) ? `${binary} (${shown(file.filename)})` : null;
 }
 
 /** @throws {never} */

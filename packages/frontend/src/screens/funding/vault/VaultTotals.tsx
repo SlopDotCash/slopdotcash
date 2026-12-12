@@ -1,12 +1,12 @@
 // spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"
 import { Meter, Metric, MetricGrid, Status } from "@repo/ui";
 import { formatDateTime } from "../../../app/format.ts";
-import { formatAssetAmount } from "../../../kernels/assetText.ts";
+import { formatAssetAmount, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { ShownVaultSnapshot } from "../../../reads/payments.vibe";
 
 export type VaultTotalsProps = {
-  /** One vault's last finalized read, marked stale when it is older than the stale window. */
   snapshot: ShownVaultSnapshot;
+  asset?: NamedRewardAsset;
 };
 
 const share = 10_000n;
@@ -16,9 +16,8 @@ function reservedOf({ reserved, reservedPrincipal, reservedFees }: ShownVaultSna
   return reserved ?? (reservedPrincipal !== null && reservedFees !== null ? (BigInt(reservedPrincipal) + BigInt(reservedFees)).toString() : null);
 }
 
-/** One vault's free and reserved funds and what it has paid, never a zero it did not report. */
-export function VaultTotals({ snapshot }: VaultTotalsProps) {
-  const amount = (value: string | null) => (value === null ? "Not reported" : formatAssetAmount(BigInt(value), snapshot));
+export function VaultTotals({ snapshot, asset }: VaultTotalsProps) {
+  const amount = (value: string | null) => (value === null ? "Not reported" : formatAssetAmount(BigInt(value), snapshot, asset));
   const reserved = reservedOf(snapshot);
   const free = snapshot.freeBalance === null ? null : BigInt(snapshot.freeBalance);
   const whole = free === null || reserved === null ? 0n : free + BigInt(reserved);

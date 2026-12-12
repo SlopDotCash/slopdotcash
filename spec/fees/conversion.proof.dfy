@@ -3903,7 +3903,7 @@ lemma ReplaceCeilPos(f0Max: int, f0Prio: int, l0Max: int, l0Prio: int, ceil: int
   ensures ceil > 0
 {
   hide *;
-  reveal settlement__feeReplacement_nextReplacementFees, settlement__feeReplacement_lesser, settlement__feeReplacement_ceilingPercent, settlement__feeReplacement_quotient_settlement__feeReplacement, JSFloorDiv, MathAbs;
+  reveal settlement__feeReplacement_nextReplacementFees, settlement__feeReplacement_lesser, settlement__feeReplacement_ceilingPercent, settlement__feeReplacement_quotient_settlement__feeReplacement;
   if ceil <= 0 {
     assert l0Max * 110 + 99 >= 209;
     assert settlement__feeReplacement_ceilingPercent(l0Max, 110) >= 2;
@@ -3915,7 +3915,7 @@ lemma ReplaceMulBound(g: int, m: int, ceil: int, avail: int)
   ensures 0 < g * m <= avail
 {
   hide *;
-  reveal quotient_fees__conversion, JSFloorDiv, MathAbs;
+  reveal quotient_fees__conversion;
   assert ceil == avail / g;
   assert g * ceil <= avail;
   assert g * m <= g * ceil;

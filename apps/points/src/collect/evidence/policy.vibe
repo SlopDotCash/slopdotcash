@@ -1,4 +1,5 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { markdownReferenceUrls, withReferencedDefinitions } from "@repo/contributor/artifacts/policy"
 
 export interface EvidenceRow {
   readonly id: string
@@ -63,14 +64,22 @@ function extensionFromPath(pathname: string): string | undefined {
 
 function urlReferences(text: string): ReadonlyArray<Reference> {
   const references: Reference[] = []
-  const seen = new Set<string>()
+  const seen = new Map<string, number>()
   const add = (rawUrl: string, presentation: Presentation) => {
     const normalized = rawUrl.trim().replace(/^<|>$/g, "")
-    if (seen.has(normalized)) return
-    seen.add(normalized)
-    references.push({ url: normalized, presentation })
+    const existingIndex = seen.get(normalized)
+    if (existingIndex === undefined) {
+      seen.set(normalized, references.length)
+      references.push({ url: normalized, presentation })
+      return
+    }
+    const existing = references[existingIndex]
+    if (existing !== undefined && existing.presentation === "link" && presentation !== "link") {
+      references[existingIndex] = { url: normalized, presentation }
+    }
   }
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) add(match[2] ?? "", match[1] === "!" ? "image" : "link")
+  for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation)
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video")
   for (const match of text.matchAll(/https:\/\/[^\s<>"'`)\]]+/gi)) add(match[0].replace(/[.,;:!?]+$/g, ""), "link")
   return references
@@ -167,7 +176,7 @@ export function extractEvidenceRows(body: string): ReadonlyMap<string, string> {
   const rows = new Map<string, string>()
   const matches = [...body.matchAll(marker)].map((match) => ({ id: (match[1] ?? "").toLowerCase(), start: match.index, end: match.index + match[0].length }))
   for (const [index, current] of matches.entries()) {
-    const rowText = boundRowBlock(body.slice(current.end, matches[index + 1]?.start ?? body.length))
+    const rowText = withReferencedDefinitions(body, boundRowBlock(body.slice(current.end, matches[index + 1]?.start ?? body.length)))
     if (!rows.has(current.id) || rowText.length > 0) rows.set(current.id, rowText)
   }
   return rows

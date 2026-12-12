@@ -14,7 +14,7 @@ import { ContributorAudience, DisputeAudience } from "@repo/ports/points"
 import { AuthorityUnavailable, SecurityNoticeAccess, VettingBans } from "@repo/ports/security"
 import { SlopbotAudience } from "@repo/ports/slopbot"
 import { inboxItem, noNotice } from "../gen/operations__notifications.effect.vibe"
-import type { Release } from "../src/notifications/rows.vibe"
+import type { Channel, Release } from "../src/notifications/rows.vibe"
 import { noticePorts } from "../src/notifications/statements.vibe"
 import { noticeIdOf, observe, recipientScope } from "../src/notifications/store.vibe"
 import { mailAdmins } from "../src/notify/admin.vibe"
@@ -295,6 +295,11 @@ effect function dispatchSecurity() {
 effect function reconciled(input: unknown, release: Release) {
   const request = try reconcileRequest(input)
   return request === undefined ? "refused" : try reconcile("security", request, release)
+}
+
+effect function reconciledOn(channel: Channel, input: unknown, release: Release) {
+  const request = try reconcileRequest(input)
+  return request === undefined ? "refused" : try reconcile(channel, request, release)
 }
 
 effect function escalationKeys(recipient: string) {
@@ -614,6 +619,38 @@ layer(World, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         [["second@slop.test", "Slop private inbox notice"]],
       ],
       privateText: [],
+    })
+  })
+
+  it.effect('An evidence reference settles only the first send across channels, in order and at the same time (spec/operations/notifications.md, "Only independent provider evidence for the exact attempt and destination settles a send")', () => effect {
+    const { release } = try securityPilot()
+    const { pilot: activityConfigured, release: activityRelease } = try activityPilot()
+    const shared = "provider log 2030-01-01 entry cross-channel"
+    try save([caseNotice("security-case:cross-channel-1", second)])
+    try dispatchSecurity()
+    const securityFirst = try outbox("security-case:cross-channel-1", second)
+    const settledFirst = try reconciled({ attempt: securityFirst.attempts, deliveryId: securityFirst.id, destinationDigest: securityFirst.destination_digest ?? "", evidenceReference: shared, outcome: "delivered" }, release)
+    try save([{ eventKey: "wallet-claim:cross-channel-1", recipientGithubId: member, kind: "WalletChanged", subject: "base", actionPath: "/account#wallets", sourceAt: seededAt }])
+    try dispatch("activity", activityConfigured, from, activityRelease)
+    const activityFirst = try outbox("wallet-claim:cross-channel-1", member)
+    const reused = try reconciledOn("activity", { attempt: activityFirst.attempts, deliveryId: activityFirst.id, destinationDigest: activityFirst.destination_digest ?? "", evidenceReference: shared, outcome: "delivered" }, activityRelease)
+    const racedReference = "provider log 2030-01-01 entry cross-channel race"
+    try save([caseNotice("security-case:cross-channel-2", second)])
+    try dispatchSecurity()
+    const securitySecond = try outbox("security-case:cross-channel-2", second)
+    try save([{ eventKey: "wallet-claim:cross-channel-2", recipientGithubId: member, kind: "WalletChanged", subject: "base", actionPath: "/account#wallets", sourceAt: seededAt }])
+    try dispatch("activity", activityConfigured, from, activityRelease)
+    const activitySecond = try outbox("wallet-claim:cross-channel-2", member)
+    const raced = try.all [reconciled({ attempt: securitySecond.attempts, deliveryId: securitySecond.id, destinationDigest: securitySecond.destination_digest ?? "", evidenceReference: racedReference, outcome: "delivered" }, release), reconciledOn("activity", { attempt: activitySecond.attempts, deliveryId: activitySecond.id, destinationDigest: activitySecond.destination_digest ?? "", evidenceReference: racedReference, outcome: "delivered" }, activityRelease)]
+    const winners = raced.filter((settled) => settled === true)
+    const securitySecondState = (try outbox("security-case:cross-channel-2", second)).state
+    const activitySecondState = (try outbox("wallet-claim:cross-channel-2", member)).state
+    try same({
+      sequential: [settledFirst, reused, (try outbox("security-case:cross-channel-1", second)).state, (try outbox("wallet-claim:cross-channel-1", member)).state],
+      concurrent: [winners.length, [securitySecondState, activitySecondState].sort()],
+    }, {
+      sequential: [true, false, "delivered", "provider-accepted"],
+      concurrent: [1, ["delivered", "provider-accepted"]],
     })
   })
 })

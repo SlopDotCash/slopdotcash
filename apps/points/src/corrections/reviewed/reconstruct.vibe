@@ -14,8 +14,8 @@ import { type ProjectOfRepository, sameSet } from "../apply/derive.vibe"
 import type { FreezeEvidence } from "../../../gen/points__periods.ts"
 import { periodOf } from "../../../gen/points__periods.effect.vibe"
 import { type Event, octoberReviewedAcceptedLinesReason } from "../../../gen/points__journal.effect.vibe"
-import type { MixedProof, PacketRun, RecipientCorrection } from "../../../gen/points__reviewedHistory.ts"
-import { initial as unbound, machineOver as bindingOver } from "../../../gen/points__reviewedHistory.effect.vibe"
+import type { Binding, Event as BindingEvent, MixedProof, PacketRun, RecipientCorrection } from "../../../gen/points__reviewedHistory.ts"
+import { Machine as BindingMachine, initial as unbound, machineOver as bindingOver } from "../../../gen/points__reviewedHistory.effect.vibe"
 import { type HistoricalPacket, type PacketRecipientCorrection, type PacketRetirement, digestPattern, digestText, githubIdPattern, refusal, require } from "./packet.vibe"
 import { type VerifiedRetirements, checkedRetirement, ownRecordPool } from "./retirement.vibe"
 import { type VerifiedClosedReviews, projectHistoricalValueChanges } from "./replay/value.vibe"
@@ -340,11 +340,31 @@ effect function retired(input: ReconstructInput, retirement: PacketRetirement, j
   return { journal: result.journal, mixed: checked.mixed }
 }
 
+export effect function bindingRun(start: Binding = unbound) {
+  const held = try Ref.make(start)
+  return try bindingOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export function bindingLayer(start: Binding = unbound) {
+  return Layer.effect(BindingMachine, bindingRun(start))
+}
+
+export effect function bindingSend(event: BindingEvent) {
+  return try (try BindingMachine).send(event)
+}
+
+export effect function bindingReceive(input: unknown) {
+  return try (try BindingMachine).receive(input)
+}
+
+export effect function bindingState() {
+  return try (try BindingMachine).get()
+}
+
 effect function boundMixed(proofs: ReadonlyArray<MixedProof>) {
   const bindings = []
   for (const proof of proofs) {
-    const held = try Ref.make(unbound)
-    const binding = try bindingOver(() => Ref.get(held), (next) => Ref.set(held, next))
+    const binding = try bindingRun()
     binding.send({ type: "bindMixed", p: proof }) catch effect () => {
       throw refusal("Submitted source and accepted squash bindings differ")
     }

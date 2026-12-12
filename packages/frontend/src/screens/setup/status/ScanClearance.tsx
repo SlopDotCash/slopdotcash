@@ -18,11 +18,9 @@ const groups = [
 const presentationOf = ({ tone, icon, label }: ClearanceBadge): Presentation => ({ tone: tones[tone], icon: icons[icon], label });
 
 export type ScanClearanceProps = {
-  /** Why an incomplete scan did not clear, from `scanClearanceView`; nothing is shown without it. */
   view: ClearanceView | null;
 };
 
-/** Why an incomplete scan did not clear, one row of states per group; a passed check reads as what it found, never as a passed scan. */
 export function ScanClearance({ view }: ScanClearanceProps) {
   if (view === null) return null;
   return (

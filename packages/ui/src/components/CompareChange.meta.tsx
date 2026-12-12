@@ -11,8 +11,6 @@ export const meta: ComponentMeta<CompareChangeProps> = {
     ],
   },
   play: {
-    // spec/ui/controls.md, "An exact value scrolls rather than wraps, and the keyboard reaches it to scroll": each exact
-    // value in turn, named current or proposed, and never the prose of Closure.
     Default: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       const reached: (string | null)[] = [];
       for (let press = 0; press < 5; press++) {

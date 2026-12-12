@@ -1,6 +1,4 @@
 // spec/contracts/solanaEscrow.md, "The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve"; spec/contracts/solanaEscrow.md, "Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards"; spec/contracts/solanaEscrow.md, "Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals"; spec/contracts/solanaEscrow.md, "Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed"
-// What the chain holds for the one project the spec models, read back from its accounts, and the part of the spec's
-// state that the chain records.
 import { base58Encode } from "@repo/platform/chain/solanaWire";
 import type { AccountFacts, MintFacts, Pledge, Program, SolBinding, SolMonth, Veto } from "../../gen/contracts__solanaEscrow.ts";
 import type { Award, Purpose } from "../../gen/contracts__ledger.ts";
@@ -39,7 +37,6 @@ export type Observed = Omit<Program, "unsolicited" | "months" | "bindings"> & { 
 
 export const startOfWalk = 1_796_342_399;
 
-/** What the driver remembers of one walk: what the chain does not record but the spec's state names. */
 export interface Walk {
   now: number;
   project: Address | undefined;
@@ -103,7 +100,7 @@ export function decodeProject(account: GenesisAccount | undefined): ProjectAccou
   if (account === undefined || account.owner !== PROGRAM || account.data.length < 316) return undefined;
   if (!sameBytes(account.data.slice(0, 8), accountDiscriminator("Project"))) return undefined;
   const { data } = account;
-  const purpose = data[306] === 0 ? "Ordinary" : data[306] === 1 ? "Bounty" : undefined;
+  const purpose = data[306] === 0 ? "Ordinary" : data[306] === 1 ? "Bounty" : data[306] === 2 ? "SponsoredBounty" : undefined;
   if (purpose === undefined) throw new Error(`the project holds purpose ${data[306]}`);
   return {
     size: data.length, data, owner: keyAt(data, 8), projectId: data.slice(40, 72), network: data.slice(72, 104), identity: keyAt(data, 104),

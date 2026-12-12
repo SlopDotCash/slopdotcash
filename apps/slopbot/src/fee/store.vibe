@@ -140,6 +140,17 @@ export effect function claimCheck(pull: Pick<PullRef, "repositoryId" | "number">
   try (try D1).run(sql`UPDATE slopbot_fee_gates SET next_check_at = ${nextCheckAt} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
 }
 
+export interface ReadGate {
+  readonly updatedAt: string
+  readonly nextCheckAt: string | null
+}
+
+export effect function claimDueCheck(pull: Pick<PullRef, "repositoryId" | "number">, read: ReadGate, nextCheckAt: string) {
+  const changes = try (try D1).run(sql`UPDATE slopbot_fee_gates SET next_check_at = ${nextCheckAt}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND updated_at = ${read.updatedAt} AND next_check_at IS ${read.nextCheckAt}`)
+  return changes === 1
+}
+
 export effect function storedUnpaid(repositoryId: number, pullNumber: number) {
   const found: typeof Found.Type | undefined = try first(Found, sql`SELECT 1 AS ok FROM slopbot_fee_gates g
     JOIN submission_fee_items i ON i.repository_id = g.repository_id AND i.pull_number = g.pull_number
@@ -156,7 +167,7 @@ export effect function feeUnpaid(repositoryId: number, pullNumber: number) {
 export effect function paidUndecided(repositoryId: number, pullNumber: number, unmarkedOnly: boolean) {
   const found: typeof Found.Type | undefined = try first(Found, sql`SELECT 1 AS ok FROM submission_fee_items i
     JOIN slopbot_fee_gates g ON g.repository_id = i.repository_id AND g.pull_number = i.pull_number
-    WHERE i.repository_id = ${repositoryId} AND i.pull_number = ${pullNumber} AND i.paid_at IS NOT NULL AND i.outcome IS NULL
+    WHERE i.repository_id = ${repositoryId} AND i.pull_number = ${pullNumber} AND i.paid_at IS NOT NULL AND (i.outcome IS NULL OR i.outcome = 'kept_due')
       AND (${unmarkedOnly ? 1 : 0} = 0 OR g.state <> 'paid')`)
   return found !== undefined
 }

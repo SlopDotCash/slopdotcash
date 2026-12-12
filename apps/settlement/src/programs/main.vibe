@@ -1,4 +1,4 @@
-// spec/settlement/referralWatch.md, "The watcher holds no key, runs apart from the poster, and an unavailable or oversized source fails the run explicitly"; spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/asiNovemberCloseout.md, "Only an apply run under the reviewed packet and preview digests writes the closeout base, once"
+// spec/settlement/referralWatch.md, "The watcher holds no key, runs apart from the poster, and an unavailable or oversized source fails the run explicitly"; spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/asiNovemberCloseout.md, "Only an apply run under the reviewed packet and preview digests writes the closeout base, once"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
 import { RegistryLive, RegistryManifestsLive, RestrictionsLive } from "@repo/backend/ports"
 import { ConfigInvalid, tierOf } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
@@ -21,6 +21,7 @@ import { proposeMonth } from "./proposeMonth.vibe"
 import { readinessCommand } from "./readiness.vibe"
 import { reconcileEvents } from "./reconcileEvents.vibe"
 import { referralRoots } from "./referralRoots.vibe"
+import { settleReviewFunds } from "./settleReviewFunds.vibe"
 import { unsafeDestinations } from "./unsafeDestinations.vibe"
 
 function command<E, R>(run: Command<E, R>): Command<unknown, R> {
@@ -41,6 +42,17 @@ effect function proposeMonthCommand(args: ReadonlyArray<string>) {
   const registry = Layer.mergeAll(Layer.provideMerge(RestrictionsLive, EnforcementRowsLive), RegistryLive, Layer.provideMerge(ClosedMonthLive, RegistryManifestsLive))
   provide Layer.provideMerge(monthlyFacts(served), Layer.provideMerge(registry, Layer.merge(configuredEnforcementPorts, database))) {
     try proposeMonth(args)
+  }
+}
+
+effect function settleReviewFundsCommand(args: ReadonlyArray<string>) {
+  const tier = try tierOf(Option.getOrUndefined(try Config.option(Config.String("SLOP_ENVIRONMENT"))))
+  if (tier === "local") throw new ConfigInvalid({ name: "SLOP_ENVIRONMENT", issue: "settle-review-funds runs against production or staging" })
+  const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
+  const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
+  const database = Layer.provide(d1Http({ accountId, databaseId: registryDatabases[tier], token }), outbound)
+  provide Layer.provideMerge(RegistryManifestsLive, database) {
+    try settleReviewFunds(args)
   }
 }
 
@@ -71,6 +83,7 @@ program({
     disclosures: command(disclosuresCommand),
     keeper: command(keeperCommand),
     "propose-month": command(proposeMonthCommand),
+    "settle-review-funds": command(settleReviewFundsCommand),
     "asi-november-closeout": command(asiCloseoutCommand),
     "october-rewards": command(octoberRewardsCommand),
     "reconcile-events": command(reconcileEvents),

@@ -1,8 +1,10 @@
 import { assert, layer } from "@effect/vitest"
+import { Request as WebRequest } from "miniflare"
 import type { Fetcher } from "../src/bindings.ts"
 import { webCrypto } from "../src/crypto.vibe"
 import { outboundVia } from "../src/http.vibe"
 import { type ModelCall, type ModelReply, Provider, type ProviderFailure, type Route, providers } from "../src/providers/client.vibe"
+import { orbioCost } from "../src/providers/orbio.vibe"
 import type { Handler } from "../src/testing.ts"
 import { providerFake } from "../src/testing/providers.ts"
 
@@ -140,6 +142,64 @@ layer(Live, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       { category: "Refused", reason: "incomplete-content_filter", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: { ...counted, cacheWrite: 0 }, model: "filtered" },
       { category: "Incomplete", reason: "stop-stop_sequence", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "sequenced" },
       { category: "Incomplete", reason: "stop-stop_sequence", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "sequenced" },
+    ])
+  })
+
+  it.effect('Orbio sub-micro-USD costs round accurately to integer micro-USD instead of dropping to null (spec/slopbot/review.md, "Every call is free, attributed and accounted")', () => effect {
+    const sample = (cost: unknown) => orbioCost({ usage: { cost } })
+    try same(
+      [
+        sample(0),
+        sample(0.0015),
+        sample(0.0001457),
+        sample(0.0000015),
+        sample(0.1 + 0.2),
+        sample(-0.001),
+        sample(Number.NaN),
+        sample(Number.POSITIVE_INFINITY),
+        sample(10_000_000),
+        sample("0.001"),
+      ],
+      [0, 1500, 146, 2, 300000, null, null, null, null, null],
+    )
+  })
+
+  it.effect('Trailing slashes on custom provider baseUrls are stripped before joining route paths (spec/slopbot/review.md, "Every call is free, attributed and accounted")', () => effect {
+    const seenUrls: string[] = []
+    const localFake = providerFake()
+    localFake.reply(() => true, { text: "{\"ok\":true}" }, usage)
+    localFake.reply(() => true, { text: "{\"ok\":true}" }, usage)
+    localFake.reply(() => true, { text: "{\"ok\":true}" }, usage)
+    const recordingFetcher: Fetcher = {
+      fetch: (request) => {
+        const incoming = request as unknown as WebRequest
+        seenUrls.push(incoming.url)
+        const rewrittenUrl = incoming.url.startsWith("http://127.0.0.1:19105/orbio")
+          ? `https://api.orbio.so/api${incoming.url.slice("http://127.0.0.1:19105/orbio".length)}`
+          : `https://api.surplusintelligence.ai${incoming.url.slice("http://127.0.0.1:19105/surplus".length)}`
+        const rewritten = new WebRequest(rewrittenUrl, incoming)
+        return Promise.resolve(localFake.handler(rewritten as unknown as Parameters<Handler>[0])) as unknown as ReturnType<Fetcher["fetch"]>
+      },
+    }
+    const customLayer = Layer.provide(
+      providers({
+        orbio: { apiKey: Redacted.make(keys.orbio), baseUrl: "http://127.0.0.1:19105/orbio///" },
+        surplus: { apiKey: Redacted.make(keys.surplus), baseUrl: "http://127.0.0.1:19105/surplus/" },
+        timeoutMs: 10_000,
+        maxReplyBytes: 64 * 1024,
+      }),
+      Layer.merge(outboundVia(recordingFetcher), webCrypto),
+    )
+    provide customLayer {
+      const provider = try Provider
+      try provider.complete(call("orbio", "anthropic/claude-sonnet-5.5"))
+      try provider.complete(call("surplus-anthropic", "claude-sonnet-5.5"))
+      try provider.complete(call("surplus-openai", "gpt-6.1-terra"))
+    }
+    try same(seenUrls, [
+      "http://127.0.0.1:19105/orbio/v1/messages",
+      "http://127.0.0.1:19105/surplus/anthropic/v1/messages",
+      "http://127.0.0.1:19105/surplus/v1/responses",
     ])
   })
 })

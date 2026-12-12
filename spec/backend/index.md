@@ -12,6 +12,7 @@ verification remain external evidence boundaries for the future shell.
 - [Requested repos](./repoRequests.md)
 - [Wanted items on Slop](./wantedItems.md)
 - [Project automatic-closure consent](./closureConsent.md)
+- [Project evaluation-run opt-in](./evaluationOptIn.md)
 - [Project registration](./projects.md)
 - [Reward asset verification](./rewardAsset.md)
 - [Project revision receipts](./revisionReceipts.md)
@@ -34,3 +35,5 @@ verification remain external evidence boundaries for the future shell.
 - [Submission fee terms](./submissionFeeTerms.md)
 - [Submission fee settings](./submissionFeeSettings.md)
 - [Wallet sign-in](./walletSignIn.md)
+- [Sponsor programmes](./sponsorProgrammes.md)
+- [Recruiting opt-in and Inbox introductions](./recruitingOptIn.md)

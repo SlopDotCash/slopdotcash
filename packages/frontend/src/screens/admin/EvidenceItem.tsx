@@ -43,7 +43,6 @@ export type EvidenceItemProps = {
   actorId: string;
 };
 
-/** One retained object: its exact identity, and a read or download that needs a reason, a fresh grant and bytes that match the inventory's length and digest. */
 export function EvidenceItem({ runtime, run, object, actorId }: EvidenceItemProps) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);

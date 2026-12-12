@@ -1,8 +1,8 @@
 // spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"; spec/points/periods.md, "A period freezes only when settlement has frozen, reserved or completed it, or an obligation exists"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"
 import { type NonEmpty, type Statement, rows, sql } from "@repo/platform/d1"
 import { instantOf } from "../kernels/records/instants.ts"
-import { declassifyProtected, freezeEvidenceOf, periodOf } from "../../gen/points__periods.effect.vibe"
-import type { FreezeEvidence, SecretProtectionRecords } from "../../gen/points__periods.ts"
+import { Schemas, declassifyProtected, freezeEvidenceOf, periodOf } from "../../gen/points__periods.effect.vibe"
+import type { FreezeEvidence } from "../../gen/points__periods.ts"
 
 export error ProtectionScopeInvalid
 
@@ -95,8 +95,13 @@ export effect function periodNumber(period: string) {
   return periodOf(at)
 }
 
-function records(row: ProtectionRow): SecretProtectionRecords {
-  return { paymentRun: row.payment_run === 1, allocationChange: row.allocation_change === 1, directTransfer: row.direct_transfer === 1, unmappedObligation: row.unmapped_obligation === 1 }
+effect function records(row: ProtectionRow) {
+  return Schema.decodeUnknownEffect(Schemas.SecretProtectionRecords)({
+    paymentRun: row.payment_run === 1,
+    allocationChange: row.allocation_change === 1,
+    directTransfer: row.direct_transfer === 1,
+    unmappedObligation: row.unmapped_obligation === 1,
+  }) catch effect () => { throw new ProtectionScopeInvalid() }
 }
 
 export effect function protectionEvidence(scopes: ReadonlyArray<ProtectionScope>) {
@@ -106,7 +111,7 @@ export effect function protectionEvidence(scopes: ReadonlyArray<ProtectionScope>
     const [head, ...rest] = checked.slice(start, start + scopesPerQuery)
     if (head === undefined) continue
     for (const row of try rows(ProtectionRow, preflight([head, ...rest]))) {
-      evidence.push(freezeEvidenceOf(row.project_id, try periodNumber(row.period), "Collecting", false, declassifyProtected(records(row))))
+      evidence.push(freezeEvidenceOf(row.project_id, try periodNumber(row.period), "Collecting", false, declassifyProtected(try records(row))))
     }
   }
   return evidence

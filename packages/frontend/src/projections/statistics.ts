@@ -1,11 +1,12 @@
-// spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"
+// spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum"
 import { isUnavailableModelIdentifier } from "@repo/contributor/client";
 import { type LeaderboardSnapshot, type ModelAttribution, pointsOf, type ScoreEvent } from "@repo/points/client";
 import { Schema } from "effect";
 // eslint-disable-next-line boundaries/no-unknown-dependencies -- frozen repository data snapshot bundled via Vite ?raw
 import whoBuildsText from "../../../../data/who-builds/2026-09-17/snapshot.json?raw";
 import { type MergeRow, mergeLine } from "../../gen/frontend__projections.ts";
-import { declarationCounts } from "../../gen/frontend__views.ts";
+import { decidedPulls, declarationCounts, mergeRateBps, minOutcomeSample, outcomeRowShown, selectedOutcomeMonth } from "../../gen/frontend__views.ts";
+import { clientKey, exactModelKey, type ModelIdentityKey, modelIdentityKey } from "./modelIdentity.ts";
 
 export { whoBuildsText };
 
@@ -228,33 +229,6 @@ export function summarizeWhoBuilds(snapshot: Pick<LeaderboardSnapshot, "ledger" 
   return { windowDays: snapshot.window.days, contributors: snapshot.leaders.length, scoredEvents, repositories };
 }
 
-const providerAliases: Readonly<Record<string, string>> = {
-  "openai-codex": "openai",
-  "z.ai": "zai",
-  "z-ai": "zai",
-  "moonshot-ai": "moonshotai",
-  spacexai: "xai",
-  "x-ai": "xai",
-};
-
-interface ModelIdentityKey {
-  readonly provider: string;
-  readonly model: string;
-  readonly key: string;
-}
-
-/** @throws {never} */
-export function modelIdentityKey(provider: string, model: string): ModelIdentityKey {
-  const rawProvider = provider.trim().toLowerCase();
-  const normalizedProvider = providerAliases[rawProvider] ?? rawProvider;
-  const prefixes = [normalizedProvider, ...Object.keys(providerAliases).filter((alias) => providerAliases[alias] === normalizedProvider)];
-  const lowered = model.trim().toLowerCase();
-  const prefix = prefixes.find((candidate) => lowered.startsWith(`${candidate}/`));
-  const unprefixed = prefix === undefined ? lowered : lowered.slice(prefix.length + 1);
-  const normalizedModel = unprefixed.replaceAll(/(^|[a-z]-)(\d)-(\d)(?!\d)/gu, "$1$2.$3");
-  return { provider: normalizedProvider, model: normalizedModel, key: `${normalizedProvider}/${normalizedModel}` };
-}
-
 export interface ModelOutcomeRow {
   readonly key: string;
   readonly provider: string;
@@ -262,7 +236,12 @@ export interface ModelOutcomeRow {
   readonly declarations: number;
   readonly signedDeclarations: number;
   readonly contributors: number;
+  readonly openedPullRequests: number;
   readonly mergedPullRequests: number;
+  readonly closedPullRequests: number;
+  readonly decidedPullRequests: number;
+  readonly mergeRate: number | null;
+  readonly meetsMinimumSample: boolean;
   readonly signedPullRequests: number;
   readonly pullRequestPoints: number;
   readonly acceptedReviews: number;
@@ -274,9 +253,15 @@ export interface ModelOutcomeRow {
 
 export interface ClientOutcomeRow {
   readonly client: string;
+  readonly declarations: number;
   readonly signedRuns: number;
   readonly contributors: number;
+  readonly openedPullRequests: number;
   readonly mergedPullRequests: number;
+  readonly closedPullRequests: number;
+  readonly decidedPullRequests: number;
+  readonly mergeRate: number | null;
+  readonly meetsMinimumSample: boolean;
   readonly pullRequestPoints: number;
   readonly models: ReadonlyArray<{ readonly key: string; readonly count: number }>;
   readonly medianOutputTokens: number | null;
@@ -292,8 +277,12 @@ export interface ModelOutcomeTotals {
   distinctModels: number;
   distinctDeclaredIdentifiers: number;
   distinctClients: number;
+  openedPullRequests: number;
   mergedPullRequests: number;
+  closedPullRequests: number;
+  openedPullRequestsWithModel: number;
   mergedPullRequestsWithModel: number;
+  closedPullRequestsWithModel: number;
   mergedPullRequestsWithSignedRun: number;
   pullRequestPoints: number;
   pullRequestPointsWithModel: number;
@@ -302,16 +291,48 @@ export interface ModelOutcomeTotals {
 }
 
 export interface ModelOutcomeSummary {
+  readonly month: string | null;
+  readonly availableMonths: ReadonlyArray<string>;
+  readonly minimumSample: number;
   readonly totals: ModelOutcomeTotals;
   readonly models: ReadonlyArray<ModelOutcomeRow>;
   readonly clients: ReadonlyArray<ClientOutcomeRow>;
+  readonly eligibleModels: ReadonlyArray<ModelOutcomeRow>;
+  readonly eligibleClients: ReadonlyArray<ClientOutcomeRow>;
+}
+
+export interface OutcomeRateRow {
+  readonly name: string;
+  readonly opened: number;
+  readonly merged: number;
+  readonly closed: number;
+  readonly decided: number;
+  readonly mergeRate: number | null;
+}
+
+export interface MonthlyOutcomeRates {
+  readonly month: string;
+  readonly models: ReadonlyArray<OutcomeRateRow>;
+  readonly clients: ReadonlyArray<OutcomeRateRow>;
+  readonly openedPullRequests: number;
+  readonly mergedPullRequests: number;
+  readonly closedPullRequests: number;
+}
+
+type ModelOutcomeSnapshot = Pick<LeaderboardSnapshot, "attributions" | "ledger"> &
+  Partial<Pick<LeaderboardSnapshot, "pullRequestOutcomes" | "workQueue">>;
+
+interface ModelOutcomeOptions {
+  readonly month?: string;
 }
 
 interface ModelBucket {
   declarations: number;
   signedDeclarations: number;
   readonly contributors: Set<string>;
+  readonly openedPullRequests: Set<string>;
   readonly mergedPullRequests: Set<string>;
+  readonly closedPullRequests: Set<string>;
   readonly signedPullRequests: Set<string>;
   pullRequestPoints: number;
   acceptedReviews: number;
@@ -321,22 +342,27 @@ interface ModelBucket {
 }
 
 interface ClientBucket {
+  declarations: number;
   signedRuns: number;
   readonly contributors: Set<string>;
+  readonly openedPullRequests: Set<string>;
   readonly mergedPullRequests: Set<string>;
+  readonly closedPullRequests: Set<string>;
   pullRequestPoints: number;
   readonly models: Map<string, number>;
   readonly outputTokens: number[];
 }
 
+const monthPattern = /^\d{4}-\d{2}$/u;
+
 /** @throws {never} */
 function newModelBucket(): ModelBucket {
-  return { declarations: 0, signedDeclarations: 0, contributors: new Set(), mergedPullRequests: new Set(), signedPullRequests: new Set(), pullRequestPoints: 0, acceptedReviews: 0, reviewPoints: 0, outcomesByActor: new Map(), declaredAs: new Map() };
+  return { declarations: 0, signedDeclarations: 0, contributors: new Set(), openedPullRequests: new Set(), mergedPullRequests: new Set(), closedPullRequests: new Set(), signedPullRequests: new Set(), pullRequestPoints: 0, acceptedReviews: 0, reviewPoints: 0, outcomesByActor: new Map(), declaredAs: new Map() };
 }
 
 /** @throws {never} */
 function newClientBucket(): ClientBucket {
-  return { signedRuns: 0, contributors: new Set(), mergedPullRequests: new Set(), pullRequestPoints: 0, models: new Map(), outputTokens: [] };
+  return { declarations: 0, signedRuns: 0, contributors: new Set(), openedPullRequests: new Set(), mergedPullRequests: new Set(), closedPullRequests: new Set(), pullRequestPoints: 0, models: new Map(), outputTokens: [] };
 }
 
 /** @throws {never} */
@@ -370,8 +396,32 @@ function bucketOf<T>(map: Map<string, T>, key: string, create: () => T): T {
 
 /** @throws {never} */
 function clientOf(attribution: ModelAttribution): string | null {
-  const client = attribution.run?.client;
-  return client ? client.trim().toLowerCase() : null;
+  return clientKey(attribution.client ?? attribution.run?.client);
+}
+
+/** @throws {never} */
+function monthOfIso(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const month = iso.slice(0, 7);
+  return monthPattern.test(month) ? month : null;
+}
+
+/** @throws {never} */
+function availableMonthsOf(snapshot: ModelOutcomeSnapshot): ReadonlyArray<string> {
+  const months = new Set<string>();
+  const record = (iso: string | null | undefined) => {
+    const month = monthOfIso(iso);
+    if (month !== null) months.add(month);
+  };
+  if (snapshot.pullRequestOutcomes !== undefined) {
+    for (const pull of snapshot.pullRequestOutcomes) record(pull.outcomeAt ?? pull.openedAt);
+  } else {
+    for (const event of snapshot.ledger) {
+      if (event.category === "merged-pull-request") record(event.occurredAt);
+    }
+    for (const item of snapshot.workQueue?.pullRequests ?? []) record(item.createdAt);
+  }
+  return [...months].sort((left, right) => right.localeCompare(left));
 }
 
 /** @throws {never} */
@@ -380,7 +430,158 @@ function eventPoints(event: Pick<ScoreEvent, "points" | "scoreThirds">): number 
 }
 
 /** @throws {never} */
-export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attributions" | "ledger">): ModelOutcomeSummary {
+function buildModelRows(models: ReadonlyMap<string, ModelBucket>): ModelOutcomeRow[] {
+  return [...models.entries()]
+    .map(([key, bucket]) => {
+      const outcomes = [...bucket.outcomesByActor.values()].reduce((sum, value) => sum + value, 0);
+      const top = Math.max(0, ...bucket.outcomesByActor.values());
+      const separator = key.indexOf("/");
+      const outcome = { opened: bucket.openedPullRequests.size, merged: bucket.mergedPullRequests.size, closed: bucket.closedPullRequests.size };
+      const decidedPullRequests = decidedPulls(outcome);
+      const rateBps = mergeRateBps(outcome);
+      return {
+        key,
+        provider: key.slice(0, separator),
+        model: key.slice(separator + 1),
+        declarations: bucket.declarations,
+        signedDeclarations: bucket.signedDeclarations,
+        contributors: bucket.contributors.size,
+        openedPullRequests: outcome.opened,
+        mergedPullRequests: outcome.merged,
+        closedPullRequests: outcome.closed,
+        decidedPullRequests,
+        mergeRate: rateBps < 0 ? null : rateBps / 10_000,
+        meetsMinimumSample: outcomeRowShown(outcome),
+        signedPullRequests: bucket.signedPullRequests.size,
+        pullRequestPoints: bucket.pullRequestPoints,
+        acceptedReviews: bucket.acceptedReviews,
+        reviewPoints: bucket.reviewPoints,
+        topContributorShare: outcomes > 0 ? top / outcomes : null,
+        topContributorOutcomes: top,
+        declaredAs: sortedEntries(bucket.declaredAs).map(([identifier, count]) => ({ identifier, count })),
+      };
+    })
+    .sort((left, right) => right.decidedPullRequests - left.decidedPullRequests || right.mergedPullRequests - left.mergedPullRequests || right.openedPullRequests - left.openedPullRequests || right.acceptedReviews - left.acceptedReviews || right.declarations - left.declarations || left.key.localeCompare(right.key));
+}
+
+/** @throws {never} */
+function buildClientRows(clients: ReadonlyMap<string, ClientBucket>): ClientOutcomeRow[] {
+  return [...clients.entries()]
+    .map(([client, bucket]) => {
+      const outcome = { opened: bucket.openedPullRequests.size, merged: bucket.mergedPullRequests.size, closed: bucket.closedPullRequests.size };
+      const decidedPullRequests = decidedPulls(outcome);
+      const rateBps = mergeRateBps(outcome);
+      return {
+        client,
+        declarations: bucket.declarations,
+        signedRuns: bucket.signedRuns,
+        contributors: bucket.contributors.size,
+        openedPullRequests: outcome.opened,
+        mergedPullRequests: outcome.merged,
+        closedPullRequests: outcome.closed,
+        decidedPullRequests,
+        mergeRate: rateBps < 0 ? null : rateBps / 10_000,
+        meetsMinimumSample: outcomeRowShown(outcome),
+        pullRequestPoints: bucket.pullRequestPoints,
+        models: sortedEntries(bucket.models).map(([key, count]) => ({ key, count })),
+        medianOutputTokens: middle(bucket.outputTokens),
+        runsWithExactUsage: bucket.outputTokens.length,
+      };
+    })
+    .sort((left, right) => right.decidedPullRequests - left.decidedPullRequests || right.mergedPullRequests - left.mergedPullRequests || right.openedPullRequests - left.openedPullRequests || right.signedRuns - left.signedRuns || left.client.localeCompare(right.client));
+}
+
+/** @throws {never} */
+function recordPullRequestOutcomes(
+  snapshot: ModelOutcomeSnapshot,
+  inMonth: (iso: string | null | undefined) => boolean,
+  models: Map<string, ModelBucket>,
+  clients: Map<string, ClientBucket>,
+  totals: ModelOutcomeTotals,
+  sets: {
+    readonly openedSources: Set<string>;
+    readonly openedWithModel: Set<string>;
+    readonly mergedSources: Set<string>;
+    readonly mergedWithModel: Set<string>;
+    readonly mergedWithSignedRun: Set<string>;
+    readonly closedSources: Set<string>;
+    readonly closedWithModel: Set<string>;
+  },
+): void {
+  if (snapshot.pullRequestOutcomes !== undefined) {
+    for (const pull of snapshot.pullRequestOutcomes) {
+      if (!inMonth(pull.outcomeAt ?? pull.openedAt)) continue;
+      const modelKeys = [...new Set(pull.models.flatMap((identifier) => exactModelKey(identifier) ?? []))];
+      const clientKeys = [...new Set(pull.clients.flatMap((client) => clientKey(client) ?? []))];
+      sets.openedSources.add(pull.id);
+      if (pull.state === "merged") sets.mergedSources.add(pull.id);
+      else if (pull.state === "closed") sets.closedSources.add(pull.id);
+      if (modelKeys.length > 0) {
+        sets.openedWithModel.add(pull.id);
+        if (pull.state === "merged") {
+          sets.mergedWithModel.add(pull.id);
+          if (pull.signed) sets.mergedWithSignedRun.add(pull.id);
+        } else if (pull.state === "closed") {
+          sets.closedWithModel.add(pull.id);
+        }
+      }
+      for (const key of modelKeys) {
+        const bucket = bucketOf(models, key, newModelBucket);
+        bucket.openedPullRequests.add(pull.id);
+        if (pull.state === "merged") {
+          bucket.mergedPullRequests.add(pull.id);
+          if (pull.signed) bucket.signedPullRequests.add(pull.id);
+        } else if (pull.state === "closed") {
+          bucket.closedPullRequests.add(pull.id);
+        }
+        if (pull.actorId) bucket.contributors.add(pull.actorId);
+      }
+      for (const client of clientKeys) {
+        const bucket = bucketOf(clients, client, newClientBucket);
+        bucket.openedPullRequests.add(pull.id);
+        if (pull.state === "merged") bucket.mergedPullRequests.add(pull.id);
+        else if (pull.state === "closed") bucket.closedPullRequests.add(pull.id);
+        if (pull.actorId) bucket.contributors.add(pull.actorId);
+      }
+    }
+    totals.openedPullRequests = sets.openedSources.size;
+    totals.mergedPullRequests = sets.mergedSources.size;
+    totals.closedPullRequests = sets.closedSources.size;
+    totals.openedPullRequestsWithModel = sets.openedWithModel.size;
+    totals.mergedPullRequestsWithModel = sets.mergedWithModel.size;
+    totals.closedPullRequestsWithModel = sets.closedWithModel.size;
+    totals.mergedPullRequestsWithSignedRun = sets.mergedWithSignedRun.size;
+    return;
+  }
+  for (const item of snapshot.workQueue?.pullRequests ?? []) {
+    if (!inMonth(item.createdAt) || sets.openedSources.has(item.id)) continue;
+    sets.openedSources.add(item.id);
+    const modelKeys = [...new Set(item.model.identifiers.flatMap((identifier) => exactModelKey(identifier) ?? []))];
+    if (modelKeys.length > 0) sets.openedWithModel.add(item.id);
+    for (const key of modelKeys) {
+      const bucket = bucketOf(models, key, newModelBucket);
+      bucket.openedPullRequests.add(item.id);
+      if (item.author?.id) bucket.contributors.add(item.author.id);
+    }
+  }
+  totals.openedPullRequests = sets.openedSources.size;
+  totals.openedPullRequestsWithModel = sets.openedWithModel.size;
+}
+
+/** @throws {never} */
+export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: ModelOutcomeOptions = {}): ModelOutcomeSummary {
+  const availableMonths = availableMonthsOf(snapshot);
+  const chosenMonth = options.month === undefined ? null : selectedOutcomeMonth([...availableMonths], options.month);
+  const selectedMonth = chosenMonth === null || chosenMonth === "" ? null : chosenMonth;
+  const inMonth = (iso: string | null | undefined): boolean => selectedMonth === null || monthOfIso(iso) === selectedMonth;
+  const hasPullOutcomes = snapshot.pullRequestOutcomes !== undefined;
+  const scopedLedger = snapshot.ledger.filter((event) => inMonth(event.occurredAt));
+  const activeArtifacts = new Set(scopedLedger.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id));
+  const activeSources = new Set(scopedLedger.filter((event) => event.category === "substantive-review").map((event) => event.source.id));
+  const scopedAttributions = selectedMonth === null
+    ? snapshot.attributions
+    : snapshot.attributions.filter((attribution) => activeArtifacts.has(attribution.artifactId) || activeSources.has(attribution.sourceId));
+
   const actorNumbers = new Map<string, number>();
   const actorNumber = (id: string | null | undefined) => {
     if (!id) return 0;
@@ -399,60 +600,73 @@ export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attr
   const declaredIdentifiers = new Set<string>();
   let declarationsWithoutExactModel = 0;
 
-  for (const attribution of snapshot.attributions) {
+  for (const attribution of scopedAttributions) {
+    const actorId = attribution.actor?.id ?? null;
+    const client = clientOf(attribution);
+    const run = attribution.run;
+    let identity: ModelIdentityKey | undefined;
     if (unavailableModel(attribution.model)) {
       declarationsWithoutExactModel += 1;
-      continue;
+    } else {
+      identity = modelIdentityKey(attribution.provider, attribution.model);
+      const declared = `${attribution.provider}/${attribution.model}`;
+      identities.set(attribution, identity);
+      bucketOf(bySource, attribution.sourceId, () => []).push(attribution);
+      bucketOf(byArtifact, attribution.artifactId, () => []).push(attribution);
+      declaredIdentifiers.add(declared);
+      const bucket = bucketOf(models, identity.key, newModelBucket);
+      bucket.declarations += 1;
+      increment(bucket.declaredAs, declared);
+      if (actorId) {
+        bucket.contributors.add(actorId);
+        declaringContributors.add(actorId);
+      }
+      if (run !== null) {
+        bucket.signedDeclarations += 1;
+        if (actorId) signedContributors.add(actorId);
+      }
     }
-    const identity = modelIdentityKey(attribution.provider, attribution.model);
-    const declared = `${attribution.provider}/${attribution.model}`;
-    identities.set(attribution, identity);
-    bucketOf(bySource, attribution.sourceId, () => []).push(attribution);
-    bucketOf(byArtifact, attribution.artifactId, () => []).push(attribution);
-    declaredIdentifiers.add(declared);
-    const bucket = bucketOf(models, identity.key, newModelBucket);
-    bucket.declarations += 1;
-    increment(bucket.declaredAs, declared);
-    const actorId = attribution.actor?.id ?? null;
-    if (actorId) {
-      bucket.contributors.add(actorId);
-      declaringContributors.add(actorId);
-    }
-    const run = attribution.run;
-    if (run === null) continue;
-    bucket.signedDeclarations += 1;
-    if (actorId) signedContributors.add(actorId);
-    const client = clientOf(attribution);
-    const runKey = `${run.devicePublicKey}:${run.runId}`;
-    if (client === null || countedRuns.has(runKey)) continue;
-    countedRuns.add(runKey);
+    if (client === null) continue;
     const clientBucket = bucketOf(clients, client, newClientBucket);
-    clientBucket.signedRuns += 1;
+    clientBucket.declarations += 1;
     if (actorId) clientBucket.contributors.add(actorId);
-    increment(clientBucket.models, identity.key);
+    if (identity !== undefined) increment(clientBucket.models, identity.key);
+    if (run === null) continue;
+    const runKey = `${run.devicePublicKey}:${run.runId}`;
+    if (countedRuns.has(runKey)) continue;
+    countedRuns.add(runKey);
+    clientBucket.signedRuns += 1;
     if (run.usage.confidence === "exact") clientBucket.outputTokens.push(run.usage.outputTokens);
   }
 
   const totals: ModelOutcomeTotals = {
-    declarations: snapshot.attributions.length - declarationsWithoutExactModel,
+    declarations: scopedAttributions.length - declarationsWithoutExactModel,
     declarationsWithoutExactModel,
-    signedDeclarations: snapshot.attributions.filter((entry) => entry.run !== null).length,
+    signedDeclarations: scopedAttributions.filter((entry) => entry.run !== null).length,
     declaringContributors: declaringContributors.size,
     signedContributors: signedContributors.size,
     distinctModels: 0,
     distinctDeclaredIdentifiers: declaredIdentifiers.size,
     distinctClients: 0,
+    openedPullRequests: 0,
     mergedPullRequests: 0,
+    closedPullRequests: 0,
+    openedPullRequestsWithModel: 0,
     mergedPullRequestsWithModel: 0,
+    closedPullRequestsWithModel: 0,
     mergedPullRequestsWithSignedRun: 0,
     pullRequestPoints: 0,
     pullRequestPointsWithModel: 0,
     acceptedReviews: 0,
     acceptedReviewsWithModel: 0,
   };
+  const openedSources = new Set<string>();
+  const openedWithModel = new Set<string>();
   const mergedWithModel = new Set<string>();
   const mergedWithSignedRun = new Set<string>();
   const mergedSources = new Set<string>();
+  const closedSources = new Set<string>();
+  const closedWithModel = new Set<string>();
 
   const countOutcome = (event: ScoreEvent, pullRequest: boolean): void => {
     const candidates = (pullRequest ? byArtifact.get(event.source.id) : bySource.get(event.source.id)) ?? [];
@@ -466,13 +680,17 @@ export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attr
     const points = eventPoints(event);
     const share = points / keys.length;
     if (pullRequest) {
-      mergedWithModel.add(event.source.id);
-      totals.mergedPullRequestsWithModel = mergedWithModel.size;
-      totals.pullRequestPointsWithModel += points;
-      if (own.some((attribution) => attribution.run !== null)) {
-        mergedWithSignedRun.add(event.source.id);
-        totals.mergedPullRequestsWithSignedRun = mergedWithSignedRun.size;
+      if (!hasPullOutcomes) {
+        openedWithModel.add(event.source.id);
+        mergedWithModel.add(event.source.id);
+        totals.openedPullRequestsWithModel = openedWithModel.size;
+        totals.mergedPullRequestsWithModel = mergedWithModel.size;
+        if (own.some((attribution) => attribution.run !== null)) {
+          mergedWithSignedRun.add(event.source.id);
+          totals.mergedPullRequestsWithSignedRun = mergedWithSignedRun.size;
+        }
       }
+      totals.pullRequestPointsWithModel += points;
     } else {
       totals.acceptedReviewsWithModel += 1;
     }
@@ -480,9 +698,12 @@ export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attr
       const bucket = models.get(key);
       if (bucket === undefined) continue;
       if (pullRequest) {
-        bucket.mergedPullRequests.add(event.source.id);
+        if (!hasPullOutcomes) {
+          bucket.openedPullRequests.add(event.source.id);
+          bucket.mergedPullRequests.add(event.source.id);
+          if (own.some((attribution) => attribution.run !== null && identities.get(attribution)?.key === key)) bucket.signedPullRequests.add(event.source.id);
+        }
         bucket.pullRequestPoints += share;
-        if (own.some((attribution) => attribution.run !== null && identities.get(attribution)?.key === key)) bucket.signedPullRequests.add(event.source.id);
       } else {
         bucket.acceptedReviews += 1;
         bucket.reviewPoints += share;
@@ -497,15 +718,22 @@ export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attr
     for (const client of clientKeys) {
       const bucket = clients.get(client);
       if (bucket === undefined) continue;
-      bucket.mergedPullRequests.add(event.source.id);
+      if (!hasPullOutcomes) {
+        bucket.openedPullRequests.add(event.source.id);
+        bucket.mergedPullRequests.add(event.source.id);
+      }
       bucket.pullRequestPoints += points / clientKeys.length;
     }
   };
 
-  for (const event of snapshot.ledger) {
+  for (const event of scopedLedger) {
     if (event.category === "merged-pull-request") {
-      mergedSources.add(event.source.id);
-      totals.mergedPullRequests = mergedSources.size;
+      if (!hasPullOutcomes) {
+        openedSources.add(event.source.id);
+        mergedSources.add(event.source.id);
+        totals.openedPullRequests = openedSources.size;
+        totals.mergedPullRequests = mergedSources.size;
+      }
       totals.pullRequestPoints += eventPoints(event);
       countOutcome(event, true);
     } else if (event.category === "substantive-review") {
@@ -514,44 +742,50 @@ export function summarizeModelOutcomes(snapshot: Pick<LeaderboardSnapshot, "attr
     }
   }
 
-  const modelRows: ModelOutcomeRow[] = [...models.entries()]
-    .map(([key, bucket]) => {
-      const outcomes = [...bucket.outcomesByActor.values()].reduce((sum, value) => sum + value, 0);
-      const top = Math.max(0, ...bucket.outcomesByActor.values());
-      const separator = key.indexOf("/");
-      return {
-        key,
-        provider: key.slice(0, separator),
-        model: key.slice(separator + 1),
-        declarations: bucket.declarations,
-        signedDeclarations: bucket.signedDeclarations,
-        contributors: bucket.contributors.size,
-        mergedPullRequests: bucket.mergedPullRequests.size,
-        signedPullRequests: bucket.signedPullRequests.size,
-        pullRequestPoints: bucket.pullRequestPoints,
-        acceptedReviews: bucket.acceptedReviews,
-        reviewPoints: bucket.reviewPoints,
-        topContributorShare: outcomes > 0 ? top / outcomes : null,
-        topContributorOutcomes: top,
-        declaredAs: sortedEntries(bucket.declaredAs).map(([identifier, count]) => ({ identifier, count })),
-      };
-    })
-    .sort((left, right) => right.mergedPullRequests - left.mergedPullRequests || right.acceptedReviews - left.acceptedReviews || right.declarations - left.declarations || left.key.localeCompare(right.key));
+  recordPullRequestOutcomes(snapshot, inMonth, models, clients, totals, { openedSources, openedWithModel, mergedSources, mergedWithModel, mergedWithSignedRun, closedSources, closedWithModel });
 
-  const clientRows: ClientOutcomeRow[] = [...clients.entries()]
-    .map(([client, bucket]) => ({
-      client,
-      signedRuns: bucket.signedRuns,
-      contributors: bucket.contributors.size,
-      mergedPullRequests: bucket.mergedPullRequests.size,
-      pullRequestPoints: bucket.pullRequestPoints,
-      models: sortedEntries(bucket.models).map(([key, count]) => ({ key, count })),
-      medianOutputTokens: middle(bucket.outputTokens),
-      runsWithExactUsage: bucket.outputTokens.length,
-    }))
-    .sort((left, right) => right.signedRuns - left.signedRuns || left.client.localeCompare(right.client));
+  const modelRows = buildModelRows(models);
+  const clientRows = buildClientRows(clients);
 
   totals.distinctModels = modelRows.length;
   totals.distinctClients = clientRows.length;
-  return { totals, models: modelRows, clients: clientRows };
+  return {
+    month: selectedMonth,
+    availableMonths,
+    minimumSample: minOutcomeSample,
+    totals,
+    models: modelRows,
+    clients: clientRows,
+    eligibleModels: modelRows.filter((row) => row.meetsMinimumSample),
+    eligibleClients: clientRows.filter((row) => row.meetsMinimumSample),
+  };
+}
+
+/** @throws {never} */
+export function summarizeMonthlyOutcomeRates(snapshot: ModelOutcomeSnapshot): ReadonlyArray<MonthlyOutcomeRates> {
+  return availableMonthsOf(snapshot).map((month) => {
+    const summary = summarizeModelOutcomes(snapshot, { month });
+    return {
+      month,
+      models: summary.eligibleModels.map((row) => ({
+        name: row.key,
+        opened: row.openedPullRequests,
+        merged: row.mergedPullRequests,
+        closed: row.closedPullRequests,
+        decided: row.decidedPullRequests,
+        mergeRate: row.mergeRate,
+      })),
+      clients: summary.eligibleClients.map((row) => ({
+        name: row.client,
+        opened: row.openedPullRequests,
+        merged: row.mergedPullRequests,
+        closed: row.closedPullRequests,
+        decided: row.decidedPullRequests,
+        mergeRate: row.mergeRate,
+      })),
+      openedPullRequests: summary.totals.openedPullRequests,
+      mergedPullRequests: summary.totals.mergedPullRequests,
+      closedPullRequests: summary.totals.closedPullRequests,
+    };
+  });
 }

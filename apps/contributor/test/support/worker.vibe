@@ -1,4 +1,4 @@
-// spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
 import type { D1Database, Fetcher, R2Bucket } from "@repo/platform/bindings"
 import { deploymentTier } from "@repo/platform/config"
 import { webCrypto } from "@repo/platform/crypto"
@@ -14,7 +14,7 @@ import { Restrictions } from "@repo/ports/backend"
 import { RunEvidence } from "@repo/ports/contributor"
 import { EnforcementRows } from "@repo/ports/security"
 import { contributor, githubReadToken, siteAssets, traceObjects, traceServices } from "../../src/live.vibe"
-import { planRoutes, plannedClosure, plannedFunding, plannedIntake, plannedSecurity } from "./plans.vibe"
+import { planRoutes, plannedClosure, plannedEarnings, plannedFunding, plannedIntake, plannedSecurity } from "./plans.vibe"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -63,7 +63,26 @@ const runEvidenceSeen = handle(runEvidenceRoute, (input) => effect {
   return { opened: try (try RunEvidence).prOpened(input.body) }
 })
 
-const journeys = area({ name: "contributor-journeys", api: [], routes: Layer.mergeAll(planRoutes, runEvidenceSeen), provides: Layer.empty })
+schema PullRequestOutcomeBody {
+  readonly deliveryId: string
+  readonly pullRequestNodeId: string
+  readonly authorGithubId: string
+  readonly outcome: "merged" | "closed" | "reopened"
+  readonly occurredAt: string
+  readonly mergeCommitSha: string | null
+}
+
+schema OutcomeRecorded {
+  readonly recorded: number
+}
+
+const outcomeRoute = route({ method: "POST", path: "/api/v1/test/pull-request-outcome", access: "public", limitKib: 4, request: PullRequestOutcomeBody, answer: OutcomeRecorded, rejected: "rejected", cache: "no-store" })
+
+const outcomeRecorded = handle(outcomeRoute, (input) => effect {
+  return { recorded: try (try RunEvidence).recordOutcome(input.body) }
+})
+
+const journeys = area({ name: "contributor-journeys", api: [], routes: Layer.mergeAll(planRoutes, runEvidenceSeen, outcomeRecorded), provides: Layer.empty })
 
 export default pages({
   areas: [contributor, journeys],
@@ -80,6 +99,7 @@ export default pages({
     plannedSecurity,
     plannedIntake,
     plannedFunding,
+    plannedEarnings,
     Layer.provide(IntakeHealthLive, d1(env.SLOP_DB)),
     Layer.provide(RegistryManifestsLive, d1(env.SLOP_DB)),
     Layer.provide(RegistryLive, d1(env.SLOP_DB)),

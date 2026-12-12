@@ -282,7 +282,7 @@ lemma AwardNet(p: Program, a: contracts__ledger_Award)
   requires alwaysAwardsWellFormed(p) && a in p.awards
   ensures 0 <= a.fee <= a.gross
 {
-  FeeWithinGross(a.gross);
+  contracts__ledger_lawMatchedFeeWithinGross_ensures(p.purpose, a.gross, a.fee);
 }
 
 lemma UnpaidNonneg(p: Program)
@@ -420,7 +420,7 @@ lemma RecordAward(before: Program, after: Program, n: contracts__ledger_Award)
   requires after.purpose == before.purpose && after.now == before.now
   requires !contracts__ledger_hasSource(before.awards, n.source)
   requires n.actor > 0 && contracts__ledger_awardGrossAdmissible(before.purpose, n.gross)
-  requires n.fee == contracts__ledger_awardFee(before.purpose, n.gross)
+  requires contracts__ledger_awardFeeMatches(before.purpose, n.gross, n.fee)
   requires n.committedAt == before.now && !n.paid && n.paidVersion == 0
   ensures alwaysAwardsWellFormed(after)
   ensures contracts__ledger_unpaidPrincipal(after.awards) + contracts__ledger_unpaidFees(after.awards)
@@ -3077,6 +3077,48 @@ lemma commitBounty_ensures(p: Program, source: int, actor: int, gross: int, by_:
     PledgeFrame(p, after, "commitBounty");
     PrePledgeFrame(p, after);
     RecordAward(p, after, contracts__ledger_newAward(source, actor, gross, contracts__ledger_awardFee(p.purpose, gross), p.now));
+    MonthsFrame(p, after);
+    BindingsFrame(p, after);
+  }
+}
+
+lemma commitSponsoredBounty_ensures(p: Program, source: int, actor: int, award: int, by_: string)
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysConfigSeparate(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysClockStarted(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysAdmittedAsset(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysProjectShape(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysPrePledgeShape(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysRotationSeparate(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysVaultCovers(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysFeesAccounted(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysNonnegative(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysReservedMatches(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysPaidMatches(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysAwardsWellFormed(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysMonthsWellFormed(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysOutstandingMatchesMonths(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysBountyHasNoMonthly(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysPledgesCovered(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysClosedPledgeEnded(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> alwaysBindingsWellFormed(commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepProjectFixed(p, commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepAuthorityChanges(p, "commitSponsoredBounty", commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepAwardsRetained(p, commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepFreeSpentByOwnerOrAttestation(p, "commitSponsoredBounty", commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepMonthsRetained(p, commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepPledgeIrrevocable(p, "commitSponsoredBounty", commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepPledgeRecordKept(p, "commitSponsoredBounty", commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepNewBindingAttested(p, commitSponsoredBounty(p, source, actor, award, by_)))
+  ensures (inv(p) ==> canCommitSponsoredBounty(p, source, actor, award, by_) ==> stepPaidToLiveBinding(p, commitSponsoredBounty(p, source, actor, award, by_)))
+{
+  if inv(p) && canCommitSponsoredBounty(p, source, actor, award, by_) {
+    var after := commitSponsoredBounty(p, source, actor, award, by_);
+    assert p.pledges == [];
+    OpenPledgedEmpty();
+    PledgeFrame(p, after, "commitSponsoredBounty");
+    PrePledgeFrame(p, after);
+    contracts__ledger_lawSponsoredBountyPaysTheAward_ensures(award);
+    RecordAward(p, after, contracts__ledger_newAward(source, actor, contracts__ledger_sponsoredGross(award), settlement__money_securityFeeOnTop(award), p.now));
     MonthsFrame(p, after);
     BindingsFrame(p, after);
   }

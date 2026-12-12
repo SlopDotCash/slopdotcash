@@ -1,5 +1,6 @@
 // spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"
 import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
+import { SolanaRpc, isSignature } from "@repo/platform/chain/solana"
 import type { TimedReceipt } from "../../gen/fees__directBountyIncome.effect.vibe"
 import type { Transfer } from "../../gen/settlement__directBounty.ts"
 
@@ -13,15 +14,40 @@ function observed(transfer: Transfer, seconds: number): TimedReceipt {
   return { network: transfer.network, transaction: transfer.transaction, height: transfer.height, chainTime: seconds * 1000, authenticated: true }
 }
 
-export effect function evmReceiptTime(transfer: Transfer) {
-  const evm = try EvmRpc
+function validSeconds(seconds: number | undefined): seconds is number {
+  return seconds !== undefined && Number.isSafeInteger(seconds) && seconds > 0 && Number.isSafeInteger(seconds * 1000)
+}
+
+export effect function solanaReceiptTime(transfer: Transfer) {
+  const signature = transfer.transaction
+  if (!isSignature(signature)) return unauthenticated(transfer)
+  const rpc = try Effect.serviceOption(SolanaRpc)
+  if (Option.isNone(rpc)) return unauthenticated(transfer)
+  const read = effect {
+    const [status] = try rpc.value.signatureStatuses([signature])
+    if (status === undefined || status.err || status.confirmationStatus !== "finalized" || status.slot !== transfer.height) return unauthenticated(transfer)
+    const seconds = try rpc.value.blockTime(status.slot)
+    if (!validSeconds(seconds)) return unauthenticated(transfer)
+    return observed(transfer, seconds)
+  }
+  return read catch () => unauthenticated(transfer)
+}
+
+export effect function receiptTime(transfer: Transfer) {
+  if (transfer.network === "Solana") return try solanaReceiptTime(transfer)
+  const evm = try Effect.serviceOption(EvmRpc)
+  if (Option.isNone(evm)) return unauthenticated(transfer)
   if (!evmHash.test(transfer.transaction)) return unauthenticated(transfer)
   const read = effect {
-    const receipt = try evm.finalizedReceipt(transfer.transaction as Hex)
+    const receipt = try evm.value.finalizedReceipt(transfer.transaction as Hex)
     if (receipt === undefined || receipt.status !== "success" || Number(receipt.blockNumber) !== transfer.height) return unauthenticated(transfer)
-    const block = try evm.blockByNumber(receipt.blockNumber)
-    if (block === undefined || block.hash !== receipt.blockHash) return unauthenticated(transfer)
+    const block = try evm.value.blockByNumber(receipt.blockNumber)
+    if (block === undefined || block.hash !== receipt.blockHash || !validSeconds(block.timestamp)) return unauthenticated(transfer)
     return observed(transfer, block.timestamp)
   }
   return read catch () => unauthenticated(transfer)
+}
+
+export effect function evmReceiptTime(transfer: Transfer) {
+  return try receiptTime(transfer)
 }

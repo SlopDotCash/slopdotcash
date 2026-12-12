@@ -1,14 +1,18 @@
-// spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
-import { isoNow } from "@repo/platform/clock"
+// spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
-import { rows, sql } from "@repo/platform/d1"
+import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { Roles } from "@repo/platform/roles"
+import { Notices } from "@repo/ports/operations"
 import { type ReservedAward, reservedAwardsRoute } from "../client/operator.vibe"
-import { type ReservedAward as FeedAward, feedRows, listedAward } from "../../gen/settlement__reservedAwardsFeed.effect.vibe"
+import { type ReservedAward as FeedAward, type WaitingAward, feedRows, listedAward, reminderDue, remindersPerRun, unnotifiedCount } from "../../gen/settlement__reservedAwardsFeed.effect.vibe"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { includeTestnets } from "../public/records.vibe"
+
+const awardReminderPrefix = "award-unclaimed:"
+const dayMs = 86_400_000
 
 export interface ReservedAwardFeedVars {
   readonly OPERATOR_FEED_TOKEN?: string
@@ -21,16 +25,36 @@ export service ReservedAwardFeedAccess {
 error ReservedAwardInvalid { githubId: string }
 
 schema ReservedAwardRow {
+  readonly id: string
   readonly github_user_id: string
   readonly project_id: string
   readonly network: string
+  readonly chain: string
+  readonly created_at: string
+  readonly confirmed: number
+  readonly bound: number
+  readonly closed: number
+  readonly signed_in: number
+  readonly reminded_at: string | null
+}
+
+schema AwardNamesRow {
+  readonly project_id: string
+  readonly github_user_id: string
   readonly member_login: string | null
   readonly award_login: string | null
   readonly wallet_login: string | null
   readonly project_name: string | null
-  readonly confirmed: number
-  readonly bound: number
-  readonly closed: number
+}
+
+interface Listed {
+  readonly row: ReservedAwardRow
+  readonly waiting: WaitingAward
+}
+
+interface Reached {
+  readonly signedIn: boolean
+  readonly remindedAt: string | null
 }
 
 export function reservedAwardFeedAccess(token: string | undefined) {
@@ -40,17 +64,9 @@ export function reservedAwardFeedAccess(token: string | undefined) {
   })
 }
 
-effect function readReservedAwards() {
+effect function listedAwards(nowMs: number) {
   const shown = try includeTestnets()
-  const found = try rows(ReservedAwardRow, sql`SELECT o.github_user_id, o.project_id, o.network,
-    (SELECT m.login FROM points_members m WHERE m.github_id = o.github_user_id) AS member_login,
-    (SELECT a.github_login FROM monthly_payment_obligations a
-      WHERE a.project_id = o.project_id AND a.github_user_id = o.github_user_id
-      ORDER BY a.period DESC LIMIT 1) AS award_login,
-    (SELECT c.github_login FROM wallet_claims c
-      WHERE c.github_user_id = o.github_user_id
-      ORDER BY c.created_at DESC LIMIT 1) AS wallet_login,
-    (SELECT json_extract(p.manifest, '$.name') FROM projects p WHERE p.id = o.project_id) AS project_name,
+  const found = try rows(ReservedAwardRow, sql`SELECT o.id, o.github_user_id, o.project_id, o.network, o.chain, o.created_at,
     (w.id IS NOT NULL) AS confirmed,
     (w.id IS NOT NULL AND (
       EXISTS (SELECT 1 FROM payment_binding_authorizations b
@@ -63,7 +79,10 @@ effect function readReservedAwards() {
           AND bound.network = o.network AND bound.vault = o.vault)
     )) AS bound,
     EXISTS (SELECT 1 FROM points_members closed
-      WHERE closed.github_id = o.github_user_id AND closed.closed_at IS NOT NULL) AS closed
+      WHERE closed.github_id = o.github_user_id AND closed.closed_at IS NOT NULL) AS closed,
+    EXISTS (SELECT 1 FROM points_members m WHERE m.github_id = o.github_user_id) AS signed_in,
+    (SELECT n.created_at FROM notifications n
+      WHERE n.event_key = ${awardReminderPrefix} || o.id AND n.recipient_github_id = o.github_user_id) AS reminded_at
   FROM payment_obligations o
   LEFT JOIN (
     SELECT claim.id, claim.github_user_id, claim.chain
@@ -73,12 +92,11 @@ effect function readReservedAwards() {
      AND authorized.github_user_id = claim.github_user_id
   ) w ON w.github_user_id = o.github_user_id AND w.chain = o.chain
   WHERE o.state = 'reserved'
-  ORDER BY o.project_id, length(o.github_user_id), o.github_user_id`)
+  ORDER BY o.project_id, length(o.github_user_id), o.github_user_id, o.created_at, o.id`)
   const roles = try Roles
-  const awards: FeedAward[] = []
   const team: number[] = []
   const closed: number[] = []
-  const named = new Map<string, ReservedAwardRow>()
+  const listed: Listed[] = []
   for (const row of found) {
     const actor = Number(row.github_user_id)
     const award = {
@@ -92,22 +110,86 @@ effect function readReservedAwards() {
     if (try roles.isTeam(row.github_user_id)) team.push(actor)
     if (row.closed === 1) closed.push(actor)
     if (!listedAward(award, team, closed, shown)) continue
-    if (!Number.isSafeInteger(actor) || actor <= 0) throw new ReservedAwardInvalid({ githubId: row.github_user_id })
-    awards.push(award)
-    const key = `${row.project_id}\n${actor}`
-    if (!named.has(key)) named.set(key, row)
+    const reservedAt = millisOf(row.created_at)
+    if (!Number.isSafeInteger(actor) || actor <= 0 || !Number.isFinite(reservedAt)) throw new ReservedAwardInvalid({ githubId: row.github_user_id })
+    const waiting = { award, ageDays: Math.floor((nowMs - reservedAt) / dayMs), reminded: row.reminded_at !== null, signedIn: row.signed_in === 1 } satisfies WaitingAward
+    listed.push({ row, waiting })
   }
-  return feedRows(awards, team, closed, shown).map((feed) => {
-    const row = named.get(`${feed.project}\n${feed.actor}`)
+  return { listed, team, closed, shown }
+}
+
+effect function awardNames() {
+  return try rows(AwardNamesRow, sql`SELECT o.project_id, o.github_user_id,
+    (SELECT m.login FROM points_members m WHERE m.github_id = o.github_user_id) AS member_login,
+    (SELECT a.github_login FROM monthly_payment_obligations a
+      WHERE a.project_id = o.project_id AND a.github_user_id = o.github_user_id
+      ORDER BY a.period DESC LIMIT 1) AS award_login,
+    (SELECT c.github_login FROM wallet_claims c
+      WHERE c.github_user_id = o.github_user_id
+      ORDER BY c.created_at DESC LIMIT 1) AS wallet_login,
+    (SELECT json_extract(p.manifest, '$.name') FROM projects p WHERE p.id = o.project_id) AS project_name
+  FROM (SELECT DISTINCT project_id, github_user_id FROM payment_obligations WHERE state = 'reserved') o`)
+}
+
+function rowKey(project: string, actor: number) {
+  return `${project}\n${actor}`
+}
+
+effect function readReservedAwards(nowMs: number) {
+  const { listed, team, closed, shown } = try listedAwards(nowMs)
+  const names = new Map((try awardNames()).map((name) => [rowKey(name.project_id, Number(name.github_user_id)), name] as const))
+  const reached = new Map<string, Reached>()
+  for (const { row, waiting } of listed) {
+    const key = rowKey(row.project_id, waiting.award.actor)
+    const latest = reached.get(key)?.remindedAt ?? null
+    reached.set(key, { signedIn: waiting.signedIn, remindedAt: latest !== null && (row.reminded_at === null || latest > row.reminded_at) ? latest : row.reminded_at })
+  }
+  const awards = feedRows(listed.map(({ waiting }) => waiting.award), team, closed, shown).map((feed) => {
+    const key = rowKey(feed.project, feed.actor)
+    const name = names.get(key)
     return {
       githubId: feed.actor,
-      login: row === undefined ? null : row.member_login ?? row.award_login ?? row.wallet_login,
+      login: name === undefined ? null : name.member_login ?? name.award_login ?? name.wallet_login,
       projectId: feed.project,
-      projectName: row?.project_name ?? null,
+      projectName: name?.project_name ?? null,
       network: feed.network,
       needs: feed.needs === "NeedsWallet" ? "wallet" : "authorize",
+      remindedAt: reached.get(key)?.remindedAt ?? null,
+      signedIn: reached.get(key)?.signedIn ?? false,
     } satisfies ReservedAward
   })
+  return { unnotified: unnotifiedCount(listed.map(({ waiting }) => waiting), team, closed, shown), awards }
+}
+
+function reminderDetail(row: ReservedAwardRow, award: FeedAward) {
+  const chain = `${row.chain.charAt(0).toUpperCase()}${row.chain.slice(1)}`
+  const missing = award.confirmed ? `you to authorize payouts to your ${chain} wallet` : `a ${chain} payout wallet`
+  return `Your award is waiting for ${missing}. Claim it on your payouts page.`
+}
+
+export effect function remindReservedAwards() {
+  const nowMs = try Clock.currentTimeMillis
+  const at = try isoAt(nowMs)
+  const { listed, team, closed, shown } = try listedAwards(nowMs)
+  const due = listed.filter(({ waiting }) => reminderDue(waiting, team, closed, shown)).slice(0, remindersPerRun)
+  const notices = try Notices
+  const writes: Statement[] = []
+  for (const { row, waiting } of due) {
+    writes.push(...try notices.statements({
+      notices: [{
+        eventKey: `${awardReminderPrefix}${row.id}`,
+        recipientGithubId: row.github_user_id,
+        kind: "AwardReserved",
+        subject: row.project_id,
+        detail: reminderDetail(row, waiting.award),
+        actionPath: "/earnings",
+        sourceAt: at,
+      }],
+      onlyIf: sql`EXISTS (SELECT 1 FROM payment_obligations reserved WHERE reserved.id = ${row.id} AND reserved.state = 'reserved')`,
+    }))
+  }
+  if (writes.length > 0) try (try D1).batch(writes)
+  return { due: due.length }
 }
 
 function notFound() {
@@ -118,7 +200,8 @@ effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return notFound()
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" })
-  const answer = { schema: "slop-reserved-awards-v1" as const, generatedAt: try isoNow(), awards: try readReservedAwards() }
+  const nowMs = try Clock.currentTimeMillis
+  const answer = { schema: "slop-reserved-awards-v1" as const, generatedAt: try isoAt(nowMs), ...(try readReservedAwards(nowMs)) }
   const encoded = try orDie(Schema.encodeUnknownEffect(reservedAwardsRoute.answer)(answer))
   return json(encoded, 200, { "cache-control": cacheControl(reservedAwardsRoute.cache) })
 }

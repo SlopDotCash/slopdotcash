@@ -1,12 +1,19 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { formatBaseUnits } from "../program/amounts.ts"
 import { SECURITY_DEFAULT_EXCLUSIONS, SECURITY_EXCLUSION_LIMITS, programExclusions, securityExclusions } from "../program/exclusions.ts"
-import { type ManifestContext, SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, isFullAwardSplit, securityBountyProblem } from "../program/manifest.ts"
+import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
+import { type ManifestContext, SECURITY_FEE_ON_TOP_SPLIT, SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, isFullAwardSplit, securityBountyProblem, splitKindOf } from "../program/manifest.ts"
 import { type SplitOutcome, awardSplit } from "../terms/asset.ts"
 
 export interface SplitPolicy {
   readonly researcherBasisPoints: number
   readonly slopBasisPoints: number
+}
+
+export interface SplitLabels {
+  readonly researcher: string
+  readonly slop: string
+  readonly summary: string
 }
 
 export interface BountyAmount {
@@ -24,12 +31,20 @@ export interface SharePreview {
 const canonicalUnits = /^(?:0|[1-9][0-9]*)$/u
 const mainSymbols = new Set(["USD", "USDC", "USDG", "ETH", "SOL"])
 
-export { SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, isFullAwardSplit, securityBountyProblem }
+export { SECURITY_FEE_ON_TOP_SPLIT, SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, isFullAwardSplit, securityBountyProblem, splitKindOf }
 export type { ManifestContext }
 export { SECURITY_DEFAULT_EXCLUSIONS, SECURITY_EXCLUSION_LIMITS, programExclusions, securityExclusions }
 
 export function initialSecuritySplit(existing?: { readonly split?: SplitPolicy }): SplitPolicy {
-  return existing?.split ?? SECURITY_SPLIT
+  return existing?.split ?? SECURITY_FEE_ON_TOP_SPLIT
+}
+
+export function splitLabels(split: SplitPolicy): SplitLabels {
+  const kind = splitKindOf(split)
+  const onTop = `${securityFeeOnTopBasisPoints / 100}%`
+  if (kind === "FullAward") return { researcher: "100%", slop: "0%", summary: "100% to researcher" }
+  if (kind === "FeeOnTop") return { researcher: "100%", slop: `${onTop} on top`, summary: `100% researcher · ${onTop} Slop fee on top` }
+  return { researcher: "75%", slop: "25%", summary: "75% researcher · 25% Slop" }
 }
 
 export function carriedSecurityTerms<T extends { readonly fundingPolicy?: unknown }>(existing?: T): Omit<T, "fundingPolicy"> | Record<string, never> {
@@ -39,7 +54,7 @@ export function carriedSecurityTerms<T extends { readonly fundingPolicy?: unknow
 }
 
 export function bountyShares(grossMinor: string, split: SplitPolicy = SECURITY_SPLIT): SplitOutcome {
-  return canonicalUnits.test(grossMinor) && grossMinor !== "0" ? awardSplit(grossMinor, isFullAwardSplit(split)) : { kind: "indivisible", message: "gross amount must be positive integer minor units" }
+  return canonicalUnits.test(grossMinor) && grossMinor !== "0" ? awardSplit(grossMinor, splitKindOf(split)) : { kind: "indivisible", message: "gross amount must be positive integer minor units" }
 }
 
 export { formatBaseUnits }
@@ -56,8 +71,8 @@ export function formatSecurityAmount(minorUnits: string, amount: BountyAmount) {
 }
 
 export function bountySharePreview(amount: BountyAmount, grossMinor: string, rawAmount: string, split: SplitPolicy = SECURITY_SPLIT): SharePreview | undefined {
-  const full = isFullAwardSplit(split)
-  if (grossMinor === "0") return { gross: `${rawAmount} ${formatAssetSymbol(amount.currency, amount.asset?.kind)}`, researcher: full ? "100%" : "75%", slop: full ? "0%" : "25%" }
+  const labels = splitLabels(split)
+  if (grossMinor === "0") return { gross: `${rawAmount} ${formatAssetSymbol(amount.currency, amount.asset?.kind)}`, researcher: labels.researcher, slop: labels.slop }
   const shares = bountyShares(grossMinor, split)
   if (shares.kind === "indivisible") return undefined
   const gross = formatSecurityAmount(shares.shares.grossMinor, amount)

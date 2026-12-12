@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation } from "@repo/platform/d1"
@@ -11,7 +11,7 @@ import { getWalletClaimsActorsByGithubIdCurrent, getWalletClaimsById, getWalletC
 import { AuthorizeFields, BearerClaimFields, ChallengeFields, OperatorClaimFields, PossessionFields, RegisterFields, actorWalletClaim, authorizeWallet, createWalletClaim, currentWalletClaim, operatorWalletClaim, possessionChallenge, possessionProof, registerWallet, walletChallenge, walletClaim, walletPossession } from "../client/wallets.vibe"
 import { type StoredClaim, chainName, chainOf, operatorDigest, paymentWalletMessage, possessionView, registryDigests, validActorId, validIdentifier, validIsoTimestamp, validLogin, validSha256, walletClaimRepository, walletClaimView } from "./records.vibe"
 import { assertPossessionChallenge, paymentSigner, possessionAudience, possessionKind, possessionMessage, possessionSchemaVersion, signableSolanaAddress, solanaKey, verifyPossession, walletAddressValid } from "./signatures.vibe"
-import { type AttestationFacts, type ClaimFacts, type Loaded, type Partition, attestationOf, claimAt, claimByDigest, claimById, contextOf, freshContext, loadPartition, noFacts, positionOf, send } from "./store.vibe"
+import { type AttestationFacts, type ClaimFacts, type Context, type Loaded, type Partition, type Step, ClaimWalletChanged, attestationOf, claimAt, claimByDigest, claimById, contextOf, freshContext, loadClaimPartition, loadPartition, noFacts, positionOf, send, sendClaim } from "./store.vibe"
 
 interface Row {
   readonly status: number
@@ -83,6 +83,20 @@ effect function registryFacts(id: string, login: string, actor: string, sourceBo
   } satisfies ClaimFacts
 }
 
+effect function readPaymentWallets(partition: Partition, context: Context, claimAddress: string | undefined, stale: Refused) {
+  return (claimAddress === undefined ? loadPartition(partition, context) : loadClaimPartition(partition, context, claimAddress)) catch effect (error) => match (error) {
+    when ClaimWalletChanged: throw stale;
+    default: throw error;
+  }
+}
+
+effect function writePaymentWallets(partition: Partition, steps: (loaded: Loaded) => ReadonlyArray<Step>, context: Context, claimAddress: string | undefined, stale: Refused) {
+  return (claimAddress === undefined ? send(partition, steps, context) : sendClaim(partition, steps, context, claimAddress)) catch effect (error) => match (error) {
+    when ClaimWalletChanged: throw stale;
+    default: throw error;
+  }
+}
+
 effect function registerForPayments(actor: Actor) {
   const fields = try paymentBody(RegisterFields, refused(postPaymentsWalletsRegister.invalidWallet))
   const stale = refused(postPaymentsWalletsRegister.staleWalletClaim)
@@ -90,7 +104,8 @@ effect function registerForPayments(actor: Actor) {
   const address = fields.address
   if (chain === undefined || typeof address !== "string" || !walletAddressValid(chain, address)) throw refused(postPaymentsWalletsRegister.invalidWallet)
   const partition = { actor: actor.githubId, chain }
-  const loaded = try loadPartition(partition, freshContext(try now()))
+  const claimAddress = fields.claimOnly === true ? address : undefined
+  const loaded = try readPaymentWallets(partition, freshContext(try now()), claimAddress, stale)
   const known = registrationReadback(loaded.state, address, actor.githubId)
   if (known > 0) return paid({ claimId: (try claimOrDie(loaded, known)).id })
   const supersedesClaimId = claimAt(loaded, loaded.state.claims.length)?.id ?? null
@@ -99,7 +114,7 @@ effect function registerForPayments(actor: Actor) {
   const id = try randomId()
   const facts = try registryFacts(id, actor.login, actor.githubId, sourceBodySha256, observedAt, recordDigest, supersedesClaimId)
   const registration: Registration = { wallet: address, digest: recordDigest, predecessor: loaded.state.claims.length }
-  const sent = send(partition, () => [{ event: { type: "register", registration }, by: actor.githubId, facts }], freshContext(loaded.state.clock)) catch effect (error) => match (error) {
+  const sent = writePaymentWallets(partition, () => [{ event: { type: "register", registration }, by: actor.githubId, facts }], freshContext(loaded.state.clock), claimAddress, stale) catch effect (error) => match (error) {
     when Rejected: throw stale;
     when Conflict: throw stale;
     when ConstraintViolation: throw stale;
@@ -141,12 +156,13 @@ effect function challengeForPayments(actor: Actor) {
 
 effect function authorizeForPayments(actor: Actor) {
   const invalid = refused(postPaymentsWalletsAuthorize.invalidRequestS400)
-  const { claimId, challengeId, signature } = try paymentBody(AuthorizeFields, invalid)
+  const { claimId, challengeId, signature, claimOnly } = try paymentBody(AuthorizeFields, invalid)
   if (typeof claimId !== "string" || typeof challengeId !== "string" || typeof signature !== "string") throw invalid
   const unsigned = refused(postPaymentsWalletsAuthorize.walletSignatureRequired)
   const notCurrent = refused(postPaymentsWalletsAuthorize.claimNotCurrent)
   const { claim, partition } = try ownClaim(actor.githubId, claimId, unsigned)
-  const loaded = try loadPartition(partition, freshContext(try now()))
+  const claimAddress = claimOnly === true ? claim.wallet_address : undefined
+  const loaded = try readPaymentWallets(partition, freshContext(try now()), claimAddress, notCurrent)
   const challengePosition = loaded.challenges.findIndex((row) => row.id === challengeId) + 1
   const challenge = loaded.challenges[challengePosition - 1]
   if (challenge === undefined) throw unsigned
@@ -165,9 +181,9 @@ effect function authorizeForPayments(actor: Actor) {
     when Rejected: throw refused(postPaymentsWalletsAuthorize.challengeConsumed);
     default: throw error;
   }
-  const committed = send(partition, () => [
+  const committed = writePaymentWallets(partition, () => [
     { event: { type: "commitAuthorization", requestId: proof.requestId, storageSucceeded: true }, by: actor.githubId, facts: { kind: "authorization", signature } },
-  ], contextOf(consumed.state)) catch effect (error) => match (error) {
+  ], contextOf(consumed.state), claimAddress, notCurrent) catch effect (error) => match (error) {
     when Rejected: throw notCurrent;
     default: throw error;
   }

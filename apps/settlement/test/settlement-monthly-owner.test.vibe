@@ -10,11 +10,14 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { Authority, type ProjectView, Registry, RegistryManifests, Restrictions } from "@repo/ports/backend"
 import { noticePorts } from "@repo/operations/live"
+import { otherMethodRoutes } from "../src/live.vibe"
 import { coordinateMonthlyPayments } from "../src/monthly/coordinator.vibe"
 import { monthlyRoutes } from "../src/monthly/routes.vibe"
-import { monthlyFacts } from "../src/monthly/store.vibe"
+import { monthlyFacts, readMonth } from "../src/monthly/store.vibe"
+import { parsePeriod } from "../src/kernels/calendar.ts"
 import { PaymentNetworks } from "../src/owner/networks.vibe"
 import { admitted } from "../src/owner/vaultSetup.vibe"
+import { withUnavailableDraftRead } from "./support/monthlyOwnerDb.ts"
 
 interface Env {
   readonly SLOP_DB: D1Database
@@ -194,7 +197,23 @@ function services(env: Env) {
   return Layer.provideMerge(monthlyFacts(served), base)
 }
 
-const site = worker({ services, routes: monthlyRoutes })
+const site = worker({ services, routes: Layer.merge(monthlyRoutes, otherMethodRoutes) })
+
+interface MethodAnswer {
+  readonly status: number
+  readonly allow: string | null
+  readonly cache: string | null
+  readonly contract: string | null
+  readonly body: unknown
+}
+
+effect function askWith(env: Env, method: string, path: string, headers: Readonly<Record<string, string>>) {
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
+  const text = try promise(() => response.text())
+  const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
+  return { status: response.status, allow: response.headers.get("allow"), cache: response.headers.get("cache-control"), contract: response.headers.get("x-slop-project-api-contract") ?? response.headers.get("x-slop-trace-api-contract"), body } satisfies MethodAnswer
+}
 
 effect function ask(env: Env, path: string, init: { readonly as?: string; readonly json?: unknown } = {}) {
   const headers: Record<string, string> = { origin: "https://slop.test" }
@@ -218,6 +237,15 @@ function field(value: unknown, ...path: ReadonlyArray<string>): unknown {
 effect function coordinate(env: Env) {
   provide services(env) {
     return try coordinateMonthlyPayments()
+  }
+}
+
+effect function replayedReasonLengths(env: Env, projectId: string) {
+  const period = parsePeriod("2026-11")
+  if (period === undefined) return try die(new Error("2026-11 is a calendar month"))
+  provide services(env) {
+    const month = try readMonth({ projectId, period })
+    return month.state.cuts.map((entry) => entry.reasonLength)
   }
 }
 
@@ -274,6 +302,56 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try proposed(env, "golf")
     const userStewardRead = try ask(env, "/golf/monthly/2026-11", { as: maintainer })
     const changes = try count(env, "SELECT count(*) AS n FROM monthly_allocation_changes WHERE project_id = 'alpha'")
+    const sameOrigin = { origin: "https://slop.test", "content-type": "application/json", "x-test-actor": steward }
+    const wrongMethods = [
+      ["PUT", "/api/v1/payments/projects/alpha/monthly/2026-11"],
+      ["GET", "/api/v1/payments/projects/alpha/monthly/2026-11/allocations"],
+      ["DELETE", "/api/v1/payments/projects/alpha/monthly/2026-11/finalize"],
+      ["PATCH", "/api/v1/payments/projects/alpha/monthly-settings"],
+      ["GET", "/api/v1/payments/projects/alpha/monthly/2026-11/commitment"],
+      ["PUT", "/api/v1/payments/projects/alpha/monthly/2026-11/solana-commitment"],
+      ["POST", "/api/v1/payments/projects/alpha/monthly/2026-11/cuts"],
+      ["GET", "/api/v1/payments/projects/alpha/solana-monthly-commitment"],
+      ["GET", "/api/v1/payments/projects/alpha/solana-funding"],
+      ["DELETE", "/api/v1/payments/projects/alpha/solana-month-lock"],
+      ["POST", "/api/v1/payments/projects/alpha/monthly/2026-11/authorization/base-sepolia"],
+      ["GET", "/api/v1/payments/projects/alpha/monthly/2026-11/reserve-release"],
+      ["DELETE", "/api/v1/project-vaults/alpha"],
+    ] as const
+    const wrong: Array<[string, string, number, string | null, string | null, string | null, unknown]> = []
+    for (const [method, path] of wrongMethods) {
+      const answer = try askWith(env, method, path, sameOrigin)
+      wrong.push([method, path, answer.status, answer.allow, answer.cache, answer.contract, answer.body])
+    }
+    const crossOrigin = try askWith(env, "PUT", "/api/v1/payments/projects/alpha/monthly/2026-11/finalize", { origin: "https://elsewhere.test", "x-test-actor": steward })
+    const signedOut = try askWith(env, "GET", "/api/v1/payments/projects/alpha/monthly/2026-11/allocations", { origin: "https://slop.test" })
+    const projectCrossOrigin = try askWith(env, "DELETE", "/api/v1/project-vaults/alpha", { origin: "https://slop.test", "x-test-actor": steward })
+    const keptNotFound: Array<[number, string | null]> = []
+    for (const path of ["/api/v1/project-vaults/alpha/solana-funding", "/api/v1/operator/wallet-bindings/reconcile"]) {
+      const answer = try askWith(env, "GET", path, sameOrigin)
+      keptNotFound.push([answer.status, answer.allow])
+    }
+    try same({
+      wrong,
+      crossOrigin: [crossOrigin.status, crossOrigin.allow, crossOrigin.cache, crossOrigin.body],
+      signedOut: [signedOut.status, signedOut.allow, signedOut.cache, signedOut.body],
+      projectCrossOrigin: [projectCrossOrigin.status, projectCrossOrigin.allow, projectCrossOrigin.cache, projectCrossOrigin.contract, projectCrossOrigin.body],
+      keptNotFound,
+    }, {
+      wrong: wrongMethods.map(([method, path]) => [
+        method,
+        path,
+        405,
+        path === "/api/v1/project-vaults/alpha" ? "GET, POST, HEAD" : path.endsWith("/cuts") || path.includes("/authorization/") || path.endsWith("/monthly/2026-11") ? "GET, HEAD" : "POST",
+        path.startsWith("/api/v1/project-vaults/") ? "no-store" : "private, no-store",
+        path.startsWith("/api/v1/project-vaults/") ? "project-registry-v1" : null,
+        { error: "method_not_allowed" },
+      ]),
+      crossOrigin: [403, null, "private, no-store", { error: "origin_forbidden" }],
+      signedOut: [401, null, "private, no-store", { error: "not_signed_in" }],
+      projectCrossOrigin: [403, null, "no-store", "project-registry-v1", { error: "origin_forbidden", message: "Requests must come from this site" }],
+      keptNotFound: [[404, null], [404, null]],
+    })
     try same({
       view: [view.status, field(view.body, "canManage"), field(view.body, "proposal", "allocationSequence"), field(view.body, "cutoffAt")],
       outsider: errorOf(outsider), writer: errorOf(writer), own: errorOf(own), overCap: errorOf(overCap),
@@ -293,6 +371,24 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     const { env } = try Journey
     clock.set(Date.parse("2026-12-02T12:00:00.000Z"))
     try proposed(env, "foxtrot")
+    try proposed(env, "zulu")
+    const emoji = "\u{1F600}"
+    const tenEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: emoji.repeat(10) } })
+    const twentyEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: `  ${emoji.repeat(20)}  ` } })
+    const threeHundredEmoji = try ask(env, "/zulu/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "350000000", expectedSequence: 1, reason: emoji.repeat(300) } })
+    const emojiList = try ask(env, "/zulu/monthly/2026-11/cuts")
+    const replayed = try replayedReasonLengths(env, "zulu")
+    try same({
+      tenEmoji: errorOf(tenEmoji), twentyEmoji: twentyEmoji.status, threeHundredEmoji: threeHundredEmoji.status,
+      emojiReasons: field(emojiList.body, "cuts"), replayed,
+    }, {
+      tenEmoji: [400, "cut_reason_required"], twentyEmoji: 200, threeHundredEmoji: 200,
+      emojiReasons: [
+        { githubUserId: "101", login: "user101", proposedGrossBase: "500000000", grossBase: "450000000", reason: emoji.repeat(20), cutAt: "2026-12-02T12:00:00.000Z" },
+        { githubUserId: "102", login: "user102", proposedGrossBase: "400000000", grossBase: "350000000", reason: emoji.repeat(300), cutAt: "2026-12-02T12:00:00.000Z" },
+      ],
+      replayed: [20, 300],
+    })
     const short = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "too short" } })
     const cut = try ask(env, "/foxtrot/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason: "  Half of the reviewed work was reverted upstream.  " } })
     const publicList = try ask(env, "/foxtrot/monthly/2026-11/cuts")
@@ -443,6 +539,13 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       romeoAfterNotice: ["automatic-off"],
       earlyOn: [409, "cut_notice_window"], settingsAfterEarlyOn: 1, lateOn: [200, { automatic: true }], settingsAfterLateOn: 2, triggers: 4,
     })
+    const unavailableDraft: Env = { SLOP_DB: withUnavailableDraftRead(env.SLOP_DB) }
+    const missingDraft = try ask(unavailableDraft, "/romeo/monthly/2026-11", { as: steward })
+    const optOut = try ask(unavailableDraft, "/romeo/monthly-settings", { as: steward, json: { automatic: false } })
+    const settingsAfterOptOut = try count(env, settingsRows)
+    try same({ draft: missingDraft.status, optOut: [optOut.status, optOut.body], settingsAdded: settingsAfterOptOut - settingsAfterLateOn }, {
+      draft: 503, optOut: [200, { automatic: false }], settingsAdded: 1,
+    })
   })
 
   it.effect(`Close ASI's November pool early (spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off")`, () => effect {
@@ -521,6 +624,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     const reason = "Half of the reviewed work was reverted upstream."
     const late = try ask(env, "/xray/monthly/2026-11", { as: steward })
     const prompt = try ask(env, "/yankee/monthly/2026-11", { as: steward })
+    const latePublic = try ask(env, "/xray/monthly/2026-11/cuts")
+    const promptPublic = try ask(env, "/yankee/monthly/2026-11/cuts")
     const promptChange = try ask(env, "/yankee/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "400000000", expectedSequence: 0 } })
     clock.set(Date.parse("2026-12-11T12:00:00.000Z"))
     const cut = try ask(env, "/xray/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason } })
@@ -536,6 +641,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try same({
       late: [late.status, field(late.body, "cutoffAt")],
       prompt: [prompt.status, field(prompt.body, "cutoffAt")], promptChange: errorOf(promptChange),
+      publicCutoffs: [latePublic.status, field(latePublic.body, "cutoffAt"), promptPublic.status, field(promptPublic.body, "cutoffAt")],
       cut: cut.status, noticeLocksAtLateCutoff: notice.includes("The month locks at 2026-12-13 12:00 UTC"),
       lateCut: [...errorOf(lateCut), String(field(lateCut.body, "message")).includes("2026-12-12 12:00 UTC")],
       kept: [kept.status, field(kept.body, "proposal", "allocationSequence")],
@@ -544,6 +650,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     }, {
       late: [200, "2026-12-13T12:00:00.000Z"],
       prompt: [200, "2026-12-04T00:00:00.000Z"], promptChange: [409, "cutoff_passed"],
+      publicCutoffs: [200, "2026-12-13T12:00:00.000Z", 200, "2026-12-04T00:00:00.000Z"],
       cut: 200, noticeLocksAtLateCutoff: true,
       lateCut: [409, "cut_notice_window", true],
       kept: [200, 2],

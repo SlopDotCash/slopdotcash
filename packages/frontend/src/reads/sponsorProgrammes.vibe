@@ -1,0 +1,196 @@
+// spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"
+import {
+  type CreateSponsorIntentBody,
+  type CreateSponsorProgrammeBody,
+  type RecordSponsorDepositBody,
+  SPONSOR_PROGRAMME_TERMS,
+  type SponsorAsset,
+  type SponsorNetwork,
+  cancelSponsorIntent,
+  createSponsorIntent,
+  createSponsorProgramme,
+  executeSponsorIntent,
+  recordSponsorDeposit,
+  sponsorAssetForNetwork,
+} from "@repo/backend/client"
+import { sha256Hex } from "@repo/platform/crypto"
+import { call } from "../platform/api.vibe"
+import { fetchBounded } from "../platform/bounded.vibe"
+import { bootedRegistry, listedProjects } from "./registry.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export {
+  SPONSOR_PROGRAMME_TERMS,
+  sponsorAssetForNetwork,
+  type CreateSponsorIntentBody,
+  type CreateSponsorProgrammeBody,
+  type RecordSponsorDepositBody,
+  type SponsorAsset,
+  type SponsorNetwork,
+}
+
+export const sponsorProgrammesPath = "/api/v1/sponsor-programmes"
+const limitBytes = 2 * 1024 * 1024
+const writeLimitBytes = 64 * 1024
+
+export error SponsorProgrammeUiError {
+  readonly message: string
+}
+
+const SponsorProgrammeSummarySchema = Schema.Struct({
+  id: Schema.String,
+  projectId: Schema.String,
+  sponsorGithubId: Schema.String,
+  sponsorLogin: Schema.String,
+  sponsorName: Schema.String,
+  sponsorWebsite: Schema.NullOr(Schema.String),
+  startMonth: Schema.String,
+  months: Schema.Number,
+  monthlyBudgetMinor: Schema.String,
+  asset: Schema.Literals(["USDC", "USDG"]),
+  network: Schema.Literals(["base", "solana", "robinhood", "ethereum"]),
+  rulesUrl: Schema.String,
+  rulesSha256: Schema.String,
+  termsVersion: Schema.String,
+  termsSha256: Schema.String,
+  termsAcceptedAt: Schema.optional(Schema.String),
+  feeBasisPoints: Schema.Number,
+  depositedMinor: Schema.String,
+  spentMinor: Schema.String,
+  reallocatedMinor: Schema.String,
+  refundedMinor: Schema.String,
+  availableMinor: Schema.String,
+  outOfRotation: Schema.Boolean,
+  status: Schema.Literals(["active", "completed", "reallocated", "refunded"]),
+  createdAt: Schema.String,
+  updatedAt: Schema.String,
+})
+
+const SponsorReceiptSchema = Schema.Struct({
+  id: Schema.String,
+  programmeId: Schema.String,
+  kind: Schema.Literals(["terms_signed", "deposit", "monthly_payout", "out_of_rotation", "reallocation_intent", "reallocation_executed", "refund_intent", "refund_executed"]),
+  month: Schema.NullOr(Schema.String),
+  amountMinor: Schema.String,
+  targetProjectId: Schema.NullOr(Schema.String),
+  txHash: Schema.NullOr(Schema.String),
+  note: Schema.String,
+  recordedAt: Schema.String,
+})
+
+const SponsorIntentSchema = Schema.Struct({
+  id: Schema.String,
+  programmeId: Schema.String,
+  kind: Schema.Literals(["reallocate", "refund"]),
+  amountMinor: Schema.String,
+  targetProjectId: Schema.NullOr(Schema.String),
+  status: Schema.Literals(["pending", "executed", "cancelled"]),
+  note: Schema.String,
+  createdAt: Schema.String,
+  resolvedAt: Schema.NullOr(Schema.String),
+})
+
+const SponsorProgrammeListSchema = Schema.Struct({
+  programmes: Schema.Array(SponsorProgrammeSummarySchema),
+})
+
+const SponsorProgrammeDetailSchema = Schema.Struct({
+  programme: SponsorProgrammeSummarySchema,
+  receipts: Schema.Array(SponsorReceiptSchema),
+  intents: Schema.Array(SponsorIntentSchema),
+})
+
+export type SponsorProgrammeSummary = Schema.Schema.Type<typeof SponsorProgrammeSummarySchema>
+export type SponsorReceipt = Schema.Schema.Type<typeof SponsorReceiptSchema>
+export type SponsorIntent = Schema.Schema.Type<typeof SponsorIntentSchema>
+export type SponsorProgrammeDetail = Schema.Schema.Type<typeof SponsorProgrammeDetailSchema>
+
+export type SponsorProgrammeDetailRead =
+  | { readonly kind: "found"; readonly detail: SponsorProgrammeDetail }
+  | { readonly kind: "notFound" }
+
+export interface SponsorProjectChoice {
+  readonly id: string
+  readonly name: string
+  readonly ownerGithubId: string | null
+}
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
+}
+
+function ownerGithubIdOf(project: Readonly<Record<string, unknown>>): string | null {
+  const steward = asRecord(project.steward)
+  const github = asRecord(steward?.github)
+  return typeof github?.actorId === "string" ? github.actorId : null
+}
+
+export effect function loadEligibleSponsorProjects() {
+  const boot = try bootedRegistry()
+  if (boot.error !== undefined) return [] as ReadonlyArray<SponsorProjectChoice>
+  return listedProjects(boot).flatMap((project) => {
+    if (project.status !== "active" || typeof project.id !== "string" || typeof project.name !== "string") return []
+    return [{ id: project.id, name: project.name, ownerGithubId: ownerGithubIdOf(project) } satisfies SponsorProjectChoice]
+  })
+}
+
+export effect function loadSponsorProgrammes(projectId?: string) {
+  const url = projectId === undefined || projectId === ""
+    ? sponsorProgrammesPath
+    : `${sponsorProgrammesPath}?projectId=${encodeURIComponent(projectId)}`
+  const body = try fetchBounded(url, limitBytes, "Sponsor programmes")
+  return Schema.decodeUnknownEffect(SponsorProgrammeListSchema)(body) catch effect () => {
+    throw new Unreadable({ message: "Sponsor programmes are not in the expected shape." })
+  }
+}
+
+export effect function loadSponsorProgramme(id: string) {
+  const url = `${sponsorProgrammesPath}/${encodeURIComponent(id)}`
+  const body = fetchBounded(url, limitBytes, "Sponsor programme") catch effect (failure) => {
+    if (failure._tag === "Refused" && failure.status === 404) return undefined
+    throw failure
+  }
+  if (body === undefined) return { kind: "notFound" } satisfies SponsorProgrammeDetailRead
+  const detail = Schema.decodeUnknownEffect(SponsorProgrammeDetailSchema)(body) catch effect () => {
+    throw new Unreadable({ message: "The sponsor programme record is not in the expected shape." })
+  }
+  return { kind: "found", detail } satisfies SponsorProgrammeDetailRead
+}
+
+function uiMessage(failure: { readonly _tag: string; readonly message?: string }, fallback: string): string {
+  return failure._tag === "Refused" && typeof failure.message === "string" && failure.message !== "" ? failure.message : fallback
+}
+
+export effect function submitSponsorProgramme(body: CreateSponsorProgrammeBody) {
+  return call(createSponsorProgramme, { body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+    throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not create sponsor programme. Try again.") })
+  }
+}
+
+export effect function submitSponsorDeposit(id: string, body: RecordSponsorDepositBody) {
+  return call(recordSponsorDeposit, { params: { id }, body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+    throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not record deposit. Try again.") })
+  }
+}
+
+export effect function submitSponsorIntent(id: string, body: CreateSponsorIntentBody) {
+  return call(createSponsorIntent, { params: { id }, body }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+    throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not submit balance intent. Try again.") })
+  }
+}
+
+export effect function submitCancelSponsorIntent(id: string, intentId: string) {
+  return call(cancelSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+    throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not cancel pending intent. Try again.") })
+  }
+}
+
+export effect function submitExecuteSponsorIntent(id: string, intentId: string) {
+  return call(executeSponsorIntent, { params: { id, intentId }, body: {} }, { limitBytes: writeLimitBytes }) catch effect (failure) => {
+    throw new SponsorProgrammeUiError({ message: uiMessage(failure, "Could not execute pending intent. Try again.") })
+  }
+}
+
+export effect function hashRulesText(text: string) {
+  return try sha256Hex(text)
+}

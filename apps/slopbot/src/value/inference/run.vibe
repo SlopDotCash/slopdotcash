@@ -8,7 +8,7 @@ import { monthNumber, monthOf } from "../../spend/store.vibe"
 import { type Authority, type Charge, type Decision, type Provider, type Source, type ValueInference, admission, attempt, canCaptureFence, canComplete, canEndWithoutCall, canPublish, canReconcile, canRetain, canSaveUsage, checkedCurrent, noRetained, providerFor, request } from "../../../gen/slopbot__valueInference.effect.vibe"
 import { externalBudget } from "./budget.vibe"
 import { releaseSettings, InferenceConfig } from "./settings.vibe"
-import { type InferenceSession, InferenceRaced, attemptText, callResultOf, callsOf, inferenceState, loadInference, nameAttempt, nextAttemptNumber, noteCall, noteResult, openInference, sendInference, verdictDigest } from "./store.vibe"
+import { type InferenceSession, InferenceRaced, attemptText, callResultOf, callsOf, formerFirstStep, inferenceState, loadInference, nameAttempt, nextAttemptNumber, noteCall, noteResult, openInference, sendInference, verdictDigest } from "./store.vibe"
 
 export const valueRoute: ReadonlyArray<Provider> = ["SurplusSol", "SurplusTerra", "OrbioSonnet"]
 
@@ -34,6 +34,7 @@ export interface InferenceRequest {
 export interface ValueOutput<T> extends Output<T> {
   readonly sourceDigest: string
   readonly name: string
+  readonly effort?: "medium" | "high"
 }
 
 export type InferenceOutcome<T> =
@@ -78,7 +79,7 @@ function gatewayOf(call: typeof StoredCall.Type) {
 export function producerIdentity(call: { readonly gateway?: string; readonly provider?: string; readonly requestedModel: string; readonly servedModel: string | null; readonly outcome: string }, assessedAt: string): ProducerIdentity | undefined {
   const gateway = call.gateway ?? call.provider ?? ""
   if (call.outcome !== "ok" || call.servedModel !== call.requestedModel || !Number.isFinite(millisOf(assessedAt))) return undefined
-  if (!valueRoute.some((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === call.requestedModel)) return undefined
+  if (!formerFirstStep(gateway, call.requestedModel) && !valueRoute.some((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === call.requestedModel)) return undefined
   return { provider: gateway, requested: call.requestedModel, reported: call.servedModel }
 }
 
@@ -239,7 +240,7 @@ effect function routeAttempt<T, E, R>(session: InferenceSession, id: number, pro
     }
     if (!(try checkCurrent(session, checks))) return { answer, checkFailed: true } satisfies Routed<T>
     try sendInference(session, { type: "call", attemptId: id })
-    const routed = try runStructuredRoute([provider], prompt, "high", output, control)
+    const routed = try runStructuredRoute([provider], prompt, output.effort ?? "high", output, control)
     const [first] = routed.calls
     if (first === undefined) throw new InferenceRefused({ reason: "Provider step made no call" })
     const call: CallRecord = { ...first, routeStep: valueRoute.indexOf(provider) + 1 }

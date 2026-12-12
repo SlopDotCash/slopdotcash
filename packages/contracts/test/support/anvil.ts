@@ -60,6 +60,7 @@ export const vaultAbi = parseAbi([
   "function deposit(uint128 amount) payable",
   "function commitAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
   "function commitBountyAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest)",
+  "function commitSponsoredBountyAward(bytes32 id, uint64 actorId, uint128 award, bytes32 sourceDigest)",
   "function setMonthlyCommitment(uint128 cap, bool enabled)",
   "function commitMonthly(uint32 period, MonthlyAward[] entries, bytes attestation)",
   "function reserveMonthly(uint32 period, MonthlyReservation reservation, bytes attestation)",
@@ -180,15 +181,17 @@ export async function launch(): Promise<Fixture> {
   };
 }
 
-export async function submit(fixture: Fixture, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number): Promise<TransactionReceipt> {
-  await fixture.chain.rpc("evm_setNextBlockTimestamp", [toHex(at)]);
-  const hash = await fixture.chain.rpc("eth_sendTransaction", [{ from, ...(call.to === undefined ? {} : { to: call.to }), data: call.data, value: toHex(call.value ?? 0n), gas: toHex(gasLimit) }]);
+type Connection = Pick<Fixture, "chain" | "client">;
+
+export async function submit({ chain, client }: Connection, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number | bigint): Promise<TransactionReceipt> {
+  await chain.rpc("evm_setNextBlockTimestamp", [toHex(at)]);
+  const hash = await chain.rpc("eth_sendTransaction", [{ from, ...(call.to === undefined ? {} : { to: call.to }), data: call.data, value: toHex(call.value ?? 0n), gas: toHex(gasLimit) }]);
   if (typeof hash !== "string" || !isHex(hash)) throw new Error("eth_sendTransaction answered no hash");
-  return fixture.client.waitForTransactionReceipt({ hash, pollingInterval: 50 });
+  return client.waitForTransactionReceipt({ hash, pollingInterval: 50 });
 }
 
-export const send = async (fixture: Fixture, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number) =>
-  (await submit(fixture, from, call, at)).status === "success";
+export const send = async (node: Connection, from: Address, call: { readonly to?: Address; readonly data: Hex; readonly value?: bigint }, at: number | bigint) =>
+  (await submit(node, from, call, at)).status === "success";
 
 export async function withoutFunds(fixture: Fixture, holder: Address, run: () => Promise<boolean>): Promise<boolean> {
   const balance = await fixture.client.getBalance({ address: holder });
@@ -224,7 +227,6 @@ export function word(name: string): Hex {
   return stringToHex(name, { size: 32 });
 }
 
-// The inverse of word: the zero word names nothing, as word("") is the zero word (viem leaves one NUL byte of it).
 export const wordName = (value: Hex): string => (value === zeroHash ? "" : hexToString(value, { size: 32 }));
 
 export const digestOf = (source: number): Hex => pad(toHex(uint(source, 256)), { size: 32 });

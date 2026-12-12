@@ -14,7 +14,7 @@ import { slopReceipt } from "../../src/receipt/statements.vibe";
 import { receiptNotices } from "../support/intake/notices.vibe";
 
 const project = "intake-conformance";
-const mf = startWorker({ d1: { SLOP_DB: "intake-conformance" }, r2: ["PRIVATE_TRACES"] });
+const mf = startWorker({ d1: { SLOP_DB: "intake-conformance" }, r2: ["SECURITY_REPORTS"] });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
@@ -28,7 +28,7 @@ await db.batch([
 const epoch = Date.UTC(2031, 0, 1);
 const span = 10_000_000_000;
 const clock = settableClock(epoch);
-const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, reportBucket(await storage(mf, "PRIVATE_TRACES")), receiptNotices));
+const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer, reportBucket(await storage(mf, "SECURITY_REPORTS")), receiptNotices));
 type Services = ManagedRuntime.ManagedRuntime.Services<typeof runtime>;
 
 interface Entry {
@@ -84,7 +84,7 @@ function frozen(terms: ReceiptTerms) {
   return {
     grossMinor: limbsText(terms.offeredGross),
     currency: terms.asset,
-    ...(terms.split === "FullAward" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : {}),
+    ...(terms.split === "FullAward" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : terms.split === "FeeOnTop" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } } : {}),
     ...(terms.eligibility === "InScopeSecurity" ? { eligibility: "in-scope-security" } : {}),
     ...(terms.fundingPolicy === "AfterApproval" ? { fundingPolicy: "after-approval" } : {}),
   };

@@ -1,27 +1,14 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
 import { type AnyRoute, type Refusal, route } from "@repo/platform/route"
 import { getPaymentsMe } from "./refusals.vibe"
-import { PaymentChain, PublicVaultPaymentPage, actorVaultPayments } from "@repo/ports/settlement"
+import { DirectTransfer, PaymentsAccount, PublicVaultPaymentPage, actorVaultPayments } from "@repo/ports/settlement"
 
-export { CycleActor, CycleContributor, CycleContributorState, CycleFileReference, CycleFiles, CycleIndex, CycleIndexEntry, CycleMoneyLine, CycleMoneyLines, CycleReward, CycleState, CycleWalletProof, CycleWindow, ClaimWalletProof, FundingBasis, IssueWalletProof, PublicVaultPayment, PublicVaultPaymentPage, ReadmeWalletProof, actorVaultPayments, cycleIndexUrl } from "@repo/ports/settlement"
+export { AccountBalance, AccountMonthlyAward, AccountPayment, AccountWallet, CycleActor, CycleContributor, CycleContributorState, CycleFileReference, CycleFiles, CycleIndex, CycleIndexEntry, CycleMoneyLine, CycleMoneyLines, CycleReward, CycleState, CycleWalletProof, CycleWindow, ClaimWalletProof, DeliveryState, DirectTransfer, EvmPayoutBindingStatus, FundingBasis, IssueWalletProof, PaymentsAccount, PublicVaultPayment, PublicVaultPaymentPage, ReadmeWalletProof, UnreservedAwardState, WalletObservation, actorVaultPayments, cycleIndexUrl } from "@repo/ports/settlement"
 
 export schema PaymentAsset {
   readonly network: string
   readonly assetAddress: string
   readonly assetDecimals: number
-}
-
-export schema DirectTransfer {
-  readonly projectId: string
-  readonly contributionMonth: string
-  readonly githubUserId: string
-  readonly login: string
-  readonly network: string
-  readonly chain: PaymentChain
-  readonly recipient: string
-  readonly amountMicro: string
-  readonly transactionId: string
-  readonly blockTime: string
 }
 
 export schema DirectTransferPage {
@@ -77,79 +64,6 @@ export schema ReceivedTotals {
   readonly contributors: ReadonlyArray<ReceivedContributor>
   readonly totals: ReceivedSums
   readonly generatedAt: string
-}
-
-export schema AccountWallet {
-  readonly chain: PaymentChain
-  readonly claimId: string
-  readonly address: string
-  readonly authorized: boolean
-  readonly firstAuthorizedAt: string | null
-}
-
-export schema DeliveryState = "needs_wallet" | "ready" | "submitted" | "held" | "paid"
-
-export schema EvmPayoutBindingStatus = "pending" | "finalized" | "unavailable"
-
-export schema AccountPayment {
-  readonly id: string
-  readonly vault: string
-  readonly projectId: string
-  readonly network: string
-  readonly chain: PaymentChain
-  readonly contributionMonth: string | null
-  readonly assetAddress: string
-  readonly assetDecimals: number
-  readonly grossBase: string
-  readonly feeBase: string
-  readonly state: "reserved" | "paid"
-  readonly transactionId: string | null
-  readonly submittedTransactionId: string | null
-  readonly deliveryState: DeliveryState
-  readonly bindingStatus?: EvmPayoutBindingStatus
-  readonly netBase: string
-}
-
-export schema UnreservedAwardState = "underfunded" | "awaiting-reservation" | "conflict"
-
-export schema AccountMonthlyAward {
-  readonly projectId: string
-  readonly period: string
-  readonly network: string
-  readonly assetAddress: string
-  readonly assetDecimals: number
-  readonly grossBase: string
-  readonly feeBase: string
-  readonly netBase: string
-  readonly state: UnreservedAwardState
-  readonly chain: PaymentChain
-}
-
-export schema AccountBalance {
-  readonly chain: PaymentChain
-  readonly network: string
-  readonly assetAddress: string
-  readonly assetDecimals: number
-  readonly netBase: string
-}
-
-export schema WalletObservation {
-  readonly chain: PaymentChain
-  readonly address: string
-  readonly proofLevel: "profile_readme"
-  readonly sourceUrl: string
-  readonly observedAt: string
-}
-
-export schema PaymentsAccount {
-  readonly githubUserId: string
-  readonly wallets: ReadonlyArray<AccountWallet>
-  readonly payments: ReadonlyArray<AccountPayment>
-  readonly monthlyAwards: ReadonlyArray<AccountMonthlyAward>
-  readonly balances: ReadonlyArray<AccountBalance>
-  readonly directTransfers: ReadonlyArray<DirectTransfer>
-  readonly directTransfersPaged?: true
-  readonly walletObservations: ReadonlyArray<WalletObservation>
 }
 
 export schema MonthStart {
@@ -222,6 +136,44 @@ export const actorDirectTransfers = route({ method: "GET", path: "/api/v1/paymen
 
 export const poolFunding = route({ method: "GET", path: "/api/v1/pool-funding", access: "public", limitKib: 1, request: undefined, answer: PoolFunding, rejected: "rejected", cache: { browserSeconds: 60, edgeSeconds: 60 } })
 
+export schema EarningsBoardIdentity {
+  readonly actor: string
+  readonly login: string
+}
+
+export schema EarningsBoardNames {
+  readonly members: ReadonlyArray<EarningsBoardIdentity>
+}
+
+export schema EarningsBoardName {
+  readonly shown: boolean
+}
+
+export const earningsBoardNames = route({ method: "GET", path: "/api/v1/payments/earnings-board/names", access: "public", limitKib: 1, request: undefined, answer: EarningsBoardNames, rejected: "rejected", cache: "private", refusalHeaders: privateNoStore })
+
+const sessionRefusals = {
+  refusalHeaders: privateNoStore,
+  unauthenticated: row(session.notSignedIn),
+  sessionExpired: row(session.sessionExpired),
+  actorMismatch: row(session.actorChangedYourAccountChangedReload),
+} as const
+
+export const earningsBoardName = route({ method: "GET", path: "/api/v1/payments/earnings-board/name", access: "session", limitKib: 1, request: undefined, answer: EarningsBoardName, rejected: "rejected", cache: "private", ...sessionRefusals })
+
+export const earningsBoardNameChange = route({
+  method: "POST",
+  path: "/api/v1/payments/earnings-board/name",
+  access: "sessionWrite",
+  limitKib: 1,
+  request: EarningsBoardName,
+  answer: EarningsBoardName,
+  rejected: "rejected",
+  cache: "private",
+  originForbidden: { status: 403, code: "origin_forbidden", message: "" },
+  invalid: { status: 400, code: "invalid_earnings_board_name", message: "" },
+  ...sessionRefusals,
+})
+
 export const directHistoryHeader = "x-slop-direct-history"
 
-export const publicApi: ReadonlyArray<AnyRoute> = [paymentsMe, receivedTotals, vaultPayments, projectVaultPayments, actorVaultPayments, projectDirectTransfers, actorDirectTransfers, poolFunding]
+export const publicApi: ReadonlyArray<AnyRoute> = [paymentsMe, receivedTotals, vaultPayments, projectVaultPayments, actorVaultPayments, projectDirectTransfers, actorDirectTransfers, poolFunding, earningsBoardNames, earningsBoardName, earningsBoardNameChange]

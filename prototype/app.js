@@ -75,6 +75,33 @@
       submitted: false,
       error: "",
     },
+    traceTermsOpen: false,
+    tangled: {
+      linkedHandle: "",
+      input: "",
+      error: "",
+    },
+    standingDeposit: {
+      mode: "paid", // paid | due | withdrawing | finished
+      payOpen: false,
+      confirmWithdraw: false,
+      amount: DATA.standingDeposit.quote,
+      quoteChanged: false,
+    },
+    vetting: {
+      assessmentId: DATA.vettingEvidence.defaultLookup.assessmentId,
+      runId: DATA.vettingEvidence.defaultLookup.runId,
+      lookup: {
+        assessmentId: DATA.vettingEvidence.defaultLookup.assessmentId,
+        runId: DATA.vettingEvidence.defaultLookup.runId,
+      },
+      findOpen: false,
+      selectedSha: null,
+      reason: "",
+      readError: "",
+      readStatus: "",
+      readText: null,
+    },
     toast: "",
     toastTimer: null,
     campaignText: "",
@@ -117,8 +144,8 @@
   }
 
   function logoSvg(sizePx, inverse) {
-    var tile = inverse ? "#0f0e0c" : "#ff5a19";
-    var ink = inverse ? "#ff5a19" : "#0f0e0c";
+    var tile = inverse ? "var(--primary-foreground)" : "var(--primary)";
+    var ink = inverse ? "var(--primary)" : "var(--primary-foreground)";
     return (
       '<svg width="' + sizePx + '" height="' + sizePx + '" viewBox="0 0 64 64" aria-hidden="true" style="flex-shrink:0">' +
       '<rect width="64" height="64" rx="6" fill="' + tile + '"/>' +
@@ -152,6 +179,11 @@
       coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/>',
       external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
       terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+      alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+      download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+      clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+      fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
     };
     return (
       '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -172,43 +204,119 @@
     return "Read " + originUrl() + path + " and follow it.";
   }
 
+  var TERMS_ROUTE_NAMES = {
+    referrals: true,
+    buyback: true,
+    "october-allocation": true,
+    privacy: true,
+    "secure-your-repo": true,
+    "sponsored-pools": true,
+  };
+
   function parseHash(rawHash) {
-    var clean = (rawHash || "").replace(/^#\/?/, "");
-    if (!clean) return { route: "home", params: {} };
-    var parts = clean.split("/").filter(Boolean);
+    var raw = (rawHash || "").replace(/^#\/?/, "");
+    if (!raw) return { route: "home", params: {} };
+
+    var subHash = "";
+    var hashIdx = raw.indexOf("#");
+    if (hashIdx >= 0) {
+      subHash = raw.slice(hashIdx + 1);
+      raw = raw.slice(0, hashIdx);
+    }
+
+    var queryStr = "";
+    var qIdx = raw.indexOf("?");
+    if (qIdx >= 0) {
+      queryStr = raw.slice(qIdx + 1);
+      raw = raw.slice(0, qIdx);
+    }
+
+    var query = new URLSearchParams(queryStr);
+    var withX = query.has("x");
+    var securitySettings = subHash === "security-settings";
+
+    var parts = raw.split("/").filter(Boolean);
+    if (parts.length === 0) return { route: "home", params: {} };
+
+    // Canonical redirects per spec/app/index.md
+    if (parts.length === 1 && parts[0] === "wallet") {
+      return { route: "account", params: { section: "wallets" } };
+    }
+    if (parts.length === 1 && parts[0] === "verification") {
+      return { route: "how-it-works", params: {} };
+    }
+    if (parts.length === 1 && parts[0] === "projects") {
+      return { route: "home", params: {} };
+    }
+    if (parts.length === 1 && parts[0] === "points" && withX) {
+      return { route: "account", params: { section: "" } };
+    }
+    if (
+      parts.length === 3 &&
+      parts[0] === "projects" &&
+      parts[2] === "manage" &&
+      securitySettings
+    ) {
+      parts = ["projects", parts[1], "security"];
+    } else if (
+      parts.length === 4 &&
+      parts[0] === "projects" &&
+      parts[2] === "manage" &&
+      parts[3] === "security-settings"
+    ) {
+      parts = ["projects", parts[1], "security"];
+    } else if (
+      parts.length === 3 &&
+      parts[0] === "projects" &&
+      (parts[2] === "funding" || parts[2] === "awards")
+    ) {
+      parts = ["projects", parts[1]];
+    }
+
     var first = parts[0];
     var second = parts[1] || "";
     var third = parts[2] || "";
     var fourth = parts[3] || "";
 
-    // Canonical redirects per spec/app/index.md
-    if (first === "wallet" && parts.length === 1) return { route: "account", params: { section: "wallets" } };
-    if (first === "verification" && parts.length === 1) return { route: "how-it-works", params: {} };
-    if (first === "projects" && parts.length === 1) return { route: "home", params: {} };
-
-    if (first === "home") return { route: "home", params: {} };
-    if (first === "how-it-works") return { route: "how-it-works", params: {} };
-    if (first === "sponsors") return { route: "sponsors", params: {} };
-    if (first === "points") return { route: "points", params: {} };
-    if (first === "account") return { route: "account", params: { section: second || "" } };
-    if (first === "login") return { route: "login", params: {} };
-    if (first === "earnings") return { route: "earnings", params: {} };
-    if (first === "inbox") return { route: "inbox", params: {} };
+    if (first === "home" && parts.length === 1) return { route: "home", params: {} };
+    if (first === "how-it-works" && parts.length === 1) return { route: "how-it-works", params: {} };
+    if (first === "sponsors" && parts.length === 1) return { route: "sponsors", params: {} };
+    if (first === "points" && parts.length === 1) return { route: "points", params: {} };
+    if (first === "account") return { route: "account", params: { section: second || subHash || "" } };
+    if (first === "login" && parts.length === 1) return { route: "login", params: {} };
+    if (first === "earnings" && parts.length === 1) return { route: "earnings", params: {} };
+    if (first === "inbox" && parts.length === 1) return { route: "inbox", params: {} };
+    if (first === "admin" && parts.length === 3 && second === "applications" && third) {
+      return { route: "admin", params: { tab: "projects", applicationId: third } };
+    }
     if (first === "admin") return { route: "admin", params: { tab: second || "" } };
-    if (first === "security") return { route: "security", params: {} };
-    if (first === "requested") return { route: "requested", params: {} };
-    if (first === "record") return { route: "record", params: {} };
-    if (first === "sponsored-pools") return { route: "sponsors", params: { notice: "sponsored-pools" } };
+    if (first === "vetting-evidence" && parts.length === 1) {
+      return {
+        route: "vetting-evidence",
+        params: {
+          assessmentId: query.get("assessmentId") || "",
+          runId: query.get("runId") || "",
+        },
+      };
+    }
+    if (first === "security" && parts.length === 1) return { route: "security", params: {} };
+    if (first === "requested" && parts.length === 1) return { route: "requested", params: {} };
+    if (first === "deposit" && parts.length === 1) return { route: "deposit", params: {} };
+    if (first === "record" && parts.length === 1) return { route: "record", params: {} };
+    if (first === "receipts" && parts.length === 1) return { route: "receipts", params: { anchor: subHash } };
+    if (parts.length === 1 && TERMS_ROUTE_NAMES[first]) {
+      return { route: "terms", params: { name: first } };
+    }
     if (first === "cycles" && parts.length === 1) return { route: "cycles", params: {} };
     if (first === "cycles" && parts.length === 3) return { route: "cycle-detail", params: { projectId: second, cycleId: third } };
-    if (first === "contributors" && second) return { route: "profile", params: { login: second } };
-    if (first === "projects" && second === "new") return { route: "new-project", params: {} };
-    if (first === "projects" && second && third === "manage") return { route: "manage-project", params: { slug: second } };
-    if (first === "projects" && second && third === "security") return { route: "security-program", params: { slug: second } };
-    if (first === "projects" && second) return { route: "project", params: { slug: second } };
-    if (first === "fee" && second === "report" && third) return { route: "fee-report", params: { caseId: third } };
+    if (first === "contributors" && parts.length === 2 && second) return { route: "profile", params: { login: second } };
+    if (first === "projects" && parts.length === 2 && second === "new") return { route: "new-project", params: {} };
+    if (first === "projects" && parts.length === 3 && second && third === "manage") return { route: "manage-project", params: { slug: second } };
+    if (first === "projects" && parts.length === 3 && second && third === "security") return { route: "security-program", params: { slug: second } };
+    if (first === "projects" && parts.length === 2 && second) return { route: "project", params: { slug: second } };
+    if (first === "fee" && parts.length === 3 && second === "report" && third) return { route: "fee-report", params: { caseId: third } };
     if (first === "fee" && parts.length === 4) return { route: "fee", params: { owner: second, repo: third, number: fourth } };
-    return { route: "not-found", params: { raw: clean } };
+    return { route: "not-found", params: { raw: raw } };
   }
 
   function go(hash) {
@@ -226,6 +334,12 @@
     state.route = parsed.route;
     state.params = parsed.params;
     state.copyState = "ready";
+    if (state.route === "vetting-evidence" && parsed.params.assessmentId && parsed.params.runId) {
+      state.vetting.assessmentId = parsed.params.assessmentId;
+      state.vetting.runId = parsed.params.runId;
+      state.vetting.lookup = { assessmentId: parsed.params.assessmentId, runId: parsed.params.runId };
+      state.vetting.findOpen = false;
+    }
     if (state.route === "home") {
       startCampaignLoop();
     } else {
@@ -405,6 +519,7 @@
       '<a href="#cycles">Payment cycles</a>' +
       '<a href="#requested">Requested repos</a>' +
       '<a href="#record">Public record</a>' +
+      '<a href="https://app.slop.cash/" target="_blank" rel="noreferrer">Sloperator</a>' +
       '<a href="mailto:hello@slop.cash">hello@slop.cash</a>' +
       "</nav></div></footer>"
     );
@@ -511,8 +626,8 @@
     var noticeHtml = !state.noticeDismissed
       ? '<aside class="sponsored-notice" aria-label="Sponsored pools" data-proto-id="sponsored-pools-notice">' +
         '<div class="shell sponsored-notice-inner">' +
-        '<p style="margin:0"><strong>Maintainers:</strong> enter your open-source repo for a treasury-funded pool. Holders vote in early December. ' +
-        '<a href="#sponsors" class="text-link">How to enter</a></p>' +
+        '<p style="margin:0"><strong>Maintainers:</strong> enter your open-source repo for a treasury-funded pool. Entries close 11 December; holders vote 15 December. ' +
+        '<a href="#sponsored-pools" class="text-link">How to enter</a></p>' +
         '<button type="button" class="icon-btn" aria-label="Dismiss sponsored pools notice" data-action="dismiss-notice" data-proto-id="dismiss-notice-btn">' + iconSvg("x", 16) + "</button>" +
         "</div></aside>"
       : "";
@@ -865,7 +980,7 @@
             "</label>"
           : st.rewardMode === "bounty-only"
           ? '<div class="field"><label class="field-label" for="setup-bounty">Gross security bounty (USDC)</label><input id="setup-bounty" class="input mono" type="number" value="' + esc(st.bountyAmount) + '" data-bind="setup-bounty"/></div>' +
-            '<p class="muted-text" style="margin:0">Split: 90% researcher · 10% Slop. A bounty-only listing publishes no closure consent, submission fee, or wanted issues.</p>'
+            '<p class="muted-text" style="margin:0">Split: 75% researcher · 25% Slop. A bounty-only listing publishes no closure consent, submission fee, or wanted issues.</p>'
           : '<p class="muted-text" style="margin:0">Contributors earn Points with no monthly escrow pool required.</p>') +
         '<div class="row-between">' +
         '<button type="button" class="btn btn-outline btn-sm" data-action="setup-step" data-step="0">Back</button>' +
@@ -881,7 +996,7 @@
         (st.rewardMode === "monthly-pool"
           ? esc(st.monthlyAmount) + " " + esc(st.asset) + " /mo" + (st.honorSystem ? " · Honor system (not vaulted or guaranteed)" : " · Vaulted escrow")
           : st.rewardMode === "bounty-only"
-          ? "$" + esc(st.bountyAmount) + " gross bounty (90% researcher · 10% Slop)"
+          ? "$" + esc(st.bountyAmount) + " gross bounty (75% researcher · 25% Slop)"
           : "Points only") +
         "</p></div>" +
         (!bountyOnly
@@ -1198,7 +1313,7 @@
       return (
         '<main class="shell-md page-main" data-proto-id="view-account">' +
         '<div class="page-header"><h1 class="page-title">Settings</h1></div>' +
-        renderSignInInPlace("Sign in to manage wallets, email preferences, referrals, Collect traces, and security read keys.") +
+        renderSignInInPlace("Sign in to manage wallets, email preferences, referrals, Collect traces, security read keys, and Tangled account links.") +
         "</main>"
       );
     }
@@ -1257,17 +1372,28 @@
           "</section>" +
           '<section id="trace-licensing" class="card-panel" data-proto-id="settings-collect-traces">' +
           '<h2 class="section-h2">Collect traces</h2>' +
-          '<p class="muted-text" style="margin:0">Upload the agent session with your pull request. From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for that pull request. <a href="#how-it-works" class="text-link">Terms (private-trace-v4)</a></p>' +
+          '<p class="muted-text" style="margin:0">Upload the agent session with your pull request. From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for that pull request. ' +
+          '<button type="button" class="btn-link" data-action="toggle-trace-terms" aria-expanded="' + String(state.traceTermsOpen) + '" data-proto-id="trace-terms-toggle">Terms</button></p>' +
+          (state.traceTermsOpen
+            ? '<div class="terms-callout" data-proto-id="private-trace-v4-terms">' +
+              '<div class="row-between"><strong>Private trace privacy contract v4 (private-trace-v4)</strong><button type="button" class="btn-link" data-action="toggle-trace-terms">Hide</button></div>' +
+              '<ul>' +
+              '<li><strong>Paid licensing retired (30 November 2026):</strong> No trace was ever sold or exported. All prior licences and settings were withdrawn with an append-only <code>program_retired</code> record; nothing grants a licence again.</li>' +
+              '<li><strong>2× accepted-work Points from 2026-12:</strong> A qualifying <code>private-trace-v4</code> upload doubles the uploader\'s own accepted-work Points for that merged pull request once. 2026-11 and frozen months stay unchanged.</li>' +
+              '<li><strong>Permanent immutable retention:</strong> Trace bodies are stored content-addressed in private R2 with no expiry, download, update, export, or sale route. Secrets, credentials, and files outside OSI-licensed repos must be redacted before upload.</li>' +
+              '</ul></div>'
+            : "") +
           (state.dataMode === "loading"
             ? renderSkeletonList(2)
             : state.dataMode === "empty"
             ? '<p class="muted-text">No traces yet</p>'
             : '<p class="muted-text" style="margin:0;font-size:12px">Your traces (' + DATA.traces.length + ") · qualifying " + eligibleCount + "</p>" +
-              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Model</th><th>Terms</th><th>Finalized</th><th>Status</th></tr></thead><tbody>' +
+              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Model</th><th>Terms</th><th>Finalized</th><th>Pull request</th><th>Status</th></tr></thead><tbody>' +
               traces
                 .map(function (t) {
                   return (
                     "<tr><td>" + esc(t.projectId) + '</td><td class="mono" style="font-size:12px">' + esc(t.provider + "/" + t.model) + '</td><td class="muted-text">' + esc(t.termsVersion) + '</td><td class="muted-text">' + esc(t.finalizedAt) + "</td>" +
+                    '<td><a href="#" class="text-link">' + esc(t.pullRequest) + "</a></td>" +
                     '<td><span class="chip ' + (t.doubling === "eligible" ? "chip-ok" : "") + '">' + esc(t.label) + "</span></td></tr>"
                   );
                 })
@@ -1281,6 +1407,25 @@
           '<h2 class="section-h2">Security read key</h2>' +
           '<p class="muted-text" style="margin:0">Public encryption key used to seal confidential vulnerability reports addressed to you.</p>' +
           '<div class="row-between"><code class="mono" style="font-size:12px">age1slop9k3m4q7x8z2v6w5n1p0r4t8y2u6i9o3a5s7d8f0g</code><button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="age1slop9k3m4q7x8z2v6w5n1p0r4t8y2u6i9o3a5s7d8f0g">Copy key</button></div>' +
+          "</section>" +
+          '<section id="tangled" class="card-panel" data-proto-id="settings-tangled">' +
+          '<h2 class="section-h2">Tangled account</h2>' +
+          '<p class="muted-text" style="margin:0">Merged pull requests on Charter\'s Tangled copy count toward Charter\'s pool once approved. Other projects are not included yet. Linked accounts are listed publicly.</p>' +
+          (state.tangled.error ? '<div class="alert alert-destructive" role="alert">' + esc(state.tangled.error) + "</div>" : "") +
+          (state.dataMode === "loading"
+            ? renderSkeletonList(1)
+            : state.dataMode === "error"
+            ? '<div class="alert alert-destructive" role="alert"><span>Your Tangled link could not be loaded.</span><button type="button" class="btn btn-outline btn-xs" data-action="set-data-happy">Retry</button></div>'
+            : state.tangled.linkedHandle
+            ? '<div class="row-between" data-proto-id="tangled-linked">' +
+              '<p style="margin:0;font-size:14px">Linked as <strong>@' + esc(state.tangled.linkedHandle) + "</strong></p>" +
+              '<button type="button" class="btn btn-outline btn-xs" data-action="unlink-tangled" data-proto-id="tangled-unlink-btn">Unlink</button>' +
+              "</div>"
+            : '<div style="display:flex;flex-direction:column;align-items:flex-start;gap:0.75rem" data-proto-id="tangled-link-form">' +
+              '<div class="field" style="width:100%;max-width:24rem"><label class="field-label" for="tangled-handle-input">Your Tangled handle</label>' +
+              '<input id="tangled-handle-input" class="input" type="text" placeholder="alice.tngl.sh" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + esc(state.tangled.input) + '" data-bind="tangled-input"/></div>' +
+              '<button type="button" class="btn btn-sm" data-action="link-tangled" data-proto-id="tangled-link-btn">Link Tangled account</button>' +
+              "</div>") +
           "</section>"
         : "") +
       "</main>"
@@ -1325,7 +1470,7 @@
                 '<td><span class="chip chip-' + pay.tone + '">' + esc(pay.status) + "</span></td>" +
                 "<td>" +
                 (pay.deliveryState === "needs_wallet"
-                  ? '<a href="#account/wallets" class="text-link">Add ' + esc(pay.chain) + " wallet</a>"
+                  ? '<button type="button" class="btn btn-xs" data-action="claim-award" data-id="' + esc(pay.id) + '" data-proto-id="claim-award-btn">Claim</button>'
                   : '<span class="mono muted-text" style="font-size:12px">' + esc(pay.tx) + "</span>") +
                 "</td></tr>"
               );
@@ -1547,12 +1692,11 @@
       '<div><h1 class="page-title">@' + esc(c.login) + '</h1><p class="muted-text" style="margin:0.2rem 0 0">' + esc(c.name) + " · " + esc(c.role) + " · Joined " + esc(c.joined) + "</p></div>" +
       "</div></div>" +
       '<div class="metric-grid">' +
-      '<div class="metric-card"><div class="metric-label">Current month Points</div><div class="metric-value">' + c.pointsMonth + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Merged PRs</div><div class="metric-value">' + c.merges + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Accepted reviews</div><div class="metric-value">' + c.reviews + "</div></div>" +
       '<div class="metric-card"><div class="metric-label">Public wallet proof</div><div class="metric-value" style="font-size:16px">' + esc(c.wallet) + "</div></div>" +
       "</div>" +
-      '<p class="muted-text" style="margin:0">Contributor profiles carry no payout-wallet management shortcut (per spec/frontend/presentation.md).</p>' +
+      '<p class="muted-text" style="margin:0">Contributor profiles carry no Points figures or payout-wallet management shortcut (per spec/frontend/presentation.md and docs/migration.md).</p>' +
       "</main>"
     );
   }
@@ -1604,7 +1748,10 @@
     var isFees = state.adminTab === "fees";
     return (
       '<main class="shell-lg page-main" data-proto-id="view-admin">' +
-      '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Admin</h1></div>" +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + ' Admin</h1><a href="#vetting-evidence" class="btn btn-outline btn-sm" data-proto-id="admin-vetting-evidence-link">' + iconSvg("lock", 15) + " Vetting evidence</a></div>" +
+      (state.params.applicationId
+        ? '<div class="alert alert-info" role="status">Canonical route for legacy application <strong class="mono">' + esc(state.params.applicationId) + "</strong>.</div>"
+        : "") +
       '<nav class="nav-tabs" aria-label="Administration" data-proto-id="admin-tabs">' +
       '<button type="button" class="nav-tab" aria-selected="' + String(!isFees) + '" data-action="admin-tab" data-tab="projects" data-proto-id="admin-tab-projects">Projects</button>' +
       '<button type="button" class="nav-tab" aria-selected="' + String(isFees) + '" data-action="admin-tab" data-tab="fees" data-proto-id="admin-tab-fees">Fee conversions</button>' +
@@ -1642,6 +1789,431 @@
     );
   }
 
+  // ---------------- VIEW: VETTING EVIDENCE (/vetting-evidence) ----------------
+  function renderVettingEvidence() {
+    var session = currentSession();
+    var headerHtml =
+      '<div class="page-header">' +
+      '<h1 class="page-title">' + iconSvg("lock", 26) + " Vetting evidence</h1>" +
+      '<span class="chip chip-warn" data-proto-id="vetting-hostile-chip">' + iconSvg("alert", 14) + " Hostile content</span>" +
+      "</div>";
+
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-lg page-main" data-proto-id="view-vetting-evidence">' +
+        headerHtml +
+        renderSignInInPlace("Sign in to inspect private vetting evidence. Each object read requires a fresh audited grant.") +
+        "</main>"
+      );
+    }
+
+    var v = state.vetting;
+    var ev = DATA.vettingEvidence;
+    var inventoryHtml = "";
+
+    if (v.lookup) {
+      if (state.dataMode === "loading") {
+        inventoryHtml = renderSkeletonList(3);
+      } else if (state.dataMode === "error") {
+        inventoryHtml =
+          '<div class="alert alert-destructive" role="alert" data-proto-id="vetting-error-alert">' +
+          '<span>Evidence could not be loaded: Scanner service unavailable. ' +
+          '<button type="button" class="btn-link" data-action="edit-vetting-lookup">Edit</button> ' +
+          '<button type="button" class="btn-link" data-action="set-data-happy">Retry</button></span>' +
+          "</div>";
+      } else {
+        inventoryHtml = ev.runs
+          .map(function (run) {
+            var runAssessment = v.lookup.assessmentId || run.assessmentId;
+            var runId = v.lookup.runId || run.runId;
+            var retentionHtml = run.permanentAdmissionEvidence
+              ? '<span class="chip">Permanent</span> Grant per read.'
+              : run.expiresAt === null
+              ? '<span class="chip">' + iconSvg("clock", 12) + " Open · +90d after close</span>"
+              : '<span class="chip">' + iconSvg("clock", 12) + " Expires " + esc(run.expiresAt) + "</span>";
+            var objects = state.dataMode === "empty" ? [] : run.objects;
+            var selectedObj = objects.find(function (o) { return o.sha256 === v.selectedSha; }) || null;
+            var downloadMode = selectedObj && (selectedObj.streamed || selectedObj.contentType === "application/octet-stream");
+
+            return (
+              '<section class="card-panel" data-proto-id="vetting-run-card">' +
+              '<h2 class="section-h2">Evidence inventory</h2>' +
+              '<details class="disclosure" data-proto-id="vetting-run-details">' +
+              '<summary><span>Details</span>' + iconSvg("chevronDown", 16) + "</summary>" +
+              '<div class="disclosure-body">' +
+              '<dl class="facts-grid">' +
+              "<dt>Run</dt><dd class=\"mono\">" + esc(runId) + "</dd>" +
+              "<dt>Assessment</dt><dd class=\"mono\">" + esc(runAssessment) + "</dd>" +
+              "<dt>Inventory hash</dt><dd class=\"mono\" style=\"font-size:12px\">" + esc(run.manifestSha256) + "</dd>" +
+              "<dt>Policy</dt><dd>" + esc(ev.policyVersion) + "</dd>" +
+              "</dl>" +
+              '<p class="muted-text" style="margin:0">' + retentionHtml + "</p>" +
+              '<p class="muted-text" style="margin:0">' + esc(ev.retentionBoundary) + "</p>" +
+              "</div></details>" +
+              '<p class="row-wrap" style="margin:0;font-size:14px">' +
+              '<span class="chip ' + (run.assembly.retained ? "chip-info" : "chip-warn") + '">' +
+              iconSvg(run.assembly.retained ? "lock" : "alert", 13) +
+              (run.assembly.retained ? " Assembly retained" : " Assembly unverified") +
+              "</span>" +
+              "<span>" + esc(run.assembly.reason) + " Clean admission unavailable.</span>" +
+              "</p>" +
+              (objects.length === 0
+                ? '<p class="muted-text" style="margin:0">No retained objects.</p>'
+                : '<ul class="evidence-obj-list" aria-label="Retained objects" data-proto-id="vetting-objects-list">' +
+                  objects
+                    .map(function (obj) {
+                      var isSel = v.selectedSha === obj.sha256;
+                      return (
+                        '<li><button type="button" class="evidence-obj-btn" aria-pressed="' + String(isSel) + '" data-action="select-vetting-obj" data-sha="' + esc(obj.sha256) + '" data-proto-id="vetting-obj-' + esc(obj.label) + '">' +
+                        '<span style="display:flex;flex-direction:column;min-width:0"><strong style="font-size:14px">' + esc(obj.label) + '</strong>' +
+                        '<span class="muted-text" style="font-size:12px">' + esc(obj.kind) + " · " + obj.sizeBytes.toLocaleString("en-US") + " bytes</span></span>" +
+                        (obj.state !== "stored-unverified" ? '<span class="chip chip-warn">' + esc(obj.state.replace(/-/g, " ")) + "</span>" : "") +
+                        "</button></li>"
+                      );
+                    })
+                    .join("") +
+                  "</ul>") +
+              (selectedObj
+                ? '<article class="card-panel" style="background:var(--background)" data-proto-id="vetting-audited-object">' +
+                  '<header class="row-between"><h3 class="section-h2" style="font-size:17px">' + esc(selectedObj.label) + '</h3>' +
+                  '<span class="chip chip-warn">' + iconSvg("lock", 12) + " Unverified</span></header>" +
+                  '<dl class="facts-grid">' +
+                  "<dt>Type</dt><dd>" + esc(selectedObj.kind) + " · " + esc(selectedObj.contentType) + "</dd>" +
+                  "<dt>Size</dt><dd>" + selectedObj.sizeBytes.toLocaleString("en-US") + " bytes</dd>" +
+                  "<dt>SHA-256</dt><dd class=\"mono\" style=\"font-size:12px\">" + esc(selectedObj.sha256) + "</dd>" +
+                  "</dl>" +
+                  '<div style="display:flex;flex-direction:column;gap:0.75rem">' +
+                  '<div class="field"><label class="field-label" for="vetting-reason-input">Reason (audited · min 8 chars)</label>' +
+                  '<input id="vetting-reason-input" class="input" type="text" placeholder="Inspect quarantined postinstall hook for admission review" value="' + esc(v.reason) + '" data-bind="vetting-reason"/></div>' +
+                  '<div><button type="button" class="btn btn-secondary btn-sm" data-action="inspect-vetting-obj" data-sha="' + esc(selectedObj.sha256) + '" data-proto-id="vetting-inspect-btn">' +
+                  iconSvg(downloadMode ? "download" : "eye", 15) +
+                  (downloadMode ? " Download" : " Read") +
+                  "</button></div></div>" +
+                  (v.readError ? '<div class="alert alert-destructive" role="alert">' + esc(v.readError) + "</div>" : "") +
+                  (v.readStatus
+                    ? '<p role="status" class="row-wrap" style="margin:0;font-size:14px"><span class="chip chip-ok">' + iconSvg("check", 13) + " Verified</span>" +
+                      (v.readStatus === "verified-download" ? " <span>Do not execute</span>" : "") + "</p>"
+                    : "") +
+                  (v.readText !== null
+                    ? '<textarea aria-label="' + esc(selectedObj.label) + ' verified content" readonly rows="8" class="textarea mono" style="font-size:12px">' + esc(v.readText) + "</textarea>"
+                    : "") +
+                  "</article>"
+                : "") +
+              "</section>"
+            );
+          })
+          .join("");
+      }
+    }
+
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-vetting-evidence">' +
+      headerHtml +
+      '<details class="disclosure"' + (v.findOpen ? " open" : "") + ' data-proto-id="vetting-find-disclosure">' +
+      '<summary data-action="toggle-vetting-find"><span>Find evidence</span>' + iconSvg("chevronDown", 16) + "</summary>" +
+      '<div class="disclosure-body">' +
+      '<div class="field"><label class="field-label" for="vetting-assessment-input">Assessment ID</label>' +
+      '<input id="vetting-assessment-input" class="input mono" type="text" value="' + esc(v.assessmentId) + '" data-bind="vetting-assessment"/></div>' +
+      '<div class="field"><label class="field-label" for="vetting-run-input">Run ID</label>' +
+      '<input id="vetting-run-input" class="input mono" type="text" value="' + esc(v.runId) + '" data-bind="vetting-run"/></div>' +
+      '<div><button type="button" class="btn btn-sm" data-action="load-vetting-evidence" data-proto-id="vetting-load-btn">Load</button></div>' +
+      "</div></details>" +
+      inventoryHtml +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: STANDING DEPOSIT (/deposit) ----------------
+  function renderStandingDeposit() {
+    var session = currentSession();
+    var sd = DATA.standingDeposit;
+    var st = state.standingDeposit;
+
+    var coverLabels = {
+      watch: "Covered",
+      pending: "Closed with " + sd.keepFeeLabel + " — in " + sd.strikeGraceHours + "h grace window",
+      clear: "Cleared",
+      strike: "Deposit kept",
+    };
+
+    var termsHtml =
+      '<section aria-label="How a standing deposit works" class="card-panel" data-proto-id="deposit-terms">' +
+      '<h2 class="section-h2">How it works</h2>' +
+      '<ul class="muted-text" style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.55rem">' +
+      "<li>You post one deposit of SLOP on " + esc(sd.network) + ", worth 10 US dollars at Slop's published SLOP rate when you ask for it. While it stands, Slopbot does not ask you the submission fee on a project that accepts standing deposits, once you have had a pull request merged there. Up to " + sd.openCap + " covered pull requests can be open at once; the next one is asked the usual fee.</li>" +
+      "<li>It is kept only if a maintainer closes a covered pull request without a merge within " + sd.strikeWindowDays + " days and adds " + esc(sd.keepFeeLabel) + ", and both still stand " + sd.strikeGraceHours + " hours later. The whole deposit is then sent to the burn address and coverage ends. An ordinary close costs nothing.</li>" +
+      "<li>You can withdraw it at any time. New pull requests stop being covered at once, and the deposit is sent back to the wallet that paid it " + sd.withdrawWaitDays + " days later, unless a covered pull request closed with " + esc(sd.keepFeeLabel) + " is still pending.</li>" +
+      "<li>Coverage of new pull requests ends " + sd.coverDays + " days after payment, and the deposit is then sent back the same way. If nothing settles it, the wallet that paid can take it back from the deposit contract " + sd.reclaimDays + " days after the deposit.</li>" +
+      '<li>A deposit of another token, or of less than the amount shown here, does not count. The only valid deposit contract is the address shown on this page: <code class="mono" style="color:var(--foreground);font-size:12px;word-break:break-all">' + esc(sd.contract) + "</code>. Nobody from Slop sends a payment address in a message.</li>" +
+      "<li>An AI agent does not move money. It hands this page to the person it works for.</li>" +
+      "</ul></section>";
+
+    var bodyHtml = "";
+    if (session.status !== "signedIn") {
+      bodyHtml = renderSignInInPlace("Sign in to post or manage your standing deposit.");
+    } else if (state.dataMode === "loading") {
+      bodyHtml = renderSkeletonList(3);
+    } else if (state.dataMode === "error") {
+      bodyHtml =
+        '<div class="alert alert-destructive" role="alert" data-proto-id="deposit-error-alert">' +
+        "<span>The standing deposit is unavailable. Try again.</span>" +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="set-data-happy">Try again</button>' +
+        "</div>";
+    } else {
+      var paidCard = "";
+      if (st.mode === "paid" || st.mode === "withdrawing") {
+        paidCard =
+          '<section aria-label="Standing deposit status" class="card-panel" data-proto-id="deposit-paid-card">' +
+          '<h2 class="section-h2">Paid</h2>' +
+          '<p class="muted-text" style="margin:0">' + esc(st.amount) + " on " + esc(sd.network) + ", recorded " + esc(sd.paidAt) + " as deposit " + sd.depositId + ". Its block is final.</p>" +
+          '<p style="margin:0"><a class="text-link" href="' + esc(sd.depositTxUrl) + '" target="_blank" rel="noreferrer">Deposit transaction</a></p>' +
+          (st.mode === "paid"
+            ? '<p style="margin:0;font-size:14px">It covers your new pull requests until ' + esc(sd.coverEndsAt) + ", unless you withdraw it sooner.</p>"
+            : '<p style="margin:0;font-size:14px">Withdrawal requested on ' + esc(sd.withdrawRequestedAt) + ". It is due back to the wallet that paid it on " + esc(sd.withdrawDueBackAt) + ", unless a covered pull request closed with " + esc(sd.keepFeeLabel) + " is still pending.</p>") +
+          "</section>";
+      }
+
+      var dueCard = "";
+      if (st.mode === "due") {
+        dueCard =
+          '<section aria-label="Standing deposit due" class="card-panel" data-proto-id="deposit-due-card">' +
+          '<h2 class="section-h2">Deposit due</h2>' +
+          '<p class="muted-text" style="margin:0"><strong style="color:var(--foreground)">' + esc(st.amount) + "</strong> on " + esc(sd.network) + ".</p>" +
+          (st.quoteChanged && !st.payOpen
+            ? '<p class="muted-text" style="margin:0">Slop\'s published SLOP rate changed since this deposit was asked; at the rate now it is ' + esc(sd.quote) + '. ' +
+              '<button type="button" class="btn btn-secondary btn-xs" data-action="deposit-update-amount">Update the amount</button></p>'
+            : "") +
+          '<dl class="facts-grid">' +
+          '<dt>Contract</dt><dd class="mono" style="font-size:12px">' + esc(sd.contract) + "</dd>" +
+          '<dt>Token</dt><dd class="mono" style="font-size:12px">' + esc(sd.token) + "</dd>" +
+          '<dt>If kept, it goes to</dt><dd class="mono" style="font-size:12px">' + esc(sd.keptTo) + "</dd>" +
+          "</dl>" +
+          (st.payOpen
+            ? '<div class="card-panel" style="background:var(--background)" data-proto-id="deposit-pay-form">' +
+              '<p class="muted-text" style="margin:0">Send exactly <strong class="mono" style="color:var(--foreground)">' + esc(st.amount) + "</strong> to deposit contract <code class=\"mono\">" + esc(sd.contract) + "</code> on " + esc(sd.network) + ".</p>" +
+              '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="deposit-mark-paid" data-proto-id="deposit-confirm-pay-btn">Confirm &amp; send deposit</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="deposit-toggle-pay">Cancel</button></div></div>'
+            : '<div class="row-wrap">' +
+              '<button type="button" class="btn btn-sm" data-action="deposit-toggle-pay" data-proto-id="deposit-pay-wallet-btn">Pay from a wallet</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm" data-action="deposit-refresh-quote">Refresh quote</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-action="deposit-check-status">Check payment status</button>' +
+              "</div>") +
+          "</section>";
+      }
+
+      var withdrawSection = "";
+      if (st.mode === "paid") {
+        withdrawSection =
+          '<section aria-label="Withdraw standing deposit" data-proto-id="deposit-withdraw-section">' +
+          (st.confirmWithdraw
+            ? '<div class="card-panel" data-proto-id="deposit-withdraw-confirm">' +
+              '<p style="margin:0;font-size:14px">Withdrawing stops coverage of new pull requests immediately. Your deposit is returned ' + sd.withdrawWaitDays + " days later unless a covered pull request is pending a strike.</p>" +
+              '<div class="row-wrap">' +
+              '<button type="button" class="btn btn-destructive btn-xs" data-action="deposit-confirm-withdraw" data-proto-id="deposit-confirm-withdraw-btn">Confirm withdrawal</button>' +
+              '<button type="button" class="btn btn-ghost btn-xs" data-action="deposit-cancel-withdraw">Cancel</button>' +
+              "</div></div>"
+            : '<button type="button" class="btn btn-outline btn-sm" data-action="deposit-open-withdraw" data-proto-id="deposit-withdraw-btn">Withdraw standing deposit</button>') +
+          "</section>";
+      }
+
+      var requestSection = "";
+      if (st.mode === "finished") {
+        requestSection =
+          '<div data-proto-id="deposit-request-section">' +
+          '<button type="button" class="btn btn-sm" data-action="deposit-request" data-proto-id="deposit-request-btn">Ask for a standing deposit of ' + esc(sd.quote) + "</button>" +
+          "</div>";
+      }
+
+      var covers = state.dataMode === "empty" ? [] : sd.covers;
+      var coversSection =
+        covers.length === 0
+          ? ""
+          : '<section aria-label="Covered pull requests" class="card-panel" data-proto-id="deposit-covers-table">' +
+            '<h2 class="section-h2">Covered pull requests</h2>' +
+            '<div class="table-wrap"><table class="data-table"><thead><tr><th>Pull request</th><th>State</th></tr></thead><tbody>' +
+            covers
+              .map(function (c) {
+                var chipCls = c.state === "watch" ? "chip-ok" : c.state === "pending" ? "chip-warn" : c.state === "strike" ? "chip-destructive" : "";
+                return (
+                  '<tr><td><a class="text-link mono" href="https://github.com/' + esc(c.repository) + "/pull/" + c.pullNumber + '" target="_blank" rel="noreferrer">' + esc(c.repository) + " #" + c.pullNumber + "</a></td>" +
+                  '<td><span class="chip ' + chipCls + '">' + esc(coverLabels[c.state] || c.state) + "</span></td></tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table></div></section>";
+
+      bodyHtml = paidCard + dueCard + withdrawSection + requestSection + coversSection;
+    }
+
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-deposit">' +
+      '<div class="page-header">' +
+      '<h1 class="page-title">' + iconSvg("shield", 26) + " Standing deposit</h1>" +
+      (session.status === "signedIn"
+        ? '<div class="proto-seg" data-proto-id="deposit-mode-switch">' +
+          [["paid", "Paid"], ["due", "Due"], ["withdrawing", "Withdrawing"], ["finished", "New"]].map(function (opt) {
+            return '<button type="button" class="' + (st.mode === opt[0] ? "active" : "") + '" data-action="set-deposit-mode" data-mode="' + opt[0] + '">' + opt[1] + "</button>";
+          }).join("") +
+          "</div>"
+        : "") +
+      "</div>" +
+      '<p class="muted-text" style="margin:0">One refundable SLOP deposit that stands in for the submission fee on your pull requests.</p>' +
+      termsHtml +
+      bodyHtml +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: RECEIPTS (/receipts) ----------------
+  function formatReceiptMonth(ym) {
+    var parts = ym.split("-");
+    var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    var idx = Number(parts[1]) - 1;
+    return (months[idx] || ym) + " " + (parts[0] || "");
+  }
+
+  function formatReceiptDay(iso) {
+    var d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  }
+
+  function shortTxHash(tx) {
+    return tx.length > 20 ? tx.slice(0, 10) + "…" + tx.slice(-8) : tx;
+  }
+
+  function renderReceipts() {
+    var rec = DATA.receipts;
+    var contentHtml = "";
+
+    if (state.dataMode === "loading") {
+      contentHtml = renderSkeletonList(4);
+    } else if (state.dataMode === "error") {
+      contentHtml =
+        '<div class="alert alert-destructive" role="alert" data-proto-id="receipts-error-alert">' +
+        "<span>The receipts could not be loaded. Please try again shortly.</span>" +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="set-data-happy" data-proto-id="receipts-retry-btn">Try again</button>' +
+        "</div>";
+    } else if (state.dataMode === "empty" || !rec.items.length) {
+      contentHtml = '<p class="muted-text" data-proto-id="receipts-empty">The first receipt appears here when a project pays an outside contributor.</p>';
+    } else {
+      var newestFirst = rec.items.slice().sort(function (a, b) {
+        return a.firstSentAt < b.firstSentAt ? 1 : a.firstSentAt > b.firstSentAt ? -1 : 0;
+      });
+      contentHtml =
+        '<p class="muted-text" style="margin:0;font-size:12px">Rebuilt ' + esc(formatReceiptDay(rec.builtAt)) + " from slop.cash's public payment record.</p>" +
+        '<p class="muted-text" style="margin:0">Each receipt below is one month in which a project on Slop Cash sent money from its own vault to people outside the project for work the project merged. It names who received what and links every transaction.</p>' +
+        newestFirst
+          .map(function (r) {
+            var sent = r.firstSentAt.slice(0, 10) === r.lastSentAt.slice(0, 10)
+              ? formatReceiptDay(r.firstSentAt)
+              : formatReceiptDay(r.firstSentAt) + " to " + formatReceiptDay(r.lastSentAt);
+            var peopleText = r.contributors === 1 ? "1 outside contributor" : r.contributors + " outside contributors";
+            var feeText = r.feeExact
+              ? r.fee + " " + r.asset + ". Slop takes 2% of each award before the contributor is sent the rest."
+              : "About " + r.fee + " " + r.asset + ", worked out from the amounts received (Slop takes 2% of each award before the contributor is sent the rest). The public record gives fees per project, not per month.";
+            var mergeText = !r.merges || !r.merges.repositories.length
+              ? "No merge figures were on record when this receipt was published."
+              : "In the " + r.merges.windowDays + " days to " + formatReceiptDay(r.merges.asOf) + ", the day this receipt was published: " +
+                r.merges.repositories
+                  .map(function (repo) {
+                    var cnt = repo.mergedOutside >= 300 ? "300 or more" : String(repo.mergedOutside);
+                    var med = repo.medianHours === null ? "" : ", median time from opening to merge " + (repo.medianHours < 1 ? "under an hour" : repo.medianHours < 48 ? Math.round(repo.medianHours) + " hours" : Math.round(repo.medianHours / 24) + " days");
+                    return repo.repository + ": " + cnt + " pull " + (repo.mergedOutside === 1 ? "request" : "requests") + " from outside contributors merged" + med;
+                  })
+                  .join("; ") +
+                ". The site keeps a rolling " + r.merges.windowDays + "-day figure, not one per calendar month.";
+            var notes = [];
+            if (r.own) {
+              notes.push("Not counted above: " + (r.own.payments === 1 ? "1 payment" : r.own.payments + " payments") + " in the same month, " + r.own.total + " " + r.asset + " in all, sent to the project's own owner or a Slop team account.");
+            }
+            if (r.privateRecords) {
+              notes.push("Some recipients keep their Slop record private. They are not listed, so the real number of contributors and the real total are higher than the figures here.");
+            }
+            if (r.reserved) {
+              notes.push(r.reserved + " " + r.asset + " more is held in the project's vault for contributors who have no wallet on file for this network. It is sent when they register one, and is not part of this receipt until then.");
+            }
+
+            return (
+              '<section id="' + esc(r.anchor) + '" class="card-panel" data-proto-id="receipt-' + esc(r.anchor) + '">' +
+              '<div><h2 class="section-h2">' + esc(r.project) + ", " + esc(formatReceiptMonth(r.month)) + "</h2>" +
+              '<p class="muted-text" style="margin:0.25rem 0 0;font-size:12px">Sent ' + esc(sent) + ' · <a class="text-link" href="#receipts#' + esc(r.anchor) + '">link to this receipt</a></p></div>' +
+              '<dl class="facts-grid">' +
+              '<dt>Project</dt><dd><a class="text-link" href="#projects/' + esc(r.projectId) + '">' + esc(r.project) + "</a></dd>" +
+              "<dt>For work merged in</dt><dd>" + esc(formatReceiptMonth(r.month)) + "</dd>" +
+              "<dt>Asset and network</dt><dd>" + esc(r.asset) + " on " + esc(r.networkName) + (r.stable ? "" : " (the project's own token)") + "</dd>" +
+              "<dt>Total sent</dt><dd>" + esc(r.total) + " " + esc(r.asset) + " to " + esc(peopleText) + "</dd>" +
+              "<dt>Fee Slop took</dt><dd>" + esc(feeText) + "</dd>" +
+              "</dl>" +
+              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Contributor</th><th class="num-col">Received</th><th>Transaction</th></tr></thead><tbody>' +
+              r.recipients
+                .map(function (p) {
+                  return (
+                    "<tr><td>" +
+                    (p.login ? '<a class="text-link" href="#contributors/' + esc(p.login) + '">' + esc(p.login) + "</a>" : "An account the site did not name") +
+                    '</td><td class="num-col">' + esc(p.received) + " " + esc(r.asset) + "</td>" +
+                    '<td>' +
+                    p.transactions
+                      .map(function (t) {
+                        return '<a class="text-link mono" style="font-size:12px" href="' + esc(t.url) + '" target="_blank" rel="noreferrer">' + esc(shortTxHash(t.id)) + "</a>";
+                      })
+                      .join("<br/>") +
+                    "</td></tr>"
+                  );
+                })
+                .join("") +
+              "</tbody></table></div>" +
+              '<p class="muted-text" style="margin:0;font-size:12px">Amounts are what each contributor received, after the fee. Each transaction was confirmed final on ' + esc(r.networkName) + " before this receipt was published.</p>" +
+              '<p class="muted-text" style="margin:0;font-size:12px">Merging at this project: ' + esc(mergeText) + "</p>" +
+              notes.map(function (n) { return '<p class="muted-text" style="margin:0;font-size:12px">' + esc(n) + "</p>"; }).join("") +
+              "</section>"
+            );
+          })
+          .join("") +
+        '<section class="card-panel"><h2 class="section-h2" style="font-size:16px">When a month gets a receipt</h2>' +
+        '<ul class="muted-text" style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.4rem">' +
+        "<li>The payment is on slop.cash's public record of finalized vault payments, for a named month of work, on a main network.</li>" +
+        "<li>At least one recipient is neither the project's own owner nor a Slop team account.</li>" +
+        "<li>The site names every recipient of the month, and each counted transaction was checked on chain and found final when this page was rebuilt.</li>" +
+        "</ul></section>" +
+        '<section class="card-panel"><h2 class="section-h2" style="font-size:16px">What these receipts do not show</h2>' +
+        '<ul class="muted-text" style="margin:0;padding-left:1.35rem;display:flex;flex-direction:column;gap:0.4rem">' +
+        "<li>Private allocations. How a month's pool is split among contributors before it is sent is private; a receipt shows only what was sent.</li>" +
+        "<li>Recipients who keep their Slop record private. Where a project has some, its receipt says so.</li>" +
+        "<li>Awards not yet claimed. Money held in a vault for a contributor with no wallet on file appears only once it is sent.</li>" +
+        "<li>Payments to a project's own owner or to Slop team accounts. They are named in a note and left out of the totals.</li>" +
+        '<li>Security bounties, withdrawals by a project owner, and the August 2026 transfers that were sent directly from a wallet. Those are on the <a class="text-link" href="#record">live record</a>.</li>' +
+        "<li>Anything about later months. A receipt records a payment that happened and says nothing about the next one.</li>" +
+        "</ul>" +
+        '<p class="muted-text" style="margin:0;font-size:12px">The receipts are rebuilt with every slop.cash release, so a new payment can take some hours to appear.</p>' +
+        "</section>";
+    }
+
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-receipts">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("receipt", 26) + " Receipts</h1></div>" +
+      contentHtml +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: RECORD TERMS PAGES ----------------
+  function renderTermsPage(name) {
+    var page = DATA.termsPages[name];
+    if (!page) return renderNotFound();
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-terms-' + esc(name) + '">' +
+      '<div class="page-header"><h1 class="page-title">' + esc(page.title) + "</h1></div>" +
+      '<p class="muted-text" style="margin:-1rem 0 0;font-size:12px">' + esc(page.stamp) + "</p>" +
+      (page.statusHtml
+        ? '<div class="card-panel terms-article" style="font-size:14px" data-proto-id="terms-status-' + esc(name) + '">' + page.statusHtml + "</div>"
+        : "") +
+      '<article class="terms-article">' + page.bodyHtml + "</article>" +
+      '<p class="terms-footer">' + page.linksHtml + "</p>" +
+      "</main>"
+    );
+  }
+
   function renderNotFound() {
     return (
       '<main class="shell-md page-main" data-proto-id="view-not-found">' +
@@ -1672,6 +2244,10 @@
       case "fee-report": return renderFee(true);
       case "requested": return renderRequested();
       case "record": return renderRecord();
+      case "receipts": return renderReceipts();
+      case "deposit": return renderStandingDeposit();
+      case "vetting-evidence": return renderVettingEvidence();
+      case "terms": return renderTermsPage(state.params.name);
       case "profile": return renderProfile();
       case "login": return renderLogin();
       case "admin": return renderAdmin();
@@ -1696,6 +2272,8 @@
       ["#how-it-works", "How It Works (/how-it-works)"],
       ["#requested", "Requested Repos (/requested)"],
       ["#record", "Public Record (/record)"],
+      ["#receipts", "Receipts (/receipts)"],
+      ["#deposit", "Standing Deposit (/deposit)"],
       ["#contributors/octocat", "Contributor Profile (/contributors/octocat)"],
       ["#account", "Settings & Collect Traces (/account)"],
       ["#earnings", "Payouts (/earnings)"],
@@ -1705,6 +2283,13 @@
       ["#fee/report/sc_9f2a8c41b0e7", "Report Deposit (/fee/report/...)"],
       ["#login", "Log in (/login)"],
       ["#admin", "Admin Console (/admin)"],
+      ["#vetting-evidence", "Vetting Evidence (/vetting-evidence)"],
+      ["#sponsored-pools", "Terms: Sponsored Pools (/sponsored-pools)"],
+      ["#referrals", "Terms: Referral Program (/referrals)"],
+      ["#buyback", "Terms: SLOP Buyback (/buyback)"],
+      ["#october-allocation", "Terms: October Allocation (/october-allocation)"],
+      ["#privacy", "Terms: Privacy Policy (/privacy)"],
+      ["#secure-your-repo", "Terms: Secure Your Repo (/secure-your-repo)"],
       ["#unknown-path", "404 Not Found"],
     ];
 
@@ -1907,6 +2492,18 @@
       });
       showToast("Payout authorized");
       render();
+    } else if (action === "claim-award") {
+      var pid = el.getAttribute("data-id");
+      DATA.payouts.payments.forEach(function (pay) {
+        if (pay.id === pid) {
+          pay.deliveryState = "ready";
+          pay.status = "Authorized · pending";
+          pay.tone = "info";
+          pay.tx = "—";
+        }
+      });
+      showToast("Wallet confirmed and payout authorized");
+      render();
     } else if (action === "claim-referral") {
       var code = el.getAttribute("data-code");
       DATA.payouts.referrals.forEach(function (r) {
@@ -1971,6 +2568,128 @@
       });
       showToast("Application approved for activation");
       render();
+    } else if (action === "toggle-trace-terms") {
+      state.traceTermsOpen = !state.traceTermsOpen;
+      render();
+    } else if (action === "link-tangled") {
+      var handle = state.tangled.input.trim().replace(/^@/, "");
+      if (!handle) {
+        state.tangled.error = "Enter your Tangled handle (for example alice.tngl.sh).";
+        render();
+      } else {
+        state.tangled.error = "";
+        state.tangled.linkedHandle = handle;
+        state.tangled.input = "";
+        showToast("Linked Tangled account @" + handle);
+        render();
+      }
+    } else if (action === "unlink-tangled") {
+      state.tangled.linkedHandle = "";
+      state.tangled.error = "";
+      showToast("Unlinked Tangled account");
+      render();
+    } else if (action === "set-deposit-mode") {
+      var dm = el.getAttribute("data-mode");
+      state.standingDeposit.mode = dm;
+      state.standingDeposit.payOpen = false;
+      state.standingDeposit.confirmWithdraw = false;
+      state.standingDeposit.quoteChanged = dm === "due";
+      state.standingDeposit.amount = dm === "due" ? DATA.standingDeposit.previousDueAmount : DATA.standingDeposit.quote;
+      render();
+    } else if (action === "deposit-request") {
+      state.standingDeposit.mode = "due";
+      state.standingDeposit.amount = DATA.standingDeposit.quote;
+      state.standingDeposit.quoteChanged = false;
+      state.standingDeposit.payOpen = false;
+      showToast("Standing deposit requested");
+      render();
+    } else if (action === "deposit-update-amount" || action === "deposit-refresh-quote") {
+      state.standingDeposit.amount = DATA.standingDeposit.quote;
+      state.standingDeposit.quoteChanged = false;
+      showToast("Updated standing deposit quote to " + DATA.standingDeposit.quote);
+      render();
+    } else if (action === "deposit-check-status") {
+      showToast("Checked payment status: awaiting deposit on Robinhood Chain");
+      render();
+    } else if (action === "deposit-toggle-pay") {
+      state.standingDeposit.payOpen = !state.standingDeposit.payOpen;
+      render();
+    } else if (action === "deposit-mark-paid") {
+      state.standingDeposit.mode = "paid";
+      state.standingDeposit.payOpen = false;
+      state.standingDeposit.confirmWithdraw = false;
+      showToast("Standing deposit recorded on Robinhood Chain");
+      render();
+    } else if (action === "deposit-open-withdraw") {
+      state.standingDeposit.confirmWithdraw = true;
+      render();
+    } else if (action === "deposit-cancel-withdraw") {
+      state.standingDeposit.confirmWithdraw = false;
+      render();
+    } else if (action === "deposit-confirm-withdraw") {
+      state.standingDeposit.mode = "withdrawing";
+      state.standingDeposit.confirmWithdraw = false;
+      showToast("Withdrawal requested — returns in 21 days");
+      render();
+    } else if (action === "toggle-vetting-find") {
+      ev.preventDefault();
+      state.vetting.findOpen = !state.vetting.findOpen;
+      render();
+    } else if (action === "edit-vetting-lookup") {
+      state.vetting.findOpen = true;
+      render();
+      var aidInput = document.getElementById("vetting-assessment-input");
+      if (aidInput) aidInput.focus();
+    } else if (action === "load-vetting-evidence") {
+      var aId = state.vetting.assessmentId.trim();
+      var rId = state.vetting.runId.trim();
+      if (!aId || !rId) {
+        showToast("Enter both Assessment ID and Run ID");
+        return;
+      }
+      state.vetting.lookup = { assessmentId: aId, runId: rId };
+      state.vetting.findOpen = false;
+      state.vetting.selectedSha = null;
+      state.vetting.readError = "";
+      state.vetting.readStatus = "";
+      state.vetting.readText = null;
+      showToast("Loaded evidence inventory for " + rId);
+      render();
+    } else if (action === "select-vetting-obj") {
+      var sha = el.getAttribute("data-sha");
+      state.vetting.selectedSha = state.vetting.selectedSha === sha ? null : sha;
+      state.vetting.readError = "";
+      state.vetting.readStatus = "";
+      state.vetting.readText = null;
+      render();
+    } else if (action === "inspect-vetting-obj") {
+      var objSha = el.getAttribute("data-sha");
+      var reason = state.vetting.reason.trim();
+      if (reason.length < 8) {
+        state.vetting.readError = "Enter an audit reason of at least 8 characters.";
+        state.vetting.readStatus = "";
+        state.vetting.readText = null;
+        render();
+        return;
+      }
+      var targetObj = null;
+      DATA.vettingEvidence.runs.forEach(function (run) {
+        run.objects.forEach(function (o) {
+          if (o.sha256 === objSha) targetObj = o;
+        });
+      });
+      if (!targetObj) return;
+      state.vetting.readError = "";
+      if (targetObj.streamed || targetObj.contentType === "application/octet-stream") {
+        state.vetting.readStatus = "verified-download";
+        state.vetting.readText = null;
+        showToast("Audited grant issued — verified download ready (do not execute)");
+      } else {
+        state.vetting.readStatus = "verified-text";
+        state.vetting.readText = targetObj.verifiedText;
+        showToast("Audited grant issued — digest verified");
+      }
+      render();
     }
   });
 
@@ -2010,6 +2729,14 @@
       state.reportForm.title = val;
     } else if (bind === "report-summary") {
       state.reportForm.summary = val;
+    } else if (bind === "tangled-input") {
+      state.tangled.input = val;
+    } else if (bind === "vetting-assessment") {
+      state.vetting.assessmentId = val;
+    } else if (bind === "vetting-run") {
+      state.vetting.runId = val;
+    } else if (bind === "vetting-reason") {
+      state.vetting.reason = val;
     }
   });
 

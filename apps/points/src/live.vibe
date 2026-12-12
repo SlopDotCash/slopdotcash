@@ -1,4 +1,4 @@
-// spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
+// spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
 import { area } from "@repo/platform/worker"
 import { api } from "./client/index.vibe"
 import { disputeAudience } from "./disputes/port.vibe"
@@ -8,6 +8,7 @@ import { LiveDataRoutes } from "./publication/liveData.vibe"
 import { ProtectedMonthsRoutes } from "./publication/protectedRoute.vibe"
 import { journalRoutes } from "./publication/routes.vibe"
 import { type CloseoutMonth, closeoutLedger, currentPointsBatch } from "./rewardWeights/closeout.vibe"
+import { eventStandingRoutes } from "./rewardWeights/eventStanding.vibe"
 import { ClosedMonthLive } from "./rewardWeights/live.vibe"
 import { WindowLedgerLive } from "./rewardWeights/window.vibe"
 
@@ -24,6 +25,6 @@ export { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, type Sl
 export const points = area({
   name: "points",
   api,
-  routes: Layer.mergeAll(journalRoutes, disputeRoutes, ProtectedMonthsRoutes, LiveDataRoutes),
+  routes: Layer.mergeAll(journalRoutes, disputeRoutes, ProtectedMonthsRoutes, LiveDataRoutes, eventStandingRoutes),
   provides: Layer.mergeAll(ClosedMonthLive, WindowLedgerLive, disputeAudience, contributorAudience),
 })

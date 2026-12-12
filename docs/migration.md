@@ -17,6 +17,14 @@ The user's 13 November 2026 decision overrides one sentence of the source PRD.
 New project drafts start with automatic closure unchecked. Missing saved
 consent is false. Existing project consent stays as recorded.
 
+The owner's 4 December 2026 decision (#4069) overrides the PRD's "Payouts
+links to wallet management when needed" (section 3) and "register a wallet if
+needed" (section 4, contributor journey step 7). A member claims a reserved award from Payouts
+without setting up a wallet first: the claim registers and confirms a wallet
+of the award's family in the same dialog and never replaces a confirmed
+address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
+one link").
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred
@@ -42,7 +50,7 @@ These local patches differ from that commit:
 | Guide and license | `vibestack/README.md`, `vibestack/LICENSE` | The upstream README with links rebased to `../`; the root README describes Slop |
 | Design token export and token-aligned Studio/fixture classes | root `package.json` export `./design/tokens`, `vibestack/design/test/design.test.ts`, `vibestack/studio/src/page/*.tsx` | `@repo/ui` tests its colors with the upstream-exported `contrast` function from `vibestack/design/tokens`; `design.test.ts` adapts `shadow-sm`/`shadow-lg` in the empty-scale lint fixture, and Studio's page maps 18 Tailwind utility classes (`z-30`/`z-40`, `leading-normal`/`leading-relaxed`, `font-normal`, `shadow-sm`/`shadow-lg`) to Slop's `tokens.json` scales |
 | Workspace packages | `pnpm-workspace.yaml`, `eslint.config.js`, `knip.config.js` | The catalog adds the component, icon and font dependencies of `packages/ui` and `packages/design-system`. `packages/contracts` is a workspace package with native Foundry and Rust tasks |
-| Lint policy | `eslint.config.js`, `AGENTS.md`, `CONTRIBUTING.md` | Slop keeps signer custody, frozen-source exclusions, package exports and UI-driver rules. Upstream's comment and effect rules allow only the inventoried existing counts; new violations fail |
+| Lint policy | `eslint.config.js`, `AGENTS.md`, `CONTRIBUTING.md` | Slop keeps signer custody, frozen-source exclusions, package exports and UI-driver rules, enforces `packages/frontend/**/*.{ts,tsx}` under the `tsx` rules, and holds zero comment or effect ratchets (`commented = {}`, `scheduled = {}`) |
 | Task graph | `turbo.json` | `@repo/ui#gen` waits for the root `gen` that writes the request states its stories read, which a fresh install otherwise races; `@repo/contracts` tasks; `//#formal:check` |
 | Native setup | `.github/actions/setup/action.yml`, `.github/workflows/ci.yml` | Keep the reviewed validator image; install libcurl headers and the SHA-pinned Agave program builder without shadowing that validator |
 | Branches and package links | `.github/workflows/ci.yml`, `.github/workflows/fuzz.yml`, `package.json` | CI runs on `develop`, `development` and `main`, and the nightly fuzz run targets the default branch (`develop`); the root package keeps the name `vibestack`, which the tools and workspace packages import, and drops upstream's repository, homepage and bug links |
@@ -96,9 +104,14 @@ flowchart LR
   Operations[Notices, recovery and release] --> Frontend
 ```
 
-The template application remains its original greeting demonstration. Its
-tests and drivers exercise the toolchain. The migration adds no Slop runtime,
-database migration, route, signer, deployment or transaction.
+Product implementation is live across the workspace packages (`apps/app`,
+`apps/backend`, `apps/contributor`, `apps/fees`, `apps/operations`,
+`apps/points`, `apps/security`, `apps/settlement`, `apps/slopbot`, and shared
+`packages/*`) against the 292-document specification tree (280 active specs, 12
+navigation-only indexes; 466 stories, 1,537 formal rules), backed by 174 Dafny
+proof files (139 under `spec/`, 35 under `apps/` and `packages/`), 90 `//@`
+verified TypeScript contracts, and the carried migrations, skills and assets
+pinned in `frozen.json`.
 
 ## Frontend parity
 
@@ -220,9 +233,12 @@ open until the required source mappings and implementation evidence are complete
 
 The operator decision of 29 November 2026 allowed the first native production
 release to omit agent-client records when the live site served the exact
-legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. Later native
-releases require records for the affected workflows. An unreadable or
-unrelated served revision requires records for every workflow.
+legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. The operator
+decision of 4 December 2026 (`d0df960e6`) granted the same one-time skip when
+production serves exact revision `b3131001fc24299e4f0f26a821eabaa3af3eeb21`
+following the 4 December skill promotion (`7d2ea7b0`). Later native releases
+once a newer commit is served require records for the affected workflows. An
+unreadable or unrelated served revision requires records for every workflow.
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
 ### Native October proposal import
@@ -322,3 +338,43 @@ the retry and zero on subsequent replays. Retain finalized block and
 transaction references and the ledger readback. The local result and these
 operator inputs leave the hosted run, the other extended scenarios and
 Solana devnet qualification pending.
+
+### Production and staging environment variables and secrets
+
+Hosted Alchemy deployments (`alchemy.run.ts`, `deploy/state.ts`) and the 28
+reviewed Wrangler configurations (`apps/*/wrangler/*.jsonc`, validated by
+`deploy/catalog.ts`) require the operator-supplied environment variables and
+Worker secrets below outside the repository. Never commit real values.
+
+#### Alchemy, Cloudflare and R2 deploy variables
+
+| Variable | Scope | Purpose |
+| --- | --- | --- |
+| `CLOUDFLARE_ACCOUNT_ID` | Staging / Production | Target Cloudflare account ID |
+| `CLOUDFLARE_API_TOKEN` | Staging / Production | Cloudflare API token (also authenticates R2 API state mode) |
+| `ALCHEMY_STATE_STORE` | Optional (`cloudflare`) | Selects Cloudflare state backend instead of R2 |
+| `R2_STATE_BUCKET` | Staging / Production | R2 bucket holding remote Alchemy state |
+| `R2_STATE_ACCESS_KEY_ID` | Optional (R2 S3 mode) | S3-compatible R2 state access key |
+| `R2_STATE_SECRET_ACCESS_KEY` | Optional (R2 S3 mode) | S3-compatible R2 state secret key |
+
+Release-bundle deploys additionally read `SLOP_RELEASE_BUNDLE`,
+`SLOP_RELEASE_MANIFEST_SHA256`, `SLOP_RELEASE_RECEIPTS` and
+`SLOP_ALCHEMY_PAGES_PUBLISH` (`alchemy.run.ts`).
+
+#### Wrangler `expectedSecrets` by service (28 unique secrets)
+
+| Service | Required `expectedSecrets` |
+| --- | --- |
+| `app/pages` (`apps/app`) | `OPERATOR_GITHUB_IDS`, `TRACE_AUTH_SECRET` |
+| `backend/identity` (`apps/backend`) | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `IDENTITY_ASSERTION_KEY`, `IDENTITY_STATE_KEY` |
+| `fees/feeConverter` (`apps/fees`) | `FEE_WALLET_KEY_BASE`, `FEE_WALLET_KEY_ETHEREUM`, `FEE_WALLET_KEY_ROBINHOOD`, `FEE_WALLET_KEY_SOLANA`, `RPC_URL_BASE`, `RPC_URL_ETHEREUM`, `RPC_URL_ROBINHOOD`, `RPC_URL_SOLANA`, `SOLANA_RECOVERY_RPC_URL` |
+| `operations/notify` (`apps/operations`) | `ADMIN_EMAILS` |
+| `settlement/attester` (`apps/settlement`) | `PAYMENT_RPC_URLS`, `SIGNER_PRIVATE_KEY`, `SOLANA_SIGNER_SEED`, `TEST_SIGNER_PRIVATE_KEY`, `TEST_SOLANA_SIGNER_SEED` |
+| `settlement/payments` (`apps/settlement`) | `PAYMENT_RPC_URLS` |
+| `slopbot/slopbot` (`apps/slopbot`) | `ORBIO_API_KEY`, `SLOPBOT_APP_ID`, `SLOPBOT_APP_PRIVATE_KEY`, `SLOPBOT_APP_USER_ID`, `SLOPBOT_WEBHOOK_SECRET`, `SURPLUS_API_KEY` |
+
+Services with optional-only secrets (`fees/submissionFee`,
+`settlement/referralAccrual`) and optional per-service integrations are
+declared under `optionalSecrets` in each reviewed `apps/*/wrangler/*.jsonc`.
+`operations/notify` reads the optional `GITHUB_INTAKE_STATUS_TOKEN`;
+`backend/identity` allows its unused copy until an operator deletes it.

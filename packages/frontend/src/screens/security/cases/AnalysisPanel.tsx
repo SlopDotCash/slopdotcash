@@ -4,7 +4,6 @@ import { Sparkles } from "lucide-react";
 import { badge, lossLabels } from "./labels.ts";
 import { CaseFact, InfoTip, RetryButton, type RetryProps } from "./parts.tsx";
 
-/** The automatic private analysis, for the owner and triagers only: a proposal the maintainer decides on. */
 export function AnalysisPanel({ record, busy, error, onRetry }: RetryProps) {
   const analysis = record.analysis ?? null;
   const canRun = record.allowedActions.includes("analyze");

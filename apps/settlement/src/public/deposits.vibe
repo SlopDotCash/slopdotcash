@@ -1,10 +1,11 @@
-// spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
-import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
+// spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+import { RowMismatch, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { isSignature } from "@repo/platform/chain/solana"
 import { type Registrant, depositorLogin, fundersPage } from "../../gen/settlement__vaultDeposits.effect.vibe"
-import type { VaultDeposit } from "../client/vault.vibe"
+import type { DepositInvoiceAttribution, VaultDeposit } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
-import { chainFamily, isChain, isNetworkKey } from "../kernels/networks.ts"
-import { includeTestnets, testnetFilter } from "./records.vibe"
+import { type NetworkKey, chainFamily, isChain, isNetworkKey } from "../kernels/networks.ts"
+import { CursorRefused, includeTestnets, testnetFilter } from "./records.vibe"
 
 schema StoredDeposit {
   readonly network: string
@@ -30,8 +31,39 @@ schema StoredRegistrant {
 
 schema DepositCount { readonly total: number }
 
+schema CursorRow {
+  readonly block_time: string
+  readonly network: string
+  readonly transaction_id: string
+  readonly event_index: number
+}
+
+schema LinkedInvoiceRow {
+  readonly id: number
+  readonly invoice_number: string
+  readonly programme_kind: string
+  readonly funder_name: string
+  readonly funder_url: string | null
+  readonly amount_cents: number
+  readonly deposit_network: string
+  readonly deposit_transaction_id: string
+  readonly deposit_event_index: number
+  readonly resolved_at: string
+}
+
+function depositAttributionKey(network: string, transactionId: string, eventIndex: number): string {
+  const normalizedTx = network.startsWith("solana") ? transactionId : transactionId.toLowerCase()
+  return `${network}:${normalizedTx}:${String(eventIndex)}`
+}
+
+export interface DepositCursor {
+  readonly network: NetworkKey
+  readonly transaction: string
+  readonly eventIndex: number
+}
+
 const evmTransaction = /^0x[0-9a-fA-F]{64}$/u
-const solanaTransaction = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u
+const eventIndexText = /^(?:0|[1-9][0-9]{0,8})$/u
 
 function registrantOf(row: StoredRegistrant): Registrant {
   const solana = row.chain === "solana"
@@ -45,15 +77,16 @@ function registrantOf(row: StoredRegistrant): Registrant {
   }
 }
 
-effect function listed(projectId: string, row: StoredDeposit, registrants: Registrant[]) {
+export effect function listed(projectId: string, row: StoredDeposit, registrants: Registrant[], attributions?: ReadonlyMap<string, DepositInvoiceAttribution>) {
   const chain = row.chain
   if (!isChain(chain)
     || !isNetworkKey(row.network)
     || parseBaseUnits(row.amount) === undefined
     || !Number.isSafeInteger(row.asset_decimals) || row.asset_decimals < 0 || row.asset_decimals > 36
-    || !(chainFamily(chain) === "evm" ? evmTransaction : solanaTransaction).test(row.transaction_id)
+    || !(chainFamily(chain) === "evm" ? evmTransaction.test(row.transaction_id) : isSignature(row.transaction_id))
     || !Number.isFinite(Date.parse(row.block_time))) throw new RowMismatch({ text: "vault deposit", issue: "Invalid stored vault deposit" })
   const login = depositorLogin(chain === "solana", row.depositor, registrants)
+  const invoiceAttribution = attributions?.get(depositAttributionKey(row.network, row.transaction_id, row.event_index))
   return {
     id: `${row.network}:${row.transaction_id}:${row.event_index}`,
     projectId,
@@ -67,16 +100,39 @@ effect function listed(projectId: string, row: StoredDeposit, registrants: Regis
     assetDecimals: row.asset_decimals,
     transactionId: row.transaction_id,
     depositedAt: row.block_time,
+    ...(invoiceAttribution !== undefined ? { invoiceAttribution } : {}),
   } satisfies VaultDeposit
 }
 
-export effect function projectVaultDeposits(projectId: string) {
+export function depositCursorOf(query: URLSearchParams): DepositCursor | null | undefined {
+  if ([...query.keys()].some((key) => key !== "before") || query.getAll("before").length > 1) return undefined
+  const before = query.get("before")
+  if (before === null) return null
+  const [network, transaction, eventIndex, ...rest] = before.split(":")
+  if (rest.length > 0 || network === undefined || transaction === undefined || eventIndex === undefined || !isNetworkKey(network)
+    || !(evmTransaction.test(transaction) || isSignature(transaction)) || !eventIndexText.test(eventIndex)) return undefined
+  return { network, transaction, eventIndex: Number(eventIndex) }
+}
+
+effect function afterCursor(projectId: string, tier: Statement, cursor: DepositCursor | null) {
+  if (cursor === null) return sql``
+  const at = try first(CursorRow, sql`SELECT d.block_time, d.network, d.transaction_id, d.event_index
+    FROM vault_deposits d
+    JOIN vault_snapshots s ON s.project_id = d.project_id AND s.network = d.network AND s.vault = d.vault
+    WHERE d.project_id = ${projectId}${tier} AND d.network = ${cursor.network} AND d.transaction_id = ${cursor.transaction} AND d.event_index = ${cursor.eventIndex}`)
+  if (at === undefined) throw new CursorRefused()
+  return sql` AND (d.block_time < ${at.block_time} OR (d.block_time = ${at.block_time} AND (d.network > ${at.network}
+    OR (d.network = ${at.network} AND (d.transaction_id < ${at.transaction_id} OR (d.transaction_id = ${at.transaction_id} AND d.event_index < ${at.event_index}))))))`
+}
+
+export effect function projectVaultDeposits(projectId: string, cursor: DepositCursor | null) {
   const shown = try includeTestnets()
   const tier = testnetFilter(sql`d.network`, shown)
+  const after = try afterCursor(projectId, tier, cursor)
   const page = try rows(StoredDeposit, sql`SELECT d.network, d.chain, d.vault, d.transaction_id, d.event_index, d.depositor, d.amount, d.block_time, s.asset_address, s.asset_decimals
     FROM vault_deposits d
     JOIN vault_snapshots s ON s.project_id = d.project_id AND s.network = d.network AND s.vault = d.vault
-    WHERE d.project_id = ${projectId}${tier}
+    WHERE d.project_id = ${projectId}${tier}${after}
     ORDER BY d.block_time DESC, d.network, d.transaction_id DESC, d.event_index DESC
     LIMIT ${fundersPage}`)
   const counted = try first(DepositCount, sql`SELECT count(*) AS total
@@ -91,8 +147,26 @@ export effect function projectVaultDeposits(projectId: string) {
     WHERE EXISTS (SELECT 1 FROM vault_deposits d WHERE d.project_id = ${projectId}
       AND ((d.chain = 'solana' AND w.chain = 'solana' AND d.depositor = w.wallet_address)
         OR (d.chain != 'solana' AND w.chain != 'solana' AND d.depositor = lower(w.wallet_address))))`)
+  const invoiceTier = testnetFilter(sql`deposit_network`, shown)
+  const linkedInvoices = try rows(LinkedInvoiceRow, sql`SELECT id, invoice_number, programme_kind, funder_name, funder_url, amount_cents,
+      deposit_network, deposit_transaction_id, deposit_event_index, resolved_at
+    FROM usd_invoices
+    WHERE project_id = ${projectId} AND status = 'vault_funded'${invoiceTier}`)
+  const attributions = new Map<string, DepositInvoiceAttribution>()
+  for (const inv of linkedInvoices) {
+    attributions.set(depositAttributionKey(inv.deposit_network, inv.deposit_transaction_id, inv.deposit_event_index), {
+      invoiceId: inv.id,
+      invoiceNumber: inv.invoice_number,
+      programmeKind: inv.programme_kind,
+      funderName: inv.funder_name,
+      funderUrl: inv.funder_url,
+      amountCents: inv.amount_cents,
+      currency: "USD",
+      fundedAt: inv.resolved_at,
+    })
+  }
   const registrants = registered.map(registrantOf)
   const deposits: VaultDeposit[] = []
-  for (const row of page) deposits.push(try listed(projectId, row, registrants))
+  for (const row of page) deposits.push(try listed(projectId, row, registrants, attributions))
   return { deposits, total: counted?.total ?? 0 }
 }

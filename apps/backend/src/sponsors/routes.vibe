@@ -1,0 +1,343 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { randomId } from "@repo/platform/crypto"
+import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { type Actor, Refused, body, handleRaw, json } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { cacheControl } from "@repo/platform/route"
+import { monthsValid } from "../../gen/backend__sponsorProgrammes.effect.vibe"
+import {
+  CreateSponsorIntentBody,
+  CreateSponsorProgrammeBody,
+  RecordSponsorDepositBody,
+  RecordSponsorPayoutBody,
+  cancelSponsorIntent,
+  createSponsorIntent,
+  createSponsorProgramme,
+  executeSponsorIntent,
+  getSponsorProgramme,
+  listSponsorProgrammes,
+  recordSponsorDeposit,
+  recordSponsorPayout,
+} from "../client/sponsors.vibe"
+import { storedProject } from "../projects/owner/records.vibe"
+import { parseNonNegativeMinor, parsePositiveMinor } from "./amounts.ts"
+import {
+  applyDeposit,
+  applyMonthlyPayout,
+  availableMinorOf,
+  cancelPendingIntent,
+  executePendingIntent,
+  insertIntent,
+  insertProgramme,
+  isProjectOwner,
+  listIntents,
+  listProgrammes,
+  listReceipts,
+  liveOutOfRotation,
+  loadProgrammeRow,
+  pendingIntentOf,
+  summaryOfRow,
+} from "./store.vibe"
+import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "./terms.ts"
+
+const privateHeaders = { "cache-control": cacheControl(createSponsorProgramme.cache) }
+const publicHeaders = { "cache-control": cacheControl(listSponsorProgrammes.cache) }
+
+const slugPattern = /^[a-z0-9](?:[a-z0-9-]{2,62})[a-z0-9]$/u
+const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
+const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+const digestPattern = /^[0-9a-f]{64}$/u
+const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
+
+function validHttpsUrl(raw: string): boolean {
+  if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
+  const parsed = URL.parse(raw)
+  return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
+}
+
+function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
+  return new Refused({ status, code, message, headers })
+}
+
+function badRequest(message: string) {
+  return refused(400, "invalid_request", message)
+}
+
+effect function listHandler(query: URLSearchParams) {
+  const rawProjectId = query.get("projectId")
+  const projectId = rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim()
+  if (projectId !== undefined && !projectIdPattern.test(projectId)) {
+    return json({ error: "invalid_request", message: "projectId is invalid." }, 400, { "cache-control": "no-store" })
+  }
+  const programmes = try listProgrammes(projectId, try Clock.currentTimeMillis)
+  return json({ programmes }, 200, publicHeaders)
+}
+
+effect function detailHandler(programmeId: string) {
+  if (!slugPattern.test(programmeId)) return json({ error: "not_found", message: "Sponsor programme not found." }, 404, { "cache-control": "no-store" })
+  const row = try loadProgrammeRow(programmeId, try Clock.currentTimeMillis)
+  if (row === undefined) return json({ error: "not_found", message: "Sponsor programme not found." }, 404, { "cache-control": "no-store" })
+  const receipts = try listReceipts(programmeId)
+  const intents = try listIntents(programmeId)
+  return json({ programme: summaryOfRow(row), receipts, intents }, 200, publicHeaders)
+}
+
+effect function createHandler(actor: Actor) {
+  const input = try body(CreateSponsorProgrammeBody, createSponsorProgramme.limitKib)
+  const projectId = input.projectId.trim()
+  if (!projectIdPattern.test(projectId)) throw badRequest("projectId is invalid.")
+  const project = try storedProject(projectId)
+  if (project === undefined) throw refused(404, "project_not_found", "Project not found.")
+  if (project.row.status !== "active") throw refused(422, "project_not_active", "Only active registered projects can open a sponsor programme.")
+  if (try isProjectOwner(projectId, actor.githubId)) {
+    throw refused(403, "sponsor_cannot_own_project", "A sponsor programme must fund a project the sponsor does not own.")
+  }
+  const sponsorName = input.sponsorName.trim()
+  if ([...sponsorName].length < 2 || [...sponsorName].length > 120) throw badRequest("sponsorName must be 2 to 120 characters.")
+  const sponsorWebsite = input.sponsorWebsite === undefined || input.sponsorWebsite === null || input.sponsorWebsite.trim() === ""
+    ? null
+    : input.sponsorWebsite.trim()
+  if (sponsorWebsite !== null && !validHttpsUrl(sponsorWebsite)) throw badRequest("sponsorWebsite must be a valid HTTPS URL.")
+  if (!monthPattern.test(input.startMonth)) throw badRequest("startMonth must be YYYY-MM.")
+  if (!Number.isSafeInteger(input.months) || !monthsValid(input.months)) throw badRequest("months must be an integer from 1 to 36.")
+  if (parsePositiveMinor(input.monthlyBudgetMinor) === undefined) throw badRequest("monthlyBudgetMinor must be a positive integer string.")
+  if (sponsorAssetForNetwork(input.network) !== input.asset) {
+    throw badRequest("Robinhood Chain uses USDG; Base, Solana, and Ethereum use USDC.")
+  }
+  const rulesUrl = input.rulesUrl.trim()
+  if (!validHttpsUrl(rulesUrl)) throw badRequest("rulesUrl must be a valid HTTPS URL.")
+  if (!digestPattern.test(input.rulesSha256)) throw badRequest("rulesSha256 must be a 64-character lowercase hex SHA-256 digest.")
+  const termsVersion = input.termsVersion.trim()
+  if (termsVersion !== SPONSOR_PROGRAMME_TERMS.version) {
+    throw badRequest(`termsVersion must match current sponsor programme terms (${SPONSOR_PROGRAMME_TERMS.version}).`)
+  }
+  if (input.termsSha256 !== SPONSOR_PROGRAMME_TERMS.sha256) {
+    throw badRequest("termsSha256 must match the current sponsor programme terms SHA-256 digest.")
+  }
+  const id = input.id !== undefined && input.id.trim() !== "" ? input.id.trim().toLowerCase() : `sp-${(try randomId()).toLowerCase()}`
+  if (!slugPattern.test(id)) throw badRequest("id must be 4 to 64 lowercase alphanumeric or hyphen characters.")
+  const created = insertProgramme(
+    {
+      id,
+      projectId,
+      sponsorGithubId: actor.githubId,
+      sponsorLogin: actor.login,
+      sponsorName,
+      sponsorWebsite,
+      startMonth: input.startMonth,
+      months: input.months,
+      monthlyBudgetMinor: input.monthlyBudgetMinor,
+      asset: input.asset,
+      network: input.network,
+      rulesUrl,
+      rulesSha256: input.rulesSha256,
+      termsVersion,
+      termsSha256: input.termsSha256,
+    },
+    try Clock.currentTimeMillis,
+  ) catch effect (error) => match (error) {
+    when ConstraintViolation: throw refused(409, "programme_exists", "A sponsor programme with that id already exists.");
+    default: throw error;
+  }
+  if (created === undefined) throw refused(500, "internal_error", "Could not create sponsor programme.")
+  return json({ programme: created }, 201, privateHeaders)
+}
+
+effect function requireSponsorAccess(programmeId: string, actor: Actor, nowMs: number) {
+  if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
+  const row = try loadProgrammeRow(programmeId, nowMs)
+  if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
+  if (row.sponsor_github_id !== actor.githubId) {
+    throw refused(403, "sponsor_required", "Only the programme sponsor may perform this action.")
+  }
+  return row
+}
+
+effect function depositHandler(programmeId: string, actor: Actor) {
+  const nowMs = try Clock.currentTimeMillis
+  const row = try requireSponsorAccess(programmeId, actor, nowMs)
+  const input = try body(RecordSponsorDepositBody, recordSponsorDeposit.limitKib)
+  const amount = parsePositiveMinor(input.amountMinor)
+  if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
+  const month = input.month === undefined || input.month === null || input.month === "" ? null : input.month
+  if (month !== null && !monthPattern.test(month)) throw badRequest("month must be YYYY-MM.")
+  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
+  const note = (input.note ?? "").trim()
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
+  const result = try applyDeposit(row, { programmeId: row.id, amountMinor: amount, month, txHash, note }, nowMs)
+  if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")
+  return json(result, 201, privateHeaders)
+}
+
+effect function payoutHandler(programmeId: string, actor: Actor) {
+  if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
+  const nowMs = try Clock.currentTimeMillis
+  const row = try loadProgrammeRow(programmeId, nowMs)
+  if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
+  if (!(try (try Roles).has(actor.githubId, "administrator"))) {
+    throw refused(403, "settlement_required", "Only authorized settlement administrators may record monthly payouts.")
+  }
+  const input = try body(RecordSponsorPayoutBody, recordSponsorPayout.limitKib)
+  const amount = parsePositiveMinor(input.amountMinor)
+  if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
+  if (!monthPattern.test(input.month)) throw badRequest("month must be YYYY-MM.")
+  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
+  const note = (input.note ?? "").trim()
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
+  const pending = try pendingIntentOf(row.id)
+  const pendingMinor = pending === undefined ? 0n : parseNonNegativeMinor(pending.amount_minor)
+  const unreserved = availableMinorOf(row) - pendingMinor
+  if (amount > unreserved) {
+    throw refused(422, "insufficient_unreserved_balance", "Payout amount exceeds unreserved sponsor balance.")
+  }
+  const result = try applyMonthlyPayout(row, pendingMinor, { programmeId: row.id, amountMinor: amount, month: input.month, txHash, note }, nowMs)
+  if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")
+  return json(result, 201, privateHeaders)
+}
+
+effect function createIntentHandler(programmeId: string, actor: Actor) {
+  const nowMs = try Clock.currentTimeMillis
+  const row = try requireSponsorAccess(programmeId, actor, nowMs)
+  const input = try body(CreateSponsorIntentBody, createSponsorIntent.limitKib)
+  if (row.out_of_rotation !== 1) {
+    throw refused(409, "project_in_rotation", "Reallocation or refund intents are only allowed while the project is out of rotation.")
+  }
+  const existing = try pendingIntentOf(row.id)
+  if (existing !== undefined) {
+    throw refused(409, "intent_already_pending", "Cancel or execute the pending balance intent before creating another.")
+  }
+  const amount = parsePositiveMinor(input.amountMinor)
+  if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
+  const available = availableMinorOf(row)
+  if (amount > available) throw refused(422, "insufficient_balance", "Requested amount exceeds available sponsor balance.")
+  let targetProjectId: string | null = null
+  if (input.kind === "reallocate") {
+    const rawTarget = (input.targetProjectId ?? "").trim()
+    if (!projectIdPattern.test(rawTarget) || rawTarget === row.project_id) {
+      throw badRequest("targetProjectId must name a different registered project.")
+    }
+    const targetProject = try storedProject(rawTarget)
+    if (targetProject === undefined || targetProject.row.status !== "active") {
+      throw refused(422, "invalid_target_project", "Target project must be an active registered project.")
+    }
+    if (try isProjectOwner(rawTarget, actor.githubId)) {
+      throw refused(403, "sponsor_cannot_own_project", "Reallocation target must be a project the sponsor does not own.")
+    }
+    if (try liveOutOfRotation(rawTarget, nowMs)) {
+      throw refused(422, "target_project_out_of_rotation", "Target project must be an active project currently in rotation.")
+    }
+    targetProjectId = rawTarget
+  } else if (input.targetProjectId !== undefined && input.targetProjectId !== null && input.targetProjectId !== "") {
+    throw badRequest("targetProjectId must be omitted for refund intents.")
+  }
+  const note = (input.note ?? "").trim()
+  if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
+  const result = insertIntent(
+    row,
+    { programmeId: row.id, kind: input.kind, amountMinor: amount, targetProjectId, note, createdBy: actor.githubId },
+    nowMs,
+  ) catch effect (error) => match (error) {
+    when ConstraintViolation: throw refused(409, "intent_already_pending", "Another balance intent is already pending.");
+    default: throw error;
+  }
+  if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance or rotation state changed concurrently; retry.")
+  return json(result, 201, privateHeaders)
+}
+
+effect function cancelIntentHandler(programmeId: string, intentId: string, actor: Actor) {
+  const nowMs = try Clock.currentTimeMillis
+  const row = try requireSponsorAccess(programmeId, actor, nowMs)
+  const result = try cancelPendingIntent(row.id, intentId, nowMs)
+  if (result === undefined) throw refused(404, "intent_not_found", "Pending intent not found.")
+  return json(result, 200, privateHeaders)
+}
+
+effect function executeIntentHandler(programmeId: string, intentId: string, actor: Actor) {
+  if (!slugPattern.test(programmeId)) throw refused(404, "not_found", "Sponsor programme not found.")
+  const nowMs = try Clock.currentTimeMillis
+  const row = try loadProgrammeRow(programmeId, nowMs)
+  if (row === undefined) throw refused(404, "not_found", "Sponsor programme not found.")
+  if (try isProjectOwner(row.project_id, actor.githubId)) {
+    throw refused(403, "sponsor_balance_protected", "The project owner cannot withdraw or modify a sponsor balance.")
+  }
+  if (row.sponsor_github_id !== actor.githubId && !(try (try Roles).has(actor.githubId, "administrator"))) {
+    throw refused(403, "sponsor_required", "Only the programme sponsor or authorized settlement administrator may execute this intent.")
+  }
+  const pending = try pendingIntentOf(row.id)
+  if (pending === undefined || pending.id !== intentId) throw refused(404, "intent_not_found", "Pending intent not found.")
+  if (pending.kind === "reallocate" && pending.target_project_id !== null) {
+    const targetProject = try storedProject(pending.target_project_id)
+    if (targetProject === undefined || targetProject.row.status !== "active") {
+      throw refused(422, "invalid_target_project", "Target project must be an active registered project.")
+    }
+    if (try isProjectOwner(pending.target_project_id, row.sponsor_github_id)) {
+      throw refused(403, "sponsor_cannot_own_project", "Reallocation target must be a project the sponsor does not own.")
+    }
+    if (try liveOutOfRotation(pending.target_project_id, nowMs)) {
+      throw refused(422, "target_project_out_of_rotation", "Target project must be an active project currently in rotation.")
+    }
+  }
+  const result = try executePendingIntent(row, pending, nowMs)
+  if (result === undefined) throw refused(409, "insufficient_balance", "Available sponsor balance is insufficient to execute this intent.")
+  return json(result, 200, privateHeaders)
+}
+
+effect function wrapError(error: unknown, headers: Readonly<Record<string, string>>) {
+  if (error instanceof Refused) throw error
+  if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) {
+    throw refused(503, "temporarily_unavailable", "Temporarily unavailable. Try again.", headers)
+  }
+  try Effect.logError("sponsor programmes API failure")
+  throw refused(500, "internal_error", "Sponsor programmes service error.", headers)
+}
+
+export const SponsorProgrammeRoutes = Layer.mergeAll(
+  handleRaw(listSponsorProgrammes, (input) => effect {
+    return listHandler(input.query) catch effect (error) => {
+      return try wrapError(error, { "cache-control": "no-store" })
+    }
+  }),
+  handleRaw(getSponsorProgramme, (input) => effect {
+    return detailHandler(input.params.id ?? "") catch effect (error) => {
+      return try wrapError(error, { "cache-control": "no-store" })
+    }
+  }),
+  handleRaw(createSponsorProgramme, (input) => effect {
+    return createHandler(input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(recordSponsorDeposit, (input) => effect {
+    return depositHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(recordSponsorPayout, (input) => effect {
+    return payoutHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(createSponsorIntent, (input) => effect {
+    return createIntentHandler(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(cancelSponsorIntent, (input) => effect {
+    return cancelIntentHandler(input.params.id ?? "", input.params.intentId ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+  handleRaw(executeSponsorIntent, (input) => effect {
+    return executeIntentHandler(input.params.id ?? "", input.params.intentId ?? "", input.actor) catch effect (error) => {
+      return try wrapError(error, privateHeaders)
+    }
+  }),
+)

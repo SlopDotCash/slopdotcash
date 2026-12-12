@@ -1,0 +1,99 @@
+// spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/points/seasons.md, "Story: Compare models and clients over a season"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import {
+  type SeasonTable,
+  admissionOf,
+  journalIndex,
+  journalIndexPath,
+  journalRevisions,
+  leaderboardPath,
+  parseSeasons,
+  revisionReceiptPath,
+  revisionsPath,
+  revisionsToRead,
+  seasonOutcomes,
+  seasonTable,
+  seasonsPath,
+} from "@repo/points/kernels/seasons"
+import { clientKey, exactModelKey } from "../projections/modelIdentity.ts"
+import { downloadBounded, downloadBoundedBytes, fetchBounded } from "../platform/bounded.vibe"
+import { Unreadable } from "./resource.vibe"
+
+export type { SeasonTable }
+
+export interface SeasonsBoard {
+  readonly tables: ReadonlyArray<SeasonTable>
+}
+
+type SeasonAdmission = Awaited<ReturnType<typeof admissionOf>>
+
+const maxSeasonsBytes = 512 * 1024
+const maxRevisionsBytes = 4 * 1024 * 1024
+const maxReceiptBytes = 512 * 1024
+const maxJournalIndexBytes = 256 * 1024
+const maxShardBytes = 8 * 1024 * 1024
+const maxLeaderboardBytes = 16 * 1024 * 1024
+
+effect function readUtf8(url: string, limitBytes: number, label: string) {
+  const bytes = try downloadBoundedBytes(url, limitBytes, label)
+  return try Effect.try({
+    try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    catch: () => new Unreadable({ message: `${label} is not valid UTF-8.` }),
+  })
+}
+
+effect function readJournal(suffix: string) {
+  const indexBody = try downloadBounded(`${journalIndexPath}${suffix}`, maxJournalIndexBytes, "The Points journal index")
+  const index = try Effect.try({
+    try: () => journalIndex(indexBody),
+    catch: () => new Unreadable({ message: "The Points journal index is not in the expected shape." }),
+  })
+  const shardTexts: string[] = []
+  for (const shard of index.shards) {
+    shardTexts.push(try readUtf8(`${shard.path}${suffix}`, maxShardBytes, `Points shard ${shard.path}`))
+  }
+  const revisions = try Effect.tryPromise({
+    try: () => journalRevisions(index, shardTexts),
+    catch: () => new Unreadable({ message: "The Points journal shards could not be verified." }),
+  })
+  return { index, revisions }
+}
+
+export effect function loadSeasons() {
+  const seasonsRaw = try downloadBounded(seasonsPath, maxSeasonsBytes, "The seasons file")
+  const seasons = try Effect.try({
+    try: () => parseSeasons(seasonsRaw),
+    catch: () => new Unreadable({ message: "The seasons file is not in the expected shape." }),
+  })
+  if (seasons.length === 0) return { tables: [] } satisfies SeasonsBoard
+  const revisionsRaw = try fetchBounded(revisionsPath, maxRevisionsBytes, "The project revisions list")
+  const leaderboardRaw = try downloadBounded(leaderboardPath, maxLeaderboardBytes, "The leaderboard snapshot")
+  const outcomes = try Effect.try({
+    try: () => seasonOutcomes(leaderboardRaw, { model: exactModelKey, client: clientKey }),
+    catch: () => new Unreadable({ message: "The leaderboard snapshot is not in the expected shape." }),
+  })
+  const journal = readJournal("") catch effect () => try readJournal(`?snapshot=${Date.now()}`)
+  const tables: SeasonTable[] = []
+  for (const season of seasons) {
+    const published = try Effect.try({
+      try: () => revisionsToRead(season, revisionsRaw),
+      catch: () => new Unreadable({ message: `The published revisions for season ${season.id} are incomplete.` }),
+    })
+    const admissions: SeasonAdmission[] = []
+    for (const row of published) {
+      const receiptRaw = try fetchBounded(revisionReceiptPath(row), maxReceiptBytes, `Revision receipt for ${row.projectId}`)
+      admissions.push(
+        try Effect.tryPromise({
+          try: () => admissionOf(row, receiptRaw),
+          catch: () => new Unreadable({ message: `The revision receipt for ${row.projectId} could not be verified.` }),
+        }),
+      )
+    }
+    tables.push(
+      try Effect.try({
+        try: () => seasonTable({ season, admissions, index: journal.index, revisions: journal.revisions, outcomes }),
+        catch: () => new Unreadable({ message: `Season ${season.id} could not be computed.` }),
+      }),
+    )
+  }
+  return { tables } satisfies SeasonsBoard
+}

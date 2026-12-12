@@ -366,6 +366,48 @@ function wrapperOf(command: Word): Wrapper | undefined {
   return name === "su" ? SU : Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name] : undefined;
 }
 
+interface ShellOptions {
+  readonly offset: number;
+  readonly commandString: boolean;
+  readonly noexec: boolean;
+  readonly halt: boolean;
+  readonly gap: boolean;
+}
+
+/** @throws {never} */
+function shellOptions(words: ReadonlyArray<Word>, start: number): ShellOptions {
+  let offset = start;
+  let commandString = false;
+  let noexec = false;
+  let shortSeen = false;
+  for (;;) {
+    const option = words[offset];
+    if (option === undefined || (!option.value.startsWith("-") && !option.value.startsWith("+"))) break;
+    if (option.dynamic) return { offset, commandString, noexec, halt: true, gap: true };
+    offset += 1;
+    if (option.value === "--" || option.value === "-") break;
+    if (option.value === "+") {
+      shortSeen = true;
+      continue;
+    }
+    if (!shortSeen && /^(?:--version|--help)$/u.test(option.value)) return { offset, commandString, noexec, halt: true, gap: false };
+    if (!/^[-+][a-zA-Z]+$/u.test(option.value)) return { offset, commandString, noexec, halt: true, gap: true };
+    shortSeen = true;
+    const enabling = option.value[0] === "-";
+    for (const flag of option.value.slice(1)) {
+      if (flag === "c") commandString = true;
+      else if (flag === "n") noexec = enabling;
+      else if (flag === "o" || flag === "O") {
+        const argument = words[offset];
+        if (argument === undefined || argument.dynamic) return { offset, commandString, noexec, halt: true, gap: true };
+        offset += 1;
+        if (flag === "o" && argument.value === "noexec") noexec = enabling;
+      }
+    }
+  }
+  return { offset, commandString, noexec, halt: false, gap: false };
+}
+
 /** @throws {never} */
 export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: ReadonlyArray<CommandSource>): LocalHelpers {
   const byPath = new Map(files.map((file) => [file.path, file]));
@@ -561,43 +603,44 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         continue;
       }
       if (!command.dynamic && /^(?:(?:ba|da|k|z)?sh|node(?:js)?|python[0-9.]*|ruby|perl|php|source|\.)$/u.test(name)) {
-        const shell = /^(?:(?:ba|da|k|z)?sh|source|\.)$/u.test(name);
+        const shellCommand = /^(?:ba|da|k|z)?sh$/u.test(name);
+        if (shellCommand) {
+          const parsedOptions = shellOptions(words, offset);
+          if (parsedOptions.gap) missing(source.path);
+          else if (!parsedOptions.halt && !parsedOptions.noexec) {
+            const target = words[parsedOptions.offset];
+            if (parsedOptions.commandString) {
+              if (target && !target.dynamic && directory !== null) queue.push({ ...source, directory, text: target.value });
+              else missing(source.path);
+            } else if (target) include(target, true);
+            else if (stdinWords) missing(source.path);
+          }
+          continue;
+        }
+        const sourcing = name === "source" || name === ".";
         let inline = false;
         for (;;) {
           const option = words[offset];
           if (option === undefined || !option.value.startsWith("-")) break;
-          offset += 1;
-          if (option.value === "--") break;
-          if (/^(?:--version|--help)$/u.test(option.value)) {
-            inline = true;
-            break;
-          }
-          if (shell && /^-[^-]*n/u.test(option.value)) {
-            inline = true;
-            break;
-          }
-          if (/^-[^-]*c/u.test(option.value) && shell) {
-            const body = words[offset];
-            if (body && !body.dynamic && directory !== null) queue.push({ ...source, directory, text: body.value });
-            else missing(source.path);
-            inline = true;
-            break;
-          }
-          if (!shell && /^(?:-[empc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value)) {
-            inline = true;
-            break;
-          }
-          if (shell && (option.value === "-o" || option.value === "-O")) offset += 1;
-          else if (!(shell && /^-[a-zA-Z]+$/u.test(option.value))) {
+          if (option.dynamic) {
             missing(source.path);
             inline = true;
             break;
           }
+          offset += 1;
+          if (option.value === "--") break;
+          if (!sourcing && /^(?:-[empc]|--eval|--print|--version|-V|--help|-h)$/u.test(option.value)) {
+            inline = true;
+            break;
+          }
+          missing(source.path);
+          inline = true;
+          break;
         }
         const script = words[offset];
         if (!inline && script) {
-          include(script, shell);
-          if (name === "source" || name === ".") {
+          include(script, sourcing);
+          if (sourcing) {
             missing(source.path);
             directory = null;
           }

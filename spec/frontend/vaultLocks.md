@@ -48,7 +48,7 @@ pure def lockAdded(request: LockRequest): M::Amount = request.existing.foldl(M::
   M::addAmounts(total, if (not(month.open)) request.amount
     else if (M::compareAmounts(request.amount, month.amount) > 0) M::subtractAmounts(request.amount, month.amount) else M::zero))
 pure def lowersALock(request: LockRequest): bool =
-  not(MP::openAtMost(MP::PledgesRead({ openPledged: request.locked, pledges: request.existing }), request.amount))
+  not(MP::openAtMost(MP::PledgesRead({ openPledged: request.locked, pledges: request.existing, block: M::zero }), request.amount))
 pure def freeFundsCover(request: LockRequest): bool =
   M::compareAmounts(M::addAmounts(request.free, request.depositGross), M::addAmounts(request.locked, lockAdded(request))) >= 0
 pure def lockRefusal(request: LockRequest): LockRefusal =

@@ -1,0 +1,340 @@
+// spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/evaluationRun.md, "The proving-ground page counts each project's evaluation pull requests as merged, rejected or open"; spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { type Handler } from "@repo/platform/testing"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response as MiniflareResponse } from "miniflare"
+import { extraRouteHead, extraRouteOf } from "../src/app/extraRouteHead.ts"
+import { SITE_ORIGIN } from "../src/platform/site.ts"
+import { noticePresentation } from "../src/projections/notices.ts"
+import { loadProvingGround } from "../src/reads/provingGround.vibe"
+import { loadRecruitingDirectory } from "../src/reads/recruiting.vibe"
+import { loadSeasons } from "../src/reads/seasons.vibe"
+import { loadSponsorProgramme, loadSponsorProgrammes } from "../src/reads/sponsorProgrammes.vibe"
+
+function jsonResponse(body: unknown, status = 200): MiniflareResponse {
+  return new MiniflareResponse(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+const onSite = Layer.effect(HttpClient.HttpClient, effect {
+  const client = try HttpClient.HttpClient
+  return HttpClient.mapRequest(client, (request) => (request.url.startsWith("/") ? HttpClientRequest.prependUrl(request, SITE_ORIGIN) : request))
+})
+
+function provideFetch(handler: Handler) {
+  return Layer.provide(onSite, Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handler))))
+}
+
+const listed = {
+  runId: "run-1",
+  githubUserId: "42",
+  projectId: "alpha",
+  repository: "org/alpha",
+  pullRequestNodeId: "PR_1",
+  markRecordedAt: "2026-12-05T00:00:00.000Z",
+  openedRecordedAt: "2026-12-05T00:05:00.000Z",
+}
+
+describe("public extra routes and heads", () => {
+  it("recognizes /seasons, /proving-ground, /sponsor-programmes, /sponsor-programmes/:id, and /recruiting", () => {
+    assert.deepStrictEqual(extraRouteOf("/seasons"), { kind: "Seasons" })
+    assert.deepStrictEqual(extraRouteOf("/proving-ground"), { kind: "ProvingGround" })
+    assert.deepStrictEqual(extraRouteOf("/sponsor-programmes"), { kind: "SponsorProgrammes" })
+    assert.deepStrictEqual(extraRouteOf("/sponsor-programmes/prog-42"), { kind: "SponsorProgrammes", programmeId: "prog-42" })
+    assert.deepStrictEqual(extraRouteOf("/recruiting"), { kind: "Recruiting" })
+    assert.strictEqual(extraRouteOf("/sponsor-programmes/a/b"), undefined)
+    assert.strictEqual(extraRouteOf("/sponsors"), undefined)
+
+    assert.deepStrictEqual(extraRouteHead({ kind: "Seasons" }), {
+      title: "Seasons · Slop",
+      canonical: `${SITE_ORIGIN}/seasons`,
+    })
+    assert.deepStrictEqual(extraRouteHead({ kind: "ProvingGround" }), {
+      title: "Proving ground · Slop",
+      canonical: `${SITE_ORIGIN}/proving-ground`,
+    })
+    assert.deepStrictEqual(extraRouteHead({ kind: "SponsorProgrammes", programmeId: "prog-42" }), {
+      title: "Sponsor programme · Slop",
+      canonical: `${SITE_ORIGIN}/sponsor-programmes/prog-42`,
+    })
+    assert.deepStrictEqual(extraRouteHead({ kind: "Recruiting" }), {
+      title: "Recruiting directory · Slop",
+      canonical: `${SITE_ORIGIN}/recruiting`,
+    })
+  })
+})
+
+describe("public extra reads", () => {
+  it.effect("loadSeasons returns empty tables cleanly when seasons.json publishes seasons: []", () => Effect.provide(effect {
+    const result = try loadSeasons()
+    assert.deepStrictEqual(result, { tables: [] })
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/seasons.json") return jsonResponse({ schemaVersion: "1", seasons: [] })
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadSeasons rejects on unavailable seasons.json instead of returning empty tables", () => Effect.provide(effect {
+    const exit = try Effect.exit(loadSeasons())
+    assert.isTrue(Exit.isFailure(exit))
+  }, provideFetch(() => jsonResponse({ error: "unavailable" }, 503))))
+
+  it.effect("loadProvingGround lists opted-in projects, repositories, deduplicated evaluation counts, merge decisions, and review-fund payment terms", () => Effect.provide(effect {
+    const view = try loadProvingGround()
+    assert.strictEqual(view.feedAvailable, true)
+    assert.strictEqual(view.feedTruncated, false)
+    assert.strictEqual(view.totalEvaluationPullRequests, 4)
+    assert.strictEqual(view.totalEvaluationRuns, 2)
+    assert.deepStrictEqual(view.optedInProjects, [
+      {
+        id: "alpha",
+        slug: "alpha",
+        name: "Alpha",
+        repositories: ["org/alpha", "org/alpha-sdk"],
+        evaluationPullRequests: 4,
+        evaluationRuns: 2,
+        results: { merged: 1, rejected: 1, open: 2 },
+        paymentTerms: {
+          kind: "published",
+          funds: [
+            {
+              fundId: "rf-1",
+              sponsorName: "Eval Lab",
+              network: "base-mainnet",
+              assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              assetDecimals: 6,
+              feePerDecisionBase: "25000000",
+              maintainerCapBase: "500000000",
+              monthlyBudgetBase: "2000000000",
+              effectiveFromPeriod: "2026-12",
+            },
+          ],
+        },
+      },
+      {
+        id: "delta",
+        slug: "delta",
+        name: "Delta",
+        repositories: ["org/delta"],
+        evaluationPullRequests: 0,
+        evaluationRuns: 0,
+        results: { merged: 0, rejected: 0, open: 0 },
+        paymentTerms: { kind: "unavailable" },
+      },
+      {
+        id: "gamma",
+        slug: "gamma",
+        name: "Gamma",
+        repositories: ["org/gamma"],
+        evaluationPullRequests: 0,
+        evaluationRuns: 0,
+        results: { merged: 0, rejected: 0, open: 0 },
+        paymentTerms: { kind: "none" },
+      },
+    ])
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/projects") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projects: [
+          { id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }, { id: "org/alpha-sdk" }], slopbot: { evaluationRuns: true } },
+          { id: "beta", slug: "beta", name: "Beta", repositories: [{ id: "org/beta" }], slopbot: { evaluationRuns: false } },
+          { id: "gamma", slug: "gamma", name: "Gamma", repositories: [{ id: "org/gamma" }], slopbot: { evaluationRuns: true } },
+          { id: "delta", slug: "delta", name: "Delta", repositories: [{ id: "org/delta" }], slopbot: { evaluationRuns: true } },
+        ],
+      })
+    }
+    if (pathname === "/api/v1/evaluation-pull-requests") {
+      return jsonResponse({
+        evaluations: [
+          { ...listed, outcome: null },
+          { ...listed, runId: "run-2", openedRecordedAt: "2026-12-05T00:06:00.000Z", outcome: { outcome: "merged", at: "2026-12-06T00:00:00.000Z", mergeCommitSha: "a".repeat(40) } },
+          { ...listed, pullRequestNodeId: "PR_2", outcome: { outcome: "closed", at: "2026-12-06T00:00:00.000Z", mergeCommitSha: null } },
+          { ...listed, pullRequestNodeId: "PR_3", outcome: null },
+          { ...listed, pullRequestNodeId: "PR_4", outcome: null },
+        ],
+        nextCursor: null,
+      })
+    }
+    if (pathname === "/api/v1/payments/projects/alpha/review-funds") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projectId: "alpha",
+        funds: [
+          {
+            fund: {
+              fundId: "rf-1",
+              projectId: "alpha",
+              sponsorName: "Eval Lab",
+              network: "base-mainnet",
+              chain: "base",
+              vault: "0x1111111111111111111111111111111111111111",
+              assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+              assetDecimals: 6,
+              createdAt: "2026-12-01T00:00:00.000Z",
+            },
+            currentTerms: {
+              sequence: 1,
+              feePerDecisionBase: "25000000",
+              maintainerCapBase: "500000000",
+              monthlyBudgetBase: "2000000000",
+              effectiveFromPeriod: "2026-12",
+              createdAt: "2026-12-01T00:00:00.000Z",
+            },
+            months: [],
+          },
+        ],
+      })
+    }
+    if (pathname === "/api/v1/payments/projects/gamma/review-funds") {
+      return jsonResponse({ schemaVersion: "1", projectId: "gamma", funds: [] })
+    }
+    if (pathname === "/api/v1/payments/projects/delta/review-funds") {
+      return jsonResponse({ error: "unavailable" }, 503)
+    }
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadProvingGround marks feedAvailable false when the evaluation feed is unavailable", () => Effect.provide(effect {
+    const view = try loadProvingGround()
+    assert.strictEqual(view.feedAvailable, false)
+    assert.strictEqual(view.feedTruncated, false)
+    assert.strictEqual(view.optedInProjects.length, 1)
+    assert.deepStrictEqual(view.optedInProjects[0]?.paymentTerms, { kind: "none" })
+    assert.strictEqual(view.optedInProjects[0]?.results, null)
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/projects") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projects: [{ id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }], slopbot: { evaluationRuns: true } }],
+      })
+    }
+    if (pathname === "/api/v1/evaluation-pull-requests") return jsonResponse({ error: "unavailable" }, 503)
+    if (pathname === "/api/v1/payments/projects/alpha/review-funds") return jsonResponse({ schemaVersion: "1", projectId: "alpha", funds: [] })
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadProvingGround leaves a project's results unavailable when the feed answers without outcomes", () => Effect.provide(effect {
+    const view = try loadProvingGround()
+    assert.strictEqual(view.feedAvailable, true)
+    assert.strictEqual(view.optedInProjects[0]?.evaluationPullRequests, 1)
+    assert.strictEqual(view.optedInProjects[0]?.results, null)
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/projects") {
+      return jsonResponse({
+        schemaVersion: "1",
+        projects: [{ id: "alpha", slug: "alpha", name: "Alpha", repositories: [{ id: "org/alpha" }], slopbot: { evaluationRuns: true } }],
+      })
+    }
+    if (pathname === "/api/v1/evaluation-pull-requests") return jsonResponse({ evaluations: [listed], nextCursor: null })
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadSponsorProgrammes and loadSponsorProgramme handle empty lists, detail receipts, and 404", () => Effect.provide(effect {
+    const empty = try loadSponsorProgrammes()
+    assert.deepStrictEqual(empty, { programmes: [] })
+
+    const missing = try loadSponsorProgramme("missing")
+    assert.deepStrictEqual(missing, { kind: "notFound" })
+
+    const found = try loadSponsorProgramme("prog-1")
+    assert.strictEqual(found.kind, "found")
+    if (found.kind === "found") {
+      assert.strictEqual(found.detail.programme.sponsorName, "Acme")
+      assert.strictEqual(found.detail.receipts.length, 1)
+      assert.strictEqual(found.detail.intents.length, 0)
+    }
+  }, provideFetch((request) => {
+    const { pathname } = new URL(request.url)
+    if (pathname === "/api/v1/sponsor-programmes") return jsonResponse({ programmes: [] })
+    if (pathname === "/api/v1/sponsor-programmes/missing") return jsonResponse({ error: "not_found" }, 404)
+    if (pathname === "/api/v1/sponsor-programmes/prog-1") {
+      return jsonResponse({
+        programme: {
+          id: "prog-1",
+          projectId: "alpha",
+          sponsorGithubId: "101",
+          sponsorLogin: "acme",
+          sponsorName: "Acme",
+          sponsorWebsite: "https://acme.example",
+          startMonth: "2026-12",
+          months: 3,
+          monthlyBudgetMinor: "1000000000",
+          asset: "USDC",
+          network: "base",
+          rulesUrl: "https://acme.example/rules",
+          rulesSha256: "a".repeat(64),
+          termsVersion: "2026-12",
+          termsSha256: "b".repeat(64),
+          feeBasisPoints: 1000,
+          depositedMinor: "3000000000",
+          spentMinor: "1000000000",
+          reallocatedMinor: "0",
+          refundedMinor: "0",
+          availableMinor: "2000000000",
+          outOfRotation: false,
+          status: "active",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-02T00:00:00.000Z",
+        },
+        receipts: [
+          {
+            id: "rec-1",
+            programmeId: "prog-1",
+            kind: "deposit",
+            month: "2026-12",
+            amountMinor: "3000000000",
+            targetProjectId: null,
+            txHash: "0xabc",
+            note: "Initial deposit",
+            recordedAt: "2026-12-01T00:00:00.000Z",
+          },
+        ],
+        intents: [],
+      })
+    }
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+
+  it.effect("loadRecruitingDirectory returns opted-in members with query filtering and without exposing email fields", () => Effect.provide(effect {
+    const dir = try loadRecruitingDirectory({ language: "Rust", project: "alpha" })
+    assert.strictEqual(dir.members.length, 1)
+    assert.deepStrictEqual(dir.languages, ["TypeScript", "Rust"])
+    assert.deepStrictEqual(dir.projects, ["alpha"])
+    assert.strictEqual(dir.members[0]?.login, "alice")
+    assert.strictEqual("email" in (dir.members[0] as Record<string, unknown>), false)
+    assert.deepStrictEqual(
+      noticePresentation({
+        kind: "project_revision",
+        eventKey: "recruiting-intro:intro-1",
+        subject: "@acme-hiring · Acme",
+        actionPath: "/account#recruiting",
+      }),
+      { title: "Recruiting introduction from @acme-hiring · Acme", action: "Manage recruiting settings" },
+    )
+  }, provideFetch((request) => {
+    const url = new URL(request.url)
+    if (url.pathname === "/api/v1/recruiting/directory" && url.searchParams.get("language") === "Rust" && url.searchParams.get("project") === "alpha") {
+      return jsonResponse({
+        members: [
+          {
+            githubId: "42",
+            login: "alice",
+            languages: ["TypeScript", "Rust"],
+            projects: ["alpha"],
+            note: "Open to compiler roles",
+            optedInAt: "2026-12-05T00:00:00.000Z",
+          },
+        ],
+        languages: ["TypeScript", "Rust"],
+        projects: ["alpha"],
+      })
+    }
+    return jsonResponse({ error: "not_found" }, 404)
+  })))
+})

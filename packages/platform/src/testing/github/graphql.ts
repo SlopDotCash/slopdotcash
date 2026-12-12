@@ -1,6 +1,6 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import {
-  type Account, type Comment, type Commit, type GitHubWorld, type Issue, type Item, type Label, type Pull, type Repository, type Review,
+  type Account, type CheckRun, type Comment, type Commit, type CommitStatus, type GitHubWorld, type Issue, type Item, type Label, type Pull, type Repository, type Review,
   type TimelineEvent, blobSha, treeOf,
 } from "./world.ts";
 import { lineDiff, resolveRef } from "./rest.ts";
@@ -339,10 +339,15 @@ function itemObj(item: Item): Obj {
   return new Obj(item.kind === "pull" ? "PullRequest" : "Issue", item);
 }
 
-const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/giu;
+const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:([\w.-]+\/[\w.-]+)#|#)(\d+)\b/giu;
+
+function closedRefs(pull: Pull): Array<{ readonly repo: string | null; readonly number: number }> {
+  if (pull.baseRef !== pull.repository.defaultBranch) return [];
+  return [...pull.body.matchAll(closing)].map((found) => ({ repo: found[1] ?? null, number: Number(found[2]) }));
+}
 
 function closedNumbers(pull: Pull): number[] {
-  return [...pull.body.matchAll(closing)].map((found) => Number(found[1]));
+  return closedRefs(pull).filter((ref) => ref.repo === null || ref.repo.toLowerCase() === fullName(pull.repository).toLowerCase()).map((ref) => ref.number);
 }
 
 function eventType(event: string): string {
@@ -667,8 +672,94 @@ const types: Record<string, ObjectType> = {
       changedFilesIfAvailable: scalar("Int", ({ commit, repo }) => counts(repo, commit).changed),
       parents: { type: "CommitConnection", resolve: ({ commit, repo }, args) => connection("Commit", commit.parents.map((sha) => commitObj(repo, sha)), args) },
       author: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
+      authors: { type: "GitActorConnection", resolve: ({ commit }, args) => connection("GitActor", [new Obj("GitActor", commit)], args) },
       committer: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
       tree: { type: "Tree", resolve: ({ commit }) => new Obj("Tree", { commit, prefix: "" }) },
+      statusCheckRollup: {
+        type: "StatusCheckRollup",
+        resolve: ({ commit, repo }) => {
+          const runs = repo.checkRuns.filter((run) => run.headSha === commit.sha);
+          const statuses = repo.commitStatuses.filter((status) => status.sha === commit.sha);
+          return runs.length === 0 && statuses.length === 0 ? null : new Obj("StatusCheckRollup", { sha: commit.sha, repo, runs, statuses });
+        },
+      },
+      checkSuites: {
+        type: "CheckSuiteConnection",
+        resolve: ({ commit, repo }, args) => {
+          const runs = repo.checkRuns.filter((run) => run.headSha === commit.sha);
+          const suites = runs.length === 0 ? [] : [new Obj("CheckSuite", { sha: commit.sha, repo, runs })];
+          return connection("CheckSuite", suites, args);
+        },
+      },
+    }),
+  },
+  StatusCheckRollup: {
+    implements: ["Node"],
+    fields: fieldsOf<{ sha: string; repo: Repository; runs: ReadonlyArray<CheckRun>; statuses: ReadonlyArray<CommitStatus> }>({
+      id: scalar("ID", ({ sha, repo }) => `SCR_${repo.id}_${sha.slice(0, 12)}`),
+      state: scalar("StatusState", ({ runs, statuses }) => {
+        const failed = runs.some((run) => run.conclusion === "failure" || run.conclusion === "timed_out" || run.conclusion === "cancelled" || run.conclusion === "action_required")
+          || statuses.some((status) => status.state === "failure");
+        if (failed) return "FAILURE";
+        if (statuses.some((status) => status.state === "error")) return "ERROR";
+        const pending = runs.some((run) => run.status !== "completed") || statuses.some((status) => status.state === "pending");
+        if (pending) return "PENDING";
+        return "SUCCESS";
+      }),
+      contexts: {
+        type: "StatusCheckRollupContextConnection",
+        resolve: ({ repo, runs, statuses }, args) => {
+          const nodes = [
+            ...runs.map((run) => new Obj("CheckRun", { run, repo })),
+            ...statuses.map((status) => new Obj("StatusContext", { status })),
+          ];
+          return connection("StatusCheckRollupContext", nodes, args);
+        },
+      },
+    }),
+  },
+  CheckSuite: {
+    implements: ["Node"],
+    fields: fieldsOf<{ sha: string; repo: Repository; runs: ReadonlyArray<CheckRun> }>({
+      id: scalar("ID", ({ sha, repo }) => `CS_${repo.id}_${sha.slice(0, 12)}`),
+      status: scalar("CheckStatusState", ({ runs }) => (runs.every((run) => run.status === "completed") ? "COMPLETED" : "IN_PROGRESS")),
+      conclusion: scalar("CheckConclusionState", ({ runs }) => {
+        if (!runs.every((run) => run.status === "completed")) return null;
+        if (runs.some((run) => run.conclusion === "failure")) return "FAILURE";
+        if (runs.some((run) => run.conclusion === "timed_out")) return "TIMED_OUT";
+        if (runs.some((run) => run.conclusion === "action_required")) return "ACTION_REQUIRED";
+        if (runs.some((run) => run.conclusion === "cancelled")) return "CANCELLED";
+        return "SUCCESS";
+      }),
+      checkRuns: {
+        type: "CheckRunConnection",
+        resolve: ({ repo, runs }, args) => connection("CheckRun", runs.map((run) => new Obj("CheckRun", { run, repo })), args),
+      },
+    }),
+  },
+  CheckRun: {
+    implements: ["Node", "StatusCheckRollupContext"],
+    fields: fieldsOf<{ run: CheckRun; repo: Repository }>({
+      id: scalar("ID", ({ run }) => run.nodeId),
+      databaseId: scalar("Int", ({ run }) => run.id),
+      name: scalar("String", ({ run }) => run.name),
+      status: scalar("CheckStatusState", ({ run }) => run.status.toUpperCase()),
+      conclusion: scalar("CheckConclusionState", ({ run }) => run.conclusion?.toUpperCase() ?? null),
+      detailsUrl: scalar("URI", ({ run }) => run.detailsUrl),
+      url: scalar("URI", ({ run, repo }) => `${github}/${fullName(repo)}/runs/${run.id}`),
+      startedAt: scalar("DateTime", ({ run }) => run.startedAt),
+      completedAt: scalar("DateTime", ({ run }) => run.completedAt),
+    }),
+  },
+  StatusContext: {
+    implements: ["Node", "StatusCheckRollupContext"],
+    fields: fieldsOf<{ status: CommitStatus }>({
+      id: scalar("ID", ({ status }) => status.nodeId),
+      context: scalar("String", ({ status }) => status.context),
+      state: scalar("StatusState", ({ status }) => status.state.toUpperCase()),
+      description: scalar("String", ({ status }) => status.description),
+      targetUrl: scalar("URI", ({ status }) => status.targetUrl),
+      createdAt: scalar("DateTime", ({ status }) => status.createdAt),
     }),
   },
   GitActor: {
@@ -719,6 +810,23 @@ const types: Record<string, ObjectType> = {
         baseRefName: scalar("String", (pull) => pull.baseRef),
         baseRefOid: scalar("GitObjectID", (pull) => pull.baseSha),
         reviewDecision: scalar("PullRequestReviewDecision", reviewDecision),
+        mergeable: scalar("MergeableState", (pull) => (pull.mergeable === true ? "MERGEABLE" : pull.mergeable === false ? "CONFLICTING" : "UNKNOWN")),
+        mergeStateStatus: scalar("MergeStateStatus", (pull) => {
+          const raw = pull.mergeableState?.toUpperCase();
+          if (raw === "CLEAN" || raw === "DIRTY" || raw === "BLOCKED" || raw === "BEHIND" || raw === "UNSTABLE" || raw === "DRAFT" || raw === "HAS_HOOKS" || raw === "UNKNOWN") return raw;
+          if (pull.draft) return "DRAFT";
+          if (pull.mergeable === true) return "CLEAN";
+          if (pull.mergeable === false) return "DIRTY";
+          return "UNKNOWN";
+        }),
+        statusCheckRollup: {
+          type: "StatusCheckRollup",
+          resolve: (pull) => {
+            const runs = pull.repository.checkRuns.filter((run) => run.headSha === pull.headSha);
+            const statuses = pull.repository.commitStatuses.filter((status) => status.sha === pull.headSha);
+            return runs.length === 0 && statuses.length === 0 ? null : new Obj("StatusCheckRollup", { sha: pull.headSha, repo: pull.repository, runs, statuses });
+          },
+        },
         permalink: scalar("URI", (pull) => `${github}/${fullName(pull.repository)}/pull/${pull.number}`),
         files: { type: "PullRequestChangedFileConnection", resolve: (pull, args) => connection("PullRequestChangedFile", pull.files.map((file) => new Obj("PullRequestChangedFile", file)), args) },
         commits: { type: "PullRequestCommitConnection", resolve: (pull, args) => connection("PullRequestCommit", pull.commits.map((sha) => new Obj("PullRequestCommit", { sha, pull })), args) },
@@ -735,8 +843,9 @@ const types: Record<string, ObjectType> = {
         reviewThreads: { type: "PullRequestReviewThreadConnection", resolve: (pull, args) => connection("PullRequestReviewThread", pull.reviewComments.map((comment) => new Obj("PullRequestReviewThread", { comment, pull })), args) },
         closingIssuesReferences: {
           type: "IssueConnection",
-          resolve: (pull, args) => connection("Issue", closedNumbers(pull).flatMap((number) => {
-            const issue = pull.repository.items.get(number);
+          resolve: (pull, args, ctx) => connection("Issue", closedRefs(pull).flatMap((ref) => {
+            const repo = ref.repo === null ? pull.repository : ctx.world.findRepo(ref.repo);
+            const issue = repo?.items.get(ref.number);
             return issue?.kind === "issue" ? [itemObj(issue)] : [];
           }), args),
         },
@@ -884,9 +993,10 @@ const abstracts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   RequestedReviewer: {},
   IssueTimelineItems: {},
   PullRequestTimelineItems: {},
+  StatusCheckRollupContext: {},
 };
 
-for (const node of ["PullRequest", "Issue", "Label", "User", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestReviewThread", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems"]) {
+for (const node of ["PullRequest", "Issue", "Label", "User", "GitActor", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestReviewThread", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems", "CheckSuite", "CheckRun", "StatusCheckRollupContext"]) {
   types[`${node}Connection`] = connectionType(node);
   types[`${node}Edge`] = edgeType(node);
 }

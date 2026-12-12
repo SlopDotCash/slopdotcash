@@ -1,5 +1,41 @@
-// spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"
+// spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
 import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema AgentSkillPoolState = "funded" | "funding-unverified" | "external-prize" | "security-bounty-only"
+
+export schema AgentSkillPool {
+  readonly state: AgentSkillPoolState
+  readonly monthlyPool: boolean
+  readonly vaultFunded: boolean
+  readonly lockedByPledges: boolean
+  readonly securityBountyOpen: boolean
+  readonly currency: string | null
+  readonly monthlyCapMinor: string | null
+  readonly monthlyCapDisplay: string | null
+}
+
+export schema AgentSkillProject {
+  readonly id: string
+  readonly url: string
+  readonly repositories: ReadonlyArray<string>
+  readonly manifest: string
+  readonly wanted: string
+}
+
+export schema AgentSkillEntry {
+  readonly name: string
+  readonly type: "skill-md"
+  readonly description: string
+  readonly url: string
+  readonly digest: string
+  readonly project?: AgentSkillProject
+  readonly pool?: AgentSkillPool
+}
+
+export schema AgentSkillsIndex {
+  readonly $schema: string
+  readonly skills: ReadonlyArray<AgentSkillEntry>
+}
 
 export schema DiscoveryRow {
   readonly project_id: string
@@ -29,6 +65,8 @@ export const ProjectTerms = Schema.Struct({
 
 export const discoveryPath = "/.well-known/slop/projects.json"
 
+export const agentSkillsIndexPath = "/.well-known/agent-skills/index.json"
+
 const guideNames = ["skill.md", "mission.md", "codex.md", "claude.md", "claude-code.md", "cursor.md", "hermes.md", "manual.md", "skill-manifest.json"]
 
 export const artifactNames: ReadonlyArray<string> = [
@@ -44,6 +82,8 @@ export const artifactNames: ReadonlyArray<string> = [
 
 export const projectDiscovery = route({ method: "GET", path: discoveryPath, access: "public", limitKib: 1, request: undefined, answer: ProjectDiscovery, rejected: "not_found", cache: "no-store" })
 
+export const agentSkillsIndex = route({ method: "GET", path: agentSkillsIndexPath, access: "public", limitKib: 1, request: undefined, answer: AgentSkillsIndex, rejected: "not_found", cache: "no-store" })
+
 export const projectTerms = route({ method: "GET", path: "/projects/:id/terms.json", access: "public", limitKib: 1, request: undefined, answer: ProjectTerms, rejected: "not_found", cache: "no-store" })
 
-export const api: ReadonlyArray<AnyRoute> = [projectDiscovery, projectTerms]
+export const api: ReadonlyArray<AnyRoute> = [projectDiscovery, agentSkillsIndex, projectTerms]

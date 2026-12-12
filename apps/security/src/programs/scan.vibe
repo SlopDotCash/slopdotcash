@@ -1,4 +1,4 @@
-// spec/security/scanController.md, "A run dispatches only when every gate holds and otherwise skips"; spec/security/scanController.md, "The controller runs a pass only on the same commit or an unchanged earlier commit of its branch"; spec/security/admission.md, "Story: Review every acquired item before granting admission"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"
+// spec/security/scanController.md, "Story: Dispatch a scan only for the deployed release of the branch head"; spec/security/scanController.md, "A run dispatches only when every gate holds and otherwise skips"; spec/security/scanController.md, "The controller runs a pass only on the same commit or an unchanged earlier commit of its branch"; spec/security/admission.md, "Story: Review every acquired item before granting admission"; spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"
 import { webCrypto, ed25519KeyPair } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
 import { jsonVar } from "@repo/platform/config"
@@ -11,7 +11,7 @@ import { ScanAcquisition } from "../scanner/run/queue.vibe"
 import { ScanService, signedJson } from "../scanner/run/service.vibe"
 import { sandboxPath } from "../scanner/sandboxClient/client.vibe"
 import { GitHub, github } from "@repo/platform/github"
-import { runnerMayScan } from "../../gen/security__scanController.effect.vibe"
+import { type Controller, type Event as ControllerEvent, Machine as ControllerMachine, initial as controllerInitial, machineOver as controllerOver, runnerMayScan } from "../../gen/security__scanController.effect.vibe"
 import { scannerInputs } from "../scanner/inputs/list.vibe"
 import { type ComparedFile, runnerCompare } from "../scanner/inputs/paths.ts"
 import { protectedCheckout, secretVariable, variable } from "./checkout.vibe"
@@ -140,4 +140,25 @@ export effect function scan(args: ReadonlyArray<string>) {
     throw new ScanControllerFailed({ message: `Scanner controller failed at step ${try Ref.get(stage)} (${kind}); no source, provider response or credentials are logged.` })
   }
   if (!passSucceeded(outcome.value)) throw new ScanPassIncomplete({ message: "Scan pass incomplete; pending assessments stay queued." })
+}
+
+export effect function controllerRun(start: Controller = controllerInitial) {
+  const held = try Ref.make(start)
+  return try controllerOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export function controllerLayer(start: Controller = controllerInitial) {
+  return Layer.effect(ControllerMachine, controllerRun(start))
+}
+
+export effect function controllerSend(event: ControllerEvent) {
+  return try (try ControllerMachine).send(event)
+}
+
+export effect function controllerReceive(input: unknown) {
+  return try (try ControllerMachine).receive(input)
+}
+
+export effect function controllerState() {
+  return try (try ControllerMachine).get()
 }

@@ -12,7 +12,7 @@ import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
-import { CHAIN_NAMES, formatRewardMinor, type RewardAmountAsset } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, formatRewardMinor, type NamedRewardAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
@@ -27,28 +27,18 @@ import { OwnerVaultSetup } from "./VaultSetup.tsx";
 import { VaultTotals } from "./VaultTotals.tsx";
 
 export type EscrowFundingProps = {
-  /** The page's runtime, which knows the signed-in account. */
   runtime: PageRuntime;
-  /** The project whose vault this is. */
   project: FundingProject;
-  /** The public project page: the totals, what the free funds cover, a deposit for any wallet and who funded, with no owner actions or settings. */
   listing?: PublicListing;
-  /** This month's pool funding facts; a withdrawal must keep what they promise. Without them a monthly pool offers deposits only. */
   pool?: PoolFacts;
-  /** The project's vaults in the cached finalized pool-funding read, whose month locks the lock card and the withdrawal review use. */
   vaults?: ReadonlyArray<FundingVault>;
-  /** Reads pool funding again after a vault action changes its funds or locks. */
   reloadPool?: () => void;
-  /** Reads the project again once vault setup registered its vault, with the server's notice. */
   onVaultRegistered?: (notice: string | undefined) => void;
 };
 
 export type PublicListing = {
-  /** Whether the project is active; a paused project takes no deposits but still shows who funded. */
   active: boolean;
-  /** The asset the monthly amount is named in. */
-  rewardAsset?: RewardAmountAsset;
-  /** Whether payments run on a network. */
+  rewardAsset?: NamedRewardAsset;
   networkPays: (network: string) => boolean;
 };
 
@@ -58,7 +48,7 @@ function snapshotOf(snapshots: ReadonlyArray<Snapshot>, deployment: FundingDeplo
   return snapshots.find((shown) => shown.network === deployment.network && sameVault(deployment.network, shown.vault, deployment.vault));
 }
 
-/** How many whole months of the month's amount the free funds of the recorded vaults on paying networks cover. @throws {never} */
+/** @throws {never} */
 export function publicCoverage(project: FundingProject, snapshots: ReadonlyArray<Snapshot>, networkPays: (network: string) => boolean, period: Period): Coverage {
   const vaults = deploymentsOf(project)
     .filter((deployment) => networkPays(deployment.network))
@@ -70,14 +60,13 @@ export function publicCoverage(project: FundingProject, snapshots: ReadonlyArray
   return monthsCovered(project.reward.kind === "monthly-pool", toAmount(monthlyCapAt(project, period)), vaults);
 }
 
-/** "Covers 3 months", "Covers 1 month", "Covers less than one month", or nothing without coverage. @throws {never} */
+/** @throws {never} */
 export function coverageText(coverage: Coverage): string | undefined {
   if (coverage.tag === "NoCoverage") return undefined;
   const months = fromAmount(coverage.months);
   return months === 0n ? lessThanOneMonthText : `Covers ${months} ${months === 1n ? "month" : "months"}`;
 }
 
-/** "Funded by", read beside vault counters on record and again after a finalized deposit or a retry. */
 function PublicFunders({ projectId, revision }: { projectId: string; revision: number }) {
   const runtime = fundersRuntime(projectId);
   const read = useRead(runtime);
@@ -87,12 +76,11 @@ function PublicFunders({ projectId, revision }: { projectId: string; revision: n
   return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
-/** The finalized totals of each vault, refreshed when they turn stale, with the last ones kept in view while a refresh runs. */
-function FundingTotals({ runtime, projectId }: { runtime: TotalsRuntime; projectId: string }) {
+function FundingTotals({ runtime, projectId, asset }: { runtime: TotalsRuntime; projectId: string; asset?: NamedRewardAsset }) {
   const read = useRead(runtime);
   const totals = useTotals(runtime, projectId);
   const status = read.state?.status ?? "Loading";
-  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} />);
+  const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} asset={asset} />);
   const empty = !rows?.length;
   if (status === "Loading" && empty) return <Skeleton shape="metrics" label="Loading vault totals" />;
   const pending = (
@@ -128,7 +116,6 @@ type DeploymentProps = {
   onLocked: () => void;
 };
 
-/** One registered vault's wallet actions, with its month lock card sharing the wallet connected there. */
 function DeploymentFunding({ project, deployment, period, now, account, githubId, loginHref, pool, row, totals, onFinalized, onLocked }: DeploymentProps) {
   const [wallet, setWallet] = useState<Connection>();
   const monthlyPool = project.reward.kind === "monthly-pool";
@@ -179,7 +166,6 @@ function VaultSteps({ chain, created, deposited }: { chain: string | undefined; 
   );
 }
 
-/** A project's vault: its finalized totals for everyone and, for a signed-in person, the wallet actions on it. */
 export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadPool, onVaultRegistered }: EscrowFundingProps) {
   const deployments = deploymentsOf(project);
   const totals = totalsRuntime(project.id);
@@ -235,7 +221,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
       ) : (
         <>
           {registrationNotice ? <Alert variant="info">{registrationNotice}</Alert> : null}
-          <FundingTotals runtime={totals} projectId={project.id} />
+          <FundingTotals runtime={totals} projectId={project.id} asset={listing?.rewardAsset} />
           {listing !== undefined && covered !== undefined ? (
             <p className="text-sm text-muted-foreground">
               {covered} at {formatRewardMinor(monthlyCapAt(project, now), listing.rewardAsset)} a month

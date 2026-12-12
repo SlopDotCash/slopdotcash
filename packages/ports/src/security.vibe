@@ -52,7 +52,7 @@ export service Clearance {
   of(pin: ClearancePin): ClearanceRead!ReadFailure
 }
 
-export schema AwardSplit = "StandardSplit" | "FullAward"
+export schema AwardSplit = "StandardSplit" | "FeeOnTop" | "FullAward"
 
 export interface ApprovedAward {
   readonly caseId: string
@@ -121,6 +121,7 @@ export error ProgramRefused {
 
 export service SecurityProgramPublication {
   publish(change: ProgramChange): ProgramPublished!(ProgramRefused | ReadFailure)
+  keepsFeeMode(change: { readonly projectId: string; readonly next: unknown }): void!(ProgramRefused | ReadFailure)
 }
 
 export interface ProgramAsset {

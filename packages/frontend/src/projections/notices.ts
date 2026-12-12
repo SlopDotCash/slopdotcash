@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
 import type { EmailDelivery, InboxNotice, NotificationKind } from "@repo/operations/client";
 
 export interface NoticePresentation {
@@ -26,6 +26,7 @@ const appeal = (dispute: string, contribution: string) => (n: Notice) =>
   n.eventKey.startsWith(disputeKey) ? present(dispute, "Open Points review") : present(contribution, "Open appeal on GitHub");
 
 function projectRevision(n: Notice): NoticePresentation {
+  if (n.eventKey.startsWith("recruiting-intro:")) return present(`Recruiting introduction from ${n.subject}`, "Manage recruiting settings");
   if (n.eventKey.startsWith("security-queue:")) return present(`${n.subject} reports are waiting`, "Open Inbox");
   if (n.eventKey.startsWith("backlog-rule:")) {
     return present(n.eventKey.includes(":out:") ? `${n.subject} is out of rotation` : `${n.subject}: backlog notice`, "Open settings");
@@ -40,7 +41,7 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   project_scan_failed: (n) => present(`${n.subject} scan failed`, "Open project"),
   project_installation_lost: (n) => present(`${n.subject}: reinstall Slopbot`, "Open project"),
   project_revision: projectRevision,
-  award_reserved: (n) => present(`${n.subject} award reserved`, "Open payouts"),
+  award_reserved: (n) => present(n.eventKey.startsWith("award-unclaimed:") ? `${n.subject} award waiting for you` : `${n.subject} award reserved`, "Open payouts"),
   payment_paid: (n) => present(`${n.subject} payment paid`, "Open payouts"),
   payout_held: (n) => present(`${n.subject} payout held`, "Open payouts"),
   wallet_changed: (n) => present(`${n.subject} wallet added`, "Review wallets"),

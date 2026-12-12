@@ -25,12 +25,12 @@ import { type ReleaseCall, ReserveReleases } from "../src/reserveRelease/routes.
 import { type AttesterObjectEnv, attesterRoutes } from "../src/signer/attesterRoutes.vibe"
 import { parseBaseUnits } from "../src/kernels/amounts.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
-import { PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
+import { payoutFeeBasisPoints, withdrawalFeeBasisPoints } from "../gen/settlement__money.ts"
 import { createJournal, journaled } from "../src/journal/journal.vibe"
 import { MonthlyFacts, awardSource, executionSnapshot } from "../src/monthly/store.vibe"
 import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, prepareRelease } from "../src/reserveRelease/release.vibe"
-import { AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
-import { publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
+import { AttemptHeld, AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
+import { MonthlyRefused, publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
 import { releaseApprover } from "../src/signer/reserveRelease.vibe"
 import { SolanaAttesterConfig, solanaAttesterConfig } from "../src/signer/solana.vibe"
 import type { EvmDeployment } from "../src/vault/policy.vibe"
@@ -207,6 +207,26 @@ effect function published(stack: "test" | "production", now: number, standing: S
   }
 }
 
+effect function publishedFailure(now: number) {
+  provide try attesterLayer("production", now) {
+    try createJournal()
+    return try publishMonthlyAuthorizations(new Set([network]), now, {
+      EvmV2: () => effect { throw new MonthlyRefused({ reason: "Monthly freeze time is malformed" }) },
+      SolanaV3: attestSolanaMonth,
+    })
+  }
+}
+
+effect function publishedHeldFailure(now: number) {
+  provide try attesterLayer("production", now) {
+    try createJournal()
+    return try publishMonthlyAuthorizations(new Set([network]), now, {
+      EvmV2: () => effect { throw new AttemptHeld({ reason: "Signed EVM gas envelope unavailable" }) },
+      SolanaV3: attestSolanaMonth,
+    })
+  }
+}
+
 schema AttemptRow { readonly source_sequence: string; readonly authorization: string }
 schema SignedAttempt {
   readonly plan: { readonly messageHex: string; readonly allocationRoot: string; readonly evmReservation: { readonly allocationDigest: string; readonly allocationRoot: string; readonly wholeGross: string; readonly remainingGross: string; readonly count: number; readonly sourceSequence: string } }
@@ -371,7 +391,7 @@ function registryManifestOf(reserve: Reserved, deployment: EvmDeployment): Regis
     bindingDelaySeconds: deployment.bindingDelaySeconds, rotationDelaySeconds: null, factory: deployment.factory, factoryCodeSha256: deployment.factoryCodeSha256, registrar: deployment.registrar,
     ...evmUpgrade === undefined ? {} : { evmUpgrade: { authority: evmUpgrade.authority, vaultImplementation: evmUpgrade.vaultImplementation, vaultImplementationCodeSha256: evmUpgrade.vaultImplementationCodeSha256, factoryImplementation: evmUpgrade.factoryImplementation, factoryImplementationCodeSha256: evmUpgrade.factoryImplementationCodeSha256 } },
   }
-  const manifest = JSON.stringify({ id: reserve.projectId, escrow: { schemaVersion: "1", effectiveCycle: period, chain: "base", feeBasisPoints: PAYOUT_FEE_BASIS_POINTS, withdrawalFeeBasisPoints: WITHDRAWAL_FEE_BASIS_POINTS, feeMode: "deduct-from-gross", deployments: [entry] } })
+  const manifest = JSON.stringify({ id: reserve.projectId, escrow: { schemaVersion: "1", effectiveCycle: period, chain: "base", feeBasisPoints: payoutFeeBasisPoints, withdrawalFeeBasisPoints, feeMode: "deduct-from-gross", deployments: [entry] } })
   return { projectId: reserve.projectId, active: true, revision: 1, manifest, manifestSha256: releaseManifestSha256, updatedAt: "2026-12-04T00:00:00.000Z" }
 }
 
@@ -406,7 +426,39 @@ effect function posted(handler: WebHandler, path: string, body: string) {
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`The attester signs a month once, replays the same signature, appends a V2 attempt after a source change and stops at admission (spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project")`, () => effect {
+  it.effect(`A monthly candidate failure report keeps the refusal reason (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")`, () => effect {
+    const now = opensAt + 3600
+    const report = try publishedFailure(now)
+    try Effect.try(() => assert.deepStrictEqual({
+      reached: report.failures.length === 1 && report.failures[0]?.startsWith(`${projectId}/${period}/${network} failed: MonthlyRefused`),
+      reasonKept: report.failures[0]?.includes("Monthly freeze time is malformed"),
+      published: report.published,
+      refused: report.refused,
+    }, {
+      reached: true,
+      reasonKept: true,
+      published: [],
+      refused: [],
+    }))
+  })
+
+  it.effect(`A monthly candidate failure report keeps the held-attempt reason (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")`, () => effect {
+    const now = opensAt + 3600
+    const report = try publishedHeldFailure(now)
+    try Effect.try(() => assert.deepStrictEqual({
+      reached: report.failures.length === 1 && report.failures[0]?.startsWith(`${projectId}/${period}/${network} failed: AttemptHeld`),
+      reasonKept: report.failures[0]?.includes("Signed EVM gas envelope unavailable"),
+      published: report.published,
+      refused: report.refused,
+    }, {
+      reached: true,
+      reasonKept: true,
+      published: [],
+      refused: [],
+    }))
+  })
+
+  it.effect(`The attester signs a month once, replays the same signature, appends a same-root attempt after an unrelated award, appends a V2 attempt after a source change and stops at admission (spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"; spec/settlement/monthPledges.md, "Only a stored pledge above zero in the vault that pays the month counts, and never for a retired project")`, () => effect {
     const { escrow, vault, sources } = try Bench
     const now = opensAt + 3600
     const refusedStack = try published("test", now)
@@ -416,6 +468,13 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     try finalize(escrow)
     const replayed = try published("production", now + 60)
     const afterReplay = try attempts()
+    const unrelatedDigest = bytes32(`0x${"7".repeat(64)}`)
+    if (unrelatedDigest === undefined) return try die(new Error("the unrelated source is not a digest"))
+    const unrelatedAward = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id: awardId(escrow.chainId, vault, unrelatedDigest), actor: 999n, gross: 1_000_000n, sourceDigest: unrelatedDigest }))
+    try promise(() => escrow.send(escrow.roles.owner.address, vault, unrelatedAward))
+    try finalize(escrow)
+    const sameRoot = try published("production", now + 90)
+    const sameRootAttempts = try attempts()
     const handSource = bytes32(`0x${sources[0] ?? ""}`)
     if (handSource === undefined) return try die(new Error("the first source is not a digest"))
     const award = try Effect.try(() => commitAwardCalldata({ purpose: "OrdinaryPurpose", id: awardId(escrow.chainId, vault, handSource), actor: 101n, gross: 3_000_000n, sourceDigest: handSource }))
@@ -424,9 +483,9 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const reattested = try published("production", now + 120, { restricted: true })
     const appended = try attempts()
     const retired = try published("production", now + 150, { restricted: true, retired: true })
-    const latest = appended[1]
+    const latest = appended[2]
     const reservation = latest === undefined ? undefined : reservationOf(latest)
-    if (latest === undefined || reservation === undefined) return try die(new Error("no second attempt was published"))
+    if (latest === undefined || reservation === undefined) return try die(new Error("no third attempt was published"))
     const admission = try Effect.try(() => reserveMonthlyCalldata(NOVEMBER_2026, reservation, `0x${latest.signatureHex}` as Hex))
     try promise(() => escrow.send(escrow.roles.donor.address, vault, admission))
     try finalize(escrow)
@@ -443,6 +502,10 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       replayed: replayed.published,
       replaySignature: afterReplay[0]?.signatureHex === signedOnce[0]?.signatureHex,
       journalled: journalledSignature === signedOnce[0]?.signatureHex,
+      sameRoot: sameRoot.published,
+      sameRootLeaves: sameRootAttempts.map((attempt) => [attempt.plan.evmReservation.count, attempt.plan.evmReservation.remainingGross]),
+      sameRootShared: sameRootAttempts[0]?.plan.allocationRoot === sameRootAttempts[1]?.plan.allocationRoot,
+      sameRootFresh: sameRootAttempts[0]?.signatureHex !== sameRootAttempts[1]?.signatureHex,
       reattested: reattested.published,
       retired: [retired.published, retired.refused],
       appended: appended.map((attempt) => [attempt.plan.evmReservation.count, attempt.plan.evmReservation.remainingGross]),
@@ -457,13 +520,17 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       replayed: [],
       replaySignature: true,
       journalled: true,
+      sameRoot: [`${projectId}/${period}/${network}`],
+      sameRootLeaves: [[2, "5000000"], [2, "5000000"]],
+      sameRootShared: true,
+      sameRootFresh: true,
       reattested: [`${projectId}/${period}/${network}`],
       retired: [[], [`${projectId}/${period}/${network} refused: project_restricted`]],
-      appended: [[2, "5000000"], [1, "2000000"]],
+      appended: [[2, "5000000"], [2, "5000000"], [1, "2000000"]],
       firstKept: true,
       admitted: [[], []],
-      afterAdmission: 2,
-      signers: [authority, authority],
+      afterAdmission: 3,
+      signers: [authority, authority, authority],
     }))
   })
 

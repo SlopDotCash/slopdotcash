@@ -60,8 +60,8 @@
   "files": [
     "dist",
     ".agents/skills",
-    "vibestack/reference/typereferences.md",
     ".agents/claude-settings.json",
+    ".agents/hooks.json",
     "README.md",
     "AGENTS.md",
     "SPEC.md",
@@ -124,38 +124,57 @@
   "packageManager": "pnpm@10.24.0",
   "exports": {
     "./alchemy": "./vibestack/alchemy.ts",
+    "./emulate": "./vibestack/emulate/index.ts",
+    "./qa": "./vibestack/qa/index.ts",
     "./chromium": "./vibestack/chromium.ts",
     "./config": "./vibestack/config.ts",
     "./formal": "./vibestack/formal.ts",
     "./testing": "./vibestack/testing/index.ts",
     "./testing/vitest": "./vibestack/testing/vitest.ts",
     "./testing/generate": "./vibestack/testing/generate.ts",
+    "./testing/plain-properties": "./vibestack/testing/plain-properties.ts",
     "./stories": "./vibestack/stories/meta.ts",
     "./stories/storybook": "./vibestack/stories/storybook.ts",
     "./design/eslint": "./vibestack/design/eslint.ts",
     "./design/project": "./vibestack/design/project.ts",
     "./eslint": "./vibestack/eslint.ts",
+    "./remote-cache": "./vibestack/remote-cache.ts",
     "./vite": "./vibestack/vite.ts",
     "./package.json": "./package.json",
+    "./util": "./vibestack/util.ts",
+    "./review": "./vibestack/review.ts",
+    "./parse": "./vibestack/parse.ts",
+    "./testing/check": "./vibestack/testing/check.ts",
     "./design/tokens": "./vibestack/design/tokens.ts"
   },
   "publishConfig": {
     "exports": {
       "./alchemy": "./dist/alchemy.js",
+      "./emulate": "./dist/emulate/index.js",
+      "./qa": "./dist/qa/index.js",
       "./chromium": "./dist/chromium.js",
       "./config": "./dist/config.js",
       "./formal": "./dist/formal.js",
       "./testing": "./dist/testing/index.js",
       "./testing/vitest": "./dist/testing/vitest.js",
       "./testing/generate": "./dist/testing/generate.js",
+      "./testing/plain-properties": "./dist/testing/plain-properties.js",
       "./stories": "./dist/stories/meta.js",
       "./stories/storybook": "./dist/stories/storybook.js",
       "./design/eslint": "./dist/design/eslint.js",
       "./design/project": "./dist/design/project.js",
       "./eslint": "./dist/eslint.js",
+      "./remote-cache": "./dist/remote-cache.js",
       "./vite": "./dist/vite.js",
       "./package.json": "./package.json",
+      "./util": "./dist/util.js",
+      "./review": "./dist/review.js",
+      "./parse": "./dist/parse.js",
+      "./testing/check": "./dist/testing/check.js",
       "./design/tokens": "./dist/design/tokens.js"
     }
-  }
+  },
+  "testReads": [
+    "packages/design-system/design.md"
+  ]
 }

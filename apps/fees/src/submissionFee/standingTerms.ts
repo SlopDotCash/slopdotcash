@@ -1,12 +1,23 @@
 // spec/fees/submissionFeeStandingDeposits.md, "A standing deposit pays its row only as burned SLOP on the standing ledger"; spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { burnAddress, tokenKind } from "../../gen/backend__submissionFeeTerms.ts";
+import type { DepositState, ItemOutcome, Judgement, PaidBy } from "../../gen/fees__submissionFeeDeposits.ts";
+import {
+  type StandingRefusal,
+  standingDepositContract,
+  standingDepositLedger,
+  standingDepositNetwork,
+  standingDepositStartBlock,
+  standingDepositUsdMinor,
+  standingDepositVerdict,
+  standingResolveAction as generatedStandingResolveAction,
+} from "../../gen/fees__submissionFeeStandingDeposits.ts";
 
-export const STANDING_DEPOSIT_NETWORK = "robinhood-mainnet";
-export const STANDING_DEPOSIT_LEDGER = "robinhood-standing";
-export const STANDING_DEPOSIT_CONTRACT = "0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993";
-export const STANDING_DEPOSIT_START_BLOCK = 122128533;
-export const STANDING_DEPOSIT_USD_MINOR = "10000000";
+export const STANDING_DEPOSIT_NETWORK = standingDepositNetwork;
+export const STANDING_DEPOSIT_LEDGER = standingDepositLedger;
+export const STANDING_DEPOSIT_CONTRACT = standingDepositContract;
+export const STANDING_DEPOSIT_START_BLOCK = standingDepositStartBlock;
+export const STANDING_DEPOSIT_USD_MINOR = String(standingDepositUsdMinor);
 export const STANDING_DEPOSIT_COVER_LIMIT = 50;
 
 const SLOP_DECIMALS = 18n;
@@ -96,6 +107,35 @@ export function standingDepositDeployed(
   return typeof contract === "string" && ADDRESS_PATTERN.test(contract) && typeof startBlock === "number" && Number.isSafeInteger(startBlock) && startBlock >= 0;
 }
 
+const refusalReasons: Readonly<Record<Exclude<StandingRefusal, "StandingNoRefusal">, StandingDepositRefusal>> = {
+  StandingTokenNotAccepted: "token_not_accepted",
+  StandingWrongLedger: "standing_wrong_ledger",
+  StandingTokenNotSlop: "standing_token_not_slop",
+  StandingWrongKeptTo: "wrong_kept_to",
+  StandingUnknownItem: "unknown_item",
+  StandingCancelled: "standing_cancelled",
+  StandingAmountInvalid: "standing_amount_invalid",
+  StandingAmountBelowDue: "amount_below_due",
+  StandingAlreadyPaid: "item_already_paid",
+  StandingAlreadyDecided: "item_already_decided",
+};
+
+const depositStates: Readonly<Record<string, DepositState>> = {
+  open: "Open",
+  refund_due: "RefundDue",
+  kept_due: "KeptDue",
+  refunded: "Refunded",
+  kept: "Kept",
+  reclaimed: "Reclaimed",
+};
+
+const itemOutcomes: Readonly<Record<string, ItemOutcome>> = {
+  refund_due: "RefundDueOutcome",
+  kept_due: "KeptDueOutcome",
+  refunded: "RefundedOutcome",
+  kept: "KeptOutcome",
+};
+
 /** @throws {never} */
 export function standingDepositCounts(
   network: string,
@@ -107,22 +147,25 @@ export function standingDepositCounts(
   },
   row: StandingRow | null,
 ): { readonly accepted: true; readonly due: string } | { readonly accepted: false; readonly reason: StandingDepositRefusal } {
-  const refuse = (reason: StandingDepositRefusal) => ({ accepted: false, reason }) as const;
   const kind = tokenKind(chainOf(network), deposit.token.toLowerCase());
-  if (kind === "NoToken") return refuse("token_not_accepted");
-  if (network !== STANDING_DEPOSIT_LEDGER) return refuse("standing_wrong_ledger");
-  if (kind !== "SlopToken") return refuse("standing_token_not_slop");
-  if (!sameAddress(deposit.keptTo, burnAddress)) return refuse("wrong_kept_to");
-  if (row === null) return refuse("unknown_item");
-  if (row.cancelledAt !== null) return refuse("standing_cancelled");
-  if (!AMOUNT_PATTERN.test(row.slopAmount) || BigInt(row.slopAmount) <= 0n) return refuse("standing_amount_invalid");
-  if (!AMOUNT_PATTERN.test(deposit.amount)) return refuse("amount_below_due");
-  const due = BigInt(row.slopAmount);
-  if (BigInt(deposit.amount) < due) return refuse("amount_below_due");
-  const paidBy = row.paidDepositId;
-  const own = paidBy !== null && row.paidNetwork === network && paidBy === deposit.depositId;
-  if (!own && paidBy !== null) return refuse("item_already_paid");
-  if (!own && row.outcome !== null) return refuse("item_already_decided");
+  const amountValid = row !== null && AMOUNT_PATTERN.test(row.slopAmount) && BigInt(row.slopAmount) > 0n;
+  const due = amountValid && row !== null ? BigInt(row.slopAmount) : 0n;
+  const paidAtLeastDue = amountValid && AMOUNT_PATTERN.test(deposit.amount) && BigInt(deposit.amount) >= due;
+  const paidBy: PaidBy = row === null || row.paidDepositId === null
+    ? "Unpaid"
+    : row.paidNetwork === network && row.paidDepositId === deposit.depositId ? "ThisDeposit" : "OtherDeposit";
+  const verdict = standingDepositVerdict({
+    kind,
+    standingLedger: network === STANDING_DEPOSIT_LEDGER,
+    keptToBurn: sameAddress(deposit.keptTo, burnAddress),
+    rowKnown: row !== null,
+    cancelled: row !== null && row.cancelledAt !== null,
+    amountValid,
+    paidAtLeastDue,
+    paidBy,
+    decided: row !== null && row.outcome !== null,
+  });
+  if (verdict !== "StandingNoRefusal") return { accepted: false, reason: refusalReasons[verdict] };
   return { accepted: true, due: due.toString() };
 }
 
@@ -139,14 +182,25 @@ export function standingResolveAction(
   },
   row: StandingRow | null,
 ): "refund" | "keep" | null {
-  if (deposit.finalizedAt === null) return null;
-  if (deposit.state !== "open" && deposit.state !== "refund_due" && deposit.state !== "kept_due") return null;
+  const depositState = depositStates[deposit.state];
+  if (depositState === undefined) return null;
   const kind = tokenKind(chainOf(network), deposit.token.toLowerCase());
-  if (kind === "NoToken") return null;
-  if (deposit.accepted === 0) return "refund";
-  if (deposit.accepted !== 1) return null;
-  if (row === null || row.paidNetwork !== network || row.paidDepositId !== deposit.depositId) return null;
-  if (row.outcome === "refund_due") return "refund";
-  if (row.outcome === "kept_due" && network === STANDING_DEPOSIT_LEDGER && kind === "SlopToken" && sameAddress(deposit.keptTo, burnAddress)) return "keep";
+  const judgement: Judgement = deposit.accepted === 1 ? "Accepted" : deposit.accepted === 0 ? "Refused" : "Unjudged";
+  const paidByThis = row !== null && row.paidNetwork === network && row.paidDepositId === deposit.depositId;
+  const itemOutcome: ItemOutcome = row !== null && row.outcome !== null ? itemOutcomes[row.outcome] ?? "Undecided" : "Undecided";
+  const action = generatedStandingResolveAction({
+    resolveFacts: {
+      finalized: deposit.finalizedAt !== null,
+      depositState,
+      kind,
+      judgement,
+      paidByThis,
+      itemOutcome,
+    },
+    standingLedger: network === STANDING_DEPOSIT_LEDGER,
+    keptToBurn: sameAddress(deposit.keptTo, burnAddress),
+  });
+  if (action === "Refund") return "refund";
+  if (action === "Keep") return "keep";
   return null;
 }

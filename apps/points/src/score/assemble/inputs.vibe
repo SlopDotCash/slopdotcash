@@ -1,4 +1,5 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/modelAttribution.md, "Attribution never changes Points, rank, share or payment"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/authorship.md, "A branch its merger rewrote keeps the pull request author's credit"
+import { evaluationTiming } from "@repo/contributor/client"
 import { millisOf } from "@repo/platform/clock"
 import { RegistryManifests } from "@repo/ports/backend"
 import type { RetainedCommitCredit } from "@repo/ports/points"
@@ -11,6 +12,7 @@ import type { IssueRecord, PullRequestRecord, ReviewRecord } from "../../collect
 import type { MergedOutcome, OutcomeCommit, Review as WireReview } from "../../collect/merged/wire.vibe"
 import { AssemblyRefused, type Collection } from "../../collect/run/pipeline.vibe"
 import type { Qualification } from "../../collect/feeds/traces.vibe"
+import { type EvaluationPull, evaluationFeedRequired } from "../../collect/feeds/evaluationRuns.vibe"
 import { type Admitted, admitManifests } from "../../evaluations/manifests.vibe"
 import { repositoriesOf } from "../../journal/build.vibe"
 import { qualifiesResolvedIssue, valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
@@ -20,8 +22,9 @@ import { type AttributionContext, type AttributionOptions, assessModelAttributio
 import { currentFinalizedIndex } from "../attribution/finalizedTraces.vibe"
 import { scoreRatifications } from "../attribution/ratifications.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attribution/reviewRecords.vibe"
-import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
+import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, DirectCommitSource, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
 import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
+import { parseDirectCommitWorkUnitRecord, verifiedCoAuthors } from "../merges.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
 import { assemblyHeldIds } from "./holds.vibe"
 import { creditedCommitAuthor, rewrittenBy } from "../../../gen/points__authorship.effect.vibe"
@@ -40,6 +43,10 @@ export interface CoverageSource {
   readonly url: string
   readonly acceptedAt: string
   readonly merged: MergedPull | undefined
+  readonly author: Actor | null
+  readonly closedBy?: Actor | null
+  readonly reviews: ReadonlyArray<Review>
+  readonly externalPrize: boolean
 }
 
 export interface AttributionSources {
@@ -116,6 +123,7 @@ export interface TracedPull {
   readonly author: Actor | null
   readonly repository: string
   readonly project: string
+  readonly headSha: string
 }
 
 const doublingFeedMissing = "Merged work from December 2026 needs the complete trace qualification feed"
@@ -123,12 +131,66 @@ const doublingFeedMissing = "Merged work from December 2026 needs the complete t
 effect function traceBindings(collection: Collection) {
   const qualifications = collection.traceQualifications
   if (qualifications === undefined) {
-    if (collection.work.outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs)) throw new AssemblyRefused({ message: doublingFeedMissing })
+    const hasDecDirect = (collection.directCommitRecords ?? []).some((row) =>
+      parseDirectCommitWorkUnitRecord(row).some((unit) => millisOf(unit.occurredAt) >= traceDoublingFromMs),
+    )
+    if (collection.work.outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs) || hasDecDirect) throw new AssemblyRefused({ message: doublingFeedMissing })
     return new Map<string, ReadonlyArray<Qualification>>()
   }
   const byPull = new Map<string, Qualification[]>()
   for (const row of qualifications) byPull.set(row.pullRequestNodeId, [...byPull.get(row.pullRequestNodeId) ?? [], row])
   return byPull
+}
+
+const evaluationFeedMissing = "Accepted or closed sources from December 2026 need the complete evaluation pull request feed"
+
+function evaluationKey(pullRequestNodeId: string, githubUserId: string, projectId: string) {
+  return `${pullRequestNodeId}\u0000${githubUserId}\u0000${projectId}`
+}
+
+effect function evaluationEvidence(collection: Collection) {
+  const listed = collection.evaluationPulls
+  if (listed === undefined && evaluationFeedRequired(collection.work, collection.valueContextPullRequests)) throw new AssemblyRefused({ message: evaluationFeedMissing })
+  return evaluationEvidenceOf(listed ?? [])
+}
+
+export function evaluationEvidenceOf(listed: ReadonlyArray<EvaluationPull>): ReadonlyMap<string, ReadonlyArray<EvaluationPull>> {
+  const byPull = new Map<string, EvaluationPull[]>()
+  for (const row of listed) {
+    const key = evaluationKey(row.pullRequestNodeId, row.githubUserId, row.projectId)
+    const previous = byPull.get(key)
+    if (previous === undefined) byPull.set(key, [row])
+    else previous.push(row)
+  }
+  return byPull
+}
+
+interface EvaluationSource {
+  readonly id: string
+  readonly author: Actor | null
+  readonly project: string
+  readonly createdAt: string
+  readonly endedAt: string
+}
+
+export function evaluationOf(pull: EvaluationSource, evidence: ReadonlyMap<string, ReadonlyArray<EvaluationPull>>): boolean {
+  const author = pull.author
+  if (author === null) return false
+  const authorId = githubUserIdFromNodeId(author.id)
+  if (authorId === 0n) return false
+  const created = millisOf(pull.createdAt)
+  const ended = millisOf(pull.endedAt)
+  if (!Number.isSafeInteger(created) || !Number.isSafeInteger(ended) || created <= 0 || ended <= created) return false
+  const matches = evidence.get(evaluationKey(pull.id, String(authorId), pull.project)) ?? []
+  return matches.some((row) => evaluationTiming(millisOf(row.markRecordedAt), millisOf(row.openedRecordedAt), created, ended))
+}
+
+function traceBound(row: Qualification, pull: TracedPull, merged: number): boolean {
+  if (row.endCommit === null) return true
+  if (row.endCommit.toLowerCase() !== pull.headSha.toLowerCase()) return false
+  const started = row.sessionStartedAt === null ? Number.NaN : millisOf(row.sessionStartedAt)
+  const ended = row.sessionEndedAt === null ? Number.NaN : millisOf(row.sessionEndedAt)
+  return Number.isSafeInteger(started) && Number.isSafeInteger(ended) && started >= millisOf(row.runCreatedAt) && ended <= merged
 }
 
 export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>, registry: Registry): TraceBinding | undefined {
@@ -139,9 +201,26 @@ export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, Reado
   if (authorId === 0n) return undefined
   const [found] = (byPull.get(pull.id) ?? [])
     .filter((row) => row.githubUserId === String(authorId) && row.projectId === pull.project && findRepository(registry, row.repository)?.id === pull.repository &&
-      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged)
+      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged && traceBound(row, pull, merged))
     .sort((left, right) => millisOf(left.finalizedAt) - millisOf(right.finalizedAt) || (left.runId < right.runId ? -1 : left.runId > right.runId ? 1 : 0))
   return found === undefined ? undefined : { runId: found.runId, finalizedAt: found.finalizedAt }
+}
+
+export function traceBindingsByActor(
+  pull: Omit<TracedPull, "author">,
+  actors: ReadonlyArray<Actor | null>,
+  byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>,
+  registry: Registry,
+): ReadonlyMap<string, TraceBinding> | undefined {
+  const merged = millisOf(pull.mergedAt)
+  if (!(merged >= traceDoublingFromMs)) return undefined
+  const bindings = new Map<string, TraceBinding>()
+  for (const actor of actors) {
+    if (actor === null || isBot(actor) || bindings.has(actor.id)) continue
+    const found = traceBinding({ ...pull, author: actor }, byPull, registry)
+    if (found !== undefined) bindings.set(actor.id, found)
+  }
+  return bindings.size > 0 ? bindings : undefined
 }
 
 function reservationKey(repository: string, number: number, actorId: string) {
@@ -188,11 +267,12 @@ function commitOf(outcome: MergedOutcome, commit: OutcomeCommit, retained: Reado
     deletions: commit.deletions,
     attributions: evidence?.attributions ?? [],
     resolutions: evidence?.resolutions ?? [],
+    ...(commit.message === undefined ? {} : { message: commit.message }),
+    ...(commit.coAuthors === undefined ? {} : { coAuthors: commit.coAuthors }),
   }
 }
 
-function rewrittenCommits(outcome: MergedOutcome, record: ReviewRecord | undefined, commits: ReadonlyArray<Commit>): ReadonlyArray<Commit> {
-  const author = outcome.author
+function rewrittenCommits(author: Actor | null, record: ReviewRecord | undefined, commits: ReadonlyArray<Commit>): ReadonlyArray<Commit> {
   const merger = record?.mergedBy ?? null
   if (author === null || merger === null || record?.forcePushedBy === undefined) return commits
   const rewriter = rewrittenBy(author.id, merger.id, record.forcePushedBy.some((actor) => actor.id === merger.id), commits.some((commit) => commit.author?.id === author.id))
@@ -207,6 +287,11 @@ function evidenceActor(actor: EvidenceActor | null, valueActors: ReadonlyMap<str
 function evidenceCommits(commits: ReadonlyArray<JointCommit> | undefined, valueActors: ReadonlyMap<string, Actor>): ReadonlyArray<Commit> | null {
   if (commits === undefined) return null
   return commits.map((commit) => ({ oid: commit.oid, parentCount: commit.parentCount, author: evidenceActor(commit.author, valueActors), retained: null, additions: commit.additions, deletions: commit.deletions, attributions: commit.attributions, resolutions: commit.resolutions }))
+}
+
+function rewrittenContextCommits(record: ReviewRecord, commits: ReadonlyArray<JointCommit> | undefined, valueActors: ReadonlyMap<string, Actor>): ReadonlyArray<Commit> | null {
+  const evidence = evidenceCommits(commits, valueActors)
+  return evidence === null ? null : rewrittenCommits(record.author, record, evidence)
 }
 
 effect function jointReads(joint: ReadonlyMap<string, ValueDecision>, rows: Collection["value"]["jointValueDecisions"]) {
@@ -245,7 +330,7 @@ effect function currentMembers(read: JointRead, joint: ReadonlyMap<string, Value
   }
 }
 
-effect function prizeProjects() {
+export effect function prizeProjects() {
   const projects = new Set<string>()
   for (const registered of try (try RegistryManifests).current()) {
     const policy = decodePrize(registered.manifest) catch effect () => { throw new AssemblyRefused({ message: `project ${registered.projectId} has no readable reward policy` }) }
@@ -458,6 +543,21 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const attributionHeld = new Set(value.attributionHolds.map((hold) => hold.sourceId))
   const retained = new Map(value.retainedCommitCredits.map((credit) => [retainedKey(credit.pullRequestId, credit.commitSha), credit] as const))
   const valueActors = new Map<string, Actor>(value.valueActors.map((actor) => [actor.id, actor] as const))
+  const knownActors = new Map<string, Actor>(valueActors)
+  for (const actor of collection.directCommitActors ?? []) if (!knownActors.has(actor.id)) knownActors.set(actor.id, actor)
+  for (const credit of value.retainedCommitCredits) if (!knownActors.has(credit.actor.id)) knownActors.set(credit.actor.id, credit.actor)
+  for (const repository of work.collections) {
+    for (const outcome of repository.outcomes) {
+      if (outcome.author !== null && !knownActors.has(outcome.author.id)) knownActors.set(outcome.author.id, outcome.author)
+      for (const commit of outcome.commits ?? []) {
+        if (commit.author !== null && !knownActors.has(commit.author.id)) knownActors.set(commit.author.id, commit.author)
+        for (const coAuthor of commit.coAuthors ?? []) if (!knownActors.has(coAuthor.id)) knownActors.set(coAuthor.id, coAuthor)
+      }
+    }
+  }
+  for (const record of collection.valueContextPullRequests) {
+    if (record.author !== null && !knownActors.has(record.author.id)) knownActors.set(record.author.id, record.author)
+  }
   const reads = try jointReads(joint, value.jointValueDecisions)
   const jointCommits = new Map(reads.flatMap((read) => read.sources.map((source) => [source.pull.node_id, source.commits] as const)))
   const jointPulls = new Map(reads.flatMap((read) => read.sources.map((source) => [source.pull.node_id, source.pull] as const)))
@@ -465,6 +565,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const registry = registryOf(collection.registry)
   const context: AttributionContext = { registry, policies: try receiptPolicies(), finalizedTraces: try currentFinalizedIndex() }
   const qualified = try traceBindings(collection)
+  const evaluationRuns = try evaluationEvidence(collection)
   const projects = new Map(collection.registry.registered.map((repository) => [repository.id, repository.projectId] as const))
   const repositoryOf = new Map<string, string>()
   const merged: MergedPull[] = []
@@ -472,18 +573,20 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const closedRecords: PullRequestRecord[] = []
   const reviewed: ReadonlyArray<ReviewRecord> = work.collections.flatMap((repository) => [...repository.detailed, ...repository.reviewed])
   const evaluated = try evaluatedContributions(collection, firstById(reviewed), mode)
-  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]), context, { verifyRunReceipts: true })
+  const assemblyHeld = assemblyHeldIds(collection)
+  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]).filter((record) => !assemblyHeld.has(record.id)), context, { verifyRunReceipts: true })
   const detailed = new Set(work.plan.detailEligibleIds)
   const bodies = new Map<string, PullTextSource>()
   const pullSources = new Map<string, ReadonlyMap<string, PullTextSource>>()
   for (const repository of work.collections) {
     const records = new Map<string, ReviewRecord>([...repository.detailed, ...repository.reviewed].map((record) => [record.id, record] as const))
     const externalPrize = prizes.has(repository.target.projectId)
+    const names = [repository.target.id, ...(collection.registry.registered.find((entry) => entry.id.toLowerCase() === repository.target.id.toLowerCase())?.aliases ?? [])]
     for (const outcome of repository.outcomes) {
       if (repositoryOf.has(outcome.id)) continue
       repositoryOf.set(outcome.id, repository.target.id)
       const found = underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
-      const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repository: repository.target.id, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
+      const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repositories: names, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
       if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] })
       const evidence = jointCommits.get(outcome.id)
       const record = records.get(outcome.id)
@@ -492,7 +595,13 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
-      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId }, qualified, registry)
+      const commits = outcome.commits === null ? null : rewrittenCommits(outcome.author, record, outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid))))
+      const pullActors: ReadonlyArray<Actor | null> = [
+        outcome.author,
+        ...(commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
+      ]
+      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, qualified, registry)
+      const bindingsByActor = traceBindingsByActor({ id: outcome.id, mergedAt: outcome.mergedAt, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, pullActors, qualified, registry)
       merged.push({
         id: outcome.id,
         number: outcome.number,
@@ -504,14 +613,16 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         mergedAt: outcome.mergedAt,
         author: outcome.author,
         headRefOid: outcome.headRefOid,
-        commits: outcome.commits === null ? null : rewrittenCommits(outcome, record, outcome.commits.map((commit) => commitOf(outcome, commit, retained, evidence?.find((candidate) => candidate.oid === commit.oid)))),
+        commits,
         reviews: reviewsOf(record?.reviews ?? [], try tracedReviews(record?.reviews ?? [], bySource, context)),
         assessment,
         ratification: underValuePolicy(outcome.mergedAt) || detailed.has(outcome.id) ? (ratifications.get(outcome.id) ?? null) : null,
         reviewValues,
         externalPrize,
+        ...(evaluationOf({ id: outcome.id, author: outcome.author, project: repository.target.projectId, createdAt: outcome.createdAt, endedAt: outcome.mergedAt }, evaluationRuns) ? { evaluationRun: true } : {}),
         traceUpload: try authorTraced(outcome, body, context),
         ...(binding === undefined ? {} : { traceQualification: binding }),
+        ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }),
         automatedReviews: record === undefined ? [] : try automatedReviewsOf(record, textSources, repository.target.id, evaluated.reserved, context),
         ...(collection.implementation?.markers.get(outcome.id) ?? {}),
         ...(found?.status === "assessed" ? { valueActorIds: found.implementationActorNodeIds } : {}),
@@ -524,13 +635,12 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       repositoryOf.set(pull.id, repository.target.id)
       closedRecords.push(pull)
       const found = underValuePolicy(closedAt) ? decisions.get(pull.id) : undefined
-      const { assessment: decision, reviewValues } = try assessmentOf(found, { id: pull.id, repository: repository.target.id, acceptedAt: closedAt }, assessmentSourceAt(closedAt))
+      const { assessment: decision, reviewValues } = try assessmentOf(found, { id: pull.id, repositories: names, acceptedAt: closedAt }, assessmentSourceAt(closedAt))
       const assessment = mode === "historical" && decision?.tier === null ? null : decision
-      closed.push({ id: pull.id, number: pull.number, repository: repository.target.id, project: repository.target.projectId, url: pull.url, title: pull.title, closedAt, author: pull.author, closedBy: pull.closedBy ?? null, headRefOid: pull.headRefOid, commits: evidenceCommits(jointCommits.get(pull.id), valueActors), reviews: reviewsOf(pull.reviews, untraced), assessment, reviewValues, externalPrize })
+      closed.push({ id: pull.id, number: pull.number, repository: repository.target.id, project: repository.target.projectId, url: pull.url, title: pull.title, closedAt, author: pull.author, closedBy: pull.closedBy ?? null, headRefOid: pull.headRefOid, commits: evidenceCommits(jointCommits.get(pull.id), valueActors), reviews: reviewsOf(pull.reviews, untraced), assessment, reviewValues, externalPrize, ...(evaluationOf({ id: pull.id, author: pull.author, project: repository.target.projectId, createdAt: pull.createdAt, endedAt: closedAt }, evaluationRuns) ? { evaluationRun: true } : {}) })
     }
   }
   const contexts: Array<MergedPull | ClosedPull> = []
-  const assemblyHeld = assemblyHeldIds(collection)
   for (const record of firstById(collection.valueContextPullRequests)) {
     if (assemblyHeld.has(record.id)) continue
     const pull = jointPulls.get(record.id)
@@ -539,10 +649,17 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     const project = repository === undefined ? undefined : projects.get(repository)
     if (repository === undefined || project === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${record.url}`, pullRequestIds: [record.id] })
     if (mode === "historical" && !work.collections.some((collected) => collected.target.id === repository)) throw new AssemblyRefused({ message: historicalOutside })
-    const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project) }
+    const endedAt = record.mergedAt ?? (record.closedAt === undefined ? pull.closed_at : record.closedAt)
+    const evaluatedRun = endedAt !== null && evaluationOf({ id: record.id, author: record.author, project, createdAt: record.createdAt, endedAt }, evaluationRuns)
+    const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: rewrittenContextCommits(record, jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project), ...(evaluatedRun ? { evaluationRun: true } : {}) }
     if (record.mergedAt !== null) {
-      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project }, qualified, registry)
-      contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), automatedReviews: [] })
+      const contextActors: ReadonlyArray<Actor | null> = [
+        record.author,
+        ...(common.commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
+      ]
+      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project, headSha: record.headRefOid }, qualified, registry)
+      const bindingsByActor = traceBindingsByActor({ id: record.id, mergedAt: record.mergedAt, repository, project, headSha: record.headRefOid }, contextActors, qualified, registry)
+      contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }), automatedReviews: [] })
     }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })
     else throw new AssemblyRefused({ message: memberRefused, pullRequestIds: [record.id] })
@@ -552,9 +669,41 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [
-    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull })),
-    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined })),
+    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
+    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
   ]
+  const directCommits: DirectCommitSource[] = []
+  for (const row of collection.directCommitRecords ?? []) {
+    for (const unit of parseDirectCommitWorkUnitRecord(row, assessmentSourceAt(row.recorded_at))) {
+      const occurredAtMs = millisOf(unit.occurredAt)
+      if (occurredAtMs < traceDoublingFromMs || occurredAtMs < bounds.fromMs || occurredAtMs >= bounds.toMs) continue
+      const targetRepo = findRepository(registry, unit.repository)
+      if (targetRepo === undefined || targetRepo.projectId !== unit.project) continue
+      const unitActors: Actor[] = []
+      const seenActorIds = new Set<string>()
+      for (const claim of unit.claims) {
+        for (const actorId of claim.actorIds) {
+          if (seenActorIds.has(actorId)) continue
+          seenActorIds.add(actorId)
+          const actor = knownActors.get(actorId)
+          if (actor !== undefined) unitActors.push(actor)
+        }
+      }
+      const bindingsByActor = traceBindingsByActor(
+        { id: unit.id, mergedAt: unit.occurredAt, repository: targetRepo.id, project: unit.project, headSha: unit.headSha },
+        unitActors,
+        qualified,
+        registry,
+      )
+      directCommits.push({
+        ...unit,
+        repository: targetRepo.id,
+        actors: unitActors,
+        ...(prizes.has(unit.project) ? { externalPrize: true } : {}),
+        ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }),
+      })
+    }
+  }
   const facts: ScoringFacts = {
     ...history,
     mode,
@@ -565,6 +714,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     closedUnmerged: closed,
     contexts,
     joint: reads.map((read) => read.decision),
+    ...(directCommits.length === 0 ? {} : { directCommits }),
     valueActors,
     evaluated: evaluated.selected,
     attributionHolds: attributionHeld,

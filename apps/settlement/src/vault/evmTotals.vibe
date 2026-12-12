@@ -1,7 +1,7 @@
 // spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/escrow.md, "Events apply once, in canonical block and event order"; spec/settlement/monthPledges.md, "A finalized read reports no pledge support, or each month's pledge and the vault's open total"
 import { type BlockRef, EvmRpc } from "@repo/platform/chain/evm"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "../chain/evm/abi.ts"
+import { type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, type VaultPurpose, bytes32, decodeUint, escrowGetter, evmAddress, factoryGetter } from "../chain/evm/abi.ts"
 import { type ChainMonthPledge, OPEN_PLEDGED_GROSS_CALL, decodeMonthPledge, decodeOpenPledgedGross, monthPledgeCall } from "../chain/evm/actions.ts"
 import { vaultKey, vaultsCall } from "../chain/evm/factories.ts"
 import { DECIMALS_CALL, PENDING_MONTHLY_CALL, TOKEN_CALL, TOTALS_CALL, conservedTotals, needsPendingMonthly, readTotals, totalsRefusalMessage } from "../chain/evm/totals.ts"
@@ -53,6 +53,7 @@ export interface ChainTotals {
 export interface ChainPledges {
   readonly openPledgedGross: bigint
   readonly pledges: ReadonlyArray<ChainMonthPledge>
+  readonly block: bigint
 }
 
 const WORD = /^0x[0-9a-fA-F]{64}$/u
@@ -203,8 +204,9 @@ export effect function verifyEvmDeployment(deployment: EvmDeployment, block: Blo
   }
   if (!sameUint(try getter(vault, escrowGetter("bindingDelay"), block), parseBaseUnits(deployment.bindingDelaySeconds)))
     throw new DeploymentMismatch({ message: "Escrow delays do not match reviewed deployment" })
-  const purpose = deployment.scope === "security-bounty" ? "BountyPurpose" : "OrdinaryPurpose"
-  if (!sameUint(try getter(vault, escrowGetter("purpose"), block), purpose === "BountyPurpose" ? 1n : 0n))
+  const purpose: VaultPurpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBountyPurpose" : "BountyPurpose") : "OrdinaryPurpose"
+  const expectedPurpose = purpose === "SponsoredBountyPurpose" ? 2n : purpose === "BountyPurpose" ? 1n : 0n
+  if (!sameUint(try getter(vault, escrowGetter("purpose"), block), expectedPurpose))
     throw new DeploymentMismatch({ message: "Escrow purpose does not match the payout policy" })
   const projectId = bytes32(try getter(vault, escrowGetter("projectId"), block))
   if (projectId === undefined) throw new DeploymentMismatch({ message: "Malformed escrow state" })
@@ -273,5 +275,5 @@ export effect function readEvmMonthPledges(deployment: EvmDeployment, block: big
   if (openPledgedGross === undefined) throw new DeploymentMismatch({ message: "Malformed month pledge" })
   const pledges: ChainMonthPledge[] = []
   for (const period of periods) pledges.push(try monthPledge(vault, period, block))
-  return { openPledgedGross, pledges } satisfies ChainPledges
+  return { openPledgedGross, pledges, block } satisfies ChainPledges
 }

@@ -1,4 +1,4 @@
-// spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+// spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
 import { usesSlopRepositoryCensus } from "../../corrections/reviewed/packet.vibe"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
@@ -15,6 +15,7 @@ import { readRegistry } from "../../snapshot/adaptPr.vibe"
 import { windowBounds } from "../../window/window.vibe"
 import { participationBans } from "../feeds/bans.vibe"
 import { acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
+import { evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { doublingQualifications } from "../feeds/traces.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
 import { collectMergedWork, confirmReviewCensus } from "../merged/collection.vibe"
@@ -153,6 +154,7 @@ export effect function collectHistorical(request: HistoricalRequest, setPhase: (
   setPhase("historical collector snapshot")
   const bans = try participationBans()
   const traceQualifications = try doublingQualifications(work.outcomes)
+  const evaluationPulls = try evaluationExclusions(work, contexts, request.registryOrigin)
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([pin.projectId], cutoff)
   const root = request.dataRoot ?? "."
@@ -181,6 +183,7 @@ export effect function collectHistorical(request: HistoricalRequest, setPhase: (
     source,
     ...(implementation === undefined ? {} : { implementation }),
     ...(traceQualifications === undefined ? {} : { traceQualifications }),
+    ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
   }
   const snapshot = try createHistoricalSnapshot(collection, pin, project, implementation?.history)
   return { collection, snapshot }

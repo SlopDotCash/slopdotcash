@@ -9,13 +9,9 @@ import { formatDate, formatMonth } from "../projects/summary.ts";
 import { percentText } from "./labels.ts";
 
 export type CycleAllocationProps = {
-  /** The month's live view, projected from the public snapshot. */
   view: ProjectCycleView;
-  /** When the snapshot was generated. */
   updatedAt: string;
-  /** The project as the registry lists it. */
   project: ShownProject;
-  /** The monthly pool's committed amount; an unknown amount counts as unfunded. */
   committedMinor?: bigint;
   funding?: PoolFunding;
   vaults?: ReadonlyArray<FundingVault>;
@@ -25,17 +21,13 @@ export type CycleAllocationProps = {
 const exclusionLabels: Readonly<Record<ExclusionRelationship, string>> = { owner: "owner", "funded-employee": "funded employee", "related-party": "related party" };
 
 export type FundedMeterProps = {
-  /** What is funded, when the meter stands alone. */
   label?: string;
-  /** The funded amount and the cap, in base units; the bar is left out without a cap. */
   fundedMinor: bigint;
   capMinor?: bigint;
-  /** The funded amount and the cap as shown. */
   funded: string;
   cap: string;
 };
 
-/** A funded amount against its cap: a bar and the two amounts. */
 export function FundedMeter({ label, fundedMinor, capMinor, funded, cap }: FundedMeterProps) {
   const share = capMinor !== undefined && capMinor > 0n ? Number(((fundedMinor > capMinor ? capMinor : fundedMinor) * 10_000n) / capMinor) : undefined;
   return (
@@ -77,7 +69,6 @@ function RewardValue({ view, leader, project, funded }: { view: ProjectCycleView
   return <>{percentText(weightShare(view, leader.weight))}</>;
 }
 
-/** The month's contributors ranked from the live snapshot with their projected share; a projection, never an award. */
 export function CycleAllocation({ view, updatedAt, project, committedMinor, funding, vaults, networkPays }: CycleAllocationProps) {
   const reviewers = new Map(reviewerStandings(view.ledger).map((reviewer) => [reviewer.actor.id, reviewer]));
   const leaders: ReadonlyArray<PoolContributor | PrizeContributor> = [...view.leaders].sort((left, right) => left.rank - right.rank || left.actor.id.localeCompare(right.actor.id));

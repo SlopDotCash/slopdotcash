@@ -27,7 +27,6 @@ export type LeaderboardProps = Omit<TableProps, "children"> & {
  */
 export function Leaderboard({ rows, headings = { rank: "Rank", actor: "Contributor", points: "Points", share: "Share" }, ...props }: LeaderboardProps) {
   const shares = rows.some((row) => row.share !== undefined);
-  // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history": rank and points come decided.
   return (
     <Table {...props}>
       <TableHeader>

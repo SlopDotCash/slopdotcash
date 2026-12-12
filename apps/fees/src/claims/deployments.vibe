@@ -45,7 +45,7 @@ effect function reviewed(fact: VaultFact) {
   const record = fact.deployment
   const network = typeof record === "object" && record !== null && "network" in record ? record.network : undefined
   if (typeof network !== "string" || !isNetworkKey(network)) throw new DeploymentRefused({ message: otherNetwork })
-  return reviewedDeployment(fact.projectId, fact.payoutPolicy, NETWORKS[network].chain, record) catch effect (error) => match (error) {
+  return reviewedDeployment(fact.projectId, fact.payoutPolicy, NETWORKS[network].chain, record, fact.feeMode) catch effect (error) => match (error) {
     when PolicyInvalid: throw new DeploymentRefused({ message: error.message });
     default: throw error;
   }

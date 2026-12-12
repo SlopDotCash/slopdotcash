@@ -1,15 +1,16 @@
-// spec/settlement/composition.md, "A verified deposit can fund a walletless award"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "Paid needs an authorized destination and every outcome keeps the finalized payout"; spec/settlement/vault.md, "Reservations require the complete amount and never consume another reserve"
+// spec/settlement/composition.md, "A verified deposit can fund a walletless award"; spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"; spec/settlement/paymentInvestigation.md, "Paid needs an authorized destination and every outcome keeps the finalized payout"; spec/settlement/vault.md, "Reservations require the complete amount and never consume another reserve"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { RowMismatch, decoded, sql } from "@repo/platform/d1"
 import type { Aggregate, Rows } from "@repo/platform/stored"
 import { type Settlement, decodeState as decodeSettlement } from "../../gen/settlement__composition.effect.vibe"
 import { type Investigation, type PaidEvent, decodeState as decodeInvestigation, noEvent } from "../../gen/settlement__paymentInvestigation.effect.vibe"
-import { type Payment, initial as paymentInitial } from "../../gen/settlement__payment.effect.vibe"
+import { type Payment, initial as paymentInitial, machineOver as paymentMachineOver } from "../../gen/settlement__payment.effect.vibe"
 import { type Attempt, type AttemptState, type Binding, type Dispatch, type DispatchRequest, type Inspection, type Queue, type Receipt, type Scope, type Target, initial as dispatchInitial, noBinding, noReceipt } from "../../gen/settlement__paymentDispatch.effect.vibe"
-import { type Vault, initial as vaultInitial } from "../../gen/settlement__vault.effect.vibe"
-import { zero } from "../../gen/settlement__money.effect.vibe"
+import { type Vault, initial as vaultInitial, machineOver as vaultMachineOver } from "../../gen/settlement__vault.effect.vibe"
+import { poolFeeRaisedFrom, zero } from "../../gen/settlement__money.effect.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
+import { ordinaryFeeBase, poolFeeBase } from "../kernels/fees.ts"
 import { type ObligationTerms, type PaymentDeployment, type VaultAsset, bindingOf, canonicalAddress, limbs, targetOf, termsDigest } from "./terms.vibe"
 import type { EffectiveWallet } from "@repo/ports/backend"
 
@@ -272,8 +273,13 @@ function vaultOf(projection: Projection, target: Target, gross: ReadonlyArray<nu
   }
 }
 
-export function paymentTermsOf(scope: Scope) {
-  return scope === "PrivateBounty" ? { purpose: "PrivateStandard", rail: "StandardBountyVault" } as const : { purpose: "Ordinary", rail: "OrdinaryVault" } as const
+export function paymentTermsOf(scope: Scope, gross: bigint, fee: bigint, feeMode?: "charged-on-top") {
+  if (scope === "PrivateBounty") {
+    return feeMode === "charged-on-top"
+      ? { purpose: "PrivateSponsored", rail: "SponsoredBountyVault" } as const
+      : { purpose: "PrivateStandard", rail: "StandardBountyVault" } as const
+  }
+  return { purpose: fee !== ordinaryFeeBase(gross) && fee === poolFeeBase(gross, poolFeeRaisedFrom) ? "RaisedOrdinary" : "Ordinary", rail: "OrdinaryVault" } as const
 }
 
 effect function paymentOf(projection: Projection, reservation: Reservation, target: Target, paid: { readonly receipt: Receipt; readonly height: number } | undefined) {
@@ -285,7 +291,7 @@ effect function paymentOf(projection: Projection, reservation: Reservation, targ
     ...paymentInitial,
     configured: true,
     phase: paid === undefined ? "VaultReserved" : "Paid",
-    ...paymentTermsOf(deployment.scope),
+    ...paymentTermsOf(deployment.scope, reservation.gross, reservation.fee, deployment.feeMode),
     feeRecipient: "fees",
     obligation: target.obligation,
     vault: canonicalAddress(deployment.chain, deployment.vault),
@@ -381,4 +387,14 @@ export effect function project(projection: Projection, rows: ObligationRows) {
     replays: 0,
   })
   return { reservation, target, paid, settlement, investigation } satisfies Projected
+}
+
+export effect function paymentSession(start: Payment = paymentInitial) {
+  const held = try Ref.make<Payment>(start)
+  return try paymentMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function vaultSession(start: Vault = vaultInitial) {
+  const held = try Ref.make<Vault>(start)
+  return try vaultMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

@@ -1,8 +1,9 @@
-// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on"
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on"
 import { databaseTemporarilyUnavailable, first, rows, sql } from "@repo/platform/d1"
 import { handleRaw, json, methodNotAllowed, refuse } from "@repo/platform/http"
-import { traceLicencesRoute, traceLicensingRoute, traceQualificationsRoute, tracesMeRoute } from "../client/traces.vibe"
+import { evaluationPullRequestsRoute, traceLicencesRoute, traceLicensingRoute, traceQualificationsRoute, tracesMeRoute } from "../client/traces.vibe"
 import { TraceDoubling, TraceTermsVersion } from "./codec.vibe"
+import { lastOpenedJoin, shownOutcomes } from "./outcomes.vibe"
 import { checkedJoin, doublingSql } from "./qualification.vibe"
 
 const pageSize = 100
@@ -31,6 +32,7 @@ schema TraceListRow {
   readonly terms_version: string
   readonly doubling: string
   readonly pull_request_url: string | null
+  readonly pull_request_node_id: string | null
 }
 
 schema QualifiedRow {
@@ -44,6 +46,21 @@ schema QualifiedRow {
   readonly qualified_at: string
   readonly terms_version: string
   readonly doubling: string
+  readonly end_commit: string | null
+  readonly session_started_at: string | null
+  readonly session_ended_at: string | null
+  readonly run_created_at: string
+}
+
+schema EvaluationRow {
+  readonly id: string
+  readonly run_id: string
+  readonly github_user_id: string
+  readonly project_id: string
+  readonly repository: string
+  readonly github_object_id: string
+  readonly mark_recorded_at: string
+  readonly created_at: string
 }
 
 effect function withBusyD1<A, E, R>(program: A!E!R) {
@@ -83,24 +100,25 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
   const found = try rows(TraceListRow, sql`SELECT run.id, run.finalized_at, run.project_id, run.repository, run.provider, run.model, run.client,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version,
       ${doublingSql} AS doubling,
-      (SELECT event.github_url FROM run_progress_events event
-        WHERE event.run_id = run.id AND event.kind = 'pull_request_opened' AND event.github_url IS NOT NULL
-        ORDER BY event.occurred_at DESC, event.id DESC LIMIT 1) AS pull_request_url
+      last_opened.github_url AS pull_request_url,
+      last_opened.github_object_id AS pull_request_node_id
     FROM trace_runs run
     ${checkedJoin}
+    ${lastOpenedJoin}
     WHERE run.github_user_id = ${githubId} AND run.state = 'finalized'
       AND (${cursorAt} IS NULL OR run.finalized_at < ${cursorAt} OR (run.finalized_at = ${cursorAt} AND run.id < ${cursorRunId}))
     ORDER BY run.finalized_at DESC, run.id DESC
     LIMIT ${pageSize + 1}`)
   const shown = found.slice(0, pageSize)
   const last = shown[shown.length - 1]
+  const outcomes = try shownOutcomes(shown.map((row) => ({ runId: row.id, node: row.pull_request_node_id })))
   const totals = try first(TotalsRow, sql`SELECT count(*) AS traces, count(CASE WHEN ${doublingSql} = 'eligible' THEN 1 END) AS eligible
     FROM trace_runs run
     ${checkedJoin}
     WHERE run.github_user_id = ${githubId} AND run.state = 'finalized'`)
   return {
     totals: { traces: totals?.traces ?? 0, eligible: totals?.eligible ?? 0 },
-    traces: shown.map((row) => ({
+    traces: shown.map((row, index) => ({
       runId: row.id,
       finalizedAt: row.finalized_at,
       projectId: row.project_id,
@@ -111,6 +129,7 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
       termsVersion: isTraceTermsVersion(row.terms_version) ? row.terms_version : "private-trace-v1",
       doubling: isTraceDoubling(row.doubling) ? row.doubling : "not_checked",
       pullRequestUrl: row.pull_request_url,
+      pullRequest: outcomes[index] ?? null,
     })),
     nextCursor: found.length > pageSize && last !== undefined ? `${last.finalized_at}|${last.id}` : null,
   }
@@ -121,6 +140,7 @@ effect function qualifiedTraces(query: URLSearchParams) {
   const cursorAt = cursor?.at ?? null
   const cursorRunId = cursor?.runId ?? null
   const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
+      check_row.end_commit, check_row.session_started_at, check_row.session_ended_at, run.created_at AS run_created_at,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version, ${doublingSql} AS doubling,
       (SELECT opened.github_object_id FROM run_progress_events opened
         WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL
@@ -147,8 +167,34 @@ effect function qualifiedTraces(query: URLSearchParams) {
       finalizedAt: row.finalized_at,
       termsVersion: isTraceTermsVersion(row.terms_version) ? row.terms_version : "private-trace-v1",
       doubling: isTraceDoubling(row.doubling) ? row.doubling : "not_checked",
+      endCommit: row.end_commit,
+      sessionStartedAt: row.session_started_at,
+      sessionEndedAt: row.session_ended_at,
+      runCreatedAt: row.run_created_at,
     })),
     nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.id}` : null,
+  }
+}
+
+effect function evaluationPullRequests(query: URLSearchParams) {
+  const cursor = try cursorOf(query)
+  const cursorAt = cursor?.at ?? null
+  const cursorEventId = cursor?.runId ?? null
+  const found = try rows(EvaluationRow, sql`SELECT opened.id, opened.run_id, opened.github_user_id, run.project_id, run.repository, opened.github_object_id, mark.created_at AS mark_recorded_at, opened.created_at
+    FROM run_progress_events opened
+    JOIN trace_runs run ON run.id = opened.run_id AND run.github_user_id = opened.github_user_id
+    JOIN evaluation_runs mark ON mark.run_id = run.id AND mark.github_user_id = run.github_user_id AND mark.project_id = run.project_id
+    WHERE opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL
+      AND (${cursorAt} IS NULL OR opened.created_at > ${cursorAt} OR (opened.created_at = ${cursorAt} AND opened.id > ${cursorEventId}))
+    ORDER BY opened.created_at, opened.id
+    LIMIT ${feedPageSize + 1}`)
+  const shown = found.slice(0, feedPageSize)
+  const last = shown[shown.length - 1]
+  const outcomes = try shownOutcomes(shown.map((row) => ({ runId: row.run_id, node: row.github_object_id })))
+  return {
+    evaluations: shown.map((row, index) => ({ runId: row.run_id, githubUserId: row.github_user_id, projectId: row.project_id, repository: row.repository, pullRequestNodeId: row.github_object_id,
+      markRecordedAt: row.mark_recorded_at, openedRecordedAt: row.created_at, outcome: outcomes[index] ?? null })),
+    nextCursor: found.length > feedPageSize && last !== undefined ? `${last.created_at}|${last.id}` : null,
   }
 }
 
@@ -162,9 +208,12 @@ export const traceCollectionRoutes = Layer.mergeAll(
   handleRaw(traceQualificationsRoute, (input) => withBusyD1(effect {
     return json(try qualifiedTraces(input.query))
   })),
+  handleRaw(evaluationPullRequestsRoute, (input) => withBusyD1(effect {
+    return json(try evaluationPullRequests(input.query))
+  })),
   handleRaw(traceLicensingRoute, () => fail(licensingRetired)),
   handleRaw(traceLicencesRoute, () => fail(licensingRetired)),
-  methodNotAllowed([tracesMeRoute, traceQualificationsRoute], succeed(json({ error: "method_not_allowed" }, 405))),
+  methodNotAllowed([tracesMeRoute, traceQualificationsRoute, evaluationPullRequestsRoute], succeed(json({ error: "method_not_allowed" }, 405))),
   methodNotAllowed([traceLicensingRoute], succeed(json({ error: "method_not_allowed" }, 405))),
   methodNotAllowed([traceLicencesRoute], succeed(json({ error: "method_not_allowed" }, 405))),
 )

@@ -1,12 +1,13 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
 import type { InboxNotice, NotificationsPage } from "@repo/operations/client";
 import { Button, EmptyState, ListItem, cn } from "@repo/ui";
-import { Bell, Check, CircleDollarSign, FolderGit2, Inbox, Lock, MailWarning, ShieldCheck, Wallet } from "lucide-react";
+import { Bell, Check, CircleDollarSign, FolderGit2, Inbox, Lock, MailWarning, ShieldCheck, Users, Wallet } from "lucide-react";
 import { formatDateTime } from "../../app/format.ts";
 import { awaitsAcknowledgment, unreadKeys } from "../../flows/account/inbox.vibe";
 import { emailDeliveryLabel, noticePresentation } from "../../projections/notices.ts";
 
-function NoticeIcon({ kind }: { kind: InboxNotice["kind"] }) {
+function NoticeIcon({ kind, eventKey }: { kind: InboxNotice["kind"]; eventKey: string }) {
+  if (eventKey.startsWith("recruiting-intro:")) return <Users aria-hidden className="size-5" />;
   if (kind.startsWith("security_")) return <Lock aria-hidden className="size-5" />;
   if (kind.startsWith("slopbot_")) return <ShieldCheck aria-hidden className="size-5" />;
   if (kind === "wallet_changed") return <Wallet aria-hidden className="size-5" />;
@@ -29,13 +30,11 @@ function DeliveryMark({ delivery }: { delivery: InboxNotice["emailDelivery"] }) 
 
 export type InboxItemProps = {
   notice: InboxNotice;
-  /** While an Inbox write is in flight no other write starts. */
   busy?: boolean;
   onMark: (eventKeys: ReadonlyArray<string>) => void;
   onAcknowledge: (notice: InboxNotice) => void;
 };
 
-/** One notice: what changed, where to act on it, when, whether it is unread, and a mark only when its email failed or is uncertain. */
 export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: InboxItemProps) {
   const unread = notice.readAt === null;
   const { title, action } = noticePresentation(notice);
@@ -43,7 +42,7 @@ export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: Inbox
     <ListItem
       leading={
         <span className="inline-flex rounded-md bg-info/10 p-2 text-info">
-          <NoticeIcon kind={notice.kind} />
+          <NoticeIcon kind={notice.kind} eventKey={notice.eventKey} />
         </span>
       }
       title={
@@ -86,7 +85,6 @@ export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: Inbox
 
 export type NoticesProps = Omit<InboxItemProps, "notice"> & { page: NotificationsPage };
 
-/** The notices of one Inbox page, with one control to mark the page's unread notices read. */
 export function Notices({ page, busy = false, onMark, onAcknowledge }: NoticesProps) {
   const pageUnread = unreadKeys(page);
   if (page.notifications.length === 0) return <EmptyState title="Nothing yet" icon={<Inbox className="size-5" />} />;

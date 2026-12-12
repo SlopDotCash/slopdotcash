@@ -59,8 +59,16 @@ schema PriorRow { readonly status: string; readonly retry_at: string | null }
 const callKinds: Readonly<Record<string, CallKind>> = { triage: "Triage", confirm: "Confirm" }
 const lowerKinds: Readonly<Record<CallKind, "triage" | "confirm">> = { Triage: "triage", Confirm: "confirm" }
 
+const formerFirstStep = { gateway: "surplus", model: "claude-sonnet-5.5", provider: "SurplusSol" } as const
+
 function providerNamed(gateway: string, model: string) {
+  if (gateway === formerFirstStep.gateway && model === formerFirstStep.model) return formerFirstStep.provider
   return triageRoute.find((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === model)
+}
+
+function servedAs(provider: Provider, row: typeof CostRow.Type) {
+  if (row.served_model !== null && row.served_model === row.requested_model) return stepOf(provider).model
+  return row.served_model ?? ""
 }
 
 function outcomeNamed(outcome: string, failure: string | null): ModelCall["outcome"] {
@@ -76,7 +84,7 @@ function storedCall(row: typeof CostRow.Type): ModelCall[] {
     kind,
     provider,
     outcome: outcomeNamed(row.outcome, row.failure),
-    servedModel: row.served_model ?? "",
+    servedModel: servedAs(provider, row),
     known: row.provider_cost_micro_usd !== null,
     amount: row.provider_cost_micro_usd ?? row.cost_micro_usd,
     customerCharge: row.billed_micro_usdc,

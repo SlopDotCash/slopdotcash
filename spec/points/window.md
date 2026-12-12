@@ -200,21 +200,24 @@ pure val heldCountValues = Set(0, 1, 19, 20)
 ### The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch
 
 A snapshot whose assembly held pull requests lists each of them in
-`assemblyHolds`: its pull request ID, its repository and the time it counts,
-which is the time it merged or, for one closed without a merge, the time it
-closed. Every pull request with the limitation `assembly-refused` is listed,
-the joint members held with a named one included; an open pull request has
-no such time and is not listed. A snapshot with no held pull request carries
-no list. The Points import stores the list with the batch it records
-(`points_assembly_holds`, keyed by the batch digest and the pull request),
-and only when it records that batch, so a batch keeps exactly the holds of
-the collection it came from. The closed-month ledger reports the held pull
-requests of the newest batch whose repository belongs to the project and
-whose time falls in the month. Operator decision, 4 December 2026: a held
-pull request earns nothing in the collection that held it, and a stored
-monthly proposal can never be replaced, so the monthly proposal
-(spec/settlement/monthly.md) has to know which months a held pull request
-belongs to and wait for them; a hold outside the month never stops it.
+`assemblyHolds`: its pull request ID, its repository and the times it
+counts: the time it merged or, for one closed without a merge, the time
+it closed, and the submission time of each qualifying review, because a
+review counts in the month it was submitted. Every pull request with
+the limitation `assembly-refused` is listed, the joint members held
+with a named one included; an open pull request has no such time and is
+not listed. A snapshot with no held pull request carries no list. The
+Points import stores the list with the batch it records
+(`points_assembly_holds`, keyed by the batch digest, the pull request
+and the time), and only when it records that batch, so a batch keeps
+exactly the holds of the collection it came from. The closed-month
+ledger reports the held pull requests of the newest batch whose
+repository belongs to the project and whose time falls in the month.
+Operator decision, 4 December 2026: a held pull request earns nothing in
+the collection that held it, and a stored monthly proposal can never be
+replaced, so the monthly proposal (spec/settlement/monthly.md) has to
+know which months a held pull request belongs to and wait for them; a
+hold outside the month never stops it.
 
 ```quint
 pure def assemblyHoldInMonth(held: bool, occurredAt: int, monthFrom: int, monthUntil: int): bool =
@@ -245,4 +248,53 @@ pure val pullCensus: C::Census = { ...readyCensus, items: List({ ...censusItem, 
 pure val censusesValues = Set(List(readyCensus), List(readyCensus, pullCensus), List(readyCensus, readyCensus),
   List({ ...readyCensus, phase: C::Collecting }), List({ ...readyCensus, totalCount: 2 }),
   List({ ...readyCensus, items: List(), totalCount: 0 }))
+```
+
+## Story: Keep a prize event's standing after the ledger moves on
+
+> As a contributor to an external prize, I want my Points at its deadline
+> kept for good, so that the standing is still there when the rolling ledger
+> no longer reaches the event.
+
+### An external prize's event standing is stored once, after its deadline and on complete data, and never changes
+
+The Points import, after it records a batch, looks at every registered
+external prize that records its start, its deadline and its founder's pledge
+([projects](../backend/projects.md)) and has no stored standing. It stores
+one when the deadline has passed and the event's data is complete by the rule
+a prize pot waits for ([prize pots](../settlement/prizePots.md)): the batch
+was generated at or after the deadline, every repository's coverage reaches
+from the event's start, or the date its work counts from, to the deadline,
+and no pull request of the event is held at assembly. While a contributor of
+the event is still at provisional credit it waits, at most seven days after
+the deadline. The standing holds, for each account with Points, the window
+weights of the project's repositories from the start up to, and not at or
+after, the deadline: the permanent Points, not the 35-day snapshot, so an
+event longer than the window is whole. The founder's own Points are kept in
+it, and the pages give them no share. It is stored once per project
+(`event_standings`); the table refuses every change and deletion, and later
+Points, penalties and corrections never alter it. A failure is logged and
+leaves the import recorded; the next import tries again.
+
+`GET /api/v1/event-standings/:project` answers the stored standing: the
+project, the event's start and deadline, when it was stored and each account
+with its Points, most first; 404 `not_found` while there is none.
+
+```quint
+type StandingStep = EventRunning | StandingStored | StandingIncomplete | StandingProvisional | StoreStanding
+pure val standingRatingWait = 604800
+pure def standingStep(now: int, deadline: int, stored: bool, complete: bool, provisional: bool): StandingStep =
+  if (stored) StandingStored
+  else if (now < deadline) EventRunning
+  else if (not(complete)) StandingIncomplete
+  else if (provisional and now < deadline + standingRatingWait) StandingProvisional
+  else StoreStanding
+pure def lawAStoredStandingIsFinal(now: int, deadline: int, complete: bool, provisional: bool): bool =
+  standingStep(now, deadline, true, complete, provisional) == StandingStored
+pure def lawNoStandingBeforeItsDeadline(now: int, deadline: int, complete: bool, provisional: bool): bool =
+  now < deadline implies standingStep(now, deadline, false, complete, provisional) == EventRunning
+pure def lawNoStandingOnIncompleteData(now: int, deadline: int, stored: bool, provisional: bool): bool =
+  standingStep(now, deadline, stored, false, provisional) != StoreStanding
+pure def lawProvisionalCreditWaitsAtMostAWeek(now: int, deadline: int): bool =
+  now >= deadline + standingRatingWait implies standingStep(now, deadline, false, true, true) == StoreStanding
 ```

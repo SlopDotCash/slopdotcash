@@ -1,4 +1,4 @@
-import type { ComponentMeta } from "../../../../../stories/meta.ts";
+import type { ComponentMeta } from "vibestack/stories";
 import type { TodoListProps } from "./TodoList.tsx";
 import { offline, synced } from "./clients.ts";
 

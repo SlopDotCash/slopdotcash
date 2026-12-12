@@ -1,9 +1,9 @@
-// spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit"
+// spec/security/admission.md, "Synthesis decides the repository result and confirmed malice needs trusted evidence"; spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"; spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"; spec/security/admission.md, "Acquisition binds one shallow fetch of the exact commit"
 import { sha256Of } from "@repo/platform/git/bytes";
 import type { PrimaryOutcome, SpecialistOutcome } from "../../../gen/security__admission.ts";
 import { type Execution, type ScanResult, type ScanReview, resultProblems, scanSchema, specialistRequired } from "../../admission/result.ts";
 import { refusalInventory } from "../inspect/inspection.ts";
-import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection } from "../inspect/model.ts";
+import { SCAN_SURFACES, SCAN_THREATS, type RepositoryInspection, sanitizeResultText } from "../inspect/model.ts";
 import { SCAN_PROMPT_REVISION, SCAN_REVIEW_AREAS, type ScannerEvidence } from "../providers/review.ts";
 
 export interface QueuedScan {
@@ -68,9 +68,7 @@ export function specialistOutcome(review: ScanReview): SpecialistOutcome {
 
 /** @throws {never} */
 export function truncateVisibilityGap(gap: string): string {
-  const printable = gap.replace(/\p{Cc}/gu, " ");
-  const truncated = printable.slice(0, 300);
-  return (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
+  return sanitizeResultText(gap, 300, "visibility-gap");
 }
 
 /** @throws {never} */
@@ -121,6 +119,41 @@ export interface ScanComposition {
   readonly uncovered: number;
 }
 
+const seriousSeverities = new Set(["medium", "high", "critical"]);
+
+interface TrustedExecutions {
+  readonly clean: Map<string, ReadonlySet<string>>;
+  readonly dirty: ReadonlySet<string>;
+}
+
+/** @throws {never} */
+function trustedCleanExecutions(inspection: RepositoryInspection, trustedItemSha256s: ReadonlySet<string>): TrustedExecutions {
+  const clean = new Map<string, Set<string>>();
+  const dirty = new Set<string>();
+  for (const item of inspection.items) {
+    if (!item.id.startsWith("execution:")) continue;
+    if (!trustedItemSha256s.has(item.sha256)) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(item.text) as unknown;
+    } catch {
+      continue;
+    }
+    if (typeof value !== "object" || value === null) continue;
+    const { schema, runId, internetEnabled, artifactSha256, status, exitCode, outputComplete } = value as { schema?: unknown; runId?: unknown; internetEnabled?: unknown; artifactSha256?: unknown; status?: unknown; exitCode?: unknown; outputComplete?: unknown };
+    if (schema !== "slop-isolated-artifact-v1" || typeof runId !== "string" || item.id !== `execution:${runId}` || internetEnabled !== false) continue;
+    if (typeof artifactSha256 !== "string") continue;
+    if (status !== "exited" || exitCode !== 0 || outputComplete !== true) {
+      dirty.add(artifactSha256);
+      continue;
+    }
+    const ids = clean.get(artifactSha256);
+    if (ids === undefined) clean.set(artifactSha256, new Set([item.id]));
+    else ids.add(item.id);
+  }
+  return { clean, dirty };
+}
+
 /** @throws {never} */
 export function deterministicAmbiguity(result: ScanResult): boolean {
   return specialistRequired({ ...result, primaryReview: { ...result.primaryReview, verdict: "no-findings", risk: "low" } });
@@ -142,6 +175,7 @@ export function composeScanResult(input: {
   readonly specialist: ScannerEvidence | null;
   readonly execution: Execution | null;
   readonly executionEvidenceSha256s: ReadonlyArray<string>;
+  readonly executionItemSha256s: ReadonlyArray<string>;
   readonly sourceInventorySha256: string;
 }): ScanComposition {
   const { inspection } = input;
@@ -179,7 +213,7 @@ export function composeScanResult(input: {
       templateSha256: input.queued.templateSha256,
       inputManifestSha256: inspection.inventorySha256,
       sourceInventorySha256: input.sourceInventorySha256,
-      dependencyLocks: inspection.dependencyLocks.slice(0, 200),
+      dependencyLocks: inspection.dependencyLocks.slice(0, 200).map((lock) => ({ ...lock, path: sanitizeResultText(lock.path, 500, lock.sha256) })),
     },
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: inspection.coverage,
@@ -190,10 +224,48 @@ export function composeScanResult(input: {
     primaryReview: scanReview(input.primary),
     specialistReview: input.specialist === null ? null : scanReview(input.specialist),
     artifacts: inspection.artifacts.slice(0, 500),
-    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => finding),
+    findings: inspection.findings.slice(0, 200).map(({ path: _path, ...finding }) => ({ ...finding, evidence: sanitizeResultText(finding.evidence, 300, finding.category) })),
     confirmation: null,
   };
-  const uncovered = resultProblems(composed).length;
-  const result: ScanResult = uncovered > 0 ? { ...composed, disposition: "incomplete" } : composed;
-  return { result, report, needsSpecialist: input.specialist === null && specialistRequired(result), ambiguous: deterministicAmbiguity(result), uncovered };
+  const preReleaseNeedsSpecialist = input.specialist === null && specialistRequired(composed);
+  const preReleaseAmbiguous = deterministicAmbiguity(composed);
+  const completedReviews = input.primary.review.status === "completed" && (input.specialist === null || input.specialist.review.status === "completed");
+  const finalCall = input.specialist !== null || !preReleaseNeedsSpecialist;
+  const releasable = finalCall && completedReviews && composed.primaryReview.risk !== "high" && composed.specialistReview?.risk !== "high";
+  let released = composed;
+  if (releasable) {
+    const { clean, dirty } = trustedCleanExecutions(inspection, new Set(input.executionItemSha256s));
+    const cited = new Set<string>();
+    for (const evidence of [input.primary, input.specialist]) {
+      if (evidence === null) continue;
+      for (const finding of evidence.findings) {
+        if (seriousSeverities.has(finding.severity)) for (const id of finding.evidenceIds) cited.add(id);
+      }
+    }
+    for (const finding of inspection.findings) {
+      if (seriousSeverities.has(finding.severity)) cited.add(finding.path);
+    }
+    const malicious = input.primary.review.verdict === "malicious-suspected" || input.specialist?.review.verdict === "malicious-suspected";
+    if (!malicious) {
+      const copyPaths = new Map<string, Set<string>>();
+      for (const artifact of composed.artifacts) {
+        const paths = copyPaths.get(artifact.sha256);
+        if (paths === undefined) copyPaths.set(artifact.sha256, new Set([artifact.path]));
+        else paths.add(artifact.path);
+      }
+      const artifacts = composed.artifacts.map((artifact) => {
+        if (artifact.state !== "quarantined" || artifact.analysis !== "pending" || !artifact.requestedExecution) return artifact;
+        const executions = clean.get(artifact.sha256);
+        if (executions === undefined || dirty.has(artifact.sha256)) return artifact;
+        const citedExecution = [...executions].some((id) => cited.has(id));
+        const citedCopy = [...(copyPaths.get(artifact.sha256) ?? [artifact.path])].some((path) => cited.has(path));
+        if (citedExecution || citedCopy) return artifact;
+        return { ...artifact, state: "released" as const, analysis: "detonation-clean" as const };
+      });
+      released = { ...composed, artifacts };
+    }
+  }
+  const uncovered = resultProblems(released).length;
+  const result: ScanResult = uncovered > 0 ? { ...released, disposition: "incomplete" } : released;
+  return { result, report, needsSpecialist: preReleaseNeedsSpecialist, ambiguous: preReleaseAmbiguous, uncovered };
 }

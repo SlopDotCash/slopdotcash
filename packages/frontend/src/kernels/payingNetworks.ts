@@ -2,7 +2,7 @@
 import { isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { mainnet, mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.ts";
 
-/** Whether payments run on a registry network: a test network always pays, a mainnet only under the reviewed activation, an unknown network never. @throws {never} */
+/** @throws {never} */
 export function networkPays(network: string): boolean {
   if (!isNetworkKey(network)) return false;
   const service = NETWORKS[network].service;

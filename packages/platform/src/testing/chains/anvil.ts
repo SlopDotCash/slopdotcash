@@ -3,8 +3,8 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { Duration, Effect } from "effect";
 import { type Abi, type Address, type Hex, encodeDeployData, getAddress, isAddress, isHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Handler } from "../../testing.ts";
@@ -32,6 +32,7 @@ export interface Transaction {
   readonly to?: Address;
   readonly data?: Hex;
   readonly value?: bigint;
+  readonly gas?: bigint;
 }
 
 export interface Receipt {
@@ -69,6 +70,7 @@ export interface ForgeOutput extends AsyncDisposable {
 }
 
 const run = promisify(execFile);
+const sleep = (ms: number): Promise<void> => Effect.runPromise(Effect.sleep(Duration.millis(ms)));
 const foundryHint = "install Foundry 1.7.1 (`foundryup --install 1.7.1`) so that `anvil` and `forge` are on PATH";
 const baseChainId = 8453;
 const baseGasPriceOracle = "0x420000000000000000000000000000000000000f";
@@ -216,8 +218,8 @@ export async function anvil(options: AnvilOptions): Promise<Anvil> {
       setNextBaseFee: async (wei) => {
         await call("anvil_setNextBlockBaseFeePerGas", [hex(wei)]);
       },
-      transact: async ({ from, to, data, value }) => {
-        const hash = await call("eth_sendTransaction", [{ from, ...(to === undefined ? {} : { to }), ...(data === undefined ? {} : { data }), ...(value === undefined ? {} : { value: hex(value) }) }]);
+      transact: async ({ from, to, data, value, gas }) => {
+        const hash = await call("eth_sendTransaction", [{ from, ...(to === undefined ? {} : { to }), ...(data === undefined ? {} : { data }), ...(value === undefined ? {} : { value: hex(value) }), ...(gas === undefined ? {} : { gas: hex(gas) }) }]);
         if (typeof hash !== "string" || !isHex(hash)) throw new Error("eth_sendTransaction answered no hash");
         return receipt(hash);
       },

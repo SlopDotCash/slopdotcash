@@ -27,6 +27,7 @@
   "r2_buckets": [
     { "binding": "PUBLIC_DATA", "bucket_name": "slop-staging-public-data" },
     { "binding": "PRIVATE_TRACES", "bucket_name": "slop-staging-traces" },
+    { "binding": "SECURITY_REPORTS", "bucket_name": "slop-staging-security-reports" },
     { "binding": "VETTING_EVIDENCE", "bucket_name": "slop-staging-vetting-evidence" }
   ],
   "services": [

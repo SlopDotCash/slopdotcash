@@ -1,6 +1,7 @@
-// spec/settlement/monthly.md, "Obligations follow the frozen shares exactly, excluding only banned accounts"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"
-import { rows, sql } from "@repo/platform/d1"
+// spec/settlement/monthly.md, "Obligations follow the frozen shares exactly, excluding only banned accounts"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
+import { first, rows, sql } from "@repo/platform/d1"
 import { parseBaseUnits } from "../kernels/amounts.ts"
+import { feeMonthOf } from "../kernels/calendar.ts"
 import { payoutFeeAccepted } from "../kernels/fees.ts"
 
 schema ChainAwardRow {
@@ -25,11 +26,18 @@ export interface FrozenAward {
   readonly grossBase: string
 }
 
-export function holdsAward(chain: ChainAward | undefined, award: FrozenAward): chain is ChainAward {
+export function holdsAward(chain: ChainAward | undefined, award: FrozenAward, month: number): chain is ChainAward {
   if (chain === undefined || chain.githubUserId !== award.githubUserId || chain.grossBase !== award.grossBase) return false
   const gross = parseBaseUnits(chain.grossBase)
   const fee = parseBaseUnits(chain.feeBase)
-  return gross !== undefined && gross > 0n && fee !== undefined && payoutFeeAccepted(gross, fee, false)
+  return gross !== undefined && gross > 0n && fee !== undefined && payoutFeeAccepted(gross, fee, false, month)
+}
+
+schema RewardMonthRow { readonly period: string }
+
+export effect function rewardMonthOf(network: string, vault: string, sourceDigest: string) {
+  const row = try first(RewardMonthRow, sql`SELECT period FROM monthly_payment_obligations WHERE network = ${network} AND vault = ${vault} AND source_digest = ${sourceDigest} UNION SELECT period FROM review_fund_payouts WHERE network = ${network} AND vault = ${vault} AND source_digest = ${sourceDigest}`)
+  return row === undefined ? 0 : feeMonthOf(row.period)
 }
 
 export effect function chainAwards(network: string, vault: string) {

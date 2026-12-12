@@ -63,9 +63,6 @@ const attester: Handler = async (request) => {
 
 const net = internet({ rpc: { [rpcOrigin]: rpcFor("0x14a34"), [mainnetOrigin]: rpcFor("0x2105") } })
 
-// The wallet routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,
   config: "test/support/backendRoutes/vite.config.ts",

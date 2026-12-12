@@ -14,7 +14,7 @@ import { type ListedProject, onSponsors, type Shown, sponsorPoolLine } from "../
 import type { MergeLine } from "../home/ProjectCards.tsx";
 import { FundingStatus } from "./FundingStatus.tsx";
 import type { NetworkPays } from "./funding.ts";
-import { type LiveFootprint, WhoBuilds, whoBuildsDateLabel, type WhoBuildsSnapshot } from "./WhoBuilds.tsx";
+import { type LiveFootprint, WhoBuilds, type WhoBuildsSnapshot } from "./WhoBuilds.tsx";
 
 export interface SponsorsReads {
   readonly projects: Shown<ReadonlyArray<ListedProject>>;
@@ -25,7 +25,6 @@ export interface SponsorsReads {
 }
 
 export type SponsorsViewProps = SponsorsReads & {
-  /** The source branch this deployment links its documents on. */
   branch: string;
 };
 
@@ -76,7 +75,6 @@ function SponsorCard({ project, mergeLine, networkPays }: { project: ListedProje
   );
 }
 
-/** Where to fund a project, its fees and custody, and who the money reaches. */
 export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live, branch }: SponsorsViewProps) {
   const listed = projects.value ?? [];
   return (
@@ -133,11 +131,9 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
         </section>
       </Disclosure>
       {whoBuilds === undefined ? null : (
-        <Disclosure summary={`Audience report · ${whoBuildsDateLabel(whoBuilds.generatedAt)}`} className={details}>
-          <div data-ui-reveal="" className="pt-2">
-            <WhoBuilds snapshot={whoBuilds} live={live} branch={branch} />
-          </div>
-        </Disclosure>
+        <section className={panel}>
+          <WhoBuilds snapshot={whoBuilds} live={live} branch={branch} />
+        </section>
       )}
       <section className={panel}>
         <h2 className={panelTitle}>Public records</h2>
@@ -160,6 +156,16 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
           <li>
             <a className={recordLink} href="/receipts">
               Receipts
+            </a>
+          </li>
+          <li>
+            <a className={recordLink} href="/sponsor-programmes">
+              Sponsor programmes
+            </a>
+          </li>
+          <li>
+            <a className={recordLink} href="/prizes">
+              Prizes
             </a>
           </li>
         </ul>

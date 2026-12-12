@@ -7,7 +7,9 @@ export const pinnedMigrations = 164
 
 export const pinnedLedgerSha256 = "41bc60076356a4b31cf6bed63514f0d3273940e7a3306a272837adc9f923a87f"
 
-const appended = /^(?:0[2-9][0-9]{2}|[1-9][0-9]{3})_[a-z0-9_]+\.sql$/u
+export const monotonicPrefixAfter = 222
+
+const appended = /^(0[2-9][0-9]{2}|[1-9][0-9]{3})_[a-z0-9_]+\.sql$/u
 const fileBytesLimit = 4 * 1024 * 1024
 
 export effect function migrationLedger(root: string) {
@@ -20,12 +22,19 @@ export effect function migrationLedger(root: string) {
   const sorted = [...names].sort(byteOrder)
   if (sorted.length < pinnedMigrations) throw new ConfigRefused({ message: `the migration ledger has ${sorted.length} files; the first ${pinnedMigrations} are pinned` })
   const lines: string[] = []
+  const seenAppended = new Set<number>()
   for (const [index, name] of sorted.entries()) {
     const path = files.join(directory, name)
     const info = fs.stat(path) catch () => undefined
     if (info?.type !== "File" || Number(info.size) > fileBytesLimit) throw new ConfigRefused({ message: `migrations/${name} is not a bounded regular file` })
     if (index >= pinnedMigrations) {
-      if (!appended.test(name)) throw new ConfigRefused({ message: `migrations/${name} is not an appended 0200_* migration` })
+      const matched = appended.exec(name)
+      if (matched?.[1] === undefined) throw new ConfigRefused({ message: `migrations/${name} is not an appended 0200_* migration` })
+      const prefix = Number(matched[1])
+      if (prefix > monotonicPrefixAfter && seenAppended.has(prefix)) {
+        throw new ConfigRefused({ message: `migrations/${name} duplicates numeric prefix ${matched[1]}` })
+      }
+      seenAppended.add(prefix)
       continue
     }
     const bytes = fs.readFile(path) catch effect () => {

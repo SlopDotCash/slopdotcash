@@ -14,7 +14,7 @@ export interface ReviewFacts {
   inlineCommentCount: number;
 }
 
-export interface PullFacts { author: ReviewActor | null; mergedAt: number }
+export interface PullFacts { author: ReviewActor | null; mergedAt: number; externalPrize: boolean }
 
 export type ReviewExclusion =
   | "qualifies"
@@ -147,10 +147,10 @@ export function reviewExclusionReason(review: ReviewFacts, pull: PullFacts): Rev
 
 /** @throws {never} */
 export function isExpandableReviewOpportunity(review: ReviewFacts, pull: PullFacts): boolean {
-  //@ ensures \result ==> pull.mergedAt < 0 && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")
+  //@ ensures \result ==> pull.mergedAt < 0 && !pull.externalPrize && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")
   const reviewer = review.author;
   const author = pull.author;
-  if (pull.mergedAt >= 0 || reviewer === null || author === null) return false;
+  if (pull.mergedAt >= 0 || pull.externalPrize || reviewer === null || author === null) return false;
   if (reviewer.kind === "Bot" || author.kind === "Bot" || sameReviewActor(reviewer, author)) return false;
   const content = reviewContent(review);
   if (review.submittedAt < 0 || !decided(content)) return false;

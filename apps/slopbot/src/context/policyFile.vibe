@@ -1,6 +1,6 @@
 // spec/slopbot/closure.md, "A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"
 import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
-import { type CategoryOverride, type FileValue, type PolicyFile, type RepositoryFile, effectiveClosure, fileClosureOf, fileDailyCloseCap, fileIssuesOf, filePullRequestsOf, fileReadLimitBytes, fileReviewExemptOf, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
+import { type CategoryOverride, type FileClosureScope, type FileValue, type PolicyFile, type RepositoryFile, closesAllPullRequests, effectiveClosure, fileClosureOf, fileClosureScopeOf, fileDailyCloseCap, fileIssuesOf, filePullRequestsOf, fileReadLimitBytes, fileReviewExemptOf, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
 
 export const configPath = ".github/slopbot.json"
 export const configLimitBytes = fileReadLimitBytes
@@ -8,6 +8,7 @@ export const configLimitBytes = fileReadLimitBytes
 export type ModeName = "off" | "label" | "close"
 export type CategoryKey = "spam" | "scam" | "empty" | "duplicate" | "out_of_scope" | "busywork" | "missing_evidence" | "gaming" | "low_quality"
 export type AudienceName = "protection" | "participants"
+export type ClosureScopeName = "slop_only" | "all_prs"
 
 export interface RepositoryConfig {
   readonly version: 1
@@ -15,6 +16,7 @@ export interface RepositoryConfig {
   readonly issues: boolean
   readonly pullRequests: boolean
   readonly closure: boolean
+  readonly closureScope: ClosureScopeName
   readonly reviewExempt: boolean
   readonly dailyCloseCap: number
   readonly categories: Readonly<Record<CategoryKey, ModeName>>
@@ -28,6 +30,7 @@ export interface FileText {
 export interface PolicyFileRead {
   readonly file: PolicyFile
   readonly fileClosure: boolean
+  readonly fileClosureScope: FileClosureScope
   readonly fileOverrides: CategoryOverride[]
   readonly config: RepositoryConfig
 }
@@ -53,6 +56,7 @@ export const labelOnly: RepositoryConfig = {
   issues: true,
   pullRequests: true,
   closure: false,
+  closureScope: "slop_only",
   reviewExempt: false,
   dailyCloseCap: fileDailyCloseCap({ ...shapeOf(undefined), jsonObject: false }),
   categories: Object.fromEntries(categoryKeys.map((key) => [key, "label"])) as Record<CategoryKey, ModeName>,
@@ -87,6 +91,8 @@ function shapeOf(raw: unknown): RepositoryFile {
     pullRequestsSetting: value.pullRequests === true,
     closureValue: kindOf(value.closure),
     closureSetting: value.closure === true,
+    closureScopeValue: kindOf(value.closureScope),
+    closureScopeText: typeof value.closureScope === "string" ? value.closureScope : "",
     reviewExemptValue: kindOf(value.reviewExempt),
     reviewExemptSetting: value.reviewExempt === true,
     capValue: kindOf(value.dailyCloseCap),
@@ -114,6 +120,7 @@ function configOf(raw: unknown, shape: RepositoryFile): RepositoryConfig {
     issues: fileIssuesOf(shape),
     pullRequests: filePullRequestsOf(shape),
     closure: fileClosureOf(shape),
+    closureScope: fileClosureScopeOf(shape) === "FileScopeAllPullRequests" ? "all_prs" : "slop_only",
     reviewExempt: fileReviewExemptOf(shape),
     dailyCloseCap: fileDailyCloseCap(shape),
     categories,
@@ -132,11 +139,24 @@ export effect function parsePolicyFile(found: FileText | undefined) {
   return {
     file,
     fileClosure: file === "FileValid" && fileClosureOf(shape),
+    fileClosureScope: file === "FileValid" ? fileClosureScopeOf(shape) : "FileScopeAbsent",
     fileOverrides: shape.overrides,
     config: file === "FileInvalid" || read === undefined ? labelOnly : configOf(read.value, shape),
   } satisfies PolicyFileRead
 }
 
-export function projectConfig(read: PolicyFileRead, consent: SavedConsent): RepositoryConfig {
-  return { ...read.config, closure: effectiveClosure({ ...unknownSource, consent, file: read.file, fileClosure: read.fileClosure }) }
+export function projectConfig(read: PolicyFileRead, consent: SavedConsent, closureScope: ClosureScopeName = "slop_only"): RepositoryConfig {
+  const source = {
+    ...unknownSource,
+    consent,
+    closureScope: consent === "Enabled" && closureScope === "all_prs" ? "AllPullRequests" as const : "SlopOnly" as const,
+    file: read.file,
+    fileClosure: read.fileClosure,
+    fileClosureScope: read.fileClosureScope,
+  }
+  return {
+    ...read.config,
+    closure: effectiveClosure(source),
+    closureScope: closesAllPullRequests(source) ? "all_prs" : "slop_only",
+  }
 }

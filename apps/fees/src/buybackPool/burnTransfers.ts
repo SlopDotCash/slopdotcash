@@ -1,4 +1,4 @@
-// spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, and a failed burn retries the same share"
+// spec/fees/buybackPool.md, "A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share"
 import { type TransferLog, tokenTransfers } from "../evm/abi.ts";
 
 export interface Moved {

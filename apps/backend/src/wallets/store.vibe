@@ -1,11 +1,11 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { type RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { Json } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
 import { Audit } from "@repo/ports/security"
-import { type Event, type VerifiedRead, type WalletChain, type WalletClaim, type WalletRegistration, NotAState, apply, challengeLifetime, decodeState, possessionLifetime, possessionMatches, sameRegistryWallet } from "../../gen/backend__wallets.effect.vibe"
+import { type Event, type VerifiedRead, type WalletChain, type WalletClaim, type WalletRegistration, NotAState, apply, challengeLifetime, claimRegistrationAllows, decodeState, possessionLifetime, possessionMatches, sameRegistryWallet } from "../../gen/backend__wallets.effect.vibe"
 import { chainName } from "./records.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
@@ -38,6 +38,12 @@ schema AuthorizationRow {
   readonly challenge_id: string
   readonly authorized_at: string
 }
+
+schema ConfirmedWalletRow {
+  readonly address: string
+}
+
+export error ClaimWalletChanged
 
 schema PossessionChallengeRow {
   readonly challenge_id: string
@@ -232,6 +238,27 @@ function aggregate(partition: Partition, context: Context): Aggregate<Loaded, No
   }
 }
 
+function claimAggregate(partition: Partition, context: Context, address: string) {
+  const own = aggregate(partition, context)
+  const solana = partition.chain === "Solana"
+  const family = sql`SELECT w.id, w.wallet_address AS address FROM effective_payment_wallet_claims w
+    JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id
+    WHERE w.github_user_id = ${partition.actor} AND (w.chain = 'solana') = ${solana ? 1 : 0} ORDER BY w.chain`
+  const comparable = (wallet: string) => solana ? wallet : wallet.toLowerCase()
+  return {
+    ...own,
+    version: sql`SELECT (${own.version}) || '|' || coalesce((SELECT group_concat(id, ',') FROM (${family})), '') AS version`,
+    reads: [family, ...own.reads],
+    decode: effect ([confirmed, ...partitionRows]: ReadonlyArray<Rows>) => {
+      const wallets = try decoded(ConfirmedWalletRow, confirmed ?? [], "confirmed payout wallet family")
+      if (!claimRegistrationAllows(comparable(address), wallets.map((row) => comparable(row.address)))) {
+        throw new ClaimWalletChanged()
+      }
+      return try own.decode(partitionRows)
+    },
+  } satisfies Aggregate<Loaded, NotAState | RowMismatch | ClaimWalletChanged, never>
+}
+
 effect function missing(what: string) {
   return try die(new Error(`a wallet step arrived without ${what}`))
 }
@@ -342,6 +369,14 @@ export effect function loadPartition(partition: Partition, context: Context) {
 
 export effect function send(partition: Partition, steps: (loaded: Loaded) => ReadonlyArray<Step>, context: Context) {
   return try update(aggregate(partition, context), (loaded) => decide(loaded, partition, steps(loaded)))
+}
+
+export effect function loadClaimPartition(partition: Partition, context: Context, address: string) {
+  return (try load(claimAggregate(partition, context, address))).state
+}
+
+export effect function sendClaim(partition: Partition, steps: (loaded: Loaded) => ReadonlyArray<Step>, context: Context, address: string) {
+  return try update(claimAggregate(partition, context, address), (loaded) => decide(loaded, partition, steps(loaded)))
 }
 
 const claimColumns = sql`id, github_user_id, github_login, wallet_address, chain, source, issue_repository, issue_number, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at`

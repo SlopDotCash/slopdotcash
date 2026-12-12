@@ -19,7 +19,7 @@ import {
   type RepositoryRegistry, type ReviewExclusion, type ScoreEvent, type ScoreOpportunity, type SourceMetadata, type TraceQualificationRecord, type ValueAssessmentSupersession, type WorkItem,
   actionabilities, candidateExclusions, claimSources, coverageStatuses, evidenceCategories, evidenceWeights, externalPlatforms, externalSourceNumber,
   materialTestAdditions, materialTestChurn, minValueMergeThirds, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt,
-  priorities, publishedRepositoryKeys, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoringRuleIds, scoreV2EffectiveAt,
+  priorities, publishedRepositoryKeys, pullRequestOutcomeStates, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoringRuleIds, scoreV2EffectiveAt,
   scoreWindowDays, traceDoublingEffectiveAt, usageNeutralEvidencePolicyAt, valueCoverageStatuses, valueScoringApprovedHistoryFrom, verificationWindowDays,
 } from "./schema.vibe"
 
@@ -295,8 +295,18 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
   const timing = iso(event.occurredAt, `${path}.occurredAt`) ?? (event.scoreDecisionAt === undefined ? undefined : iso(event.scoreDecisionAt, `${path}.scoreDecisionAt`))
   if (timing !== undefined) return timing
   if ((event.scoreDecisionSourceId ?? "").startsWith("value:") && event.scoreDecisionAt === undefined) return "Value score event requires its decision time"
-  if (event.acceptanceKind !== undefined && (event.acceptanceKind !== "indirect-integration" || event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || !event.id.includes(":joint:"))) {
-    return "Indirect acceptance requires a joint value award"
+  if (event.acceptanceKind !== undefined) {
+    if (event.acceptanceKind === "indirect-integration") {
+      if (event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || !event.id.includes(":joint:")) {
+        return "Indirect acceptance requires a joint value award"
+      }
+    } else if (event.acceptanceKind === "direct-commit") {
+      if (event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || event.source.kind !== "commit" || millis(event.occurredAt) < millis(traceDoublingEffectiveAt)) {
+        return "Direct commit acceptance requires a December 2026+ commit value award"
+      }
+    } else {
+      return "Indirect acceptance requires a joint value award"
+    }
   }
   const reason = nonEmpty(event.reason, `${path}.reason`)
   if (reason !== undefined) return reason
@@ -310,7 +320,7 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
     if (decision.hostname !== "github.com" || !/^\/SlopDotCash\/slopdotcash\/issues\/[1-9]\d*$/u.test(decision.pathname) || decision.search !== "" || decision.hash !== "") return `${path}.continuity decision URL is invalid`
   }
   const source = oneOf(event.repository, repositoryIds, `${path}.repository`) ?? nonEmpty(event.source.id, `${path}.source.id`)
-    ?? oneOf(event.source.kind, ["comment", "external", "issue", "pull-request", "review"], `${path}.source.kind`) ?? nonEmpty(event.source.title, `${path}.source.title`)
+    ?? oneOf(event.source.kind, ["comment", "commit", "external", "issue", "pull-request", "review"], `${path}.source.kind`) ?? nonEmpty(event.source.title, `${path}.source.title`)
   if (source !== undefined) return source
   if (event.reviewHistory !== undefined) {
     const history = reviewHistoryProblem(registry, event, raw, path)
@@ -319,6 +329,16 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
   if (event.source.kind === "external") {
     const external = externalSourceProblem(event, raw, path, externalIds)
     if (external !== undefined) return external
+  } else if (event.source.kind === "commit") {
+    if (has(at(raw, "source"), "platform") || has(at(raw, "source"), "evidence")) return `${path}.source platform and evidence are reserved for external sources`
+    if (event.source.number !== 0) return `${path}.source.number must be 0 for direct commit sources`
+    const parsed = secureUrl(event.source.url, `${path}.source.url`)
+    if (typeof parsed === "string") return parsed
+    const match = /^\/([^/]+)\/([^/]+)\/commit\/([0-9a-f]{40})$/iu.exec(parsed.pathname)
+    const found = match === null ? undefined : findRepository(registry, `${match[1] ?? ""}/${match[2] ?? ""}`)
+    if (parsed.hostname.toLowerCase() !== "github.com" || parsed.search !== "" || parsed.hash !== "" || match === null || found === undefined || found.id !== findRepository(registry, event.repository)?.id) {
+      return `${path}.source.url must identify a commit in its declared registry repository`
+    }
   } else {
     if (has(at(raw, "source"), "platform") || has(at(raw, "source"), "evidence")) return `${path}.source platform and evidence are reserved for external sources`
     const located = positiveInteger(event.source.number, `${path}.source.number`) ?? repositoryUrl(registry, event.source.url, `${path}.source.url`, event.source.kind as "comment" | "issue" | "pull-request" | "review", event.source.number, event.repository)
@@ -933,6 +953,51 @@ function attributionsProblem(registry: Registry, snapshot: LeaderboardSnapshot, 
   return attributed.size > snapshot.attributionCoverage.validSourceCount || invalid.size !== snapshot.attributionCoverage.invalidSourceCount ? "snapshot attribution records do not match attributionCoverage" : undefined
 }
 
+function pullRequestOutcomesProblem(snapshot: LeaderboardSnapshot, raw: unknown, repositoryIds: ReadonlyArray<string>): Problem {
+  const outcomes = snapshot.pullRequestOutcomes
+  if (outcomes === undefined) return undefined
+  let mergedCount = 0
+  let closedCount = 0
+  let openCount = 0
+  let previous = ""
+  for (let index = 0; index < outcomes.length; index++) {
+    const row = outcomes[index]
+    const path = `snapshot.pullRequestOutcomes[${index}]`
+    if (row === undefined || !hasKeys(at(raw, "pullRequestOutcomes", index), ["actorId", "clients", "id", "models", "number", "openedAt", "outcomeAt", "repository", "signed", "state"])) {
+      return `${path} has unexpected or missing fields`
+    }
+    const shape = nonEmpty(row.id, `${path}.id`) ?? oneOf(row.repository, repositoryIds, `${path}.repository`)
+      ?? positiveInteger(row.number, `${path}.number`) ?? oneOf(row.state, pullRequestOutcomeStates, `${path}.state`)
+      ?? iso(row.openedAt, `${path}.openedAt`)
+      ?? (row.actorId === null ? undefined : nonEmpty(row.actorId, `${path}.actorId`))
+      ?? stringList(row.models, `${path}.models`) ?? stringList(row.clients, `${path}.clients`)
+    if (shape !== undefined) return shape
+    if (previous !== "" && compareCodeUnits(previous, row.id) >= 0) return "snapshot.pullRequestOutcomes must contain unique IDs in deterministic order"
+    previous = row.id
+    if (row.state === "open") {
+      if (row.outcomeAt !== null) return `${path}.outcomeAt must be null for an open pull request`
+      openCount += 1
+    } else {
+      if (row.outcomeAt === null) return `${path}.outcomeAt is required for a ${row.state} pull request`
+      const outcomeTime = iso(row.outcomeAt, `${path}.outcomeAt`)
+      if (outcomeTime !== undefined) return outcomeTime
+      if (row.state === "merged") mergedCount += 1
+      else closedCount += 1
+    }
+    if (uniqueSorted(row.models).join("\0") !== row.models.join("\0")) return `${path}.models must contain unique sorted exact identifiers`
+    const inexactModel = row.models.findIndex((identifier) => !isExactProviderModel(identifier))
+    if (inexactModel >= 0) return `${path}.models[${inexactModel}] must be an exact provider/model identifier`
+    if (uniqueSorted(row.clients).join("\0") !== row.clients.join("\0")) return `${path}.clients must contain unique sorted client identifiers`
+    const emptyClient = row.clients.findIndex((client) => client.trim() === "")
+    if (emptyClient >= 0) return `${path}.clients[${emptyClient}] must be a non-empty client identifier`
+  }
+  const counts = snapshot.source.counts
+  if (mergedCount !== counts.mergedPullRequests || closedCount !== (counts.closedUnmergedPullRequests ?? 0) || openCount !== counts.openPullRequests) {
+    return "snapshot.pullRequestOutcomes counts do not match source.counts"
+  }
+  return undefined
+}
+
 function workQueueProblem(registry: Registry, snapshot: LeaderboardSnapshot, repositoryIds: ReadonlyArray<string>): Problem {
   const { issues, pullRequests } = snapshot.workQueue
   const items = each(issues, (item, index) => workItemProblem(registry, item, `snapshot.workQueue.issues[${index}]`, "issue", repositoryIds))
@@ -1100,7 +1165,7 @@ function coverageCountsProblem(snapshot: LeaderboardSnapshot): Problem {
   for (const unit of source.heldWorkUnits ?? []) {
     for (const id of unit.sourceNodeIds) {
       const coverage = snapshot.valueAssessmentCoverage?.find((row) => row.pullRequestId === id)
-      if (coverage !== undefined && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
+      if (coverage !== undefined && coverage.status !== "reverted" && coverage.status !== "revert" && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
       const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
       const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
       if (ledger.some((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))) return "Held joint source can retain only its independent merge minimum or human ratification"
@@ -1178,6 +1243,7 @@ function snapshotProblem(registry: Registry, snapshot: LeaderboardSnapshot, raw:
     ?? totalsProblem(registry, snapshot)
     ?? attributionsProblem(registry, snapshot, raw, repositoryIds, actors)
     ?? workQueueProblem(registry, snapshot, repositoryIds)
+    ?? pullRequestOutcomesProblem(snapshot, raw, repositoryIds)
   if (credit !== undefined) return credit
   const identities = actorCoherence([
     ...snapshot.leaders.map((entry) => entry.actor),

@@ -1,0 +1,112 @@
+// spec/operations/upgradeVerification.md, "A vault upgrade step is offered unsigned only when the proxy, its authority and the reviewed code are confirmed and the step would succeed"; spec/operations/upgradeVerification.md, "A live vault is verified only when it runs the reviewed code after exactly the planned step, with its storage unchanged and its month pledges readable"
+import { type Address, type Blockhash, SYSTEM_PROGRAM, SolanaRpc, address, addressOf, base64Encode, encodeTransaction, findPda, publicKey } from "@repo/platform/chain/solana"
+import { sha256Hex, utf8 } from "@repo/platform/crypto"
+import { upgradeNeed } from "../../../gen/operations__upgradeVerification.effect.vibe"
+import { bytesHex } from "./envelope.ts"
+import { type LiveVault, type SolanaUpgradeTarget, type VaultRead, type VaultRow, VaultUpgradeRefused } from "./liveVaults.vibe"
+import { programDataHeader, readLittle, upgradeableLoader } from "./receipts.vibe"
+import { type Registry, reviewedSolanaOf } from "./registry.ts"
+
+const rentSysvar = "SysvarRent111111111111111111111111111111111"
+const clockSysvar = "SysvarC1ock11111111111111111111111111111111"
+const bufferHeader = 37
+const pledgedProjectSize = 340
+const projectAccount = Uint8Array.of(0xcd, 0xa8, 0xbd, 0xca, 0xb5, 0xf7, 0x8e, 0x13)
+const monthAccount = Uint8Array.of(0x11, 0x70, 0xc1, 0x90, 0x2b, 0xd6, 0xfc, 0x6b)
+const migrateProject = Uint8Array.of(1, 96, 78, 101, 244, 33, 203, 108)
+const loaderUpgrade = Uint8Array.of(3, 0, 0, 0)
+
+interface Meta {
+  readonly key: Address
+  readonly writable: boolean
+}
+
+effect function key(text: string) {
+  const parsed = address(text)
+  if (parsed === undefined) throw new VaultUpgradeRefused({ message: `${text} is not a Solana address` })
+  return parsed
+}
+
+effect function pda(seeds: ReadonlyArray<Uint8Array | undefined>, program: Address) {
+  const found = findPda(seeds.map((seed) => seed ?? new Uint8Array()), program)
+  if (found === undefined) throw new VaultUpgradeRefused({ message: "a Solana program address could not be derived" })
+  return found.address
+}
+
+effect function unsigned(program: Address, signer: Address, metas: ReadonlyArray<Meta>, data: Uint8Array, recentBlockhash: Blockhash) {
+  const others = (writable: boolean) => [...new Set(metas.filter((meta) => meta.writable === writable && meta.key !== signer).map((meta) => meta.key))]
+  const readonly = [...others(false), program]
+  const accountKeys = [signer, ...others(true), ...readonly]
+  const bytes = encodeTransaction({
+    signatures: [new Uint8Array(64)],
+    message: {
+      version: "legacy",
+      header: { requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: readonly.length },
+      accountKeys,
+      recentBlockhash,
+      instructions: [{ programIndex: accountKeys.length - 1, accounts: metas.map((meta) => accountKeys.indexOf(meta.key)), data }],
+    },
+  })
+  if (bytes === undefined) throw new VaultUpgradeRefused({ message: "a Solana upgrade transaction could not be encoded" })
+  return bytes
+}
+
+function unsettled(data: Uint8Array) {
+  return data[108] !== 0 && readLittle(data, 76, 8) < readLittle(data, 84, 8)
+}
+
+export effect function readSolanaVaults(target: SolanaUpgradeTarget, live: ReadonlyArray<LiveVault>, registry: Registry) {
+  const reviewed = reviewedSolanaOf(registry, target.network)
+  if (reviewed === undefined) throw new VaultUpgradeRefused({ message: "Solana has no reviewed deployment" })
+  const rpc = try SolanaRpc
+  const program = try key(reviewed.program)
+  const loader = try key(upgradeableLoader)
+  const buffer = try key(target.buffer)
+  const authority = try key(reviewed.authority)
+  const payer = try key(target.payer)
+  const programData = try pda([publicKey(program)], loader)
+  const slot = try rpc.slot("finalized")
+  const { blockhash } = try rpc.blockhash("finalized")
+  const deployed = try rpc.account(programData, "finalized")
+  const region = deployed?.data.slice(programDataHeader) ?? new Uint8Array()
+  const digest = try sha256Hex(region)
+  const onTarget = digest === target.codeSha256
+  const source = onTarget ? undefined : try rpc.account(buffer, "finalized")
+  const replacement = source?.data.slice(bufferHeader) ?? new Uint8Array()
+  const padded = new Uint8Array(region.length)
+  if (replacement.length <= region.length) padded.set(replacement)
+  const buffered = source?.owner === loader && source.data[0] === 1 && addressOf(source.data.slice(5, bufferHeader)) === authority && (try sha256Hex(padded)) === target.codeSha256
+  const months = try rpc.programAccounts(program, [{ kind: "memcmp", offset: 0, bytes: monthAccount }], "finalized")
+  const monthsClear = months.every(({ account }) => account.data.length === target.monthSize && !unsettled(account.data))
+  const confirmed = {
+    identity: deployed?.owner === loader && deployed.data[0] === 3,
+    authority: deployed?.data[12] === 1 && addressOf(deployed.data.slice(13, programDataHeader)) === authority,
+    targetCode: onTarget || buffered,
+  }
+  const upgrade = try unsigned(loader, authority, [
+    { key: programData, writable: true }, { key: program, writable: true }, { key: buffer, writable: true }, { key: authority, writable: true },
+    { key: try key(rentSysvar), writable: false }, { key: try key(clockSysvar), writable: false }, { key: authority, writable: true },
+  ], loaderUpgrade, blockhash)
+  const rows: VaultRow[] = [{
+    key: "program", contract: program, running: digest, kept: "", onTarget, pledgesReadable: true,
+    need: upgradeNeed({ ...confirmed, knownCode: target.from.includes(digest), onTarget, stepSucceeds: !onTarget && monthsClear && !(try rpc.simulate(upgrade, [], "finalized")).err }),
+    step: { key: "program", signer: authority, to: loader, value: "0", data: base64Encode(upgrade) },
+  }]
+  const projects = try rpc.programAccounts(program, [{ kind: "memcmp", offset: 0, bytes: projectAccount }], "finalized")
+  const found = new Set<string>()
+  for (const { address: project, account: { data } } of projects) {
+    const vault = try pda([utf8("vault"), publicKey(project)], program)
+    const projectId = live.find((entry) => entry.vault === vault)?.projectId ?? project
+    found.add(projectId)
+    const sized = data.length === target.projectSize
+    const migration = try unsigned(program, payer, [{ key: payer, writable: true }, { key: project, writable: true }, { key: SYSTEM_PROGRAM, writable: false }], migrateProject, blockhash)
+    rows.push({
+      key: projectId, contract: project, running: String(data.length), kept: bytesHex(data.slice(8, 200)), onTarget: sized && onTarget, pledgesReadable: data.length >= pledgedProjectSize,
+      need: upgradeNeed({ ...confirmed, knownCode: sized || target.fromProjectSizes.includes(data.length), onTarget: sized && onTarget, stepSucceeds: monthsClear }),
+      step: sized ? undefined : { key: projectId, signer: payer, to: program, value: "0", data: base64Encode(migration) },
+    })
+  }
+  const missing = live.filter((entry) => !found.has(entry.projectId))
+  if (missing.length > 0) throw new VaultUpgradeRefused({ message: `the Solana program has no project for ${missing.map((entry) => entry.projectId).join(", ")}` })
+  return { block: slot, rows } satisfies VaultRead
+}

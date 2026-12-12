@@ -1,18 +1,21 @@
-// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, and a failed burn retries the same share"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"
+// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"
 import { type NonEmpty, type Statement, sql } from "@repo/platform/d1"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Event, type Pool, apply } from "../../gen/fees__buybackPool.effect.vibe"
 import { type BuybackSend, type BuybackSendKind, buybackSendAdmitted } from "../../gen/fees__buybackBinding.effect.vibe"
-import { nonceFloor } from "../../gen/fees__conversion.effect.vibe"
-import type { Sender } from "../../gen/fees__runtime.effect.vibe"
+import { type Fee, type Reservation, day, liabilityOf, nonceFloor } from "../../gen/fees__conversion.effect.vibe"
+import { type Sender, dailyCeilingOf } from "../../gen/fees__runtime.effect.vibe"
 import { type IncomeEntry, matchesIncome } from "../buyback/codec.vibe"
 import { type Loaded as Bound, type ReceiptFacts, type SignedFacts as SentFacts, bound as boundTo, checkedBytes, plain as plainOf, reservation, settlement } from "../buyback/send.vibe"
+import { exactNumber } from "../evm/abi.ts"
 import { type Instance, type Journal, reasonText, unitsOf } from "../journal/codec.vibe"
 import * as W from "../journal/writes.vibe"
 import { errorText } from "../kernels/verified.vibe"
+import type { NativeLimits } from "../runtime/config.vibe"
 import { slopToken } from "../runtime/pins.ts"
+import { type Prepared, SignRefused } from "../wallet/service.vibe"
 import { type ArrivalEntry, type Ledger, type PoolInstance, type SendRecord, arrivalOf, assetToken, burnReasonText, closedUnlanded, decisionStateName, decodePool, poolReads, poolVersion, purchaseReasonText, receiptOf } from "./codec.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
@@ -87,12 +90,52 @@ function holding(instance: PoolInstance, journal: Journal, ledger: Ledger) {
   return journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned" && (entry.settled || !closed.has(entry.tx)))
 }
 
+function nextTx(fee: Fee) {
+  let highest = 0
+  for (const row of fee.rows)
+    for (const attempt of row.attempts) if (attempt.tx > highest) highest = attempt.tx
+  for (const entry of fee.gas) if (entry.tx > highest) highest = entry.tx
+  return highest + 1
+}
+
+effect function dailyBudgetExceeded(journal: Journal, nonce: number, maximum: number, native: NativeLimits) {
+  const current = journal.state
+  const shared = journal.foreign.filter((entry) => entry.purpose === "fees").map((entry) => entry.reservation)
+  const maxId = current.gas.reduce((max, entry) => (entry.id > max ? entry.id : max), 0)
+  const candidate: Reservation = { id: maxId + shared.length + 1, runId: 0, nonce, maximum, state: "Reserved", row: 0, tx: 0, settled: false, actual: 0, settledDay: 0, blockhashSlot: 0, imported: false }
+  const keyed = [...current.gas, ...shared.map((entry, index) => ({ ...entry, id: maxId + index + 1 }))]
+  const total = liabilityOf([...keyed, candidate], day(current))
+  const specLimit = dailyCeilingOf("Robinhood")
+  const configured = exactNumber(try unitsOf(native.perDay.toString(), "Robinhood", "the daily native limit"))
+  const ceiling = configured === undefined ? specLimit : Math.min(specLimit, configured)
+  return total > ceiling
+}
+
 effect function admitted(instance: PoolInstance, loaded: Loaded, journal: Journal, kind: BuybackSendKind, tx: number, signed: SignedFacts, runId: string, event: string) {
   const runNumber = try need([...journal.runs].find(([, text]) => text === runId)?.[0], event, "the run holds no lease in the Robinhood Chain fee journal")
-  const units = try unitsOf(signed.maximumWei, "Robinhood", "the reserved maximum")
-  const send: BuybackSend = { network: "Robinhood", kind, runId: runNumber, tx, nonce: signed.nonce, maximum: Number(units) }
+  const units = exactNumber(try unitsOf(signed.maximumWei, "Robinhood", "the reserved maximum"))
+  if (units === undefined) return try refuse(event, "the reserved maximum is outside the Robinhood Chain fee journal's exact range")
+  const send: BuybackSend = { network: "Robinhood", kind, runId: runNumber, tx, nonce: signed.nonce, maximum: units }
   if (!buybackSendAdmitted(journal.state, send)) return try refuse(event, "the Robinhood Chain fee journal does not admit this pool send")
+  if (try dailyBudgetExceeded(journal, signed.nonce, units, signed.limits)) return try refuse(event, "the Robinhood Chain native budget for today is reached")
   if (holding(instance, journal, loaded.ledger).some((entry) => entry.nonce >= signed.nonce)) return try refuse(event, "another buyback send holds this nonce or a later one")
+}
+
+export effect function admitPoolSend(instance: PoolInstance, kind: BuybackSendKind, runId: string, native: NativeLimits, prepared: Prepared) {
+  const journalInstance = instance.journal
+  if (journalInstance === undefined) throw new SignRefused({ step: "facts", issue: "a pool send needs the Robinhood Chain fee journal" })
+  const loaded = try load(bound(instance, journalInstance))
+  const journal = loaded.state.journal
+  if (journal === undefined) throw new SignRefused({ step: "facts", issue: "a pool send needs the Robinhood Chain fee journal" })
+  const foundRun = [...journal.runs].find(([, text]) => text === runId)?.[0]
+  if (foundRun === undefined) throw new SignRefused({ step: "limits", issue: "the run holds no lease in the Robinhood Chain fee journal" })
+  if (prepared.family !== "evm") throw new SignRefused({ step: "bytes", issue: "a Robinhood Chain send is an EVM send" })
+  const units = exactNumber(try unitsOf(prepared.maximumWei.toString(), "Robinhood", "the reserved maximum"))
+  if (units === undefined) throw new SignRefused({ step: "limits", issue: "the reserved maximum is outside the Robinhood Chain fee journal's exact range" })
+  const send: BuybackSend = { network: "Robinhood", kind, runId: foundRun, tx: nextTx(journal.state), nonce: prepared.nonce, maximum: units }
+  if (!buybackSendAdmitted(journal.state, send)) throw new SignRefused({ step: "limits", issue: "the Robinhood Chain fee journal does not admit this pool send" })
+  if (try dailyBudgetExceeded(journal, prepared.nonce, units, native)) throw new SignRefused({ step: "limits", issue: "the Robinhood Chain native budget for today is reached" })
+  if (holding(instance, journal, loaded.state.ledger).some((entry) => entry.nonce >= prepared.nonce)) throw new SignRefused({ step: "limits", issue: "another buyback send holds this nonce or a later one" })
 }
 
 effect function verifiedBytes(instance: PoolInstance, signed: SignedFacts, tx: number, wallet: string, event: string) {
@@ -315,7 +358,8 @@ export effect function sendFloors(instance: PoolInstance) {
   const loaded = try load(bound(instance, try journalOf(instance, "purchase")))
   const journal = try need(loaded.state.journal, "purchase", "a pool send needs the Robinhood Chain fee journal")
   const held = holding(instance, journal, loaded.state.ledger)
-  return { evm: Math.max(nonceFloor(journal.state), ...held.map((entry) => entry.nonce + 1)), ledger: loaded.state.ledger } satisfies Floors
+  const evm = held.reduce((max, entry) => (entry.nonce + 1 > max ? entry.nonce + 1 : max), nonceFloor(journal.state))
+  return { evm, ledger: loaded.state.ledger } satisfies Floors
 }
 
 export effect function send(instance: PoolInstance, event: Event, by: Sender, facts: Facts = {}) {

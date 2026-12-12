@@ -1,9 +1,10 @@
-// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
 import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import type { PageRuntime } from "../../../app/runtime.vibe";
+import { useAddress } from "../../../app/useAddress.ts";
 import { type RecordRequest, importAdvisories, recordAdvisory } from "../../../flows/security/cases.vibe";
 import type { DetailHeadings } from "../../../flows/security/details.vibe";
 import { type ReportRead, type SubmissionsRead, closeSubmissionReport, loadSubmissions, openSubmissionReport, refusalMessage, verifyDirect } from "../../../flows/security/intake.vibe";
@@ -159,27 +160,27 @@ function ImportReports({ projects, onImport }: { projects: ReadonlyArray<Program
 }
 
 export type LinkReportsViewProps = {
-  /** Every listed project a reporter may link a report to. */
   projects: ReadonlyArray<ProgramChoice>;
-  /** The projects whose security maintainer the viewer is. */
   maintained: ReadonlyArray<ProgramChoice>;
-  /** Whether GitHub verifies reports automatically; null until the report list answers. */
   automatic: boolean | null;
-  /** Whether a report failed in a way GitHub cannot verify. */
   fallback: boolean;
-  /** The form that links a report for maintainer review. */
   claim: ReactNode;
   onVerify: (projectId: string, advisory: string, key: string | null) => Promise<Verified>;
   onRecord: (request: RecordRequest, key: string | null) => Promise<Sent>;
   onImport: (projectId: string) => Promise<ImportNote>;
 };
 
-/** `#security-link`: a report filed on GitHub, verified by GitHub or linked for maintainer review, and its maintainers' import. */
 export function LinkReportsView({ projects, maintained, automatic, fallback, claim, onVerify, onRecord, onImport }: LinkReportsViewProps) {
   const [directUnavailable, setDirectUnavailable] = useState(false);
   const [toggled, setToggled] = useState<boolean | null>(null);
+  const [seenHash, setSeenHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
+  const hash = new URL(useAddress(), "https://slop.invalid").hash;
+  if (hash !== seenHash) {
+    setSeenHash(hash);
+    if (hash === "#security-link") setToggled(true);
+  }
   const linked = fallback || directUnavailable;
-  const open = toggled ?? (linked || location.hash === "#security-link");
+  const open = toggled ?? (linked || hash === "#security-link");
   return (
     <Disclosure summary="Link report" open={open} onOpenChange={setToggled}>
       <div className="flex flex-col gap-6 pt-2 text-foreground">
@@ -214,19 +215,14 @@ export function LinkReportsView({ projects, maintained, automatic, fallback, cla
 export type LinkReportsProps = {
   runtime: PageRuntime;
   section: CasesRuntime;
-  /** The signed-in viewer's GitHub user ID. */
   owner: string;
-  /** The project IDs the viewer maintains security for. */
   maintained: ReadonlyArray<string>;
   automatic: boolean | null;
   fallback: boolean;
-  /** The case a link or record created, as the server returned it. */
   onCreated: (created: unknown) => void;
-  /** GitHub's reports were imported; the case list is read again. */
   onImported: () => void;
 };
 
-/** The link, verify, record and import forms over the viewer's program choices; every refusal is the server's. */
 export function LinkReports({ runtime, section, owner, maintained, automatic, fallback, onCreated, onImported }: LinkReportsProps) {
   const choices = useMounted(section, programChoices);
   if (choices.status === "running") return <Skeleton shape="form" count={2} label="Loading projects" />;
@@ -290,18 +286,14 @@ export type CaseRowsSlot = {
 
 export type ReportsSlot = {
   section: CasesRuntime;
-  /** The signed-in viewer's GitHub user ID. */
   owner: string;
   list: CaseList;
   filter: ReportFilter;
   selected: string | null;
   onOpen: (caseId: string | null) => void;
-  /** The case a link or record created, as the server returned it. */
   onCreated: (created: unknown) => void;
   onReload: () => void;
-  /** The case rows, the maintainer's filter and the opened case, listed with the reports. */
   cases: CaseRowsSlot;
-  /** Shown inside the Inbox: the linked receipt is read first, no report text is read and nothing is linked. */
   embedded: boolean;
 };
 
@@ -380,7 +372,6 @@ function OpenedReport({ section, owner, submission, headings, onUpdated, onClose
   );
 }
 
-/** A report's private text, read only while its authorized reader keeps it open; closing it closes this report alone. */
 function ReportReader(props: ReaderProps & { focused: boolean }) {
   const [open, setOpen] = useState(props.focused);
   const [round, setRound] = useState(0);
@@ -404,7 +395,6 @@ function ReportReader(props: ReaderProps & { focused: boolean }) {
   );
 }
 
-/** The viewer's private reports, the cases they do not already show, and where a report filed on GitHub is linked or imported. */
 export function SecurityReports({ runtime, section, owner, list, filter, selected, onOpen, onCreated, onReload, cases, embedded }: ReportsSlot & { runtime: PageRuntime }) {
   const program = programRuntime(runtime);
   const [{ focusId, grantError }] = useState(returned);

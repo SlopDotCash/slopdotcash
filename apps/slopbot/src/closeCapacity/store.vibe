@@ -1,6 +1,6 @@
 // spec/slopbot/closeCapacity.md, "Confirmed closes in the rolling day plus every unresolved attempt consume the daily cap"; spec/slopbot/closeCapacity.md, "The reopen-rate breaker stops new reservations after more than one in ten recent closes was reversed"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/slopbot/closeCapacity.md, "A reservation, its confirmation and its rejection are each recorded once, on GitHub's evidence"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { DatabaseFailure, RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
@@ -46,6 +46,7 @@ export interface CapacityLoaded {
   readonly capacity: Capacity
   readonly attempts: ReadonlyArray<typeof AttemptRow.Type>
   readonly lease: typeof LeaseRow.Type | undefined
+  readonly disputed: boolean
   readonly iso: string
 }
 
@@ -92,21 +93,34 @@ function attemptsRead(scope: CapacityScope, since: string, attemptKey?: string) 
     ORDER BY ordinal`
 }
 
-function capacityVersion(scope: CapacityScope, fence: Statement) {
+function revisionDisputeRead(itemNodeId: string, revision: string | undefined) {
+  if (revision === undefined) return sql`SELECT 0 AS n`
+  return sql`SELECT (
+    EXISTS (SELECT 1 FROM slopbot_actions WHERE review_key IN (${`reopen:${itemNodeId}:${revision}`}, ${`appeal-before-finding:${itemNodeId}:${revision}`}) AND action IN ('human_reopen', 'appeal'))
+    OR EXISTS (SELECT 1 FROM slopbot_appeals WHERE appeal_key = ${`appeal:${itemNodeId}:${revision}`})
+    OR EXISTS (SELECT 1 FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL
+      AND json_extract(reopen_source, '$.itemNodeId') = ${itemNodeId}
+      AND json_extract(reopen_source, '$.revision') = ${revision})
+  ) AS n`
+}
+
+function capacityVersion(scope: CapacityScope, fence: Statement, revision?: string) {
   return sql`SELECT (SELECT count(*) || ':' || coalesce(sum(state = 'pending'), 0) || ':' || coalesce(sum(state = 'rejected'), 0) || ':' || coalesce(max(closed_at), '-')
       FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId})
     || '|' || (SELECT count(*) FROM slopbot_actions WHERE repository_id = ${scope.repositoryId} AND action = 'human_reopen')
     || '|' || (SELECT count(*) FROM slopbot_appeals WHERE repository_id = ${scope.repositoryId} AND resolution = 'upheld')
+    || '|' || (SELECT n FROM (${revisionDisputeRead(scope.itemNodeId, revision)}))
     || '|' || coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}), '-')
     || '|' || (CASE WHEN ${fence} THEN 1 ELSE 0 END) AS version`
 }
 
 effect function capacityOf(scope: CapacityScope, dailyCap: number, rows: ReadonlyArray<Rows>) {
-  const [attemptRows, countRows, reversalRows, leaseRows] = rows
+  const [attemptRows, countRows, reversalRows, leaseRows, disputeRows] = rows
   const attempts = try decoded(AttemptRow, attemptRows ?? [], "close attempts")
   const [count] = try decoded(CountRow, countRows ?? [], "close attempt count")
   const reversals = try decoded(ReversalRow, reversalRows ?? [], "close reversals")
   const [lease] = try decoded(LeaseRow, leaseRows ?? [], "review lease")
+  const [dispute] = try decoded(CountRow, disputeRows ?? [], "revision dispute")
   const millis = try Clock.currentTimeMillis
   const confirmed = attempts.filter((row) => row.state === "confirmed")
   const closes = confirmed.map((row) => ({ key: { item: row.item_node_id, revision: row.revision }, attemptId: row.ordinal, closedAt: seconds(row.closed_at ?? "") }))
@@ -121,18 +135,19 @@ effect function capacityOf(scope: CapacityScope, dailyCap: number, rows: Readonl
     reversals: reversals.map((row) => ({ item: row.item, at: seconds(row.at), kind: kinds[row.kind] })),
     lastAttempt: count?.n ?? 0,
   } satisfies Capacity)
-  return { capacity, attempts, lease, iso: try isoAt(millis) } satisfies CapacityLoaded
+  return { capacity, attempts, lease, disputed: (dispute?.n ?? 0) > 0, iso: try isoAt(millis) } satisfies CapacityLoaded
 }
 
-function capacityAggregate(scope: CapacityScope, dailyCap: number, fence: Statement, since: string, attemptKey?: string): Aggregate<CapacityLoaded, NotAState | RowMismatch, never> {
+function capacityAggregate(scope: CapacityScope, dailyCap: number, fence: Statement, since: string, attemptKey?: string, revision?: string): Aggregate<CapacityLoaded, NotAState | RowMismatch, never> {
   return {
     name: `close capacity of repository ${scope.repositoryId}`,
-    version: capacityVersion(scope, fence),
+    version: capacityVersion(scope, fence, revision),
     reads: [
       attemptsRead(scope, since, attemptKey),
       sql`SELECT count(*) AS n FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId}`,
       sql`SELECT item, at, kind FROM (${reversalsSince(scope.repositoryId, since)}) ORDER BY at, item`,
       sql`SELECT claim_token, status, lease_expires_at FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}`,
+      revisionDisputeRead(scope.itemNodeId, revision),
     ],
     decode: (rows) => capacityOf(scope, dailyCap, rows),
   }
@@ -213,7 +228,8 @@ export effect function capacityState(scope: CapacityScope) {
 export effect function reserveSlot(reservation: Reservation) {
   const fence = try fenceStatement(reservation)
   const dailyCap = Math.min(Math.max(reservation.dailyCap, 0), maxDailyCap)
-  return try update(capacityAggregate(reservation, dailyCap, fence, try weekAgo()), (loaded) => effect {
+  return update(capacityAggregate(reservation, dailyCap, fence, try weekAgo(), undefined, reservation.revision), (loaded) => effect {
+    if (loaded.disputed) return reserved({ kind: "refused", admission: "ItemPending" }, [])
     const registry = try registryRead(reservation, loaded)
     const request = { key: { item: reservation.itemNodeId, revision: reservation.revision }, attemptId: loaded.capacity.lastAttempt + 1, fence: modelFence(reservation.fence, 1), leaseToken: 1 }
     const decided = admission(loaded.capacity, request, registry)
@@ -221,7 +237,12 @@ export effect function reserveSlot(reservation: Reservation) {
     try apply(loaded.capacity, { type: "reserve", request, registry })
     const attemptKey = `${reservation.claimToken}:${request.attemptId}`
     return reserved({ kind: "admitted", attemptId: request.attemptId, attemptKey }, [reservationWrite(reservation, attemptKey, loaded.iso)])
-  })
+  }) catch effect (error) => {
+    if (!(error instanceof DatabaseFailure) || !error.message.includes("malformed JSON")) throw error
+    const generation = (try (try Enforcement).project(reservation.fence.projectId)).enforcementGeneration
+    if (generation === reservation.fence.enforcementGeneration) throw error
+    return { kind: "refused", admission: "FenceChanged" } satisfies Reserved
+  }
 }
 
 export effect function confirmSlot(confirmation: Confirmation) {

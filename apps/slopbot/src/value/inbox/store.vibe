@@ -1,10 +1,11 @@
-// spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"
+// spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A storage read failure is a server error and never an empty queue"; spec/slopbot/assessmentInbox.md, "A continuation cursor visits each remaining pull request exactly once"
 import { isoAt } from "@repo/platform/clock"
-import { type Statement, rows, sql } from "@repo/platform/d1"
+import { ConstraintViolation, DatabaseFailure, RowMismatch, type Statement, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
+import { failureOf } from "@repo/platform/worker"
 import type { Refusal } from "@repo/platform/route"
 import { Registry, RegistryManifests } from "@repo/ports/backend"
-import { type AccessCheck, type PrKey, type QueueRead, type QueueRequest, type RegistryBinding, accessUnavailable, apply, emptyBinding, initial, openGap } from "../../../gen/slopbot__assessmentInbox.effect.vibe"
+import { type AccessCheck, type Continuation, type PageKey, type PrKey, type QueueRead, type QueueRequest, type RegistryBinding, accessUnavailable, apply, emptyBinding, initial, nextOf, openGap, pageOf } from "../../../gen/slopbot__assessmentInbox.effect.vibe"
 import { initial as unknownInstallation } from "../../../gen/slopbot__installation.effect.vibe"
 import type { Delivery } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type IncompleteAssessment, type IncompleteAssessments, assessmentRefusals, assessmentsPerPage, maxCursorLength } from "../../client/inbox.vibe"
@@ -80,6 +81,10 @@ export effect function readItem(current: QueueRead, request: QueueRequest, by: n
 
 export effect function completeItem(current: QueueRead, requestId: number, currentBinding: RegistryBinding, access: AccessCheck, deliveries: ReadonlyArray<Delivery>) {
   return try apply(current, { type: "complete", requestId, currentBinding, access, rows: ofPull(deliveries, current.request.key) }, signedIn(current.request.actor))
+}
+
+export effect function storageFailed(current: QueueRead, request: QueueRequest, by: number) {
+  return try apply(current, { type: "failStorage", request }, signedIn(by))
 }
 
 export effect function cursorOf(text: string | null) {
@@ -173,12 +178,6 @@ effect function accessFor(bound: Bound, actor: AccessActor, administrator: boole
   return accessOf(try (try RepositoryAccessReader).read({ path: bound.path, repositoryId: bound.binding.repository }, actor))
 }
 
-function after(entry: IncompleteAssessment & { readonly repositoryId: number }, cursor: Cursor | null) {
-  if (cursor === null) return true
-  const [project, repository, pull] = cursor
-  return entry.projectId > project || (entry.projectId === project && (entry.repositoryId > repository || (entry.repositoryId === repository && entry.pullRequest > pull)))
-}
-
 function ordered(a: { readonly projectId: string; readonly repositoryId: number; readonly pullRequest: number }, b: typeof a) {
   if (a.projectId !== b.projectId) return a.projectId < b.projectId ? -1 : 1
   return a.repositoryId !== b.repositoryId ? a.repositoryId - b.repositoryId : a.pullRequest - b.pullRequest
@@ -186,7 +185,44 @@ function ordered(a: { readonly projectId: string; readonly repositoryId: number;
 
 const scoped = 1
 
+type Listed = IncompleteAssessment & { readonly repositoryId: number }
+
+function pageKeyName(key: PageKey) {
+  return `${key.project}:${key.repository}:${key.pullRequest}`
+}
+
+function continuationPage(entries: ReadonlyArray<Listed>, cursor: Cursor | null) {
+  const ranks = [...new Set([...entries.map((entry) => entry.projectId), ...cursor === null ? [] : [cursor[0]]])].sort()
+  const rank = (projectId: string) => ranks.indexOf(projectId) + 1
+  const listed = [...entries].sort(ordered)
+  const keyed = new Map(listed.map((entry) => [pageKeyName({ project: rank(entry.projectId), repository: entry.repositoryId, pullRequest: entry.pullRequest }), entry]))
+  const keys = listed.map((entry): PageKey => ({ project: rank(entry.projectId), repository: entry.repositoryId, pullRequest: entry.pullRequest }))
+  const from: Continuation = cursor === null ? { tag: "NoCursor" } : { tag: "After", project: rank(cursor[0]), repository: cursor[1], pullRequest: cursor[2] }
+  const page = pageOf(keys, from, assessmentsPerPage).flatMap((key) => keyed.get(pageKeyName(key)) ?? [])
+  const following = nextOf(keys, from, assessmentsPerPage)
+  const last = page.at(-1)
+  const next = following.tag === "After" && last !== undefined ? JSON.stringify([last.projectId, last.repositoryId, last.pullRequest]) : null
+  return { page, next }
+}
+
+effect function storageUnreadable(error: unknown) {
+  try Effect.logError(JSON.stringify({ event: "assessment_queue_storage_failed", failure: failureOf(error).failure }))
+  return undefined
+}
+
 export effect function assessmentPage(actor: AccessActor, cursorText: string | null, projectText: string | null) {
+  const stored = storedPage(actor, cursorText, projectText) catch effect (error) => match (error) {
+    when DatabaseFailure: try storageUnreadable(error);
+    when ConstraintViolation: try storageUnreadable(error);
+    when RowMismatch: try storageUnreadable(error);
+    default: throw error;
+  }
+  if (stored !== undefined) return stored
+  const failed = try storageFailed(initial, { actor: reader, expected: reader, requestId: 1, lifetime: 1, administrator: false, scope: 0, binding: emptyBinding, key: { repository: 0, pullRequest: 0 }, validCursor: true }, reader)
+  return { kind: "unavailable", status: failed.status, refusal: assessmentRefusals.internalError } satisfies PageOutcome
+}
+
+effect function storedPage(actor: AccessActor, cursorText: string | null, projectText: string | null) {
   const administrator = try (try Roles).has(actor.githubId, "administrator")
   const project = projectText === null || projectIdPattern.test(projectText) ? projectText : undefined
   let requestId = 0
@@ -233,8 +269,12 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     const read = try readItem(initial, requestOf(key, bound?.binding ?? emptyBinding, true), reader, group)
     if (read.phase === "Checking" && bound !== undefined) pending.push({ key, bound, read, pullRows: group })
   }
+  const remaining = cursor === null ? pending : pending.filter(({ key, bound }) => ordered(
+    { projectId: bound.projectId, repositoryId: key.repository, pullRequest: key.pullRequest },
+    { projectId: cursor[0], repositoryId: cursor[1], pullRequest: cursor[2] },
+  ) > 0)
   const scopes = new Map<string, Bound>()
-  for (const { bound } of pending) {
+  for (const { bound } of remaining) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
     if (!scopes.has(scope)) scopes.set(scope, bound)
   }
@@ -244,16 +284,18 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     accesses.set(scope, try accessFor(bound, actor, administrator))
     current.set(scope, try currentBindingOf(bound))
   }
-  const entries: Array<IncompleteAssessment & { readonly repositoryId: number }> = []
+  const entries: Listed[] = []
   const succeededScopes = new Set<string>()
+  let uncertain = false
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
-  for (const { key, bound, read, pullRows } of pending) {
+  for (const { key, bound, read, pullRows } of remaining) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
     const access = accesses.get(scope) ?? accessOf(undefined)
     if (!current.has(scope)) current.set(scope, try currentBindingOf(bound))
     const completed = try completeItem(read, read.request.requestId, current.get(scope) ?? emptyBinding, access, pullRows)
     if (completed.phase === "Unavailable") {
       const github = access.actor !== reader || accessUnavailable(bound.binding, access)
+      uncertain = uncertain || !github || access.permission === "AuthorityUnavailable"
       if (failed === undefined || github) failed = { status: completed.status, refusal: github ? assessmentRefusals.githubUnavailable : assessmentRefusals.projectChanged }
       continue
     }
@@ -271,11 +313,8 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
       running: item.retryStatus === "Retrying",
     })
   }
-  if (failed !== undefined && succeededScopes.size === 0) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
-  const listed = entries.filter((entry) => after(entry, cursor)).sort(ordered)
-  const page = listed.slice(0, assessmentsPerPage)
-  const last = page.at(-1)
-  const next = listed.length > assessmentsPerPage && last !== undefined ? JSON.stringify([last.projectId, last.repositoryId, last.pullRequest]) : null
+  if (failed !== undefined && (uncertain || succeededScopes.size === 0)) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
+  const { page, next } = continuationPage(entries, cursor)
   return {
     kind: "ready",
     answer: { recipientGithubId: actor.githubId, items: page.map(({ repositoryId: _, ...item }) => item), next },

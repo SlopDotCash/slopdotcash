@@ -39,6 +39,8 @@ export const fullAward: ProgramTerms = { ...terms, split: { researcherBasisPoint
 
 export const paused: ProgramTerms = { ...terms, status: "paused" };
 
+export const expired: ProgramTerms = { ...terms, capacity: { ...terms.capacity, closesAt: "2000-01-01T00:00:00.000Z" } };
+
 export const funded: ProgramTerms = { ...terms, capacity: { ...terms.capacity, awards: null }, funding: { state: "verified-available", evidence: "Vault 0x8ba1…ba72 held 25,000 USDC at block 22,418,906.", verifiedAt: "2026-11-15T12:00:00.000Z" } };
 
 export const ownerExclusions = ["Price feed staleness within the documented heartbeat", "Rounding dust below one cent"];

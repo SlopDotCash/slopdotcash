@@ -77,10 +77,14 @@ catalog:
   wrangler: 4.129.1
 
 overrides:
+  "@effect/platform-bun": 4.1.1
+  "@effect/platform-node": 4.1.1
   "@effect/platform-node-shared": 4.1.1
+  "@effect/sql-d1": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2
   "@informalsystems/quint>tar": 8.0.5
   "@ts-morph/common@0.26.1>minimatch": 11.0.10
+  unenv: 2.0.0-rc.24
   "ws@>=8.0.0 <8.23.0": 8.23.0
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5
   "miniflare@5.20260907.0-alpha>undici": 7.30.1
@@ -91,10 +95,13 @@ peerDependencyRules:
   allowedVersions:
     "madge>typescript": "6"
 
-allowBuilds:
-  esbuild: true
-  protobufjs: false
-  workerd: true
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+
+ignoredBuiltDependencies:
+  - dprint
+  - protobufjs
 
 patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch

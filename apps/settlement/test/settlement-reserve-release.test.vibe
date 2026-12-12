@@ -259,4 +259,36 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       remaining: 0n,
     })
   })
+
+  it.effect('Hold a reserve released after admission as a prior reserve transition (spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve")', () => effect {
+    const { escrow } = try Release
+    const wrong = try reservedMonth("release-released", 0x9500n, 7n)
+    escrow.chain.setFinalized(try promise(() => escrow.head()))
+    const site = try siteOf([])
+    const env = {}
+    const ask = (body: unknown, as: string) => effect {
+      const headers = { origin: "https://slop.test", "content-type": "application/json", "x-test-actor": as }
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/payments/projects/${wrong.projectId}/monthly/2026-11/reserve-release`, { method: "POST", headers, body: JSON.stringify(body) })))
+      const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
+      return { status: response.status, body: try promise(() => response.json()) } satisfies Answer
+    }
+    const review = { network: releaseNetwork, manifestSha256: wrong.manifestSha256 }
+    const prepared = try ask(review, steward)
+    const data = field(prepared.body, "transaction", "data")
+    if (typeof data !== "string") return try die(new Error(`the wrong total answered no plan: ${JSON.stringify(prepared.body)}`))
+    try promise(() => escrow.send(escrow.roles.owner.address, wrong.vault, data as Hex))
+    escrow.chain.setFinalized(try promise(() => escrow.head()))
+    const stale = try ask(review, steward)
+    try same({
+      prepared: [prepared.status, field(prepared.body, "status")],
+      remaining: try remainingOf(wrong.vault),
+      stale: [stale.status, stale.body],
+    }, {
+      prepared: [200, "ready"],
+      remaining: 0n,
+      stale: [200, { status: "held", reason: "evidence-stale" }],
+    })
+    const again = try ask(review, steward)
+    try same([again.status, again.body], [200, { status: "held", reason: "prior-reserve-transition" }])
+  })
 })

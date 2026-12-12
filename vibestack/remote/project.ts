@@ -54,6 +54,8 @@ export interface Requirements {
   readonly memoryBytes: number;
   /** What the box sets aside to admit the run: the limit when the project named one, else at most 2 GB. */
   readonly reserveBytes: number;
+  /** The limit setup, provision and start run under: the project's largest command's, since they serve every command. */
+  readonly setupMemoryBytes: number;
   readonly cpus: number;
   readonly watch: boolean;
   readonly local: boolean;
@@ -84,7 +86,7 @@ export const DEFAULTS = {
   setup: ["pnpm install --frozen-lockfile --prefer-offline"],
   setupInputs: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "patches/**"],
   /** A vendored vibestack names the Dafny its doctor installs in its own source, not in a lockfile. */
-  provisionInputs: ["**/vibestack/doctor.ts"],
+  provisionInputs: ["**/vibestack/src/doctor.ts"],
   timeoutMinutes: 1440,
   stallMinutes: 45,
   detachHours: 12,
@@ -171,8 +173,12 @@ export function requirementsFor(layers: readonly RemoteProject[], script: string
   const memoryBytes = Math.round((override.memoryGb ?? merged.memoryGb ?? DEFAULTS.memoryGb) * GB);
   const watch = override.watch ?? (script !== null && WATCHED.test(script));
   const env = (merged.env ?? []).map((entry) => ENV_ENTRY.exec(entry)!);
+  const commandNames = new Set(layers.flatMap((layer) => Object.keys(layer.commands ?? {})));
+  const mergedCommands: CommandOverride[] = [...commandNames].map((name) => Object.assign({}, ...layers.map((layer) => ({ ...layer.commands?.["*"], ...layer.commands?.[name] }))));
+  const largestGb = Math.max(merged.memoryGb ?? DEFAULTS.memoryGb, ...mergedCommands.flatMap((command) => (command.local ? [] : [command.memoryGb ?? 0])));
   return {
     memoryBytes,
+    setupMemoryBytes: Math.max(memoryBytes, Math.round(largestGb * GB)),
     // Most runs peak well below their limit; reserving all of it would admit few at a time.
     reserveBytes: override.memoryGb === undefined ? Math.min(memoryBytes, 2 * GB) : memoryBytes,
     cpus: override.cpus ?? merged.cpus ?? DEFAULTS.cpus,
@@ -222,11 +228,65 @@ export function boxRequirements(layers: readonly RemoteProject[]): { memoryBytes
   };
 }
 
+/** The share of a box's memory its runs may use together: the rest is the system's, and what a run's own limit grows into. */
+export const BOX_SHARE = 0.9;
+
+/**
+ * Pure. The memory limit a run starts with: what the box can spare it, its ceiling less what the other runs reserved,
+ * and never less than the limit its command asked for (capped at the ceiling). A run alone on a box grows into all of
+ * it, on a bigger box into more; the reservation, not the limit, is what keeps runs from crowding each other.
+ */
+export function spareLimit(asked: number, ceiling: number, othersReserved: number): number {
+  return Math.max(Math.min(asked, ceiling), ceiling - othersReserved);
+}
+
+/** Pure. What a cgroup holds that the kernel cannot take back: memory.current less its page cache, shared memory kept. */
+export function workingSet(current: number, stat: string): number {
+  const field = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1] ?? 0);
+  return Math.max(0, current - field("file") + field("shmem"));
+}
+
+/**
+ * Pure. What to say when the kernel killed a process of `command` for memory. A kill from the slice (the runs together
+ * filled what they share, this one under its own limit) asks nothing of the command. One at a limit near all a run
+ * may have on the box (85% of it, beside the 90% runs share) means it used the whole box, so it must run fewer things
+ * at once: no larger reservation or plan helps. One at any smaller limit means other runs held the rest, so a larger
+ * reservation makes it wait until that much is free.
+ */
+export function oomAdvice(o: { command: string; cause?: "limit" | "slice"; limitBytes: number; requestedBytes: number; boxBytes: number; key: string }): string {
+  const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
+  if (o.cause === "slice") {
+    return `out of memory: the runs on this box together filled the memory they share (${gb(o.boxBytes)} GB box), and the kernel killed a process of ${o.command} while it was under its own ${gb(o.limitBytes)} GB limit`;
+  }
+  return o.limitBytes >= 0.85 * o.boxBytes
+    ? `out of memory: ${o.command} used all ${gb(o.limitBytes)} GB a run may have on this box (${gb(o.boxBytes)} GB); run fewer of its tasks or test workers at once (TURBO_CONCURRENCY, VITEST_MAX_WORKERS in remote.env)`
+    : `out of memory: ${o.command} hit its ${gb(o.limitBytes)} GB limit while other runs held the rest of the box (${gb(o.boxBytes)} GB); raise ${o.key} in vibestack.json so it waits until that much is free`;
+}
+
+/**
+ * Pure. Whether a run reserving `bytes` may start: at once when nothing runs and no run asked before it; else when what
+ * runs take, its reservation and the reservation of the run that has waited longest fit the share runs have, so a large
+ * run is not passed over forever; and when it has waited past the box's bound with no run ahead of it.
+ */
+export function admitsRun(o: { held: number; total: number; bytes: number; running: number; ahead: number | undefined; overdue: boolean }): boolean {
+  if (o.ahead === undefined && (o.running === 0 || o.overdue)) return true;
+  return o.held + o.bytes + (o.ahead ?? 0) <= o.total;
+}
+
+/**
+ * Pure. What runs take of the share they have between them: each run what it reserved or what it holds, whichever is
+ * more, since a run that grew past its reservation cannot give that back to a newcomer; and never less than the slice
+ * they all sit in holds, setups and what no reservation names included.
+ */
+export function heldByRuns(runs: readonly { readonly reserved: number; readonly holds: number }[], sliceHolds: number): number {
+  return Math.max(sliceHolds, runs.reduce((sum, run) => sum + Math.max(run.reserved, run.holds), 0));
+}
+
 export const SHIMMED = ["pnpm", "npx", "pnpx", "vsr"] as const;
 export type Tool = (typeof SHIMMED)[number];
 
-/** What `vsr` answers itself, about this worktree's runs and files on its box, instead of running a program of that name there. */
-const RUNNER_COMMANDS = ["runs", "attach", "cancel", "pull"] as const;
+/** What `vsr` answers itself, about this worktree's box, its runs and files there, instead of running a program of that name on it. */
+const RUNNER_COMMANDS = ["runs", "attach", "cancel", "pull", "status", "help"] as const;
 type RunnerCommand = (typeof RUNNER_COMMANDS)[number];
 const isRunnerCommand = (name: string | undefined): name is RunnerCommand => RUNNER_COMMANDS.some((command) => command === name);
 
@@ -241,8 +301,8 @@ const PNPM_LOCAL = new Set(["-v", "--version", "help", "-h", "--help", "config",
 /** pnpm options that take a value, so the subcommand is found after them. */
 const PNPM_VALUE_FLAGS = new Set(["-C", "--dir", "--filter", "-F", "--workspace-dir", "--reporter", "--loglevel", "--filter-prod", "--test-pattern", "--changed-files-ignore-pattern"]);
 
-/** vibestack commands about this machine: its remote runs, its worktrees and what fills its disk. */
-const LOCAL_COMMANDS = new Set(["remote", "worktrees", "clean"]);
+/** vibestack commands about this machine: its remote runs, its worktrees, local devices and what fills its disk. */
+const LOCAL_COMMANDS = new Set(["remote", "worktrees", "clean", "device"]);
 /** Project scripts about this machine, with their subcommand: `cli device` serves the app to phones on its network. */
 const LOCAL_SCRIPTS = new Set(["cli device"]);
 
@@ -266,12 +326,40 @@ function pnpmScript(args: readonly string[]): { name: string | null; index: numb
   return { name: script.name, index: command.index + 1 + script.index };
 }
 
+/** `env` options that take a value. */
+const ENV_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0"]);
+
+/** The command line `env [options] [NAME=value]... command...` runs; `-S "a b"` splits its value into words of it. */
+function afterEnv(args: readonly string[]): readonly string[] {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "-S" || arg === "--split-string") return afterEnv([...(args[i + 1] ?? "").split(/\s+/).filter(Boolean), ...args.slice(i + 2)]);
+    if (arg.startsWith("--split-string=")) return afterEnv([...arg.slice(15).split(/\s+/).filter(Boolean), ...args.slice(i + 1)]);
+    if (ENV_VALUE_FLAGS.has(arg)) i++;
+    else if (arg === "--") return args.slice(i + 1);
+    else if (!arg.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg)) return args.slice(i);
+  }
+  return [];
+}
+
+/** The name of a program's command line, through `env` and into the shimmed tools it runs: `env -u X pnpm verify` is `verify`. */
+function programScript(argv: readonly string[]): string | null {
+  const name = argv[0]?.split("/").at(-1);
+  if (name === "env") return programScript(afterEnv(argv.slice(1)));
+  if (name === "npm") return pnpmScript(argv.slice(1)).name;
+  return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
+}
+
 /** The name `commands` overrides are looked up by. */
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
-  if (tool === "vsr") return args[0]?.split("/").at(-1) ?? null;
+  if (tool === "vsr") return programScript(args);
   if (tool !== "pnpm") return args.find((arg) => !arg.startsWith("-")) ?? null;
   const { name, index } = pnpmSubcommand(args);
-  if (name === "exec" || name === "dlx") return args.slice(index + 1).find((arg) => !arg.startsWith("-")) ?? null;
+  if (name === "exec" || name === "dlx") {
+    const rest = args.slice(index + 1);
+    const program = rest.findIndex((arg) => !arg.startsWith("-"));
+    return program < 0 ? null : programScript(rest.slice(program));
+  }
   return pnpmScript(args).name;
 }
 
@@ -283,7 +371,7 @@ export function route(tool: Tool, args: readonly string[], needsFor: (script: st
     const script = pnpmScript(args);
     if (LOCAL_SCRIPTS.has(`${script.name} ${pnpmSubcommand(args.slice(script.index + 1)).name}`)) return { where: "local" };
   }
-  if (tool === "vsr" && args.length === 0) return { where: "local" };
+  if (tool === "vsr" && (args.length === 0 || args[0] === "--help" || args[0] === "-h")) return { where: "runner", command: "help", args: [] };
   if (tool === "vsr" && isRunnerCommand(args[0])) return { where: "runner", command: args[0], args: args.slice(1) };
   // Managing remote runs (`pnpm exec vibestack remote enable`) and this machine's checkouts (`worktrees`, `clean`) always happens here.
   if (args.some((arg, i) => /(?:^|\/)(?:vibestack|spec)(?:\.ts|\.js)?$/.test(arg) && LOCAL_COMMANDS.has(args[i + 1] ?? ""))) return { where: "local" };

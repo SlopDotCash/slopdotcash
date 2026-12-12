@@ -8,9 +8,7 @@ import { utc } from "./summary.ts";
 
 export type IntakePanelProps = {
   readiness: ReadinessShown;
-  /** The program's registry record, whose security settings decide the deposit notice. */
   project: unknown;
-  /** The report form, shown while Slop's private intake is on. */
   form: ReactNode;
   onCheck: () => void;
 };
@@ -49,23 +47,21 @@ function GitHubRoute({ readiness, onCheck }: Pick<IntakePanelProps, "readiness" 
             <CheckAgain busy={rechecking} onCheck={onCheck} />
           </p>
         ) : (
-          <>
-            <p className="flex flex-wrap items-center gap-2">
-              <Status presentation={{ tone: "Positive", icon: "Check", label: "GitHub on" }} />
-              <span>Checked {value.checkedAt === null ? "at an unknown time" : utc(value.checkedAt)}</span>
-            </p>
-            <ExternalLink
-              href={value.handoffUrl}
-              className={
-                value.automatic === "ready"
-                  ? "inline-flex items-center gap-1 text-primary underline underline-offset-4 hover:decoration-2"
-                  : "inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-              }
-            >
-              Report on GitHub <ExternalLinkIcon aria-hidden className="size-4" />
-            </ExternalLink>
-          </>
+          <p className="flex flex-wrap items-center gap-2">
+            <Status presentation={{ tone: "Positive", icon: "Check", label: "GitHub on" }} />
+            <span>Checked {value.checkedAt === null ? "at an unknown time" : utc(value.checkedAt)}</span>
+          </p>
         )}
+        <ExternalLink
+          href={value.handoffUrl}
+          className={
+            value.automatic === "ready"
+              ? "inline-flex items-center gap-1 text-primary underline underline-offset-4 hover:decoration-2"
+              : "inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          }
+        >
+          Report on GitHub <ExternalLinkIcon aria-hidden className="size-4" />
+        </ExternalLink>
       </div>
     );
   return (
@@ -77,7 +73,6 @@ function GitHubRoute({ readiness, onCheck }: Pick<IntakePanelProps, "readiness" 
   );
 }
 
-/** Where a private report goes: Slop's intake first, and GitHub's private route beside it. Never a public issue. */
 export function IntakePanel({ readiness, project, form, onCheck }: IntakePanelProps) {
   const stored = readiness.status === "checked" && readiness.value.storedIntake;
   const [open, setOpen] = useState<boolean | null>(null);

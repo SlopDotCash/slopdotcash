@@ -55,9 +55,9 @@ type Attempt = { state: AttemptState, id: int, requests: int, closedAt: int, com
   leaseToken: int, fence: ProjectFence, reservedSeq: int }
 type BlockReason = NotBlocked | GatesChanged | CapacityRefused
 type CloseAttempt = { candidate: Candidate, recheck: Recheck, attempt: Attempt, rejected: List[int], releasedSeq: int,
-  blocked: BlockReason, blockedCommented: bool, moderatorNotices: Set[int], moderatorLabel: bool,
-  maintainerReopened: bool, authorAppealed: bool, appealUpheld: bool, itemNow: CurrentItemState,
-  slopbotReopened: bool }
+  blocked: BlockReason, blockedCommented: bool, moderators: Set[int], moderatorsObserved: bool,
+  moderatorNotices: Set[int], moderatorLabel: bool, maintainerReopened: bool, authorAppealed: bool,
+  appealUpheld: bool, itemNow: CurrentItemState, slopbotReopened: bool }
 pure val noFence: ProjectFence = { project: 0, projectRevision: 0, manifestDigest: "", enforcementPosition: 0 }
 pure val noLease: LeaseView = { token: 0, running: false, expiresAt: 0, observedAt: 0 }
 pure val noAttempt: Attempt = { state: NoAttempt, id: 0, requests: 0, closedAt: 0, commentConfirmed: false,
@@ -169,18 +169,22 @@ pure def sometimesCapacityRefusedAndCommented(c: CloseAttempt): bool = c.blocked
 ### Only GitHub's own close event confirms and only a definitive refusal releases
 
 A confirmed close needs GitHub's close event by the Slopbot App on the
-reviewed revision with its `closed_at`. A definitive 401, 403, 404, 410, 422
-or 429 response rejects the attempt and releases its slot; a later retry
-reserves a new attempt only on a recheck newer than the one the rejected
-attempt reserved on, and never rewrites the rejected one. A timeout, a lost response, a human close or unavailable evidence keeps
-the attempt pending: a pending attempt never expires with the review lease
-and keeps occupying capacity until reconciled. Confirmation is recorded even
-after a maintainer reopened the revision, because GitHub did close it; the
-reversal below then undoes it. After confirmation the close comment is
-retried until GitHub confirms it. The candidate stays what closure decided:
-two confirming model verdicts, or the deterministic missing-evidence finding,
-whose recheck must repeat the finding from the fresh body and guide
-(`stillMayClose` in `review.ts`, development `bf73d46fa`).
+reviewed revision with its `closed_at`; before treating a close response as
+`SlopbotApp`, the adapter verifies from GitHub's issue record that
+`closed_by.id` matches the Slopbot App user ID so a concurrent human close
+never confirms a Slopbot close or records a penalty. A definitive 401, 403,
+404, 410, 422 or 429 response rejects the attempt and releases its slot; a
+later retry reserves a new attempt only on a recheck newer than the one the
+rejected attempt reserved on, and never rewrites the rejected one. A timeout,
+a lost response, a human close or unavailable evidence keeps the attempt
+pending: a pending attempt never expires with the review lease and keeps
+occupying capacity until reconciled. Confirmation is recorded even after a
+maintainer reopened the revision, because GitHub did close it; the reversal
+below then undoes it. After confirmation the close comment is retried until
+GitHub confirms it. The candidate stays what closure decided: two confirming
+model verdicts, or the deterministic missing-evidence finding, whose recheck
+must repeat the finding from the fresh body and guide (`stillMayClose` in
+`review.ts`, development `bf73d46fa`).
 
 ```quint
 type CloseActor = ActorUnknown | SlopbotApp | HumanActor
@@ -230,7 +234,7 @@ pure def sometimesRejectedThenReserved(c: CloseAttempt): bool = c.rejected.lengt
 
 Source `notifyScamReviewForPenalty`: a confirmed close of a `scam` finding
 (the only `moderator_review` category) records one moderator Inbox notice
-per configured moderator under an idempotent key and adds the
+per currently active moderator under an idempotent key and adds the
 `slopbot: moderator` label, but only when the close recorded an active
 penalty with moderator review (`penalty?.moderator_review === 1`,
 `review.ts` lines 1107, 1258 and 1994). A close whose revision a maintainer
@@ -241,27 +245,33 @@ covered)`, `review.ts` lines 3188 and 3218), and `activePenalty` reads only
 a penalty that is not reversed (`penalties.ts` lines 124-138), so a notice
 or label still owed after an upheld appeal is never sent. The notice is
 retried from the committed close even after GitHub already shows the item
-closed. Moderators are the PRD section 9 GitHub actors 18633264 and
-202660855.
+closed. Active moderators start from the PRD section 9 seed actors 18633264
+and 202660855 and are observed from the live moderator role snapshot before
+notices are sent so role grants and revocations take effect immediately.
 
 ```quint
 pure val slopModerators: Set[int] = Set(18633264, 202660855)
+pure def canObserveModerators(c: CloseAttempt, activeModerators: Set[int]): bool =
+  not(c.moderatorsObserved) and c.moderatorNotices.size() == 0 and activeModerators.forall(m => m > 0)
+pure def observeModerators(c: CloseAttempt, activeModerators: Set[int]): CloseAttempt =
+  { ...c, moderators: activeModerators, moderatorsObserved: true }
 pure def moderatorPenaltyRecorded(c: CloseAttempt): bool =
   closedBySlopbot(c) and F::moderatorReview(c.candidate.triage.verdict.category) and not(c.maintainerReopened)
     and not(c.appealUpheld)
 pure def canNotifyModerator(c: CloseAttempt, recipient: int): bool =
-  moderatorPenaltyRecorded(c) and slopModerators.contains(recipient) and not(c.moderatorNotices.contains(recipient))
+  moderatorPenaltyRecorded(c) and c.moderators.contains(recipient) and not(c.moderatorNotices.contains(recipient))
 pure def notifyModerator(c: CloseAttempt, recipient: int): CloseAttempt =
   { ...c, moderatorNotices: c.moderatorNotices.union(Set(recipient)) }
 pure def canAddModeratorLabel(c: CloseAttempt): bool = moderatorPenaltyRecorded(c) and not(c.moderatorLabel)
 pure def addModeratorLabel(c: CloseAttempt): CloseAttempt = { ...c, moderatorLabel: true }
 pure def alwaysNoticesOnlyForConfirmedScam(c: CloseAttempt): bool =
   (c.moderatorNotices.size() > 0 or c.moderatorLabel) implies closedBySlopbot(c) and c.candidate.triage.verdict.category == F::Scam
-pure def alwaysNoticesToModerators(c: CloseAttempt): bool = c.moderatorNotices.subseteq(slopModerators)
-pure def sometimesEveryModeratorNotified(c: CloseAttempt): bool = slopModerators.subseteq(c.moderatorNotices) and c.moderatorLabel
+pure def alwaysNoticesToModerators(c: CloseAttempt): bool = c.moderatorNotices.subseteq(c.moderators)
+pure def sometimesEveryModeratorNotified(c: CloseAttempt): bool =
+  c.moderators.size() > 0 and c.moderators.subseteq(c.moderatorNotices) and c.moderatorLabel
 pure val fair_notifyModerator = "weak"
 pure def leadsToEveryModeratorNotified(c: CloseAttempt, later: CloseAttempt): bool =
-  moderatorPenaltyRecorded(c) implies (slopModerators.subseteq(later.moderatorNotices) or later.maintainerReopened
+  moderatorPenaltyRecorded(c) implies (later.moderators.subseteq(later.moderatorNotices) or later.maintainerReopened
     or later.appealUpheld)
 pure def sometimesReopenedScamCloseNotifiesNoOne(c: CloseAttempt): bool =
   closedBySlopbot(c) and c.maintainerReopened and c.moderatorNotices.size() == 0 and not(c.moderatorLabel)
@@ -351,8 +361,9 @@ pure val heldLease: LeaseView = { token: 11, running: true, expiresAt: 100, obse
 pure val scamGate: C::GateObservation = { ...C::eligibleGate, activation: { ...C::activeSpam, category: F::Scam } }
 pure val initial: CloseAttempt = { candidate: decidedCandidate,
   recheck: { gate: scamGate, fence: currentFence, lease: noLease }, attempt: noAttempt, rejected: List(), releasedSeq: 0,
-  blocked: NotBlocked, blockedCommented: false, moderatorNotices: Set(), moderatorLabel: false,
-  maintainerReopened: false, authorAppealed: false, appealUpheld: false, itemNow: unreadItem, slopbotReopened: false }
+  blocked: NotBlocked, blockedCommented: false, moderators: slopModerators, moderatorsObserved: false,
+  moderatorNotices: Set(), moderatorLabel: false, maintainerReopened: false, authorAppealed: false,
+  appealUpheld: false, itemNow: unreadItem, slopbotReopened: false }
 pure val freshRecheck: Recheck = { gate: { ...scamGate, seq: 2 }, fence: currentFence, lease: heldLease }
 pure val recheckValues = Set(freshRecheck, { ...freshRecheck, gate: { ...scamGate, seq: 3 } },
   { ...freshRecheck, gate: { ...scamGate, seq: 3 }, lease: { ...heldLease, token: 12 } },
@@ -367,7 +378,8 @@ pure val capacityRefusalValues = Set({ repository: 7, itemNode: "pr", revision: 
   reason: CapReached }, { repository: 7, itemNode: "pr", revision: "head", observedSeq: 2, leaseToken: 11, reason: LeaseLost })
 pure val closeEventValues = Set({ itemNode: "pr", revision: "head", closedBy: SlopbotApp, closedAt: 100 },
   { itemNode: "pr", revision: "head", closedBy: HumanActor, closedAt: 100 })
-pure val recipientValues = Set(18633264, 202660855, 5)
+pure val recipientValues = Set(18633264, 202660855, 999, 5)
+pure val activeModeratorsValues = Set(slopModerators, Set(202660855, 999), Set(999))
 pure val reopenValues = Set({ itemNode: "pr", revision: "head", actor: 9, role: C::ReopenByMaintainer, at: 50 },
   { itemNode: "pr", revision: "head", actor: 6, role: C::ReopenByOther, at: 50 })
 pure val appellantValues = Set(5, 6)

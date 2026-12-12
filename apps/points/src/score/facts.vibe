@@ -44,6 +44,8 @@ export interface Commit {
   readonly deletions: number
   readonly attributions: ReadonlyArray<FileAttribution>
   readonly resolutions: ReadonlyArray<ReadonlyArray<ChangedFile>>
+  readonly message?: string
+  readonly coAuthors?: ReadonlyArray<Actor>
 }
 
 export interface RetainedCopyClaim {
@@ -156,10 +158,43 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly ratification: Ratification | null
   readonly reviewValues: ReadonlyArray<ReviewValue>
   readonly externalPrize: boolean
+  readonly evaluationRun?: boolean
   readonly traceUpload: boolean
   readonly traceQualification?: TraceBinding
+  readonly traceQualificationsByActor?: ReadonlyMap<string, TraceBinding>
   readonly automatedReviews: ReadonlyArray<AutomatedReview>
   readonly valueActorIds?: ReadonlyArray<string>
+}
+
+export interface DirectCommitClaim {
+  readonly id: string
+  readonly commitSha: string
+  readonly path: string
+  readonly actorIds: ReadonlyArray<string>
+  readonly additions: number
+  readonly deletions: number
+}
+
+export interface DirectCommitSource {
+  readonly id: string
+  readonly workUnitId: string
+  readonly digest: string
+  readonly project: string
+  readonly repository: string
+  readonly headSha: string
+  readonly url: string
+  readonly title: string
+  readonly occurredAt: string
+  readonly recordedAt: string
+  readonly rubric: string
+  readonly model: string
+  readonly source: AssessmentSource
+  readonly tier: ValueTier
+  readonly rationale: string
+  readonly claims: ReadonlyArray<DirectCommitClaim>
+  readonly actors?: ReadonlyArray<Actor>
+  readonly externalPrize?: boolean
+  readonly traceQualificationsByActor?: ReadonlyMap<string, TraceBinding>
 }
 
 export interface ClosedPull {
@@ -178,6 +213,7 @@ export interface ClosedPull {
   readonly assessment: ClosedAssessment | null
   readonly reviewValues: ReadonlyArray<ReviewValue>
   readonly externalPrize: boolean
+  readonly evaluationRun?: boolean
 }
 
 export interface JointMember {
@@ -271,6 +307,7 @@ export interface ScoringFacts extends Partial<ImplementationHistory> {
   readonly closedUnmerged: ReadonlyArray<ClosedPull>
   readonly contexts: ReadonlyArray<MergedPull | ClosedPull>
   readonly joint: ReadonlyArray<JointDecision>
+  readonly directCommits?: ReadonlyArray<DirectCommitSource>
   readonly valueActors?: ReadonlyMap<string, Actor>
   readonly evaluated?: ReadonlyArray<ScoreEvent>
   readonly attributionHolds: ReadonlySet<string>
@@ -293,7 +330,7 @@ export interface ExternalEvidence {
 
 export interface EventSource {
   readonly id: string
-  readonly kind: "pull-request" | "review" | "comment" | "issue" | "external"
+  readonly kind: "pull-request" | "review" | "comment" | "issue" | "external" | "commit"
   readonly number: number
   readonly title: string
   readonly url: string
@@ -327,7 +364,7 @@ export interface ScoreEvent {
   readonly workUnitId?: string
   readonly scoreDecisionSourceId?: string
   readonly scoreDecisionAt?: string
-  readonly acceptanceKind?: "indirect-integration"
+  readonly acceptanceKind?: "indirect-integration" | "direct-commit"
   readonly occurredAt: string
   readonly repository: string
   readonly source: EventSource
@@ -493,6 +530,7 @@ export function actorsOf(pulls: ReadonlyArray<MergedPull | ClosedPull>): Readonl
     for (const commit of pull.commits ?? []) {
       if (commit.author !== null) actors.push(commit.author)
       if (commit.retained !== null) actors.push(commit.retained.actor)
+      for (const coAuthor of commit.coAuthors ?? []) actors.push(coAuthor)
     }
     for (const review of pull.reviews) if (review.author !== null) actors.push(review.author)
   }
@@ -501,6 +539,7 @@ export function actorsOf(pulls: ReadonlyArray<MergedPull | ClosedPull>): Readonl
 
 export const evidenceBonusRetiredAt = Date.UTC(2026, 11, 1)
 export const traceDoublingFromMs = Date.UTC(2026, 11, 1)
+export const evaluationExclusionFromMs = Date.UTC(2026, 11, 1)
 
 export function legacyEvidenceBonus(traced: boolean, occurredAt: string): number {
   return traced && millisOf(occurredAt) < evidenceBonusRetiredAt ? 1_500 : 0

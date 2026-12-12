@@ -214,6 +214,7 @@ interface PullShape {
   readonly fork?: string | null
   readonly updated?: string
   readonly deletions?: ReadonlyArray<{ readonly login: string; readonly at: string }>
+  readonly deletionTotal?: number
 }
 
 function person(id: number, login: string): Person {
@@ -233,7 +234,7 @@ function pull(number: number, at: string, shape: PullShape) {
     headRepository: shape.fork === null ? null : { id: "R_head" },
     headRepositoryOwner: shape.fork === undefined || shape.fork === null ? null : { login: shape.fork },
     timelineItems: { nodes: shape.closer === undefined ? [] : [{ createdAt: at, actor: shape.closer }] },
-    refDeletions: { nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
+    refDeletions: { totalCount: shape.deletionTotal ?? (shape.deletions ?? []).length, nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
   }
 }
 
@@ -493,6 +494,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
           "https://api.github.com/graphql app:",
           "https://api.github.com/graphql app:c1",
           "https://api.github.com/graphql app:",
+          "https://api.github.com/graphql app:c1",
           "https://api.github.com/graphql lib:",
           "https://api.github.com/graphql lib:",
           "https://api.github.com/graphql flaky:",
@@ -558,6 +560,138 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
       const share = try maintainerShareOf(env, "churning")
       try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
+    }
+  })
+
+  it.effect(`A maintainer decision read with a truncated head branch deletion list is refused (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const ben = person(31, "ben")
+    const truncated = try registered(env, "truncated", "1000", {}, { authority: { repositoryId: 703, repositoryNodeId: "R_truncated" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/truncated" }] })
+    const ledgers = try ledgersOf({
+      truncated: [{ githubId: "1001", login: "first", points: 1 }],
+    })
+    const laterDeletions = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))
+    const answer: Answer = () => page("R_truncated", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: ben, deletions: laterDeletions, deletionTotal: 11 })])
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    roles.ben = "write"
+    provide services(env, [truncated], ledgers, answer) {
+      const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
+      const share = try maintainerShareOf(env, "truncated")
+      try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
+    }
+  })
+
+  it.effect(`A truncated deletion list that already shows the closer deleting the head branch within the window counts for nobody (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const anna = person(32, "anna")
+    const ben = person(31, "ben")
+    const matched = try registered(env, "matched", "1000", {}, { authority: { repositoryId: 704, repositoryNodeId: "R_matched" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/matched" }] })
+    const ledgers = try ledgersOf({
+      matched: [{ githubId: "1001", login: "first", points: 1 }],
+    })
+    const deletions = [{ login: "ben", at: "2026-11-06T10:00:30.000Z" }, ...Array.from({ length: 9 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))]
+    const answer: Answer = () => page("R_matched", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: ben, deletions, deletionTotal: 11 }), pull(61, "2026-11-06T12:00:00.000Z", { mergedBy: anna })])
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    roles.ben = "write"
+    provide services(env, [matched], ledgers, answer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "matched")
+      const shareRows = try maintainerShareRowsOf(env, "matched")
+      try same({ share: share.map((row) => [row.basis_points, row.pool_base]), shareRows }, { share: [[2000, "200"]], shareRows: [{ github_user_id: "32", github_login: "anna", decisions: 1, gross_base: "200" }] })
+    }
+  })
+
+  it.effect(`A truncated deletion list whose returned deletions all precede the window still counts the close (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const ben = person(31, "ben")
+    const aged = try registered(env, "aged", "1000", {}, { authority: { repositoryId: 705, repositoryNodeId: "R_aged" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/aged" }] })
+    const ledgers = try ledgersOf({
+      aged: [{ githubId: "1001", login: "first", points: 1 }],
+    })
+    const earlierDeletions = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T09:${String(index).padStart(2, "0")}:00.000Z` }))
+    const answer: Answer = () => page("R_aged", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: ben, deletions: earlierDeletions, deletionTotal: 11 })])
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    roles.ben = "write"
+    provide services(env, [aged], ledgers, answer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "aged")
+      const shareRows = try maintainerShareRowsOf(env, "aged")
+      try same({ share: share.map((row) => [row.basis_points, row.pool_base]), shareRows }, { share: [[2000, "200"]], shareRows: [{ github_user_id: "31", github_login: "ben", decisions: 1, gross_base: "200" }] })
+    }
+  })
+
+  it.effect(`A truncated deletion list on the author's own close counts for nobody (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const anna = person(32, "anna")
+    const selfclosed = try registered(env, "selfclosed", "1000", {}, { authority: { repositoryId: 706, repositoryNodeId: "R_selfclosed" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/selfclosed" }] })
+    const ledgers = try ledgersOf({
+      selfclosed: [{ githubId: "1001", login: "first", points: 1 }],
+    })
+    const laterDeletions = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))
+    const answer: Answer = () => page("R_selfclosed", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: person(33, "outsider"), deletions: laterDeletions, deletionTotal: 11 }), pull(61, "2026-11-06T12:00:00.000Z", { mergedBy: anna })])
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    provide services(env, [selfclosed], ledgers, answer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "selfclosed")
+      const shareRows = try maintainerShareRowsOf(env, "selfclosed")
+      try same({ share: share.map((row) => [row.basis_points, row.pool_base]), shareRows }, { share: [[2000, "200"]], shareRows: [{ github_user_id: "32", github_login: "anna", decisions: 1, gross_base: "200" }] })
+    }
+  })
+
+  it.effect(`A pull request reopened while the maintainer decision read runs earns no maintainer decision (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const ana = person(31, "ana")
+    const ben = person(32, "ben")
+    const reopening = try registered(env, "reopening", "1000", {}, { authority: { repositoryId: 707, repositoryNodeId: "R_reopening" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/reopening" }] })
+    const ledgers = try ledgersOf({ reopening: [{ githubId: "1001", login: "first", points: 1 }] })
+    const nodes = [
+      pull(50, "2026-11-25T00:00:00.000Z", { mergedBy: ana }),
+      pull(51, "2026-11-24T00:00:00.000Z", { closer: ben }),
+      pull(52, "2026-10-20T00:00:00.000Z", { mergedBy: ana }),
+    ]
+    let served = 0
+    const reopeningAnswer: Answer = () => {
+      served += 1
+      const list = served === 1 ? nodes : nodes.filter((node) => node.number !== 51)
+      return page("R_reopening", null, list)
+    }
+    roles.ben = "write"
+    provide services(env, [reopening], ledgers, reopeningAnswer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "reopening")
+      const records = try orDie(Effect.try(() => share.map((row) => JSON.parse(row.decisions) as DecisionText)))
+      try same(records.map((record) => record.decisions.map((entry) => [entry.number, entry.login])), [[
+        [50, "ana"],
+      ]])
+    }
+  })
+
+  it.effect(`A pull request missed in one maintainer decision pass and seen again unchanged earns its maintainer decision (spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
+    const { env } = try Journey
+    const ana = person(31, "ana")
+    const ben = person(32, "ben")
+    const shifting = try registered(env, "shifting", "1000", {}, { authority: { repositoryId: 708, repositoryNodeId: "R_shifting" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/shifting" }] })
+    const ledgers = try ledgersOf({ shifting: [{ githubId: "1001", login: "first", points: 1 }] })
+    const nodes = [
+      pull(50, "2026-11-25T00:00:00.000Z", { mergedBy: ana }),
+      pull(51, "2026-11-24T00:00:00.000Z", { closer: ben }),
+      pull(52, "2026-10-20T00:00:00.000Z", { mergedBy: ana }),
+    ]
+    let served = 0
+    const shiftingAnswer: Answer = () => {
+      served += 1
+      const list = served === 2 ? nodes.filter((node) => node.number !== 51) : nodes
+      return page("R_shifting", null, list)
+    }
+    roles.ben = "write"
+    provide services(env, [shifting], ledgers, shiftingAnswer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "shifting")
+      const records = try orDie(Effect.try(() => share.map((row) => JSON.parse(row.decisions) as DecisionText)))
+      try same(records.map((record) => record.decisions.map((entry) => [entry.number, entry.login])), [[
+        [50, "ana"],
+        [51, "ben"],
+      ]])
     }
   })
 
