@@ -41,9 +41,61 @@ export const humanCheckDepositsAbi = [
       { type: "uint256", name: "platformAmount", indexed: false },
     ],
   },
+  {
+    type: "event",
+    name: "Credited",
+    inputs: [id, { type: "address", name: "payee", indexed: true }, { type: "uint256", name: "amount", indexed: false }],
+  },
+  { type: "event", name: "FeeOwed", inputs: [id, { type: "uint256", name: "amount", indexed: false }] },
+  {
+    type: "event",
+    name: "CreditWithdrawn",
+    inputs: [
+      { type: "address", name: "from", indexed: true },
+      { type: "address", name: "payee", indexed: true },
+      { type: "uint256", name: "amount", indexed: false },
+    ],
+  },
+  { type: "event", name: "FeesSwept", inputs: [{ type: "uint256", name: "amount", indexed: false }] },
 ] as const satisfies Abi;
 
-export type CheckEventName = "Deposited" | "CheckerAssigned" | "Reopened" | "Revoked" | "Expired" | "Delivered" | "Released" | "Disputed" | "Collected" | "Resolved";
+export const contractReads = {
+  token: "0xfc0c546a",
+  feeWallet: "0xf25f4b56",
+  resolver: "0x04f3bcec",
+  depositsPaused: "0x60da3e83",
+} as const;
+
+/** @throws {never} */
+export function addressWord(answer: string): string | undefined {
+  const text = answer.toLowerCase();
+  if (!/^0x[0-9a-f]{64}$/u.test(text) || !text.startsWith("0x000000000000000000000000")) return undefined;
+  return `0x${text.slice(26)}`;
+}
+
+/** @throws {never} */
+export function boolWord(answer: string): boolean | undefined {
+  const text = answer.toLowerCase();
+  if (text === `0x${"0".repeat(64)}`) return false;
+  if (text === `0x${"0".repeat(63)}1`) return true;
+  return undefined;
+}
+
+export type CheckEventName =
+  | "Deposited"
+  | "CheckerAssigned"
+  | "Reopened"
+  | "Revoked"
+  | "Expired"
+  | "Delivered"
+  | "Released"
+  | "Disputed"
+  | "Collected"
+  | "Resolved"
+  | "Credited"
+  | "FeeOwed"
+  | "CreditWithdrawn"
+  | "FeesSwept";
 
 export interface CheckEventFields {
   readonly checkId?: string;
@@ -53,6 +105,8 @@ export interface CheckEventFields {
   readonly checker?: string;
   readonly digest?: string;
   readonly refund?: boolean;
+  readonly payee?: string;
+  readonly from?: string;
 }
 
 const word = /^0x[0-9a-f]{64}$/u;
@@ -74,6 +128,12 @@ export function depositIdOf(requester: string, checkId: string, keccak: (data: `
 export function fieldsOf(name: string, args: unknown): { readonly name: CheckEventName; readonly depositId: string; readonly fields: CheckEventFields } | undefined {
   if (typeof args !== "object" || args === null) return undefined;
   const raw = args as Readonly<Record<string, unknown>>;
+  const amountText = typeof raw.amount === "bigint" ? raw.amount.toString() : undefined;
+  if (name === "CreditWithdrawn") {
+    const from = lower(raw.from, address);
+    return from === undefined || amountText === undefined ? undefined : { name, depositId: "", fields: { from, amount: amountText } };
+  }
+  if (name === "FeesSwept") return amountText === undefined ? undefined : { name, depositId: "", fields: { amount: amountText } };
   const depositId = lower(raw.id, word);
   if (depositId === undefined) return undefined;
   switch (name) {
@@ -99,6 +159,12 @@ export function fieldsOf(name: string, args: unknown): { readonly name: CheckEve
     }
     case "Resolved":
       return typeof raw.refund === "boolean" ? { name, depositId, fields: { refund: raw.refund } } : undefined;
+    case "Credited": {
+      const payee = lower(raw.payee, address);
+      return payee === undefined || amountText === undefined ? undefined : { name, depositId, fields: { payee, amount: amountText } };
+    }
+    case "FeeOwed":
+      return amountText === undefined ? undefined : { name, depositId, fields: { amount: amountText } };
     case "Reopened":
     case "Revoked":
     case "Expired":
@@ -110,7 +176,22 @@ export function fieldsOf(name: string, args: unknown): { readonly name: CheckEve
   }
 }
 
-const eventNames: ReadonlyArray<CheckEventName> = ["Deposited", "CheckerAssigned", "Reopened", "Revoked", "Expired", "Delivered", "Released", "Disputed", "Collected", "Resolved"];
+const eventNames: ReadonlyArray<CheckEventName> = [
+  "Deposited",
+  "CheckerAssigned",
+  "Reopened",
+  "Revoked",
+  "Expired",
+  "Delivered",
+  "Released",
+  "Disputed",
+  "Collected",
+  "Resolved",
+  "Credited",
+  "FeeOwed",
+  "CreditWithdrawn",
+  "FeesSwept",
+];
 
 /** @throws {never} */
 export function eventNameOf(text: string): CheckEventName | undefined {

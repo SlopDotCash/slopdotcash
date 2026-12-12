@@ -602,28 +602,57 @@ human-check terms to name a deployed contract (production reads the Base
 terms, staging the Base Sepolia terms). The submission-fee Worker in `live`
 also needs `HUMAN_CHECK_RESOLVER_KEY` in its secret inventory, read by name
 only, and neither that key nor `HUMAN_CHECKS_RPC_URL` may appear among its
-plain variables. A refusal fails the service and leaves the release
-partially published. The local default is `off`.
+plain variables. Whenever the environment's terms name a deployed contract,
+whatever the mode, the release reads it at a finalized block through the
+release's own `HUMAN_CHECKS_RPC_URL` and refuses unless its `token()`,
+`feeWallet()`, `resolver()` and runtime code hash equal the terms (the code
+hash is the reviewed deployment record's), its deposits are paused unless
+the mode is `live`, and its resolver differs from the `resolver()` of the
+submission-fee deposit contract on the same chain where the terms name one,
+so one key never holds both resolver powers; the terms already keep the resolver apart from both fee
+wallets. An unreadable contract refuses. A refusal fails the service and
+leaves the release partially published. The local default is `off`.
 
 ```quint
 import humanChecks as HC from "../slopbot/humanChecks"
 type ChecksMode = ChecksOff | ChecksDryRun | ChecksLive | ChecksUnknown
 type HumanChecksRelease = { slopbot: ChecksMode, site: ChecksMode, resolver: ChecksMode, resolverChecked: bool,
-  contractPublished: bool, resolverKeyHeld: bool, secretInVars: bool }
-pure def checksContractPublished(environment: Environment): bool =
-  if (environment == Production) HC::deployedTerms(HC::baseMainnetTerms) else HC::deployedTerms(HC::baseSepoliaTerms)
+  contractPublished: bool, resolverKeyHeld: bool, secretInVars: bool, chainAgrees: bool }
+type ChecksChainRead = { read: bool, facts: HC::ContractFacts, submissionResolver: str }
+pure def checksTerms(environment: Environment): HC::CheckTerms =
+  if (environment == Production) HC::baseMainnetTerms else HC::baseSepoliaTerms
+pure def checksContractPublished(environment: Environment): bool = HC::deployedTerms(checksTerms(environment))
+pure def checksModeOfRelease(checksMode: ChecksMode): HC::HumanChecksMode =
+  if (checksMode == ChecksLive) HC::ModeLive else if (checksMode == ChecksDryRun) HC::ModeDryRun else HC::ModeOff
+pure def checksChainAgrees(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
+  not(checksContractPublished(environment))
+    or (chain.read and checksMode != ChecksUnknown
+      and HC::releaseContractAgrees(checksModeOfRelease(checksMode), checksTerms(environment), chain.facts)
+      and chain.facts.resolver != chain.submissionResolver)
 pure def humanChecksPublishable(h: HumanChecksRelease): bool =
   h.slopbot != ChecksUnknown and h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot)
     and not(h.secretInVars) and (h.slopbot != ChecksOff implies h.contractPublished)
-    and ((h.resolverChecked and h.resolver == ChecksLive) implies h.resolverKeyHeld)
+    and ((h.resolverChecked and h.resolver == ChecksLive) implies h.resolverKeyHeld) and h.chainAgrees
 pure def lawHumanChecksModesAgree(h: HumanChecksRelease): bool =
   humanChecksPublishable(h) implies (h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot))
 pure def lawUnpublishedContractKeepsChecksOff(h: HumanChecksRelease): bool =
   (not(h.contractPublished) and humanChecksPublishable(h)) implies h.slopbot == ChecksOff
 pure def lawLiveResolverNeedsItsKey(h: HumanChecksRelease): bool =
   (h.resolverChecked and h.resolver == ChecksLive and not(h.resolverKeyHeld)) implies not(humanChecksPublishable(h))
+pure def lawContractTheChainContradictsIsRefused(h: HumanChecksRelease): bool =
+  not(h.chainAgrees) implies not(humanChecksPublishable(h))
+pure def lawUnpausedDepositsOnlyWhileLive(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
+  (checksContractPublished(environment) and checksChainAgrees(environment, checksMode, chain)
+    and not(chain.facts.depositsPaused)) implies checksMode == ChecksLive
+pure def lawOneKeyNeverHoldsBothResolverPowers(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
+  (checksContractPublished(environment) and checksChainAgrees(environment, checksMode, chain)) implies
+    chain.facts.resolver != chain.submissionResolver
+pure val unreadChain: ChecksChainRead = { read: false, facts: { token: "", feeWallet: "", resolver: "", codeHash: "",
+  depositsPaused: true }, submissionResolver: "" }
+pure val checksModeValues = Set(ChecksOff, ChecksDryRun, ChecksLive, ChecksUnknown)
+pure val chainValues = Set(unreadChain, { ...unreadChain, read: true, submissionResolver: "0xs" })
 pure val reviewedHumanChecks: HumanChecksRelease = { slopbot: ChecksOff, site: ChecksOff, resolver: ChecksOff,
-  resolverChecked: true, contractPublished: false, resolverKeyHeld: false, secretInVars: false }
+  resolverChecked: true, contractPublished: false, resolverKeyHeld: false, secretInVars: false, chainAgrees: true }
 pure val hValues = Set(reviewedHumanChecks, { ...reviewedHumanChecks, resolverChecked: false },
   { ...reviewedHumanChecks, site: ChecksDryRun },
   { ...reviewedHumanChecks, slopbot: ChecksDryRun, site: ChecksDryRun, resolver: ChecksDryRun },
@@ -632,7 +661,7 @@ pure val hValues = Set(reviewedHumanChecks, { ...reviewedHumanChecks, resolverCh
   { ...reviewedHumanChecks, slopbot: ChecksLive, site: ChecksLive, resolver: ChecksLive, contractPublished: true,
     resolverKeyHeld: true },
   { ...reviewedHumanChecks, slopbot: ChecksUnknown, site: ChecksUnknown, resolver: ChecksUnknown },
-  { ...reviewedHumanChecks, secretInVars: true })
+  { ...reviewedHumanChecks, secretInVars: true }, { ...reviewedHumanChecks, chainAgrees: false })
 ```
 
 ### A production fee-converter release keeps the RPC rotation of every active version

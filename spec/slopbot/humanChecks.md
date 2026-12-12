@@ -32,7 +32,8 @@ This document defines who may be a checker, what the checker sees, how a
 request is stored and offered, how the website follows the fee the contract
 holds, and how a dispute is decided. Money moves only on chain; the website's
 record of a check changes its money only from a finalized contract event read
-by the key-less indexer, each counted once. Every actor parameter `by` is an
+by the key-less indexer, each counted once, and a payout the token refused is
+shown as credited, never as paid, until its withdrawal is finalized. Every actor parameter `by` is an
 authenticated permanent account ID supplied by the host shell, never taken from
 request text. Money amounts are six-decimal stablecoin minor units. Nothing is
 activated by this document: `HUMAN_CHECKS_MODE` is off in production, and a
@@ -237,8 +238,10 @@ pure def lawUnredactedOrOversizedPackageRefused(pkg: ReviewPackage): bool =
 ### The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request
 
 Each network's terms name the chain, the finality depth, the contract address
-and start block, the USDC token and the fee wallet that receives the
-platform share. Base mainnet uses Circle USDC and the [submission fee
+and start block, the USDC token, the fee wallet that receives the platform
+share, the dispute resolver's address and the reviewed runtime code hash of
+the deployment. The resolver's address is neither fee wallet nor the
+contract. Base mainnet uses Circle USDC and the [submission fee
 terms](../backend/submissionFeeTerms.md)' Base fee wallet; its contract
 address is empty until a reviewed change records the deployment. Base Sepolia,
 the only test network, uses a test fee wallet, never the production one, and
@@ -249,26 +252,39 @@ path is qualified with test deposits made directly on chain, and opens no
 request and prepares no transaction. Only `live` with deployed terms opens a
 request. Production is `off`; staging is `off` until a Base Sepolia test
 deployment is recorded. Unpausing deposits on the contract is the owner's own
-activation, apart from the mode.
+activation, apart from the mode. The indexer, and every release, reads the
+published contract's `token()`, `feeWallet()`, `resolver()`, `depositsPaused()`
+and runtime code hash at a finalized block, compared in lowercase, and
+refuses terms the contract contradicts; a release also refuses while deposits
+are unpaused and the mode is not `live`.
 
 ```quint
 import submissionFeeTerms as ST from "../backend/submissionFeeTerms"
 type HumanChecksMode = ModeOff | ModeDryRun | ModeLive
 type CheckTerms = { network: str, chainId: int, confirmations: int, contract: str, startBlock: int, token: str,
-  feeWallet: str }
+  feeWallet: str, resolver: str, codeHash: str }
+type ContractFacts = { token: str, feeWallet: str, resolver: str, codeHash: str, depositsPaused: bool }
 pure val defaultCheckerShareBps = 8500
 pure val baseMainnetTerms: CheckTerms = { network: "base-mainnet", chainId: 8453, confirmations: 30, contract: "",
   startBlock: 0, token: ST::tokenOf("base-mainnet", "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913").address,
-  feeWallet: ST::feeWallet }
+  feeWallet: ST::feeWallet, resolver: "", codeHash: "" }
 pure val baseSepoliaTerms: CheckTerms = { network: "base-sepolia", chainId: 84532, confirmations: 30, contract: "",
-  startBlock: 0, token: "", feeWallet: "" }
+  startBlock: 0, token: "", feeWallet: "", resolver: "", codeHash: "" }
 pure val productionMode: HumanChecksMode = ModeOff
 pure val stagingMode: HumanChecksMode = ModeOff
 pure def deployedTerms(t: CheckTerms): bool =
   t.network != "" and t.chainId > 0 and t.confirmations > 0 and t.contract != "" and t.startBlock > 0 and t.token != ""
-    and t.feeWallet != ""
+    and t.feeWallet != "" and t.resolver != "" and t.codeHash != "" and t.resolver != t.feeWallet
+    and t.resolver != ST::feeWallet and t.resolver != t.contract
 pure def requestsOpen(mode: HumanChecksMode, t: CheckTerms): bool = mode == ModeLive and deployedTerms(t)
 pure def readsChain(mode: HumanChecksMode, t: CheckTerms): bool = mode != ModeOff and deployedTerms(t)
+pure def contractMatchesTerms(t: CheckTerms, f: ContractFacts): bool =
+  deployedTerms(t) and f.token == t.token and f.feeWallet == t.feeWallet and f.resolver == t.resolver
+    and f.codeHash == t.codeHash
+pure def indexes(mode: HumanChecksMode, t: CheckTerms, f: ContractFacts): bool =
+  readsChain(mode, t) and contractMatchesTerms(t, f)
+pure def releaseContractAgrees(mode: HumanChecksMode, t: CheckTerms, f: ContractFacts): bool =
+  contractMatchesTerms(t, f) and (mode != ModeLive implies f.depositsPaused)
 pure def lawProductionOffAndStagingOffWithoutTestDeployment(mode: HumanChecksMode): bool =
   productionMode == ModeOff and (not(deployedTerms(baseSepoliaTerms)) implies stagingMode == ModeOff)
     and not(requestsOpen(productionMode, baseMainnetTerms))
@@ -278,6 +294,27 @@ pure def lawOnlyLiveWithDeployedTermsOpensRequests(mode: HumanChecksMode, terms:
   requestsOpen(mode, terms) implies (mode == ModeLive and terms.contract != "" and terms.startBlock > 0)
 pure def lawOffReadsNothing(terms: CheckTerms): bool =
   not(readsChain(ModeOff, terms)) and not(requestsOpen(ModeDryRun, terms))
+pure def lawIndexerRefusesTermsTheContractContradicts(mode: HumanChecksMode, terms: CheckTerms, facts: ContractFacts): bool =
+  (facts.token != terms.token or facts.feeWallet != terms.feeWallet or facts.resolver != terms.resolver
+    or facts.codeHash != terms.codeHash) implies (not(indexes(mode, terms, facts)) and not(releaseContractAgrees(mode, terms, facts)))
+pure def lawUnpausedContractOnlyWhileLive(mode: HumanChecksMode, terms: CheckTerms, facts: ContractFacts): bool =
+  (releaseContractAgrees(mode, terms, facts) and not(facts.depositsPaused)) implies mode == ModeLive
+pure def lawResolverApartFromFeeWallets(terms: CheckTerms): bool =
+  deployedTerms(terms) implies (terms.resolver != terms.feeWallet and terms.resolver != ST::feeWallet)
+```
+
+### Only `live` claims, delivers, takes a dispute reason, adjudicates, notifies moderators or records a decision
+
+`off` takes no action on any check, and `dry_run` reads and records the
+chain but makes no claim, delivery, dispute reason, model reading, moderator
+notice or dispute decision, and the resolver signs nothing. A decision
+recorded while `live` is signed only while the mode is `live` again, so
+turning the mode off stops every binding decision and signature at once.
+
+```quint
+pure def actsOnChecks(mode: HumanChecksMode): bool = mode == ModeLive
+pure def lawOffAndDryRunMakeNoBindingDecision(mode: HumanChecksMode): bool =
+  (mode == ModeOff or mode == ModeDryRun) implies not(actsOnChecks(mode))
 ```
 
 ## Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion
@@ -308,9 +345,10 @@ type CheckVerdict = NoVerdict | ReadyToSubmit | NeedsChanges | DoNotSubmit
 type DisputeResolution = NoResolution | DisputeUpheld | DisputeRejected
 type ReleaseRoute = NotReleased | ByRequester | ByCollect | ByResolution
 type CheckNotice = ClaimAwaitingAssignment | DepositNotAdmitted | AssignmentNotMatched | DeliveryLanded
-  | DeliveryNotMatched | DisputeOpened | DisputeEscalated | DisputeDecided | ResolutionNotAsDecided
-type DisputeDecision = { decided: bool, uphold: bool, byBot: bool, model: str, provider: str, evidenceDigest: str,
-  confidenceHundredths: int, moderator: int }
+  | DeliveryNotMatched | DisputeOpened | DisputeEscalated | DisputeDecided | ResolutionNotAsDecided | CheckAssigned
+  | PayoutCredited
+type DisputeDecision = { decided: bool, uphold: bool, byBot: bool, byRule: bool, model: str, provider: str,
+  evidenceDigest: str, confidenceHundredths: int, moderator: int }
 type ChainDeposit = { eventKey: int, finalized: bool, contract: str, token: str, checkId: str, depositor: str,
   amount: int, shareBps: int }
 type HumanCheck = { now: int, phase: CheckPhase, requester: int, requesterWallet: str, checkId: str, terms: CheckTerms,
@@ -319,7 +357,8 @@ type HumanCheck = { now: int, phase: CheckPhase, requester: int, requesterWallet
   browserDelivered: bool, chainReportDigest: str, openedAt: int, claimedAt: int, assignedAt: int, deliveredAt: int,
   disputedAt: int, disputeReasonDigest: str, resolution: DisputeResolution, route: ReleaseRoute,
   checkerStrikeRecorded: bool, request: CheckRequest, evidence: Evidence, seen: List[int], notices: List[CheckNotice],
-  escalated: bool, decision: DisputeDecision, resolverSigned: bool }
+  escalated: bool, decision: DisputeDecision, resolverSigned: bool, creditedMinor: int, creditPayee: str,
+  creditWithdrawn: bool, feeOwedMinor: int, feeSwept: bool }
 pure val minFeeMinor = 1000000
 pure val maxFeeMinor = 500000000
 pure val minCheckerShareBps = 8000
@@ -330,16 +369,17 @@ pure val assignWindowSeconds = 86400
 pure val deliveryWindowSeconds = 86400
 pure val disputeWindowSeconds = 259200
 pure val noTerms: CheckTerms = { network: "", chainId: 0, confirmations: 0, contract: "", startBlock: 0, token: "",
-  feeWallet: "" }
-pure val noDecision: DisputeDecision = { decided: false, uphold: false, byBot: false, model: "", provider: "",
-  evidenceDigest: "", confidenceHundredths: 0, moderator: 0 }
+  feeWallet: "", resolver: "", codeHash: "" }
+pure val noDecision: DisputeDecision = { decided: false, uphold: false, byBot: false, byRule: false, model: "",
+  provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 0 }
 pure val initial: HumanCheck = { now: 1, phase: Empty, requester: 0, requesterWallet: "", checkId: "", terms: noTerms,
   checker: 0, checkerWallet: "", arbiter: 0, feeMinor: 0, shareBps: 0, escrowHeld: 0, checkerPaid: 0, platformPaid: 0,
   requesterRefunded: 0, pkg: noPackage, verdict: NoVerdict, reportDigest: "", browserDelivered: false,
   chainReportDigest: "", openedAt: 0, claimedAt: 0, assignedAt: 0, deliveredAt: 0, disputedAt: 0,
   disputeReasonDigest: "", resolution: NoResolution, route: NotReleased, checkerStrikeRecorded: false,
   request: changeReviewRequest, evidence: noEvidence, seen: List(), notices: List(), escalated: false,
-  decision: noDecision, resolverSigned: false }
+  decision: noDecision, resolverSigned: false, creditedMinor: 0, creditPayee: "", creditWithdrawn: false,
+  feeOwedMinor: 0, feeSwept: false }
 pure def checkerPayout(grossMinor: int, shareBps: int): int = (grossMinor * shareBps) / bpsScale
 pure def platformFee(grossMinor: int, shareBps: int): int = grossMinor - checkerPayout(grossMinor, shareBps)
 pure def terminal(p: CheckPhase): bool = p == Released or p == Refunded or p == Cancelled
@@ -390,8 +430,9 @@ pure def lawSplitConservesGrossFee(feeMinor: int, shareBps: int): bool =
 ### A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain
 
 A claim records the claimer and their Base wallet and tells the requester
-that it awaits assignment. Unless a finalized `Assigned` event naming that
-wallet arrives within 24 hours (`assignWindowSeconds`), the claim lapses and
+that it awaits assignment. A finalized `Assigned` event naming that wallet
+tells the checker that their 24-hour delivery window has started. Unless it
+arrives within 24 hours (`assignWindowSeconds`), the claim lapses and
 the request is open again for what remains of its offer. An assignment to any
 other wallet, including one that lands after a claim lapsed, is followed as
 the chain says, but it is not that claim's: no member is recorded as its
@@ -417,7 +458,7 @@ pure def canObserveAssigned(c: HumanCheck, wallet: str, eventKey: int, finalized
   (c.phase == Open or c.phase == Claimed) and wallet != "" and fresh(c, eventKey, finalized)
 pure def observeAssigned(c: HumanCheck, wallet: str, eventKey: int, finalized: bool): HumanCheck =
   if (c.phase == Claimed and wallet == c.checkerWallet)
-    { ...c, phase: Assigned, assignedAt: c.now, seen: c.seen.append(eventKey) }
+    { ...c, phase: Assigned, assignedAt: c.now, seen: c.seen.append(eventKey), notices: c.notices.append(CheckAssigned) }
   else { ...c, phase: Assigned, checker: 0, checkerWallet: wallet, assignedAt: c.now, seen: c.seen.append(eventKey),
     notices: c.notices.append(AssignmentNotMatched) }
 pure def canObserveReopened(c: HumanCheck, eventKey: int, finalized: bool): bool =
@@ -437,6 +478,8 @@ pure def phaseDeadline(c: HumanCheck): int =
   else 0
 pure def lawNoDeadlineOutsideWaitingPhases(c: HumanCheck): bool =
   (c.phase != Open and c.phase != Claimed and c.phase != Assigned and c.phase != Delivered) implies phaseDeadline(c) == 0
+pure def alwaysAssignedCheckerTold(c: HumanCheck): bool =
+  (c.phase == Assigned and c.checker > 0) implies c.notices.includes(CheckAssigned)
 ```
 
 ### Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands
@@ -486,9 +529,7 @@ including while a claim is held or after assignment) or `Expired` event
 refunds the whole fee. A finalized `Released` event (the requester's wallet)
 or `Collected` event (anyone, after the 72-hour window with no dispute) pays
 the checker's share, integer division of the fee by the share, and the exact
-remainder to the fee wallet, with zero rounding loss. The contract credits a
-payout the token refuses to its payee; that credit is not shown as paid until
-its withdrawal is finalized.
+remainder to the fee wallet, with zero rounding loss.
 
 ```quint
 pure def releaseEscrow(route: ReleaseRoute, resolution: DisputeResolution, c: HumanCheck): HumanCheck =
@@ -517,6 +558,83 @@ pure def alwaysRevocableOnlyBeforeDelivery(c: HumanCheck): bool =
     (c.deliveredAt == 0 and c.chainReportDigest == "")
 ```
 
+### A payout the token refuses is credited inside the contract and shown as credited, never as paid, until its withdrawal is finalized
+
+When the token refuses a transfer, the contract keeps the amount and emits
+`Credited` for the requester's refund or the checker's share, or `FeeOwed`
+for the platform share, in the same transaction as the settling event. The
+record then shows the amount as credited, not yet withdrawn, and tells the
+payee. A finalized `CreditWithdrawn` from that payee's wallet, which empties
+all its credit, or a finalized `FeesSwept`, which pays all owed fees to the
+fee wallet, ends it. Only an amount neither credited nor owed is shown as
+sent.
+
+```quint
+pure def canObserveCredited(c: HumanCheck, payee: str, amount: int, eventKey: int, finalized: bool): bool =
+  terminal(c.phase) and amount > 0 and c.creditedMinor == 0 and fresh(c, eventKey, finalized)
+    and ((c.phase == Released and payee == c.checkerWallet and amount == c.checkerPaid)
+      or (c.phase != Released and payee == c.requesterWallet and amount == c.requesterRefunded))
+pure def observeCredited(c: HumanCheck, payee: str, amount: int, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, creditedMinor: amount, creditPayee: payee, seen: c.seen.append(eventKey), notices: c.notices.append(PayoutCredited) }
+pure def canObserveFeeOwed(c: HumanCheck, amount: int, eventKey: int, finalized: bool): bool =
+  c.phase == Released and amount > 0 and amount == c.platformPaid and c.feeOwedMinor == 0 and fresh(c, eventKey, finalized)
+pure def observeFeeOwed(c: HumanCheck, amount: int, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, feeOwedMinor: amount, seen: c.seen.append(eventKey) }
+pure def canObserveCreditWithdrawn(c: HumanCheck, from: str, eventKey: int, finalized: bool): bool =
+  c.creditedMinor > 0 and not(c.creditWithdrawn) and from == c.creditPayee and fresh(c, eventKey, finalized)
+pure def observeCreditWithdrawn(c: HumanCheck, from: str, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, creditWithdrawn: true, seen: c.seen.append(eventKey) }
+pure def canObserveFeesSwept(c: HumanCheck, eventKey: int, finalized: bool): bool =
+  c.feeOwedMinor > 0 and not(c.feeSwept) and fresh(c, eventKey, finalized)
+pure def observeFeesSwept(c: HumanCheck, eventKey: int, finalized: bool): HumanCheck =
+  { ...c, feeSwept: true, seen: c.seen.append(eventKey) }
+pure def creditOutstanding(c: HumanCheck): int = if (c.creditWithdrawn) 0 else c.creditedMinor
+pure def feeOutstanding(c: HumanCheck): int = if (c.feeSwept) 0 else c.feeOwedMinor
+pure def sentInFull(c: HumanCheck): bool = terminal(c.phase) and creditOutstanding(c) == 0 and feeOutstanding(c) == 0
+pure def alwaysCreditWithinPayout(c: HumanCheck): bool =
+  c.creditedMinor >= 0 and c.feeOwedMinor >= 0 and c.creditedMinor <= c.checkerPaid + c.requesterRefunded
+    and c.feeOwedMinor <= c.platformPaid and (not(terminal(c.phase)) implies (c.creditedMinor == 0 and c.feeOwedMinor == 0))
+    and (c.creditWithdrawn implies c.creditedMinor > 0) and (c.feeSwept implies c.feeOwedMinor > 0)
+pure def lawCreditedPayoutIsNotShownSent(c: HumanCheck): bool =
+  (creditOutstanding(c) > 0 or feeOutstanding(c) > 0) implies not(sentInFull(c))
+pure def alwaysCreditNoticed(c: HumanCheck): bool = c.creditedMinor > 0 implies c.notices.includes(PayoutCredited)
+pure def sometimesSplitCreditedToChecker(c: HumanCheck): bool =
+  c.phase == Released and c.creditedMinor > 0 and not(c.creditWithdrawn)
+pure def sometimesCreditWithdrawn(c: HumanCheck): bool = c.creditWithdrawn and c.feeSwept
+```
+
+### Each notice reaches its party in the Inbox and by email once
+
+Every notice the record gains is sent once, keyed by the check and its
+position, through the existing Inbox notices and the generic private email
+with a secure Inbox link, and its email is not optional because each one
+starts, changes or ends a money deadline: the requester hears of a claim
+awaiting assignment, a deposit, assignment or delivery that does not match,
+and a delivery that starts the 72-hour window; the checker hears of the
+assignment that starts the delivery window and of a dispute; both hear of a
+decision and of a credited payout; the moderators hear of an escalated
+dispute and of a resolution that differs from its decision. A notice to the
+checker is sent only when a member is recorded as the checker. Members
+offered an open request are not notified; they find it on the Human checks
+page.
+
+```quint
+type NoticeAudience = ToRequester | ToChecker | ToBoth | ToModerators
+pure def audienceOf(n: CheckNotice): NoticeAudience =
+  if (n == CheckAssigned or n == DisputeOpened) ToChecker
+  else if (n == DisputeDecided or n == PayoutCredited) ToBoth
+  else if (n == DisputeEscalated or n == ResolutionNotAsDecided) ToModerators
+  else ToRequester
+pure def requesterHears(n: CheckNotice): bool = audienceOf(n) == ToRequester or audienceOf(n) == ToBoth
+pure def checkerHears(n: CheckNotice): bool = audienceOf(n) == ToChecker or audienceOf(n) == ToBoth
+pure def lawWindowNoticesReachTheirParty(n: CheckNotice): bool =
+  requesterHears(DeliveryLanded) and requesterHears(ClaimAwaitingAssignment) and requesterHears(DepositNotAdmitted)
+    and checkerHears(CheckAssigned) and checkerHears(DisputeOpened) and audienceOf(DisputeEscalated) == ToModerators
+pure def stepNoticesOnlyGrow(before: HumanCheck, after: HumanCheck): bool =
+  after.notices.length() >= before.notices.length()
+    and before.notices.every(n => after.notices.includes(n))
+```
+
 ## Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision
 
 > As an operator who received a bad or missing check, or a checker whose
@@ -528,15 +646,24 @@ pure def alwaysRevocableOnlyBeforeDelivery(c: HumanCheck): bool =
 
 A finalized `Disputed` event, sent by the requester's wallet strictly before
 72 hours after delivery with a non-empty reason digest, holds the fee and
-tells the checker. Slopbot then reads the dispute with a real model call. It
-decides alone only when the case is obviously one-sided and its confidence is
-at least 90 hundredths: a non-delivery or a fake delivery upholds the dispute
-(the requester was scammed), and finished work disputed by its requester
-rejects it (the checker was ripped off). Its decision records the exact model,
-provider, the digest of the evidence it read and its confidence. Anything
-else, including an unavailable or incomplete reading, emails the moderators
-through the existing generic private notice with a secure Inbox link and
-waits for a moderator.
+tells the checker. Two cases are decided by rule, with no model: an on-chain
+delivery with no browser report of the recorded checker is a non-delivery,
+and one whose digest differs from that report is a fake delivery; both
+uphold the dispute (the requester was scammed), and the decision records the
+on-chain digest as its evidence. Otherwise Slopbot reads the dispute with two
+independent real model calls, each given the kind, the written steps, the
+named environment, the delivery's verdict and notes, whether evidence of the
+required size was delivered, the timing and the requester's reason, all as
+untrusted data. It decides alone only when both readings are available, name
+the same obviously one-sided case and outcome over the same evidence digest,
+and each has a confidence of at least 90 hundredths (`botConfidenceHundredths`,
+a proposed value awaiting the owner's confirmation, PRD section 9): finished
+work disputed by its requester rejects the dispute (the checker was ripped
+off), and a non-delivery or fake delivery upholds it. Its decision records
+the exact model, provider, the digest of the evidence it read and the lower
+confidence. Anything else, including a disagreement or an unavailable or
+incomplete reading, emails the moderators through the existing generic
+private notice with a secure Inbox link and waits for a moderator.
 
 ```quint
 type ObviousCase = NotObvious | NoDelivery | FakeDelivery | FinishedWorkDisputed
@@ -548,29 +675,56 @@ pure def autoDecides(r: BotReading): bool =
     and r.confidenceHundredths >= botConfidenceHundredths and r.confidenceHundredths <= 100
     and (((r.obvious == NoDelivery or r.obvious == FakeDelivery) and r.uphold)
       or (r.obvious == FinishedWorkDisputed and not(r.uphold)))
+pure def readingsAgree(first: BotReading, second: BotReading): bool =
+  autoDecides(first) and autoDecides(second) and first.obvious == second.obvious and first.uphold == second.uphold
+    and first.evidenceDigest == second.evidenceDigest and first.model == second.model
+    and first.provider == second.provider
+pure def ruleCase(c: HumanCheck): ObviousCase =
+  if (c.checker == 0 or not(c.browserDelivered)) NoDelivery
+  else if (c.chainReportDigest != c.reportDigest) FakeDelivery
+  else NotObvious
+pure def canDecideByRule(c: HumanCheck): bool =
+  c.phase == Disputed and not(c.decision.decided) and not(c.escalated) and ruleCase(c) != NotObvious
+    and c.chainReportDigest != ""
+pure def decideByRule(c: HumanCheck): HumanCheck =
+  { ...c, decision: { ...noDecision, decided: true, uphold: true, byBot: true, byRule: true,
+      evidenceDigest: c.chainReportDigest, confidenceHundredths: 100 },
+    notices: c.notices.append(DisputeDecided) }
 pure def canObserveDisputed(c: HumanCheck, reasonDigest: str, eventKey: int, finalized: bool): bool =
   c.phase == Delivered and reasonDigest != "" and fresh(c, eventKey, finalized)
 pure def observeDisputed(c: HumanCheck, reasonDigest: str, eventKey: int, finalized: bool): HumanCheck =
   { ...c, phase: Disputed, disputedAt: c.now, disputeReasonDigest: reasonDigest, seen: c.seen.append(eventKey),
     notices: c.notices.append(DisputeOpened) }
-pure def canAdjudicate(c: HumanCheck, reading: BotReading): bool =
-  c.phase == Disputed and not(c.decision.decided) and not(c.escalated)
-pure def adjudicate(c: HumanCheck, reading: BotReading): HumanCheck =
-  if (autoDecides(reading))
-    { ...c, decision: { decided: true, uphold: reading.uphold, byBot: true, model: reading.model,
-        provider: reading.provider, evidenceDigest: reading.evidenceDigest,
-        confidenceHundredths: reading.confidenceHundredths, moderator: 0 },
+pure def canAdjudicate(c: HumanCheck, first: BotReading, second: BotReading): bool =
+  c.phase == Disputed and not(c.decision.decided) and not(c.escalated) and ruleCase(c) == NotObvious
+pure def lowerConfidence(first: BotReading, second: BotReading): int =
+  if (first.confidenceHundredths <= second.confidenceHundredths) first.confidenceHundredths
+  else second.confidenceHundredths
+pure def adjudicate(c: HumanCheck, first: BotReading, second: BotReading): HumanCheck =
+  if (readingsAgree(first, second))
+    { ...c, decision: { decided: true, uphold: first.uphold, byBot: true, byRule: false, model: first.model,
+        provider: first.provider, evidenceDigest: first.evidenceDigest,
+        confidenceHundredths: lowerConfidence(first, second), moderator: 0 },
       notices: c.notices.append(DisputeDecided) }
   else { ...c, escalated: true, notices: c.notices.append(DisputeEscalated) }
 pure def lawBotDecidesOnlyObviousConfidentRecordedCases(reading: BotReading): bool =
   autoDecides(reading) implies
     (reading.available and reading.model != "" and reading.provider != "" and reading.evidenceDigest != ""
       and reading.confidenceHundredths >= botConfidenceHundredths and reading.obvious != NotObvious)
-pure def lawUnsureBotEmailsModerators(c: HumanCheck, reading: BotReading): bool =
-  (canAdjudicate(c, reading) and not(autoDecides(reading))) implies
-    (adjudicate(c, reading).escalated and not(adjudicate(c, reading).decision.decided)
-      and adjudicate(c, reading).notices.includes(DisputeEscalated))
+pure def lawOneReadingNeverDecides(c: HumanCheck, first: BotReading, second: BotReading): bool =
+  (canAdjudicate(c, first, second) and (not(autoDecides(first)) or not(autoDecides(second))
+    or first.obvious != second.obvious or first.uphold != second.uphold)) implies
+    not(adjudicate(c, first, second).decision.decided)
+pure def lawUnsureBotEmailsModerators(c: HumanCheck, first: BotReading, second: BotReading): bool =
+  (canAdjudicate(c, first, second) and not(readingsAgree(first, second))) implies
+    (adjudicate(c, first, second).escalated and not(adjudicate(c, first, second).decision.decided)
+      and adjudicate(c, first, second).notices.includes(DisputeEscalated))
+pure def lawChainOnlyDeliveryDecidedByRule(c: HumanCheck): bool =
+  (c.phase == Disputed and not(c.decision.decided) and not(c.escalated) and c.chainReportDigest != ""
+    and (c.checker == 0 or not(c.browserDelivered) or c.chainReportDigest != c.reportDigest)) implies
+    (canDecideByRule(c) and decideByRule(c).decision.uphold)
 pure def alwaysEscalationNoticed(c: HumanCheck): bool = c.escalated implies c.notices.includes(DisputeEscalated)
+pure def alwaysDisputeTold(c: HumanCheck): bool = c.disputedAt > 0 implies c.notices.includes(DisputeOpened)
 ```
 
 ### A moderator who is neither requester nor checker decides an escalated dispute once
@@ -579,7 +733,10 @@ Only an escalated, undecided dispute reaches a moderator. The moderator is
 an authenticated moderator (`isModerator`) whose permanent account ID is
 positive and distinct from both the requester and the checker. Upholding
 refunds the whole fee and records one bad-check strike against the claimed
-checker; rejecting pays the split with no strike.
+checker; rejecting pays the split with no strike. Only a moderator's upheld
+decision records a strike; a decision Slopbot made alone records none. No
+appeal of a decision Slopbot made alone exists yet: its outcome is final on
+chain, and whether to add one is an open owner decision (PRD section 9).
 
 ```quint
 pure def canResolveDispute(c: HumanCheck, by: int, isModerator: bool, uphold: bool): bool =
@@ -597,7 +754,8 @@ pure def lawModeratorDecidesOnlyEscalatedDisputes(c: HumanCheck, by: int, isMode
 The dispute-resolver key signs `resolve` for a disputed deposit only after
 the decision is recorded, and only that decision's outcome: a whole refund
 for an upheld dispute, the fixed split for a rejected one. The record follows
-the finalized `Resolved` event. A resolution that differs from the recorded
+the finalized `Resolved` event. A refund records a strike only when a
+moderator upheld the dispute. A resolution that differs from the recorded
 decision, or arrives without one, is still followed as the chain says, is
 flagged to the moderators and records no strike. Released, refunded and
 cancelled are final. No moderator is recorded before a dispute, nothing is
@@ -616,7 +774,7 @@ pure def observeResolution(c: HumanCheck, refund: bool, eventKey: int, finalized
     notices: if (resolvedAsDecided(c, refund)) c.notices else c.notices.append(ResolutionNotAsDecided) }
   if (refund)
     { ...seenNow, phase: Refunded, resolution: DisputeUpheld, escrowHeld: 0, requesterRefunded: c.escrowHeld,
-      checkerStrikeRecorded: resolvedAsDecided(c, refund) and c.checker > 0 }
+      checkerStrikeRecorded: resolvedAsDecided(c, refund) and c.checker > 0 and c.decision.moderator > 0 }
   else releaseEscrow(ByResolution, DisputeRejected, seenNow)
 pure def lawResolverSignsOnlyARecordedDecision(c: HumanCheck): bool =
   canSignResolution(c) implies (c.phase == Disputed and c.decision.decided)
@@ -649,12 +807,18 @@ pure def alwaysRolesDistinct(c: HumanCheck): bool =
     and ((c.phase == Assigned or c.phase == Delivered or c.phase == Disputed) implies c.checkerWallet != "")
     and ((c.phase == Requested or c.phase == Open) implies (c.checker == 0 and c.checkerWallet == ""))
 pure def alwaysStrikeOnlyOnUpheldDispute(c: HumanCheck): bool =
-  c.checkerStrikeRecorded iff (c.resolution == DisputeUpheld and c.checker > 0 and resolvedAsDecided(c, true))
+  c.checkerStrikeRecorded iff (c.resolution == DisputeUpheld and c.checker > 0 and resolvedAsDecided(c, true)
+    and c.decision.moderator > 0)
 pure def alwaysDecisionRecordedWithItsSource(c: HumanCheck): bool =
   c.decision.decided implies
-    (if (c.decision.byBot) c.decision.model != "" and c.decision.provider != "" and c.decision.evidenceDigest != ""
+    (if (c.decision.byRule) c.decision.byBot and c.decision.model == "" and c.decision.provider == ""
+      and c.decision.evidenceDigest != "" and c.decision.uphold and c.decision.moderator == 0
+    else if (c.decision.byBot) c.decision.model != "" and c.decision.provider != "" and c.decision.evidenceDigest != ""
       and c.decision.confidenceHundredths >= botConfidenceHundredths and c.decision.moderator == 0
-    else c.decision.moderator > 0 and c.decision.moderator == c.arbiter)
+    else c.decision.moderator > 0 and c.decision.moderator == c.arbiter and not(c.decision.byRule))
+pure def lawBotDecisionRecordsNoStrike(c: HumanCheck, refund: bool, eventKey: int, finalized: bool): bool =
+  (canObserveResolution(c, refund, eventKey, finalized) and c.decision.byBot) implies
+    not(observeResolution(c, refund, eventKey, finalized).checkerStrikeRecorded)
 pure def alwaysClockPositive(c: HumanCheck): bool = c.now > 0
 pure def alwaysNoArbiterBeforeDispute(c: HumanCheck): bool =
   (c.phase == Requested implies
@@ -678,6 +842,8 @@ pure def sometimesExpiredRefund(c: HumanCheck): bool = c.phase == Refunded and c
 pure def sometimesCancelledByRequester(c: HumanCheck): bool = c.phase == Cancelled and c.requesterRefunded > 0
 pure def sometimesBotRefundedFakeDelivery(c: HumanCheck): bool =
   c.phase == Refunded and c.decision.byBot and c.notices.includes(DeliveryNotMatched)
+pure def sometimesBotRefundedWithoutStrike(c: HumanCheck): bool =
+  c.phase == Refunded and c.decision.byBot and not(c.decision.byRule) and not(c.checkerStrikeRecorded)
 pure def sometimesBotPaidDisputedFinishedWork(c: HumanCheck): bool =
   c.phase == Released and c.resolution == DisputeRejected and c.decision.byBot
 pure def sometimesRevokedWhileClaimHeld(c: HumanCheck): bool = c.phase == Cancelled and c.checker > 0 and c.assignedAt == 0
@@ -716,7 +882,13 @@ pure val recordingEvidence: Evidence = { digest: "9f86d081884c7d659a2feaa0c55ad0
   sizeBytes: 52428800 }
 pure val evidenceValues = Set(noEvidence, recordingEvidence, { ...recordingEvidence, sizeBytes: maxEvidenceBytes + 1 })
 pure val testTerms: CheckTerms = { network: "base-sepolia", chainId: 84532, confirmations: 30, contract: "0xcontract",
-  startBlock: 1, token: "0xusdc", feeWallet: "0xtestfee" }
+  startBlock: 1, token: "0xusdc", feeWallet: "0xtestfee", resolver: "0xresolver", codeHash: "0xcode" }
+pure val matchingFacts: ContractFacts = { token: "0xusdc", feeWallet: "0xtestfee", resolver: "0xresolver",
+  codeHash: "0xcode", depositsPaused: true }
+pure val factsValues = Set(matchingFacts, { ...matchingFacts, depositsPaused: false },
+  { ...matchingFacts, resolver: "0xother" }, { ...matchingFacts, codeHash: "0xotherCode" })
+pure val payeeValues = Set("0xrequester", "0xchecker", "0xother")
+pure val amountValues = Set(8500000, 1500000, 10000000, 1)
 pure val termsValues = Set(testTerms, baseMainnetTerms)
 pure val modeValues = Set(ModeOff, ModeDryRun, ModeLive)
 pure val checkIdValues = Set("check-1", "")
@@ -733,12 +905,15 @@ pure val readingValues = Set(fakeDeliveryReading, finishedWorkReading,
   { ...fakeDeliveryReading, confidenceHundredths: 80 }, { ...fakeDeliveryReading, obvious: NotObvious },
   { ...fakeDeliveryReading, available: false }, { ...fakeDeliveryReading, model: "" },
   { ...finishedWorkReading, uphold: true })
+pure val firstValues = readingValues
+pure val secondValues = readingValues
+pure val fromValues = payeeValues
 pure val byValues = Set(10, 20, 30, 0)
 pure val requesterValues = Set(10, 20)
 pure val feeMinorValues = Set(1000000, 10000000, 500000000, 999999)
 pure val shareBpsValues = Set(8500, 8000, 8501)
 pure val secondsValues = Set(3600, 86400, 259200)
-pure val eventKeyValues = Set(1, 2, 3, 4, 5, 6, 7)
+pure val eventKeyValues = Set(1, 2, 3, 4, 5, 6, 7, 8)
 pure val digestValues = Set("report-sha", "other-sha")
 pure val eval_refuse_canElapse = { seconds: -1 }
 pure val reportDigestValues = Set("report-sha", "")
@@ -768,7 +943,7 @@ pure val eval_witness_sometimesDisputeUpheldRefund = (
   ("deliverCheck", 20, DoNotSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("observeDelivered", "report-sha", 3, true, 10),
   ("observeDisputed", "reason-sha", 4, true, 10),
-  ("adjudicate", { ...fakeDeliveryReading, obvious: NotObvious }, 10),
+  ("adjudicate", { ...fakeDeliveryReading, obvious: NotObvious }, { ...fakeDeliveryReading, obvious: NotObvious }, 10),
   ("resolveDispute", 30, true, true),
   ("signResolution", 10),
   ("observeResolution", true, 5, true, 10))
@@ -780,7 +955,7 @@ pure val eval_witness_sometimesDisputeRejectedRelease = (
   ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("observeDelivered", "report-sha", 3, true, 10),
   ("observeDisputed", "reason-sha", 4, true, 10),
-  ("adjudicate", { ...fakeDeliveryReading, available: false }, 10),
+  ("adjudicate", { ...fakeDeliveryReading, available: false }, finishedWorkReading, 10),
   ("resolveDispute", 30, true, false),
   ("signResolution", 10),
   ("observeResolution", false, 5, true, 10))
@@ -789,9 +964,10 @@ pure val eval_witness_sometimesBotRefundedFakeDelivery = (
   ("observeDeposit", goodDeposit, 10),
   ("claimCheck", 20, goodProfile, CO::BrowserSession),
   ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("observeDelivered", "other-sha", 3, true, 10),
   ("observeDisputed", "reason-sha", 4, true, 10),
-  ("adjudicate", fakeDeliveryReading, 10),
+  ("decideByRule", 10),
   ("signResolution", 10),
   ("observeResolution", true, 5, true, 10))
 pure val eval_witness_sometimesBotPaidDisputedFinishedWork = (
@@ -802,9 +978,41 @@ pure val eval_witness_sometimesBotPaidDisputedFinishedWork = (
   ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
   ("observeDelivered", "report-sha", 3, true, 10),
   ("observeDisputed", "reason-sha", 4, true, 10),
-  ("adjudicate", finishedWorkReading, 10),
+  ("adjudicate", finishedWorkReading, finishedWorkReading, 10),
   ("signResolution", 10),
   ("observeResolution", false, 5, true, 10))
+pure val eval_witness_sometimesBotRefundedWithoutStrike = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, DoNotSubmit, "report-sha", noEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeDisputed", "reason-sha", 4, true, 10),
+  ("adjudicate", fakeDeliveryReading, fakeDeliveryReading, 10),
+  ("signResolution", 10),
+  ("observeResolution", true, 5, true, 10))
+pure val eval_witness_sometimesSplitCreditedToChecker = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeReleased", 4, true, 10),
+  ("observeCredited", "0xchecker", 8500000, 5, true, 10))
+pure val eval_witness_sometimesCreditWithdrawn = (
+  ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
+  ("observeDeposit", goodDeposit, 10),
+  ("claimCheck", 20, goodProfile, CO::BrowserSession),
+  ("observeAssigned", "0xchecker", 2, true, 10),
+  ("deliverCheck", 20, ReadyToSubmit, "report-sha", noEvidence, CO::BrowserSession),
+  ("observeDelivered", "report-sha", 3, true, 10),
+  ("observeReleased", 4, true, 10),
+  ("observeCredited", "0xchecker", 8500000, 5, true, 10),
+  ("observeFeeOwed", 1500000, 6, true, 10),
+  ("observeCreditWithdrawn", "0xchecker", 7, true, 10),
+  ("observeFeesSwept", 8, true, 10))
 pure val eval_witness_sometimesExpiredRefund = (
   ("openCheck", 10, validPkg, 10000000, 8500, changeReviewRequest, "0xrequester", testTerms, ModeLive, "check-1"),
   ("observeDeposit", goodDeposit, 10),

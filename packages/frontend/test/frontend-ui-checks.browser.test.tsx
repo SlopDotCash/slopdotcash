@@ -41,7 +41,7 @@ interface Seeded {
   readonly escalated?: boolean;
 }
 
-const decisionNone = { decided: false, uphold: false, byBot: false, model: "", provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 0 };
+const decisionNone = { decided: false, uphold: false, byBot: false, byRule: false, model: "", provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 0 };
 
 async function seed(check: Seeded) {
   const now = Math.floor(Date.now() / 1000);
@@ -57,7 +57,7 @@ async function seed(check: Seeded) {
     requester: check.requester.id,
     requesterWallet: check.requesterWallet,
     checkId,
-    terms: { network: "base-mainnet", chainId: 8453, confirmations: 30, contract, startBlock: 1, token, feeWallet },
+    terms: { network: "base-mainnet", chainId: 8453, confirmations: 30, contract, startBlock: 1, token, feeWallet, resolver: `0x${"5e".repeat(20)}`, codeHash: word(77) },
     checker: check.checker?.id ?? 0,
     checkerWallet: check.checkerWallet ?? "",
     arbiter: 0,
@@ -88,6 +88,11 @@ async function seed(check: Seeded) {
     escalated: check.escalated === true,
     decision: decisionNone,
     resolverSigned: false,
+    creditedMinor: 0,
+    creditPayee: "",
+    creditWithdrawn: false,
+    feeOwedMinor: 0,
+    feeSwept: false,
   };
   const iso = new Date(at * 1000).toISOString();
   await site.sql(

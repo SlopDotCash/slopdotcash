@@ -27,7 +27,7 @@ and whether registered account destinations (`NOTIFY_GENERAL_EMAIL_ENABLED`)
 are in use. The shell supplies it only from that release.
 
 Each notice has a category. Security mail (private case notices, report
-receipts and essential wallet notices) needs security consent; every other
+receipts and essential notices) needs security consent; every other
 notice is activity mail. Consent and the destination version are never set
 here: the outbox reads the recipient's snapshot of the account
 [email enrollment](../backend/email.md), which owns verification,
@@ -41,7 +41,7 @@ the same write as the outbox update below.
 
 The kind decides the channel. Private case notices and report receipts use
 the security outbox, with the case template or the receipt template. Wallet
-changes are essential activity mail. Every other kind is queued only when
+changes and paid human check notices are essential activity mail. Every other kind is queued only when
 the recipient has activity email enabled at that moment. A queued row binds
 the destination version consented for its channel. Enabling email never
 queues history. The `TraceLicensingAvailable` kind keeps the notices
@@ -49,8 +49,12 @@ sent once before paid trace licensing ended (owner decision, 30 November
 2026); no source change writes it any more (the shell's `NoticeKind` port
 excludes it, while the model keeps `TraceLicensingAvailable` in `Kind` for
 historical notices). A `HumanCheckDisputeReview` notice asks each moderator
-to decide a paid human check dispute that Slopbot escalated (owner decision,
-11 December 2026); it is ordinary activity mail with a link to the Inbox.
+to decide a paid human check dispute that Slopbot escalated, or to review a
+resolution that differs from its decision, and a `HumanCheckUpdate` notice
+tells a requester or checker of a change in their paid human check (owner
+decision, 11 December 2026: an unsure dispute "should email us"). Both are
+essential, as a wallet change is, because each starts, changes or ends a money
+deadline; their email is the generic private notice with a link to the Inbox.
 
 ```quint
 import email as E from "../backend/email"
@@ -58,6 +62,7 @@ type Kind = ApplicationApproved | ApplicationRejected | ProjectRevision | AwardR
   | WalletChanged | ProjectQuarantined | ProjectBanned | ReinstatementRequested | ProjectReinstated | ReinstatementDenied
   | ReinstatementReview | PayoutException | SecurityCase | ProjectReady | ProjectScanFailed | ProjectInstallationLost
   | SecurityReportReceived | SlopbotAppealReview | SlopbotScamReview | TraceLicensingAvailable | HumanCheckDisputeReview
+  | HumanCheckUpdate
 type Channel = NoEmail | SecurityOutbox | ActivityOutbox
 type Template = CaseTemplate | ReceiptTemplate | ActivityTemplate
 type DeliveryState = NotQueued | Queued | Retrying | Sending | ProviderAccepted | Delivered | Bounced | Suppressed
@@ -96,16 +101,18 @@ pure def mailConsent(e: E::Enrollment, category: Category): bool =
 pure def notice(i: Inbox, id: int): Notice = i.notices.nthOr(id - 1, noNotice)
 pure def securityKind(kind: Kind): bool = kind == SecurityCase or kind == SecurityReportReceived
 pure def noticeExists(i: Inbox, key: int, recipient: int): bool = i.notices.some(n => n.key == key and n.recipient == recipient)
-pure def categoryOf(kind: Kind): Category = if (securityKind(kind) or kind == WalletChanged) SecurityMail else ActivityMail
+pure def essentialKind(kind: Kind): bool =
+  kind == WalletChanged or kind == HumanCheckDisputeReview or kind == HumanCheckUpdate
+pure def categoryOf(kind: Kind): Category = if (securityKind(kind) or essentialKind(kind)) SecurityMail else ActivityMail
 pure def newNotice(i: Inbox, key: int, kind: Kind, recipient: int, escalationOf: int): Notice =
   val e = enrollmentOf(i, recipient)
   val category = categoryOf(kind)
   val channel = if (securityKind(kind)) SecurityOutbox
-    else if (kind == WalletChanged or mailConsent(e, ActivityMail)) ActivityOutbox else NoEmail
+    else if (essentialKind(kind) or mailConsent(e, ActivityMail)) ActivityOutbox else NoEmail
   { ...noNotice, id: i.notices.length() + 1, key: key, kind: kind, recipient: recipient, createdAt: i.clock, channel: channel,
     category: category,
     template: if (kind == SecurityReportReceived) ReceiptTemplate else if (kind == SecurityCase) CaseTemplate else ActivityTemplate,
-    essential: channel == ActivityOutbox and kind == WalletChanged, state: if (channel == NoEmail) NotQueued else Queued,
+    essential: channel == ActivityOutbox and essentialKind(kind), state: if (channel == NoEmail) NotQueued else Queued,
     nextAt: i.clock, escalationOf: escalationOf,
     boundVersion: if (mailConsent(e, category)) E::currentVersion(e) else 0 }
 pure def canSave(i: Inbox, key: int, kind: Kind, recipient: int): bool = key > 0 and key < 1000 and recipient > 0
@@ -117,8 +124,8 @@ pure def stepNoticeFresh(before: Inbox, after: Inbox): bool =
   after.notices.length() == before.notices.length()
     or (after.notices.length() == before.notices.length() + 1 and not(noticeExists(before, added.key, added.recipient)))
 pure def alwaysChannelByKind(i: Inbox): bool = i.notices.every(n =>
-  (securityKind(n.kind) iff n.channel == SecurityOutbox) and (n.essential iff (n.channel == ActivityOutbox and n.kind == WalletChanged))
-    and (n.kind == WalletChanged implies n.channel == ActivityOutbox) and n.category == categoryOf(n.kind)
+  (securityKind(n.kind) iff n.channel == SecurityOutbox) and (n.essential iff (n.channel == ActivityOutbox and essentialKind(n.kind)))
+    and (essentialKind(n.kind) implies n.channel == ActivityOutbox) and n.category == categoryOf(n.kind)
     and (n.channel == NoEmail implies n.state == NotQueued and n.attempts == 0)
     and (n.channel != NoEmail implies n.state != NotQueued)
     and ((n.template == CaseTemplate) iff n.kind == SecurityCase) and ((n.template == ReceiptTemplate) iff n.kind == SecurityReportReceived))
@@ -552,7 +559,7 @@ These sets bound simulation only.
 
 ```quint
 pure val keyValues = Set(1, 2)
-pure val kindValues = Set(SecurityCase, SecurityReportReceived, WalletChanged, PayoutHeld)
+pure val kindValues = Set(SecurityCase, SecurityReportReceived, WalletChanged, PayoutHeld, HumanCheckUpdate)
 pure val recipientValues = Set(1, 2)
 pure val byValues = Set(1, 2, 4, accountService)
 pure val idValues = Set(1, 2, 3)

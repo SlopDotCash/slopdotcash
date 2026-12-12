@@ -5,7 +5,7 @@ const privateNoStore = { "cache-control": "private, no-store" } as const
 
 export schema OpenCheckBody {
   readonly kind: string
-  readonly stepsDigest?: string
+  readonly steps?: string
   readonly environment?: string
   readonly repositoryId: number
   readonly baseRevision: string
@@ -43,6 +43,7 @@ export schema CheckDelivery {
 export schema CheckDecisionView {
   readonly uphold: boolean
   readonly byBot: boolean
+  readonly byRule: boolean
   readonly model: string
   readonly provider: string
   readonly confidenceHundredths: number
@@ -59,6 +60,7 @@ export schema CheckView {
   readonly diffDigest: string
   readonly summaryDigest: string
   readonly stepsDigest: string
+  readonly steps: string | null
   readonly environment: string
   readonly network: string
   readonly chainId: number
@@ -68,6 +70,9 @@ export schema CheckView {
   readonly shareBps: number
   readonly checkerMinor: string
   readonly platformMinor: string
+  readonly creditedMinor: string
+  readonly creditPayee: string
+  readonly feeOwedMinor: string
   readonly requesterWallet: string
   readonly checkerGithubId: string | null
   readonly checkerWallet: string
@@ -84,6 +89,7 @@ export schema CheckView {
 
 export schema CheckList {
   readonly taking: boolean
+  readonly shareBps: number
   readonly mine: ReadonlyArray<CheckView>
   readonly offered: ReadonlyArray<CheckView>
   readonly claimed: ReadonlyArray<CheckView>

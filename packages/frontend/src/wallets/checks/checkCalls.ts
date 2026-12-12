@@ -1,4 +1,4 @@
-// spec/contracts/humanCheckDeposits.md, "A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused"; spec/contracts/humanCheckDeposits.md, "Before delivery the requester assigns a checker and may revoke at once for the whole fee"; spec/contracts/humanCheckDeposits.md, "After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split"
+// spec/slopbot/humanChecks.md, "A payout the token refuses is credited inside the contract and shown as credited, never as paid, until its withdrawal is finalized"; spec/contracts/humanCheckDeposits.md, "A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused"; spec/contracts/humanCheckDeposits.md, "Before delivery the requester assigns a checker and may revoke at once for the whole fee"; spec/contracts/humanCheckDeposits.md, "After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split"
 import { encodeFunctionData, parseAbi } from "viem";
 import type { Call } from "../owner/evmCalls.ts";
 
@@ -9,7 +9,8 @@ export type CheckAction =
   | { readonly kind: "deliver"; readonly reportDigest: string }
   | { readonly kind: "release" }
   | { readonly kind: "dispute"; readonly reasonDigest: string }
-  | { readonly kind: "collect" };
+  | { readonly kind: "collect" }
+  | { readonly kind: "withdrawCredit"; readonly payee: string };
 
 const depositsAbi = parseAbi([
   "function deposit(bytes32 checkId, uint128 amount, uint16 shareBps) returns (bytes32)",
@@ -20,6 +21,7 @@ const depositsAbi = parseAbi([
   "function release(bytes32 id)",
   "function dispute(bytes32 id, bytes32 reasonDigest)",
   "function collect(bytes32 id)",
+  "function withdrawCredit(address payee)",
   "function depositsPaused() view returns (bool)",
 ]);
 
@@ -59,6 +61,8 @@ function dataOf(depositId: Hex, action: CheckAction): string | undefined {
       return isWord(action.reportDigest) ? encodeFunctionData({ abi: depositsAbi, functionName: "deliver", args: [depositId, action.reportDigest] }) : undefined;
     case "dispute":
       return isWord(action.reasonDigest) ? encodeFunctionData({ abi: depositsAbi, functionName: "dispute", args: [depositId, action.reasonDigest] }) : undefined;
+    case "withdrawCredit":
+      return isAddress(action.payee) ? encodeFunctionData({ abi: depositsAbi, functionName: "withdrawCredit", args: [action.payee] }) : undefined;
     case "revoke":
     case "reopen":
     case "release":

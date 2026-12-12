@@ -29,6 +29,8 @@ schema LocalTerms {
   readonly startBlock: number
   readonly token: string
   readonly feeWallet: string
+  readonly resolver: string
+  readonly codeHash: string
 }
 
 const address = /^0x[0-9a-f]{40}$/u
@@ -45,8 +47,8 @@ effect function localTerms(text: string | undefined) {
   if (text === undefined || text.trim() === "") return noTerms
   const parsed: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "not JSON" }) })
   const terms = Schema.decodeUnknownEffect(LocalTerms)(parsed) catch effect () => { throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "does not match its schema" }) }
-  if (![terms.contract, terms.token, terms.feeWallet].every((value) => address.test(value)))
-    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "addresses must be lowercase hex" })
+  if (![terms.contract, terms.token, terms.feeWallet, terms.resolver].every((value) => address.test(value)) || !/^0x[0-9a-f]{64}$/u.test(terms.codeHash))
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "addresses and the code hash must be lowercase hex" })
   return { ...terms } satisfies CheckTerms
 }
 
@@ -56,11 +58,15 @@ export effect function termsOf(tier: Tier, localText: string | undefined) {
   return try localTerms(localText)
 }
 
+export function lowerTerms(terms: CheckTerms): CheckTerms {
+  return { ...terms, contract: terms.contract.toLowerCase(), token: terms.token.toLowerCase(), feeWallet: terms.feeWallet.toLowerCase(), resolver: terms.resolver.toLowerCase(), codeHash: terms.codeHash.toLowerCase() }
+}
+
 export effect function settingsOf(vars: HumanChecksVars) {
   const tier = try tierOf(vars.SLOP_ENVIRONMENT)
   if (tier !== "local" && (vars.HUMAN_CHECKS_TERMS ?? "").trim() !== "")
     throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "only a local environment names its own terms" })
-  return { mode: try modeOf(vars.HUMAN_CHECKS_MODE), terms: try termsOf(tier, vars.HUMAN_CHECKS_TERMS) }
+  return { mode: try modeOf(vars.HUMAN_CHECKS_MODE), terms: lowerTerms(try termsOf(tier, vars.HUMAN_CHECKS_TERMS)) }
 }
 
 export function humanChecksSettings(vars: HumanChecksVars) {

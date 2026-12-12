@@ -2,12 +2,14 @@
 
 PRD sections 3, 6 and 11 restrict application-service signers. The Slop agent policy
 (`docs/slop-agent-policy-source.md`) names every kind of application-service
-key: the escrow identity attester, one fee-wallet hot key per fee wallet, the
-referral root-posting key, the submission-fee resolver keys of the EVM
-`SubmissionDeposits` contracts and of the Solana deposit program (operator
-decisions of 18 and 25 November 2026, PRD section 6; their sends are
-[submission-fee sends](../fees/submissionFeeSends.md)), and the human-check
-dispute-resolver key (owner decision, 11 December 2026). Slop operates no payment key or payment relayer in
+key. This document models the escrow identity attester, one fee-wallet hot key
+per fee wallet, the referral root-posting key and the human-check
+dispute-resolver key (owner decision, 11 December 2026). The submission-fee
+resolver keys of the EVM `SubmissionDeposits` contracts and of the Solana
+deposit program (operator decisions of 18 and 25 November 2026, PRD section 6)
+are bounded by [submission-fee sends](../fees/submissionFeeSends.md), not by
+the `Signer` type below. Apart from the dispute resolver's two fixed outcomes,
+Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
 `inactive_attester` and `fee_nonce_reuse`. Development anchors are
@@ -229,13 +231,15 @@ poster posts roots. The dispute resolver (owner decision, 11 December 2026)
 only settles a disputed [human-check deposit](../contracts/humanCheckDeposits.md)
 to one of its two fixed outcomes, a whole refund to the requester or the fixed
 split to the assigned checker and the contract's immutable fee wallet, and
-only after a recorded decision ([human checks](../slopbot/humanChecks.md)); it
-names no amount or recipient, touches no other deposit and withdraws nothing,
-so it is not a payment power. For exactly this outcome the owner's decision
-supersedes the rule that no automation approves money: Slopbot's recorded
-decision of an obvious dispute is signed without a person. Payments,
-withdrawals, deposits, release submission and upgrades belong to the owner or
-to anyone the contract permits, never to a Slop service key.
+only after a recorded decision ([human checks](../slopbot/humanChecks.md)).
+That settlement pays up to 500 USDC per deposit out of escrow, so it is money
+movement: the dispute resolver is the one payment-capable service key, an
+exception the next rule bounds. Apart from it, payments, withdrawals, deposits,
+release submission and upgrades belong to the owner or to anyone the contract
+permits, never to a Slop service key. Owner decision, 11 December 2026: this
+rule's law (`lawServiceKeysNeverMoveFunds`) now exempts exactly the dispute
+resolver's `DisputeResolution`; before the decision no service key moved
+funds.
 
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
@@ -255,19 +259,41 @@ pure def serviceSigner(signer: Signer): bool =
   signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster or signer == DisputeResolver
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
+    or operation == DisputeResolution
+pure def ownerApprovedPayment(signer: Signer, operation: Operation): bool =
+  signer == DisputeResolver and operation == DisputeResolution
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
-  (serviceSigner(signer) and moneyMovement(operation)) implies not(permittedOperation(signer, operation))
+  (serviceSigner(signer) and moneyMovement(operation) and not(ownerApprovedPayment(signer, operation))) implies
+    not(permittedOperation(signer, operation))
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
 pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
-pure def lawOnlyTheDisputeResolverResolvesChecks(signer: Signer): bool =
-  permittedOperation(signer, DisputeResolution) implies signer == DisputeResolver
-pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
-  permittedOperation(DisputeResolver, operation) iff operation == DisputeResolution
 pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
   FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
   DisputeResolution)
+```
+
+### The dispute resolver is the one payment-capable service key, and it only settles a disputed human-check deposit
+
+Owner decision, 11 December 2026 (PRD sections 5 and 6, HC-07 and HC-09):
+the dispute resolver's only operation is `DisputeResolution`, the contract's
+`resolve` of a deposit in the Disputed state to a whole refund to its
+requester or the fixed split to its assigned checker and the immutable fee
+wallet. It is money movement chosen by a recorded decision, which may be
+Slopbot's alone for an obviously one-sided dispute; for exactly that outcome
+the owner's decision supersedes the rule that no automation moves money. No
+other service key may perform it or any other money movement, and the
+resolver holds no other power.
+
+```quint
+pure def lawOnlyTheDisputeResolverResolvesChecks(signer: Signer): bool =
+  permittedOperation(signer, DisputeResolution) implies signer == DisputeResolver
+pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
+  permittedOperation(DisputeResolver, operation) iff operation == DisputeResolution
+pure def lawDisputeResolutionIsTheOnlyServicePayment(signer: Signer, operation: Operation): bool =
+  (serviceSigner(signer) and moneyMovement(operation) and permittedOperation(signer, operation)) implies
+    (signer == DisputeResolver and operation == DisputeResolution)
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap

@@ -1,10 +1,22 @@
 // spec/operations/release.md, "Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published"
-import { type ChecksMode, type Environment, type HumanChecksRelease, checksContractPublished, humanChecksPublishable } from "../../../gen/operations__release.effect.vibe"
+import { keccak } from "@repo/platform/chain/evm"
+import { jsonRpc } from "@repo/platform/chain/rpc"
+import { networkTerms } from "../../../gen/backend__submissionFeeTerms.ts"
+import { type ChecksChainRead, type ChecksMode, type Environment, type HumanChecksRelease, checksChainAgrees, checksContractPublished, checksTerms, humanChecksPublishable, unreadChain } from "../../../gen/operations__release.effect.vibe"
 import type { Reviewed } from "./config.vibe"
 
 export const humanCheckResolverKey = "HUMAN_CHECK_RESOLVER_KEY"
 export const humanChecksRpcUrl = "HUMAN_CHECKS_RPC_URL"
 const humanCheckSecrets: ReadonlySet<string> = new Set([humanCheckResolverKey, humanChecksRpcUrl])
+
+const reads = { token: "0xfc0c546a", feeWallet: "0xf25f4b56", resolver: "0x04f3bcec", depositsPaused: "0x60da3e83" } as const
+const word = /^0x[0-9a-f]{64}$/u
+const rpcMillis = 5_000
+const rpcBytes = 1024 * 1024
+
+schema FinalizedBlock {
+  readonly number: string
+}
 
 export function checksModeOf(reviewed: Reviewed | undefined): ChecksMode {
   const text = (reviewed?.file.vars?.HUMAN_CHECKS_MODE ?? "off").trim()
@@ -14,7 +26,59 @@ export function checksModeOf(reviewed: Reviewed | undefined): ChecksMode {
   return "ChecksUnknown"
 }
 
-export function humanChecksFacts(environment: Environment, slopbot: Reviewed, site: Reviewed, resolver: Reviewed | undefined, inventory: ReadonlyArray<string>): HumanChecksRelease {
+function addressOf(answer: string) {
+  const text = answer.toLowerCase()
+  return word.test(text) && text.startsWith("0x000000000000000000000000") ? `0x${text.slice(26)}` : undefined
+}
+
+function flagOf(answer: string) {
+  const text = answer.toLowerCase()
+  if (text === `0x${"0".repeat(64)}`) return false
+  if (text === `0x${"0".repeat(63)}1`) return true
+  return undefined
+}
+
+function chainOf(result: unknown) {
+  return typeof result === "string" ? result.toLowerCase() : undefined
+}
+
+export effect function readChecksChain(environment: Environment, url: string | undefined) {
+  if (!checksContractPublished(environment)) return unreadChain
+  if (url === undefined || url.trim() === "") return unreadChain
+  const terms = checksTerms(environment)
+  const rpc = try jsonRpc({ urls: Redacted.make([url.trim()] as ReadonlyArray<string>), timeoutMs: rpcMillis, maxBytes: rpcBytes, identity: { method: "eth_chainId", expected: `0x${terms.chainId.toString(16)}`, read: chainOf } })
+  const head = try rpc.call("eth_getBlockByNumber", ["finalized", false], FinalizedBlock)
+  const call = (to: string, data: string) => rpc.call("eth_call", [{ to, data }, head.number], Schema.String)
+  const contract = terms.contract.toLowerCase()
+  const token = addressOf(try call(contract, reads.token))
+  const feeWallet = addressOf(try call(contract, reads.feeWallet))
+  const resolver = addressOf(try call(contract, reads.resolver))
+  const depositsPaused = flagOf(try call(contract, reads.depositsPaused))
+  const code = try rpc.call("eth_getCode", [contract, head.number], Schema.String)
+  const submission = networkTerms(terms.network).contract
+  const submissionResolver = submission === "" ? "" : addressOf(try call(submission.toLowerCase(), reads.resolver))
+  if (token === undefined || feeWallet === undefined || resolver === undefined || depositsPaused === undefined || submissionResolver === undefined || code === "0x") return unreadChain
+  return {
+    read: true,
+    facts: { token, feeWallet, resolver, codeHash: keccak(code as `0x${string}`).toLowerCase(), depositsPaused },
+    submissionResolver,
+  } satisfies ChecksChainRead
+}
+
+function asTerms(value: string, termValue: string) {
+  return value === termValue.toLowerCase() ? termValue : value
+}
+
+export function chainInTermsCase(environment: Environment, chain: ChecksChainRead): ChecksChainRead {
+  const terms = checksTerms(environment)
+  return {
+    ...chain,
+    facts: { ...chain.facts, token: asTerms(chain.facts.token, terms.token), feeWallet: asTerms(chain.facts.feeWallet, terms.feeWallet), resolver: asTerms(chain.facts.resolver, terms.resolver), codeHash: asTerms(chain.facts.codeHash, terms.codeHash) },
+    submissionResolver: asTerms(chain.submissionResolver, terms.resolver),
+  }
+}
+
+export function humanChecksFacts(environment: Environment, slopbot: Reviewed, site: Reviewed, resolver: Reviewed | undefined, inventory: ReadonlyArray<string>, chain: ChecksChainRead): HumanChecksRelease {
   const vars = [slopbot, site, ...(resolver === undefined ? [] : [resolver])].flatMap((reviewed) => Object.keys(reviewed.file.vars ?? {}))
   return {
     slopbot: checksModeOf(slopbot),
@@ -24,6 +88,7 @@ export function humanChecksFacts(environment: Environment, slopbot: Reviewed, si
     contractPublished: checksContractPublished(environment),
     resolverKeyHeld: inventory.includes(humanCheckResolverKey),
     secretInVars: vars.some((name) => humanCheckSecrets.has(name)),
+    chainAgrees: checksChainAgrees(environment, checksModeOf(slopbot), chainInTermsCase(environment, chain)),
   }
 }
 
@@ -33,5 +98,6 @@ export function humanChecksRefusal(facts: HumanChecksRelease): string | undefine
   if (facts.slopbot === "ChecksUnknown" || facts.site !== facts.slopbot || (facts.resolverChecked && facts.resolver !== facts.slopbot))
     return "HUMAN_CHECKS_MODE must be off, dry_run or live and the same in Slopbot, the site and the submission-fee Worker"
   if (!facts.contractPublished) return "HUMAN_CHECKS_MODE stays off until this environment's human-check terms name a deployed contract"
+  if (!facts.chainAgrees) return "The published human-check contract must match its terms, keep deposits paused unless live, and name a resolver apart from the submission-fee resolver"
   return "HUMAN_CHECKS_MODE live needs HUMAN_CHECK_RESOLVER_KEY in the submission-fee Worker's secrets"
 }

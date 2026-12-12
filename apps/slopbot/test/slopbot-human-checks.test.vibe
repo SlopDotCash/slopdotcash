@@ -133,7 +133,7 @@ it.effect('Human check dispute holds the deposit, Slopbot escalates a doubtful c
   try session.send({ type: "observeDelivered", digest: "report-sha-2", eventKey: 3, finalized: true }, 101, "BrowserSession")
   const disputed = try session.send({ type: "observeDisputed", reasonDigest: "reason-sha-1", eventKey: 4, finalized: true }, 101, "BrowserSession")
   const beforeEscalation = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 303, "BrowserSession"))
-  const escalated = try session.send({ type: "adjudicate", reading: { ...fakeDeliveryReading, obvious: "NotObvious" } }, 101, "BrowserSession")
+  const escalated = try session.send({ type: "adjudicate", first: { ...fakeDeliveryReading, obvious: "NotObvious" }, second: { ...fakeDeliveryReading, obvious: "NotObvious" } }, 101, "BrowserSession")
   const requesterArbiter = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: true }, 101, "BrowserSession"))
   const checkerArbiter = try exit(session.send({ type: "resolveDispute", isModerator: true, uphold: false }, 202, "BrowserSession"))
   const nonModeratorArbiter = try exit(session.send({ type: "resolveDispute", isModerator: false, uphold: true }, 303, "BrowserSession"))
@@ -149,7 +149,7 @@ it.effect('Human check dispute holds the deposit, Slopbot escalates a doubtful c
   try obvious.send({ type: "observeDelivered", digest: "report-sha-3", eventKey: 3, finalized: true }, 101, "BrowserSession")
   try obvious.send({ type: "observeDisputed", reasonDigest: "reason-sha-2", eventKey: 4, finalized: true }, 101, "BrowserSession")
   const unsignedSoFar = try exit(obvious.send({ type: "signResolution" }, 101, "BrowserSession"))
-  const botDecided = try obvious.send({ type: "adjudicate", reading: finishedWorkReading }, 101, "BrowserSession")
+  const botDecided = try obvious.send({ type: "adjudicate", first: finishedWorkReading, second: finishedWorkReading }, 101, "BrowserSession")
   try obvious.send({ type: "signResolution" }, 101, "BrowserSession")
   const paid = try obvious.send({ type: "observeResolution", refund: false, eventKey: 5, finalized: true }, 101, "BrowserSession")
 

@@ -16,7 +16,7 @@ import { type Attester, attesterPlan, settlementProgram } from "./attesters.vibe
 import { ConfigRefused, type Reviewed, databaseOf, driftMessage, isolationIssue, mappedScripts, pagesOf, readReviewed, reviewOnlyKeys, secretDrift, siteOrigins } from "./config.vibe"
 import { migrationLedger } from "./migrations.vibe"
 import { type Overrides, type Publication, type SecretValues, checkedSecrets, configsFor, feeSettingsOf, plainRelease, privateBoundary, publicationOrder, publishContainerWorker, publishWorker, releaseSecrets, servingTag, withSecretsFile } from "./order.vibe"
-import { checksModeOf, humanChecksFacts, humanChecksRefusal } from "./humanChecks.vibe"
+import { checksModeOf, humanChecksFacts, humanChecksRefusal, humanChecksRpcUrl, readChecksChain } from "./humanChecks.vibe"
 import { heldSecrets, publishSubmissionFee, submissionFeeReviewOf } from "./submissionFee.vibe"
 import { tableOwners, undeclaredTable } from "./tables.vibe"
 
@@ -437,7 +437,9 @@ export function publisher(options: PublisherOptions) {
         const resolver = onlyConfig(configsFor(ready.reviewed, "SubmissionFee", target.environment))
         const resolverConfig = typeof resolver === "string" ? undefined : resolver
         const inventory = resolverConfig !== undefined && checksModeOf(resolverConfig) === "ChecksLive" ? try heldSecrets(resolverConfig.file.name) : []
-        const checksIssue = humanChecksRefusal(humanChecksFacts(target.environment, reviewed, ready.site, resolverConfig, inventory))
+        const checksRpc = Option.getOrUndefined(try Config.option(Config.Redacted(humanChecksRpcUrl)))
+        const chain = try readChecksChain(target.environment, checksRpc === undefined ? undefined : Redacted.value(checksRpc))
+        const checksIssue = humanChecksRefusal(humanChecksFacts(target.environment, reviewed, ready.site, resolverConfig, inventory, chain))
         if (checksIssue !== undefined) throw refused(checksIssue)
       }
       if (service === "Slopbot" || service === "RepositoryAccess") {

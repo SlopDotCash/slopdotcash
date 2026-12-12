@@ -125,7 +125,8 @@ function Decision({ check }: { check: CheckView }) {
 }
 
 function Outcome({ check }: { check: CheckView }) {
-  if (check.phase === "Released") return <p>Paid: {usdc(check.checkerMinor)} to the checker and {usdc(check.platformMinor)} to Slop.</p>;
+  if (check.creditedMinor !== "0") return <p>{usdc(check.creditedMinor)} is credited in the contract and not yet withdrawn.</p>;
+  if (check.phase === "Released") return <p>Paid: {usdc(check.checkerMinor)} to the checker and {check.feeOwedMinor !== "0" ? `${usdc(check.platformMinor)} owed to Slop` : `${usdc(check.platformMinor)} to Slop`}.</p>;
   if (check.phase === "Refunded" || check.phase === "Cancelled") return <p>{usdc(check.amountMinor)} went back to the requester&apos;s wallet.</p>;
   return null;
 }
@@ -221,6 +222,8 @@ function Actions({ shared, check }: { shared: Shared; check: CheckView }) {
     </Button>
   );
   const lapsed = past(check.deadlineAt);
+  if (check.creditedMinor !== "0" && shared.wallet !== undefined && shared.wallet.address.toLowerCase() === check.creditPayee)
+    return <div>{chain({ kind: "withdrawCredit", payee: shared.wallet.address.toLowerCase() }, `Withdraw ${usdc(check.creditedMinor)}`)}</div>;
   const collect = check.phase === "Delivered" && lapsed ? chain({ kind: "collect" }, "Pay the checker's share") : null;
   if (check.role === "offered")
     return (
@@ -297,6 +300,7 @@ function CheckCard({ shared, check }: { shared: Shared; check: CheckView }) {
       <Facts check={check} />
       {notices.map((text) => <Alert key={text}>{text}</Alert>)}
       <Delivery check={check} />
+      {check.steps !== null ? <p className="whitespace-pre-line break-words">Steps: {check.steps}</p> : null}
       {check.disputeReason !== null ? <p className="whitespace-pre-line break-words">Dispute reason: {check.disputeReason}</p> : null}
       <Decision check={check} />
       <Outcome check={check} />
@@ -305,7 +309,7 @@ function CheckCard({ shared, check }: { shared: Shared; check: CheckView }) {
   );
 }
 
-function RequestForm({ shared }: { shared: Shared }) {
+function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number }) {
   const redactedId = useId();
   const [kind, setKind] = useState<string>("ManualQa");
   const [repositoryId, setRepositoryId] = useState("");
@@ -313,7 +317,7 @@ function RequestForm({ shared }: { shared: Shared }) {
   const [diffDigest, setDiffDigest] = useState("");
   const [summaryDigest, setSummaryDigest] = useState("");
   const [packageBytes, setPackageBytes] = useState("");
-  const [stepsDigest, setStepsDigest] = useState("");
+  const [steps, setSteps] = useState("");
   const [environment, setEnvironment] = useState("");
   const [fee, setFee] = useState("");
   const [redacted, setRedacted] = useState(false);
@@ -325,13 +329,14 @@ function RequestForm({ shared }: { shared: Shared }) {
     const size = Number(packageBytes.trim());
     if (amount.kind === "Refused") return setProblem("Enter the fee in USDC, from 1.00 to 500.00.");
     if (!Number.isSafeInteger(repository) || repository <= 0 || !Number.isSafeInteger(size) || size <= 0) return setProblem("Enter the repository ID and the package size as whole numbers.");
+    if (handsOn(kind as Parameters<typeof handsOn>[0]) && steps.trim() === "") return setProblem("Write the steps the checker follows.");
     if (!redacted) return setProblem("Confirm the package holds no credentials, keys or secrets.");
     if (shared.wallet === undefined) return setProblem("Connect the Base wallet you will deposit from.");
     setProblem("");
     shared.act(
       requestCheck(shared.actor, {
         kind,
-        ...(stepsDigest.trim() === "" ? {} : { stepsDigest: stepsDigest.trim() }),
+        ...(steps.trim() === "" ? {} : { steps: steps.trim() }),
         ...(kind === "DeviceTest" ? { environment: environment.trim() } : {}),
         repositoryId: repository,
         baseRevision: baseRevision.trim(),
@@ -370,8 +375,8 @@ function RequestForm({ shared }: { shared: Shared }) {
       <Field label="Package size in bytes">
         <Input inputMode="numeric" value={packageBytes} onChange={(event) => setPackageBytes(event.target.value)} />
       </Field>
-      <Field label={handsOn(kind as Parameters<typeof handsOn>[0]) ? "Test steps SHA-256" : "Test steps SHA-256 (optional)"}>
-        <Input className="font-mono" value={stepsDigest} onChange={(event) => setStepsDigest(event.target.value)} />
+      <Field label={handsOn(kind as Parameters<typeof handsOn>[0]) ? "Test steps" : "Test steps (optional)"}>
+        <Textarea rows={4} maxLength={8000} value={steps} onChange={(event) => setSteps(event.target.value)} />
       </Field>
       {kind === "DeviceTest" ? (
         <Field label="Device, browser and system">
@@ -385,7 +390,7 @@ function RequestForm({ shared }: { shared: Shared }) {
         <Checkbox id={redactedId} checked={redacted} onCheckedChange={(checked) => setRedacted(checked === true)} />
         <Label htmlFor={redactedId}>The package holds no credentials, keys or secrets.</Label>
       </div>
-      <p className="text-muted-foreground">The checker receives 85% of the fee and Slop the rest.</p>
+      <p className="text-muted-foreground">The checker receives {sharePercent(shareBps)} of the fee and Slop the rest.</p>
       <DepositTerms />
       {problem ? <Alert variant="destructive">{problem}</Alert> : null}
       <div>
@@ -447,7 +452,7 @@ function SignedInChecks({ runtime, actor }: { runtime: PageRuntime; actor: strin
       {linkedId !== undefined ? <Linked shared={shared} checkId={linkedId} /> : null}
       <section aria-label="Request a check" className="flex flex-col gap-3">
         <h2 className={heading}>Request a check</h2>
-        {list.taking ? <RequestForm shared={shared} /> : <p className="text-sm text-muted-foreground">Paid checks are not taking requests.</p>}
+        {list.taking ? <RequestForm shared={shared} shareBps={list.shareBps} /> : <p className="text-sm text-muted-foreground">Paid checks are not taking requests.</p>}
       </section>
       <Group title="Your requests" checks={list.mine} empty="No requests yet." shared={shared} />
       <Group
@@ -466,7 +471,6 @@ export function ChecksPage({ runtime }: { runtime: PageRuntime }) {
   return (
     <PageShell width="md" gap="6">
       <PageHeader title="Human checks" icon={<UserCheck className="size-6 text-primary" />} />
-      <p className="text-sm text-muted-foreground">Pay a person to check your change before you submit it, or take paid checks yourself.</p>
       {shown === undefined || shown.view.status === "checking" ? (
         <Skeleton label="Checking sign-in" className="h-12 w-52" />
       ) : shown.view.status !== "signedIn" || shown.view.session.wallet === true ? (

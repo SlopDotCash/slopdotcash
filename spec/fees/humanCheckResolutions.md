@@ -27,28 +27,42 @@ run reads the contract's own record of the deposit first and signs only
 while it is `Disputed`. The key signs only `resolve(id, refund)` to the
 published contract on its chain id, where `id` is the decided deposit and
 `refund` is the decision's outcome (an upheld dispute refunds). A decision
-is recorded when it names its deposit, network and contract, and is either
-Slopbot's (model, provider, evidence digest and a confidence of at least 90
-hundredths, no moderator) or a moderator's (a positive account ID and no bot
-fields). The signed bytes are recorded before broadcast, one live send per
-check, inside the [native ceilings](./submissionFeeSends.md) of the network.
+is recorded when it names its deposit, network and contract, and is
+Slopbot's by rule (an upheld chain-only or mismatched delivery with its
+on-chain digest as evidence, no model and no moderator), Slopbot's from two
+agreeing model readings (model, provider, evidence digest and a confidence of
+at least 90 hundredths, no moderator) or a moderator's (a positive account ID
+and no bot fields). The signed bytes are recorded before broadcast, one send
+per check, inside the [native ceilings](./submissionFeeSends.md) of the
+network. Each check is settled on its own: a refused preflight, a malformed
+contract answer or a receipt naming other parties records a refusal for that
+check and the run goes on to the next. A send whose finalized receipt failed,
+or whose nonce another transaction used, is never signed again automatically;
+the check waits for a person, who may rotate the resolver on the contract.
 
 ```quint
 import runtime as R from "./runtime"
 import humanChecks as H from "../slopbot/humanChecks"
 type DepositRecord = NotHeld | HeldOpen | HeldDisputed | HeldSettled
-type RecordedDecision = { depositId: str, chainId: int, contract: str, uphold: bool, byBot: bool, model: str,
-  provider: str, evidenceDigest: str, confidenceHundredths: int, moderator: int }
+type RecordedDecision = { depositId: str, chainId: int, contract: str, uphold: bool, byBot: bool, byRule: bool,
+  model: str, provider: str, evidenceDigest: str, confidenceHundredths: int, moderator: int }
 type ResolutionIntent = { chainId: int, contract: str, depositId: str, refund: bool }
-type PublishedDeposits = { chainId: int, contract: str }
+type PublishedDeposits = { chainId: int, contract: str, resolver: str, feeWallet: str }
 pure val botConfidenceHundredths = H::botConfidenceHundredths
-pure def publishedOf(t: H::CheckTerms): PublishedDeposits = { chainId: t.chainId, contract: t.contract }
+pure def publishedOf(t: H::CheckTerms): PublishedDeposits =
+  { chainId: t.chainId, contract: t.contract, resolver: t.resolver, feeWallet: t.feeWallet }
 pure val productionDeposits: PublishedDeposits = publishedOf(H::baseMainnetTerms)
 pure val stagingDeposits: PublishedDeposits = publishedOf(H::baseSepoliaTerms)
+type SendHistory = NoSend | SendOpen | SendFinalized | SendFailed
 pure def decisionRecorded(d: RecordedDecision): bool = d.depositId != "" and d.chainId > 0 and d.contract != ""
-  and (if (d.byBot) d.model != "" and d.provider != "" and d.evidenceDigest != ""
+  and (if (d.byRule) d.byBot and d.uphold and d.model == "" and d.provider == "" and d.evidenceDigest != ""
+      and d.moderator == 0
+    else if (d.byBot) d.model != "" and d.provider != "" and d.evidenceDigest != ""
       and d.confidenceHundredths >= botConfidenceHundredths and d.confidenceHundredths <= 100 and d.moderator == 0
     else d.moderator > 0 and d.model == "" and d.provider == "" and d.evidenceDigest == "" and d.confidenceHundredths == 0)
+pure def mayAttempt(history: SendHistory): bool = history == NoSend
+pure def lawFailedSendIsNeverResignedAutomatically(history: SendHistory): bool =
+  (history == SendFailed or history == SendOpen or history == SendFinalized) implies not(mayAttempt(history))
 pure def resolverSigns(mode: R::Mode, published: PublishedDeposits, key: bool): bool =
   mode == R::Live and published.contract != "" and published.chainId > 0 and key
 pure def resolutionMaySign(intent: ResolutionIntent, decision: RecordedDecision, published: PublishedDeposits,
@@ -66,23 +80,50 @@ pure def lawNoUndecidedOrUndisputedResolution(intent: ResolutionIntent, decision
   (not(decisionRecorded(decision)) or record != HeldDisputed) implies not(resolutionMaySign(intent, decision, published, record))
 pure def lawOnlyLiveWithTheKeySigns(mode: R::Mode, published: PublishedDeposits, key: bool): bool =
   resolverSigns(mode, published, key) implies (mode == R::Live and key and published.contract != "")
+pure val historyValues = Set(NoSend, SendOpen, SendFinalized, SendFailed)
 pure val modeValues = Set(R::Off, R::DryRun, R::Live)
 pure val keyValues = Set(true, false)
 pure val recordValues = Set(NotHeld, HeldOpen, HeldDisputed, HeldSettled)
-pure val publishedValues = Set({ chainId: 84532, contract: "0x00000000000000000000000000000000000000c1" },
-  { chainId: 8453, contract: "" })
+pure val publishedValues = Set({ chainId: 84532, contract: "0x00000000000000000000000000000000000000c1",
+  resolver: "0xr", feeWallet: "0xf" }, { chainId: 8453, contract: "", resolver: "", feeWallet: "" })
 pure val intentValues = Set(
   { chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", depositId: "0x01", refund: true },
   { chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", depositId: "0x01", refund: false },
   { chainId: 84532, contract: "0x00000000000000000000000000000000000000c2", depositId: "0x01", refund: true },
   { chainId: 8453, contract: "0x00000000000000000000000000000000000000c1", depositId: "0x02", refund: true })
 pure val decisionValues = Set(
-  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: true,
+  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: true, byRule: false,
     model: "claude-sonnet-4-5", provider: "surplus", evidenceDigest: "e1", confidenceHundredths: 95, moderator: 0 },
-  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: false, byBot: false,
+  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: false, byBot: false, byRule: false,
     model: "", provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 18633264 },
-  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: true,
+  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: true, byRule: false,
     model: "claude-sonnet-4-5", provider: "surplus", evidenceDigest: "e1", confidenceHundredths: 80, moderator: 0 },
-  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: false,
-    model: "", provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 0 })
+  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: false, byRule: false,
+    model: "", provider: "", evidenceDigest: "", confidenceHundredths: 0, moderator: 0 },
+  { depositId: "0x01", chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", uphold: true, byBot: true,
+    byRule: true, model: "", provider: "", evidenceDigest: "0xchain", confidenceHundredths: 100, moderator: 0 })
+```
+
+### The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold
+
+Before it signs, the Worker derives the key's address and refuses unless it
+equals the resolver the published terms name, and differs from the
+submission-fee resolver key's address in the same Worker and from both the
+published fee wallet and the shared Base fee wallet, compared in lowercase. A release in `live`
+checks the same against the contract (see the [release](../operations/release.md)).
+
+```quint
+type KeyAddresses = { resolver: str, published: str, submissionResolver: str, feeWallet: str, sharedFeeWallet: str }
+pure def keyApart(k: KeyAddresses): bool =
+  k.resolver != "" and k.resolver == k.published and k.resolver != k.submissionResolver
+    and k.resolver != k.feeWallet and k.resolver != k.sharedFeeWallet
+pure def lawResolverKeyNeverDoublesAsAnotherKey(k: KeyAddresses): bool =
+  keyApart(k) implies (k.resolver != k.submissionResolver and k.resolver != k.feeWallet
+    and k.resolver != k.sharedFeeWallet and k.resolver == k.published)
+pure val kValues = Set(
+  { resolver: "0xr", published: "0xr", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
+  { resolver: "0xs", published: "0xs", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
+  { resolver: "0xr", published: "0xp", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
+  { resolver: "0xg", published: "0xg", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
+  { resolver: "0xf", published: "0xf", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" })
 ```

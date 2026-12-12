@@ -128,8 +128,9 @@ CREATE TABLE human_check_chain_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   network TEXT NOT NULL CHECK (length(network) BETWEEN 1 AND 40),
   contract TEXT NOT NULL CHECK (length(contract) = 42 AND contract GLOB '0x*' AND substr(contract, 3) NOT GLOB '*[^0-9a-f]*'),
-  deposit_id TEXT NOT NULL CHECK (length(deposit_id) = 66 AND deposit_id GLOB '0x*' AND substr(deposit_id, 3) NOT GLOB '*[^0-9a-f]*'),
-  event TEXT NOT NULL CHECK (event IN ('Deposited', 'CheckerAssigned', 'Reopened', 'Revoked', 'Expired', 'Delivered', 'Released', 'Disputed', 'Collected', 'Resolved')),
+  deposit_id TEXT NOT NULL,
+  event TEXT NOT NULL CHECK (event IN ('Deposited', 'CheckerAssigned', 'Reopened', 'Revoked', 'Expired', 'Delivered', 'Released', 'Disputed', 'Collected', 'Resolved',
+    'Credited', 'FeeOwed', 'CreditWithdrawn', 'FeesSwept')),
   fields_json TEXT NOT NULL CHECK (json_valid(fields_json) AND json_type(fields_json) = 'object'),
   tx_hash TEXT NOT NULL CHECK (length(tx_hash) = 66 AND tx_hash GLOB '0x*' AND substr(tx_hash, 3) NOT GLOB '*[^0-9a-f]*'),
   block_number INTEGER NOT NULL CHECK (block_number >= 0),
@@ -141,6 +142,8 @@ CREATE TABLE human_check_chain_events (
   check_id TEXT REFERENCES human_checks(check_id),
   outcome_at TEXT,
   CHECK ((outcome IS NULL) = (outcome_at IS NULL)),
+  CHECK (CASE WHEN event IN ('CreditWithdrawn', 'FeesSwept') THEN deposit_id = ''
+    ELSE length(deposit_id) = 66 AND deposit_id GLOB '0x*' AND substr(deposit_id, 3) NOT GLOB '*[^0-9a-f]*' END),
   UNIQUE (network, contract, tx_hash, log_index)
 ) STRICT;
 
@@ -197,9 +200,11 @@ CREATE TABLE human_check_decisions (
   contract TEXT NOT NULL CHECK (length(contract) = 42 AND contract GLOB '0x*' AND substr(contract, 3) NOT GLOB '*[^0-9a-f]*'),
   uphold INTEGER NOT NULL CHECK (uphold IN (0, 1)),
   by_bot INTEGER NOT NULL CHECK (by_bot IN (0, 1)),
+  by_rule INTEGER NOT NULL CHECK (by_rule IN (0, 1)),
   model TEXT NOT NULL CHECK (length(model) <= 200),
   provider TEXT NOT NULL CHECK (length(provider) <= 40),
-  evidence_digest TEXT NOT NULL CHECK (evidence_digest = '' OR (length(evidence_digest) = 64 AND evidence_digest NOT GLOB '*[^0-9a-f]*')),
+  evidence_digest TEXT NOT NULL CHECK (evidence_digest = '' OR (length(evidence_digest) = 64 AND evidence_digest NOT GLOB '*[^0-9a-f]*')
+    OR (length(evidence_digest) = 66 AND evidence_digest GLOB '0x*' AND substr(evidence_digest, 3) NOT GLOB '*[^0-9a-f]*')),
   confidence_hundredths INTEGER NOT NULL CHECK (confidence_hundredths BETWEEN 0 AND 100),
   moderator_github_id TEXT CHECK (moderator_github_id IS NULL OR (
     length(moderator_github_id) BETWEEN 1 AND 20 AND
@@ -207,8 +212,10 @@ CREATE TABLE human_check_decisions (
     moderator_github_id NOT GLOB '*[^0-9]*'
   )),
   decided_at TEXT NOT NULL,
-  CHECK (CASE WHEN by_bot = 1
-    THEN model != '' AND provider != '' AND evidence_digest != '' AND confidence_hundredths >= 90 AND moderator_github_id IS NULL
+  CHECK (CASE WHEN by_rule = 1
+    THEN by_bot = 1 AND uphold = 1 AND model = '' AND provider = '' AND length(evidence_digest) = 66 AND moderator_github_id IS NULL
+    WHEN by_bot = 1
+    THEN model != '' AND provider != '' AND length(evidence_digest) = 64 AND confidence_hundredths >= 90 AND moderator_github_id IS NULL
     ELSE moderator_github_id IS NOT NULL AND model = '' AND provider = '' AND evidence_digest = '' AND confidence_hundredths = 0 END)
 ) STRICT;
 
@@ -239,7 +246,7 @@ CREATE TABLE human_check_resolver_sends (
   UNIQUE (network, tx_id)
 ) STRICT;
 
-CREATE UNIQUE INDEX human_check_resolver_sends_one_live ON human_check_resolver_sends(check_id) WHERE status IN ('signed', 'finalized');
+CREATE UNIQUE INDEX human_check_resolver_sends_once ON human_check_resolver_sends(check_id);
 
 CREATE TRIGGER human_check_resolver_sends_decided
 BEFORE INSERT ON human_check_resolver_sends
@@ -262,3 +269,35 @@ BEGIN SELECT RAISE(ABORT, 'a recorded resolver send keeps its bytes and settles 
 CREATE TRIGGER human_check_resolver_sends_no_delete
 BEFORE DELETE ON human_check_resolver_sends
 BEGIN SELECT RAISE(ABORT, 'recorded resolver sends are never deleted'); END;
+
+CREATE TABLE human_check_resolver_refusals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  check_id TEXT NOT NULL REFERENCES human_check_decisions(check_id),
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 1 AND 200),
+  at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX human_check_resolver_refusals_check ON human_check_resolver_refusals(check_id, at);
+
+CREATE TRIGGER human_check_resolver_refusals_no_update
+BEFORE UPDATE ON human_check_resolver_refusals
+BEGIN SELECT RAISE(ABORT, 'resolver refusals are append-only'); END;
+
+CREATE TRIGGER human_check_resolver_refusals_no_delete
+BEFORE DELETE ON human_check_resolver_refusals
+BEGIN SELECT RAISE(ABORT, 'resolver refusals are append-only'); END;
+
+CREATE TABLE human_check_steps (
+  check_id TEXT PRIMARY KEY REFERENCES human_checks(check_id),
+  steps TEXT NOT NULL CHECK (length(steps) BETWEEN 1 AND 8000),
+  steps_digest TEXT NOT NULL CHECK (length(steps_digest) = 64 AND steps_digest NOT GLOB '*[^0-9a-f]*'),
+  at TEXT NOT NULL
+) STRICT;
+
+CREATE TRIGGER human_check_steps_no_update
+BEFORE UPDATE ON human_check_steps
+BEGIN SELECT RAISE(ABORT, 'a human check keeps its written steps'); END;
+
+CREATE TRIGGER human_check_steps_no_delete
+BEFORE DELETE ON human_check_steps
+BEGIN SELECT RAISE(ABORT, 'a human check keeps its written steps'); END;

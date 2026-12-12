@@ -142,16 +142,22 @@ alias only.
     HC-09; owner decision, 11 December 2026). The owner decided that check
     fees are deposited by the requester from their own wallet into the
     `HumanCheckDeposits` contract on Base, in the owner's words "fees are deposited by the requester and can be revoked or unpaid if the work is not finished", and that disputes are moderated
-    automatically: "We should auto-moderate disputes, if its obvious the user is being scammed or ripped off one way or the other, we should auto-adjudicate the decision, if its complicated and our bot is unsure, should email us for a human moderation review". The key can only settle a deposit in the
+    automatically: "We should auto-moderate disputes, if its obvious the user is being scammed or ripped off one way or the other, we should auto-adjudicate the decision, if its complicated and our bot is unsure, should email us for a human moderation review". This is a payment-capable exception: the key moves up to
+    500 USDC per deposit out of escrow, but only by settling a deposit in the
     Disputed state to one of two fixed outcomes: the whole fee to its
     requester, or the fixed split to its assigned checker and the contract's
     immutable fee wallet. It cannot choose an amount or recipient, touch a
     deposit in any other state, or withdraw. It signs only after a recorded
-    decision: Slopbot's, with its exact model, provider, evidence digest and
-    confidence, for an obviously one-sided case, or a human moderator's after
-    Slopbot escalated the dispute by the generic private email notice with a
-    secure Inbox link. It is held apart from every other key, and the contract
-    owner can replace it. The contract is deployed with deposits paused;
+    decision: Slopbot's, by rule for an on-chain delivery without a matching
+    browser report or from two agreeing model readings with their exact
+    model, provider, evidence digest and confidence, for an obviously
+    one-sided case, or a human moderator's after Slopbot escalated the
+    dispute by the generic private email notice with a secure Inbox link. A
+    decision Slopbot makes alone records no strike. The Worker refuses the
+    key unless its address is the resolver the terms name and differs from
+    the submission-fee resolver and both fee wallets, and the contract owner
+    can replace it, which lets the owner decide a stuck dispute within the
+    same two outcomes. The contract is deployed with deposits paused;
     unpausing is the owner's activation, and `HUMAN_CHECKS_MODE` is `off` in
     production.
 - The owner may authorize an agent to use necessary existing credentials
@@ -506,9 +512,10 @@ appeals and disputes. No LLM or automation may ban a person, decide an
 escalated dispute, approve a bounty award, or move money outside the contract's
 automatic monthly distribution. Owner decision, 11 December 2026 (PRD section 5,
 HC-07): Slopbot may decide an obviously one-sided paid human-check dispute
-with a real, recorded model call, and the human-check dispute-resolver key
-then settles that deposit to the decided whole refund or fixed split. This
-supersedes the preceding sentence for exactly that outcome. A doubtful
+by rule or with two agreeing real, recorded model calls, and the human-check dispute-resolver key
+then settles that deposit to the decided whole refund or fixed split, which
+moves money. This supersedes the preceding sentence for exactly that outcome,
+and for no sanction: a strike needs a moderator's upheld decision. A doubtful
 human-check dispute is escalated, and a human moderator decides it.
 
 ## Participation points

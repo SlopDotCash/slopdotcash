@@ -1,9 +1,9 @@
 // spec/slopbot/humanChecks.md, "The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request"; spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain"; spec/slopbot/humanChecks.md, "Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands"; spec/slopbot/humanChecks.md, "The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split"; spec/slopbot/humanChecks.md, "The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution"
-import { type Address, EvmRpc, decodeEvents, evmRpc } from "@repo/platform/chain/evm"
+import { type Address, EvmRpc, type Hex, decodeEvents, evmRpc, keccak } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
-import { type CheckTerms, type Event, type HumanCheck, canLapseClaim, canSignResolution, elapse, readsChain } from "../../gen/slopbot__humanChecks.effect.vibe"
-import { type CheckEventFields, type CheckEventName, blockOf, eventNameOf, fieldsOf, humanCheckDepositsAbi, modelAmount, storedFields } from "./abi.ts"
+import { type CheckTerms, type ContractFacts, type Event, type HumanCheck, canLapseClaim, canObserveCreditWithdrawn, canObserveFeesSwept, canSignResolution, contractMatchesTerms, elapse, readsChain } from "../../gen/slopbot__humanChecks.effect.vibe"
+import { type CheckEventFields, type CheckEventName, addressWord, blockOf, boolWord, contractReads, eventNameOf, fieldsOf, humanCheckDepositsAbi, modelAmount, storedFields } from "./abi.ts"
 import { HumanChecksRpc, HumanChecksSettings } from "./config.vibe"
 import { type StoredCheck, advance, checkByDeposit, checksWhere, loadCheck } from "./store.vibe"
 
@@ -34,6 +34,18 @@ const pageBlocks = 2000
 const pagesPerRun = 20
 const pendingPerRun = 500
 const lapsePerRun = 100
+
+export effect function contractFacts(contract: string, block: bigint) {
+  const evm = try EvmRpc
+  const read = (data: string) => evm.call({ to: contract as Address, data: data as Hex, block })
+  const token = addressWord(try read(contractReads.token))
+  const feeWallet = addressWord(try read(contractReads.feeWallet))
+  const resolver = addressWord(try read(contractReads.resolver))
+  const depositsPaused = boolWord(try read(contractReads.depositsPaused))
+  const code = try evm.code(contract as Address, block)
+  if (token === undefined || feeWallet === undefined || resolver === undefined || depositsPaused === undefined || code === "0x") return undefined
+  return { token, feeWallet, resolver, codeHash: keccak(code).toLowerCase(), depositsPaused } satisfies ContractFacts
+}
 
 function refusedBy(issue: string) {
   return new HumanChecksChainRefused({ issue })
@@ -107,6 +119,8 @@ function chainEventOf(name: CheckEventName, fields: CheckEventFields, eventKey: 
     case "Collected": return { type: "observeCollected", eventKey, finalized }
     case "Disputed": return { type: "observeDisputed", reasonDigest: fields.digest ?? "", eventKey, finalized }
     case "Resolved": return { type: "observeResolution", refund: fields.refund === true, eventKey, finalized }
+    case "Credited": return { type: "observeCredited", payee: fields.payee ?? "", amount: modelAmount(fields.amount), eventKey, finalized }
+    case "FeeOwed": return { type: "observeFeeOwed", amount: modelAmount(fields.amount), eventKey, finalized }
     default: return undefined
   }
 }
@@ -128,10 +142,33 @@ effect function signedFirst(check: StoredCheck) {
   return sent === undefined ? [] : [{ type: "signResolution" as const }]
 }
 
+effect function applyPooled(name: "CreditWithdrawn" | "FeesSwept", fields: CheckEventFields, pending: PendingRow, at: string) {
+  const from = fields.from ?? ""
+  const matching = name === "CreditWithdrawn"
+    ? try checksWhere(sql`json_extract(state_json, '$.creditedMinor') > 0 AND json_extract(state_json, '$.creditWithdrawn') = 0
+        AND json_extract(state_json, '$.creditPayee') = ${from}`, lapsePerRun)
+    : try checksWhere(sql`json_extract(state_json, '$.feeOwedMinor') > 0 AND json_extract(state_json, '$.feeSwept') = 0`, lapsePerRun)
+  let applied = 0
+  for (const check of matching) {
+    const event: Event = name === "CreditWithdrawn"
+      ? { type: "observeCreditWithdrawn", from, eventKey: pending.id, finalized: true }
+      : { type: "observeFeesSwept", eventKey: pending.id, finalized: true }
+    const may = name === "CreditWithdrawn" ? canObserveCreditWithdrawn(check.state, from, pending.id, true) : canObserveFeesSwept(check.state, pending.id, true)
+    if (!may) continue
+    try advance(check.row.check_id, () => effect {
+      return { events: [event], by: 0, actor: null, label: event.type, chainEventId: pending.id }
+    })
+    applied += 1
+  }
+  try (try D1).run(settle(pending.id, applied > 0 ? "applied" : "not_ours", null, at))
+  return applied > 0 ? "applied" as const : "not_ours" as const
+}
+
 effect function applyOne(terms: CheckTerms, pending: PendingRow) {
   const fields = storedFields(pending.fields_json)
   const name = eventNameOf(pending.event)
   const at = try isoAt(try Clock.currentTimeMillis)
+  if (fields !== undefined && (name === "CreditWithdrawn" || name === "FeesSwept")) return try applyPooled(name, fields, pending, at)
   const check = fields === undefined || name === undefined ? undefined : try checkOf(terms, pending, name, fields)
   const event = fields === undefined || name === undefined ? undefined : chainEventOf(name, fields, pending.id, terms)
   if (check === undefined || event === undefined) {
@@ -212,7 +249,10 @@ export effect function applyPending(terms: CheckTerms) {
 export effect function scanFinalized(terms: CheckTerms) {
   const evm = try EvmRpc
   if (Number(try evm.chainId()) !== terms.chainId) throw refusedBy("The chain identity differs from the published terms")
-  const finalized = Number((try evm.head("finalized")).number)
+  const head = (try evm.head("finalized")).number
+  const facts = try contractFacts(terms.contract, head)
+  if (facts === undefined || !contractMatchesTerms(terms, facts)) throw refusedBy("The published contract's token, fee wallet, resolver or code differs from the terms")
+  const finalized = Number(head)
   let next = try cursorOf(terms)
   let recorded = 0
   for (let pages = 0; pages < pagesPerRun && next <= finalized; pages += 1) {

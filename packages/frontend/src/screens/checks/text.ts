@@ -39,6 +39,13 @@ const noticeTexts: Readonly<Record<string, string>> = {
   AssignmentNotMatched: "The wallet assigned on chain is not the claimer's wallet.",
   DeliveryNotMatched: "The delivery on chain does not match the checker's report.",
   ResolutionNotAsDecided: "The resolution on chain differs from the recorded decision. The moderators were told.",
+  ClaimAwaitingAssignment: "A member claimed this check. Assign their wallet on chain before the assignment window ends.",
+  CheckAssigned: "The checker's wallet is assigned on chain. Their delivery window has started.",
+  DeliveryLanded: "The delivery is final on chain. The 72-hour dispute window has started.",
+  DisputeOpened: "The requester disputed this check.",
+  DisputeEscalated: "A moderator decides this dispute.",
+  DisputeDecided: "This dispute is decided.",
+  PayoutCredited: "The token refused a payout, so the contract credited it. The payee withdraws it from the wallet it was owed to.",
 };
 
 const timeFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });

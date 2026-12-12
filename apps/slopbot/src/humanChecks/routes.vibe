@@ -8,7 +8,10 @@ import { allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
 import {
   type CheckVerdict,
   type HumanCheck,
+  actsOnChecks,
   canLapseClaim,
+  creditOutstanding,
+  feeOutstanding,
   checkerPayout,
   defaultCheckerShareBps,
   disputeWindowSeconds,
@@ -57,6 +60,10 @@ schema DeliveryRow {
 
 schema ReasonRow { readonly reason: string }
 
+schema StepsRow { readonly steps: string }
+
+const maxStepsChars = 8000
+
 function refused(status: number, code: string, message: string) {
   return new Refused({ status, code, message, headers: privateHeaders })
 }
@@ -80,6 +87,17 @@ effect function deliveryOf(check: StoredCheck) {
   return { verdict: row.verdict, notes: row.notes, evidenceDigest: row.evidence_digest, evidenceBytes: row.evidence_bytes, reportDigest: row.report_digest } satisfies CheckDelivery
 }
 
+effect function stepsOf(check: StoredCheck) {
+  if (check.state.request.stepsDigest === "") return null
+  const row = try first(StepsRow, sql`SELECT steps FROM human_check_steps WHERE check_id = ${check.row.check_id} AND steps_digest = ${check.state.request.stepsDigest}`)
+  return row?.steps ?? null
+}
+
+effect function acting() {
+  const { mode } = try HumanChecksSettings
+  if (!actsOnChecks(mode)) throw refused(409, "checks_unavailable", "Paid human checks are not taking actions.")
+}
+
 effect function reasonOf(check: StoredCheck) {
   if (check.state.disputeReasonDigest === "") return null
   const row = try first(ReasonRow, sql`SELECT reason FROM human_check_dispute_reasons WHERE check_id = ${check.row.check_id} AND reason_digest = ${check.state.disputeReasonDigest}`)
@@ -91,7 +109,7 @@ effect function viewOf(check: StoredCheck, role: CheckView["role"]) {
   const seesDelivery = role === "checker" || (role === "requester" && requesterSeesDelivery(state)) || role === "moderator"
   const seesReason = role !== "offered" && state.disputeReasonDigest !== ""
   const decision = state.decision.decided
-    ? { uphold: state.decision.uphold, byBot: state.decision.byBot, model: state.decision.model, provider: state.decision.provider, confidenceHundredths: state.decision.confidenceHundredths }
+    ? { uphold: state.decision.uphold, byBot: state.decision.byBot, byRule: state.decision.byRule, model: state.decision.model, provider: state.decision.provider, confidenceHundredths: state.decision.confidenceHundredths }
     : null
   return {
     checkId: row.check_id,
@@ -104,6 +122,7 @@ effect function viewOf(check: StoredCheck, role: CheckView["role"]) {
     diffDigest: state.pkg.diffDigest,
     summaryDigest: state.pkg.summaryDigest,
     stepsDigest: state.request.stepsDigest,
+    steps: role === "offered" ? null : try stepsOf(check),
     environment: state.request.environment,
     network: row.network,
     chainId: row.chain_id,
@@ -113,6 +132,9 @@ effect function viewOf(check: StoredCheck, role: CheckView["role"]) {
     shareBps: state.shareBps,
     checkerMinor: String(checkerPayout(state.feeMinor, state.shareBps)),
     platformMinor: String(platformFee(state.feeMinor, state.shareBps)),
+    creditedMinor: String(creditOutstanding(state)),
+    creditPayee: state.creditPayee,
+    feeOwedMinor: String(feeOutstanding(state)),
     requesterWallet: state.requesterWallet,
     checkerGithubId: role === "offered" || state.checker === 0 ? null : String(state.checker),
     checkerWallet: role === "offered" ? "" : state.checkerWallet,
@@ -160,7 +182,7 @@ effect function listHandler(actor: Actor) {
   const claimedViews: CheckView[] = []
   for (const check of claimed) claimedViews.push(try viewOf(check, "checker"))
   const { mode, terms } = try HumanChecksSettings
-  return json({ taking: requestsOpen(mode, terms), mine: mineViews, offered, claimed: claimedViews }, 200, privateHeaders)
+  return json({ taking: requestsOpen(mode, terms), shareBps: defaultCheckerShareBps, mine: mineViews, offered, claimed: claimedViews }, 200, privateHeaders)
 }
 
 effect function openHandler(actor: Actor) {
@@ -169,14 +191,17 @@ effect function openHandler(actor: Actor) {
   if (!requestsOpen(mode, terms)) throw refused(409, "checks_unavailable", "Paid human checks are not taking requests.")
   const kind = allCheckKinds.find((entry) => entry === input.kind)
   const wallet = input.wallet.toLowerCase()
+  const steps = (input.steps ?? "").trim()
   if (kind === undefined || !wholeMinor.test(input.feeMinor)) throw refused(400, "invalid_request", "Name a published kind and a whole fee in minor units.")
+  if (steps.length > maxStepsChars) throw refused(400, "invalid_request", "Keep the steps to 8,000 characters.")
+  const stepsDigest = steps === "" ? "" : try sha256Hex(steps)
   if (!(try authorizedWallets(actor.githubId)).includes(wallet)) throw refused(403, "wallet_not_yours", "Name one of your own verified Base wallets.")
   const checkId = `0x${try randomToken(32)}`
   const depositId = depositIdOf(wallet, checkId, keccak)
   if (depositId === undefined) throw refused(400, "invalid_request", "Name one of your own verified Base wallets.")
   const nowMs = try Clock.currentTimeMillis
   const pkg = { repositoryId: input.repositoryId, baseRevision: input.baseRevision, diffDigest: input.diffDigest, summaryDigest: input.summaryDigest, sizeBytes: input.packageBytes, redacted: input.redacted }
-  const request = { kind, stepsDigest: input.stepsDigest ?? "", environment: input.environment ?? "" }
+  const request = { kind, stepsDigest, environment: (input.environment ?? "").trim() }
   const feeMinor = Number(input.feeMinor)
   const event = { type: "openCheck" as const, pkg, feeMinor, shareBps: defaultCheckerShareBps, request, wallet, terms, mode, checkId }
   const state: HumanCheck = stepTo(initial, nowSeconds(nowMs), [event], Number(actor.githubId)) catch effect (error) => {
@@ -199,7 +224,8 @@ effect function openHandler(actor: Actor) {
     share_bps: state.shareBps,
     repository_id: pkg.repositoryId,
     opened_at: openedAt,
-  }, state, actor.githubId))
+  }, state, actor.githubId).concat(steps === "" ? [] : [sql`INSERT INTO human_check_steps (check_id, steps, steps_digest, at)
+    VALUES (${checkId}, ${steps}, ${stepsDigest}, ${openedAt})`]))
   return json({
     checkId,
     depositId,
@@ -224,6 +250,7 @@ effect function rejectedAs<A, E, R>(run: A!E!R, code: string, message: string) {
 }
 
 effect function claimHandler(checkId: string, actor: Actor) {
+  try acting()
   const found = try current(checkId)
   const profile = try checkerProfile(actor.githubId, found.state.pkg.repositoryId)
   const member = Number(actor.githubId)
@@ -238,6 +265,7 @@ effect function claimHandler(checkId: string, actor: Actor) {
 }
 
 effect function deliverHandler(checkId: string, actor: Actor) {
+  try acting()
   const input = try body(DeliverCheckBody, deliverCheck.limitKib)
   const verdict = verdicts.find((entry) => entry === input.verdict)
   const evidenceDigest = (input.evidenceDigest ?? "").toLowerCase()
@@ -267,6 +295,7 @@ effect function deliverHandler(checkId: string, actor: Actor) {
 }
 
 effect function disputeReasonHandler(checkId: string, actor: Actor) {
+  try acting()
   const input = try body(DisputeReasonBody, disputeReason.limitKib)
   const reason = input.reason.trim()
   if (reason === "" || reason.length > 4000) throw refused(400, "invalid_request", "Say why you dispute this check.")
@@ -283,15 +312,16 @@ effect function disputeReasonHandler(checkId: string, actor: Actor) {
 
 export function decisionRow(check: StoredCheck, next: HumanCheck, at: string): Statement {
   const d = next.decision
-  return sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, model, provider,
+  return sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, by_rule, model, provider,
       evidence_digest, confidence_hundredths, moderator_github_id, decided_at)
     VALUES (${check.row.check_id}, ${check.row.deposit_id}, ${check.row.network}, ${check.row.chain_id}, ${check.row.contract},
-      ${d.uphold ? 1 : 0}, ${d.byBot ? 1 : 0}, ${d.model}, ${d.provider}, ${d.evidenceDigest}, ${d.confidenceHundredths},
+      ${d.uphold ? 1 : 0}, ${d.byBot ? 1 : 0}, ${d.byRule ? 1 : 0}, ${d.model}, ${d.provider}, ${d.evidenceDigest}, ${d.confidenceHundredths},
       ${d.moderator > 0 ? String(d.moderator) : null}, ${at})`
 }
 
 
 effect function decideHandler(checkId: string, actor: Actor) {
+  try acting()
   const input = try body(DecideDisputeBody, decideDispute.limitKib)
   const isModerator = try (try Roles).has(actor.githubId, "moderator")
   const decided = try rejectedAs(advance(checkId, (check) => effect {

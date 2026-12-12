@@ -82,7 +82,12 @@ withdrawing a credit all work while paused. The owner may replace the
 resolver, for example after a lost key, with an address that is not the
 owner, the pending owner or the fee wallet. Ownership passes in two steps,
 and the resolver can never become owner. No owner function reads or writes
-a deposit's money.
+a deposit's money. A disputed deposit leaves its Disputed state only by the
+resolver's `resolve`, and a rotation takes effect at once, so the owner can
+in effect decide any dispute, within the same two outcomes, by naming a
+resolver it controls. That is also the recovery path for a dispute stuck by a
+lost resolver key or by `HUMAN_CHECKS_MODE` staying off: the owner names a new
+resolver, which settles the deposit to its recorded decision.
 
 ```quint
 pure def canSetDepositsPaused(d: Deposits, paused: bool, by: str): bool = d.deployed and by == d.owner

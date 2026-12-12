@@ -2,7 +2,7 @@
 import type { Statement } from "@repo/platform/d1"
 import type { MailCategory, Network, ProjectView, ReadFailure } from "./backend.vibe"
 
-export schema NoticeKind = "ApplicationApproved" | "ApplicationRejected" | "ProjectRevision" | "AwardReserved" | "PaymentPaid" | "PayoutHeld" | "WalletChanged" | "ProjectQuarantined" | "ProjectBanned" | "ReinstatementRequested" | "ProjectReinstated" | "ReinstatementDenied" | "ReinstatementReview" | "PayoutException" | "SecurityCase" | "ProjectReady" | "ProjectScanFailed" | "ProjectInstallationLost" | "SecurityReportReceived" | "SlopbotAppealReview" | "SlopbotScamReview" | "HumanCheckDisputeReview"
+export schema NoticeKind = "ApplicationApproved" | "ApplicationRejected" | "ProjectRevision" | "AwardReserved" | "PaymentPaid" | "PayoutHeld" | "WalletChanged" | "ProjectQuarantined" | "ProjectBanned" | "ReinstatementRequested" | "ProjectReinstated" | "ReinstatementDenied" | "ReinstatementReview" | "PayoutException" | "SecurityCase" | "ProjectReady" | "ProjectScanFailed" | "ProjectInstallationLost" | "SecurityReportReceived" | "SlopbotAppealReview" | "SlopbotScamReview" | "HumanCheckDisputeReview" | "HumanCheckUpdate"
 
 export schema Notice {
   readonly eventKey: string

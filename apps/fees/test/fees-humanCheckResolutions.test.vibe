@@ -1,4 +1,4 @@
-// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"
+// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/fees/humanCheckResolutions.md, "The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold"
 import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
 import { type Abi, encodeCall, keccak } from "@repo/platform/chain/evm"
@@ -20,6 +20,8 @@ interface Bench {
   readonly deposits: `0x${string}`
   readonly token: `0x${string}`
   readonly resolverKey: string
+  readonly resolver: `0x${string}`
+  readonly otherKey: string
   readonly requester: `0x${string}`
   readonly checker: `0x${string}`
   readonly feeWallet: `0x${string}`
@@ -36,8 +38,8 @@ effect function send(chain: Anvil, from: `0x${string}`, to: `0x${string}`, data:
 const ChainStarted = Layer.effect(Chain, effect {
   const chain = try acquireRelease(promise(() => anvil({ chainId: 31337, finalityDepth: 2 })), (started) => promise(() => started.close()))
   const built = try acquireRelease(promise(() => forgeBuild(contracts, ["src/HumanCheckDeposits.sol", "test/HumanCheckToken.sol"])), (output) => promise(() => output.close()))
-  const [ownerAccount, resolverAccount, feeAccount, requesterAccount, checkerAccount] = chain.accounts
-  if (ownerAccount === undefined || resolverAccount === undefined || feeAccount === undefined || requesterAccount === undefined || checkerAccount === undefined)
+  const [ownerAccount, resolverAccount, feeAccount, requesterAccount, checkerAccount, otherAccount] = chain.accounts
+  if (ownerAccount === undefined || resolverAccount === undefined || feeAccount === undefined || requesterAccount === undefined || checkerAccount === undefined || otherAccount === undefined)
     return try die(new Error("anvil has fewer than five accounts"))
   const owner = ownerAccount.address
   const token = try promise(() => deploy(chain, `${built.out}/HumanCheckToken.sol/HumanCheckToken.json`, [], owner))
@@ -48,7 +50,7 @@ const ChainStarted = Layer.effect(Chain, effect {
   try send(chain, owner, token, try encodeCall(tokenAbi, "mint", [requesterAccount.address, 10n * fee]))
   try send(chain, requesterAccount.address, token, try encodeCall(tokenAbi, "approve", [deposits, 10n * fee]))
   try send(chain, owner, deposits, try encodeCall(abi, "setDepositsPaused", [false]))
-  return { chain, abi, tokenAbi, deposits, token, resolverKey: resolverAccount.privateKey, requester: requesterAccount.address, checker: checkerAccount.address, feeWallet: feeAccount.address }
+  return { chain, abi, tokenAbi, deposits, token, resolverKey: resolverAccount.privateKey, resolver: resolverAccount.address, otherKey: otherAccount.privateKey, requester: requesterAccount.address, checker: checkerAccount.address, feeWallet: feeAccount.address }
 })
 
 const DirectDb = Layer.effect(D1, effect {
@@ -85,7 +87,7 @@ effect function onChain(bench: Bench, disputeIt: boolean) {
   return { checkId, depositId }
 }
 
-effect function recorded(bench: Bench, ids: { readonly checkId: string; readonly depositId: string }, uphold: boolean, contract?: string) {
+effect function recorded(bench: Bench, ids: { readonly checkId: string; readonly depositId: string }, uphold: boolean, contract?: string, decidedAt?: string) {
   const db = try D1
   const target = contract ?? bench.deposits.toLowerCase()
   try db.batch([
@@ -93,23 +95,26 @@ effect function recorded(bench: Bench, ids: { readonly checkId: string; readonly
         fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
       VALUES (${ids.checkId}, ${ids.depositId}, '501', ${bench.requester.toLowerCase()}, 'anvil', 31337, ${target}, ${bench.token.toLowerCase()},
         ${bench.feeWallet.toLowerCase()}, 'ChangeReview', ${Number(fee)}, 8500, 7001, ${at}, 'Disputed', '502', '{}', 1, ${at})`,
-    sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, model, provider, evidence_digest,
+    sql`INSERT INTO human_check_decisions (check_id, deposit_id, network, chain_id, contract, uphold, by_bot, by_rule, model, provider, evidence_digest,
         confidence_hundredths, moderator_github_id, decided_at)
-      VALUES (${ids.checkId}, ${ids.depositId}, 'anvil', 31337, ${target}, ${uphold ? 1 : 0}, 0, '', '', '', 0, '18633264', ${at})`,
+      VALUES (${ids.checkId}, ${ids.depositId}, 'anvil', 31337, ${target}, ${uphold ? 1 : 0}, 0, 0, '', '', '', 0, '18633264', ${decidedAt ?? at})`,
   ])
 }
 
-function vars(bench: Bench, mode: string, key?: string): HumanCheckResolverVars {
+function vars(bench: Bench, mode: string, key?: string, submissionKey?: string): HumanCheckResolverVars {
   return {
     SLOP_ENVIRONMENT: "local",
     HUMAN_CHECKS_MODE: mode,
-    HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase() }),
+    HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver: bench.resolver.toLowerCase(), feeWallet: bench.feeWallet.toLowerCase() }),
     HUMAN_CHECKS_RPC_URL: bench.chain.url,
     ...(key === undefined ? {} : { HUMAN_CHECK_RESOLVER_KEY: key }),
+    ...(submissionKey === undefined ? {} : { SUBMISSION_FEE_RESOLVER_KEY: submissionKey }),
   }
 }
 
 schema SendRow { readonly refund: number; readonly status: string }
+
+schema RefusalRow { readonly check_id: string }
 
 effect function sendsOf(checkId: string) {
   return try rows(SendRow, sql`SELECT refund, status FROM human_check_resolver_sends WHERE check_id = ${checkId} ORDER BY id`)
@@ -170,5 +175,33 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       VALUES (${ids.checkId}, ${ids.depositId}, 'anvil', 31337, ${bench.deposits.toLowerCase()}, 1, ${bench.checker.toLowerCase()}, 0,
         ${word(1)}, '0x02', '1', ${at}, 'signed', ${at})`), "inserted") catch effect (error) => { return error._tag }
     assert.strictEqual(refusedInsert, "ConstraintViolation")
+  })
+
+  it.effect("The resolver key is refused when it is not the published resolver or doubles as the submission-fee resolver", () => effect {
+    const bench = try Chain
+    const notPublished = Effect.as(resolutionPass(vars(bench, "live", bench.otherKey)), "ran") catch effect (error) => { return error._tag }
+    const doubled = Effect.as(resolutionPass(vars(bench, "live", bench.resolverKey, bench.resolverKey)), "ran") catch effect (error) => { return error._tag }
+    const apart = Effect.as(resolutionPass(vars(bench, "dry_run", bench.resolverKey, bench.otherKey)), "ran") catch effect (error) => { return error._tag }
+    assert.deepStrictEqual({ notPublished, doubled, apart }, { notPublished: "HumanCheckResolverRefused", doubled: "HumanCheckResolverRefused", apart: "ran" })
+  })
+
+  it.effect("A check the contract no longer holds as disputed is refused and recorded without blocking the next one, and a failed send is never signed again", () => effect {
+    const bench = try Chain
+    const stale = try onChain(bench, false)
+    try recorded(bench, stale, true, undefined, "2026-12-10T00:00:00.000Z")
+    const good = try onChain(bench, true)
+    try recorded(bench, good, false, undefined, "2026-12-10T00:00:01.000Z")
+    const failed = try onChain(bench, true)
+    try recorded(bench, failed, true, undefined, "2026-12-10T00:00:02.000Z")
+    try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver,
+        evm_nonce, tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
+      VALUES (${failed.checkId}, ${failed.depositId}, 'anvil', 31337, ${bench.deposits.toLowerCase()}, 1, ${bench.resolver.toLowerCase()}, 99,
+        ${word(0xfa11)}, '0x02', '1', ${at}, 'failed', ${at})`)
+    const pass = try resolutionPass(vars(bench, "dry_run", bench.resolverKey))
+    const refusals = try rows(RefusalRow, sql`SELECT check_id FROM human_check_resolver_refusals WHERE check_id IN (${stale.checkId}, ${failed.checkId})`)
+    assert.deepStrictEqual(
+      { status: pass.status, counted: pass.wouldSign >= 1, refused: pass.refused, refusals: refusals.map((row) => row.check_id), failedSends: try sendsOf(failed.checkId) },
+      { status: "ran", counted: true, refused: 1, refusals: [stale.checkId], failedSends: [{ refund: 1, status: "failed" }] },
+    )
   })
 })
