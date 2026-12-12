@@ -296,6 +296,10 @@ effect function transactionOf(method: string, wire: WireTransaction) {
   } satisfies Transaction
 }
 
+function blockCount(blocks: number): bigint {
+  return BigInt(blocks)
+}
+
 function quantityParam(method: string, value: bigint) {
   const quantity = toQuantity(value)
   if (quantity === undefined) throw new RpcMalformed({ method, issue: "quantity is negative" })
@@ -369,7 +373,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
   effect function feeHistory(blocks: number, percentiles: ReadonlyArray<number>) {
     const method = "eth_feeHistory"
     if (!Number.isSafeInteger(blocks)) throw new RpcMalformed({ method, issue: "block count is not an integer" })
-    const wire = try rpc.call(method, [quantityParam(method, BigInt(blocks)), "latest", percentiles], WireFeeHistory)
+    const wire = try rpc.call(method, [quantityParam(method, blockCount(blocks)), "latest", percentiles], WireFeeHistory)
     const baseFeePerGas: bigint[] = []
     for (const fee of wire.baseFeePerGas) baseFeePerGas.push(try big(method, "baseFeePerGas", fee))
     const reward: bigint[][] = []
