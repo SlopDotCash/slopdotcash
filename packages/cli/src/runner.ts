@@ -290,7 +290,19 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   }
 
   if (first === "help") {
+    if (tail.length > 1) {
+      emitFailure(options.io, json, "help", `Unexpected argument "${tail[1]}". Usage: pnpm cli help [command].`);
+      return 2;
+    }
     const targetName = tail[0] ?? "";
+    if (targetName === "help") {
+      if (json) {
+        emitJson(options.io, { ok: true, command: "help", data: { commands: options.commands.map(commandManifest) } });
+      } else {
+        options.io.writeOut(formatGlobalHelp(options.commands));
+      }
+      return 0;
+    }
     const target = byName.get(targetName);
     if (!target) {
       emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
