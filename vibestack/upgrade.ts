@@ -699,44 +699,81 @@ function formatYamlScalar(value: string): string {
 /** The key a top-level line of pnpm-workspace.yaml opens a block of indented lines with, a comment after it allowed; none for a key written with its value. */
 const yamlBlockKey = (line: string) => /^([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(line)?.[1];
 
-function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: string, nextValue: string | undefined): { text: string; changed: boolean; found: boolean } {
+/**
+ * `content` with the `pkg` pin of one section replaced, or removed when `nextValue` is undefined. The catalog section is
+ * the default catalog — the `catalog:` block or `catalogs.default` — or, with `catalogName`, that entry of `catalogs:`.
+ */
+function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: string, nextValue: string | undefined, catalogName?: string): { text: string; changed: boolean; found: boolean; where?: string } {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
-  let inSection = false;
-  let sectionLine = -1;
+  let block: string | undefined;
+  let blockLine = -1;
+  let sub: string | undefined;
+  let subLine = -1;
+  let subIndent = Number.POSITIVE_INFINITY;
   let changed = false;
   let found = false;
+  let where: string | undefined;
   const escaped = pkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const keyPattern = new RegExp(`^(\\s+)(["']?${escaped}["']?):\\s*(.+?)\\s*$`);
+  const subPattern = /^(\s+)["']?([^"'\s:]+)["']?:\s*(?:#.*)?$/;
+  const indentOf = (line: string) => line.length - line.trimStart().length;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = lines[i]!;
     if (/^[^\s#]/.test(line)) {
-      inSection = yamlBlockKey(line) === section;
-      if (inSection) sectionLine = i;
+      block = yamlBlockKey(line);
+      blockLine = i;
+      sub = undefined;
+      subLine = -1;
+      subIndent = Number.POSITIVE_INFINITY;
       continue;
     }
-    if (!inSection || !line.startsWith(" ")) continue;
+    if (!line.startsWith(" ")) continue;
+    if (block === "catalogs") {
+      const header = subPattern.exec(line);
+      if (header && indentOf(line) <= subIndent) {
+        sub = header[2];
+        subLine = i;
+        subIndent = indentOf(line);
+        continue;
+      }
+    }
+    const inSection = section === "overrides"
+      ? block === "overrides"
+      : catalogName !== undefined
+        ? block === "catalogs" && sub === catalogName
+        : block === "catalog" || (block === "catalogs" && sub === "default");
+    if (!inSection) continue;
     const match = keyPattern.exec(line);
     if (!match) continue;
     found = true;
+    where = block === "catalogs" ? `catalogs.${sub}` : block;
     if (nextValue === undefined) {
       lines.splice(i, 1);
       changed = true;
-      if (sectionLine >= 0) {
-        let hasRemainingEntry = false;
-        for (let j = sectionLine + 1; j < lines.length; j++) {
-          if (/^[^\s#]/.test(lines[j]!)) break;
-          if (/^\s+[^#\s]/.test(lines[j]!)) { hasRemainingEntry = true; break; }
+      const headerLine = block === "catalogs" ? subLine : blockLine;
+      const headerIndent = block === "catalogs" ? subIndent : 0;
+      const hasRemaining = (from: number, maxIndent: number) => {
+        for (let j = from + 1; j < lines.length; j++) {
+          const rest = lines[j]!;
+          if (!rest.trim() || rest.trimStart().startsWith("#")) continue;
+          return indentOf(rest) > maxIndent;
         }
-        if (!hasRemainingEntry) {
-          lines.splice(sectionLine, 1);
-          if (sectionLine > 0 && lines[sectionLine - 1]?.trim() === "" && (lines[sectionLine]?.trim() === "" || sectionLine === lines.length)) {
-            lines.splice(sectionLine - 1, 1);
+        return false;
+      };
+      if (headerLine >= 0 && !hasRemaining(headerLine, headerIndent)) {
+        lines.splice(headerLine, 1);
+        if (block === "catalogs" && blockLine >= 0 && !hasRemaining(blockLine, 0)) {
+          lines.splice(blockLine, 1);
+          if (blockLine > 0 && lines[blockLine - 1]?.trim() === "" && (lines[blockLine]?.trim() === "" || blockLine === lines.length)) {
+            lines.splice(blockLine - 1, 1);
           }
+        } else if (block !== "catalogs" && headerLine > 0 && lines[headerLine - 1]?.trim() === "" && (lines[headerLine]?.trim() === "" || headerLine === lines.length)) {
+          lines.splice(headerLine - 1, 1);
         }
       }
     } else {
-      const current = match[3].replace(/\s+#.*$/, "").replace(/^["']|["']$/g, "");
+      const current = match[3]!.replace(/\s+#.*$/, "").replace(/^["']|["']$/g, "");
       if (current !== nextValue) {
         lines[i] = `${match[1]}${match[2]}: ${formatYamlScalar(nextValue)}`;
         changed = true;
@@ -744,7 +781,7 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
     }
     break;
   }
-  return { text: lines.join(eol), changed, found };
+  return { text: lines.join(eol), changed, found, ...(where ? { where } : {}) };
 }
 
 /**
@@ -796,26 +833,39 @@ function rewriteMemberVibestackSpecs(root: string, targetSpec: string, dryRun: b
   }
 }
 
-function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, addIfMissing = true): string[] {
+export function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, addIfMissing = true): string[] {
   const bumped: string[] = [];
   const allowCatalog = isCatalogAllowedVersion(targetSpec);
   const wsFile = path.join(root, "pnpm-workspace.yaml");
+  const rootPkgFile = path.join(root, "package.json");
+  const rootRef = fs.existsSync(rootPkgFile)
+    ? (() => {
+        try {
+          const json = JSON.parse(fs.readFileSync(rootPkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
+          return json.devDependencies?.vibestack ?? json.dependencies?.vibestack;
+        } catch {
+          return undefined;
+        }
+      })()
+    : undefined;
+  const named = typeof rootRef === "string" ? /^catalog:(.+)$/.exec(rootRef.trim())?.[1] : undefined;
+  const catalogName = named === undefined || named === "default" ? undefined : named;
   if (fs.existsSync(wsFile)) {
     const raw = fs.readFileSync(wsFile, "utf8");
     if (allowCatalog) {
-      const updated = replaceYamlPin(raw, "catalog", "vibestack", targetSpec);
+      const updated = replaceYamlPin(raw, "catalog", "vibestack", targetSpec, catalogName);
       if (updated.found) {
         if (updated.changed) {
           if (!dryRun) writeWhole(wsFile, updated.text);
-          bumped.push(`pnpm-workspace.yaml catalog.vibestack -> ${targetSpec}`);
+          bumped.push(`pnpm-workspace.yaml ${updated.where ?? "catalog"}.vibestack -> ${targetSpec}`);
         }
         return bumped;
       }
     } else {
-      const removed = replaceYamlPin(raw, "catalog", "vibestack", undefined);
+      const removed = replaceYamlPin(raw, "catalog", "vibestack", undefined, catalogName);
       if (removed.changed) {
         if (!dryRun) writeWhole(wsFile, removed.text);
-        bumped.push("pnpm-workspace.yaml catalog.vibestack removed");
+        bumped.push(`pnpm-workspace.yaml ${removed.where ?? "catalog"}.vibestack removed`);
       }
     }
   }
@@ -907,7 +957,7 @@ function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean
       if (next.changed) {
         raw = next.text;
         modified = true;
-        pinned.push(`catalog.${pkg} -> ${pins[pkg]}`);
+        pinned.push(`${next.where ?? "catalog"}.${pkg} -> ${pins[pkg]}`);
       }
     }
     for (const [pkg] of pins.effect ? templateOverrides(assets).filter(([pkg]) => followsEffect(pkg)) : []) {
