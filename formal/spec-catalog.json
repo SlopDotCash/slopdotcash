@@ -42523,7 +42523,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "65b022c6008548f2a5339ecb17617759463bd3587e42e2434b5dfdce26e818b9",
+      "sha256": "cad5385680ce88b6f5dc9cb5b54e940ce1d0de59af7db2afd6366fb8e616c727",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -42635,6 +42635,15 @@
             "lawChangedOutcomeIsNeverKept",
             "lawOnlyMergedAssessmentIsKept",
             "lawMergedAssessmentIsKept",
+            "SourceReview",
+            "coveredReviews",
+            "lawUnassessedLaterReviewIsLeftOut",
+            "lawEveryOtherReviewIsCovered",
+            "earlyReview",
+            "lateReview",
+            "sourceReviewsValues",
+            "assessedIdsValues",
+            "laterReviewValues",
             "pinValues",
             "nodeValues",
             "keptRead",
@@ -42643,7 +42652,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 289,
+          "line": 315,
           "definitions": [
             "rootRecord",
             "siblingRecord",
