@@ -707,6 +707,33 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(lanPlan.serverCommand?.env?.PYTHONPATH).toBe(".:src");
     expect(lanPlan.serverCommand?.args).toContain("--host");
 
+    const viteDir = makeTempDir("vs-web-vite-");
+    writeJson(path.join(viteDir, "vibestack.json"), {
+      defaults: { lang: "python" },
+      studio: { dev: "vite --host --port 3000" },
+    });
+    const vitePlan = planWebDevice({ appDir: viteDir, lanIps: ["192.168.1.50"] });
+    expect(vitePlan.port).toBe(3000);
+    expect(vitePlan.serverCommand?.args).toEqual(["--host=0.0.0.0", "--port", "3000"]);
+
+    const bareViteDir = makeTempDir("vs-web-bare-vite-");
+    writeJson(path.join(bareViteDir, "vibestack.json"), {
+      defaults: { lang: "python" },
+      studio: { dev: "vite --port 3001" },
+    });
+    const bareVitePlan = planWebDevice({ appDir: bareViteDir, lanIps: ["192.168.1.50"] });
+    expect(bareVitePlan.serverCommand?.args).toEqual(["--port", "3001", "--host", "0.0.0.0"]);
+
+    const attachedDir = makeTempDir("vs-web-attached-");
+    writeJson(path.join(attachedDir, "vibestack.json"), {
+      defaults: { lang: "python" },
+      studio: { dev: "vite -p3002 --host" },
+    });
+    const attachedPlan = planWebDevice({ appDir: attachedDir, host: "127.0.0.1", lanIps: ["192.168.1.50"] });
+    expect(attachedPlan.port).toBe(3002);
+    expect(attachedPlan.networkUrls).toEqual([]);
+    expect(attachedPlan.serverCommand?.args).toEqual(["-p3002", "--host=127.0.0.1"]);
+
     const androidSteps: string[] = [];
     const reusedResult = await runWebDevice({
       appDir: pyWebDir,

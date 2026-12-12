@@ -240,7 +240,7 @@ export function renderTerminalQr(text: string): string {
 // --- Web/LAN Device Planning & Execution ---
 
 function parsePortFromCommand(cmd: string): number | undefined {
-  const match = /(?:--port|-p)(?:\s+|=)(\d+)/.exec(cmd);
+  const match = /(?:--port(?:\s+|=)|-p(?:\s+|=|(?=\d)))(\d+)/.exec(cmd);
   if (!match) return undefined;
   const port = Number(match[1]);
   return Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
@@ -270,29 +270,39 @@ function resolveRawWebCommand(appDir: string): string | undefined {
   return undefined;
 }
 
-function patchServerArgs(args: readonly string[], host: string, port: number): string[] {
+function patchServerArgs(args: readonly string[], host: string, port: number, command = ""): string[] {
   const out = [...args];
   let setPort = false;
   let setHost = false;
   for (let i = 0; i < out.length; i++) {
     const arg = out[i]!;
-    if ((arg === "--port" || arg === "-p") && i + 1 < out.length) {
+    const takesValue = i + 1 < out.length && !out[i + 1]!.startsWith("-");
+    if ((arg === "--port" || arg === "-p") && takesValue) {
       out[i + 1] = String(port);
       setPort = true;
       i++;
+    } else if (arg === "--port" || arg === "-p") {
+      out[i] = `--port=${String(port)}`;
+      setPort = true;
+    } else if (/^-p\d+$/.test(arg)) {
+      out[i] = `-p${String(port)}`;
+      setPort = true;
     } else if (arg.startsWith("--port=")) {
       out[i] = `--port=${String(port)}`;
       setPort = true;
-    } else if (arg === "--host" && i + 1 < out.length) {
+    } else if (arg === "--host" && takesValue) {
       out[i + 1] = host;
       setHost = true;
       i++;
+    } else if (arg === "--host") {
+      out[i] = `--host=${host}`;
+      setHost = true;
     } else if (arg.startsWith("--host=")) {
       out[i] = `--host=${host}`;
       setHost = true;
     }
   }
-  const joined = out.join(" ");
+  const joined = [command, ...out].join(" ");
   if (!setHost && /(?:mini_llm\.server|vaultbound|server\.ts|uvicorn|vite)/.test(joined)) {
     out.push("--host", host);
   }
@@ -413,7 +423,7 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
     serverCommand = {
       label: `start web server (${rawCommand})`,
       command: parsed.command,
-      args: patchServerArgs(parsed.args, host, port),
+      args: patchServerArgs(parsed.args, host, port, parsed.command),
       cwd: appDir,
       env: { ...parsed.env, HOST: host, PORT: String(port) },
       shell: false,
