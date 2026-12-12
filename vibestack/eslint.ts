@@ -198,9 +198,9 @@ function hasExtension(target: string, extensions: readonly string[]): boolean {
   return extensions.some((ext) => base.length > ext.length && base.endsWith(ext))
 }
 
-/** Whether an exports key or target is a package-internal "./" path Node accepts: no "."/".."/"node_modules" segment, percent-decoded or not. */
+/** Whether an exports key or target is a package-internal "./" path Node accepts: no "."/".."/"node_modules" segment, percent-decoded or not, and no backslash (a separator to WHATWG URL resolution and on Windows). */
 function isPackageInternalPath(value: string): boolean {
-  if (!value.startsWith("./") || value.length <= 2) return false
+  if (!value.startsWith("./") || value.length <= 2 || value.includes("\\") || value.includes("\0")) return false
   for (const segment of value.slice(2).split("/")) {
     if (segment === "." || segment === ".." || segment === "node_modules") return false
     if (segment.includes("%")) {
