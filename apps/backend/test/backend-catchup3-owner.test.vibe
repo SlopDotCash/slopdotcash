@@ -13,6 +13,7 @@ const appendedId = 9002
 const otherId = 9003
 const vaultedId = 9005
 const prizeOwnerId = 9006
+const reorderedId = 9007
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -54,6 +55,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: prizeOwnerId, nodeId: `R_${prizeOwnerId}`, owner: `member-${stewardId}`, name: "prize-owner", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: reorderedId, nodeId: `R_${reorderedId}`, owner: `member-${stewardId}`, name: "reordered", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -398,6 +400,47 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       created: 201,
       assetChanged: [200, null, 3, "SLOP"],
       edited: [200, null, 5, headline],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect('An owner raises the monthly amount when the submitted funding and reward keys are reordered (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const base = manifest(try listed("reordered-pool", "reordered", reorderedId))
+    const id = base.id
+    const created = try area.request("/api/v1/projects", { json: { manifest: base }, as: steward })
+    const fresh = try stored(id)
+    const reordered = (value: unknown) => Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).reverse())
+    const raised = try revise(steward, id, {
+      manifest: {
+        ...fresh.manifest,
+        funding: reordered(fresh.manifest.funding),
+        reward: { ...reordered(rewardOf(fresh.manifest)), monthlyCapMinor: "2000000000", monthlyCapDisplay: "$2,000" },
+      },
+      expectedRevision: 1,
+    })
+    const after = try stored(id)
+    const fundingChanged = try revise(steward, id, {
+      manifest: {
+        ...after.manifest,
+        funding: { ...(field(after.manifest, "funding") as Record<string, unknown>), disclosure: "Changed funding disclosure." },
+        reward: { ...rewardOf(after.manifest), monthlyCapMinor: "3000000000", monthlyCapDisplay: "$3,000" },
+      },
+      expectedRevision: after.revision,
+    })
+    try same({
+      created: created.status,
+      raised: [raised.status, field(field(raised.body, "changes"), "financial"), after.revision, rewardOf(after.manifest).monthlyCapMinor],
+      fundingChanged: outcome(fundingChanged),
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: 201,
+      raised: [200, ["reward"], 2, "2000000000"],
+      fundingChanged: [422, "financial_change_restricted"],
       unexpected: [],
       outboundErrors: [],
     })
