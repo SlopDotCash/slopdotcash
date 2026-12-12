@@ -1026,6 +1026,103 @@ lemma CommitPicksFacts(p: Prize, batch: int, attested: bool, by_: string)
   AwardsView(after);
 }
 
+lemma BatchForPointwise(xs: seq<Batch>, ys: seq<Batch>, k: int, ix: Batch, iy: Batch)
+  requires |xs| == |ys|
+  requires forall i :: 0 <= i < |xs| ==> ys[i].batch == xs[i].batch && ys[i].committedAt == xs[i].committedAt && ys[i].entries == xs[i].entries
+  requires ix.batch == iy.batch && ix.committedAt == iy.committedAt && ix.entries == iy.entries
+  ensures var rx := Std.Collections.Seq.FoldLeft((found: Batch, b: Batch) => (if (b.batch == k) then b else found), ix, xs);
+    var ry := Std.Collections.Seq.FoldLeft((found: Batch, b: Batch) => (if (b.batch == k) then b else found), iy, ys);
+    rx.batch == ry.batch && rx.committedAt == ry.committedAt && rx.entries == ry.entries
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var f := (found: Batch, b: Batch) => (if (b.batch == k) then b else found);
+    forall i | 0 <= i < |xs[1..]|
+      ensures ys[1..][i].batch == xs[1..][i].batch && ys[1..][i].committedAt == xs[1..][i].committedAt && ys[1..][i].entries == xs[1..][i].entries
+    {
+      assert xs[1..][i] == xs[i + 1] && ys[1..][i] == ys[i + 1];
+    }
+    BatchForPointwise(xs[1..], ys[1..], k, f(ix, xs[0]), f(iy, ys[0]));
+  }
+}
+
+lemma CommitSplitAwardFacts(p: Prize, entry: Entry)
+  requires inv(p) && canCommitSplitAward(p, entry)
+  ensures alwaysReservedMatchesAwards(commitSplitAward(p, entry))
+  ensures alwaysAwardedMatchesAwards(commitSplitAward(p, entry))
+  ensures stepReclaimAfterAYear(p, commitSplitAward(p, entry))
+  ensures stepReclaimedNeverPaid(p, commitSplitAward(p, entry))
+  ensures stepFrozenReclaimOnlyAtLongStop(p, commitSplitAward(p, entry))
+{
+  var after := commitSplitAward(p, entry);
+  var n := Award(entry.source, entry.actor, entry.gross, settlement__money_ordinaryFee(entry.gross), 0, p.split.committedAt, false, false);
+  assert after.awards == p.awards + [n];
+  AppendAward(p, after, n);
+  BatchNumbers(p);
+}
+
+lemma CommitPickAwardFacts(p: Prize, batch: int, entry: Entry)
+  requires inv(p) && canCommitPickAward(p, batch, entry)
+  ensures alwaysReservedMatchesAwards(commitPickAward(p, batch, entry))
+  ensures alwaysAwardedMatchesAwards(commitPickAward(p, batch, entry))
+  ensures stepReclaimAfterAYear(p, commitPickAward(p, batch, entry))
+  ensures stepReclaimedNeverPaid(p, commitPickAward(p, batch, entry))
+  ensures stepFrozenReclaimOnlyAtLongStop(p, commitPickAward(p, batch, entry))
+  ensures |commitPickAward(p, batch, entry).batches| == |p.batches|
+{
+  var after := commitPickAward(p, batch, entry);
+  var bf := batchFor(p.batches, batch);
+  var n := Award(entry.source, entry.actor, entry.gross, settlement__money_ordinaryFee(entry.gross), batch, bf.committedAt, false, false);
+  assert after.awards == p.awards + [n];
+  AppendAward(p, after, n);
+  var g := (x: Batch) => (if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x);
+  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x)]), g, [], p.batches);
+  assert |after.batches| == |p.batches|;
+  forall b | b in after.batches
+    ensures b.awarded == awardedFrom(after.awards, b.batch)
+  {
+    var k :| 0 <= k < |after.batches| && after.batches[k] == b;
+    assert p.batches[k] in p.batches;
+  }
+}
+
+lemma ReleasePicksFacts(p: Prize, batch: int, by_: string)
+  requires inv(p) && canReleaseUncommittedPicks(p, batch, by_)
+  ensures alwaysAwardedMatchesAwards(releaseUncommittedPicks(p, batch, by_))
+  ensures alwaysAwardsWellFormed(releaseUncommittedPicks(p, batch, by_))
+  ensures alwaysBatchesWellFormed(releaseUncommittedPicks(p, batch, by_))
+  ensures |releaseUncommittedPicks(p, batch, by_).batches| == |p.batches|
+{
+  var after := releaseUncommittedPicks(p, batch, by_);
+  var g := (x: Batch) => (if (x.batch == batch) then x.(released := true) else x);
+  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(released := true) else x)]), g, [], p.batches);
+  var xs := p.batches;
+  var ys := after.batches;
+  assert |ys| == |xs|;
+  assert forall i :: 0 <= i < |xs| ==> ys[i].batch == xs[i].batch && ys[i].committedAt == xs[i].committedAt && ys[i].entries == xs[i].entries && ys[i].awarded == xs[i].awarded && ys[i].total == xs[i].total;
+  forall k
+    ensures batchFor(ys, k).batch == batchFor(xs, k).batch && batchFor(ys, k).committedAt == batchFor(xs, k).committedAt && batchFor(ys, k).entries == batchFor(xs, k).entries
+  {
+    BatchForPointwise(xs, ys, k, noBatch, noBatch);
+  }
+  ProofLib.FoldLeftPointwise((acc: seq<Entry>, b: Batch) => (acc + b.entries), (acc: seq<Entry>, b: Batch) => (acc + b.entries), [], ys, xs);
+  assert allPicks(after) == allPicks(p);
+  BatchesView(p);
+  BatchesView(after);
+  forall b | b in ys
+    ensures |ProofLib.Filter((o: Batch) => (o.batch <= b.batch), ys)| == b.batch
+    ensures b.awarded == awardedFrom(after.awards, b.batch)
+    ensures |b.entries| > 0 && |b.entries| <= maxPicksEntries && b.total == totalOf(b.entries) && b.committedAt >= after.windowEnd && b.committedAt < after.payoutDeadline && b.awarded >= 0 && b.awarded <= b.total && wellFormedList(b.entries)
+  {
+    var k :| 0 <= k < |ys| && ys[k] == b;
+    var x := xs[k];
+    assert x in xs;
+    ProofLib.FilterLengthPointwise((o: Batch) => (o.batch <= b.batch), (o: Batch) => (o.batch <= x.batch), ys, xs);
+  }
+  AwardsView(p);
+  AwardsView(after);
+}
+
 lemma initialHolds_ensures()
   ensures inv(initialHolds())
 {
@@ -2882,5 +2979,224 @@ lemma proposeSplit_ensures(p: Prize, attested: bool, by_: string)
     var i := StagedByAt(p, by_);
     assert forall e :: e in stagedBy(p, by_) ==> e.gross > 0;
     TotalNonneg(stagedBy(p, by_));
+  }
+}
+
+lemma commitSplitAward_ensures(p: Prize, entry: Entry)
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysConfigWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysClockStarted(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysKeysSeparate(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysRotationNoticed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysPrizeIdsPerOwner(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysPrizeWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysUncreatedEmpty(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysConserved(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysBalanceCovers(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysFeesAccounted(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysReservedMatchesAwards(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysListsReserved(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysNonnegative(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysStagingWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysSplitWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysProposalCommittableBeforeBackstop(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysPendingSplitFits(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysOneObjection(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysBatchesWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysAwardsWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysAwardedMatchesAwards(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> alwaysBindingsWellFormed(commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepConfigOnlyByUpgradeAuthority(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepUpgradeAuthorityNeverReturns(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepTermsFixed(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepIdentityChangesOnlyAfterNotice(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepSplitSignerChangesOnlyAfterNotice(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepRegistrarChangesOnlyAfterNotice(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepUnfrozenOnlyWithNoRotationPending(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepDepositsCloseAtWindowEnd(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepVoidOnlyByFrozenRegistrar(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepSplitCommitsAfterReview(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepPicksBeforePayoutDeadline(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepAwardsOnlyFromCommittedLists(p, "commitSplitAward", commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepReleaseAfterAYear(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepFrozenReleaseOnlyAtLongStop(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepNoCancelWhileLocked(p, "commitSplitAward", commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepReplacementWaits(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepEveryCancelCounts(p, "commitSplitAward", commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepVoidedBindingPaysNothing(p, "commitSplitAward", commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepPaidToPayableBinding(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepFrozenStopsAwardsBindingsAndPayments(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepNoWithdrawalWhileLocked(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepReclaimAfterAYear(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepFrozenReclaimOnlyAtLongStop(p, commitSplitAward(p, entry)))
+  ensures (inv(p) ==> canCommitSplitAward(p, entry) ==> stepReclaimedNeverPaid(p, commitSplitAward(p, entry)))
+{
+  if inv(p) && canCommitSplitAward(p, entry) {
+    var after := commitSplitAward(p, entry);
+    SameBindings(p, after);
+    CommitSplitAwardFacts(p, entry);
+  }
+}
+
+lemma commitPickAward_ensures(p: Prize, batch: int, entry: Entry)
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysConfigWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysClockStarted(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysKeysSeparate(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysRotationNoticed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysPrizeIdsPerOwner(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysPrizeWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysUncreatedEmpty(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysConserved(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysBalanceCovers(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysFeesAccounted(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysReservedMatchesAwards(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysListsReserved(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysNonnegative(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysStagingWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysSplitWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysProposalCommittableBeforeBackstop(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysPendingSplitFits(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysOneObjection(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysBatchesWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysAwardsWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysAwardedMatchesAwards(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> alwaysBindingsWellFormed(commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepConfigOnlyByUpgradeAuthority(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepUpgradeAuthorityNeverReturns(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepTermsFixed(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepIdentityChangesOnlyAfterNotice(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepSplitSignerChangesOnlyAfterNotice(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepRegistrarChangesOnlyAfterNotice(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepUnfrozenOnlyWithNoRotationPending(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepDepositsCloseAtWindowEnd(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepVoidOnlyByFrozenRegistrar(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepSplitCommitsAfterReview(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepPicksBeforePayoutDeadline(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepAwardsOnlyFromCommittedLists(p, "commitPickAward", commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepReleaseAfterAYear(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepFrozenReleaseOnlyAtLongStop(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepNoCancelWhileLocked(p, "commitPickAward", commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepReplacementWaits(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepEveryCancelCounts(p, "commitPickAward", commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepVoidedBindingPaysNothing(p, "commitPickAward", commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepPaidToPayableBinding(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepFrozenStopsAwardsBindingsAndPayments(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepNoWithdrawalWhileLocked(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepReclaimAfterAYear(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepFrozenReclaimOnlyAtLongStop(p, commitPickAward(p, batch, entry)))
+  ensures (inv(p) ==> canCommitPickAward(p, batch, entry) ==> stepReclaimedNeverPaid(p, commitPickAward(p, batch, entry)))
+{
+  if inv(p) && canCommitPickAward(p, batch, entry) {
+    var after := commitPickAward(p, batch, entry);
+    SameBindings(p, after);
+    CommitPickAwardFacts(p, batch, entry);
+  }
+}
+
+lemma releaseUncommittedSplit_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysConfigWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysClockStarted(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysKeysSeparate(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysRotationNoticed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysPrizeIdsPerOwner(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysPrizeWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysUncreatedEmpty(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysConserved(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysBalanceCovers(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysFeesAccounted(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysReservedMatchesAwards(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysListsReserved(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysNonnegative(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysStagingWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysSplitWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysProposalCommittableBeforeBackstop(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysPendingSplitFits(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysOneObjection(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysBatchesWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysAwardsWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysAwardedMatchesAwards(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> alwaysBindingsWellFormed(releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepTermsFixed(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepDepositsCloseAtWindowEnd(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepSplitCommitsAfterReview(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepPicksBeforePayoutDeadline(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "releaseUncommittedSplit", releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepReleaseAfterAYear(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepNoCancelWhileLocked(p, "releaseUncommittedSplit", releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepReplacementWaits(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepEveryCancelCounts(p, "releaseUncommittedSplit", releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepVoidedBindingPaysNothing(p, "releaseUncommittedSplit", releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepPaidToPayableBinding(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepNoWithdrawalWhileLocked(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepReclaimAfterAYear(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, releaseUncommittedSplit(p, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedSplit(p, by_) ==> stepReclaimedNeverPaid(p, releaseUncommittedSplit(p, by_)))
+{
+  if inv(p) && canReleaseUncommittedSplit(p, by_) {
+    var after := releaseUncommittedSplit(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma releaseUncommittedPicks_ensures(p: Prize, batch: int, by_: string)
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysConfigWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysClockStarted(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysKeysSeparate(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysRotationNoticed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysPrizeIdsPerOwner(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysPrizeWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysUncreatedEmpty(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysConserved(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysBalanceCovers(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysFeesAccounted(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysReservedMatchesAwards(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysListsReserved(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysNonnegative(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysStagingWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysSplitWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysProposalCommittableBeforeBackstop(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysPendingSplitFits(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysOneObjection(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysBatchesWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysAwardsWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysAwardedMatchesAwards(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> alwaysBindingsWellFormed(releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepConfigOnlyByUpgradeAuthority(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepUpgradeAuthorityNeverReturns(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepTermsFixed(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepIdentityChangesOnlyAfterNotice(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepDepositsCloseAtWindowEnd(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepVoidOnlyByFrozenRegistrar(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepSplitCommitsAfterReview(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepPicksBeforePayoutDeadline(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepAwardsOnlyFromCommittedLists(p, "releaseUncommittedPicks", releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepReleaseAfterAYear(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepNoCancelWhileLocked(p, "releaseUncommittedPicks", releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepReplacementWaits(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepEveryCancelCounts(p, "releaseUncommittedPicks", releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepVoidedBindingPaysNothing(p, "releaseUncommittedPicks", releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepPaidToPayableBinding(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepNoWithdrawalWhileLocked(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepReclaimAfterAYear(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, releaseUncommittedPicks(p, batch, by_)))
+  ensures (inv(p) ==> canReleaseUncommittedPicks(p, batch, by_) ==> stepReclaimedNeverPaid(p, releaseUncommittedPicks(p, batch, by_)))
+{
+  if inv(p) && canReleaseUncommittedPicks(p, batch, by_) {
+    var after := releaseUncommittedPicks(p, batch, by_);
+    SameAwardsAndBindings(p, after);
+    ReleasePicksFacts(p, batch, by_);
   }
 }
