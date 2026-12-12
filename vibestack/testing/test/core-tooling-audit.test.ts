@@ -683,3 +683,30 @@ describe("run264 machine cast alias order", () => {
     expect(res!.messages.filter((m) => m.ruleId === "machine/casts")).toHaveLength(1);
   });
 });
+
+describe("run265 machine cast alias order coverage", () => {
+  it("flags secret and checked aliases and a brand predicate declared before their imports", async () => {
+    const { ESLint, tseslint } = await loadEslintTools();
+    const root = makeTempDir("vibestack-cast-order-more-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "cast-order-more-app", type: "module" }),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: [
+        { languageOptions: { parser: (tseslint as { parser: unknown }).parser } },
+        machineRules(["**/*.ts"], root),
+      ] as never,
+    });
+    const cases = [
+      ["type Mine = SecretCard;", "export const forged = value as Mine;", 'import type { SecretCard } from "../gen/_machine.ts";'],
+      ["type Mine = ValidCard;", "export const forged = value as Mine;", 'import type { ValidCard } from "../gen/card.ts";'],
+      ['type Mine = Accepted<"card", { type: "charge" }>;', "export function isMine(v: unknown): v is Mine { return true; }", 'import type { Accepted } from "../gen/_machine.ts";'],
+    ];
+    for (const lines of cases) {
+      const [res] = await lint.lintText([...lines, ""].join("\n"), { filePath: path.join(root, "src/forged.ts") });
+      expect(res!.messages.filter((m) => m.ruleId === "machine/casts")).toHaveLength(1);
+    }
+  });
+});
