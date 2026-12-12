@@ -37,6 +37,11 @@ export interface CodamaTypeNode {
   readonly type?: CodamaTypeNode;
   readonly fields?: readonly CodamaStructFieldNode[];
   readonly variants?: readonly CodamaEnumVariantNode[];
+  /** Fixed byte size, fixed array count, COption tag, and defined-type generics: wire layout the IDL hash must not lose. */
+  readonly size?: number;
+  readonly count?: number;
+  readonly fixed?: boolean;
+  readonly generics?: readonly unknown[];
 }
 
 export interface CodamaStructFieldNode {
@@ -49,6 +54,7 @@ export interface CodamaEnumVariantNode {
   readonly kind?: string;
   readonly name: string;
   readonly struct?: CodamaTypeNode;
+  readonly tuple?: readonly CodamaTypeNode[];
 }
 
 export interface CodamaInstructionAccountNode {
@@ -57,6 +63,9 @@ export interface CodamaInstructionAccountNode {
   readonly isWritable?: boolean;
   readonly isSigner?: boolean | "either";
   readonly isOptional?: boolean;
+  readonly address?: string;
+  readonly pda?: unknown;
+  readonly defaultValue?: unknown;
 }
 
 export interface CodamaInstructionArgumentNode {
@@ -70,18 +79,23 @@ export interface CodamaInstructionNode {
   readonly name: string;
   readonly accounts: readonly CodamaInstructionAccountNode[];
   readonly arguments: readonly CodamaInstructionArgumentNode[];
+  readonly discriminator?: readonly number[];
+  readonly discriminators?: unknown;
 }
 
 export interface CodamaAccountNode {
   readonly kind?: "accountNode";
   readonly name: string;
   readonly data: CodamaTypeNode;
+  readonly discriminator?: readonly number[];
+  readonly discriminators?: unknown;
 }
 
 export interface CodamaDefinedTypeNode {
   readonly kind?: "definedTypeNode";
   readonly name: string;
   readonly type: CodamaTypeNode;
+  readonly generics?: unknown;
 }
 
 export interface CodamaErrorNode {
@@ -99,6 +113,8 @@ export interface CodamaProgramNode {
   readonly accounts: readonly CodamaAccountNode[];
   readonly definedTypes: readonly CodamaDefinedTypeNode[];
   readonly errors: readonly CodamaErrorNode[];
+  readonly events?: unknown;
+  readonly constants?: unknown;
 }
 
 export interface CodamaRootNode {
@@ -157,13 +173,21 @@ function normalizeAnchorStructFields(rawFields: unknown): CodamaStructFieldNode[
 
 function normalizeAnchorEnumVariants(rawVariants: unknown): CodamaEnumVariantNode[] {
   return Array.isArray(rawVariants)
-    ? rawVariants.filter(isObject).map((v) => ({
-      name: String(v.name ?? ""),
-      ...(Array.isArray(v.fields)
-        ? { struct: { kind: "structTypeNode", fields: normalizeAnchorStructFields(v.fields) } }
-        : {}),
-    }))
+    ? rawVariants.filter(isObject).map((v) => {
+      if (!Array.isArray(v.fields)) return { name: String(v.name ?? "") };
+      const named = v.fields.every((f) => isObject(f) && typeof f.name === "string" && "type" in f);
+      return named
+        ? { name: String(v.name ?? ""), struct: { kind: "structTypeNode", fields: normalizeAnchorStructFields(v.fields) } }
+        : { name: String(v.name ?? ""), tuple: v.fields.map((f) => normalizeAnchorType(f)) };
+    })
     : [];
+}
+
+function discriminatorOf(raw: Record<string, unknown>): { readonly discriminator?: readonly number[]; readonly discriminators?: unknown } {
+  return {
+    ...(Array.isArray(raw.discriminator) ? { discriminator: raw.discriminator.filter((b): b is number => typeof b === "number") } : {}),
+    ...(raw.discriminators !== undefined ? { discriminators: raw.discriminators } : {}),
+  };
 }
 
 export function collectQuintErrorVariants(ir: ModuleIR): readonly { readonly base: string; readonly variant: string }[] {
@@ -182,6 +206,7 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
   if (typeof raw === "string") {
     switch (raw) {
       case "bool": return { kind: "booleanTypeNode" };
+      case "char": return { kind: "numberTypeNode", format: "char" };
       case "string": return { kind: "stringTypeNode" };
       case "bytes": return { kind: "bytesTypeNode" };
       case "pubkey":
@@ -206,17 +231,27 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
   if (!isObject(raw)) return { kind: "unknownTypeNode" };
   if (typeof raw.kind === "string") return raw as unknown as CodamaTypeNode;
   if ("vec" in raw) return { kind: "arrayTypeNode", item: normalizeAnchorType(raw.vec) };
-  if ("option" in raw || "coption" in raw) {
-    return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option ?? raw.coption) };
+  if ("coption" in raw) {
+    // COption carries a 4-byte tag where Option carries 1 byte: not the same wire layout.
+    return { kind: "optionTypeNode", item: normalizeAnchorType(raw.coption), fixed: true };
+  }
+  if ("option" in raw) {
+    return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option) };
   }
   if ("array" in raw && Array.isArray(raw.array)) {
-    const [elem] = raw.array;
-    return elem === "u8" ? { kind: "bytesTypeNode" } : { kind: "arrayTypeNode", item: normalizeAnchorType(elem) };
+    const [elem, count] = raw.array;
+    const size = typeof count === "number" ? count : undefined;
+    return elem === "u8"
+      ? { kind: "fixedSizeTypeNode", type: { kind: "bytesTypeNode" }, ...(size === undefined ? {} : { size }) }
+      : { kind: "arrayTypeNode", item: normalizeAnchorType(elem), ...(size === undefined ? {} : { count: size }) };
   }
   if ("defined" in raw) {
     const def = raw.defined;
     const name = typeof def === "string" ? def : isObject(def) && typeof def.name === "string" ? def.name : "";
-    return { kind: "definedTypeLinkNode", name };
+    const generics = isObject(def) && Array.isArray(def.generics)
+      ? def.generics.map((g) => (isObject(g) && "type" in g ? { ...g, type: normalizeAnchorType(g.type) } : g))
+      : undefined;
+    return { kind: "definedTypeLinkNode", name, ...(generics === undefined ? {} : { generics }) };
   }
   if (raw.kind === "struct" || Array.isArray(raw.fields)) {
     return { kind: "structTypeNode", fields: normalizeAnchorStructFields(raw.fields) };
@@ -245,6 +280,9 @@ function flattenAnchorAccounts(rawAccounts: unknown): CodamaInstructionAccountNo
       isSigner,
       isWritable,
       isOptional: Boolean(item.isOptional ?? item.optional),
+      ...(typeof item.address === "string" ? { address: item.address } : {}),
+      ...(item.pda !== undefined ? { pda: item.pda } : {}),
+      ...(item.defaultValue !== undefined ? { defaultValue: item.defaultValue } : {}),
     });
   }
   return out;
@@ -280,6 +318,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
             type: normalizeAnchorType(arg.type),
           }))
           : [],
+        ...discriminatorOf(ix),
       }))
       : [];
     const accounts: CodamaAccountNode[] = Array.isArray(prog.accounts)
@@ -287,6 +326,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         kind: "accountNode",
         name: String(acc.name ?? ""),
         data: normalizeAnchorType(acc.data),
+        ...discriminatorOf(acc),
       }))
       : [];
     const definedTypes: CodamaDefinedTypeNode[] = Array.isArray(prog.definedTypes)
@@ -294,6 +334,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         kind: "definedTypeNode",
         name: String(dt.name ?? ""),
         type: normalizeAnchorType(dt.type),
+        ...(dt.generics !== undefined ? { generics: dt.generics } : {}),
       }))
       : [];
     const errors: CodamaErrorNode[] = Array.isArray(prog.errors)
@@ -316,6 +357,8 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         accounts,
         definedTypes,
         errors,
+        ...(prog.events !== undefined ? { events: prog.events } : {}),
+        ...(prog.constants !== undefined ? { constants: prog.constants } : {}),
       },
     };
   }
@@ -330,7 +373,7 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         if (!isObject(t) || typeof t.name !== "string") continue;
         const normalized = normalizeAnchorStructDef(t.type);
         typeMap.set(t.name, normalized);
-        definedTypes.push({ kind: "definedTypeNode", name: t.name, type: normalized });
+        definedTypes.push({ kind: "definedTypeNode", name: t.name, type: normalized, ...(t.generics !== undefined ? { generics: t.generics } : {}) });
       }
     }
 
@@ -345,13 +388,14 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
           type: normalizeAnchorType(arg.type),
         }))
         : [],
+      ...discriminatorOf(ix),
     }));
 
     const accounts: CodamaAccountNode[] = Array.isArray(idl.accounts)
       ? idl.accounts.filter(isObject).map((acc) => {
         const name = String(acc.name ?? "");
         const data = acc.type ? normalizeAnchorStructDef(acc.type) : typeMap.get(name) ?? { kind: "structTypeNode", fields: [] };
-        return { kind: "accountNode", name, data };
+        return { kind: "accountNode", name, data, ...discriminatorOf(acc) };
       })
       : [];
 
@@ -376,6 +420,8 @@ export function normalizeToCodama(idl: unknown): CodamaRootNode {
         accounts,
         definedTypes,
         errors,
+        ...(idl.events !== undefined ? { events: idl.events } : {}),
+        ...(idl.constants !== undefined ? { constants: idl.constants } : {}),
       },
     };
   }
