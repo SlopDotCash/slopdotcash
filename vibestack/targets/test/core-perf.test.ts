@@ -21,6 +21,7 @@ import {
   parseCargoRunCommand,
   probeToolVersion,
   resolveCargoTargetExecutable,
+  resolveDirectCargoCommand,
 } from "../shared.ts";
 import { createTempTracker, writeTestFiles } from "./_helpers.ts";
 
@@ -583,6 +584,17 @@ console.log("pyright 1.1.400");
     });
     expect(parseCargoRunCommand("cargo run --example demo")).toBeUndefined();
     expect(parseCargoRunCommand("cargo run --bin app && echo hi")).toBeUndefined();
+    expect(parseCargoRunCommand('cargo run --bin driver -- --name "" --port 0')?.binArgs).toEqual(["--name", "", "--port", "0"]);
+    expect(parseCargoRunCommand("cargo run --bin driver -- --name ''")?.binArgs).toEqual(["--name", ""]);
+    if (process.platform !== "win32") {
+      expect(parseCargoRunCommand("cargo run --bin driver -- --label a\\ b")?.binArgs).toEqual(["--label", "a b"]);
+      expect(parseCargoRunCommand('cargo run --bin driver -- --name "a\\nb"')?.binArgs).toEqual(["--name", "a\\nb"]);
+      expect(parseCargoRunCommand('cargo run --bin driver -- --config "*.toml"')?.binArgs).toEqual(["--config", "*.toml"]);
+      expect(parseCargoRunCommand("cargo run --bin driver -- --config *.toml")).toBeUndefined();
+      expect(parseCargoRunCommand("cargo run --bin driver -- --home ~/data")).toBeUndefined();
+      expect(parseCargoRunCommand("cargo run --bin driver -- --name {a,b}")).toBeUndefined();
+      expect(parseCargoRunCommand("cargo run --bin driver -- --name value # comment")).toBeUndefined();
+    }
 
     const root = makeProject({
       "Cargo.toml": '[workspace]\nmembers = ["crates/app"]\n',
@@ -592,6 +604,25 @@ console.log("pyright 1.1.400");
     expect(resolveCargoTargetExecutable(parsed!, root, { CARGO_TARGET_DIR: "custom-target" })).toBe(
       path.join(root, "custom-target", "debug", `driver${ext}`),
     );
+  });
+
+  it("keeps an empty cargo run argument in the direct command", async () => {
+    if (process.platform === "win32") return;
+    const root = makeProject({
+      "Cargo.toml": '[workspace]\nmembers = ["crates/app"]\n',
+      "target/debug/driver": "",
+      "bin/cargo": "#!/bin/sh\nexit 0\n",
+    });
+    fs.chmodSync(path.join(root, "bin/cargo"), 0o755);
+    const priorPath = process.env.PATH;
+    process.env.PATH = `${path.join(root, "bin")}${path.delimiter}${priorPath ?? ""}`;
+    try {
+      expect(await resolveDirectCargoCommand('cargo run --bin driver -- --name "" --label a\\ b', root)).toBe(
+        `${path.join(root, "target/debug/driver")} --name '' --label 'a b'`,
+      );
+    } finally {
+      process.env.PATH = priorPath;
+    }
   });
 
   it("accepts ty, basedpyright, mypy, and stages.format in config and executes testCommand, verifyCommand, and --nightly mode", async () => {
