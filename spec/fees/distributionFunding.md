@@ -35,7 +35,12 @@ alike.
 
 ### Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order
 
-Before signing, the Worker reads the distributor at a finalized block: its
+The root is the newest live tree of the [distribution
+program](../settlement/slopDistribution.md) not yet posted: its tree
+identifier and its total, which counts only accounts with a pinned wallet,
+so a member without one never adds to the funding. The effective filings'
+placed total is checked separately. Before signing, the Worker reads the
+distributor at a finalized block: its
 address, code hash, token, owner and poster must equal the binding, the
 owner must not be the fee wallet, and the block must be at or after the
 deployment. The amount is the root's total less the distributor's balance
@@ -71,12 +76,12 @@ type FundingRequest = { tx: int, root: int, rootTotal: M::Amount, filedTotal: M:
   view: DistributorView, walletBalance: M::Amount, treasuryInWallet: M::Amount, tokenPaused: bool, gas: int, dayLiability: int }
 type FundingSend = { tx: int, root: int, amount: M::Amount, phase: B::SendPhase }
 type FundingReceipt = { tx: int, succeeded: bool, finalized: bool, transferred: M::Amount, fromFeeWallet: bool, toDistributor: bool, slopToken: bool }
-type Funding = { mode: R::Mode, environment: R::Environment, binding: DF::Binding, bound: bool, activated: bool,
+type Funding = { mode: R::Mode, environment: R::Environment, binding: DF::Binding, bound: bool, watched: bool, activated: bool,
   current: FundingSend, sends: List[FundingSend], decisions: List[FundingDecision], txs: List[int] }
 pure val noFundingSend: FundingSend = { tx: 0, root: 0, amount: M::zero, phase: B::NoSend }
 pure val unbound: DF::Binding = { distributor: "", network: RF::RobinhoodTestnet, deployBlock: 0, codeHash: "", codeHashBlock: 0,
   token: "", tokenUnit: M::zero, owner: "", poster: "", feeWallet: "", referralPoster: "" }
-pure val initial: Funding = { mode: R::Off, environment: R::Production, binding: unbound, bound: false, activated: false,
+pure val initial: Funding = { mode: R::Off, environment: R::Production, binding: unbound, bound: false, watched: false, activated: false,
   current: noFundingSend, sends: List(), decisions: List(), txs: List() }
 pure def openFunding(s: FundingSend): bool = s.phase == B::Submitted or s.phase == B::Unknown
 pure def fundingOpenFor(f: Funding, root: int): bool = openFunding(f.current) and f.current.root == root
@@ -123,8 +128,19 @@ pure def sometimesBelowTreasury(f: Funding): bool = f.decisions.some(d => d.reas
 ### A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt
 
 A transfer is signed only in live mode, after the owner recorded the
-binding and the activation evidence, only for a quoted decision, with a new
-transaction identifier, and only while no other funding transfer is open.
+binding, the independent watcher and the activation evidence, only for a
+quoted decision, with a new transaction identifier, and only while no other
+funding transfer is open. At signing the fee wallet re-derives the amount
+from the stored tree's total and the distributor's finalized balance and
+claims and refuses any other amount, an amount above the growth cap, a
+wallet balance below the amount plus the treasury-held SLOP, a distributor
+whose owner or poster differs from the binding, and a paused token or
+distributor. Each transfer is journaled before broadcast in the funding
+journal, keyed by its tree, as submitted, unknown, finalized or failed; the
+poster reads that journal. A journaled transfer keeps its same-nonce
+fee-only replacement, with unchanged content, whatever the current mode, so
+that turning the distribution off never strands the fee wallet's nonce; no
+new transfer is signed outside live mode.
 A lost response leaves it unknown. A finalized success whose transfer log
 moves exactly the amount of SLOP from the fee wallet to the distributor
 counts as funded; a finalized failure funds nothing and the next run
@@ -134,7 +150,7 @@ referral distributor.
 
 ```quint
 pure def canFund(f: Funding, request: FundingRequest, by: R::Sender): bool =
-  by == R::Worker and f.mode == R::Live and f.bound and f.activated and f.environment == R::Production
+  by == R::Worker and f.mode == R::Live and f.bound and f.watched and f.activated and f.environment == R::Production
     and not(openFunding(f.current)) and requestShaped(request) and fundingDecision(f, request).state == Quoted
     and request.tx > 0 and not(f.txs.includes(request.tx))
 pure def fund(f: Funding, request: FundingRequest, by: R::Sender): Funding =
@@ -159,10 +175,11 @@ pure def sometimesFundingUnknown(f: Funding): bool = f.current.phase == B::Unkno
 ### The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation
 
 Only the owner changes the mode, records the binding once (never while
-live) and records the activation evidence, which needs the binding and a
-dry run. Off is always reachable and keeps every record. A dry run starts
+live), records the independent watcher's evidence (its operator is none of
+the poster, the fee wallet and the distributor owner) and records the
+activation evidence, which needs the binding and a dry run. Off is always reachable and keeps every record. A dry run starts
 only in production; staging stays off. Live comes only from a dry run with
-the binding and the activation recorded. The release that publishes the
+the binding, the watcher and the activation recorded. The release that publishes the
 Worker may select staging only before anything was decided.
 
 ```quint
@@ -172,20 +189,24 @@ pure def selectStaging(f: Funding, by: R::Sender): Funding = { ...f, environment
 pure def canRecordBinding(f: Funding, binding: DF::Binding, by: R::Sender): bool =
   by == R::Owner and not(f.bound) and f.mode != R::Live and DF::validBinding(binding)
 pure def recordBinding(f: Funding, binding: DF::Binding, by: R::Sender): Funding = { ...f, binding: binding, bound: true }
+pure def canRecordWatcher(f: Funding, operator: str, by: R::Sender): bool = by == R::Owner and f.bound and not(f.watched)
+  and f.mode != R::Live and operator != "" and operator != f.binding.poster and operator != f.binding.feeWallet
+  and operator != f.binding.owner
+pure def recordWatcher(f: Funding, operator: str, by: R::Sender): Funding = { ...f, watched: true }
 pure def canRecordActivation(f: Funding, by: R::Sender): bool = by == R::Owner and f.bound and f.mode == R::DryRun and not(f.activated)
 pure def recordActivation(f: Funding, by: R::Sender): Funding = { ...f, activated: true }
 pure def canSetMode(f: Funding, mode: R::Mode, by: R::Sender): bool = by == R::Owner and mode != f.mode
   and (if (mode == R::DryRun) f.mode == R::Off and f.environment == R::Production
-    else if (mode == R::Live) f.mode == R::DryRun and f.bound and f.activated and f.environment == R::Production
+    else if (mode == R::Live) f.mode == R::DryRun and f.bound and f.watched and f.activated and f.environment == R::Production
     else true)
 pure def setMode(f: Funding, mode: R::Mode, by: R::Sender): Funding = { ...f, mode: mode }
 pure def alwaysStagingOff(f: Funding): bool = f.environment == R::Staging implies f.mode == R::Off
-pure def alwaysLiveActivated(f: Funding): bool = f.mode == R::Live implies f.bound and f.activated and f.environment == R::Production
+pure def alwaysLiveActivated(f: Funding): bool = f.mode == R::Live implies f.bound and f.watched and f.activated and f.environment == R::Production
 pure def alwaysBindingValid(f: Funding): bool = f.bound implies DF::validBinding(f.binding)
 pure def alwaysDryRunSignsNothing(f: Funding): bool = f.decisions.every(d => d.state == Quoted implies not(d.live))
 pure def alwaysSendsSettled(f: Funding): bool = f.sends.every(s => s.phase == B::Finalized or s.phase == B::Failed)
 pure def stepFundingNeedsLive(before: Funding, via: str, after: Funding): bool =
-  via == "fund" implies (before.mode == R::Live and before.activated)
+  via == "fund" implies (before.mode == R::Live and before.watched and before.activated)
 pure def stepFundingRetained(before: Funding, after: Funding): bool = before.sends.every(s => after.sends.includes(s))
   and before.txs.every(t => after.txs.includes(t)) and before.decisions.every(d => after.decisions.includes(d))
 pure def stepBindingFixed(before: Funding, after: Funding): bool = before.bound implies (after.bound and after.binding == before.binding)
@@ -214,8 +235,10 @@ pure val txValues = Set(7)
 pure val receiptValues = Set({ tx: 7, succeeded: true, finalized: true, transferred: List(5), fromFeeWallet: true, toDistributor: true, slopToken: true },
   { tx: 7, succeeded: false, finalized: true, transferred: List(0), fromFeeWallet: true, toDistributor: true, slopToken: true },
   { tx: 7, succeeded: true, finalized: true, transferred: List(4), fromFeeWallet: true, toDistributor: true, slopToken: true })
+pure val operatorValues = Set("watcher", "poster")
 pure val eval_witness_sometimesFunded = (
   ("recordBinding", bindingSample, R::Owner),
+  ("recordWatcher", "watcher", R::Owner),
   ("setMode", R::DryRun, R::Owner),
   ("recordActivation", R::Owner),
   ("setMode", R::Live, R::Owner),

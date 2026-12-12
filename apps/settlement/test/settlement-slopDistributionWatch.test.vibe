@@ -1,7 +1,9 @@
 import { assert, layer } from "@effect/vitest"
 import { type Hex, encodeFunctionData, parseAbi } from "viem"
 import { decodeBinding, deploymentOf } from "../src/slopDistribution/binding.vibe"
-import { DistributionWatchFailed, watchDistributor } from "../src/programs/slopDistributionWatch.vibe"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { DistributionWatchFailed, type PublishedTree, verifiedTrees, watchDistributor } from "../src/programs/slopDistributionWatch.vibe"
+import { buildTree } from "../src/referrals/merkle.ts"
 import { onDistributor } from "../src/referrals/distributor.vibe"
 import { type ReferralChain, referralChain } from "./support/referralAnvil.ts"
 
@@ -24,23 +26,45 @@ effect function deployment(chain: ReferralChain, codeHash: Hex) {
   return deploymentOf(bound, chain.chain.url)
 }
 
-effect function watched(target: ReturnType<typeof deploymentOf>, mode: string) {
-  const outcome = try Effect.exit(onDistributor(target, watchDistributor(target, mode)))
-  if (Exit.isSuccess(outcome)) return outcome.value.status
+function codeOf(outcome: Exit.Exit<{ readonly status: string } | ReadonlyArray<PublishedTree>, unknown>) {
+  if (Exit.isSuccess(outcome)) return "status" in outcome.value ? outcome.value.status : "verified"
   const error = Cause.squash(outcome.cause)
   return error instanceof DistributionWatchFailed ? error.message.split(":")[0] : "unexpected"
 }
 
+effect function watched(target: ReturnType<typeof deploymentOf>, mode: string, trees: ReadonlyArray<PublishedTree>, owner: string) {
+  return codeOf(try Effect.exit(onDistributor(target, watchDistributor({ deployment: target, owner }, mode, trees))))
+}
+
+effect function published(id: number, wallet: string, cumulativeBase: bigint, tamper: boolean) {
+  const merkle = try orDie(Effect.try(() => buildTree([{ address: wallet, cumulativeBase }])))
+  if (merkle === null) return try Effect.die(new Error("the tree did not build"))
+  const text = JSON.stringify({ schema: "slop-distribution-tree-v1", id, period: "2026-12", live: true, merkleRoot: merkle.root, totalBase: cumulativeBase.toString(), entries: [{ wallet, cumulativeBase: cumulativeBase.toString() }] })
+  const bytes = new TextEncoder().encode(text)
+  const digest = try sha256Hex(bytes)
+  const served = tamper ? new TextEncoder().encode(text.replace(wallet, `0x${"9".repeat(40)}`)) : bytes
+  return { root: merkle.root, file: { entry: { id, live: true, merkleRoot: merkle.root, totalBase: cumulativeBase.toString(), bodySha256: digest }, bytes: served, headerDigest: digest } }
+}
+
 layer(Started, { timeout: 300_000 })("independent SLOP distribution watch", (it) => {
-  it.effect(`The keyless watcher reads the pinned distributor at finality and fails a run on a different runtime or on any root posted before the owner's live activation (spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting")`, () => effect {
+  it.effect(`The keyless watcher reads the pinned distributor at finality, recomputes every published tree file, and fails a run on a different runtime, a root posted before the owner's live activation, a posted root that is no published live tree, or owner drift (spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting")`, () => effect {
     const { chain } = try Bench
-    provide FetchHttpClient.layer {
-    const pinned = try deployment(chain, chain.codeHash)
-    assert.strictEqual(try watched(pinned, "dry_run"), "healthy")
-    assert.strictEqual(try watched(try deployment(chain, `0x${"e".repeat(64)}`), "dry_run"), "slop_distribution_mismatch")
-    try promise(() => chain.chain.transact({ from: chain.poster.address, to: chain.distributor, data: encodeFunctionData({ abi: posterAbi, functionName: "postRoot", args: [0n, `0x${"1".repeat(64)}`, 10n * unit] }) }))
-    assert.strictEqual(try watched(pinned, "dry_run"), "slop_distribution_unactivated_root")
-    assert.strictEqual(try watched(pinned, "live"), "healthy")
+    provide Layer.merge(FetchHttpClient.layer, webCrypto) {
+      const pinned = try deployment(chain, chain.codeHash)
+      const owner = chain.owner.address.toLowerCase()
+      const member = `0x${"7".repeat(40)}`
+      const tree = try published(1, member, 10n * unit, false)
+      const tampered = try published(1, member, 10n * unit, true)
+      assert.strictEqual(codeOf(try Effect.exit(verifiedTrees([tampered.file]))), "slop_distribution_file_mismatch")
+      const trees = try verifiedTrees([tree.file])
+      assert.strictEqual(try watched(pinned, "dry_run", [], owner), "healthy")
+      assert.strictEqual(try watched(try deployment(chain, `0x${"e".repeat(64)}`), "dry_run", [], owner), "slop_distribution_mismatch")
+      assert.strictEqual(try watched(pinned, "dry_run", [], `0x${"5".repeat(40)}`), "slop_distribution_roles")
+      try promise(() => chain.chain.transact({ from: chain.poster.address, to: chain.distributor, data: encodeFunctionData({ abi: posterAbi, functionName: "postRoot", args: [0n, tree.root, 10n * unit] }) }))
+      assert.strictEqual(try watched(pinned, "dry_run", trees, owner), "slop_distribution_unactivated_root")
+      assert.strictEqual(try watched(pinned, "live", [], owner), "slop_distribution_unpublished_root")
+      assert.strictEqual(try watched(pinned, "live", trees.map((entry) => ({ ...entry, total: entry.total + 1n })), owner), "slop_distribution_unpublished_root")
+      assert.strictEqual(try watched(pinned, "live", trees, owner), "healthy")
     }
   })
 })

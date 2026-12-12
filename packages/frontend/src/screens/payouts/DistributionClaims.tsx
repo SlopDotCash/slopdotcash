@@ -20,7 +20,7 @@ const presentations: Readonly<Record<DistributionAccount["state"], Presentation>
 const roles: Readonly<Record<DistributionAccount["rows"][number]["role"], string>> = { contributor: "Contributor", maintainer: "Maintainer" };
 
 function Body({ data }: { data: DistributionAccount }) {
-  if (data.months === 0) return <p className="text-sm text-muted-foreground">No month filed yet. December 2026 is the first month filed, once its allocations freeze.</p>;
+  if (data.months === 0) return <p className="text-sm text-muted-foreground">No month filed yet.</p>;
   if (data.state === "not_filed") return <p className="text-sm text-muted-foreground">No SLOP was filed for your account.</p>;
   const status = presentations[data.state];
   const live = data.state === "claimable" || data.state === "claimed";
@@ -49,7 +49,7 @@ function Body({ data }: { data: DistributionAccount }) {
           <PayoutRow
             key={`${row.period}/${row.projectId}/${row.role}`}
             chain="robinhood"
-            network="robinhood-mainnet"
+            network={data.network ?? "robinhood-mainnet"}
             projectId={row.projectId}
             amount={{ amount: row.amountBase, decimals: data.decimals, symbol: "SLOP" }}
             note={`${formatCycleMonth(row.period)} · ${roles[row.role]}`}
@@ -64,7 +64,7 @@ function Body({ data }: { data: DistributionAccount }) {
         </div>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Claims go to your Robinhood Chain payout wallet in <a href="/account#wallets" className="text-primary underline underline-offset-4">Settings</a>. The wallet used by the first live claim tree stays fixed for this program.
+          Claims go to your Robinhood Chain payout wallet in <a href="/account#wallets" className="text-primary underline underline-offset-4">Settings</a>; the first live claim tree fixes it.
         </p>
       )}
     </>

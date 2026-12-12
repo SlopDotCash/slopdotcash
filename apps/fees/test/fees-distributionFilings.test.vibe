@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { ConfigInvalid } from "@repo/platform/config"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
@@ -29,6 +29,7 @@ const digest = "a".repeat(64)
 const backlogSlop = 4_000_000_000_000_000_000_000_000n
 const closedAt = Date.UTC(2027, 0, 1, 0, 5)
 const cutoffPassed = Date.UTC(2027, 0, 4, 0, 11)
+const lateForJanuary = Date.UTC(2027, 1, 2, 0, 1)
 
 const Started = Layer.effect(Bench, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { FEE_DB: "distribution-filings" } })), (started) => promise(() => started.dispose()))
@@ -65,6 +66,7 @@ effect function seedMonth() {
   ])
 }
 
+schema CloseRow { readonly period: string }
 schema FilingRow { readonly period: string; readonly kind: string; readonly mode: string; readonly share_base: string; readonly total_base: string; readonly placed_base: string; readonly carry_base: string }
 schema EntryRow { readonly github_id: string; readonly role: string; readonly project_id: string; readonly amount_base: string }
 
@@ -100,27 +102,40 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       assert.isTrue(Exit.isFailure(duplicated))
       const erased = try Effect.exit(db.batch([sql`DELETE FROM slop_distribution_closes`]))
       assert.isTrue(Exit.isFailure(erased))
+      bench.clock.set(lateForJanuary)
+      try recordCloses({ ...pool, purchased: try orDie(Effect.try(() => toAmount(backlogSlop * 3n))) })
+      const closes = try rows(CloseRow, sql`SELECT period FROM slop_distribution_closes ORDER BY period`)
+      assert.deepStrictEqual(closes.map((row) => row.period), ["2026-12"])
+      assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2027-01", status: "awaiting_close" }])
     }
   })
 
   it.effect(`The distribution mode is off, dry run or live: staging stays off, and live needs production, the recorded binding and the owner's activation evidence (spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet")`, () => effect {
-    const binding = JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead" })
-    const refused = (vars: Readonly<Record<string, string>>, environment: "Production" | "Staging") => effect {
-      const exit = try Effect.exit(decodeDistribution(vars, environment))
-      return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
+    provide webCrypto {
+      const binding = JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead" })
+      const refused = (vars: Readonly<Record<string, string>>, environment: "Production" | "Staging") => effect {
+        const exit = try Effect.exit(decodeDistribution(vars, environment))
+        return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
+      }
+      assert.strictEqual((try decodeDistribution({}, "Production")).mode, "Off")
+      assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Production")).mode, "DryRun")
+      assert.strictEqual((try decodeDistribution({}, "Staging")).mode, "Off")
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Staging"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live" }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}" }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000a1") }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000d1", "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "sometimes" }, "Production"))
+      const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: try sha256Hex(binding) })
+      const watcher = JSON.stringify({ operator: "0x00000000000000000000000000000000000000e1", heartbeatBlock: 6 })
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}", SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: "f".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: "0x00000000000000000000000000000000000000b1", heartbeatBlock: 6 }) }, "Production"))
+      const live = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production")
+      assert.strictEqual(live.mode, "Live")
+      assert.isTrue(live.funding.activated && live.funding.watched)
     }
-    assert.strictEqual((try decodeDistribution({}, "Production")).mode, "Off")
-    assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Production")).mode, "DryRun")
-    assert.strictEqual((try decodeDistribution({}, "Staging")).mode, "Off")
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Staging"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live" }, "Production"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding }, "Production"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}" }, "Production"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000b1", "0x00000000000000000000000000000000000000a1") }, "Production"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000d1", "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") }, "Production"))
-    assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "sometimes" }, "Production"))
-    const live = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}" }, "Production")
-    assert.strictEqual(live.mode, "Live")
-    assert.isTrue(live.funding.activated)
   })
 })

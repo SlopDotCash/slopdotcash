@@ -66,6 +66,8 @@ export interface SlopDistributionFunding extends EvmSend {
   readonly kind: "SlopDistributionFunding";
   readonly root: number;
   readonly amount: bigint;
+  readonly rootTotal: bigint;
+  readonly treasury: bigint;
 }
 
 export type FirstEvmIntent = KyberApprove | KyberSwap | EvmClaimFees | DlnApprove | DlnCreateOrder | SlopBurn | SlopDistributionFunding;

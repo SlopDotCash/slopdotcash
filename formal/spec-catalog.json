@@ -11765,7 +11765,7 @@
     },
     {
       "path": "spec/fees/distributionFilings.md",
-      "sha256": "a19d1b607592e48f8017c54433e71db43eee591ce2a9d3b46b8bd4d1c3bdc3da",
+      "sha256": "5ec3fc21b77c2ad92a25135fb6f040a9caadab2b484d2f5be16770a8b6da2e41",
       "module": "fees__distributionFilings",
       "stories": [
         {
@@ -11774,7 +11774,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing",
-          "line": 67
+          "line": 74
         }
       ],
       "rules": [
@@ -11794,13 +11794,15 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / A month is filed once, in period order, only after it closed and its allocations froze, from December 2026",
-          "line": 72,
+          "line": 79,
           "definitions": [
             "FilingKind",
             "Filed",
             "Filings",
             "FilingRequest",
             "noFilings",
+            "closeLagSeconds",
+            "closeInTime",
             "filingOf",
             "canFileMonth",
             "fileMonth"
@@ -11808,7 +11810,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / An erroneous filing is corrected only by an owner's superseding filing with a public reason, never by rewriting it",
-          "line": 115,
+          "line": 128,
           "definitions": [
             "CorrectionRequest",
             "emptyFiled",
@@ -11823,7 +11825,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / Laws of stored filings",
-          "line": 163,
+          "line": 176,
           "definitions": [
             "lawNoFilingBeforeFirstMonth",
             "lawFiledWithinShare",
@@ -11855,7 +11857,7 @@
     },
     {
       "path": "spec/fees/distributionFunding.md",
-      "sha256": "0ea124ca80b19b42929069188f514742b6fa880aeb038187258dc72fd8611141",
+      "sha256": "6ceefcd95da6b311f873bea73bcc5ec26dca2bd6ae9d88619c34a2c8c1a7417d",
       "module": "fees__distributionFunding",
       "stories": [
         {
@@ -11864,7 +11866,7 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it",
-          "line": 157
+          "line": 173
         }
       ],
       "rules": [
@@ -11900,7 +11902,7 @@
         },
         {
           "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor / A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt",
-          "line": 123,
+          "line": 128,
           "definitions": [
             "canFund",
             "fund",
@@ -11915,12 +11917,14 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it / The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation",
-          "line": 159,
+          "line": 175,
           "definitions": [
             "canSelectStaging",
             "selectStaging",
             "canRecordBinding",
             "recordBinding",
+            "canRecordWatcher",
+            "recordWatcher",
             "canRecordActivation",
             "recordActivation",
             "canSetMode",
@@ -11939,7 +11943,7 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it / Simulation samples",
-          "line": 196,
+          "line": 217,
           "definitions": [
             "bindingSample",
             "viewSample",
@@ -11950,6 +11954,7 @@
             "requestValues",
             "txValues",
             "receiptValues",
+            "operatorValues",
             "eval_witness_sometimesFunded",
             "eval_witness_sometimesFundingDryQuoted",
             "eval_witness_sometimesBelowTreasury",
@@ -37502,7 +37507,7 @@
     },
     {
       "path": "spec/settlement/slopDistribution.md",
-      "sha256": "c238d71cc21e898dbfa0c04e72523fe0598a8d6bd96f38cbba7ab5c7af578333",
+      "sha256": "1a27c7a3f92b635e61dd6b9852fe3c85788ae4cb4e9b7483f08509c65ea4fd6b",
       "module": "settlement__slopDistribution",
       "stories": [
         {
@@ -37511,11 +37516,11 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets",
-          "line": 128
+          "line": 133
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it",
-          "line": 219
+          "line": 227
         }
       ],
       "rules": [
@@ -37562,7 +37567,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed",
-          "line": 133,
+          "line": 138,
           "definitions": [
             "canFileMonth",
             "fileMonth",
@@ -37577,7 +37582,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live",
-          "line": 157,
+          "line": 162,
           "definitions": [
             "newPin",
             "pinsFrom",
@@ -37601,11 +37606,14 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open",
-          "line": 224,
+          "line": 232,
           "definitions": [
             "emptyTree",
             "lastRootId",
             "postable",
+            "provisionalTree",
+            "fundingTree",
+            "lawFundingFundsThePostedTree",
             "canPrepare",
             "prepare",
             "canJournal",
@@ -37630,7 +37638,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree",
-          "line": 303,
+          "line": 320,
           "definitions": [
             "canClaim",
             "claim",
@@ -37646,7 +37654,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member's row says computed, claimable or claimed, and never claimable before live",
-          "line": 330,
+          "line": 347,
           "definitions": [
             "MemberState",
             "MemberRow",
@@ -37656,7 +37664,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / Simulation samples",
-          "line": 356,
+          "line": 373,
           "definitions": [
             "bindingSample",
             "watcherSample",
@@ -37741,12 +37749,20 @@
           "line": 17
         },
         {
+          "target": "./referralWatch.md",
+          "line": 113
+        },
+        {
           "target": "../fees/distributionFilings.md",
-          "line": 135
+          "line": 140
         },
         {
           "target": "./referralFiles.md",
-          "line": 173
+          "line": 181
+        },
+        {
+          "target": "../fees/distributionFunding.md",
+          "line": 249
         }
       ]
     },

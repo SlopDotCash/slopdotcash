@@ -72,7 +72,11 @@ layer(Started, { timeout: 300_000 })("SLOP distribution root poster", (it) => {
       assert.isTrue(try refusal(prepareDistributionRoot(live, filings, chain.chain.url, chain.owner.address.toLowerCase())))
       const prepared = try prepareDistributionRoot(live, filings, chain.chain.url, poster)
       assert.deepInclude(prepared, { tree: 1, epoch: 0, total: (30n * unit).toString() })
-      try (try D1).batch([sql`INSERT INTO slop_distribution_funding_decisions (root, state, reason, amount_base, root_total_base, distributor_balance_base, claimed_base, wallet_balance_base, treasury_base, finalized_block, live, decided_at) VALUES (1, 'quoted', 'none', '1', '1', '0', '0', '1', '0', 1, 1, '2027-01-05T00:00:00.000Z')`])
+      const feeWallet = chain.funder.address.toLowerCase()
+      try (try D1).batch([
+        sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported) VALUES ('fee-gas-funding', 'distribution-run', 'robinhood', ${feeWallet}, 0, '1000', '1000', '10000', 'reserved', 'fees', '2027-01-05T00:00:00.000Z', ${"e".repeat(64)}, 0)`,
+        sql`INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) VALUES (1, 1, ${(30n * unit).toString()}, ${feeWallet}, ${chain.distributor}, 0, ${`0x${"f".repeat(64)}`}, '0x02', 'fee-gas-funding', 'submitted', '2027-01-05T00:00:00.000Z', '2027-01-05T00:00:00.000Z')`,
+      ])
       assert.isTrue(try refusal(prepareDistributionRoot(live, filings, chain.chain.url, poster)))
       const calldata = prepared?.calldata
       if (calldata === undefined) return

@@ -7,10 +7,10 @@ import { Wallets } from "@repo/ports/backend"
 import type { Filings } from "../../gen/fees__distributionFilings.ts"
 import { cumulativeFor } from "../../gen/fees__distributionFilings.effect.vibe"
 import type { Environment, Mode } from "../../gen/fees__runtime.ts"
-import { type Pin, type Program, type Tree, type WalletEvidence, type Watcher, Rejected, apply, initial, pinsFrom, postable, treeEntries } from "../../gen/settlement__slopDistribution.effect.vibe"
+import { type Pin, type Program, type Tree, type WalletEvidence, type Watcher, Rejected, apply, fundingTree, initial, pinsFrom, postable, treeEntries } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { fromAmount, toAmount } from "../kernels/amounts.ts"
 import { formatPeriod, isPeriod, parsePeriod } from "../kernels/calendar.ts"
-import { onDistributor, readDistributor } from "../referrals/distributor.vibe"
+import { type ChainView, onDistributor, readDistributor } from "../referrals/distributor.vibe"
 import { buildTree as merkleTree } from "../referrals/merkle.ts"
 import { signedIn } from "../sender.auth.vibe"
 import { type Bound, deploymentOf } from "./binding.vibe"
@@ -52,7 +52,25 @@ schema StoredEntry {
   readonly amount: string
 }
 
+schema PublishedRow {
+  readonly id: number
+  readonly period: string
+  readonly live: number
+  readonly merkle_root: string
+  readonly total_base: string
+  readonly body_sha256: string
+  readonly body: string
+}
+
+export const treeIndexSchema = "slop-distribution-tree-index-v1"
+
 const StoredEntries = Schema.Array(StoredEntry)
+const treeFileSchema = "slop-distribution-tree-v1"
+
+interface WalletRecord {
+  readonly claimId: string
+  readonly digest: string
+}
 const evmAddress = /^0x[0-9a-f]{40}$/u
 
 function mismatch(issue: string) {
@@ -114,6 +132,7 @@ function actorsOf(filings: Filings) {
 effect function walletEvidence(filings: Filings, pins: ReadonlyArray<Pin>, block: number) {
   const wallets = try Wallets
   const found: WalletEvidence[] = []
+  const records = new Map<number, WalletRecord>()
   for (const actor of actorsOf(filings)) {
     if (pins.some((pin) => pin.actor === actor)) continue
     const payable = try wallets.payable({ githubId: String(actor), network: "Robinhood" })
@@ -121,8 +140,9 @@ effect function walletEvidence(filings: Filings, pins: ReadonlyArray<Pin>, block
     const wallet = payable.address.toLowerCase()
     if (!evmAddress.test(wallet)) continue
     found.push({ actor, wallet, payable: true, finalizedBlock: block })
+    records.set(actor, { claimId: payable.claimId, digest: payable.digest })
   }
-  return found
+  return { found, records }
 }
 
 function entriesText(tree: Tree) {
@@ -139,7 +159,8 @@ export effect function buildDistributionTree(setup: DistributionSetup, filings: 
   const block = Number(head.number)
   const program: Program = { ...loaded, filings, pins, trees }
   const observed = block > program.finalizedBlock ? try step(program, { type: "observeFinalized", block }, "worker") : program
-  const wallets = try walletEvidence(filings, pins, block)
+  const evidence = try walletEvidence(filings, pins, block)
+  const wallets = evidence.found
   const candidate = treeEntries(filings, pinsFrom(pins, wallets, block))
   const live = setup.mode === "Live"
   const digest = try sha256Hex(JSON.stringify({ period: filings.latestPeriod, live, placed: fromAmount(filings.placedTotal).toString(), entries: candidate.map((entry) => [entry.actor, entry.wallet, fromAmount(entry.amount).toString()]) }))
@@ -155,10 +176,26 @@ export effect function buildDistributionTree(setup: DistributionSetup, filings: 
   if (!isPeriod(period)) throw mismatch(`${period} is not a month`)
   const now = try isoAt(try Clock.currentTimeMillis)
   const total = fromAmount(tree.total).toString()
-  const writes: Statement[] = [sql`INSERT INTO slop_distribution_trees (id, period, live, merkle_root, total_base, entries, digest, finalized_block, built_at) VALUES (${id}, ${formatPeriod(period)}, ${live ? 1 : 0}, ${merkle.root}, ${total}, ${entriesText(tree)}, ${digest}, ${tree.finalizedBlock}, ${now})`]
-  if (live) for (const pin of built.pins.filter((candidatePin) => !pins.some((held) => held.actor === candidatePin.actor))) writes.push(sql`INSERT INTO slop_distribution_pins (github_id, wallet, block, tree_id, pinned_at) VALUES (${String(pin.actor)}, ${pin.wallet}, ${pin.block}, ${id}, ${now})`)
+  const body = JSON.stringify({ schema: treeFileSchema, id, period: formatPeriod(period), live, merkleRoot: merkle.root, totalBase: total, entries: tree.entries.map((entry) => ({ wallet: entry.wallet, cumulativeBase: fromAmount(entry.amount).toString() })) })
+  const writes: Statement[] = [sql`INSERT INTO slop_distribution_trees (id, period, live, network, merkle_root, total_base, entries, digest, finalized_block, body, body_sha256, built_at) VALUES (${id}, ${formatPeriod(period)}, ${live ? 1 : 0}, ${bound.networkKey}, ${merkle.root}, ${total}, ${entriesText(tree)}, ${digest}, ${tree.finalizedBlock}, ${body}, ${try sha256Hex(body)}, ${now})`]
+  const fresh = live ? built.pins.filter((candidatePin) => !pins.some((held) => held.actor === candidatePin.actor)) : []
+  const registry = try Wallets
+  for (const pin of fresh) {
+    const record = evidence.records.get(pin.actor)
+    if (record === undefined) throw new DistributionRefused({ issue: `account ${pin.actor} has no wallet registry record for its pin` })
+    const githubId = String(pin.actor)
+    const effective = try registry.fence({ githubId, network: "Robinhood", claimId: record.claimId, digest: record.digest })
+    writes.push(sql`INSERT INTO slop_distribution_pins (github_id, wallet, block, claim_id, record_sha256, tree_id, pinned_at) SELECT ${githubId}, ${pin.wallet}, ${pin.block}, ${record.claimId}, ${record.digest}, ${id}, ${now} WHERE ${effective}`)
+  }
+  if (fresh.length > 0) writes.push(sql`SELECT CASE WHEN (SELECT count(*) FROM slop_distribution_pins WHERE tree_id = ${id}) = ${fresh.length} THEN 1 ELSE json('a wallet registry record changed while pinning') END AS pinned`)
   try (try D1).batch(writes)
   return { kind: "built", tree: id, live, root: merkle.root, total, members: tree.entries.length } satisfies TreeOutcome
+}
+
+export effect function treeToFund(setup: DistributionSetup, filings: Filings, chain: ChainView) {
+  const program: Program = { ...(try configured(setup)), filings, pins: try storedPins(), trees: try storedTrees() }
+  const tree = fundingTree(program, chain.model)
+  return tree.id === 0 ? undefined : tree
 }
 
 export effect function nextPostable(setup: DistributionSetup, filings: Filings, rpcUrl: string | undefined) {
@@ -168,4 +205,12 @@ export effect function nextPostable(setup: DistributionSetup, filings: Filings, 
   const chain = try onDistributor(deploymentOf(bound, rpcUrl), readDistributor(deploymentOf(bound, rpcUrl)))
   const tree = postable(program, chain.model)
   return tree.id === 0 ? undefined : tree
+}
+
+export effect function publishedTrees() {
+  return try rows(PublishedRow, sql`SELECT id, period, live, merkle_root, total_base, body_sha256, '' AS body FROM slop_distribution_trees ORDER BY id`)
+}
+
+export effect function publishedTree(id: number) {
+  return (try rows(PublishedRow, sql`SELECT id, period, live, merkle_root, total_base, body_sha256, body FROM slop_distribution_trees WHERE id = ${id}`))[0]
 }

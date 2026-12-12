@@ -1,7 +1,7 @@
 // spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed"
 import { type Period, formatPeriod, periodContaining, periodEndSeconds } from "@repo/settlement/kernels/calendar"
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts"
-import { firstDistributedPeriod } from "../../gen/fees__distributionFilings.effect.vibe"
+import { closeInTime, firstDistributedPeriod } from "../../gen/fees__distributionFilings.effect.vibe"
 import type { Mode } from "../../gen/fees__runtime.ts"
 import { contributorShare, treasuryHeld } from "../../gen/fees__buybackPool.effect.vibe"
 import type { Pool } from "../../gen/fees__buybackPool.ts"
@@ -23,13 +23,16 @@ effect function nextPeriod(period: Period) {
 
 export effect function recordCloses(pool: Pool) {
   const now = try Clock.currentTimeMillis
-  const open = try orDie(Effect.try(() => periodContaining(Math.floor(now / 1000))))
+  const seconds = Math.floor(now / 1000)
+  const open = try orDie(Effect.try(() => periodContaining(seconds)))
   if (open <= firstDistributedPeriod) return
   let period = firstDistributedPeriod as Period
   while (period < open) {
     if ((try closeOf(period)) === undefined) {
-      try recordClose(period, fromAmount(contributorShare(pool)), fromAmount(treasuryHeld(pool)))
-      try Effect.logInfo("slop_distribution_close", { period: formatPeriod(period) })
+      if (closeInTime(periodEndSeconds(period), seconds)) {
+        try recordClose(period, fromAmount(contributorShare(pool)), fromAmount(treasuryHeld(pool)))
+        try Effect.logInfo("slop_distribution_close", { period: formatPeriod(period) })
+      } else try Effect.logWarning("slop_distribution_close_late", { period: formatPeriod(period) })
     }
     period = try nextPeriod(period)
   }

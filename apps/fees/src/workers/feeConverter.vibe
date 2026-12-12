@@ -17,10 +17,10 @@ import type { Leg } from "../buyback/codec.vibe"
 import { arrivals, bridgeLeg, bridgeSolanaLeg } from "../buyback/leg.vibe"
 import { poolInstance } from "../buybackPool/evidence.vibe"
 import { robinhoodPool } from "../buybackPool/run.vibe"
-import { decodeDistribution } from "../buybackDistribution/config.vibe"
+import { decodeDistribution, distributionSigning } from "../buybackDistribution/config.vibe"
 import { fileDistributionMonths, recordCloses } from "../buybackDistribution/job.vibe"
 import { DistributionMonthLive } from "../buybackDistribution/month.vibe"
-import { evaluateFunding } from "../buybackDistribution/funding.vibe"
+import { type FundingSending, fundDistribution } from "../buybackDistribution/funding.vibe"
 import { storedFilings } from "../buybackDistribution/store.vibe"
 import { buildDistributionTree } from "@repo/settlement/slopDistribution/trees"
 import { treasuryHeld } from "../../gen/fees__buybackPool.effect.vibe"
@@ -256,12 +256,12 @@ effect function pooled(run: Run, network: EnabledNetwork, facts: ReviewedFacts, 
   })
   const result = try robinhoodPool(pool, { runId, wallet: network.feeWallet, limits, native: network.nativeLimits ?? noBudget, kyber: run.kyber })
   try Effect.logInfo("fee_buyback_pool", { network: network.definition.name, records: result.records })
-  distributed(run, result.state, Redacted.value(try rpcOf(run, network))) catch effect (error) => {
+  distributed(run, result.state, Redacted.value(try rpcOf(run, network)), { runId, native: network.nativeLimits ?? noBudget }) catch effect (error) => {
     try Effect.logWarning("slop_distribution_error", { error: reasonOf(error) })
   }
 }
 
-effect function distributed(run: Run, pool: Pool, rpcUrl: string) {
+effect function distributed(run: Run, pool: Pool, rpcUrl: string, sending: FundingSending) {
   const distribution = try decodeDistribution(run.env, run.derived.environment)
   if (distribution.mode === "Off") return
   try recordCloses(pool)
@@ -271,8 +271,8 @@ effect function distributed(run: Run, pool: Pool, rpcUrl: string) {
   }
   const tree = try Effect.provide(buildDistributionTree(distribution.setup, try storedFilings(), rpcUrl), WalletsLive)
   if (tree.kind === "built") try Effect.logInfo("slop_distribution_tree", tree)
-  const decision = try evaluateFunding(distribution, fromAmount(treasuryHeld(pool)), rpcUrl)
-  if (decision !== undefined) try Effect.logInfo("slop_distribution_funding", { root: decision.root, state: decision.state, reason: decision.reason, live: decision.live })
+  const funding = try fundDistribution(distribution, fromAmount(treasuryHeld(pool)), rpcUrl, sending)
+  if (funding !== undefined) try Effect.logInfo("slop_distribution_funding", funding.kind === "decided" ? { kind: funding.kind, root: funding.decision.root, state: funding.decision.state, reason: funding.decision.reason, live: funding.decision.live } : funding)
 }
 
 effect function buybackStep(run: Run, network: EnabledNetwork, facts: ReviewedFacts, base: Instance, awards: ReadonlyArray<DirectAward>) {
@@ -388,6 +388,11 @@ effect function converted(trigger: Trigger) {
   const receiver = buybackReceiver(config)
   if (config.buybackMode !== "Off" && receiver === undefined) throw new FeeConverterRefused({ message: "The buyback needs robinhood in FEE_CONVERTER_NETWORKS" })
   const endpoints = try decodeEndpoints(config, env)
+  const distribution = decodeDistribution(env, derived.environment) catch effect (error) => {
+    try Effect.logWarning("slop_distribution_config_error", { error: reasonOf(error) })
+    return undefined
+  }
+  const distributionSigned = distribution === undefined ? undefined : distributionSigning(distribution)
   const run: Run = {
     trigger,
     env,
@@ -396,7 +401,7 @@ effect function converted(trigger: Trigger) {
     converter,
     buyback: config.buyback,
     receiver,
-    kyber: { clientId: config.kyberClientId, buyback: receiver === undefined || config.buyback === undefined ? undefined : { receiver: receiver as Address, maxBridgeCostBps: config.buyback.maxBridgeCostBps } },
+    kyber: { clientId: config.kyberClientId, buyback: receiver === undefined || config.buyback === undefined ? undefined : { receiver: receiver as Address, maxBridgeCostBps: config.buyback.maxBridgeCostBps }, ...distributionSigned === undefined ? {} : { distribution: distributionSigned } },
     jupiter: { apiUrl: config.jupiterApiUrl, apiKey: endpoints.jupiterApiKey, usdc: circleUsdc.solana, feeMicro: converter.solanaFeeMicro },
   }
   const results: Array<ReturnType<typeof reported>> = []

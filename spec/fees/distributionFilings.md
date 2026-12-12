@@ -24,14 +24,21 @@ distribution computes them.
 
 ### The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet
 
-The distributor is a second deployment of the reviewed `ReferralDistributor`
-bytecode, never the referral program's funded instance at
+The distributor is a second deployment of `ReferralDistributor`, never the
+referral program's funded instance at
 `0x6A24E993E59cbA950C6F91A964BEF2A5F91227CC`, whose balance, cumulative
-claims, spacing and growth cap belong to referrals. The token, growth cap
-and spacing are immutables embedded in the runtime bytecode, so the code
-hash differs per deployment: the binding pins the hash of this deployment's
-runtime code read at a finalized block at or after its deployment block,
-recorded after deployment, never a hash taken from the referral instance.
+claims, spacing and growth cap belong to referrals. Its immutables (SLOP,
+the 2,000,000 SLOP growth cap and 27 days) equal the referral instance's;
+its runtime code hash differs because the current source changed after the
+claim-arithmetic refactor of 19 November 2026 (`5c9e454c5`): the current
+source deploys as
+`0xf1459dd00cc96dbd1f2ec4a77f8f7bb23fef77966d103efd65dc0fd97eae6bf3`, while
+the referral instance's reviewed deployed runtime is
+`0xefde415000d56976d6320dc6efd6d1c262eb7a8bcd83e247b708fa11173c10e4`.
+Which source to deploy is the owner's open decision (PRD section 9). The
+binding pins the hash of this deployment's runtime code read at a finalized
+block at or after its deployment block, recorded after deployment, never a
+hash taken from the referral instance.
 On Robinhood Chain mainnet the token is SLOP
 (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae`); a Robinhood Chain Testnet
 binding names its test token. The owner and the poster differ, and neither
@@ -73,7 +80,11 @@ pure def validBinding(b: Binding): bool = b.distributor != "" and b.distributor 
 
 A month is filed only when it has closed, its allocations are frozen (the
 cutoff passed or the owner finalized them), its BUY-13 inputs are complete
-and its input digest is recorded. The first filed month is December 2026
+and its input digest is recorded. Its close is the pool's contributor share
+recorded by the first fee run at most 24 hours after the month ends
+(`closeInTime`); a close observed later is never recorded, because the
+share would then include SLOP acquired in the next month, so that month and
+every later one stay unfiled until the owner decides how to record it. The first filed month is December 2026
 (202612), and months file in increasing period order. The month's amount is
 the pool's contributor share at the close less everything the current
 filings place, so the first filing offers the whole unburned quarter
@@ -91,6 +102,8 @@ type Filings = { filed: List[Filed], effective: List[Filed], placedTotal: M::Amo
 type FilingRequest = { period: int, closed: bool, allocationsFrozen: bool, inputsComplete: bool, share: M::Amount,
   projects: List[BD::ProjectMonth], inputDigest: str, filedAt: int }
 pure val noFilings: Filings = { filed: List(), effective: List(), placedTotal: M::zero, latestShare: M::zero, latestPeriod: 0 }
+pure val closeLagSeconds = 24 * 60 * 60
+pure def closeInTime(periodEnd: int, observedAt: int): bool = observedAt >= periodEnd and observedAt - periodEnd <= closeLagSeconds
 pure def filingOf(request: FilingRequest, placedBefore: M::Amount): Filed =
   val total = BD::outstanding(request.share, placedBefore)
   val d = BD::distribute(request.period, total, request.projects)

@@ -106,10 +106,15 @@ pure def sometimesStaging(p: Program): bool = p.environment == FR::Staging
 
 ### The independent watcher runs apart from every key holder
 
-The watcher recomputes every public tree file and compares the
-distributor's finalized history with it, like the [referral
-watcher](./referralWatch.md), bound to this program's distributor address
-and deployment block. It is independent only when it runs as its own
+The watcher reads every published tree file from the public site, never
+from D1, checks each file's bytes against its published digest, recomputes
+its Merkle root and total, and requires every finalized root the
+distributor posted to equal a published live tree's root and total, like
+the [referral watcher](./referralWatch.md), bound to this program's
+distributor address and deployment block. It also fails on a distributor
+owner other than the binding's, a pending owner, a poster other than the
+binding's, an owner equal to the poster, a root posted before live
+activation and a latest live root the balance and claims do not cover. It is independent only when it runs as its own
 scheduled repository workflow, outside the settlement Worker that holds the
 distribution poster secret and outside the fee Worker that holds the
 fee-wallet key, holds no signing key, and is operated by someone other
@@ -156,10 +161,13 @@ pure def sometimesCorrected(p: Program): bool = p.filings.filed.some(x => x.kind
 
 ### A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live
 
-The Worker builds each tree from wallet evidence finalized at or before
-its last observed finalized block: the account's effective, payable
-Robinhood Chain wallet. Evidence not yet finalized is left out until a
-later build. When new accounts share an address, the lowest GitHub actor
+The Worker builds each tree from the D1 wallet registry's effective,
+payable Robinhood Chain wallet record of each account, read when the tree is
+built and stamped with the distributor's last observed finalized block; the
+registry, not the chain, is that record's authority. A live pin keeps the
+record's claim identifier and digest and is written only while that record
+is still the account's effective wallet, so every lifetime pin can be
+audited against the registry record that justified it. When new accounts share an address, the lowest GitHub actor
 ID takes it; an address already pinned to another account is withheld; an
 account already pinned keeps its pin whatever its current wallet. In dry
 run every pin is provisional: it is rebuilt from current finalized evidence
@@ -238,7 +246,10 @@ refuses a tree the balance and claims do not cover. Journaling, sending,
 uncertain retransmission, finalization, failures, claims, voids, void
 acknowledgement and the claims cache are the referral publication's rules
 on this program's publication record; journaling rechecks the funding
-interlock. The distribution poster's gas ceilings are the referral
+interlock. [Distributor funding](../fees/distributionFunding.md) funds
+the same tree the poster would post (`fundingTree`): in live mode exactly
+`postable`, in dry run the newest dry-run tree within the same cap, so the
+funding journal's tree identifier is the poster's. The distribution poster's gas ceilings are the referral
 poster's: 0.0002 ETH per transaction and 0.002 ETH per UTC day, its own
 budget, paused above either and retaining uncertain attempts.
 
@@ -247,6 +258,12 @@ pure val emptyTree: Tree = { id: 0, period: 0, live: false, entries: List(), tot
 pure def lastRootId(p: Program): int = p.publication.roots.foldl(0, (highest, root) => if (root.id > highest) root.id else highest)
 pure def postable(p: Program, chain: D::Distributor): Tree = p.trees.foldl(emptyTree, (found, t) =>
   if (t.live and t.id > lastRootId(p) and M::compareAmounts(t.total, M::addAmounts(D::highWater(chain), chain.epochCap)) <= 0) t else found)
+pure def provisionalTree(p: Program, chain: D::Distributor): Tree = p.trees.foldl(emptyTree, (found, t) =>
+  if (not(t.live) and t.id > lastRootId(p) and M::compareAmounts(t.total, M::addAmounts(D::highWater(chain), chain.epochCap)) <= 0) t else found)
+pure def fundingTree(p: Program, chain: D::Distributor): Tree =
+  if (p.mode == FR::Live) postable(p, chain) else provisionalTree(p, chain)
+pure def lawFundingFundsThePostedTree(p: Program, chain: D::Distributor): bool =
+  p.mode == FR::Live implies fundingTree(p, chain) == postable(p, chain)
 pure def canPrepare(p: Program, chain: D::Distributor, merkleRoot: str, rootVerified: bool, signer: str,
   network: RF::PostingNetwork, funding: F::Funding, by: str): bool =
   val tree = postable(p, chain)

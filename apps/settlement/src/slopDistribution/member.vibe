@@ -7,6 +7,7 @@ import { formatPeriod, isPeriod } from "../kernels/calendar.ts"
 
 schema LatestTree {
   readonly live: number
+  readonly network: "robinhood-mainnet" | "robinhood-testnet"
 }
 
 schema PinnedWallet {
@@ -25,6 +26,7 @@ export interface MemberFiledRow {
 export interface MemberView {
   readonly state: MemberStateName
   readonly live: boolean
+  readonly network: "robinhood-mainnet" | "robinhood-testnet" | null
   readonly filedBase: string
   readonly claimedBase: string
   readonly claimableBase: string
@@ -56,13 +58,14 @@ function rowsFor(filings: Filings, actor: number): ReadonlyArray<MemberFiledRow>
 
 export effect function memberView(filings: Filings, githubId: string) {
   const actor = Number(githubId)
-  const latest = try first(LatestTree, sql`SELECT live FROM slop_distribution_trees ORDER BY id DESC LIMIT 1`)
+  const latest = try first(LatestTree, sql`SELECT live, network FROM slop_distribution_trees ORDER BY id DESC LIMIT 1`)
   const pinned = try first(PinnedWallet, sql`SELECT wallet FROM slop_distribution_pins WHERE github_id = ${githubId}`)
   const live = latest?.live === 1
   const row = memberRow({ ...initial, mode: live ? "Live" : "DryRun", filings }, actor, false)
   return {
     state: stateNames[row.state],
     live,
+    network: latest?.network ?? null,
     filedBase: fromAmount(row.filed).toString(),
     claimedBase: fromAmount(row.claimed).toString(),
     claimableBase: fromAmount(row.claimable).toString(),

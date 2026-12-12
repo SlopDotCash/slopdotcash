@@ -1,11 +1,11 @@
-// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
 import type { Hex } from "@repo/platform/chain/evm"
-import { first, sql } from "@repo/platform/d1"
+import { first, rows, sql } from "@repo/platform/d1"
 import type { Filings } from "../../gen/fees__distributionFilings.ts"
 import { type Funding, initial as fundingStart } from "../../gen/fees__distributionFunding.effect.vibe"
 import { type Program, Rejected, apply, postable } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { permittedOperation } from "../../gen/settlement__signer.effect.vibe"
-import { fromAmount } from "../kernels/amounts.ts"
+import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { onDistributor, postRootCalldata, readDistributor } from "../referrals/distributor.vibe"
 import { buildTree as merkleTree } from "../referrals/merkle.ts"
 import { signedIn } from "../sender.auth.vibe"
@@ -24,19 +24,34 @@ export interface PreparedRoot {
 
 schema RootRow { readonly merkle_root: string }
 
-schema OpenRow { readonly open: number }
+schema SendRow {
+  readonly tx: number
+  readonly tree_id: number
+  readonly amount_base: string
+  readonly phase: "submitted" | "unknown" | "finalized" | "failed"
+}
+
+const phases = { submitted: "Submitted", unknown: "Unknown", finalized: "Finalized", failed: "Failed" } as const
+
+const maxUint256 = (1n << 256n) - 1n
 
 function refused(issue: string) {
   return new PostingRefused({ issue })
 }
 
-effect function fundingFor(setup: DistributionSetup, tree: number) {
+effect function fundingFor(setup: DistributionSetup) {
   const bound = setup.bound
   if (bound === undefined) throw refused("the distributor binding is not recorded")
-  const open = try first(OpenRow, sql`SELECT count(*) AS open FROM slop_distribution_funding_decisions WHERE root = ${tree} AND live = 1 AND state = 'quoted'`)
-  const funding: Funding = { ...fundingStart, mode: "Live", binding: bound.binding, bound: true, activated: true }
-  if ((open?.open ?? 0) === 0) return funding
-  return { ...funding, current: { tx: 1, root: tree, amount: fundingStart.current.amount, phase: "Submitted" } } satisfies Funding
+  const sends = try rows(SendRow, sql`SELECT tx, tree_id, amount_base, phase FROM slop_distribution_funding_sends ORDER BY tx`)
+  let funding: Funding = { ...fundingStart, mode: "Live", binding: bound.binding, bound: true, watched: setup.watcher !== undefined, activated: setup.activated }
+  for (const row of sends) {
+    const amount = parseBaseUnits(row.amount_base, maxUint256)
+    if (amount === undefined) throw refused(`funding send ${row.tx} has no base-unit amount`)
+    const send = { tx: row.tx, root: row.tree_id, amount: try orDie(Effect.try(() => toAmount(amount))), phase: phases[row.phase] }
+    const settled = send.phase === "Finalized" || send.phase === "Failed"
+    funding = { ...funding, current: send, sends: settled ? [...funding.sends, send] : funding.sends, txs: [...funding.txs, row.tx] }
+  }
+  return funding
 }
 
 export effect function prepareDistributionRoot(setup: DistributionSetup, filings: Filings, rpcUrl: string | undefined, signer: string) {
@@ -51,7 +66,7 @@ export effect function prepareDistributionRoot(setup: DistributionSetup, filings
   const stored = try first(RootRow, sql`SELECT merkle_root FROM slop_distribution_trees WHERE id = ${tree.id}`)
   const merkle = try orDie(Effect.try(() => merkleTree(tree.entries.map((entry) => ({ address: entry.wallet, cumulativeBase: fromAmount(entry.amount) })))))
   if (merkle === null || stored === undefined || merkle.root !== stored.merkle_root) throw refused(`tree ${tree.id} no longer reproduces its stored root`)
-  const funding = try fundingFor(setup, tree.id)
+  const funding = try fundingFor(setup)
   const network = bound.binding.network
   apply(program, { type: "prepare", chain: chain.model, merkleRoot: merkle.root, rootVerified: true, signer, network, funding }, signedIn("worker")) catch effect (error) => match (error) {
     when Rejected: throw refused(`tree ${tree.id} cannot be posted now: the distributor, its funding, the growth cap or an open funding transfer refuses it`);

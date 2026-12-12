@@ -30,6 +30,10 @@
       "types": "./.vibe/declarations/src/slopDistribution/member.d.vibe.ts",
       "default": "./src/slopDistribution/member.vibe"
     },
+    "./slopDistribution/poster": {
+      "types": "./.vibe/declarations/src/slopDistribution/poster.d.vibe.ts",
+      "default": "./src/slopDistribution/poster.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"

@@ -23,6 +23,9 @@ export interface DistributionSigning {
   readonly distributor: Address
   readonly token: Address
   readonly codeHash: Hex
+  readonly owner: Address
+  readonly poster: Address
+  readonly growthCap: bigint
   readonly live: boolean
   readonly activated: boolean
 }

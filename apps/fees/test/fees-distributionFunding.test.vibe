@@ -1,15 +1,29 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
-import { type Anvil, anvil, deploy, forgeBuild } from "@repo/platform/testing/chains"
+import { type Anvil, anvil, deploy, forgeBuild, refuseMainnet } from "@repo/platform/testing/chains"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { keccak } from "@repo/platform/chain/evm"
+import { type EffectiveWallet, Wallets } from "@repo/ports/backend"
+import { PostingRefused, prepareDistributionRoot } from "@repo/settlement/slopDistribution/poster"
+import { buildDistributionTree } from "@repo/settlement/slopDistribution/trees"
+import { privateKeyToAccount } from "viem/accounts"
 import { type Address, type Hex, encodeFunctionData, parseAbi } from "viem"
-import { decodeDistribution } from "../src/buybackDistribution/config.vibe"
-import { FundingSendUnavailable, evaluateFunding } from "../src/buybackDistribution/funding.vibe"
+import { decodeDistribution, distributionSigning } from "../src/buybackDistribution/config.vibe"
+import type { DistributionSigning } from "../src/kyber/route.vibe"
+import type { DistributionSetup } from "@repo/settlement/slopDistribution/trees"
+import { evaluateFunding, fundDistribution } from "../src/buybackDistribution/funding.vibe"
+import { storedFilings } from "../src/buybackDistribution/store.vibe"
+import type { Runtime } from "../gen/fees__runtime.ts"
+import { initial as runtimeStart, noReadiness } from "../gen/fees__runtime.effect.vibe"
+import { feeChain } from "../src/evm/client.vibe"
+import type { NativeLimits } from "../src/runtime/config.vibe"
+import { slopToken } from "../src/runtime/pins.ts"
+import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
+import { FeeWallet, SignRefused } from "../src/wallet/service.vibe"
 import { transferCalldata } from "../src/evm/abi.ts"
 import { recordedMatches } from "../src/signer/evm.vibe"
 
@@ -38,6 +52,19 @@ const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pa
 const tokenAbi = parseAbi(["function mint(address to, uint256 amount)", "function transfer(address to, uint256 amount) returns (bool)", "function setPaused(bool value)"])
 const digest = "a".repeat(64)
 const referralPoster = "0x000000000000000000000000000000000000beef"
+const member = "0x00000000000000000000000000000000000a11ce"
+const wallets = new Map<string, EffectiveWallet>([["11", { address: member, claimId: "claim-11", digest: "d".repeat(64) }]])
+const fundingKey = `0x${"5f".repeat(32)}` as Hex
+const native: NativeLimits = { perTransaction: 200_000_000_000_000n, perDay: 2_000_000_000_000_000n, additionalFeeReserve: 0n }
+const liveRuntime: Runtime = { ...runtimeStart, variableEnabled: true, published: true, source: 1, converterMode: "Live", buybackMode: "Live", networks: ["Robinhood"], keys: ["Robinhood"], nativeLimits: ["Robinhood"], ready: { ...noReadiness, robinhood: true }, publications: 1 }
+const watcherEvidence = JSON.stringify({ operator: "0x00000000000000000000000000000000000000e1", heartbeatBlock: 1 })
+
+const walletPort = Layer.succeed(Wallets, {
+  effective: ({ githubId }) => effect { return wallets.get(githubId) },
+  payable: ({ githubId }) => effect { return wallets.get(githubId) },
+  authorized: ({ githubId }) => effect { return [...wallets.entries()].flatMap(([owner, wallet]) => owner === githubId ? [wallet] : []) },
+  fence: ({ githubId }) => effect { return sql`${wallets.has(githubId) ? 1 : 0} = 1` },
+})
 
 effect function startChain() {
   const built = try acquireRelease(promise(() => forgeBuild(contracts, ["src/ReferralDistributor.sol", "integration/MockPausableToken.sol"])), (output) => promise(() => output.close()))
@@ -65,27 +92,32 @@ function bindingOf(chain: Chain, codeHash: Hex) {
   return JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deployBlock), codeHash, codeHashBlock: Number(chain.deployBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner, poster: chain.poster, feeWallet: chain.feeWallet, referralPoster })
 }
 
+schema SendRow { readonly tree_id: number; readonly amount_base: string; readonly phase: string; readonly transferred_base: string | null }
+
 schema DecisionRow { readonly root: number; readonly state: string; readonly reason: string; readonly amount_base: string; readonly live: number }
 
 effect function seedFiling() {
   const body = "{}"
   try (try D1).batch([
     sql`INSERT INTO slop_distribution_closes (period, share_base, treasury_base, observed_at) VALUES ('2026-12', ${(100n * unit).toString()}, ${(300n * unit).toString()}, '2027-01-01T00:05:00.000Z')`,
-    sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES ('2026-12', 'original', 'dry_run', ${(100n * unit).toString()}, '0', ${(100n * unit).toString()}, ${(40n * unit).toString()}, ${(60n * unit).toString()}, ${digest}, NULL, NULL, ${body}, ${digest}, '2027-01-04T00:12:00.000Z')`,
+    sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES ('2026-12', 'original', 'dry_run', ${(100n * unit).toString()}, '0', ${(100n * unit).toString()}, ${(60n * unit).toString()}, ${(40n * unit).toString()}, ${digest}, NULL, NULL, ${body}, ${digest}, '2027-01-04T00:12:00.000Z')`,
     sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES (1, '11', 'contributor', 'alpha', ${(40n * unit).toString()})`,
+    sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES (1, '12', 'contributor', 'alpha', ${(20n * unit).toString()})`,
   ])
 }
 
 layer(Started, { timeout: 300_000 })("SLOP distribution funding against the real distributor", (it) => {
-  it.effect(`Dry-run funding quotes exactly what the filed root still needs from the pinned distributor's finalized balance and claims, holds it below the treasury or while the token is paused, skips it once funded or on a different runtime, and never signs before live activation (spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")`, () => effect {
+  it.effect(`Dry-run funding quotes exactly what the newest tree still needs from the pinned distributor's finalized balance and claims, never a filed amount without a pinned wallet, holds it below the treasury or while the token is paused, skips it once funded or on a different runtime, and never signs before live activation (spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")`, () => effect {
     const bench = try Bench
     const { chain } = bench
     const clock = settableClock(Date.UTC(2027, 0, 5))
-    provide d1(bench.db), webCrypto, clock.layer, FetchHttpClient.layer {
+    provide d1(bench.db), webCrypto, clock.layer, FetchHttpClient.layer, walletPort {
       try seedFiling()
       const dry = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: bindingOf(chain, chain.codeHash) }, "Production")
       const off = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "off", SLOP_DISTRIBUTION_BINDING: bindingOf(chain, chain.codeHash) }, "Production")
       assert.strictEqual(try evaluateFunding(off, 0n, chain.chain.url), undefined)
+      assert.strictEqual(try evaluateFunding(dry, 300n * unit, chain.chain.url), undefined)
+      assert.deepInclude(try buildDistributionTree(dry.setup, try storedFilings(), chain.chain.url), { kind: "built", tree: 1, live: false })
 
       const quoted = try evaluateFunding(dry, 300n * unit, chain.chain.url)
       assert.deepInclude(quoted, { root: 1, state: "Quoted", reason: "NoReason", live: false })
@@ -100,10 +132,6 @@ layer(Started, { timeout: 300_000 })("SLOP distribution funding against the real
       const elsewhere = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: bindingOf(chain, `0x${"e".repeat(64)}`) }, "Production")
       assert.deepInclude(try evaluateFunding(elsewhere, 300n * unit, chain.chain.url), { state: "Skipped", reason: "DistributorMismatch" })
 
-      const live = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: bindingOf(chain, chain.codeHash), SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}" }, "Production")
-      const unsent = try Effect.exit(evaluateFunding(live, 300n * unit, chain.chain.url))
-      assert.isTrue(Exit.isFailure(unsent) && Cause.squash(unsent.cause) instanceof FundingSendUnavailable)
-
       try promise(() => chain.chain.transact({ from: chain.feeWallet, to: chain.token, data: encodeFunctionData({ abi: tokenAbi, functionName: "transfer", args: [chain.distributor, 40n * unit] }) }))
       assert.deepInclude(try evaluateFunding(dry, 300n * unit, chain.chain.url), { state: "Skipped", reason: "AlreadyFunded" })
 
@@ -117,13 +145,123 @@ layer(Started, { timeout: 300_000 })("SLOP distribution funding against the real
       ])
 
       const transfer = { chainId: 46630, nonce: 0, maxPriorityFeePerGas: 1n, maxFeePerGas: 2n, gas: 60_000n, to: chain.token, value: 0n, data: transferCalldata(chain.distributor, 40n * unit) }
-      const intent = { kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: 0n, valueMicro: 0n, root: 1, amount: 40n * unit } as const
-      const pinned = { distributor: chain.distributor, token: chain.token, codeHash: chain.codeHash, live: true, activated: true }
+      const intent = { kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: 0n, valueMicro: 0n, root: 1, amount: 40n * unit, rootTotal: 40n * unit, treasury: 0n } as const
+      const pinned = { distributor: chain.distributor, token: chain.token, codeHash: chain.codeHash, owner: chain.owner, poster: chain.poster, growthCap: 2_000_000n * unit, live: true, activated: true }
       assert.isFalse(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined }))
-      assert.isFalse(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: { ...pinned, activated: false } }))
-      assert.isFalse(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: { ...pinned, live: false } }))
+      assert.isTrue(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: { ...pinned, activated: false } }))
+      assert.isTrue(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: { ...pinned, live: false } }))
       assert.isFalse(recordedMatches(intent, { ...transfer, data: transferCalldata(chain.owner, 40n * unit) }, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: pinned }))
       assert.isTrue(recordedMatches(intent, transfer, chain.feeWallet, { clientId: "slop", buyback: undefined, distribution: pinned }))
+    }
+  })
+})
+
+interface LiveChain {
+  readonly chain: Anvil
+  readonly distributor: Address
+  readonly owner: Address
+  readonly poster: Address
+  readonly feeWallet: Address
+  readonly codeHash: Hex
+  readonly deployBlock: bigint
+}
+
+interface LiveBenched {
+  readonly db: D1Database
+  readonly live: LiveChain
+}
+
+service LiveBench: LiveBenched {}
+
+effect function startLiveChain() {
+  const built = try acquireRelease(promise(() => forgeBuild(contracts, ["src/ReferralDistributor.sol", "integration/MockPausableToken.sol"])), (output) => promise(() => output.close()))
+  const chain = try acquireRelease(promise(() => anvil({ chainId: 4663, finalityDepth: 0 })), (started) => promise(() => started.close()))
+  try promise(() => refuseMainnet({ url: chain.url, family: "evm" }))
+  const [owner, poster, deployer] = [chain.accounts[0]?.address, chain.accounts[1]?.address, chain.accounts[2]?.address]
+  if (owner === undefined || poster === undefined || deployer === undefined) throw new SetupFailed({ message: "anvil has too few accounts" })
+  const feeWallet = (try orDie(Effect.try(() => privateKeyToAccount(fundingKey)))).address.toLowerCase() as Address
+  try promise(() => chain.rpc("anvil_setBalance", [feeWallet, `0x${(10n ** 19n).toString(16)}`]))
+  const model = try promise(() => deploy(chain, `${built.out}/MockPausableToken.sol/MockPausableToken.json`, [], deployer))
+  const tokenCode = try promise(() => chain.rpc("eth_getCode", [model, "latest"]))
+  try promise(() => chain.rpc("anvil_setCode", [slopToken, tokenCode]))
+  const distributor = try promise(() => deploy(chain, `${built.out}/ReferralDistributor.sol/ReferralDistributor.json`, [slopToken, owner, poster, 2_000_000n * unit, 0n], owner))
+  const minted = try promise(() => chain.transact({ from: deployer, to: slopToken as Address, data: encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [feeWallet, 1_000n * unit] }) }))
+  try promise(() => chain.setNextBaseFee(100_000_000n))
+  try promise(() => chain.mine(1))
+  const code = try promise(() => chain.rpc("eth_getCode", [distributor, "latest"]))
+  if (typeof code !== "string") throw new SetupFailed({ message: "the distributor has no code" })
+  const lower = (address: string) => address.toLowerCase() as Address
+  return { chain, distributor: lower(distributor), owner: lower(owner), poster: lower(poster), feeWallet, codeHash: keccak(code as Hex), deployBlock: minted.blockNumber - 1n } satisfies LiveChain
+}
+
+const LiveStarted = Layer.effect(LiveBench, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { FEE_DB: "distribution-funding-live" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "FEE_DB", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) throw new SetupFailed({ message: `migration ${failed.file} failed: ${failed.error}` })
+  return { db: try promise(() => database(mf, "FEE_DB")), live: try startLiveChain() }
+})
+
+function liveBindingOf(live: LiveChain) {
+  return JSON.stringify({ distributor: live.distributor, network: "robinhood-mainnet", deployBlock: Number(live.deployBlock), codeHash: live.codeHash, codeHashBlock: Number(live.deployBlock), token: slopToken, tokenDecimals: 18, owner: live.owner, poster: live.poster, feeWallet: live.feeWallet, referralPoster })
+}
+
+function signerOf(live: LiveChain, distribution: DistributionSigning | undefined) {
+  const chain = feeChain({ network: "Robinhood", wallet: live.feeWallet, urls: Redacted.make([live.chain.url]), timeoutMs: 10_000 })
+  return Layer.provideMerge(evmFeeWallet({ network: "Robinhood", wallet: live.feeWallet, key: Redacted.make(fundingKey), runtime: liveRuntime, limits: native, gasMultiple: 10n, kyber: { clientId: "slop", buyback: undefined, ...distribution === undefined ? {} : { distribution } } }), chain)
+}
+
+effect function signRefusal(amount: bigint, rootTotal: bigint, treasury: bigint) {
+  const wallet = try FeeWallet
+  const signing = wallet.sign({ kind: "SlopDistributionFunding", network: "Robinhood", nonceFloor: 0n, valueMicro: 0n, root: 1, amount, rootTotal, treasury }, () => Effect.void) catch effect (error) => {
+    if (error instanceof SignRefused) return error
+    throw error
+  }
+  return signing instanceof SignRefused ? signing.step : "signed"
+}
+
+effect function posterRefusal(setup: DistributionSetup, poster: string, url: string) {
+  const outcome = try Effect.exit(prepareDistributionRoot(setup, try storedFilings(), url, poster))
+  if (Exit.isSuccess(outcome)) return outcome.value === undefined ? "nothing" : `tree ${outcome.value.tree}`
+  return Cause.squash(outcome.cause) instanceof PostingRefused ? "refused" : "unexpected"
+}
+
+layer(LiveStarted, { timeout: 300_000 })("live SLOP distribution funding through the fee wallet", (it) => {
+  it.effect(`A live funding transfer sends exactly the newest live tree's total less the distributor's balance and claims, journals the send by tree, keeps the poster waiting until its finalized receipt, and the signer refuses any other amount, an amount drawing on the treasury, or a distributor whose owner differs from the binding (spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")`, () => effect {
+    const bench = try LiveBench
+    const { live } = bench
+    const clock = settableClock(Date.UTC(2027, 0, 5))
+    const binding = liveBindingOf(live)
+    provide d1(bench.db), webCrypto, clock.layer, FetchHttpClient.layer, walletPort {
+      try seedFiling()
+      const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: try sha256Hex(binding) })
+      const distribution = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcherEvidence }, "Production")
+      const signing = distributionSigning(distribution)
+      assert.deepInclude(try buildDistributionTree(distribution.setup, try storedFilings(), live.chain.url), { kind: "built", tree: 1, live: true })
+
+      provide signerOf(live, signing) {
+        assert.strictEqual(try signRefusal(41n * unit, 40n * unit, 0n), "facts")
+        assert.strictEqual(try signRefusal(40n * unit, 40n * unit, 961n * unit), "facts")
+        assert.strictEqual(try signRefusal(40n * unit, 40n * unit, 960n * unit), "signed")
+      }
+      if (signing !== undefined) provide signerOf(live, { ...signing, owner: live.poster }) {
+        assert.strictEqual(try signRefusal(40n * unit, 40n * unit, 0n), "facts")
+      }
+
+      try (try D1).batch([sql`INSERT INTO fee_converter_locks (network, run_id, expires_at) VALUES ('robinhood', 'distribution-run', '2027-01-06T00:00:00.000Z')`])
+      const sending = { runId: "distribution-run", native }
+      provide signerOf(live, signing) {
+        const submitted = try fundDistribution(distribution, 300n * unit, live.chain.url, sending)
+        assert.deepInclude(submitted, { kind: "submitted", tree: 1, tx: 1, amount: (40n * unit).toString(), accepted: true })
+        assert.strictEqual(try posterRefusal(distribution.setup, live.poster, live.chain.url), "refused")
+        assert.deepStrictEqual(try fundDistribution(distribution, 300n * unit, live.chain.url, sending), { kind: "settled", tree: 1, tx: 1, phase: "Finalized" })
+        assert.strictEqual(try posterRefusal(distribution.setup, live.poster, live.chain.url), "tree 1")
+        assert.deepInclude(try fundDistribution(distribution, 300n * unit, live.chain.url, sending), { kind: "decided" })
+      }
+      const sends = try rows(SendRow, sql`SELECT tree_id, amount_base, phase, transferred_base FROM slop_distribution_funding_sends ORDER BY tx`)
+      assert.deepStrictEqual(sends, [{ tree_id: 1, amount_base: (40n * unit).toString(), phase: "finalized", transferred_base: (40n * unit).toString() }])
+      const rewritten = try Effect.exit((try D1).batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'submitted'`]))
+      assert.isTrue(Exit.isFailure(rewritten))
     }
   })
 })

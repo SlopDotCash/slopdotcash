@@ -14,6 +14,7 @@ export const DistributionAccount = Schema.Struct({
   schema: Schema.Literal("slop-distribution-account-v1"),
   state: Schema.Literals(["not_filed", "computed", "claimable", "claimed", "unknown"]),
   live: Schema.Boolean,
+  network: Schema.NullOr(Schema.Literals(["robinhood-mainnet", "robinhood-testnet"])),
   decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 })),
   filedBase: BaseUnits,
   claimedBase: BaseUnits,
@@ -31,6 +32,8 @@ export type DistributionAccount = typeof DistributionAccount.Type
 
 export const distributionAccountPath = "/api/v1/slop-distribution/me"
 
+export const distributionTreesPath = "/api/v1/slop-distribution/trees"
+
 export const distributionAccount = route({
   method: "GET",
   path: distributionAccountPath,
@@ -46,4 +49,8 @@ export const distributionAccount = route({
   sessionExpired: { status: 401, code: "sign_in_required", message: "" },
 })
 
-export const distributionApi: ReadonlyArray<AnyRoute> = [distributionAccount]
+export const distributionTrees = route({ method: "GET", path: distributionTreesPath, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "rejected", cache: { browserSeconds: 300 } })
+
+export const distributionTreeFile = route({ method: "GET", path: `${distributionTreesPath}/:id`, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "rejected", cache: { browserSeconds: 300 } })
+
+export const distributionApi: ReadonlyArray<AnyRoute> = [distributionAccount, distributionTrees, distributionTreeFile]

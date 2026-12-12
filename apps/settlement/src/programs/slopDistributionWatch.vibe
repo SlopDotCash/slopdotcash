@@ -1,34 +1,91 @@
 // spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"
-import { type Deployment, DistributorMismatch, onDistributor, readDistributor } from "../referrals/distributor.vibe"
+import { boundedBytes } from "@repo/platform/browser"
+import { sha256Hex } from "@repo/platform/crypto"
+import { parseBaseUnits } from "../kernels/amounts.ts"
+import { type Deployment, DistributorMismatch, onDistributor, pendingOwnerOf, readDistributor } from "../referrals/distributor.vibe"
+import { type Leaf, buildTree as merkleTree } from "../referrals/merkle.ts"
 import { decodeBinding, deploymentOf } from "../slopDistribution/binding.vibe"
 
 export error DistributionWatchFailed { message: string }
 
 export error DistributionWatchUsage { message: string }
 
-const usage = "usage: slop-distribution-watch [--config <wrangler jsonc>] [--rpc <https url>]"
+const usage = "usage: slop-distribution-watch [--config <wrangler jsonc>] [--rpc <https url>] [--origin <https origin>]"
+const treesPath = "/api/v1/slop-distribution/trees"
+const fileLimitBytes = 4 * 1024 * 1024
+const publicInit: globalThis.RequestInit = { redirect: "error" }
+const publicTimeout = Duration.seconds(30)
+const zeroAddress = "0x0000000000000000000000000000000000000000"
+const maxUint256 = (1n << 256n) - 1n
 
 schema WranglerVars {
   readonly vars: Readonly<Record<string, string>>
 }
 
+schema IndexEntry {
+  readonly id: number
+  readonly live: boolean
+  readonly merkleRoot: string
+  readonly totalBase: string
+  readonly bodySha256: string
+}
+
+schema TreeIndex {
+  readonly schema: "slop-distribution-tree-index-v1"
+  readonly trees: ReadonlyArray<IndexEntry>
+}
+
+schema TreeLeaf {
+  readonly wallet: string
+  readonly cumulativeBase: string
+}
+
+schema TreeFile {
+  readonly schema: "slop-distribution-tree-v1"
+  readonly id: number
+  readonly live: boolean
+  readonly merkleRoot: string
+  readonly totalBase: string
+  readonly entries: ReadonlyArray<TreeLeaf>
+}
+
 interface Options {
   readonly config: string
   readonly rpc: string | undefined
+  readonly origin: string
+}
+
+export interface PublishedFile {
+  readonly entry: typeof IndexEntry.Type
+  readonly bytes: Uint8Array
+  readonly headerDigest: string | undefined
+}
+
+export interface PublishedTree {
+  readonly id: number
+  readonly live: boolean
+  readonly root: string
+  readonly total: bigint
+}
+
+export interface WatchedBinding {
+  readonly deployment: Deployment
+  readonly owner: string
 }
 
 export type WatchReport =
   | { readonly status: "inactive"; readonly reason: string }
-  | { readonly status: "healthy"; readonly mode: string; readonly finalizedBlock: string; readonly roots: number; readonly highWater: string; readonly balance: string; readonly claimed: string }
+  | { readonly status: "healthy"; readonly mode: string; readonly finalizedBlock: string; readonly roots: number; readonly trees: number; readonly highWater: string; readonly balance: string; readonly claimed: string }
 
 effect function optionsOf(args: ReadonlyArray<string>) {
-  let options: Options = { config: "apps/fees/wrangler/feeConverter.production.jsonc", rpc: undefined }
+  let options: Options = { config: "apps/fees/wrangler/feeConverter.production.jsonc", rpc: undefined, origin: "https://slop.cash" }
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index]
     const value = args[index + 1]
     if (value === undefined) throw new DistributionWatchUsage({ message: usage })
     if (flag === "--config") options = { ...options, config: value }
     else if (flag === "--rpc") options = { ...options, rpc: value }
+    else if (flag === "--origin") options = { ...options, origin: value }
     else throw new DistributionWatchUsage({ message: usage })
   }
   return options
@@ -44,19 +101,81 @@ function failed(message: string) {
   return new DistributionWatchFailed({ message })
 }
 
-export effect function watchDistributor(deployment: Deployment, mode: string) {
+effect function jsonOf(bytes: Uint8Array) {
+  return Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch () => undefined
+}
+
+effect function fetched(url: string) {
+  const request = HttpClientRequest.get(url, { headers: { "cache-control": "no-cache" } })
+  provide FetchHttpClient.RequestInit = publicInit {
+    const response = try HttpClient.execute(request)
+    if (response.status < 200 || response.status > 299) return `answered ${response.status}`
+    const bytes = boundedBytes(response, fileLimitBytes, "SLOP distribution tree file") catch () => undefined
+    if (bytes === undefined) return "is unreadable or too large"
+    return { bytes, digest: response.headers["x-slop-sha256"] }
+  }
+}
+
+effect function readPublic(url: string) {
+  const answer = timeout(fetched(url), publicTimeout) catch () => "is unreachable"
+  if (typeof answer === "string") throw failed(`slop_distribution_files_unavailable: ${url} ${answer}`)
+  return answer
+}
+
+export effect function publishedFiles(origin: string) {
+  const index = Schema.decodeUnknownEffect(TreeIndex)(try jsonOf((try readPublic(new URL(treesPath, origin).href)).bytes)) catch effect () => {
+    throw failed("slop_distribution_file_mismatch: the tree index is malformed")
+  }
+  const files: PublishedFile[] = []
+  for (const entry of index.trees) {
+    const answer = try readPublic(new URL(`${treesPath}/${entry.id}`, origin).href)
+    files.push({ entry, bytes: answer.bytes, headerDigest: answer.digest })
+  }
+  return files
+}
+
+export effect function verifiedTrees(files: ReadonlyArray<PublishedFile>) {
+  const trees: PublishedTree[] = []
+  for (const file of files) {
+    const digest = try sha256Hex(file.bytes)
+    if (digest !== file.entry.bodySha256 || digest !== file.headerDigest) throw failed(`slop_distribution_file_mismatch: tree ${file.entry.id} bytes differ from their published digest`)
+    const body = Schema.decodeUnknownEffect(TreeFile)(try jsonOf(file.bytes)) catch effect () => { throw failed(`slop_distribution_file_mismatch: tree ${file.entry.id} is malformed`) }
+    const leaves: Leaf[] = []
+    let total = 0n
+    for (const leaf of body.entries) {
+      const amount = parseBaseUnits(leaf.cumulativeBase, maxUint256)
+      if (amount === undefined) throw failed(`slop_distribution_file_mismatch: tree ${file.entry.id} has an amount that is not base units`)
+      leaves.push({ address: leaf.wallet, cumulativeBase: amount })
+      total += amount
+    }
+    const merkle = Effect.try(() => merkleTree(leaves)) catch () => null
+    const root = (merkle?.root ?? "").toLowerCase()
+    if (body.id !== file.entry.id || body.live !== file.entry.live || root !== body.merkleRoot || root !== file.entry.merkleRoot || total.toString() !== body.totalBase || body.totalBase !== file.entry.totalBase)
+      throw failed(`slop_distribution_file_mismatch: tree ${file.entry.id} does not recompute to its published root and total`)
+    trees.push({ id: body.id, live: body.live, root, total })
+  }
+  return trees
+}
+
+export effect function watchDistributor(watched: WatchedBinding, mode: string, trees: ReadonlyArray<PublishedTree>) {
+  const { deployment } = watched
   const chain = readDistributor(deployment) catch effect (error) => match (error) {
     when DistributorMismatch: throw failed(`slop_distribution_mismatch: ${error.reason}`);
     default: throw error;
   }
   if (chain.owner === deployment.poster) throw failed("slop_distribution_roles: the owner is the poster")
+  if (chain.owner !== watched.owner) throw failed("slop_distribution_roles: the distributor's owner is not the binding's owner")
+  if ((try pendingOwnerOf(deployment)) !== zeroAddress) throw failed("slop_distribution_roles: an ownership transfer is pending")
   if (chain.poster !== deployment.poster) throw failed("slop_distribution_roles: the distributor's poster is not the pinned poster")
-  const live = chain.epochs.filter((epoch) => !epoch.voided)
   if (mode !== "live" && chain.epochs.length > 0) throw failed("slop_distribution_unactivated_root: a root was posted before the owner's live activation")
+  for (const epoch of chain.epochs) {
+    if (!trees.some((tree) => tree.live && tree.root === epoch.root.toLowerCase() && tree.total === epoch.total)) throw failed(`slop_distribution_unpublished_root: root ${epoch.index} is not a published live tree`)
+  }
+  const live = chain.epochs.filter((epoch) => !epoch.voided)
   let highWater = 0n
   for (const epoch of live) if (epoch.total > highWater) highWater = epoch.total
   if (chain.balance + chain.totalClaimed < highWater) throw failed("slop_distribution_unfunded: the latest root exceeds the distributor's balance and claims")
-  return { status: "healthy", mode, finalizedBlock: chain.head.number.toString(), roots: chain.epochs.length, highWater: highWater.toString(), balance: chain.balance.toString(), claimed: chain.totalClaimed.toString() } satisfies WatchReport
+  return { status: "healthy", mode, finalizedBlock: chain.head.number.toString(), roots: chain.epochs.length, trees: trees.length, highWater: highWater.toString(), balance: chain.balance.toString(), claimed: chain.totalClaimed.toString() } satisfies WatchReport
 }
 
 effect function watchOnce(options: Options) {
@@ -64,8 +183,9 @@ effect function watchOnce(options: Options) {
   const mode = (vars.SLOP_DISTRIBUTION_MODE ?? "off").trim()
   const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
   if (bound === undefined) return { status: "inactive", reason: "The distributor binding is not recorded; this is not qualification." } satisfies WatchReport
+  const trees = try verifiedTrees(try publishedFiles(options.origin))
   const deployment = deploymentOf(bound, options.rpc)
-  return try onDistributor(deployment, watchDistributor(deployment, mode))
+  return try onDistributor(deployment, watchDistributor({ deployment, owner: bound.owner }, mode, trees))
 }
 
 effect function summarize(text: string) {

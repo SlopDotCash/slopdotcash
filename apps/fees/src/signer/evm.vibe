@@ -8,13 +8,18 @@ import {
   type Type2,
   accruedFeesCalldata,
   approveCalldata,
+  addressWord,
   balanceCalldata,
   claimFeesCalldata,
   dlnOrderCalldata,
   fixedNativeFeeCalldata,
+  ownerCalldata,
   parsedType2,
+  pausedCalldata,
+  posterCalldata,
   sameFields,
   signerOf,
+  totalClaimedCalldata,
   transferCalldata,
   wholeBig,
   word,
@@ -157,10 +162,16 @@ export effect function derivedCall(intent: FirstEvmIntent, wallet: Address, sett
     case "SlopBurn": return try refuse("facts", "the fee wallet no longer signs a SLOP burn; the burn share is kept for contributors")
     case "SlopDistributionFunding": {
       const pinned = try distributionOf(settings)
-      if (intent.network !== "Robinhood" || intent.amount <= 0n || intent.root <= 0) return try refuse("bytes", "SLOP distribution funding needs a positive amount for a filed root on Robinhood Chain")
+      if (intent.network !== "Robinhood" || intent.amount <= 0n || intent.root <= 0 || intent.rootTotal <= 0n || intent.treasury < 0n) return try refuse("bytes", "SLOP distribution funding needs a positive amount for a stored tree on Robinhood Chain")
       const code = try (try EvmRpc).code(pinned.distributor, "finalized")
       if (code === "0x" || keccak(code) !== pinned.codeHash) return try refuse("facts", "the distributor runtime differs from the pinned code hash")
-      if ((try readWord(pinned.token, balanceCalldata(wallet), "finalized")) < intent.amount) return try refuse("facts", "the finalized fee-wallet SLOP balance is below the funding amount")
+      if (addressWord(try readWord(pinned.distributor, ownerCalldata, "finalized")) !== pinned.owner.toLowerCase() || addressWord(try readWord(pinned.distributor, posterCalldata, "finalized")) !== pinned.poster.toLowerCase())
+        return try refuse("facts", "the distributor's owner or poster differs from the recorded binding")
+      if ((try readWord(pinned.distributor, pausedCalldata, "finalized")) !== 0n || (try readWord(pinned.token, pausedCalldata, "finalized")) !== 0n) return try refuse("facts", "the SLOP token or the distributor is paused")
+      const held = (try readWord(pinned.token, balanceCalldata(pinned.distributor), "finalized")) + (try readWord(pinned.distributor, totalClaimedCalldata, "finalized"))
+      if (intent.amount !== intent.rootTotal - held) return try refuse("facts", "the funding amount is not exactly the stored tree's total less the distributor's finalized balance and claims")
+      if (intent.amount > pinned.growthCap) return try refuse("limits", "the funding amount exceeds the distributor's 2,000,000 SLOP growth cap")
+      if ((try readWord(pinned.token, balanceCalldata(wallet), "finalized")) < intent.amount + intent.treasury) return try refuse("facts", "the finalized fee-wallet SLOP balance does not cover the funding amount on top of the treasury-held SLOP")
       const data = transferCalldata(pinned.distributor, intent.amount)
       const nonce = try freeNonce(intent.nonceFloor)
       if (word(try simulated(pinned.token, data, 0n)) !== 1n) return try refuse("facts", "the SLOP transfer simulation does not succeed")
@@ -191,7 +202,7 @@ export function recordedMatches(recorded: FirstEvmIntent, original: Type2, walle
     case "DlnApprove": return settings.buyback !== undefined && to === usdcAddress && boundedApproval(original.data, original.value, "Bridge", recorded.amount)
     case "DlnCreateOrder": return settings.buyback !== undefined && exact(dln.source, dlnCall(wallet, usdcAddress as Address, settings.buyback, recorded), recorded.order.nativeFee)
     case "SlopBurn": return exact(slopToken, transferCalldata(burnAddress as Address, recorded.amount), 0n)
-    case "SlopDistributionFunding": return fundingPinned(settings.distribution) && exact(settings.distribution.token, transferCalldata(settings.distribution.distributor, recorded.amount), 0n)
+    case "SlopDistributionFunding": return settings.distribution !== undefined && exact(settings.distribution.token, transferCalldata(settings.distribution.distributor, recorded.amount), 0n)
     default: {
       const _exhaustive: never = recorded
       return _exhaustive

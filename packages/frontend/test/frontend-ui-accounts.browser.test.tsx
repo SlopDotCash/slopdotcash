@@ -678,7 +678,7 @@ describe("Show a member's own SLOP distribution on Payouts", () => {
     await site.view(1280, 900, false);
     await signIn(users.ada.login, "/earnings");
     await shown(named("heading", "SLOP distribution")).toMatchObject({ visible: true });
-    await shown({ text: "No month filed yet. December 2026 is the first month filed, once its allocations freeze.", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "No month filed yet.", within: distribution }).toMatchObject({ visible: true });
     await shown(named("link", "Buyback terms", { within: distribution })).toMatchObject({ href: "/buyback" });
 
     await close("2026-12");

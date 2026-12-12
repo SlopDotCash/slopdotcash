@@ -1,9 +1,14 @@
 // spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet"
 import { ConfigInvalid } from "@repo/platform/config"
+import type { Address } from "@repo/platform/chain/evm"
+import { sha256Hex } from "@repo/platform/crypto"
 import { type Bound, decodeBinding, decodeWatcher } from "@repo/settlement/slopDistribution/binding"
+import { fromAmount } from "@repo/settlement/kernels/amounts"
+import { growthCap } from "../../gen/fees__distributionFilings.effect.vibe"
 import type { DistributionSetup } from "@repo/settlement/slopDistribution/trees"
 import { type Event, type Funding, Rejected, apply, initial } from "../../gen/fees__distributionFunding.effect.vibe"
 import type { Environment, Mode } from "../../gen/fees__runtime.ts"
+import type { DistributionSigning } from "../kyber/route.vibe"
 import type { FeeVars } from "../runtime/networks.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
@@ -15,11 +20,19 @@ export interface Distribution {
 }
 
 const modes = new Map<string, Mode>([["off", "Off"], ["dry_run", "DryRun"], ["live", "Live"]])
+const activationVar = "SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE"
+const changeReference = /^https:\/\/github\.com\/SlopDotCash\/slopdotcash\/(pull\/[1-9][0-9]*|commit\/[0-9a-f]{40})$/u
+
+schema ActivationRecord {
+  readonly change: string
+  readonly bindingSha256: string
+}
 
 function refusal(event: Event) {
   return match (event.type) {
     when "recordBinding": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_BINDING", issue: "is not a valid distributor binding" });
-    when "recordActivation": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE", issue: "needs the recorded binding in dry run" });
+    when "recordActivation": new ConfigInvalid({ name: activationVar, issue: "needs the recorded binding in dry run" });
+    when "recordWatcher": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_WATCHER_EVIDENCE", issue: "must name an operator other than the poster, the fee wallet and the distributor owner, after the binding" });
     when "selectStaging": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "staging stays off" });
     default: new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "live needs production, the recorded binding and the owner's recorded activation" });
   }
@@ -38,13 +51,36 @@ export effect function decodeDistribution(vars: FeeVars, environment: Environmen
   if (mode === undefined) throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "must be off, dry_run or live" })
   const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
   const activation = (vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE ?? "").trim()
-  if (activation !== "") Effect.try(() => JSON.parse(activation) as unknown) catch effect () => { throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE", issue: "is not a JSON evidence record" }) }
+  if (activation !== "") try activationOf(activation, (vars.SLOP_DISTRIBUTION_BINDING ?? "").trim())
+  const watcher = try decodeWatcher(vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE)
   let funding = initial
   if (environment === "Staging") funding = try step(funding, { type: "selectStaging" })
   if (bound !== undefined) funding = try step(funding, { type: "recordBinding", binding: bound.binding })
+  if (watcher !== undefined) funding = try step(funding, { type: "recordWatcher", operator: watcher.operator })
   if (mode !== "Off") funding = try step(funding, { type: "setMode", mode: "DryRun" })
   if (activation !== "") funding = try step(funding, { type: "recordActivation" })
   if (mode === "Live") funding = try step(funding, { type: "setMode", mode: "Live" })
-  const watcher = try decodeWatcher(vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE)
   return { mode, bound, funding, setup: { mode, environment, bound, activated: funding.activated, watcher } } satisfies Distribution
+}
+
+effect function activationOf(text: string, binding: string) {
+  const parsed = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new ConfigInvalid({ name: activationVar, issue: "is not a JSON evidence record" }) })
+  const record = Schema.decodeUnknownEffect(ActivationRecord)(parsed) catch effect () => { throw new ConfigInvalid({ name: activationVar, issue: "must name the owner's activation change and the SHA-256 of the recorded binding" }) }
+  if (!changeReference.test(record.change)) throw new ConfigInvalid({ name: activationVar, issue: "must name the owner's reviewed activation pull request or commit in this repository" })
+  if (binding === "" || record.bindingSha256 !== (try sha256Hex(binding))) throw new ConfigInvalid({ name: activationVar, issue: "does not bind the recorded distributor binding" })
+}
+
+export function distributionSigning(distribution: Distribution): DistributionSigning | undefined {
+  const bound = distribution.bound
+  if (bound === undefined) return undefined
+  return {
+    distributor: bound.distributor as Address,
+    token: bound.token as Address,
+    codeHash: bound.codeHash,
+    owner: bound.owner as Address,
+    poster: bound.poster as Address,
+    growthCap: fromAmount(growthCap(bound.binding)),
+    live: distribution.mode === "Live",
+    activated: distribution.funding.activated && distribution.funding.watched,
+  }
 }

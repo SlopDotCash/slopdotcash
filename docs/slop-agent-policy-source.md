@@ -86,16 +86,19 @@ alias only.
     decision of 11 December 2026 ("Approve both, dry_run"; PRD section 6,
     BUY-15): for the contributor share only, the Robinhood Chain fee-wallet
     key may also sign one SLOP transfer from the fee wallet to the pinned
-    contributor distributor, a second deployment of the reviewed
-    ReferralDistributor, and to no other address. Before signing it checks,
-    at a finalized block, that distributor's address, deployment-specific
-    code hash, token, owner, poster and pause state against the recorded
-    binding. The amount is exactly what the next filed root needs above the
-    distributor's balance plus claimed total; zero or less is skipped; it
-    never exceeds the filed placements, the contributor share or 2,000,000
-    SLOP, and the wallet's finalized SLOP balance must cover it on top of the
-    treasury-held SLOP still there. One transfer is open at a time,
-    journaled before broadcast and final only from a finalized receipt; its
+    contributor distributor, a second deployment of ReferralDistributor,
+    and to no other address. Before signing it checks, at a finalized
+    block, that distributor's address, deployment-specific code hash,
+    token, owner, poster and pause state against the recorded binding, and
+    the SLOP token's pause state. The amount is exactly what the newest
+    live tree not yet posted needs above the distributor's balance plus
+    claimed total; the signer re-derives it and refuses any other amount;
+    zero or less is skipped; it never exceeds the filed placements, the
+    contributor share or 2,000,000 SLOP, and the wallet's finalized SLOP
+    balance must cover it on top of the treasury-held SLOP still there. One
+    transfer is open at a time, journaled before broadcast and final only
+    from a finalized receipt; a journaled transfer keeps its same-nonce
+    fee-only replacement, with unchanged content, whatever the mode; its
     gas comes from the wallet's one Robinhood Chain native budget of 0.0002
     ETH per transaction and 0.002 ETH per UTC day. It signs no burn, no
     approval, no other transfer and no call to the distributor. This is a
@@ -150,8 +153,14 @@ alias only.
   - The contributor distribution root-posting key (PRD section 6, BUY-16;
     owner decision of 11 December 2026, "Approve both, dry_run"). It posts
     cumulative Merkle roots of the stored monthly filings to the
-    contributor distributor, a second deployment of the reviewed
-    ReferralDistributor for SLOP on Robinhood Chain. It is separate from the
+    contributor distributor, a second deployment of ReferralDistributor
+    for SLOP on Robinhood Chain. The source to deploy is an open owner
+    decision (PRD section 9): the current source, whose runtime code hash
+    is `0xf1459dd00cc96dbd1f2ec4a77f8f7bb23fef77966d103efd65dc0fd97eae6bf3`
+    after the claim-arithmetic refactor of 19 November 2026, or the referral
+    instance's reviewed pre-refactor bytecode, runtime code hash
+    `0xefde415000d56976d6320dc6efd6d1c262eb7a8bcd83e247b708fa11173c10e4`.
+    The immutables are the same; the source differs. It is separate from the
     referral poster, the fee-wallet key, the identity attester and the
     distributor owner, holds no tokens and transfers none, and never voids,
     pauses, rescues, changes roles or posts to the referral distributor.
@@ -522,7 +531,12 @@ Slopbot may assign scores, apply the published penalty table, label uncertain
 findings after the maintainer window, close under PRD section 5, and triage
 appeals and disputes. No LLM or automation may ban a person, decide an
 escalated dispute, approve a bounty award, or move money outside the contract's
-automatic monthly distribution.
+automatic monthly distribution, with one exception. Owner decision of
+11 December 2026 ("Approve both, dry_run"; PRD section 6, BUY-15 and
+BUY-16): the Worker may fund the pinned contributor distributor just in
+time from the Robinhood Chain fee wallet, and the distribution root-posting
+key may post its claim roots, both in dry run until the owner's explicit
+activation change.
 
 ## Participation points
 
