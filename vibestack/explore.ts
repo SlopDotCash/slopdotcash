@@ -47,7 +47,8 @@ export type Explored =
 
 const pageOf = (root: string) => fs.existsSync(path.join(root, "index.html"))
   ? "index.html"
-  : filesUnder(root, "src").find((f) => /(?:^|\/)index\.html$/.test(f) && fs.existsSync(path.join(root, f)));
+  : filesUnder(root, "src").filter((f) => /(?:^|\/)index\.html$/.test(f) && fs.existsSync(path.join(root, f)))
+    .sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))[0];
 
 /** A package's files that only its checks or tooling read: tests, docs, lint/test configs, stories, drivers, traces, counterexamples, contracts, proofs and spec/. */
 const checkedOnly = (file: string) => isTestFile(file)

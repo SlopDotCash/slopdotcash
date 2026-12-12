@@ -394,6 +394,17 @@ describe("non-Node explore config and launch plan + parameterized nextStep", () 
   });
 });
 
+describe("explore plan page under src/", () => {
+  it("names the shallowest index.html under src/, not a nested one that sorts first", () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "nested-page", type: "module", scripts: { dev: "vite" } }),
+      "src/index.html": "<!doctype html><title>app</title>",
+      "src/a/index.html": "<!doctype html><title>template</title>",
+    });
+    expect(resolveExplorePlan(root, root)?.page).toBe("src/index.html");
+  });
+});
+
 describe("mirrorGen preservation, Cargo workspace packageCode, explore exclusions, and direct cargo resolution", () => {
   it("preserves unchanged non-TS root gen/ files across mirrorGen + emitTargetOwners and writes stable check manifests", async () => {
     const priorRust = (await loadTarget("rust"))!;
