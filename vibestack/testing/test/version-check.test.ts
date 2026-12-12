@@ -435,3 +435,33 @@ pure def hasKey(s: State, k: str): bool = s.items.keys().contains(k)
     expect(model.ts).toContain("k: NoInfer<K>");
   });
 });
+
+describe("version-check vendored specifier reporting", () => {
+  it("reports a vendored project pinned by the moving latest URL or a local link", () => {
+    const moving = makeTempDir("vs-ver-vendored-moving-");
+    writeJson(path.join(moving, "package.json"), {
+      name: "moving-vendored-app",
+      devDependencies: { vibestack: "https://github.com/lalalune/vibestack/releases/latest/download/vibestack.tgz" },
+    });
+    writeFile(path.join(moving, "vibestack/spec.ts"), "export {};\n");
+    writeJson(path.join(moving, ".agents/.vibestack-manifest.json"), { version: "0.3.5", files: {} });
+    expect(detectProjectVibestack(moving)).toMatchObject({
+      mode: "vendored",
+      version: "0.3.5",
+      isLocalLink: false,
+      movingLatestUrl: true,
+    });
+
+    const linked = makeTempDir("vs-ver-vendored-link-");
+    writeJson(path.join(linked, "package.json"), {
+      name: "linked-vendored-app",
+      devDependencies: { vibestack: "file:../vibestack/packages/vibestack" },
+    });
+    writeFile(path.join(linked, "vibestack/spec.ts"), "export {};\n");
+    expect(detectProjectVibestack(linked)).toMatchObject({
+      mode: "vendored",
+      isLocalLink: true,
+      movingLatestUrl: false,
+    });
+  });
+});
