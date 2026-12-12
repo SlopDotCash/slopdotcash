@@ -509,26 +509,34 @@ function ebmlUnsigned(bytes: Uint8Array, element: EbmlElement | undefined): numb
   return value;
 }
 
-function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
+function webmVideoTracks(bytes: Uint8Array, tracks: EbmlElement): number[] {
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end)?.filter((element) => element.id === "ae" && !element.truncated) ?? [];
-  return entries.some((track) => {
+  const numbers: number[] = [];
+  for (const track of entries) {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
     const kind = children?.find((element) => element.id === "83");
     const settings = children?.find((element) => element.id === "e0");
-    if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) return false;
+    const number = ebmlUnsigned(bytes, children?.find((element) => element.id === "d7"));
+    if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated || number === null || number === 0) continue;
     const videoChildren = ebmlChildren(bytes, settings.payloadStart, settings.end);
     const width = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "b0"));
     const height = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "ba"));
-    return width !== null && height !== null && usefulImageDimensions(width, height);
-  });
+    if (width !== null && height !== null && usefulImageDimensions(width, height)) numbers.push(number);
+  }
+  return numbers;
 }
 
-function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
+function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement, videoTracks: ReadonlyArray<number>): boolean {
+  const track = ebmlVint(bytes, block.payloadStart);
+  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && videoTracks.includes(track.value);
+}
+
+function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean, videoTracks: ReadonlyArray<number>): boolean {
   return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
-    if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
+    if (child.id === "a3") return webmBlockHasPayload(bytes, child, videoTracks);
     if (child.id !== "a0") return false;
     const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
-    return block !== undefined && block.availableEnd - block.payloadStart >= 256;
+    return block !== undefined && webmBlockHasPayload(bytes, block, videoTracks);
   });
 }
 
@@ -541,9 +549,11 @@ function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (segment?.id !== "18538067") return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
-  const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;
-  if (tracks === undefined || !hasClusterPayload) return null;
-  return webmHasVideoTrack(bytes, tracks) ? video : null;
+  if (tracks === undefined) return null;
+  const videoTracks = webmVideoTracks(bytes, tracks);
+  const hasClusterPayload =
+    videoTracks.length > 0 && (children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete, videoTracks)) ?? false);
+  return hasClusterPayload ? video : null;
 }
 
 /** @throws {never} */

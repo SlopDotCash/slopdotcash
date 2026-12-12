@@ -36,7 +36,7 @@ function webmWithClusters(blockSizes: ReadonlyArray<number>): Uint8Array {
     "e0",
     concatBytes([ebmlElement("b0", Uint8Array.of(0x02, 0x80)), ebmlElement("ba", Uint8Array.of(0x01, 0x68))]),
   );
-  const trackEntry = ebmlElement("ae", concatBytes([ebmlElement("83", Uint8Array.of(1)), videoSettings]));
+  const trackEntry = ebmlElement("ae", concatBytes([ebmlElement("d7", Uint8Array.of(1)), ebmlElement("83", Uint8Array.of(1)), videoSettings]));
   const tracks = ebmlElement("1654ae6b", trackEntry);
   const clusters = blockSizes.map((size) => {
     const payload = new Uint8Array(size);
