@@ -274,6 +274,8 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     ];
     for (const [left, right] of pairs) expect(computeIdlHash(idl(left))).not.toBe(computeIdlHash(idl(right)));
     expect(computeIdlHash(idl("u64"))).not.toBe(computeIdlHash(idl("u64", [9, 9, 9, 9, 9, 9, 9, 9])));
+    const returnsIdl = (returns: unknown) => ({ ...idl("u64"), instructions: [{ name: "deposit", discriminator: [1, 2, 3, 4, 5, 6, 7, 8], accounts: [], args: [], returns }] });
+    expect(computeIdlHash(returnsIdl("u64"))).not.toBe(computeIdlHash(returnsIdl({ array: ["u8", 32] })));
     expect(computeIdlHash(idl({ array: ["u8", 32] }))).toBe(computeIdlHash(idl({ array: ["u8", 32] })));
 
     const enumIdl = (fields: readonly unknown[]) => ({
