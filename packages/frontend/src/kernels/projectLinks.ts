@@ -93,6 +93,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
   if (refused) return { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` };
   const canonical = `https://${hostname}${parsed.port === "" ? "" : `:${parsed.port}`}${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+  if (canonical.length > maxLinkLength) return { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` };
   return { ok: true, value: canonical };
 }
 
