@@ -4,7 +4,7 @@ import { type Coverage, monthsCovered, type PoolFacts, type PromiseFacts } from 
 import type { Deployment, FundingVault } from "../../kernels/poolFunding.ts";
 import { promiseFacts } from "../../kernels/poolPromise.ts";
 
-const vaultKey = (network: string, vault: string) => `${network}\n${vault.startsWith("0x") ? vault.toLowerCase() : vault}`;
+const vaultKey = (network: string, vault: string) => { const recorded = vault.trim(); return `${network.trim()}\n${recorded.startsWith("0x") ? recorded.toLowerCase() : recorded}`; };
 
 const vaultRead = (vault: FundingVault) => vault.freeBalance !== null || (vault.openPledgedGross !== undefined && vault.openPledgedGross !== null);
 
