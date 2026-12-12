@@ -64,7 +64,7 @@ function walkMatchingFiles(
       if (item.isDirectory()) {
         if (skipDirs.has(item.name) || (skipHiddenDirs && item.name.startsWith("."))) continue;
         visit(path.join(dir, item.name));
-      } else if (item.isFile() && matchFile(item.name)) {
+      } else if ((item.isFile() || (item.isSymbolicLink() && fs.statSync(path.join(dir, item.name), { throwIfNoEntry: false })?.isFile())) && matchFile(item.name)) {
         collected.push(path.join(dir, item.name));
       }
     }

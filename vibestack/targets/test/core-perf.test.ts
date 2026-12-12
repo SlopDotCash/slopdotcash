@@ -22,6 +22,7 @@ import {
   probeToolVersion,
   resolveCargoTargetExecutable,
 } from "../shared.ts";
+import { collectTargetFastStamps } from "../stamps.ts";
 import { createTempTracker, writeTestFiles } from "./_helpers.ts";
 
 const temps = createTempTracker();
@@ -1009,5 +1010,15 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
     expect(typeof parsed.ok).toBe("boolean");
     expect(Array.isArray(parsed.checks)).toBe(true);
+  });
+});
+
+describe("collectTargetFastStamps symlinked sources", () => {
+  it("stamps a source file reached through a symlink", () => {
+    if (process.platform === "win32") return;
+    const root = makeProject({ "src/lib.rs": "pub fn a() {}\n", "outside.rs": "pub fn b() {}\n" });
+    fs.symlinkSync(path.join(root, "outside.rs"), path.join(root, "src/link.rs"));
+    const names = collectTargetFastStamps("rust", root, root).map(([name]) => name);
+    expect(names).toContain("src/link.rs");
   });
 });
