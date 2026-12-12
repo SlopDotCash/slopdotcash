@@ -289,7 +289,8 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         lookups: [{ table: chain.mint, writableIndexes: [0, 4], readonlyIndexes: [2] }],
       }
       const lookupBytes = encodeMessage(lookupMessage) ?? new Uint8Array()
-      const outOfRange = encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 2, accounts: [6], data: Uint8Array.of() }] }) ?? new Uint8Array()
+      const outOfRange = Uint8Array.from(lookupBytes)
+      outOfRange[139] = 6
       try same({
         lookups: decodeMessage(lookupBytes),
         outOfRange: decodeMessage(outOfRange),
@@ -299,6 +300,14 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         unsigned: decodeTransaction(Uint8Array.from([0, ...legacyWire.slice(65)])),
         oversized: decodeTransaction(new Uint8Array(1233)),
         badIndex: encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 256, accounts: [], data: Uint8Array.of() }] }),
+        unencodableAccount: encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 2, accounts: [6], data: Uint8Array.of() }] }),
+        unencodableProgram: encodeMessage({ ...lookupMessage, instructions: [{ programIndex: 3, accounts: [], data: Uint8Array.of() }] }),
+        unencodableHeader: encodeMessage({ ...lookupMessage, header: { requiredSignatures: 1, readonlySigned: 2, readonlyUnsigned: 0 } }),
+        unsignedTransaction: encodeTransaction({ signatures: [], message: lookupMessage }),
+        oversizedTransaction: encodeTransaction({
+          signatures: [new Uint8Array(64)],
+          message: { ...lookupMessage, instructions: [{ programIndex: 2, accounts: [0], data: new Uint8Array(2000) }] },
+        }),
       }, {
         lookups: { kind: "decoded", value: lookupMessage },
         outOfRange: { kind: "malformed", issue: "accountIndexOutOfRange" },
@@ -308,6 +317,11 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), webCrypto, outb
         unsigned: { kind: "malformed", issue: "invalidSignerHeader" },
         oversized: { kind: "malformed", issue: "tooLarge" },
         badIndex: undefined,
+        unencodableAccount: undefined,
+        unencodableProgram: undefined,
+        unencodableHeader: undefined,
+        unsignedTransaction: undefined,
+        oversizedTransaction: undefined,
       })
     }
   })
