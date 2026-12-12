@@ -1370,7 +1370,7 @@ pure def sometimesSubmitted(j: Job): bool = j.stage == Pending`);
   });
 
   test("a run of a tool is remembered under the version of what it holds, recorded with the digest of the code that decides it", () => {
-    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "5edd3ecfd782d094e39fbfbe371da1cc41da7fdccec3758d8b9104816f3c4edb" },
+    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "617959d5be5eba8a0fadf203d948abee23ed762fb4e120d773031fe000b5b511" },
       "the code that decides what a kept run of a tool holds changed (cache.ts, `answeringCode`): raise ANSWERS in action.ts if what a kept run holds changed, and either way record its digest here");
   });
 }
