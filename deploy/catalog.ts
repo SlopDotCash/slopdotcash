@@ -399,14 +399,15 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
     const reportBuckets = new Set<string>();
     for (const entry of inEnv) {
       const buckets = entry.file.r2_buckets ?? [];
-      const trace = buckets.find((bucket) => bucket.binding === "PRIVATE_TRACES");
-      const reports = buckets.find((bucket) => bucket.binding === "SECURITY_REPORTS");
-      if (trace) traceBuckets.add(trace.bucket_name);
-      if (reports) reportBuckets.add(reports.bucket_name);
-      if (trace && reports && trace.bucket_name === reports.bucket_name) {
-        return `${entry.path} binds PRIVATE_TRACES and SECURITY_REPORTS to the same bucket ${trace.bucket_name}`;
+      const traces = buckets.filter((bucket) => bucket.binding === "PRIVATE_TRACES");
+      const reports = buckets.filter((bucket) => bucket.binding === "SECURITY_REPORTS");
+      for (const trace of traces) traceBuckets.add(trace.bucket_name);
+      for (const report of reports) reportBuckets.add(report.bucket_name);
+      const shared = traces.find((trace) => reports.some((report) => report.bucket_name === trace.bucket_name));
+      if (shared) {
+        return `${entry.path} binds PRIVATE_TRACES and SECURITY_REPORTS to the same bucket ${shared.bucket_name}`;
       }
-      if (isPagesConfig(entry) && (trace !== undefined) !== (reports !== undefined)) {
+      if (isPagesConfig(entry) && (traces.length > 0) !== (reports.length > 0)) {
         return `${entry.path} must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets`;
       }
     }
