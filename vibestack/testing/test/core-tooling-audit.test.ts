@@ -658,3 +658,25 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("R2 deleteMany destructured", () => {
+  it("deletes every key when deleteMany is taken off the client", async () => {
+    const deleted: string[] = [];
+    const client = createR2BucketClient({
+      kind: "api",
+      accountId: "acct",
+      bucket: "demo",
+      apiToken: "token",
+      fetch: (input: string | URL | Request, init?: RequestInit) => {
+        deleted.push(`${init?.method ?? "GET"} ${String(input)}`);
+        return Promise.resolve(new Response(null, { status: 204 }));
+      },
+    });
+    const { deleteMany } = client;
+    await deleteMany(["a.txt", "b.txt"]);
+    expect(deleted).toHaveLength(2);
+    expect(deleted.every((entry) => entry.startsWith("DELETE "))).toBe(true);
+    expect(deleted.some((entry) => entry.endsWith("/a.txt"))).toBe(true);
+    expect(deleted.some((entry) => entry.endsWith("/b.txt"))).toBe(true);
+  });
+});
