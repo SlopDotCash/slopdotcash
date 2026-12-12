@@ -592,6 +592,10 @@ console.log("pyright 1.1.400");
     expect(resolveCargoTargetExecutable(parsed!, root, { CARGO_TARGET_DIR: "custom-target" })).toBe(
       path.join(root, "custom-target", "debug", `driver${ext}`),
     );
+    for (const [profile, dir] of [["dev", "debug"], ["test", "debug"], ["release", "release"], ["bench", "release"], ["release-lto", "release-lto"]] as const) {
+      const withProfile = parseCargoRunCommand(`cargo run --bin driver --profile ${profile}`);
+      expect(resolveCargoTargetExecutable(withProfile!, root, {})).toBe(path.join(root, "target", dir, `driver${ext}`));
+    }
   });
 
   it("accepts ty, basedpyright, mypy, and stages.format in config and executes testCommand, verifyCommand, and --nightly mode", async () => {
