@@ -29,9 +29,8 @@ export const DAFNY_KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 export function escapeDafny(name: string): string {
-  if (DAFNY_KEYWORDS.has(name)) return `${name}_`;
-  if (name.startsWith("_")) return `i${name}`;
-  return name;
+  const led = /^i*_/.test(name) ? `i${name}` : name;
+  return DAFNY_KEYWORDS.has(name) || led.endsWith("_") ? `${led}_` : led;
 }
 
 function escapeDafnyString(value: string): string {
