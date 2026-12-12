@@ -112,10 +112,12 @@ describe("command names", () => {
       scriptOf("npx", ["-p", "typescript", "tsc"]),
       scriptOf("npx", ["--yes", "--package", "typescript", "tsc"]),
       scriptOf("npx", ["-c", "tsc --noEmit"]),
+      scriptOf("npx", ["--call=tsc --noEmit"]),
       scriptOf("npx", ["--workspace", "web", "tsc"]),
       scriptOf("vsr", ["pnpm", "dlx", "--package", "typescript", "tsc"]),
       scriptOf("vsr", ["npx", "-p", "typescript", "tsc"]),
-    ]).toEqual(["tsc", "tsc", "tsc", "my-bundler", "echo", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc"]);
+      scriptOf("vsr", ["npx", "--call=tsc --noEmit"]),
+    ]).toEqual(["tsc", "tsc", "tsc", "my-bundler", "echo", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc"]);
     expect(scriptOf("vsr", ["/usr/local/bin/dafny", "verify"])).toBe("dafny");
     expect(scriptOf("vsr", ["node", "vibestack/spec.ts", "check"])).toBe("node");
     expect([

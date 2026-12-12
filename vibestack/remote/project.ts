@@ -377,8 +377,11 @@ function dlxScript(args: readonly string[]): string | null {
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
   if (tool === "npx") {
-    const call = args.findIndex((arg) => arg === "-c" || arg === "--call");
-    if (call >= 0) return programScript((args[call + 1] ?? "").split(/\s+/).filter(Boolean));
+    const call = args.findIndex((arg) => arg === "-c" || arg === "--call" || arg.startsWith("--call="));
+    if (call >= 0) {
+      const command = args[call]!.startsWith("--call=") ? args[call]!.slice("--call=".length) : (args[call + 1] ?? "");
+      return programScript(command.split(/\s+/).filter(Boolean));
+    }
     const program = afterToolOptions(args, NPX_VALUE_FLAGS);
     return program.length ? programScript(program) : null;
   }
