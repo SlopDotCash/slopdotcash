@@ -1,33 +1,74 @@
 import { assert, layer } from "@effect/vitest"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { ed25519 } from "@noble/curves/ed25519.js"
-import { Request as WebRequest } from "miniflare"
-import type { ExecutionContext } from "@repo/platform/bindings"
+import { bytesToHex } from "@noble/hashes/utils.js"
+import { Request as WebRequest, Response as WebResponse, fetch as webFetch } from "miniflare"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
 import { type Blockhash, SYSTEM_PROGRAM, TOKEN_PROGRAM, SolanaRpc, base64Decode, solanaRpc } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import { sql } from "@repo/platform/d1"
+import { D1, d1, sql } from "@repo/platform/d1"
 import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { type Handler, database, migrate, startWorker } from "@repo/platform/testing"
+import { serve } from "@repo/platform/testing/chains"
+import { settableClock } from "@repo/platform/testing/clock"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { Authority, type ProjectView, Registry, RegistryManifests, Restrictions } from "@repo/ports/backend"
-import { digestBytes, i64, i64le } from "../src/chain/solana/bytes.ts"
-import { anchorData, meta } from "../src/chain/solana/instructions.ts"
-import { PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { digest, digestBytes, i64, i64le, u64, u64le } from "../src/chain/solana/bytes.ts"
+import { anchorData, commitAward, meta, setMonthlyCommitment } from "../src/chain/solana/instructions.ts"
+import { PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddress, tokenAccountAddress, vaultAddress } from "../src/chain/solana/pda.ts"
 import { type Instruction, withSignature } from "../src/chain/solana/transactions.ts"
+import { createJournal, ordinaryScope, within } from "../src/journal/journal.vibe"
+import { type Period, cutoffAt, formatPeriod, periodContaining, shiftPeriod } from "../src/kernels/calendar.ts"
+import { poolFeeBase } from "../src/kernels/fees.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { awardSource, executionSnapshot, monthlyFacts } from "../src/monthly/store.vibe"
+import { preparePlan } from "../src/monthlyCommitment/plan.vibe"
 import { checkMonthlySetting, readMonthlySetting, reviewMonthlySetting } from "../src/owner/monthlySetting.vibe"
 import { paymentNetworks } from "../src/owner/networks.vibe"
 import { registryProjectDigest } from "../src/owner/ownerInstructions.ts"
 import { ownerRoutes } from "../src/owner/routes.vibe"
 import { verifiedDeployment } from "../src/owner/solanaDeployment.vibe"
+import { journalIntent, monthKey } from "../src/signer/monthlyRoot.vibe"
+import { SolanaAttesterConfig, solanaAttesterConfig } from "../src/signer/solana.vibe"
+import { attestSolanaMonth } from "../src/signer/solanaMonthly.vibe"
 import type { SolanaDeployment } from "../src/vault/policy.vibe"
 import { type Deployment, escrowDeployment } from "./support/solana/escrow.ts"
-import { type Keypair, keypair, submit, submitWire } from "./support/solana/program.ts"
+import { type Keypair, finalizedTime, keypair, submit, submitWire } from "./support/solana/program.ts"
 
 service Escrow {
   readonly deployment: Deployment
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly rpc: string
+}
+
+const devnet = "solana-devnet"
+const devnetGenesis = NETWORKS[devnet].genesisHash
+
+function devnetProxy(upstream: string): Handler {
+  return async (request) => {
+    const body = await request.text()
+    const parsed: unknown = JSON.parse(body)
+    if (typeof parsed === "object" && parsed !== null && "method" in parsed && parsed.method === "getGenesisHash") {
+      const id = "id" in parsed ? parsed.id : null
+      return new WebResponse(JSON.stringify({ jsonrpc: "2.0", id, result: devnetGenesis }), { headers: { "content-type": "application/json" } })
+    }
+    return webFetch(upstream, { method: "POST", headers: { "content-type": "application/json" }, body, signal: request.signal })
+  }
 }
 
 const Started = Layer.effect(Escrow, effect {
   const deployment = try acquireRelease(promise(() => escrowDeployment()), (started) => promise(() => started.close()))
-  return { deployment }
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "solana-monthly-attester" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  const proxy = try acquireRelease(promise(() => serve(devnetProxy(deployment.chain.validator.url))), (served) => promise(() => served.close()))
+  return { deployment, db, journalPath: `${scratch.root}/solana-monthly-attester.sqlite`, rpc: proxy.url }
 })
 
 const capture = { revision: 1, snapshotDigest: "" }
@@ -39,7 +80,8 @@ effect function same(actual: unknown, expected: unknown) {
 
 function described(error: Error) {
   const tag = "_tag" in error && typeof error._tag === "string" ? error._tag : error.name
-  return error.message !== "" ? `${tag}: ${error.message}` : tag
+  const reason = "reason" in error && typeof error.reason === "string" ? error.reason : error.message
+  return reason !== "" ? `${tag}: ${reason}` : tag
 }
 
 effect function refusalOf<A, E extends Error, R>(run: A!E!R) {
@@ -86,7 +128,7 @@ effect function opened(projectId: string) {
     rotationAuthority: deployment.rotationAuthority.address,
     rotationDelaySeconds: "0",
   }
-  return { verified: try verifiedDeployment(record), owner }
+  return { verified: try verifiedDeployment(record), owner, record }
 }
 
 effect function sentPlan(wallet: Keypair, transaction: string) {
@@ -105,6 +147,142 @@ effect function onChain<A, E, R>(run: A!E!R) {
   provide solanaRpc({ urls: Redacted.make([validator.url]), genesis: validator.genesis }) {
     return try run
   }
+}
+
+interface SeededMonth {
+  readonly projectId: string
+  readonly periodText: string
+  readonly vault: string
+  readonly pin: Record<string, unknown>
+  readonly manifestSha256: string
+  readonly snapshotSha256: string
+  readonly sources: ReadonlyArray<string>
+}
+
+const monthRecipients = [{ githubUserId: "101", login: "ada", gross: 3_000_000n }, { githubUserId: "102", login: "grace", gross: 2_000_000n }] as const
+
+function iso(seconds: number) {
+  return new Date(seconds * 1000).toISOString()
+}
+
+effect function amount(value: bigint) {
+  const made = u64(value)
+  if (made === undefined) return try die(new Error(`${value} is outside u64`))
+  return made
+}
+
+effect function seededMonth(projectId: string, period: Period, frozenAt: number) {
+  const { deployment, db } = try Escrow
+  const { chain } = deployment
+  const periodText = formatPeriod(period)
+  const { verified, owner, record } = try opened(projectId)
+  const deposit: Instruction = {
+    program: chain.program,
+    accounts: [meta(owner.address, false, true), meta(verified.project, true), meta(chain.mints.classic, false), meta(tokenAccountAddress(owner.address, chain.mints.classic, TOKEN_PROGRAM), true), meta(verified.vault, true), meta(TOKEN_PROGRAM, false)],
+    data: anchorData("deposit", u64le(try amount(20_000_000n))),
+  }
+  try promise(() => submit(chain, owner, [deposit]))
+  const monthly = setMonthlyCommitment({ program: chain.program, project: verified.project, owner: owner.address, cap: try amount(50_000_000n), enabled: true })
+  if (monthly.kind === "refused") return try die(new Error(`monthly commitment refused: ${monthly.issue}`))
+  try promise(() => submit(chain, owner, [monthly.value]))
+  const entry = {
+    network: devnet, chain: "solana", vault: record.vault, asset: record.asset, owner: record.owner,
+    identityAuthority: record.identityAuthority, feeRecipient: record.feeRecipient, programId: record.programId,
+    projectPda: record.projectPda, networkDomain: record.networkDomain, upgradeAuthority: record.upgradeAuthority,
+    rotationAuthority: record.rotationAuthority, rotationDelaySeconds: record.rotationDelaySeconds,
+    bindingDelaySeconds: record.bindingDelaySeconds, deploymentTransaction: record.deploymentTransaction,
+    sourceCommit: record.sourceCommit, codeSha256: record.codeSha256, genesisHash: devnetGenesis,
+  }
+  const manifest = JSON.stringify({
+    id: projectId, status: "active", name: projectId,
+    authority: { state: "verified" }, terms: { receiptPolicy: { state: "active" } },
+    reward: { kind: "monthly-pool", monthlyCapMinor: "50000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
+    escrow: { chain: "solana", effectiveCycle: periodText, feeMode: "deduct-from-gross", feeBasisPoints: period < 202701 ? 200 : 1000, withdrawalFeeBasisPoints: 200, deployments: [entry] },
+  })
+  const manifestSha256 = try sha256Hex(manifest)
+  const sourceSnapshotSha256 = try sha256Hex(`ledger:${projectId}`)
+  const sources: string[] = []
+  for (const recipient of monthRecipients) sources.push(try awardSource(projectId, period, Number(recipient.githubUserId)))
+  const snapshot = JSON.stringify(try executionSnapshot({
+    base: { projectId, period: periodText, manifestSha256, sourceSnapshotSha256, capBase: "50000000" },
+    rows: monthRecipients.map((recipient, index) => ({ githubUserId: recipient.githubUserId, login: recipient.login, grossBase: recipient.gross, sourceDigest: sources[index] ?? "" })),
+    allocationSequence: 0, trigger: "automatic", manifestSha256, network: devnet, vault: record.vault, asset: record.asset, frozenAt: iso(frozenAt),
+  }))
+  const snapshotSha256 = try sha256Hex(snapshot)
+  const total = monthRecipients.reduce((sum, recipient) => sum + recipient.gross, 0n).toString()
+  const opensAt = cutoffAt(period)
+  provide d1(db) {
+    try (try D1).batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${manifestSha256}, 'Activated automatically', '2026-10-01T00:00:00.000Z')`,
+      sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (${projectId}, ${periodText}, ${manifest}, ${manifestSha256}, ${sourceSnapshotSha256}, '50000000', 2, ${iso(opensAt - 216000)})`,
+      ...monthRecipients.map((recipient, index) => sql`INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (${projectId}, ${periodText}, ${recipient.githubUserId}, ${recipient.login}, ${recipient.gross.toString()}, ${sources[index] ?? ""})`),
+      sql`INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (${projectId}, ${periodText}, 'automatic', NULL, 0, ${snapshot}, ${snapshotSha256}, ${devnet}, ${record.vault}, ${total}, ${iso(frozenAt)}, ${iso(frozenAt + 300)})`,
+      ...monthRecipients.map((recipient, index) => sql`INSERT INTO monthly_payment_obligations (project_id, period, github_user_id, github_login, gross_base, fee_base, source_digest, network, vault, created_at) VALUES (${projectId}, ${periodText}, ${recipient.githubUserId}, ${recipient.login}, ${recipient.gross.toString()}, ${poolFeeBase(recipient.gross, period).toString()}, ${sources[index] ?? ""}, ${devnet}, ${record.vault}, ${iso(frozenAt + 300)})`),
+      sql`INSERT INTO monthly_payment_settings (project_id, sequence, automatic, actor_id, created_at) VALUES (${projectId}, 1, 1, '4242', ${iso(opensAt - 1209600)})`,
+      sql`INSERT INTO vault_month_pledges (project_id, network, vault, period, amount, open, block_number, observed_at) VALUES (${projectId}, ${devnet}, ${record.vault}, ${periodText}, ${total}, 1, '1', ${iso(opensAt - 86400)})`,
+    ])
+  }
+  const pin = { ...entry, projectId }
+  return { projectId, periodText, vault: record.vault, pin, manifestSha256, snapshotSha256, sources } satisfies SeededMonth
+}
+
+effect function attesterLayer(month: SeededMonth, now: number) {
+  const { deployment, db, journalPath, rpc } = try Escrow
+  const urls = try Effect.try(() => JSON.stringify({ [devnet]: rpc }))
+  const seed = try Effect.try(() => bytesToHex(deployment.identity.seed))
+  const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: seed }, try Effect.try(() => JSON.stringify([month.pin])))
+  const view: ProjectView = { projectId: month.projectId, revision: 1, manifestSha256: month.manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: "77", stewardAccount: "UserSteward", listing: { fromApplication: false }, repositories: [], closureConsent: false }
+  const ports = Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (projectId) => effect { return projectId === month.projectId ? view : undefined },
+      byRepository: () => effect { return undefined },
+      byPath: () => effect { return undefined },
+      active: () => effect { return [view] },
+      pausedProjects: () => effect { return [] },
+      fence: () => effect { return sql`1` },
+      appendVaultRegistration: () => Effect.die(new Error("The monthly attester journey registers no vaults")),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => effect { return { banned: false } },
+      project: () => effect { return { restricted: false } },
+      fence: () => effect { return sql`SELECT 1` },
+      unbanned: () => effect { return sql`1` },
+    }),
+  )
+  const facts = Layer.provide(monthlyFacts(new Set([devnet])), Layer.mergeAll(d1(db), ports))
+  return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, settableClock(now * 1000).layer, KeyValueStore.layerMemory, facts, Layer.succeed(SolanaAttesterConfig, config))
+}
+
+function requestOf(month: SeededMonth) {
+  return { projectId: month.projectId, period: month.periodText, network: devnet, snapshotSha256: month.snapshotSha256 }
+}
+
+effect function journalUnsigned(month: SeededMonth, frozenAt: number, now: number) {
+  const { deployment } = try Escrow
+  provide try attesterLayer(month, now) {
+    try createJournal()
+    const planned = try preparePlan(requestOf(month), { served: new Set([devnet]), now, frozenAt: String(frozenAt) })
+    const intent = { snapshotSha256: month.snapshotSha256, messageHex: planned.plan.messageHex, authority: deployment.identity.address, frozenAt: String(frozenAt) }
+    return try within(ordinaryScope, (entries) => journalIntent(entries, monthKey(devnet, month.vault, month.periodText), intent, undefined))
+  }
+}
+
+effect function attested(month: SeededMonth, now: number) {
+  provide try attesterLayer(month, now) {
+    try createJournal()
+    return attestSolanaMonth(requestOf(month), now) catch (error) => described(error)
+  }
+}
+
+effect function consumedByHand(month: SeededMonth) {
+  const { deployment } = try Escrow
+  const { chain } = deployment
+  const source = digest(month.sources[0] ?? "")
+  if (source === undefined) return try die(new Error("the first source is not a digest"))
+  const project = projectAddress(chain.program, chain.holder.address, registryProjectDigest(month.projectId), "Ordinary")
+  const actor = try amount(101n)
+  const gross = try amount(1_000_000n)
+  try promise(() => submit(chain, chain.holder, [commitAward({ program: chain.program, project, owner: chain.holder.address, purpose: "Ordinary", source, actor, gross })]))
 }
 
 layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
@@ -148,6 +326,34 @@ layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true,
       off: { current: { cap: "500000", enabled: true }, planned: true },
     })
   }))
+  it.effect('An interrupted Solana signer re-reads every source before it signs the retained freeze time, and a retained signature stays resumable (spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed")', () => effect {
+    const { deployment } = try Escrow
+    const chainTime = (try promise(() => finalizedTime(deployment.chain))).time
+    const previous = try Effect.try(() => shiftPeriod(periodContaining(chainTime), -1))
+    const period = chainTime >= cutoffAt(previous) ? previous : try Effect.try(() => shiftPeriod(previous, -1))
+    const frozenAt = Math.max(chainTime, cutoffAt(period) + 3600)
+    const now = frozenAt + 3600
+    const refused = try onChain(seededMonth("solana-retained-freeze-refused", period, frozenAt))
+    const unsigned = try journalUnsigned(refused, frozenAt, now)
+    try consumedByHand(refused)
+    const refusal = try attested(refused, now + 60)
+    const retained = try onChain(seededMonth("solana-retained-freeze-replayed", period, frozenAt))
+    const first = try attested(retained, now + 120)
+    if (typeof first === "string" || first.run.signed === undefined) return try die(new Error(`the retained month did not sign: ${typeof first === "string" ? first : "no signature"}`))
+    try consumedByHand(retained)
+    const replayed = try attested(retained, now + 180)
+    try same({
+      unsigned: { frozenAt: unsigned.frozenAt, authorization: unsigned.authorization },
+      refusal,
+      signed: { frozenAtOrAfterJournal: Number(first.run.signed.plan.frozenAt) >= frozenAt, signature: first.run.signed.signatureHex.length },
+      replayed: typeof replayed === "string" ? replayed : { frozenAt: replayed.run.signed?.plan.frozenAt, sameSignature: replayed.run.signed?.signatureHex === first.run.signed.signatureHex },
+    }, {
+      unsigned: { frozenAt: String(frozenAt), authorization: undefined },
+      refusal: "MonthlyRefused: A monthly source was already consumed",
+      signed: { frozenAtOrAfterJournal: true, signature: 128 },
+      replayed: { frozenAt: first.run.signed.plan.frozenAt, sameSignature: true },
+    })
+  })
 })
 
 const projectView: ProjectView = { projectId: "route-project", revision: 1, manifestSha256: "0".repeat(64), rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: "77", stewardAccount: "UserSteward", listing: { fromApplication: false }, repositories: [], closureConsent: false }

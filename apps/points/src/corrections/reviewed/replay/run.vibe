@@ -63,9 +63,9 @@ effect function pinnedProject(audited: AuditedScope) {
   return { project: project as HistoricalProject, countsFrom }
 }
 
-function contextOf(audited: AuditedScope, registry: RepositoryRegistry, project: HistoricalProject, countsFrom: Readonly<Record<string, string>>, now: number): ReplayContext {
+function contextOf(audited: AuditedScope, registry: RepositoryRegistry, project: HistoricalProject, countsFrom: Readonly<Record<string, string>>): Omit<ReplayContext, "now"> {
   const pin: HistoricalPin = { projectId: audited.inputs.projectId, repository: audited.repository, repositoryNodeId: audited.scope.repositoryNodeId, manifestSha256: audited.scope.manifestSha256 }
-  return { registry, repositories: repositoriesOf(registry, countsFrom), protection: [], pin, project, now }
+  return { registry, repositories: repositoriesOf(registry, countsFrom), protection: [], pin, project }
 }
 
 function packetOf(audited: AuditedScope, valueSnapshot: unknown, valueKeys: ReadonlyArray<string>) {
@@ -91,11 +91,11 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
   setPhase("historical replay input verification")
   const registry = try readRegistry(registryPath)
   const { project, countsFrom } = try pinnedProject(audited)
-  const context = contextOf(audited, registry, project, countsFrom, try Clock.currentTimeMillis)
+  const context = contextOf(audited, registry, project, countsFrom)
   const { receipt } = audited.classified
   if (!(try historicalReplayRequiresCollection(receipt.status, audited.inputs.requireNoActive))) {
     setPhase("historical replay qualification")
-    const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, null, []), audited.baseline, receipt, null, new Map(), context)
+    const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, null, []), audited.baseline, receipt, null, new Map(), { ...context, now: try Clock.currentTimeMillis })
     return { summary: { snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0, qualificationSha256 } satisfies ReplaySummary, valueSnapshot: null as unknown, valueKeys: [] as ReadonlyArray<string> }
   }
   const approved = historicalClosedContextBindings(receipt)
@@ -138,7 +138,7 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
   const allocation = try projectHistoricalValueChanges(packetOf(audited, raw, []), audited.baseline, raw, closedReviews, context)
   const valueKeys = allocation.rows.map((row) => row.award.key)
   setPhase("historical replay qualification")
-  const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, raw, valueKeys), audited.baseline, receipt, raw, closedReviews, context)
+  const qualificationSha256 = try verifyHistoricalValueReplay(packetOf(audited, raw, valueKeys), audited.baseline, receipt, raw, closedReviews, { ...context, now: try Clock.currentTimeMillis })
   const summary: ReplaySummary = {
     snapshotSha256: digestText(raw),
     valueCoverageCount: snapshot.valueAssessmentCoverage?.length ?? 0,

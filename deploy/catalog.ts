@@ -313,6 +313,13 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
   return configs;
 }
 
+function routeKey(pattern: string): string {
+  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
+  const slash = bare.indexOf("/");
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/\.$/u, "");
+  return slash === -1 ? host : `${host}${bare.slice(slash)}`;
+}
+
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
   return [
     `worker:${file.name}`,
@@ -327,7 +334,7 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
     ...(file.durable_objects?.bindings ?? []).flatMap((binding) =>
       binding.script_name ? [`worker:${binding.script_name}`] : [],
     ),
-    ...(file.routes ?? []).map((route) => `route:${route.pattern}`),
+    ...(file.routes ?? []).map((route) => `route:${routeKey(route.pattern)}`),
     ...(file.ratelimits ?? []).map((limit) => `ratelimit:${limit.namespace_id}`),
   ];
 }

@@ -57,7 +57,11 @@ the run reads on in that order from the last request it read, with the
 claim state of the pull requests it has not seen yet, until it has the run's
 limit of requests that can be claimed, the order ends or the run's four
 minutes have passed. Every such read starts after the last request of the
-one before, so it ends. Held requests at the head of an order therefore
+one before, so it ends. Each order is read through an index that starts the next read at that
+request, so a further read costs about the requests it returns (operator
+decision, 12 December 2026: arrival time had no index, so every read of new
+requests scanned and sorted all requests, and one run on 12 December that
+read about 150 pages cost 47 million rows in one minute). Held requests at the head of an order therefore
 never hide the requests behind them that can be claimed. It never reads per
 claim, and no read scans the requests once per row (operator decision,
 2 December 2026: on 2 December one read took 1.3 seconds over 1.1 million

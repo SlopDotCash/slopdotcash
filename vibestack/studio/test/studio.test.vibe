@@ -267,6 +267,32 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
         door.module, reread.graphs[door.file].module, [previewed.available, previewed.activeNode], publishedHere],
       [200, false, "Green", [], true, 409, true, true, "Green", "door", "door", [true, "Closed"], 200],
     ))
+
+    // spec/index.md, "Story: Preview the app": every studio in a process shares one simulation worker, so another studio
+    // closing while this one's model preview waits leaves that preview to answer. The model loads only once `go` exists.
+    const gate = try scratch({
+      "package.json": JSON.stringify({ name: "gated", type: "module" }),
+      "gen/door.ts": [
+        `import fs from "node:fs";`,
+        `fs.writeFileSync(new URL("../loading", import.meta.url), "");`,
+        `while (!fs.existsSync(new URL("../go", import.meta.url))) await new Promise((r) => setTimeout(r, 20));`,
+        `export const initial = { open: false };`,
+        `export function enabled(s, e) { return e.type === "open" && !s.open; }`,
+        `export function step(s, e) { return enabled(s, e) ? { open: true } : s; }`,
+        `export function inv() { return true; }`,
+        ``,
+      ].join("\n"),
+    })
+    const gated = try studioOn(gate)
+    const waiting = try scoped(effect {
+      try studioOn(try scratch({ "spec/door.md": text }))
+      const sim = fork gated.post("sim", { module: "door" })
+      try until(effect () => try fs.exists(`${gate}/loading`), (loading) => loading, (loading) => loading)
+      return sim
+    })
+    try fs.writeFileString(`${gate}/go`, "")
+    const outlived = (try join waiting).body
+    try check(() => assert.deepStrictEqual([outlived.available, outlived.error, outlived.state], [true, undefined, { open: false }]))
   }) } }, 7 * 120_000)
 
   it.live('the app runs beside a check, can be built, and a running check can be stopped (spec/index.md, "Story: Preview the app"; spec/index.md, "Story: Build the app"; spec/index.md, "Story: Check")', effect () => { provide services { try scoped(effect {

@@ -222,6 +222,22 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
         ALCHEMY_STATE_STORE: "cloudflare",
       }),
     ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(describeSlopStateBackend(stagingTarget, {})).toEqual({ kind: "local" });
+    expect(
+      describeSlopStateBackend(prodTarget, {
+        CLOUDFLARE_ACCOUNT_ID: "acct-test",
+        ALCHEMY_STATE_STORE: " Cloudflare ",
+      }),
+    ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(() =>
+      describeSlopStateBackend(stagingTarget, { ...r2Env, R2_STATE_SECRET_ACCESS_KEY: " " }),
+    ).toThrow(/R2_STATE_SECRET_ACCESS_KEY/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { R2_STATE_BUCKET: "slop-state" }),
+    ).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { ALCHEMY_STATE_STORE: "r2" }),
+    ).toThrow(/ALCHEMY_STATE_STORE/);
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
 
@@ -283,6 +299,26 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       const solanaExecutor = findServiceBinding(payments, "SOLANA_PAYMENT_EXECUTOR");
       expect(evmExecutor && attesterNames.has(evmExecutor.service)).toBe(true);
       expect(solanaExecutor && attesterNames.has(solanaExecutor.service)).toBe(true);
+    }
+  });
+});
+
+describe("staging route isolation", () => {
+  it("refuses a staging route that shares a production route under another spelling", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const productionRoute = reviewed
+      .filter((entry) => entry.environment === "Production" && !entry.template)
+      .flatMap((entry) => entry.file.routes ?? [])
+      .map((route) => route.pattern)
+      .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
+    expect(productionRoute).toBeDefined();
+    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+      const sharingRoute = reviewed.map((entry) =>
+        entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
+          ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
+          : entry,
+      );
+      expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
     }
   });
 });

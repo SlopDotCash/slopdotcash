@@ -1229,6 +1229,19 @@ const SIM_TIMEOUT_MS = 5000;
 
 let activeSimWorker: SimWorkerHandle | undefined;
 let simReqSeq = 0;
+let simWorkerHolders = 0;
+
+/** Keeps the simulation worker, which every studio in this process shares, for one studio; the last release closes it. */
+export function holdSimWorker(): () => Promise<void> {
+  simWorkerHolders++;
+  let held = true;
+  return async () => {
+    if (!held) return;
+    held = false;
+    simWorkerHolders--;
+    if (simWorkerHolders === 0) await closeSimWorker();
+  };
+}
 
 export async function closeSimWorker(): Promise<void> {
   simSpecGraphCache.clear();

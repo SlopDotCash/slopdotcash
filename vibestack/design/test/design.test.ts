@@ -75,6 +75,14 @@ test("a palette color, radius, size, blur, drop shadow and gradient each become 
   expect(contrast(tokens.color.light.primary, tokens.color.light["primary-foreground"])).toBeGreaterThanOrEqual(4.5)
 })
 
+test("a palette color named constructor without a dark value keeps its light one, in the CSS and the table", () => {
+  const next = parseTokens({ ...tokens, color: { light: { ...tokens.color.light, constructor: "oklch(0.5 0.1 200)" }, dark: tokens.color.dark } })
+  expect(tokensCss(next).match(/--constructor: [^;]+;/g)).toEqual(["--constructor: oklch(0.5 0.1 200);", "--constructor: oklch(0.5 0.1 200);"])
+  expect(tokensCss(next)).not.toContain("function Object")
+  const doc = syncDoc("<!-- tokens:start -->\n<!-- tokens:end -->\n", next)
+  expect(doc).toContain("| `constructor` | oklch(0.5 0.1 200) | — |")
+})
+
 test("a font size may carry its line height and letter spacing; weights, line heights, letter spacing, layers and the focus ring are scales", () => {
   for (const [path, value, problem] of [
     ["text.caption", { leading: "1rem" }, "text.caption.size: missing"],
