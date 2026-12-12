@@ -14189,7 +14189,7 @@
     },
     {
       "path": "spec/frontend/projectDrafts.md",
-      "sha256": "55145b7ab009385b0b7e64d68fcef0ab5880fb62b2e7fd41092e36a2381903aa",
+      "sha256": "86bcfcafe9eb55a9b1ea4fba7cfe9478046dac49e3a28139798f85aca32a8fb1",
       "module": "frontend__projectDrafts",
       "stories": [
         {
@@ -14198,7 +14198,7 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted",
-          "line": 130
+          "line": 131
         }
       ],
       "rules": [
@@ -14258,7 +14258,7 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted / An administrator's manifest draft is cleared only after its exact submitted text was accepted or on discard",
-          "line": 135,
+          "line": 136,
           "definitions": [
             "ManifestOutcome",
             "keptManifestDraft",
