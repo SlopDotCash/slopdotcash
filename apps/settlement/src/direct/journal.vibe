@@ -250,7 +250,7 @@ const laneOfLeg: ReadonlyArray<Lane> = ["Researcher", "Fee"]
 const retirementKinds: Readonly<Record<string, Retirement["kind"]>> = { "evm-nonce-retired": "EvmRetired", "consent-renewal": "SameRequest", "solana-expired": "SolanaRetired" }
 
 export function retirementOf(stored: StoredRetirement, generation: number): Retirement {
-  const kind = retirementKinds[stored.kind] ?? "Unverified"
+  const kind = Object.hasOwn(retirementKinds, stored.kind) ? retirementKinds[stored.kind] : "Unverified"
   return {
     kind,
     generation,
