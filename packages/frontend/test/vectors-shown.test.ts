@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { shown } from "../src/kernels/vectors.ts";
 
 describe("shown", () => {
-  it("distinguishes values JSON.stringify collides (spec/frontend/presentation.md, \"Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros\")", () => {
+  it('distinguishes values JSON.stringify collides (spec/frontend/presentation.md, "Story: Read exact amounts in their own asset")', () => {
     expect(shown(1n)).not.toBe(shown("1n"));
     expect(shown({ x: 1n })).not.toBe(shown({ x: "1n" }));
     expect(shown(Number.NaN)).not.toBe(shown(null));
