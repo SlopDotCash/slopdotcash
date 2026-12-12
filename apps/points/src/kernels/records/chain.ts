@@ -43,10 +43,14 @@ function ruleFits(revision: Revision): boolean {
   return rule === "slop-score-v1" || rule === "slop-score-v2" || rule === "github-merged-history-v1";
 }
 
+function amountFits(award: Award): boolean {
+  if (award.category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
+  return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
+}
+
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  const signed = award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
-  return signed && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return amountFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {

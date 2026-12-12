@@ -60,6 +60,7 @@ const MAINNET_MARKERS = [
   "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
 ] as const;
 
+const MAINNET_NETWORKS = new Set(["base-mainnet", "ethereum", "robinhood-mainnet", "solana-mainnet"]);
 const MAINNET_CHAIN_IDS = new Set(["1", "8453", "4663"]);
 const APPENDED_MIGRATION_PATTERN = /^(?:0[2-9][0-9]{2}|[1-9][0-9]{3})_[a-z0-9_]+\.sql$/u;
 const MAX_CONFIG_BYTES = 256 * 1024;
@@ -312,6 +313,13 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
   return configs;
 }
 
+function routeKey(pattern: string): string {
+  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
+  const slash = bare.indexOf("/");
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/\.$/u, "");
+  return slash === -1 ? host : `${host}${bare.slice(slash)}`;
+}
+
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
   return [
     `worker:${file.name}`,
@@ -326,7 +334,7 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
     ...(file.durable_objects?.bindings ?? []).flatMap((binding) =>
       binding.script_name ? [`worker:${binding.script_name}`] : [],
     ),
-    ...(file.routes ?? []).map((route) => `route:${route.pattern}`),
+    ...(file.routes ?? []).map((route) => `route:${routeKey(route.pattern)}`),
     ...(file.ratelimits ?? []).map((limit) => `ratelimit:${limit.namespace_id}`),
   ];
 }
@@ -349,6 +357,11 @@ function stagingViolation(entry: ReviewedConfig): string | undefined {
     texts.some((text) => text.includes(normalize(marker))),
   );
   if (mainnetMarker) return `${entry.path} references mainnet marker "${mainnetMarker}"`;
+  const mainnetNetwork = [vars.PAYMENT_NETWORK, vars.PAYMENT_NETWORKS]
+    .filter((value): value is string => value !== undefined)
+    .flatMap((value) => normalize(value).split(/[^a-z0-9-]+/u))
+    .find((token) => MAINNET_NETWORKS.has(token));
+  if (mainnetNetwork) return `${entry.path} references mainnet marker "${mainnetNetwork}"`;
   const mainnetChain = Object.entries(vars).find(
     ([key, value]) => key.endsWith("_CHAIN_ID") && MAINNET_CHAIN_IDS.has(String(Number(value.trim()))),
   );

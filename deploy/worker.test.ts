@@ -114,6 +114,21 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       "must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets",
     );
 
+    const productionRoute = reviewed
+      .filter((entry) => entry.environment === "Production" && !entry.template)
+      .flatMap((entry) => entry.file.routes ?? [])
+      .map((route) => route.pattern)
+      .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
+    expect(productionRoute).toBeDefined();
+    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+      const sharingRoute = reviewed.map((entry) =>
+        entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
+          ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
+          : entry,
+      );
+      expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
+    }
+
     expect(() =>
       assertSlopStageIsolation(stagingTarget, reviewed, {
         resourceIds: { WORKER: "slop-slopbot" },
@@ -222,6 +237,22 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
         ALCHEMY_STATE_STORE: "cloudflare",
       }),
     ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(describeSlopStateBackend(stagingTarget, {})).toEqual({ kind: "local" });
+    expect(
+      describeSlopStateBackend(prodTarget, {
+        CLOUDFLARE_ACCOUNT_ID: "acct-test",
+        ALCHEMY_STATE_STORE: " Cloudflare ",
+      }),
+    ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
+    expect(() =>
+      describeSlopStateBackend(stagingTarget, { ...r2Env, R2_STATE_SECRET_ACCESS_KEY: " " }),
+    ).toThrow(/R2_STATE_SECRET_ACCESS_KEY/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { R2_STATE_BUCKET: "slop-state" }),
+    ).toThrow(/CLOUDFLARE_ACCOUNT_ID/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { ALCHEMY_STATE_STORE: "r2" }),
+    ).toThrow(/ALCHEMY_STATE_STORE/);
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
 
@@ -380,6 +411,15 @@ describe("staging isolation for rate limits and signer stack", () => {
     expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
       'references mainnet marker "base-mainnet"',
     );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum" }))).toContain(
+      'references mainnet marker "ethereum"',
+    );
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORKS: '["ethereum"]' })),
+    ).toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum-sepolia" })) ?? "",
+    ).not.toContain('references mainnet marker "ethereum"');
     expect(
       findConfigIsolationIssue(
         stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),

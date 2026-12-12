@@ -324,6 +324,17 @@ class Writer {
 }
 
 function writeMessage(writer: Writer, message: Message): void {
+  const { header, accountKeys, instructions } = message;
+  const lookups = message.version === 0 ? message.lookups : [];
+  const total = lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length, accountKeys.length);
+  if (
+    accountKeys.length < header.requiredSignatures ||
+    header.readonlySigned > header.requiredSignatures ||
+    header.readonlyUnsigned > accountKeys.length - header.requiredSignatures ||
+    total > 256 ||
+    instructions.some((instruction) => instruction.programIndex >= accountKeys.length || instruction.accounts.some((index) => index >= total))
+  )
+    throw new Malformed<WireIssue>("notEncodable");
   if (message.version === 0) writer.byte(0x80);
   writer.byte(message.header.requiredSignatures);
   writer.byte(message.header.readonlySigned);
@@ -356,10 +367,13 @@ export function encodeMessage(message: Message): Uint8Array | undefined {
 
 /** @throws {never} */
 export function encodeTransaction(transaction: Transaction): Uint8Array | undefined {
-  return encodedBy((writer) => {
+  const encoded = encodedBy((writer) => {
+    if (transaction.signatures.length !== transaction.message.header.requiredSignatures)
+      throw new Malformed<WireIssue>("notEncodable");
     writer.list(transaction.signatures, (signature) => writer.fixed(signature, 64));
     writeMessage(writer, transaction.message);
   });
+  return encoded !== undefined && encoded.length <= MAX_TRANSACTION_BYTES ? encoded : undefined;
 }
 
 export type TokenIssue = "truncated" | "invalidOption" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension";

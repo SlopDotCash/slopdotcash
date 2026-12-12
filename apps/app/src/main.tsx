@@ -1,6 +1,6 @@
 // spec/app/index.md, "Story: Open a page by its address"; spec/app/index.md, "An old address opens the page that replaced it"; spec/frontend/navigation.md, "The browser remembers its requested page independently of authentication"
 import "@repo/design-system/fonts";
-import { ErrorBoundary, PageAccount, PrizeHeadOf, RegistryBootOf, RoutePage, pageRuntime } from "@repo/frontend/app";
+import { ErrorBoundary, noteArrivalSource, PageAccount, PrizeHeadOf, RegistryBootOf, RoutePage, pageRuntime } from "@repo/frontend/app";
 import { ManagedRuntime } from "effect";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,6 +9,7 @@ import { canonicalAddress, openingOf } from "./address.ts";
 import "./main.css";
 import { opened, routes } from "./routes.vibe";
 
+noteArrivalSource(location.search);
 const replaced = canonicalAddress(location.pathname, location.search, location.hash);
 if (replaced !== undefined) history.replaceState(history.state, "", replaced);
 document.head.querySelectorAll('link[rel="canonical"], meta[property="og:url"]').forEach((served) => served.remove());
