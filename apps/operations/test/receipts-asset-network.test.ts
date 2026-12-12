@@ -18,6 +18,13 @@ describe("receipt asset network", () => {
     expect(assetOf(project, "base-mainnet", token)).toEqual({ symbol: "TOK", stable: false });
   });
 
+  it("keeps the symbol when the record names this network in another spelling", () => {
+    for (const named of ["", "base-mainnet", "Base", " base "]) {
+      const project = { rewardAsset: { network: named, address: token, symbol: "TOK" } };
+      expect(assetOf(project, "base-mainnet", token)).toEqual({ symbol: "TOK", stable: false });
+    }
+  });
+
   it("keeps the address-only match for a legacy record without a network", () => {
     const project = { rewardAsset: { address: token, symbol: "TOK" } };
     expect(assetOf(project, "base-mainnet", token)).toEqual({ symbol: "TOK", stable: false });
