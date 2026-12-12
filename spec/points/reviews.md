@@ -147,8 +147,11 @@ This is the substance test of `src/lib/leaderboard.ts`
 states `APPROVED` and `CHANGES_REQUESTED` are decisions; a comment-only,
 dismissed or pending review is `non-decision`. A decision is substantive
 when its body, with HTML comments removed, the characters `#`, `*`, `_`,
-`>`, the backtick, `~`, `[`, `]`, `(`, `)`, `!` and `-` deleted and the ends
-trimmed, has at least 20 characters, or when it has an inline comment;
+`>`, the backtick, `~`, `[`, `]`, `(`, `)`, `!` and `-` and every
+`Default_Ignorable_Code_Point` (invisible format characters such as U+200B,
+U+2063, U+FE0F and the tag characters U+E0000 to U+E0FFF, including ZWNJ/ZWJ,
+whose joined letters still count) deleted and the ends trimmed, has at least
+20 characters, or when it has an inline comment;
 otherwise it is `insufficient-substance`. The adapter counts the characters
 and supplies the number.
 

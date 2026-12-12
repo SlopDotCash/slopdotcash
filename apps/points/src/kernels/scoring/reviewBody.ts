@@ -34,7 +34,19 @@ export const approvalScoringEndsAt = 1790812800000;
 /** @throws {never} */
 export function isStrippedMarkup(code: number): boolean {
   return code === 35 || code === 42 || code === 95 || code === 62 || code === 96 || code === 126 || code === 91
-    || code === 93 || code === 40 || code === 41 || code === 33 || code === 45;
+    || code === 93 || code === 40 || code === 41 || code === 33 || code === 45 || code === 173
+    || code === 847 || code === 1564 || (code >= 4447 && code <= 4448)
+    || (code >= 6068 && code <= 6069) || (code >= 6155 && code <= 6159)
+    || (code >= 8203 && code <= 8207) || (code >= 8234 && code <= 8238)
+    || (code >= 8288 && code <= 8303) || code === 12644 || (code >= 65024 && code <= 65039)
+    || code === 65279 || code === 65440 || (code >= 65520 && code <= 65528);
+}
+
+/** @throws {never} */
+export function isIgnorablePair(high: number, low: number): boolean {
+  return (high >= 56128 && high <= 56131 && low >= 56320 && low <= 57343)
+    || (high === 55343 && low >= 56480 && low <= 56483)
+    || (high === 55348 && low >= 56691 && low <= 56698);
 }
 
 /** @throws {never} */
@@ -81,8 +93,12 @@ export function withoutMarkup(text: string): string {
   let i = 0;
   while (i < text.length) {
     //@ invariant 0 <= i && i <= text.length
-    if (!isStrippedMarkup(text.charCodeAt(i))) out = out + text.slice(i, i + 1);
-    i = i + 1;
+    if (i + 1 < text.length && isIgnorablePair(text.charCodeAt(i), text.charCodeAt(i + 1))) {
+      i = i + 2;
+    } else {
+      if (!isStrippedMarkup(text.charCodeAt(i))) out = out + text.slice(i, i + 1);
+      i = i + 1;
+    }
   }
   return out;
 }
