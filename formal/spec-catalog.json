@@ -40556,7 +40556,7 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "abd03f825674fdea7d0a2a450bed87996d4568662d94bed7bb4bef30bc5fbd2b",
+      "sha256": "f67eb2ab4da0b6783434ee037f4aaf3b4e4ae179c01a11ed3582d0b58966af2a",
       "module": "slopbot__humanChecks",
       "stories": [
         {
@@ -40581,7 +40581,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision",
-          "line": 638
+          "line": 639
         }
       ],
       "rules": [
@@ -40818,12 +40818,13 @@
             "requesterHears",
             "checkerHears",
             "lawWindowNoticesReachTheirParty",
+            "alwaysNoNoticeBeforeRequest",
             "stepNoticesOnlyGrow"
           ]
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A dispute holds the fee within the 72-hour window, and Slopbot decides it only when the case is obvious and its reading is confident and recorded",
-          "line": 645,
+          "line": 646,
           "definitions": [
             "ObviousCase",
             "BotReading",
@@ -40848,7 +40849,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A moderator who is neither requester nor checker decides an escalated dispute once",
-          "line": 730,
+          "line": 731,
           "definitions": [
             "canResolveDispute",
             "resolveDispute",
@@ -40857,7 +40858,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution",
-          "line": 752,
+          "line": 753,
           "definitions": [
             "canSignResolution",
             "signResolution",
@@ -40891,7 +40892,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / Simulation samples exercise matching and mismatched chain events, wallets and readings",
-          "line": 855,
+          "line": 857,
           "definitions": [
             "validPkg",
             "pkgValues",
