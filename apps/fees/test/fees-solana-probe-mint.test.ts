@@ -1,5 +1,5 @@
 // spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { solanaProbeWorker } from "../src/programs/probeWorker.ts";
 
 interface ProbeRow {
@@ -7,8 +7,8 @@ interface ProbeRow {
   readonly mintVerified: boolean;
 }
 
-function workerWith(mintData: unknown) {
-  const fetchStub = async (_endpoint: string, init: { readonly body: string }) => {
+async function probe(mintData: unknown): Promise<ReadonlyArray<ProbeRow>> {
+  vi.stubGlobal("fetch", (_endpoint: string, init: { readonly body: string }) => {
     const method = (JSON.parse(init.body) as { readonly method: string }).method;
     const result =
       method === "getGenesisHash"
@@ -20,19 +20,15 @@ function workerWith(mintData: unknown) {
             : method === "getAccountInfo"
               ? { value: { owner: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", executable: false, data: mintData } }
               : 0;
-    return Response.json({ jsonrpc: "2.0", id: 1, result });
+    return Promise.resolve(Response.json({ jsonrpc: "2.0", id: 1, result }));
+  });
+  const worker = (await import(`data:text/javascript;base64,${btoa(solanaProbeWorker)}`)) as {
+    readonly default: { readonly fetch: (request: Request) => Promise<Response> };
   };
-  const build = new Function("fetch", solanaProbeWorker.replace("export default", "return")) as (
-    fetchImpl: typeof fetchStub,
-  ) => { fetch: (request: Request) => Promise<Response> };
-  return build(fetchStub);
-}
-
-async function probe(mintData: unknown): Promise<ReadonlyArray<ProbeRow>> {
-  const response = await workerWith(mintData).fetch(
+  const response = await worker.default.fetch(
     new Request("https://probe.example/probe", {
       method: "POST",
-      body: JSON.stringify({ candidate: "https://candidate.helius-rpc.com/?api-key=probe" }),
+      body: JSON.stringify({ candidate: "https://candidate.helius-rpc.com/?api-key=<redacted>" }),
     }),
   );
   expect(response.status).toBe(200);
