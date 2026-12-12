@@ -11,5 +11,6 @@ export * from "./humanChecks.vibe"
 export * from "./inbox.vibe"
 export * from "./queue.vibe"
 export { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "../../gen/slopbot__categories.ts"
+export { handsOn } from "../../gen/slopbot__humanChecks.ts"
 
 export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi, ...marketplaceApi, ...humanChecksApi]

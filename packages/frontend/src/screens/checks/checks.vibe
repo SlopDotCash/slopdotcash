@@ -1,0 +1,102 @@
+// spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "Only the checker's own signed-in browser session claims or delivers a check"; spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"; spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { type CheckerOptInState, getCheckerOptIn, updateCheckerOptIn } from "@repo/backend/client"
+import { type CheckList, type CheckView, type DepositTerms, type OpenCheckBody, claimCheck, decideDispute, deliverCheck, disputeReason, listChecks, openCheck, readCheck } from "@repo/slopbot/client"
+import type { PageRuntime } from "../../app/runtime.vibe"
+import { call } from "../../platform/api.vibe"
+import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
+import { connectEvm } from "../../wallets/core/evm.vibe"
+import { type CheckAction, type CheckChain, type CheckDeposit, depositCheck, sendCheckAction } from "../../wallets/checks/humanChecks.vibe"
+
+export type { CheckAction, CheckerOptInState, CheckList, CheckView, DepositTerms, OpenCheckBody }
+
+const limitBytes = 512 * 1024
+
+export const checksKey = (actor: string) => `human-checks:${actor}`
+export const checkKey = (actor: string, checkId: string) => `human-check:${actor}:${checkId}`
+export const optInKey = (actor: string) => `checker-opt-in:${actor}`
+
+function checksServices(page: PageRuntime) {
+  return Layer.provideMerge(walletChoiceServices, Layer.effectContext(page.contextEffect))
+}
+
+export type ChecksServices = Layer.Success<ReturnType<typeof checksServices>>
+
+function makeChecksRuntime(page: PageRuntime) {
+  return ManagedRuntime.make(checksServices(page))
+}
+
+export type ChecksRuntime = ReturnType<typeof makeChecksRuntime>
+
+const runtimes = new WeakMap<PageRuntime, ChecksRuntime>()
+
+export function checksRuntime(page: PageRuntime): ChecksRuntime {
+  const known = runtimes.get(page)
+  if (known !== undefined) return known
+  const made = makeChecksRuntime(page)
+  runtimes.set(page, made)
+  return made
+}
+
+export effect function loadChecks(actor: string) {
+  return try call(listChecks, {}, { limitBytes, expectedActor: actor })
+}
+
+export effect function loadCheck(actor: string, checkId: string) {
+  const read = call(readCheck, { params: { checkId } }, { limitBytes, expectedActor: actor }) catch (failure) => ({ failure })
+  if (!("failure" in read)) return read
+  if (read.failure._tag === "Refused" && read.failure.status === 404) return null
+  throw read.failure
+}
+
+export effect function requestCheck(actor: string, body: OpenCheckBody) {
+  return try call(openCheck, { body }, { limitBytes, expectedActor: actor })
+}
+
+export effect function claim(actor: string, checkId: string) {
+  return try call(claimCheck, { params: { checkId } }, { limitBytes, expectedActor: actor })
+}
+
+export effect function deliver(actor: string, checkId: string, verdict: string, notes: string, evidenceDigest: string, evidenceBytes: number) {
+  const evidence = evidenceDigest === "" ? {} : { evidenceDigest, evidenceBytes }
+  return try call(deliverCheck, { params: { checkId }, body: { verdict, notes, ...evidence } }, { limitBytes, expectedActor: actor })
+}
+
+export effect function deliverOnChain(actor: string, walletId: number, check: CheckView, verdict: string, notes: string, evidenceDigest: string, evidenceBytes: number) {
+  const answer = try deliver(actor, check.checkId, verdict, notes, evidenceDigest, evidenceBytes)
+  return try sendAction(walletId, check, check.depositId, { kind: "deliver", reportDigest: answer.reportDigest })
+}
+
+export effect function recordDisputeReason(actor: string, checkId: string, reason: string) {
+  return try call(disputeReason, { params: { checkId }, body: { reason } }, { limitBytes, expectedActor: actor })
+}
+
+export effect function decide(actor: string, checkId: string, uphold: boolean) {
+  return try call(decideDispute, { params: { checkId }, body: { uphold } }, { limitBytes, expectedActor: actor })
+}
+
+export effect function connectWallet(walletId: number) {
+  return (try connectEvm(walletId, false)).address
+}
+
+export effect function sendDeposit(walletId: number, check: CheckDeposit) {
+  const connection = try connectEvm(walletId, false)
+  return try depositCheck(connection, check, Effect.void)
+}
+
+export effect function sendAction(walletId: number, check: CheckChain, depositId: string, action: CheckAction) {
+  const connection = try connectEvm(walletId, false)
+  return try sendCheckAction(connection, check, depositId, action, Effect.void)
+}
+
+export effect function disputeOnChain(actor: string, walletId: number, check: CheckView, reason: string) {
+  const recorded = try recordDisputeReason(actor, check.checkId, reason)
+  return try sendAction(walletId, check, check.depositId, { kind: "dispute", reasonDigest: recorded.reasonDigest })
+}
+
+export effect function loadOptIn(actor: string) {
+  return try call(getCheckerOptIn, {}, { limitBytes, expectedActor: actor })
+}
+
+export effect function saveOptIn(actor: string, optedIn: boolean, kinds: ReadonlyArray<string>) {
+  return try call(updateCheckerOptIn, { body: optedIn ? { optedIn, kinds } : { optedIn } }, { limitBytes, expectedActor: actor })
+}

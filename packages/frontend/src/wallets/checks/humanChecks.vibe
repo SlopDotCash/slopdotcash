@@ -1,0 +1,93 @@
+// spec/contracts/humanCheckDeposits.md, "A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused"; spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"
+import { networkLabel } from "../../kernels/assetText.ts"
+import { type EvmConnection, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
+import { failureOf } from "../core/injected.ts"
+import { type Call, allowanceData, approveCall, hexQuantity, wordValue } from "../owner/evmCalls.ts"
+import { atomicSupported, batchReferenceOf, batchRefusedCode } from "../owner/evmEvidence.ts"
+import { type CheckAction, actionCall, depositCall, pausedData } from "./checkCalls.ts"
+
+export type { CheckAction }
+
+export error CheckWalletRefused { message: string }
+
+export interface CheckChain {
+  readonly network: string
+  readonly chainId: number
+  readonly contract: string
+}
+
+export interface CheckDeposit extends CheckChain {
+  readonly checkId: string
+  readonly token: string
+  readonly requesterWallet: string
+  readonly amountMinor: string
+  readonly shareBps: number
+}
+
+export type CheckDepositSent =
+  | { readonly kind: "deposit"; readonly hash: string }
+  | { readonly kind: "approval"; readonly hash: string }
+  | { readonly kind: "batch"; readonly reference: string }
+
+export const checkWalletMessages = {
+  notRequester: "Connect the wallet this request names.",
+  paused: "Deposits are paused on the check contract. Nothing was sent.",
+  invalid: "This check cannot be sent from here. Reload the page.",
+  invalidAnswer: "Your wallet returned an invalid token amount.",
+  batchRefused: "Your wallet could not send this as one request. Nothing was sent. Approve, then deposit.",
+  batchNoReference: "The wallet did not return a batch reference. Check wallet activity before another attempt.",
+} as const
+
+function refused(message: string) {
+  return new CheckWalletRefused({ message })
+}
+
+effect function enter(connection: EvmConnection, check: CheckChain) {
+  const chainId = try Effect.try({ try: () => BigInt(check.chainId), catch: () => refused(checkWalletMessages.invalid) })
+  const reach = try reachChain(connection, chainId)
+  if (reach !== "reached") throw refused(offChainMessage(reach, networkLabel(check.network), chainId))
+  try requireSelected(connection, chainId)
+  return chainId
+}
+
+effect function send<E>(connection: EvmConnection, chainId: bigint, call: Call, beforePrompt: void!E) {
+  const transaction = { from: connection.address, ...call }
+  try evmRequest(connection, "eth_estimateGas", [transaction])
+  return try sendTransaction(connection, chainId, transaction, beforePrompt)
+}
+
+effect function word(connection: EvmConnection, to: string, data: string) {
+  const value = wordValue(try evmRequest(connection, "eth_call", [{ to, data }, "latest"]))
+  if (value === undefined) throw refused(checkWalletMessages.invalidAnswer)
+  return value
+}
+
+export effect function depositCheck<E>(connection: EvmConnection, check: CheckDeposit, beforePrompt: void!E) {
+  if (connection.address.toLowerCase() !== check.requesterWallet.toLowerCase()) throw refused(checkWalletMessages.notRequester)
+  const amount = try Effect.try({ try: () => BigInt(check.amountMinor), catch: () => refused(checkWalletMessages.invalid) })
+  const deposit = depositCall(check.contract, check.checkId, amount, check.shareBps)
+  if (deposit === undefined) throw refused(checkWalletMessages.invalid)
+  const chainId = try enter(connection, check)
+  if ((try word(connection, check.contract, pausedData())) !== 0n) throw refused(checkWalletMessages.paused)
+  const allowance = try word(connection, check.token, allowanceData(connection.address, check.contract))
+  if (allowance >= amount) return { kind: "deposit", hash: try send(connection, chainId, deposit, beforePrompt) } satisfies CheckDepositSent
+  const terms = { vault: check.contract, asset: check.token, native: false }
+  const approvals = [...(allowance > 0n ? [approveCall(terms, 0n)] : []), approveCall(terms, amount)]
+  const capabilities: unknown = evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(chainId)]]) catch () => undefined
+  const [first] = approvals
+  if (!atomicSupported(capabilities, chainId) && first !== undefined) return { kind: "approval", hash: try send(connection, chainId, first, beforePrompt) } satisfies CheckDepositSent
+  try requireSelected(connection, chainId)
+  try beforePrompt
+  const result = try evmRequest(connection, "wallet_sendCalls", [{ version: "2.0.0", from: connection.address, chainId: hexQuantity(chainId), atomicRequired: true, calls: [...approvals, deposit] }],
+    (caught) => batchRefusedCode(failureOf(caught).code) ? refused(checkWalletMessages.batchRefused) : undefined)
+  const reference = batchReferenceOf(result)
+  if (reference === undefined) throw refused(checkWalletMessages.batchNoReference)
+  return { kind: "batch", reference } satisfies CheckDepositSent
+}
+
+export effect function sendCheckAction<E>(connection: EvmConnection, check: CheckChain, depositId: string, action: CheckAction, beforePrompt: void!E) {
+  const call = actionCall(check.contract, depositId, action)
+  if (call === undefined) throw refused(checkWalletMessages.invalid)
+  const chainId = try enter(connection, check)
+  return try send(connection, chainId, call, beforePrompt)
+}

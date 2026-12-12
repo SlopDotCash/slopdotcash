@@ -400,7 +400,10 @@ within 24 hours of assignment loses the check once the contract's `reopen`
 is finalized, and the request is offered again for 24 hours with the fee
 still held. A deposit left unassigned 48 hours after it opened may be
 returned whole to its requester by anyone (`expire`); the request stops being
-offered after its first 24 hours.
+offered after its first 24 hours. The record shows the deadline of the phase it
+waits in (`phaseDeadline`): the end of the offer while open, of the assignment
+window while claimed, of the delivery window while assigned, and of the dispute
+window once delivered; no other phase waits on a deadline.
 
 ```quint
 pure def canClaimCheck(c: HumanCheck, by: int, profile: CheckerProfile, channel: CO::SignInChannel): bool =
@@ -426,6 +429,14 @@ pure def lawAssignmentToAnotherWalletIsNotTheClaim(c: HumanCheck, wallet: str, e
   (canObserveAssigned(c, wallet, eventKey, finalized) and (c.phase != Claimed or wallet != c.checkerWallet)) implies
     (observeAssigned(c, wallet, eventKey, finalized).checker == 0
       and observeAssigned(c, wallet, eventKey, finalized).notices.includes(AssignmentNotMatched))
+pure def phaseDeadline(c: HumanCheck): int =
+  if (c.phase == Open) c.openedAt + claimExpirySeconds
+  else if (c.phase == Claimed) c.claimedAt + assignWindowSeconds
+  else if (c.phase == Assigned) c.assignedAt + deliveryWindowSeconds
+  else if (c.phase == Delivered) c.deliveredAt + disputeWindowSeconds
+  else 0
+pure def lawNoDeadlineOutsideWaitingPhases(c: HumanCheck): bool =
+  (c.phase != Open and c.phase != Claimed and c.phase != Assigned and c.phase != Delivered) implies phaseDeadline(c) == 0
 ```
 
 ### Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands

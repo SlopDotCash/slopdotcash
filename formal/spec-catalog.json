@@ -40519,7 +40519,7 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "0a6b0c8ba30355d17d6430fdb79a8d6cdd376bd4f9ea02fb3600cd279aeb9b1f",
+      "sha256": "4681b92e3a95885960f9f7691b4baa3252f754ed3e3ca335fe3f4e70048958df",
       "module": "slopbot__humanChecks",
       "stories": [
         {
@@ -40544,7 +40544,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision",
-          "line": 509
+          "line": 520
         }
       ],
       "rules": [
@@ -40699,12 +40699,14 @@
             "observeAssigned",
             "canObserveReopened",
             "observeReopened",
-            "lawAssignmentToAnotherWalletIsNotTheClaim"
+            "lawAssignmentToAnotherWalletIsNotTheClaim",
+            "phaseDeadline",
+            "lawNoDeadlineOutsideWaitingPhases"
           ]
         },
         {
           "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands",
-          "line": 431,
+          "line": 442,
           "definitions": [
             "canDeliverCheck",
             "deliverCheck",
@@ -40718,7 +40720,7 @@
         },
         {
           "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split",
-          "line": 471,
+          "line": 482,
           "definitions": [
             "releaseEscrow",
             "canObserveRevoked",
@@ -40734,7 +40736,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A dispute holds the fee within the 72-hour window, and Slopbot decides it only when the case is obvious and its reading is confident and recorded",
-          "line": 516,
+          "line": 527,
           "definitions": [
             "ObviousCase",
             "BotReading",
@@ -40751,7 +40753,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A moderator who is neither requester nor checker decides an escalated dispute once",
-          "line": 565,
+          "line": 576,
           "definitions": [
             "canResolveDispute",
             "resolveDispute",
@@ -40760,7 +40762,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution",
-          "line": 584,
+          "line": 595,
           "definitions": [
             "canSignResolution",
             "signResolution",
@@ -40792,7 +40794,7 @@
         },
         {
           "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / Simulation samples exercise matching and mismatched chain events, wallets and readings",
-          "line": 678,
+          "line": 689,
           "definitions": [
             "validPkg",
             "pkgValues",

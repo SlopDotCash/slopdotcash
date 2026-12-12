@@ -63,6 +63,7 @@ export schema CheckView {
   readonly network: string
   readonly chainId: number
   readonly contract: string
+  readonly token: string
   readonly amountMinor: string
   readonly shareBps: number
   readonly checkerMinor: string
@@ -77,10 +78,12 @@ export schema CheckView {
   readonly escalated: boolean
   readonly decision: CheckDecisionView | null
   readonly openedAt: string
+  readonly deadlineAt: string | null
   readonly updatedAt: string
 }
 
 export schema CheckList {
+  readonly taking: boolean
   readonly mine: ReadonlyArray<CheckView>
   readonly offered: ReadonlyArray<CheckView>
   readonly claimed: ReadonlyArray<CheckView>

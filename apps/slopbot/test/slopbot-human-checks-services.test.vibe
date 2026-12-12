@@ -381,7 +381,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         settled: "Released",
         report: { decided: 0, escalated: 1, skipped: 0 },
         again: { decided: 0, escalated: 0, skipped: 0 },
-        notices: [{ recipient_github_id: moderatorId, kind: "human_check_dispute_review", action_path: `/api/v1/human-checks/${check.checkId}` }],
+        notices: [{ recipient_github_id: moderatorId, kind: "human_check_dispute_review", action_path: `/checks?check=${check.checkId}` }],
         readings: [[0, "", ""]],
         byRequester: 409,
         byModerator: [200, false],
