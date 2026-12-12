@@ -114,6 +114,11 @@ function vars(bench: Bench, mode: string, key?: string, submissionKey?: string):
   }
 }
 
+effect function outcomeOf(given: HumanCheckResolverVars) {
+  const outcome = Effect.as(resolutionPass(given), "ran") catch effect (error) => { return error._tag }
+  return outcome
+}
+
 schema SendRow { readonly refund: number; readonly status: string }
 
 schema RefusalRow { readonly check_id: string }
@@ -191,12 +196,12 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const bench = try Chain
     const resolver = bench.resolver.toLowerCase()
     const binding = (poster: string) => JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster, feeWallet: "0x00000000000000000000000000000000000000f1", referralPoster: "0x000000000000000000000000000000000000beef", attester })
-    const outcome = (extra: Partial<HumanCheckResolverVars>, terms?: string) => Effect.as(resolutionPass({ ...vars(bench, "live", bench.resolverKey), ...extra, ...terms === undefined ? {} : { HUMAN_CHECKS_TERMS: terms } }), "ran") catch effect (error) => { return error._tag }
-    const distributionPoster = try outcome({ SLOP_DISTRIBUTION_BINDING: binding(resolver) })
-    const referralPoster = try outcome({ REFERRAL_POSTER_ADDRESS: resolver })
-    const asAttester = try outcome({}, JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase(), attester: resolver }))
-    const noAttester = try outcome({}, JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase() }))
-    const apart = Effect.as(resolutionPass({ ...vars(bench, "dry_run", bench.resolverKey), SLOP_DISTRIBUTION_BINDING: binding("0x00000000000000000000000000000000000000b1"), REFERRAL_POSTER_ADDRESS: "0x000000000000000000000000000000000000beef" }), "ran") catch effect (error) => { return error._tag }
+    const live = vars(bench, "live", bench.resolverKey)
+    const distributionPoster = try outcomeOf({ ...live, SLOP_DISTRIBUTION_BINDING: binding(resolver) })
+    const referralPoster = try outcomeOf({ ...live, REFERRAL_POSTER_ADDRESS: resolver })
+    const asAttester = try outcomeOf({ ...live, HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase(), attester: resolver }) })
+    const noAttester = try outcomeOf({ ...live, HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase() }) })
+    const apart = try outcomeOf({ ...vars(bench, "dry_run", bench.resolverKey), SLOP_DISTRIBUTION_BINDING: binding("0x00000000000000000000000000000000000000b1"), REFERRAL_POSTER_ADDRESS: "0x000000000000000000000000000000000000beef" })
     assert.deepStrictEqual({ distributionPoster, referralPoster, asAttester, noAttester, apart },
       { distributionPoster: "HumanCheckResolverRefused", referralPoster: "HumanCheckResolverRefused", asAttester: "HumanCheckResolverRefused", noAttester: "ConfigInvalid", apart: "ran" })
   })

@@ -148,13 +148,15 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
     }
     const unnamed = Object.fromEntries(Object.entries(testnet).filter(([name]) => name !== "attester"))
-    assert.deepStrictEqual({
-      mainnet: try refused(record),
-      testnet: try refused(testnet),
-      posterIsMainnetAttester: try refused({ ...record, poster: mainnetAttester }),
-      otherMainnetAttester: try refused({ ...record, attester: testnet.attester }),
-      posterIsTestnetAttester: try refused({ ...testnet, poster: testnet.attester }),
-      noAttester: try refused(unnamed),
-    }, { mainnet: false, testnet: false, posterIsMainnetAttester: true, otherMainnetAttester: true, posterIsTestnetAttester: true, noAttester: true })
+    provide webCrypto {
+      assert.deepStrictEqual({
+        mainnet: try refused(record),
+        testnet: try refused(testnet),
+        posterIsMainnetAttester: try refused({ ...record, poster: mainnetAttester }),
+        otherMainnetAttester: try refused({ ...record, attester: testnet.attester }),
+        posterIsTestnetAttester: try refused({ ...testnet, poster: testnet.attester }),
+        noAttester: try refused(unnamed),
+      }, { mainnet: false, testnet: false, posterIsMainnetAttester: true, otherMainnetAttester: true, posterIsTestnetAttester: true, noAttester: true })
+    }
   })
 })
