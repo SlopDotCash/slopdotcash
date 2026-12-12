@@ -164,7 +164,7 @@ const notQueued: DeliveryState = "NotQueued"
 
 effect function stateOf(text: string | null) {
   if (text === null) return notQueued
-  const state = deliveryStates[text]
+  const state = Object.hasOwn(deliveryStates, text) ? deliveryStates[text] : undefined
   if (state === undefined) throw new RowMismatch({ text: "notification outbox", issue: `unknown delivery state ${text}` })
   return state
 }
