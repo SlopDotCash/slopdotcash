@@ -3,6 +3,7 @@ import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { type Chain, EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { payoutFeeBasisPoints, unvaultedPoolFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import { MAINNETS } from "../../kernels/assetText.ts";
+import { normalizeWebsiteInput } from "../../kernels/projectLinks.ts";
 
 export const maxProjectIdLength = 43;
 export const maxProjectImageLength = 16_384;
@@ -150,7 +151,8 @@ function parsedUrl(value: string): URL | undefined {
 export function safeProposalHttpsUrl(value: string): boolean {
   if (value.length === 0 || value.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(value)) return false;
   const parsed = parsedUrl(value);
-  return parsed !== undefined && parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password && !parsed.hash;
+  if (parsed === undefined || parsed.hostname === "localhost" || parsed.hostname.endsWith(".localhost")) return false;
+  return normalizeWebsiteInput(value).ok;
 }
 
 /** @throws {never} */
