@@ -6,7 +6,7 @@ import { loadConfig, ownerConfigFor } from "../../config.ts";
 import { conformance, shelled } from "../../conform.ts";
 import { checkPolyglotToolchainExtras, checkTargetToolchains } from "../../doctor.ts";
 import { auditExternalServices } from "../../emulate/registry.ts";
-import { machineRules, vibestackConfig } from "../../eslint.ts";
+import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { lintPolyglotOwner } from "../../lint-polyglot.ts";
 import { readSpecs } from "../../parse.ts";
 import { computeStoryFingerprint, createQaFingerprintMemo, extractDirectImports } from "../../qa/cache.ts";
@@ -801,5 +801,29 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stackWarn?.status).toBe("warn");
     expect(stackWarn?.detail).toContain("fastapi");
     expect(stackWarn?.detail).toContain("flask");
+  });
+});
+
+describe("run264 barrel optional require", () => {
+  it("flags an optional require call that imports a barrel subpath", async () => {
+    const { ESLint } = await import("eslint");
+    const root = makeProject("vs-barrel-optional-", {
+      "package.json": JSON.stringify({ name: "optional-root", type: "module", private: true }),
+      "pnpm-workspace.yaml": 'packages: ["packages/*"]\n',
+      "packages/alpha/package.json": JSON.stringify({
+        name: "@scope/alpha",
+        type: "module",
+        exports: { ".": "./src/index.js", "./sub": "./src/sub.js" },
+      }),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: withWorkspaceBarrels([], { root }) as never,
+    });
+    const [res] = await lint.lintText('export const m = require?.("@scope/alpha/sub");\n', {
+      filePath: path.join(root, "src/load.js"),
+    });
+    expect(res!.messages.filter((m) => m.ruleId === "barrel/no-subpath-imports")).toHaveLength(1);
   });
 });

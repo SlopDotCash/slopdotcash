@@ -641,11 +641,10 @@ function memberPropName(node: AstNode): string | undefined {
 }
 
 function isModuleCall(node: AstNode): boolean {
-  if (node.optional) return false
   const callee = node.callee as AstNode | undefined
   if (!callee) return false
   if (callee.type === "Identifier" && callee.name === "require") return true
-  if (callee.type !== "MemberExpression" || callee.optional) return false
+  if (callee.type !== "MemberExpression") return false
   if (memberPropName(callee) !== "resolve") return false
   const obj = callee.object as AstNode | undefined
   if (!obj) return false
