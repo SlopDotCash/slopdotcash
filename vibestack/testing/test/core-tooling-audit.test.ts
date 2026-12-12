@@ -61,6 +61,18 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts numeric values under secret keys and flags them in findSecrets", () => {
+    const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.password).toBe("[REDACTED]");
+    expect(scrubbed.credentials.pin).toBe("[REDACTED]");
+    expect(scrubbed.password_digits).toEqual(["[REDACTED]", "[REDACTED]", "[REDACTED]", "[REDACTED]"]);
+    expect(scrubbed.token_count).toBe(42);
+    expect(scrubbed.auth).toBe(true);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(3);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
+
   it("redacts relative URL_LIKE_KEY values without leading slash and mixed benign URLs with inline secret params", () => {
     const payload = {
       callback_url: "oauth/callback?access_token=tok_secret_12345&state=ok",
