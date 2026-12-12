@@ -992,11 +992,11 @@ function matchCompiledArtifact(
   return undefined;
 }
 
-/** Parse standard `cargo test` text output (`test <name> ... ok|FAILED|ignored`) into QA assertions. */
+/** Parse standard `cargo test` text output (`test <name> ... ok|FAILED|ignored`, including Doc-tests lines) into QA assertions. */
 export function parseCargoTestOutput(stdout: string, stderr = ""): QaAssertionResult[] {
   const failureDetails = new Map<string, string>();
   const combined = `${stdout}\n${stderr}`;
-  const detailRe = /^---- (\S+) stdout ----\r?\n([\s\S]*?)(?=^---- \S+ stdout ----|^failures:|^test result:|(?![\s\S]))/gm;
+  const detailRe = /^---- (.+?) stdout ----\r?\n([\s\S]*?)(?=^---- .+? stdout ----|^failures:|^test result:|(?![\s\S]))/gm;
   for (const match of combined.matchAll(detailRe)) {
     const name = match[1]!;
     const body = match[2]!.trim();
@@ -1004,11 +1004,15 @@ export function parseCargoTestOutput(stdout: string, stderr = ""): QaAssertionRe
   }
 
   const assertions: QaAssertionResult[] = [];
-  const lineRe = /^test\s+([A-Za-z0-9_:$<>-]+)\s+\.\.\.\s+(ok|FAILED|ignored)\b/gm;
+  // Doc-tests are named `<file> - <item> (line <n>)` (item omitted for crate-level
+  // examples); unit and integration names are single tokens, raw identifiers and
+  // non-ASCII identifiers included.
+  const lineRe = /^test\s+(.+? - (?:\S+ )?\(line \d+\)|\S+)\s+\.\.\.\s+(ok|FAILED|ignored)\b/gm;
   for (const match of stdout.matchAll(lineRe)) {
     const fullName = match[1]!;
     const rawStatus = match[2]!;
-    const title = fullName.split("::").at(-1) ?? fullName;
+    const doctestItem = / - (\S+) \(line \d+\)$/.exec(fullName)?.[1];
+    const title = (doctestItem ?? fullName).split("::").at(-1) ?? fullName;
     const status: "passed" | "failed" | "skipped" =
       rawStatus === "ok" ? "passed" : rawStatus === "ignored" ? "skipped" : "failed";
     const detail = failureDetails.get(fullName);
