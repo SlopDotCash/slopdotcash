@@ -205,10 +205,7 @@ export const aNewVaultFundedAndThenWithdrawnShowsTheWithdrawal = vectors<readonl
   [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 50_000_000n], { display: "PointsOnly", period: december }],
 ], ([first, free, withdrawn]) => shownFunding(spentVaultOf(first, free, withdrawn)));
 
-export const payingVaultFreeMinorCanonicalisesUppercaseEvmPrefix = vectors<
-  readonly [ReadonlyArray<string>, ReadonlyArray<string>],
-  string
->(
+export const payingVaultFreeMinorCanonicalisesUppercaseEvmPrefix = vectors<readonly [ReadonlyArray<string>, ReadonlyArray<string>], string>(
   [
     [[VAULT.replace("0x", "0X")], [VAULT.toLowerCase()]], "10"],
     [[VAULT, VAULT.replace("0x", "0X")], [VAULT.toLowerCase(), VAULT.replace("0x", "0X")]], "10"],
