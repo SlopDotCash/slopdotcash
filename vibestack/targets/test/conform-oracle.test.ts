@@ -389,6 +389,28 @@ export function parseEvent(event) {
     const found = shelled(root);
     expect([...found].sort()).toEqual(["alpha", "beta", "gamma"]);
   });
+
+  it("shelled() detects Python gen imports in parenthesized and continued lists", () => {
+    const root = makeTempDir("vibestack-shelled-py-");
+    writeTree(root, {
+      "src/service.py": [
+        "from gen import (",
+        "    counter_machine as counter,  # the shell",
+        "    chat,",
+        ")",
+        "from gen import ledger, \\",
+        "    vault",
+        "from gen import journal; import os",
+        "from gen import *",
+        "from gen import (",
+        "    kinds_only_kinds,",
+        "    _conformance,",
+        ")",
+        "",
+      ].join("\n"),
+    });
+    expect([...shelled(root)].sort()).toEqual(["chat", "counter", "journal", "ledger", "vault"]);
+  });
 });
 
 describe("Ephemeral .spec-cache/oracle/", () => {
