@@ -105,7 +105,6 @@ const CAPACITOR_ORIGIN = /^(?:capacitor|ionic):\/\/localhost(?::\d+)?$/;
 
 const VIBE_EXT = /\.vibex?(?:\.jsx)?$/;
 const VIBE_MODULE_OUTPUT = /^(.+\.vibex?)\.[^./\\]+\.jsx?$/;
-const WATCHED_SCRIPT = /\.[cm]?[jt]sx?$/;
 const CONFIG_JSON = /(?:^|\/)(?:(?:ts|js|vibe\.)config(?:\.[^/]+)?|package)\.json$/;
 const NON_VIBE_FILE = /\.(?:css|scss|sass|less|md|dfy|jsonl|svg|png|jpe?g|gif|webp|ico|woff2?|ttf)$/i;
 const IGNORED_JSON = /(?:^|\/)(?:tokens|lock|catalog|manifest|serving|state)\.json$/;
