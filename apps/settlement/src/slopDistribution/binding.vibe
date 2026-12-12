@@ -3,7 +3,7 @@ import { ConfigInvalid } from "@repo/platform/config"
 import type { Hex } from "@repo/platform/chain/evm"
 import type { Binding } from "../../gen/fees__distributionFilings.ts"
 import type { Watcher } from "../../gen/settlement__slopDistribution.ts"
-import { validBinding } from "../../gen/fees__distributionFilings.effect.vibe"
+import { disputeResolverFor, validBinding } from "../../gen/fees__distributionFilings.effect.vibe"
 import { toAmount } from "../kernels/amounts.ts"
 import { type Deployment, type NetworkKey, wide } from "../referrals/distributor.vibe"
 import { ROBINHOOD_MAINNET_CHAIN_ID, ROBINHOOD_TESTNET_CHAIN_ID } from "../referrals/posterLimits.ts"
@@ -20,6 +20,7 @@ schema BindingRecord {
   readonly poster: string
   readonly feeWallet: string
   readonly referralPoster: string
+  readonly attester: string
 }
 
 export interface Bound {
@@ -53,7 +54,7 @@ export effect function decodeBinding(text: string | undefined) {
   if ((text ?? "").trim() === "") return undefined
   const parsed = try Effect.try({ try: () => JSON.parse(text ?? "") as unknown, catch: () => invalid("is not a JSON binding record") })
   const record = Schema.decodeUnknownEffect(BindingRecord)(parsed) catch effect () => { throw invalid("is not a distributor binding record") }
-  const addresses = [record.distributor, record.token, record.owner, record.poster, record.feeWallet, record.referralPoster]
+  const addresses = [record.distributor, record.token, record.owner, record.poster, record.feeWallet, record.referralPoster, record.attester]
   if (!addresses.every((value) => address.test(value)) || !digest.test(record.codeHash)) throw invalid("must name lowercase addresses and a 32-byte code hash")
   if (!Number.isSafeInteger(record.deployBlock) || !Number.isSafeInteger(record.codeHashBlock) || !Number.isInteger(record.tokenDecimals) || record.tokenDecimals < 0 || record.tokenDecimals > 36) throw invalid("has a block or decimals out of range")
   let unit = 1n
@@ -71,8 +72,10 @@ export effect function decodeBinding(text: string | undefined) {
     poster: record.poster,
     feeWallet: record.feeWallet,
     referralPoster: record.referralPoster,
+    attester: record.attester,
+    disputeResolver: disputeResolverFor(mainnet ? "RobinhoodMainnet" : "RobinhoodTestnet"),
   }
-  if (!validBinding(binding) || binding.distributor === "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") throw invalid("must be a second distributor with its own poster, apart from the referral program and the fee wallet")
+  if (!validBinding(binding) || binding.distributor === "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") throw invalid("must be a second distributor with its own poster, apart from the referral program, the fee wallet, the identity attester and the human-check dispute resolver")
   return {
     binding,
     networkKey: record.network,

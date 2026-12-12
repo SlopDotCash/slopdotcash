@@ -177,7 +177,8 @@ alias only.
     dispute by the generic private email notice with a secure Inbox link. A
     decision Slopbot makes alone records no strike. The Worker refuses the
     key unless its address is the resolver the terms name and differs from
-    the submission-fee resolver and both fee wallets, and the contract owner
+    the submission-fee resolver, both fee wallets, the identity attester and
+    the distribution and referral root posters, and the contract owner
     can replace it, which lets the owner decide a stuck dispute within the
     same two outcomes. The contract is deployed with deposits paused;
     unpausing is the owner's activation, and `HUMAN_CHECKS_MODE` is `off` in
@@ -193,8 +194,8 @@ alias only.
     instance's reviewed pre-refactor bytecode, runtime code hash
     `0xefde415000d56976d6320dc6efd6d1c262eb7a8bcd83e247b708fa11173c10e4`.
     The immutables are the same; the source differs. It is separate from the
-    referral poster, the fee-wallet key, the identity attester and the
-    distributor owner, holds no tokens and transfers none, and never voids,
+    referral poster, the fee-wallet key, the identity attester, the
+    human-check dispute resolver and the distributor owner, holds no tokens and transfers none, and never voids,
     pauses, rescues, changes roles or posts to the referral distributor.
     Members claim their own SLOP immediately after a root is posted. The
     owner can void the latest root only before its first claim; paid SLOP

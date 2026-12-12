@@ -81,7 +81,7 @@ type Funding = { mode: R::Mode, environment: R::Environment, binding: DF::Bindin
   current: FundingSend, sends: List[FundingSend], decisions: List[FundingDecision], txs: List[int] }
 pure val noFundingSend: FundingSend = { tx: 0, root: 0, amount: M::zero, phase: B::NoSend }
 pure val unbound: DF::Binding = { distributor: "", network: RF::RobinhoodTestnet, deployBlock: 0, codeHash: "", codeHashBlock: 0,
-  token: "", tokenUnit: M::zero, owner: "", poster: "", feeWallet: "", referralPoster: "" }
+  token: "", tokenUnit: M::zero, owner: "", poster: "", feeWallet: "", referralPoster: "", attester: "", disputeResolver: "" }
 pure val initial: Funding = { mode: R::Off, environment: R::Production, binding: unbound, bound: false, watched: false, activated: false,
   current: noFundingSend, sends: List(), decisions: List(), txs: List() }
 pure def openFunding(s: FundingSend): bool = s.phase == B::Submitted or s.phase == B::Unknown
@@ -221,7 +221,8 @@ These sets bound simulation only.
 
 ```quint
 pure val bindingSample: DF::Binding = { distributor: "distributor", network: RF::RobinhoodTestnet, deployBlock: 5, codeHash: "code",
-  codeHashBlock: 5, token: "test-token", tokenUnit: List(10), owner: "owner", poster: "poster", feeWallet: "fees", referralPoster: "referral-poster" }
+  codeHashBlock: 5, token: "test-token", tokenUnit: List(10), owner: "owner", poster: "poster", feeWallet: "fees", referralPoster: "referral-poster",
+  attester: "attester", disputeResolver: DF::disputeResolverFor(RF::RobinhoodTestnet) }
 pure val viewSample: DistributorView = { address: "distributor", codeHash: "code", token: "test-token", owner: "owner", poster: "poster",
   paused: false, balance: List(2), claimed: List(1), finalizedBlock: 6 }
 pure val requestSample: FundingRequest = { tx: 7, root: 1, rootTotal: List(8), filedTotal: List(8), share: List(9), view: viewSample,

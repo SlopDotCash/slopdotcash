@@ -112,7 +112,7 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
 
   it.effect(`The distribution mode is off, dry run or live: staging stays off, and live needs production, the recorded binding and the owner's activation evidence (spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet")`, () => effect {
     provide webCrypto {
-      const binding = JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead" })
+      const binding = JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead", attester: "0x000000000000000000000000000000000000a77e" })
       const refused = (vars: Readonly<Record<string, string>>, environment: "Production" | "Staging") => effect {
         const exit = try Effect.exit(decodeDistribution(vars, environment))
         return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
@@ -137,5 +137,24 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       assert.strictEqual(live.mode, "Live")
       assert.isTrue(live.funding.activated && live.funding.watched)
     }
+  })
+
+  it.effect(`A binding whose poster is the identity attester, or that names no attester or another mainnet attester, is refused (spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet")`, () => effect {
+    const mainnetAttester = "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70"
+    const record = { distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-mainnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster: "0x00000000000000000000000000000000000000b1", feeWallet: "0x8f77c37d8650776bfe73c9b12b15209ee15d9b86", referralPoster: "0x000000000000000000000000000000000000dead", attester: mainnetAttester }
+    const testnet = { ...record, network: "robinhood-testnet", token: "0x00000000000000000000000000000000000000c1", attester: "0x000000000000000000000000000000000000a77e" }
+    const refused = (binding: object) => effect {
+      const exit = try Effect.exit(decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: JSON.stringify(binding) }, "Production"))
+      return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
+    }
+    const unnamed = Object.fromEntries(Object.entries(testnet).filter(([name]) => name !== "attester"))
+    assert.deepStrictEqual({
+      mainnet: try refused(record),
+      testnet: try refused(testnet),
+      posterIsMainnetAttester: try refused({ ...record, poster: mainnetAttester }),
+      otherMainnetAttester: try refused({ ...record, attester: testnet.attester }),
+      posterIsTestnetAttester: try refused({ ...testnet, poster: testnet.attester }),
+      noAttester: try refused(unnamed),
+    }, { mainnet: false, testnet: false, posterIsMainnetAttester: true, otherMainnetAttester: true, posterIsTestnetAttester: true, noAttester: true })
   })
 })

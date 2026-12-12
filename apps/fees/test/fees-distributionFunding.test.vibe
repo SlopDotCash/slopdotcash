@@ -89,7 +89,7 @@ const Started = Layer.effect(Bench, effect {
 })
 
 function bindingOf(chain: Chain, codeHash: Hex) {
-  return JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deployBlock), codeHash, codeHashBlock: Number(chain.deployBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner, poster: chain.poster, feeWallet: chain.feeWallet, referralPoster })
+  return JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deployBlock), codeHash, codeHashBlock: Number(chain.deployBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner, poster: chain.poster, feeWallet: chain.feeWallet, referralPoster, attester: "0x000000000000000000000000000000000000a77e" })
 }
 
 schema SendRow { readonly tree_id: number; readonly amount_base: string; readonly phase: string; readonly transferred_base: string | null }
@@ -203,7 +203,7 @@ const LiveStarted = Layer.effect(LiveBench, effect {
 })
 
 function liveBindingOf(live: LiveChain) {
-  return JSON.stringify({ distributor: live.distributor, network: "robinhood-mainnet", deployBlock: Number(live.deployBlock), codeHash: live.codeHash, codeHashBlock: Number(live.deployBlock), token: slopToken, tokenDecimals: 18, owner: live.owner, poster: live.poster, feeWallet: live.feeWallet, referralPoster })
+  return JSON.stringify({ distributor: live.distributor, network: "robinhood-mainnet", deployBlock: Number(live.deployBlock), codeHash: live.codeHash, codeHashBlock: Number(live.deployBlock), token: slopToken, tokenDecimals: 18, owner: live.owner, poster: live.poster, feeWallet: live.feeWallet, referralPoster, attester: "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70" })
 }
 
 function signerOf(live: LiveChain, distribution: DistributionSigning | undefined) {
