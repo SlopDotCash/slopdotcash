@@ -460,7 +460,8 @@ export effect function decodeJournal(instance: Instance, names: Names, [locks, c
   for (const [index, carrier] of carriers.entries()) {
     const label = `fee journal row ${carrier.id}`
     const approvalOnly = carrier.tx_id === null && carrier.approval_tx_id !== null
-    const state = approvalOnly && carrier.mode === "live" && carrier.state === "pending" ? "Submitted" : stateOf[carrier.state]
+    const state = approvalOnly && carrier.mode === "live" && carrier.state === "pending" ? "Submitted" : Object.hasOwn(stateOf, carrier.state) ? stateOf[carrier.state] : undefined
+    if (state === undefined) throw new RowMismatch({ text: label, issue: `state ${carrier.state} is not one the journal holds` })
     const reason = reasonOf(state, carrier.reason)
     if (reason === undefined) throw new RowMismatch({ text: label, issue: `reason ${carrier.reason ?? "missing"} does not fit state ${carrier.state}` })
     const later = replacements.filter((entry) => entry.conversion_id === carrier.id)

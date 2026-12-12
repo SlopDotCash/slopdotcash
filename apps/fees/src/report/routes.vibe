@@ -86,8 +86,8 @@ effect function limbs(text: string | null, label: string) {
 
 effect function recordOf(row: Row) {
   const label = `fee report row ${row.id}`
-  const kind = recordKinds[row.kind]
-  const state = recordStates[row.state]
+  const kind = Object.hasOwn(recordKinds, row.kind) ? recordKinds[row.kind] : undefined
+  const state = Object.hasOwn(recordStates, row.state) ? recordStates[row.state] : undefined
   const network = networkNamed(row.network)
   if (kind === undefined || state === undefined || network === undefined) throw new RowMismatch({ text: label, issue: "kind, state or network is not one the journal holds" })
   const signedBytes = Schema.decodeUnknownEffect(Schemas.SecretSignedBytes)("") catch effect () => {
