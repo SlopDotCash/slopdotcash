@@ -33,7 +33,7 @@ const privateHeaders = { "cache-control": cacheControl(updateRecruitingOptIn.cac
 const publicHeaders = { "cache-control": cacheControl(listRecruitingDirectory.cache) }
 
 const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
-const languagePattern = /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u
+const languagePattern = /^(?=[\s\S]{1,32}$)(?:\.?[\p{L}\p{N}])[\p{L}\p{M}\p{N} .+#/&'’()*:_-]*$/u
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
 const dailyIntroLimit = 10
 

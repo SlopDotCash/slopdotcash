@@ -18,8 +18,9 @@ A member's email address is typed as `SecretEmail` with no declassification
 path: nothing in the recruiting directory, profile status, or introduction flow
 may ever read, derive from, or return it. Opt-in starts `false`. Only the
 member with an open, public account may turn opt-in on (with bounded languages
-and projects) or off. Closing the account turns opt-in off and removes the
-member from the directory. Every change records an append-only audit entry.
+and projects) or off. A language name is at most 32 characters and may use
+the punctuation real names use, as in `.NET`, `F*` and `Cap'n Proto`.
+Closing the account turns opt-in off and removes the member from the directory. Every change records an append-only audit entry.
 
 ```quint
 type SecretEmail = str

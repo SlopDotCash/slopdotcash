@@ -3409,7 +3409,7 @@
     },
     {
       "path": "spec/backend/recruitingOptIn.md",
-      "sha256": "9f3472f6e5f0b6920592d0df3f1c1e9ef5ed956f2b4ed31344378a51bb8de665",
+      "sha256": "e716cab60e81c8f5035c1140706fd1263f5e4aab67deb434ccd02302eebeedb4",
       "module": "backend__recruitingOptIn",
       "stories": [
         {
@@ -3418,7 +3418,7 @@
         },
         {
           "heading": "Story: Request an employer introduction strictly via Slop Inbox",
-          "line": 102
+          "line": 103
         }
       ],
       "rules": [
@@ -3458,7 +3458,7 @@
         },
         {
           "heading": "Story: Request an employer introduction strictly via Slop Inbox / Introductions reach only opted-in open contributors through Slop Inbox with zero emails",
-          "line": 108,
+          "line": 109,
           "definitions": [
             "mayReceiveIntro",
             "canRequestIntroduction",
