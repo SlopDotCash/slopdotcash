@@ -37,9 +37,10 @@ Types and proofs start once every model is valid, and run while the simulations 
 
 `check` reads every `spec/**/*.md`, including child directories. A spec may
 link to another with `[Payments](./payments/)` or
-`[Currency](../shared/currency.md)`. Links organize the spec; Quint imports bring
-in definitions. An empty index or one containing only navigation links is
-valid.
+`[Currency](../shared/currency.md)`, or by reference, as Markdown reads it:
+`[Payments][pay]` with `[pay]: ./payments/` defined in the prose. Links organize
+the spec; Quint imports bring in definitions. An empty index or one containing
+only navigation links is valid.
 
 The generated module name is
 the path relative to `spec/`, without `.md` or a trailing `/index`, with

@@ -99,6 +99,50 @@ export function parseSpec(root: string, file: string, text = fs.readFileSync(loc
   return parseSpecInternal(root, file, text, specDir, false);
 }
 
+/**
+ * The spec links a spec's prose makes, inline (`[Payments](./payments/)`) or by reference, as Markdown reads them:
+ * full (`[Payments][pay]`), collapsed (`[Payments][]`) and shortcut (`[pay]`) forms against a definition
+ * (`[pay]: ./payments/`) anywhere in the prose, a label matched without case or runs of space, the first definition
+ * of a label winning, and a definition's destination in angle brackets, bare, or on the line after its label. A
+ * reference with no definition, an image, and a footnote definition are not links here, as an inline image is not.
+ * Only a target that could name a spec is a reference: an outside address, an anchor, or a file of another kind is
+ * prose. Headings are prose for this: a link in a story or rule heading is followed like any other.
+ */
+function referencesOf(lines: { text: string; line: number }[]): SpecReference[] {
+  const labelOf = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase();
+  const definitions = new Map<string, string>();
+  const definition = /^ {0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)*\[((?:\\.|[^\]\\])+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))?/;
+  lines.forEach(({ text, line }, i) => {
+    const found = definition.exec(text);
+    if (!found || found[1].startsWith("^")) return;
+    let target = found[2] ?? found[3];
+    if (target === undefined) {
+      const next = lines[i + 1];
+      if (!next || next.line !== line + 1) return;
+      target = /^\s*(?:<([^>\n]+)>|(\S+))/.exec(next.text)?.slice(1).find(Boolean);
+    }
+    if (target !== undefined && !definitions.has(labelOf(found[1]))) definitions.set(labelOf(found[1]), target);
+  });
+  const references: SpecReference[] = [];
+  const keep = (target: string, line: number) => {
+    if (!/^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target) && (target.endsWith("/") || /\.md(?:[?#]|$)/.test(target) || !path.posix.extname(target)))
+      references.push({ target, line });
+  };
+  for (const { text, line } of lines) {
+    const prose = text.replace(/(`+).*?\1/g, "");
+    for (const link of prose.matchAll(/(?<!!)\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)/g)) keep(link[1] ?? link[2], line);
+    for (const link of prose.matchAll(/(?<![!\]\\])\[([^\]]*)\]\[([^\]]*)\]/g)) {
+      const target = definitions.get(labelOf(link[2] || link[1]));
+      if (target !== undefined) keep(target, line);
+    }
+    for (const link of prose.matchAll(/(?<![!\]\\])\[([^\]]+)\](?![\[(:])/g)) {
+      const target = definitions.get(labelOf(link[1]));
+      if (target !== undefined) keep(target, line);
+    }
+  }
+  return references;
+}
+
 function parseSpecInternal(root: string, file: string, text = fs.readFileSync(located(root, file), "utf8"), specDir = "spec", deferFinish = false): Spec {
   const name = specName(file, specDir);
   const rules: Rule[] = [];
@@ -108,6 +152,7 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
   const qnt: string[] = [];
   const written: boolean[] = [];
   const references: SpecReference[] = [];
+  const proseLines: { text: string; line: number }[] = [];
   let preamble = "";
   let story: Story | undefined;
   let rule: Rule | undefined;
@@ -139,6 +184,7 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
   };
   // Quint and Markdown may not agree on where a line ends at an odd line break, and prose could then end a comment early.
   scanSpec(plainText(file, text)).forEach(({ text, kind }, i) => {
+    if (kind === "prose" || kind === "story" || kind === "rule") proseLines.push({ text, line: i + 1 });
     if (!story && !rule && kind !== "story" && kind !== "rule") preamble += text + "\n";
     if (kind === "quint") {
       block += text + "\n";
@@ -171,19 +217,12 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
       ruleKeys.add(rule.key);
       rules.push(rule);
     } else if (kind === "prose" || kind === "fenced") {
-      if (kind === "prose") {
-        const prose = text.replace(/(`+).*?\1/g, "");
-        for (const link of prose.matchAll(/(?<!!)\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\)/g)) {
-          const target = link[1] ?? link[2];
-          if (!/^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(target) && (target.endsWith("/") || /\.md(?:[?#]|$)/.test(target) || !path.posix.extname(target)))
-            references.push({ target, line: i + 1 });
-        }
-      }
       if (rule) rule.prose += text + "\n";
       else if (story) story.prose += text + "\n";
     }
     qnt.push(i === 0 ? `module ${name} { // ${text}` : text ? `// ${text}` : "");
   });
+  references.push(...referencesOf(proseLines));
   if (quint) {
     const scanned = scan(block);
     if (scanned.mode) throw new Error(`${file}: a quint block is never closed, and a comment or string in it is still open`);
