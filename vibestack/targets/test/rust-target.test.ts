@@ -975,3 +975,11 @@ fn parity_runtime_and_conformance() {
     }
   }, 90_000);
 });
+
+describe("ensureClippyConfDir quoted keys", () => {
+  it("respects a quoted allow-in-tests key set to false instead of appending a duplicate", () => {
+    const root = makeTempDir("vs-clippy-quoted-");
+    fs.writeFileSync(path.join(root, "clippy.toml"), '"allow-unwrap-in-tests" = false\n', "utf8");
+    expect(ensureClippyConfDir(root, root)).toBeUndefined();
+  });
+});
