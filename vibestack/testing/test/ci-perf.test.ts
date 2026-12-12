@@ -10,7 +10,7 @@ import { isFreshDist, resolveViteServeCommand } from "../../explore.ts";
 import { stampsMatchRestored } from "../../installed.ts";
 import type { Spec } from "../../parse.ts";
 import { resolvePrefix } from "../../remote-cache.ts";
-import { parseStamps, runtimeToolchainFrom, sameParsed } from "../../toolchain.ts";
+import { cacheCredentials, parseStamps, runtimeToolchainFrom, sameParsed } from "../../toolchain.ts";
 import {
   hasCompleteTestReceipt,
   packageRunsFormalTools,
@@ -290,6 +290,17 @@ describe("U6: runtime toolchain split and narrowed formal tool detection", () =>
 
     fs.writeFileSync(path.join(dir, "src", "formal.ts"), 'import { check } from "vibestack/formal";\nexport const c = check;\n');
     expect(packageRunsFormalTools(dir, "tests")).toBe(true);
+  });
+});
+
+describe("cacheCredentials api url spelling", () => {
+  it("applies the stored token when the declared api url only differs by a trailing slash", () => {
+    const credentials = { apiUrl: "https://cache.example", writeToken: "tok" };
+    expect(cacheCredentials({}, ["build"], "https://cache.example/", credentials)).toEqual({
+      TURBO_API: "https://cache.example",
+      TURBO_TOKEN: "tok",
+    });
+    expect(cacheCredentials({}, ["build"], "https://other.example/", credentials)).toEqual({});
   });
 });
 
