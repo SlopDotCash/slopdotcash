@@ -4,11 +4,17 @@ export default {
     if (request.method === "GET" && url.pathname === "/list") {
       const prefix = url.searchParams.get("prefix") ?? undefined;
       const keys = [];
+      const seenCursors = new Set();
       let cursor;
       do {
         const page = await env.BUCKET.list({ ...(prefix ? { prefix } : {}), ...(cursor ? { cursor } : {}) });
         for (const item of page.objects) keys.push(item.key);
-        cursor = page.truncated ? page.cursor : undefined;
+        if (!page.truncated) break;
+        if (!page.cursor || seenCursors.has(page.cursor)) {
+          return globalThis.Response.json({ error: "list_cursor_did_not_advance" }, { status: 502 });
+        }
+        seenCursors.add(page.cursor);
+        cursor = page.cursor;
       } while (cursor !== undefined);
       return globalThis.Response.json({ keys });
     }
