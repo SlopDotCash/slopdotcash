@@ -175,12 +175,12 @@ function hasPytestXdist(ownerDir: string, root?: string): boolean {
   return false;
 }
 
-function hasPyrightConfig(ownerDir: string): boolean {
+export function hasPyrightConfig(ownerDir: string): boolean {
   if (fs.existsSync(path.join(ownerDir, "pyrightconfig.json"))) return true;
   const pyproj = path.join(ownerDir, "pyproject.toml");
   if (!fs.existsSync(pyproj)) return false;
   try {
-    return /^\s*\[tool\.(?:based)?pyright\]/m.test(fs.readFileSync(pyproj, "utf8"));
+    return /^\s*\[\[?\s*tool\s*\.\s*(?:basedpyright|pyright|"basedpyright"|"pyright"|'basedpyright'|'pyright')\s*(?:\]|\.)/m.test(fs.readFileSync(pyproj, "utf8"));
   } catch {
     return false;
   }

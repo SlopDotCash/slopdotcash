@@ -6,7 +6,7 @@ import type { ResolvedOwnerConfig } from "../../config.ts";
 import type { Model } from "../../gen.ts";
 import { parseSpec, type Spec } from "../../parse.ts";
 import type { Step } from "../../simulate.ts";
-import { buildPythonEnv, pythonTarget, replayPythonBatch } from "../python.ts";
+import { buildPythonEnv, hasPyrightConfig, pythonTarget, replayPythonBatch } from "../python.ts";
 import type { EmitContext } from "../types.ts";
 import {
   compileSpecsWithQuint,
@@ -1033,5 +1033,18 @@ describe("Mode-1 Python native emitter and TargetBackend", () => {
     } finally {
       process.env.PATH = origPath;
     }
+  });
+});
+
+describe("hasPyrightConfig table spelling", () => {
+  it("recognises spaced, quoted, and nested pyright tables in pyproject.toml", () => {
+    for (const header of ["[tool.pyright]", "[ tool.pyright ]", '[tool."pyright"]', "[[tool.pyright.executionEnvironments]]"]) {
+      const dir = makeTempDir("vs-pyright-cfg-");
+      fs.writeFileSync(path.join(dir, "pyproject.toml"), `${header}\n`, "utf8");
+      expect(hasPyrightConfig(dir), header).toBe(true);
+    }
+    const dir = makeTempDir("vs-pyright-cfg-");
+    fs.writeFileSync(path.join(dir, "pyproject.toml"), "[tool.pyrightfoo]\n", "utf8");
+    expect(hasPyrightConfig(dir)).toBe(false);
   });
 });
