@@ -398,6 +398,12 @@ esac`);
     expect(normalizeOrigin("git@github.com:/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("github.com:a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("git@GITHUB.COM:a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    // Scheme case is not significant to git, and github.com owner/repository
+    // names are case-insensitive; other hosts keep their path case.
+    expect(normalizeOrigin("SSH://git@github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("HTTPS://github.com/Lalalune/Vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
+    expect(normalizeOrigin("git@github.com:Lalalune/Vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
+    expect(normalizeOrigin("https://git.example.com/Owner/Repo.git")).toEqual({ key: "git.example.com/Owner/Repo", https: "https://git.example.com/Owner/Repo" });
     expect(normalizeOrigin("ssh://git@[2001:db8::1]:2222/a/b.git")).toEqual({ key: "[2001:db8::1]/a/b", https: "https://[2001:db8::1]/a/b" });
     expect(normalizeOrigin("git@[2001:db8::1]:a/b.git")).toEqual({ key: "[2001:db8::1]/a/b", https: "https://[2001:db8::1]/a/b" });
     // An http(s) port is part of where the repository is served from.
