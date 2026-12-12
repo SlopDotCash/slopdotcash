@@ -203,6 +203,97 @@ function parseScalar(raw: string): string | undefined {
   return trimmed.replace(/\s+#.*$/u, "").trim();
 }
 
+interface ScalarRead {
+  readonly value: string | undefined;
+  readonly next: number;
+}
+
+function indentOf(line: string): number {
+  let count = 0;
+  while (line[count] === " ") count += 1;
+  return count;
+}
+
+function foldLines(lines: ReadonlyArray<string>): string {
+  let folded = "";
+  lines.forEach((line, index) => {
+    if (line === "") {
+      folded += "\n";
+      return;
+    }
+    const previous = lines[index - 1];
+    if (index === 0 || previous === "") folded += line;
+    else if (line.startsWith(" ") || (previous ?? "").startsWith(" ")) folded += `\n${line}`;
+    else folded += ` ${line}`;
+  });
+  return folded;
+}
+
+function readBlockScalar(
+  lines: ReadonlyArray<string>,
+  start: number,
+  keyIndent: number,
+  header: string,
+): ScalarRead | undefined {
+  const match = /^\s*([>|])(?:([+-])([1-9])?|([1-9])([+-])?)?[ \t]*(?:#.*)?$/u.exec(header);
+  if (!match) return undefined;
+  const style = match[1];
+  const chomp = match[2] ?? match[5] ?? "";
+  const explicit = match[3] ?? match[4];
+  const collected: string[] = [];
+  let next = start;
+  while (next < lines.length) {
+    const line = lines[next] ?? "";
+    if (line.trim() !== "" && indentOf(line) <= keyIndent) break;
+    collected.push(line);
+    next += 1;
+  }
+  const firstContent = collected.find((line) => line.trim() !== "");
+  if (firstContent === undefined) return { value: "", next };
+  const contentIndent = explicit === undefined ? indentOf(firstContent) : keyIndent + Number(explicit);
+  if (collected.some((line) => line.trim() !== "" && indentOf(line) < contentIndent)) return { value: undefined, next };
+  const dedented = collected.map((line) => (line.trim() === "" ? "" : line.slice(contentIndent)));
+  let trailing = 0;
+  while (dedented.length > 0 && dedented[dedented.length - 1] === "") {
+    dedented.pop();
+    trailing += 1;
+  }
+  const core = style === "|" ? dedented.join("\n") : foldLines(dedented);
+  const value = chomp === "-" ? core : chomp === "+" ? `${core}\n${"\n".repeat(trailing)}` : `${core}\n`;
+  return { value, next };
+}
+
+function readScalarValue(lines: ReadonlyArray<string>, start: number, keyIndent: number, rest: string): ScalarRead {
+  const block = readBlockScalar(lines, start, keyIndent, rest);
+  if (block !== undefined) return block;
+  const first = parseScalar(rest);
+  const trimmed = rest.trim();
+  if (trimmed === "" || trimmed.startsWith("#")) return { value: first, next: start };
+  const quoted = trimmed.startsWith('"') || trimmed.startsWith("'");
+  if (quoted && first !== undefined) return { value: first, next: start };
+  if (!quoted && (first === undefined || first === "")) return { value: first, next: start };
+  const continuation: string[] = [];
+  let next = start;
+  while (next < lines.length) {
+    const line = lines[next] ?? "";
+    if (line.trim() === "") {
+      let look = next;
+      while (look < lines.length && (lines[look] ?? "").trim() === "") look += 1;
+      const after = lines[look] ?? "";
+      if (look >= lines.length || indentOf(after) <= keyIndent || after.trimStart().startsWith("#")) break;
+      continuation.push("");
+      next += 1;
+      continue;
+    }
+    if (indentOf(line) <= keyIndent || line.trimStart().startsWith("#")) break;
+    continuation.push(line.trim().replace(/\s+#.*$/u, ""));
+    next += 1;
+  }
+  if (continuation.length === 0) return { value: first, next: start };
+  if (quoted) return { value: parseScalar(foldLines([trimmed, ...continuation])), next };
+  return { value: foldLines([first ?? "", ...continuation]), next };
+}
+
 interface ParsedFrontmatter {
   readonly name: string;
   readonly description: string;
@@ -232,7 +323,9 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   const metadata = new Map<string, string>();
   let inMetadata = false;
 
-  for (const rawLine of block.split(/\r?\n/u)) {
+  const lines = block.split(/\r?\n/u);
+  for (let index = 0; index < lines.length; index += 1) {
+    const rawLine = lines[index] ?? "";
     if (rawLine.trim() === "" || rawLine.trimStart().startsWith("#")) continue;
     const isIndented = rawLine.startsWith(" ") || rawLine.startsWith("\t");
     if (isIndented) {
@@ -240,7 +333,9 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
       const sep = rawLine.indexOf(":");
       if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
       const key = rawLine.slice(0, sep).trim();
-      const parsed = parseScalar(rawLine.slice(sep + 1));
+      const read = readScalarValue(lines, index + 1, indentOf(rawLine), rawLine.slice(sep + 1));
+      index = read.next - 1;
+      const parsed = read.value;
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
       if (metadata.has(key)) return { ok: false, message: `Duplicate metadata key in SKILL.md frontmatter: ${key}.` };
       metadata.set(key, parsed);
@@ -264,7 +359,9 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
       inMetadata = true;
       continue;
     }
-    const parsed = parseScalar(rest);
+    const read = readScalarValue(lines, index + 1, 0, rest);
+    index = read.next - 1;
+    const parsed = read.value;
     if (parsed === undefined) return { ok: false, message: `Invalid frontmatter value for "${key}".` };
     if (top.has(key)) return { ok: false, message: `Duplicate key in SKILL.md frontmatter: ${key}.` };
     top.set(key, parsed);
