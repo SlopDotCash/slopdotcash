@@ -186,9 +186,13 @@ export interface MergeFigures {
 export function mergeFigures(rows: unknown, nowIso: string): MergeFigures | null {
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const repos: MergeRepositoryFigure[] = [];
+  const seen = new Set<string>();
   for (const entry of rows) {
     const r = asRecord(entry);
-    if (r === null || typeof r.repository !== "string" || Boolean(r.lastAttemptFailed)) continue;
+    if (r === null || typeof r.repository !== "string" || r.repository.trim() === "" || Boolean(r.lastAttemptFailed)) continue;
+    const repository = r.repository.slice(0, 140);
+    if (seen.has(repository)) continue;
+    seen.add(repository);
     const mergedOutside = typeof r.mergedOutsideLast30Days === "number" && Number.isInteger(r.mergedOutsideLast30Days)
       ? r.mergedOutsideLast30Days
       : 0;
@@ -196,7 +200,7 @@ export function mergeFigures(rows: unknown, nowIso: string): MergeFigures | null
       ? Math.round(r.medianHoursToMerge * 10) / 10
       : null;
     repos.push({
-      repository: r.repository.slice(0, 140),
+      repository,
       mergedOutside,
       medianHours,
     });
