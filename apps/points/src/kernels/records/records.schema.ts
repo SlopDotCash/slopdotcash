@@ -43,7 +43,12 @@ export const Award = Schema.Struct({
   sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
   workUnitId: text(300),
   provisional: Schema.Boolean,
-});
+}).check(
+  Schema.makeFilter(
+    (award) => (award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0),
+    { expected: "an award amount whose sign matches its category" },
+  ),
+);
 
 export const Penalty = Schema.Struct({
   category: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
