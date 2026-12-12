@@ -164,6 +164,19 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(ledger.pinnedSha256).toBe(PINNED_MIGRATION_LEDGER_SHA256);
     expect(ledger.count).toBeGreaterThanOrEqual(PINNED_MIGRATION_COUNT);
 
+    const ledgerTmp = fs.mkdtempSync(path.join(os.tmpdir(), "slop-ledger-"));
+    try {
+      fs.cpSync(path.join(rootDir, "migrations"), path.join(ledgerTmp, "migrations"), { recursive: true });
+      expect(verifyPinnedMigrationLedger(ledgerTmp).count).toBe(ledger.count);
+      fs.writeFileSync(path.join(ledgerTmp, "migrations", "0208_backdated.sql"), "select 1;\n", "utf8");
+      expect(() => verifyPinnedMigrationLedger(ledgerTmp)).toThrow("reuses appended migration prefix 208");
+      fs.rmSync(path.join(ledgerTmp, "migrations", "0208_backdated.sql"));
+      fs.writeFileSync(path.join(ledgerTmp, "migrations", "0200_aaa.sql"), "select 1;\n", "utf8");
+      expect(() => verifyPinnedMigrationLedger(ledgerTmp)).toThrow("reuses appended migration prefix 200");
+    } finally {
+      fs.rmSync(ledgerTmp, { recursive: true, force: true });
+    }
+
     const routes = loadPagesRoutes(rootDir);
     expect(routes).toContain("/api/v1/*");
     expect(routes).toContain("/");
