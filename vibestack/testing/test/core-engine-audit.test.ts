@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { zstdCompressSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { collectGarbage } from "../../cache.ts";
+import { collectGarbage, explainMisses } from "../../cache.ts";
 import { dafnyFastStamps } from "../../gen-fast.ts";
 import { plain } from "../../gen/kinds.ts";
 import { printer } from "../../gen/print.ts";
@@ -573,5 +574,27 @@ describe("parse, prove, review, and units fixes", () => {
     expect(() => checkVerifiedSource("src/bad2.ts", [
       'export function load() { return require("fs"); }',
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
+  });
+});
+
+describe("run263a cache miss explanation", () => {
+  it("counts a changed key part named __proto__", () => {
+    withTempDir("vibestack-explain-proto-", (root) => {
+      const cacheDir = path.join(root, ".spec-cache");
+      fs.mkdirSync(cacheDir, { recursive: true });
+      const writeEntry = (hex: string, at: string, value: string) => {
+        const why = { stage: "prove", subject: "spec/a", at, parts: JSON.parse(`{"__proto__":"${value}"}`) as Record<string, string> };
+        fs.writeFileSync(
+          path.join(cacheDir, `prove-${hex}.json.zst`),
+          zstdCompressSync(`${JSON.stringify(why)}\n{}`),
+        );
+      };
+      writeEntry("a".repeat(24), "2026-01-01T00:00:00.000Z", "before");
+      writeEntry("b".repeat(24), "2026-01-02T00:00:00.000Z", "after");
+      const explained = explainMisses(root);
+      expect(explained.misses).toHaveLength(1);
+      expect(Object.hasOwn(explained.parts, "__proto__")).toBe(true);
+      expect(explained.parts["__proto__"]).toBe(1);
+    });
   });
 });
