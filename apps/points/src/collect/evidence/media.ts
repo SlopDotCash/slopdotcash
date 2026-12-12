@@ -524,6 +524,17 @@ export function videoTrack(bytes: Uint8Array, trackBox: IsoBox): boolean {
   const entryCount = be32(bytes, description.payloadStart + 4);
   const entrySize = be32(bytes, description.payloadStart + 8);
   if (entryCount === 0 || entrySize < 86 || description.payloadStart + 8 + entrySize > description.end) return false;
+  let entryAt = description.payloadStart + 8;
+  let entry = 0;
+  while (entry < entryCount) {
+    //@ invariant 0 <= entry && entry <= entryCount
+    //@ decreases entryCount - entry
+    if (entryAt + 8 > description.end) return false;
+    const size = be32(bytes, entryAt);
+    if (size < 8 || entryAt + size > description.end) return false;
+    entryAt = entryAt + size;
+    entry = entry + 1;
+  }
   const sample = description.payloadStart + 16;
   return oneOf(videoCodecs, be32(bytes, description.payloadStart + 12)) && useful(be16(bytes, sample + 24), be16(bytes, sample + 26));
 }
