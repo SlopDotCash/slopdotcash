@@ -114,7 +114,7 @@ effect function added(projectId: string, actor: Actor, owned: { readonly paths: 
   const open = try openCount(projectId)
   const titleCharacters = try Effect.try(() => characterCount(title))
   const descriptionCharacters = try Effect.try(() => characterCount(description))
-  if (showsNothing(title) || showsNothing(description) || !titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
+  if (!titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open, showsNothing(title) || showsNothing(description))) throw refused(writeRows.invalidItem)
   const row = try addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
   if (row === undefined) throw refused(writeRows.invalidItem)
   return json(itemOf(row, try originOf()), 201, privateAnswer)

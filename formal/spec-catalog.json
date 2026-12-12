@@ -1157,7 +1157,7 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "889624e224ef81aef094177135b58b4fc9db5493927935ea6836584553e84709",
+      "sha256": "8d4bda6a61b1444df1520d1344e3c3ac377147e1f45877e9d93aa3993e11b2d2",
       "module": "backend__blueskyReply",
       "stories": [
         {
@@ -1294,7 +1294,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 267,
+          "line": 268,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1314,7 +1314,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 293,
+          "line": 294,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1330,7 +1330,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 338,
+          "line": 339,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
@@ -2756,7 +2756,7 @@
     },
     {
       "path": "spec/backend/projectFeed.md",
-      "sha256": "916d401ea4184287b3fd0dea39bfd046d47d392906f4c2bea0729e8537bf2970",
+      "sha256": "c816f81e1bf8d00e8066db46b081971c63de005d86d4f33af9e4e145d9a3a5ea",
       "module": "backend__projectFeed",
       "stories": [
         {
@@ -4490,7 +4490,7 @@
     },
     {
       "path": "spec/backend/wantedItems.md",
-      "sha256": "9129e2f2aef376b0de3542f18ca4722c7209dc10ca29f553aa29f059d77d3307",
+      "sha256": "ac38d427b9ec732d818298b755a96d9250e7a5fdf58ffeb70646f8022fbad8fb",
       "module": "backend__wantedItems",
       "stories": [
         {
@@ -4499,7 +4499,7 @@
         },
         {
           "heading": "Story: Find the wanted work of a project",
-          "line": 129
+          "line": 137
         }
       ],
       "rules": [
@@ -4518,17 +4518,19 @@
             "lawOnlyAnOwnerAdds",
             "lawOnlyAListedRepository",
             "lawFiftyOpenFillTheProject",
+            "lawBlankTextIsNeverAdded",
             "lawNumbersOnlyGrow",
             "titleLengthValues",
             "descriptionLengthValues",
             "openValues",
             "listedValues",
+            "blankValues",
             "highestValues"
           ]
         },
         {
           "heading": "Story: Post the work a project wants on Slop / An open item is finished once, as done or withdrawn, and then never changes",
-          "line": 60,
+          "line": 68,
           "definitions": [
             "ItemState",
             "Finish",
@@ -4544,7 +4546,7 @@
         },
         {
           "heading": "Story: Post the work a project wants on Slop / A write is a same-origin JSON request from a current owner naming an action",
-          "line": 85,
+          "line": 93,
           "definitions": [
             "WriteRequest",
             "WriteAdmission",
@@ -4557,7 +4559,7 @@
         },
         {
           "heading": "Story: Find the wanted work of a project / The public list serves a project's open items, newest first, at most 50",
-          "line": 135,
+          "line": 143,
           "definitions": [
             "servedLimit",
             "openAt",

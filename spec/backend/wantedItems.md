@@ -29,7 +29,12 @@ merged pull request scores.
 the project, the same current authority the manage page's owner settings use.
 A new item needs a repository the project lists, compared lower-cased, a
 title of 8 to 120 characters and a description of 1 to 4,000 characters,
-both after trimming, and the project below 50 open items. It is stored open,
+both after trimming, and the project below 50 open items. The trimmed title
+and description must each show something: text that shows nothing, only white
+space, joiners, zero-width spaces, invisible format characters, combining
+marks, variation selectors and blank fillers such as the blank Braille
+pattern and the Hangul fillers, is blank, and an add with a blank title or
+description is refused. It is stored open,
 with the next number of the project (1 for the first) and the time it was
 added; an item and its number are never deleted.
 
@@ -41,19 +46,22 @@ pure val openLimit = 50
 pure def titleFits(chars: int): bool = chars >= titleMin and chars <= titleMax
 pure def descriptionFits(chars: int): bool = chars >= 1 and chars <= descriptionMax
 pure def nextNumber(highest: int): int = highest + 1
-pure def mayAdd(owner: bool, listed: bool, titleLength: int, descriptionLength: int, open: int): bool =
-  owner and listed and titleFits(titleLength) and descriptionFits(descriptionLength) and open < openLimit
-pure def lawOnlyAnOwnerAdds(listed: bool, titleLength: int, descriptionLength: int, open: int): bool =
-  not(mayAdd(false, listed, titleLength, descriptionLength, open))
-pure def lawOnlyAListedRepository(owner: bool, titleLength: int, descriptionLength: int, open: int): bool =
-  not(mayAdd(owner, false, titleLength, descriptionLength, open))
-pure def lawFiftyOpenFillTheProject(owner: bool, listed: bool, titleLength: int, descriptionLength: int): bool =
-  not(mayAdd(owner, listed, titleLength, descriptionLength, openLimit))
+pure def mayAdd(owner: bool, listed: bool, titleLength: int, descriptionLength: int, open: int, blank: bool): bool =
+  owner and listed and titleFits(titleLength) and descriptionFits(descriptionLength) and open < openLimit and not(blank)
+pure def lawOnlyAnOwnerAdds(listed: bool, titleLength: int, descriptionLength: int, open: int, blank: bool): bool =
+  not(mayAdd(false, listed, titleLength, descriptionLength, open, blank))
+pure def lawOnlyAListedRepository(owner: bool, titleLength: int, descriptionLength: int, open: int, blank: bool): bool =
+  not(mayAdd(owner, false, titleLength, descriptionLength, open, blank))
+pure def lawFiftyOpenFillTheProject(owner: bool, listed: bool, titleLength: int, descriptionLength: int, blank: bool): bool =
+  not(mayAdd(owner, listed, titleLength, descriptionLength, openLimit, blank))
+pure def lawBlankTextIsNeverAdded(owner: bool, listed: bool, titleLength: int, descriptionLength: int, open: int): bool =
+  not(mayAdd(owner, listed, titleLength, descriptionLength, open, true))
 pure def lawNumbersOnlyGrow(highest: int): bool = highest >= 0 implies nextNumber(highest) > highest
 pure val titleLengthValues = Set(7, 8, 120, 121)
 pure val descriptionLengthValues = Set(0, 1, 4000, 4001)
 pure val openValues = Set(0, 49, 50)
 pure val listedValues = Set(true, false)
+pure val blankValues = Set(true, false)
 pure val highestValues = Set(0, 1, 9)
 ```
 

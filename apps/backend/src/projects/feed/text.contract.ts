@@ -58,6 +58,7 @@ export const hiddenAndDirectionCharactersAreRemoved = exactly<readonly [unknown,
   [["\u200c \u200d", "kept"], ""],
   [["\u0301\ufe0f", "joined"], ""],
   [["\u2800\u3164\uffa0\u115f\u1160", "kept"], ""],
+  [["\u00ad\u180e\u200b\u2060", "joined"], ""],
   [[undefined, "joined"], ""],
   [[42, "kept"], ""],
 ], ([input, lines]) => cleanText(input, lines));
