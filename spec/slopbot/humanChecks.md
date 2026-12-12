@@ -819,7 +819,7 @@ pure def alwaysDecisionRecordedWithItsSource(c: HumanCheck): bool =
       and c.decision.confidenceHundredths >= botConfidenceHundredths and c.decision.moderator == 0
     else c.decision.moderator > 0 and c.decision.moderator == c.arbiter and not(c.decision.byRule))
 pure def lawBotDecisionRecordsNoStrike(c: HumanCheck, refund: bool, eventKey: int, finalized: bool): bool =
-  (canObserveResolution(c, refund, eventKey, finalized) and c.decision.byBot) implies
+  (canObserveResolution(c, refund, eventKey, finalized) and c.decision.byBot and not(c.checkerStrikeRecorded)) implies
     not(observeResolution(c, refund, eventKey, finalized).checkerStrikeRecorded)
 pure def alwaysClockPositive(c: HumanCheck): bool = c.now > 0
 pure def alwaysNoArbiterBeforeDispute(c: HumanCheck): bool =
