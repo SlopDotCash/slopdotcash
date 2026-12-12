@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
+import { loadConfig, ownerConfigFor, validateOwnerDir, workspaceGlobs, type TargetLang } from "../../config.ts";
 import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
 import {
   allCodeExtensions,
@@ -40,7 +40,7 @@ function makeProject(files: Record<string, string>): string {
 
 afterEach(() => temps.cleanup());
 
-describe("vibestack.json v1 backward compatibility", () => {
+describe("BOM-prefixed JSON configuration", () => {
   it("reads BOM-prefixed vibestack.json and package.json", () => {
     const bomConfig = makeProject({
       "vibestack.json": "\uFEFF" + JSON.stringify({ mode: "typescript" }),
@@ -53,6 +53,30 @@ describe("vibestack.json v1 backward compatibility", () => {
     expect(loadConfig(bomPackage).mode).toBe("typescript");
   });
 
+  it("reads workspaces from a BOM-prefixed root package.json without pnpm-workspace.yaml", () => {
+    const root = makeProject({
+      "package.json": "\uFEFF" + JSON.stringify({ name: "bom-workspaces", private: true, workspaces: ["packages/*", "!packages/skip"] }),
+    });
+    expect(workspaceGlobs(root)).toEqual({ include: ["packages/*"], exclude: ["packages/skip"] });
+  });
+
+  it("detects effect and vitest from a BOM-prefixed owner package.json", () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "bom-owner-root", scripts: { test: "node -e 0" } }),
+      "vibestack.json": JSON.stringify({ mode: "typescript", spec: { owners: { billing: "apps/billing" } } }),
+      "apps/billing/package.json": "\uFEFF" + JSON.stringify({
+        name: "bom-owner",
+        scripts: { test: "vitest run" },
+        dependencies: { effect: "4.0.0-beta.90" },
+      }),
+    });
+    const billing = loadConfig(root).spec.ownerConfigs.billing;
+    expect(billing.runtime).toBe("effect");
+    expect(billing.stages.tests).toBe("vitest");
+  });
+});
+
+describe("vibestack.json v1 backward compatibility", () => {
   it("resolves defaults when no vibestack.json exists", () => {
     const root = makeProject({
       "package.json": JSON.stringify({ name: "v1-default", private: true }),
