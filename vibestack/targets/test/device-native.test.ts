@@ -493,3 +493,16 @@ describe("planTauriDev and planUniffiDev", () => {
     ]);
   });
 });
+
+describe("run263a tauri dev ports", () => {
+  it("rejects ports adb cannot reverse and reverses a repeated port once", () => {
+    const dir = makeTempDir("vs-tauri-ports-");
+    fs.mkdirSync(path.join(dir, "src-tauri"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "src-tauri", "tauri.conf.json"), "{}\n", "utf8");
+    for (const port of [0, 65536, 1.5, Number.NaN]) {
+      expect(() => planTauriDev({ appDir: dir, platform: "android", ports: [port], runtimePlatform: "linux" })).toThrow(/port/);
+    }
+    const plan = planTauriDev({ appDir: dir, platform: "android", ports: [5173, 5173], runtimePlatform: "linux" });
+    expect(plan.steps.filter((step) => step.args.includes("reverse"))).toHaveLength(1);
+  });
+});
