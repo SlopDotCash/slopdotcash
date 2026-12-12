@@ -149,6 +149,7 @@ it.effect('A review is empty unless it is an approval or a change request with t
     review("APPROVED", "\u200b".repeat(25), 0, now - day),
     review("CHANGES_REQUESTED", "LGTM" + "\u2060\u00ad".repeat(15), 0, now - day),
     review("APPROVED", "LGTM" + "\u2063".repeat(16), 0, now - day),
+    review("APPROVED", "LGTM" + "\u{E0020}".repeat(8), 0, now - day),
   ]
   try Effect.try(() => assert.deepStrictEqual(cases.map((value) => [reviewExclusionReason(value, pull), emptyReview(reviewContent(value))]), [
     ["qualifies", false],
@@ -159,6 +160,7 @@ it.effect('A review is empty unless it is an approval or a change request with t
     ["post-merge", false],
     ["self-review", false],
     ["bot-reviewer", false],
+    ["insufficient-substance", true],
     ["insufficient-substance", true],
     ["insufficient-substance", true],
     ["insufficient-substance", true],
