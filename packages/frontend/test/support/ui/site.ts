@@ -94,6 +94,7 @@ interface PublishedFile {
 
 interface PublishedFixture {
   readonly registry: Published["registry"];
+  readonly summary: string;
   readonly files: ReadonlyArray<PublishedFile>;
   readonly transport: {
     readonly root: Uint8Array;
@@ -117,6 +118,7 @@ interface Session {
   readonly canned: Map<string, Canned>;
   readonly chains: Map<number, Promise<Anvil>>;
   readonly sent: Sent[];
+  readonly answered: Sent[];
   readonly console: string[];
   readonly failed: string[];
   allowed: ReadonlyArray<RegExp>;
@@ -404,7 +406,8 @@ async function answer(route: Route, into: Session, worker: (request: Request) =>
   if (rawHeaders === undefined || into.closed) return route.abort("aborted").catch(() => undefined);
   const headers = Object.fromEntries(Object.entries(rawHeaders).filter(([name]) => !name.startsWith(":")));
   const body = asked.postDataBuffer();
-  if (url.origin === site) into.sent.push({ method: asked.method(), path: url.pathname, actor: headers["x-slop-expected-github-id"] ?? null });
+  const entry: Sent = { method: asked.method(), path: url.pathname, actor: headers["x-slop-expected-github-id"] ?? null };
+  if (url.origin === site) into.sent.push(entry);
   const answered = await worker(new Request(url.toString(), { method: asked.method(), headers, redirect: "manual", ...(body === null ? {} : { body: new Uint8Array(body) }) }))
     .then(async (response) => ({ response, bytes: Buffer.from(await response.arrayBuffer()) }))
     .catch(() => undefined);
@@ -425,7 +428,8 @@ async function answer(route: Route, into: Session, worker: (request: Request) =>
     const kept: Record<string, string> = cookies.length > 0 ? { "set-cookie": cookies.join("\n") } : {};
     return route.fulfill({ status: 200, headers: { ...kept, "content-type": "text/html; charset=utf-8" }, body: replaced }).catch(() => undefined);
   }
-  await route.fulfill({ status: response.status, headers: shown, body: bytes }).catch(() => undefined);
+  const delivered = await route.fulfill({ status: response.status, headers: shown, body: bytes }).then(() => true, () => false);
+  if (delivered && url.origin === site) into.answered.push(entry);
 }
 
 function cannedFor({ canned }: Session, method: string, path: string): Canned | undefined {
@@ -439,9 +443,11 @@ async function routed(route: Route, into: Session, backendNow: Started) {
   if (canned !== undefined) {
     const rawHeaders = await route.request().allHeaders().catch(() => undefined);
     if (rawHeaders === undefined || into.closed) return route.abort("aborted").catch(() => undefined);
-    into.sent.push({ method: route.request().method(), path: url.pathname, actor: rawHeaders["x-slop-expected-github-id"] ?? null });
+    const entry: Sent = { method: route.request().method(), path: url.pathname, actor: rawHeaders["x-slop-expected-github-id"] ?? null };
+    into.sent.push(entry);
     const fulfilled = canned.kind === "json" ? { contentType: "application/json", body: JSON.stringify(canned.body) } : { contentType: canned.contentType, body: Buffer.from(canned.bytes) };
-    return route.fulfill({ status: canned.status, ...fulfilled }).catch(() => undefined);
+    if (await route.fulfill({ status: canned.status, ...fulfilled }).then(() => true, () => false)) into.answered.push(entry);
+    return undefined;
   }
   if (url.origin === site) return answer(route, into, backendNow.site);
   if (url.origin === identityOrigin) return answer(route, into, backendNow.identity);
@@ -512,7 +518,7 @@ async function reset(context: BrowserCommandContext, slot: Slot) {
     const browser: Browser | null = context.context.browser();
     if (browser === null) throw new Error("site: the Vitest browser has no Playwright browser");
     opened = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    made = { context: opened, tabs: new Map(), holds: new Map(), canned: new Map(), chains, sent: [], console: [], failed: [], allowed: [], current: "main", consenting: "", cookiesBlocked: false, restore: undefined, wallets: undefined, clocked: false, closed: false, downloaded: undefined };
+    made = { context: opened, tabs: new Map(), holds: new Map(), canned: new Map(), chains, sent: [], answered: [], console: [], failed: [], allowed: [], current: "main", consenting: "", cookiesBlocked: false, restore: undefined, wallets: undefined, clocked: false, closed: false, downloaded: undefined };
     const created = made;
     watch(opened, created);
     await opened.route("**/*", (route) => routed(route, created, backendNow));
@@ -693,6 +699,7 @@ async function published(context: BrowserCommandContext, into: Session, leaderbo
     registry: fixture.registry,
     leaders: fixture.leaderboard.snapshot.leaders.map(({ actor }) => ({ id: actor.id, login: actor.login, avatarUrl: actor.avatarUrl })),
     parts: fixture.transport.parts.map((part) => part.path),
+    summary: fixture.summary,
   };
 }
 
@@ -937,6 +944,8 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       return started.asked(op.host);
     case "sent":
       return [...session.sent];
+    case "answered":
+      return [...session.answered];
     case "verifications":
       return [...started.verifications];
     case "sql":
@@ -963,7 +972,7 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       const found = locate(pageOf(session), op.target);
       if ((await found.count()) === 0) return null;
       const box = await found.first().boundingBox();
-      return box === null ? null : ({ top: box.y, bottom: box.y + box.height } satisfies Box);
+      return box === null ? null : ({ top: box.y, bottom: box.y + box.height, right: box.x + box.width } satisfies Box);
     }
     case "scrollY":
       return pageOf(session).evaluate(() => window.scrollY);

@@ -53,11 +53,13 @@ export interface PrizeVaultView {
   readonly freeBalance: bigint;
 }
 
+export type PrizeTimingView = Pick<PrizeVaultView, "rule" | "windowEnd" | "payoutDeadline" | "finalizedTime" | "now" | "split" | "picksBatches">;
+
 export type PrizePrecheck = { readonly kind: "wait" } | { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "entries"; readonly awards: ReadonlyArray<PrizeAward>; readonly excluded: ReadonlyArray<bigint> };
 
 export type PrizeDecision = { readonly kind: "refused"; readonly reason: PrizeRefusal } | { readonly kind: "sign"; readonly plan: PrizeListPlan };
 
-const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
+export const refused = (reason: PrizeRefusal) => ({ kind: "refused", reason }) as const;
 const wait = { kind: "wait" } as const;
 
 /** @throws {never} */
@@ -74,7 +76,7 @@ function excludedIds(text: string): ReadonlyArray<bigint> | undefined {
 }
 
 /** @throws {never} */
-function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+function splitTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "wait" | undefined {
   const split = view.split;
   if (split === undefined || row.sequence <= split.round) return "wrong_round";
   if (row.sequence > split.round + 1) return "wait";
@@ -87,7 +89,7 @@ function splitTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "w
 }
 
 /** @throws {never} */
-function picksTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "wait" | undefined {
+function picksTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "wait" | undefined {
   if (view.picksBatches === undefined || row.sequence <= view.picksBatches) return "wrong_batch";
   if (row.sequence > view.picksBatches + 1) return "wait";
   if (view.now >= view.payoutDeadline) return "past_deadline";
@@ -95,7 +97,7 @@ function picksTiming(row: PrizeListRow, view: PrizeVaultView): PrizeRefusal | "w
 }
 
 /** @throws {never} */
-export function prizePrecheck(row: PrizeListRow, view: PrizeVaultView): PrizePrecheck {
+export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePrecheck {
   if (row.kind !== view.rule) return refused("wrong_kind");
   if (view.finalizedTime < view.windowEnd) return wait;
   const timing = row.kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
