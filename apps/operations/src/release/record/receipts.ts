@@ -115,6 +115,32 @@ export interface VaultPayment {
   readonly indexedAt: string;
 }
 
+const INDEXED_AT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/u;
+
+// Receipt rows are ordered by their indexedAt text, so the text must name one
+// instant in one spelling: a real ISO date-time with a zone, normalised to UTC.
+// Anything else (a rolled-over Feb 30, a zone-less or non-ISO spelling) has no
+// exact place in that order.
+function indexedAtOf(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = INDEXED_AT.exec(value);
+  if (match === null || Number.isNaN(Date.parse(value))) return null;
+  const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] =
+    match.slice(1, 7).map((part) => Number(part ?? "0"));
+  const zone = match[7] ?? "Z";
+  if (zone !== "Z" && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
+  const written = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
+  written.setUTCFullYear(year);
+  const real =
+    written.getUTCFullYear() === year &&
+    written.getUTCMonth() === month - 1 &&
+    written.getUTCDate() === day &&
+    written.getUTCHours() === hour &&
+    written.getUTCMinutes() === minute &&
+    written.getUTCSeconds() === second;
+  return real ? new Date(Date.parse(value)).toISOString() : null;
+}
+
 export function payment(input: unknown): VaultPayment | null {
   const p = asRecord(input);
   if (p === null) return null;
@@ -127,7 +153,8 @@ export function payment(input: unknown): VaultPayment | null {
   if (typeof p.transactionId !== "string") return null;
   if (typeof dec !== "number" || !Number.isInteger(dec) || dec < 0 || dec > 36) return null;
   if (net === null || net <= 0n) return null;
-  if (typeof p.indexedAt !== "string" || Number.isNaN(Date.parse(p.indexedAt))) return null;
+  const indexedAt = indexedAtOf(p.indexedAt);
+  if (indexedAt === null) return null;
   const month = p.contributionMonth ?? null;
   if (month !== null && !(typeof month === "string" && MONTH.test(month))) return null;
   return {
@@ -139,7 +166,7 @@ export function payment(input: unknown): VaultPayment | null {
     decimals: dec,
     net,
     tx: p.transactionId,
-    indexedAt: p.indexedAt,
+    indexedAt,
   };
 }
 
