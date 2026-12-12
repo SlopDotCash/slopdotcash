@@ -31,7 +31,7 @@ import {
 import { codeOf, expandListHelpers } from "../../parse.ts";
 import { isolatedCopies, readVerdict } from "../../prove.ts";
 import { defines } from "../../review.ts";
-import { quoteCmdArg } from "../../run.ts";
+import { parseCommandString, quoteCmdArg } from "../../run.ts";
 import { parseStamps } from "../../toolchain.ts";
 import { checkVerifiedSource } from "../../units.ts";
 
@@ -573,5 +573,20 @@ describe("parse, prove, review, and units fixes", () => {
     expect(() => checkVerifiedSource("src/bad2.ts", [
       'export function load() { return require("fs"); }',
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
+  });
+});
+
+describe("parseCommandString escapes (run266)", () => {
+  it("reads backslash escapes as the shell does, and keeps a Windows path whole", () => {
+    expect(parseCommandString('cmd a\\ b "C:\\tools\\x"')).toEqual({
+      command: "cmd",
+      args: ["a b", "C:\\tools\\x"],
+      env: {},
+    });
+    expect(parseCommandString('FOO=a\\ b cmd "x\\ny"')).toEqual({
+      command: "cmd",
+      args: ["x\\ny"],
+      env: { FOO: "a b" },
+    });
   });
 });
