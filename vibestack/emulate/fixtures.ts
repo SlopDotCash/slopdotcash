@@ -31,9 +31,9 @@ export interface CannedRule<TReq, TRes> {
   readonly textContains?: string | readonly string[];
   /** When true, `textContains` matching is case-sensitive (default: false). */
   readonly caseSensitive?: boolean;
-  /** Match against `req.model` (or `req.body.model`). */
+  /** Match against `req.model`/`req.modelId` (or the same under `req.body`). */
   readonly model?: string | RegExp;
-  /** Match against declared tools (`req.tool`, `req.tools`) or tool messages in `req.messages`. */
+  /** Match against declared tools (`req.tool`, `req.tools`, `req.toolConfig.tools`) or tool calls in `req.messages`/`req.contents`/`req.input`. */
   readonly tool?: string;
   /** Match against `req.path`, `req.pathname`, or `req.url`. */
   readonly path?: string | RegExp;
@@ -101,7 +101,7 @@ function collectTextParts(value: unknown, out: string[]): void {
   }
   const obj = asRecord(value);
   if (!obj) return;
-  for (const field of ["text", "content", "prompt", "input", "query", "message", "system"]) {
+  for (const field of ["text", "content", "prompt", "input", "query", "message", "system", "instructions", "contents", "parts", "systemInstruction", "system_instruction"]) {
     if (field in obj) collectTextParts(obj[field], out);
   }
   if (Array.isArray(obj.messages)) {
@@ -120,8 +120,10 @@ function extractModel(req: unknown): string | undefined {
   const obj = asRecord(req);
   if (!obj) return undefined;
   if (typeof obj.model === "string") return obj.model;
+  if (typeof obj.modelId === "string") return obj.modelId;
   const body = asRecord(obj.body);
-  return typeof body?.model === "string" ? body.model : undefined;
+  if (typeof body?.model === "string") return body.model;
+  return typeof body?.modelId === "string" ? body.modelId : undefined;
 }
 
 function extractPath(req: unknown): string | undefined {
@@ -135,34 +137,57 @@ function extractPath(req: unknown): string | undefined {
 
 function extractTools(req: unknown): readonly string[] {
   const names = new Set<string>();
+  const addName = (value: unknown): void => {
+    if (typeof value === "string" && value) names.add(value);
+  };
+  // One content block or part, in the shapes providers send tool calls in:
+  // Anthropic `tool_use`, Bedrock `toolUse`, Responses `function_call`, and
+  // Gemini `functionCall`/`functionResponse` parts.
+  const inspectBlock = (block: unknown): void => {
+    const rec = asRecord(block);
+    if (!rec) return;
+    if (rec.type === "tool_use" || rec.type === "toolUse" || rec.type === "function_call") addName(rec.name);
+    addName(asRecord(rec.functionCall)?.name);
+    addName(asRecord(rec.functionResponse)?.name);
+  };
+  const inspectBlocks = (blocks: unknown): void => {
+    if (Array.isArray(blocks)) for (const block of blocks) inspectBlock(block);
+  };
   const inspect = (obj: Record<string, unknown> | undefined): void => {
     if (!obj) return;
-    if (typeof obj.tool === "string") names.add(obj.tool);
+    addName(obj.tool);
     if (Array.isArray(obj.tools)) {
       for (const entry of obj.tools) {
         if (typeof entry === "string") {
           names.add(entry);
         } else {
           const rec = asRecord(entry);
-          if (typeof rec?.name === "string") names.add(rec.name);
-          const fn = asRecord(rec?.function);
-          if (typeof fn?.name === "string") names.add(fn.name);
-        }
-      }
-    }
-    if (Array.isArray(obj.messages)) {
-      for (const msg of obj.messages) {
-        const rec = asRecord(msg);
-        if (!rec) continue;
-        if (rec.role === "tool" && typeof rec.name === "string") names.add(rec.name);
-        if (Array.isArray(rec.tool_calls)) {
-          for (const call of rec.tool_calls) {
-            const fn = asRecord(asRecord(call)?.function);
-            if (typeof fn?.name === "string") names.add(fn.name);
+          addName(rec?.name);
+          addName(asRecord(rec?.function)?.name);
+          addName(asRecord(rec?.toolSpec)?.name);
+          if (Array.isArray(rec?.functionDeclarations)) {
+            for (const decl of rec.functionDeclarations) addName(asRecord(decl)?.name);
           }
         }
       }
     }
+    inspect(asRecord(obj.toolConfig));
+    if (Array.isArray(obj.messages)) {
+      for (const msg of obj.messages) {
+        const rec = asRecord(msg);
+        if (!rec) continue;
+        if (rec.role === "tool") addName(rec.name);
+        if (Array.isArray(rec.tool_calls)) {
+          for (const call of rec.tool_calls) addName(asRecord(asRecord(call)?.function)?.name);
+        }
+        inspectBlocks(rec.content);
+        inspectBlocks(rec.parts);
+      }
+    }
+    if (Array.isArray(obj.contents)) {
+      for (const content of obj.contents) inspectBlocks(asRecord(content)?.parts);
+    }
+    inspectBlocks(obj.input);
   };
   const top = asRecord(req);
   inspect(top);

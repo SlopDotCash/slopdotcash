@@ -508,6 +508,82 @@ describe("emulate/fixtures", () => {
     expect(matcher.match(weatherReq).type).toBe("tool_call");
   });
 
+  it("matches canned rules against Gemini, Bedrock and Responses request shapes, not only chat messages", () => {
+    const matcher = () =>
+      createCannedMatcher<Record<string, unknown>, string>({
+        strict: false,
+        fallback: () => "miss",
+        rules: [{ tool: "get_weather", textContains: ["weather", "tokyo"], respond: "hit" }],
+      });
+
+    // Gemini/Vertex: text lives in contents[].parts and systemInstruction,
+    // and declared tools in tools[].functionDeclarations.
+    expect(
+      matcher().match({
+        contents: [{ role: "user", parts: [{ text: "What is the weather in Tokyo?" }] }],
+        systemInstruction: { parts: [{ text: "Be brief." }] },
+        tools: [{ functionDeclarations: [{ name: "get_weather" }] }, { googleSearch: {} }],
+      }),
+    ).toBe("hit");
+    // A Gemini tool-loop turn names the tool in functionCall/functionResponse parts.
+    expect(
+      matcher().match({
+        contents: [
+          { role: "model", parts: [{ functionCall: { name: "get_weather", args: { city: "Tokyo" } } }] },
+          { role: "user", parts: [{ functionResponse: { name: "get_weather", response: { temp: 22 } } }, { text: "weather in Tokyo, summarized" }] },
+        ],
+      }),
+    ).toBe("hit");
+    // Bedrock Converse: modelId, system text blocks, toolConfig.tools[].toolSpec.
+    const bedrock = createCannedMatcher<Record<string, unknown>, string>({
+      strict: false,
+      fallback: () => "miss",
+      rules: [{ model: "anthropic.claude-x", tool: "get_weather", textContains: ["weather", "tokyo"], respond: "hit" }],
+    });
+    expect(
+      bedrock.match({
+        modelId: "anthropic.claude-x",
+        system: [{ text: "Be brief." }],
+        messages: [{ role: "user", content: [{ text: "What is the weather in Tokyo?" }] }],
+        toolConfig: { tools: [{ toolSpec: { name: "get_weather" } }] },
+      }),
+    ).toBe("hit");
+    // Responses: instructions carry text and input items carry function_call names.
+    expect(
+      matcher().match({
+        model: "gpt-5",
+        instructions: "You are the weather desk.",
+        input: [
+          { type: "function_call", name: "get_weather", arguments: "{}" },
+          { role: "user", content: [{ type: "input_text", text: "Tokyo, please" }] },
+        ],
+      }),
+    ).toBe("hit");
+    // An Anthropic tool-loop turn names the tool in a tool_use content block.
+    expect(
+      matcher().match({
+        model: "claude-x",
+        messages: [
+          { role: "assistant", content: [{ type: "tool_use", name: "get_weather", input: {} }] },
+          { role: "user", content: [{ type: "text", text: "weather in Tokyo, summarized" }] },
+        ],
+      }),
+    ).toBe("hit");
+    // Other tools and other text still miss in every shape.
+    expect(
+      matcher().match({
+        contents: [{ role: "user", parts: [{ text: "What is the weather in Osaka?" }] }],
+        tools: [{ functionDeclarations: [{ name: "get_weather" }] }],
+      }),
+    ).toBe("miss");
+    expect(
+      matcher().match({
+        contents: [{ role: "user", parts: [{ text: "What is the weather in Tokyo?" }] }],
+        tools: [{ functionDeclarations: [{ name: "book_flight" }] }],
+      }),
+    ).toBe("miss");
+  });
+
   it("generates a 100% spec-compliant PNG with valid signature, CRCs, IHDR, and zlib-inflatable RGBA scanlines", () => {
     const png = createPngFixture({ width: 8, height: 6, rgba: [10, 20, 30, 255] });
 
