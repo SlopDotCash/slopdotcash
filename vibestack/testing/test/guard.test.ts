@@ -41,6 +41,14 @@ describe("decide remote commands", () => {
     expect(kind("vibestack remote status")).toBe("allow");
     expect(kind("vibestack remote gc")).toBe("allow");
   });
+
+  it("asks before destructive commands after a package runner separator", () => {
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
+    expect(kind("pnpm exec -- vibestack remote destroy")).toBe("ask");
+    expect(kind("npm exec -- vibestack remote destroy")).toBe("ask");
+    expect(kind("pnpm exec -- spec accept --unproved")).toBe("ask");
+    expect(kind("pnpm exec -- vibestack remote status")).toBe("allow");
+  });
 });
 
 describe("shell comments", () => {

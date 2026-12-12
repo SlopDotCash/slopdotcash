@@ -263,6 +263,7 @@ const command = (words: string[]) => {
   if (/^(?:pnpm|npx|pnpx|npm|yarn|bun|bunx)$/.test(words[at] ?? "")) {
     for (at++; words[at]?.startsWith("-"); at++) if (RUNNER_VALUES.has(words[at]!)) at++;
     if (/^(?:exec|dlx|run|run-script|x)$/.test(words[at] ?? "")) at++;
+    if (words[at] === "--") at++;
     if (words[at] === "accept") return ["spec", ...words.slice(at)];
   }
   if (words[at] === "node" && /(?:^|\/)spec\.[jt]s$/.test(words[at + 1] ?? "")) return ["spec", ...words.slice(at + 2)];
