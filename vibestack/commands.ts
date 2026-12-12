@@ -93,9 +93,13 @@ export function parseInitArgs(args: string[]): { dir?: string; options: InitOpti
       options.mode = value as VibestackMode;
     } else if (arg === "--exclude" || arg.startsWith("--exclude=")) {
       const value = arg === "--exclude" ? args[++i] : arg.slice("--exclude=".length);
-      if (!value) throw new Error("init: --exclude requires one or more comma-separated directory names");
-      exclude.push(...value.split(",").map((part) => part.trim()).filter(Boolean));
-    } else if (!arg.startsWith("-") && !dir) {
+      if (!value || (arg === "--exclude" && value.startsWith("-"))) {
+        throw new Error("init: --exclude requires one or more comma-separated directory names");
+      }
+      const parts = value.split(",").map((part) => part.trim()).filter(Boolean);
+      if (!parts.length) throw new Error("init: --exclude requires one or more comma-separated directory names");
+      exclude.push(...parts);
+    } else if (arg && !arg.startsWith("-") && dir === undefined) {
       dir = arg;
     } else {
       throw new Error(`init: unexpected argument ${arg}`);
@@ -133,11 +137,13 @@ export function parseUpgradeArgs(args: string[]): { version?: string; dryRun: bo
     else if (arg === "--finish") finish = true;
     else if (arg === "--from-version" || arg.startsWith("--from-version=")) {
       fromVersion = arg === "--from-version" ? args[++i] : arg.slice("--from-version=".length);
-      if (!fromVersion) throw new Error("upgrade: --from-version requires a version");
+      if (!fromVersion || (arg === "--from-version" && fromVersion.startsWith("-"))) {
+        throw new Error("upgrade: --from-version requires a version");
+      }
     } else if (arg === "--from" || arg.startsWith("--from=")) {
       from = arg === "--from" ? args[++i] : arg.slice("--from=".length);
-      if (!from) throw new Error("upgrade: --from requires a path");
-    } else if (!arg.startsWith("-") && !version) {
+      if (!from || (arg === "--from" && from.startsWith("-"))) throw new Error("upgrade: --from requires a path");
+    } else if (arg && !arg.startsWith("-") && version === undefined) {
       version = arg;
     } else {
       throw new Error(`upgrade: unexpected argument ${arg}`);
