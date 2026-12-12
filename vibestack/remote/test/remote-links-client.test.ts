@@ -11,11 +11,11 @@ registerCleanup();
 describe("run links: client and transport", () => {
   it("stops a check that has written nothing for its stallMinutes though the runner wrote about it meanwhile: only the command's own output is its progress", async () => {
     const { dir, home, request, advance, worktree } = boxFor("echo started; sleep 200; touch late");
-    const project = parseRemoteProject({ setup: [], include: [], node: process.versions.node, commands: { check: { stallMinutes: 0.15 } } }, "vibestack.json: remote", "strict");
+    const project = parseRemoteProject({ setup: [], include: [], node: process.versions.node, commands: { check: { stallMinutes: 0.45 } } }, "vibestack.json: remote", "strict");
     const check = await startRun(home, "quiet-1", { ...request, script: "check", needs: requirementsFor([project], "check"), job: jobKey("e1") });
     await until(() => (text(check.frames()).includes("started") ? true : undefined), "the check to start");
-    // Half a stall window in, another command moves the worktree to other files: the runner tells the check's client.
-    await sleep(4_000);
+    // Early in the stall window, another command moves the worktree to other files: the runner tells the check's client.
+    await sleep(6_000);
     const state = advance({ "a.txt": "b\n" });
     await finish(home, "quiet-2", { ...request, state, tree: git(dir, "rev-parse", "HEAD^{tree}"), argv: ["true"] });
     const exit = await until(() => check.find("exit"), "the exit frame", 240_000);
@@ -25,7 +25,7 @@ describe("run links: client and transport", () => {
     const told = text(check.frames(), "err");
     expect(told).toContain("[remote] another command moved this worktree to other files on the box");
     expect(told).toContain("[remote] stopped: nothing written and under 1 s of CPU used in 0 minutes; a longer wait is remote.commands.check.stallMinutes");
-    expect({ outcome: record?.outcome, stoppedAtItsWindow: record !== null && record.durationMs < 20_000, late: fs.existsSync(path.join(worktree, "late")) })
+    expect({ outcome: record?.outcome, stoppedAtItsWindow: record !== null && record.durationMs < 32_000, late: fs.existsSync(path.join(worktree, "late")) })
       .toEqual({ outcome: "cancelled", stoppedAtItsWindow: true, late: false });
   }, 600_000);
 
