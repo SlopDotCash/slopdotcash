@@ -109,7 +109,9 @@ export effect function retainedFreeze(stored: MonthlyIntentRecord | undefined, v
   if (recorded === undefined) return try freezeMonth(verified, plan)
   const frozenAt = /^[1-9][0-9]{0,15}$/u.test(recorded) ? Number(recorded) : Number.NaN
   if (!Number.isSafeInteger(frozenAt)) throw refusedMonth("Monthly freeze time is malformed")
-  return { slot: try (try SolanaRpc).slot("finalized"), frozenAt, consumed: [], otherMonthSources: [] } satisfies Frozen
+  if (stored?.authorization !== undefined) return { slot: try (try SolanaRpc).slot("finalized"), frozenAt, consumed: [], otherMonthSources: [] } satisfies Frozen
+  const fresh = try freezeMonth(verified, plan)
+  return { slot: fresh.slot, frozenAt, consumed: fresh.consumed, otherMonthSources: fresh.otherMonthSources } satisfies Frozen
 }
 
 effect function freshSolanaSignature(request: AttestationRequest, options: PlanOptions, signer: SolanaKey, plan: SignedPlan["plan"], intentKey: string, intent: MonthlyIntentRecord) {
