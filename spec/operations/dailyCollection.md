@@ -19,6 +19,9 @@ in its release workflow lane (`collect`, `collect-parallel`, or
 the same `collecting` fact here. Ticks stand for days and data generation
 times are tick numbers; another release may publish newer data at any time.
 GitHub retries, polling intervals and the dispatch App token are the shell's.
+A read GitHub answers 5xx is retried; a dispatch or rerun it answers 5xx
+is not repeated, because that answer may already have started the run, and
+only a rate-limited write is retried.
 Operator decision, 4 December 2026: the daily data source is the
 slop-data-runner pipeline on the slop-us-2 server, outside this repository,
 which collects from `main`'s head every day from 06:00 UTC and publishes
