@@ -83,6 +83,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const extra = try promise(() => request(world, "/api/v1/security-submissions", { as: reporter, json: { projectId: "intake-fixture", idempotencyKey: "extra-key-00000001", origin: "slop", report, note: "x" } }))
     const changed = try promise(() => request(world, "/api/v1/security-submissions", { as: reporter, json: { projectId: "intake-fixture", idempotencyKey: "changed-key-000001", origin: "slop", report, expectedReporterGithubId: other } }))
     const short = try submit(world, "short-key-00000001", "intake-fixture", { ...report, summary: "short" })
+    const invisible = try submit(world, "invisible-key-0001", "intake-fixture", { ...report, summary: "\u200b".repeat(8), description: "\u2060".repeat(20) })
     const missing = try promise(() => request(world, "/api/v1/security-submissions", { as: reporter, json: { projectId: "intake-fixture", idempotencyKey: "missing-key-000001", origin: "slop" } }))
     const created = try submit(world, "paid-report-key-0001")
     const saved = submissionOf(created)
@@ -143,7 +144,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       reads: [reporter, maintainer, triager, reporter].map((actor) => ({ actor_github_id: actor, action: "read" })),
     })
     try same({
-      refused: [anonymous, extra, changed, short, missing].map(shown),
+      refused: [anonymous, extra, changed, short, invisible, missing].map(shown),
       created: [created.status, created.cache, saved.intake.revision],
       object,
       receipt: try receiptRows(world, saved.id),
@@ -158,6 +159,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         refusal(401, "unauthorized", "Sign in with GitHub"),
         refusal(400, "invalid_request", "Request body has unexpected fields"),
         refusal(403, "reporter_changed", "Your account changed. Sign in again before submitting this report."),
+        refusal(400, "invalid_report", "summary must be 8 to 1024 characters"),
         refusal(400, "invalid_report", "summary must be 8 to 1024 characters"),
         refusal(400, "report_required", "Submit the complete private report through Slop."),
       ],
