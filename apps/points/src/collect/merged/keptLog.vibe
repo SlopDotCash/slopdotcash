@@ -15,6 +15,8 @@ schema LoggedPageEvent {
   readonly repository: string
   readonly itemNumber: number
   readonly receivedAt: string
+  readonly repositoryNodeId?: string
+  readonly nodeIds?: ReadonlyArray<string>
 }
 
 schema LoggedPage {
@@ -67,7 +69,7 @@ effect function writeJson(path: string, value: unknown) {
   if (!placed) fs.remove(temporary, { force: true }) catch () => undefined
 }
 
-effect function eventPage(origin: string, after: number) {
+export effect function eventPage(origin: string, after: number) {
   const client = try HttpClient.HttpClient
   const url = `${origin}/v1/github-events?after=${after}&limit=${eventPageLimit}`
   const read = effect {

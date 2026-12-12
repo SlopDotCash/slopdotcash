@@ -606,3 +606,43 @@ pure def lawOldBaseIsNeverUsable(ageMs: int, codeSame: bool, rulesSame: bool, re
   ageMs > baseMaxAgeMs implies baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseTooOld
 pure val ageMsValues = Set(-1000, 0, 691199000, 691200000, 691201000)
 ```
+
+### A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one
+
+Operator decision, 12 December 2026. A delta run finds what changed since
+the base from a time 15 minutes before the base was produced. It takes the
+union of four sources, so that no single hint is trusted alone: a GitHub
+search per repository for pull requests and for issues updated since that
+time; every pull request and issue, and every review and comment, named by
+an event-log record after the sequence the base read up to; the open pull
+requests and issues listed in full now, against the base's open records
+(an item whose `updatedAt` or head differs, an item open in the base and not
+now, and an item open now and absent from the base); and every id on the
+base's dirty list. An event log that cannot be read leaves the run on the
+other three sources and is reported as unread; it never stops the run. The
+union is then closed over the relations the base's records hold: every
+member of a joint work unit or held work unit that names a changed item,
+every item a changed item's text or links name and every item that names
+it (cross-references, reverts, "fixes" and "closes"), issues and the pull
+requests that close or reference them, pull requests sharing a commit, an
+accepted implementation digest or a retained commit credit with a changed
+one, and the item that owns a changed review or comment. When a relation
+cannot be told from the base, the delta reads more, never less. Pull
+requests merged and items closed since that time and up to the run's
+cutoff are listed as new, and base items merged or closed before the
+window's start leave it. A count that changes while the open list or a
+search is read is read once more; if it changes again, the ids read are
+kept and the repository's open set goes on the dirty list for the next run.
+
+```quint
+pure val deltaLookbackMs = 900000
+pure def changedSinceMs(producedAtMs: int): int = producedAtMs - deltaLookbackMs
+type ListingOutcome = ListingComplete | ListingRepeated | ListingDirty
+pure def listingOutcome(attempt: int, countChanged: bool): ListingOutcome =
+  if (not(countChanged)) ListingComplete else if (attempt < 2) ListingRepeated else ListingDirty
+pure def lawLookbackPrecedesTheBase(producedAtMs: int): bool = changedSinceMs(producedAtMs) < producedAtMs
+pure def lawListingRepeatsOnlyOnce(attempt: int, countChanged: bool): bool =
+  attempt >= 2 implies listingOutcome(attempt, countChanged) != ListingRepeated
+pure def lawUnchangedCountCompletes(attempt: int): bool = listingOutcome(attempt, false) == ListingComplete
+pure val producedAtMsValues = Set(0, 900000, 1765519200000)
+```
