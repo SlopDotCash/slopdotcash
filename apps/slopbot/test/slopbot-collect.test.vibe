@@ -210,7 +210,8 @@ effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolea
   }
 }
 
-effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model: string | object = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
+effect function retainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model: string | object = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
+  const { updatedAt } = try Effect.try(() => world.fake.world.pull(repository, 5))
   const record = {
     schemaVersion: "slop-value-record:v1", projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
     pullRequestNodeId: source.nodeId, pullRequestNumber: 5, headSha: source.head, mergeSha: source.merge, occurredAt: mergedAt, policySha: source.base,
@@ -223,12 +224,15 @@ effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, ha
   provide webCrypto {
     const feed: Feed = { status: 200, asked, records: [{ sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-11T00:00:00Z" }] }
     provide inputsOver(world, feed, handler, options) {
-      const read = try loaded({ value: [{ id: source.nodeId, url: `https://github.com/${repository}/pull/5`, number: 5, headRefOid: source.head, updatedAt: mergedAt, mergedAt, closedAt: null }], attribution: [] })
-      if (read.kind !== "loaded") return [read.kind, read.message]
-      const decision = read.inputs.valueDecisions[0]?.decision
-      return typeof decision === "object" && decision !== null && "status" in decision ? decision.status : undefined
+      const read = try loaded({ value: [{ id: source.nodeId, url: `https://github.com/${repository}/pull/5`, number: 5, headRefOid: source.head, updatedAt, mergedAt, closedAt: null }], attribution: [] })
+      return read.kind === "loaded" ? read.inputs.valueDecisions[0]?.decision : [read.kind, read.message]
     }
   }
+}
+
+effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model: string | object = "gpt-6.1-sol", options: InputOptions = {}, asked: string[] = []) {
+  const decision = try retainedDecision(world, source, handler, digest, model, options, asked)
+  return typeof decision === "object" && decision !== null && "status" in decision ? decision.status : decision
 }
 
 it.live('retained assessment reads bind the ordinary and negotiated evidence forms to their own source digests, and a record from an earlier route model stays readable (spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key")', () => effect {
@@ -289,6 +293,58 @@ it.live(`a record the publisher keeps as current is counted by the collector, wh
     unadmittedProducer: "stale",
   })
 }, 90_000)
+
+it.live(`a review submitted after the merge leaves the collection loading and the author's recorded assessment unchanged, earns nothing itself, and revives no changed source (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+  const world = try seeded()
+  const source = try seededOmittedPatch(world)
+  const handler = omittedPatchReads(world, source, false)
+  const policy = policyOf(world)
+  const url = `https://github.com/${repository}/pull/5`
+  const reviewed = (author: string, submittedAt: string) => effect {
+    const id = try Effect.try(() => world.fake.world.addReview(repository, 5, { author, state: "APPROVED", body: "A finding.", submittedAt }))
+    return { sourceId: `PRR_kwDO${id.toString(36)}`, duplicateOf: null, tier: "none", finding: "Read", outcome: "None", evidenceUrls: [`${url}#pullrequestreview-${id}`, url] }
+  }
+  const early = try reviewed("grace", "2026-11-10T10:00:00Z")
+  const credited = { ...assessedWork, reviews: [{ ...early, tier: "standard" }] }
+  const digest = try digestThrough(world, handler, false, policy)
+  const kept = "f".repeat(64)
+  const decisionOf = (recorded: string) => retainedDecision(world, source, handler, recorded, "gpt-6.1-sol", { repositories: [policy], record: { assessment: credited } })
+  const statusOf = (record: Readonly<Record<string, unknown>>) => loadRetainedDecision(world, source, handler, kept, "gpt-6.1-sol", { repositories: [policy], record: { assessment: credited, ...record } })
+  const before = [try decisionOf(digest), try decisionOf(kept)]
+  const late = try reviewed("carol", "2026-11-11T09:00:00Z")
+  const naming = (tier: string) => ({ ...credited, reviews: [...credited.reviews, { ...late, tier }] })
+  const after = [try decisionOf(digest), try decisionOf(kept)]
+  const shownToItsProducer = try statusOf({ assessment: naming("none") })
+  const lateReviewPaid = try statusOf({ assessment: naming("triage") })
+  try reviewed("carol", "2026-11-12T09:00:00Z")
+  try same({
+    recorded: before.map((decision) => typeof decision === "object" && decision !== null && "assessment" in decision ? decision.assessment : decision),
+    after,
+    digest: try digestThrough(world, handler, false, policy),
+    shownToItsProducer,
+    lateReviewPaid,
+    reviewedOnceMore: try statusOf({ assessment: naming("none") }),
+    reviewBeforeTheMergeUnassessed: try statusOf({ assessment: assessedWork }),
+    otherHead: try statusOf({ headSha: source.base }),
+    otherMerge: try statusOf({ mergeSha: source.base }),
+    otherPolicy: try statusOf({ policySha: source.merge }),
+    otherRubric: try statusOf({ rubricVersion: "slop-value-2026-01-01" }),
+    otherRepository: try statusOf({ repositoryNodeId: "R_other" }),
+  }, {
+    recorded: [credited, credited],
+    after: before,
+    digest,
+    shownToItsProducer: "assessed",
+    lateReviewPaid: "stale",
+    reviewedOnceMore: "assessed",
+    reviewBeforeTheMergeUnassessed: "stale",
+    otherHead: "stale",
+    otherMerge: "stale",
+    otherPolicy: "stale",
+    otherRubric: "stale",
+    otherRepository: ["ValueEvidenceRefused", "Value history identity or predecessor is invalid"],
+  })
+}, 180_000)
 
 it.live('Historical replay uses the audited repository ID without changing retained evidence (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
   const world = try seeded()

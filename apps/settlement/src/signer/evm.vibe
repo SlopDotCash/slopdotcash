@@ -11,7 +11,7 @@ import { MAX_FEE_PER_GAS, gasWithMargin, sendFees } from "../kernels/attesterLim
 import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import type { Entries } from "../journal/journal.vibe"
 import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
-import { PinnedDeployment, PinnedReview, SIGNER_STACKS, type SignerStackName, type StackSecrets, pinKindOf } from "../vault/pins.vibe"
+import { DeploymentRefused, PinnedDeployment, PinnedReview, SIGNER_STACKS, type SignerStackName, type StackSecrets, pinKindOf } from "../vault/pins.vibe"
 import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "../chain/evm/prizeFactory.ts"
 import type { EvmDeployment, EvmUpgrade, SupersededReview } from "../vault/policy.vibe"
 import { type IntentKind, intentOperation } from "./intents.ts"
@@ -21,7 +21,7 @@ export { PinnedDeployment, SIGNER_STACKS, type SignerStackName }
 export const signerMarker = "slop-signer:identity-attester"
 
 export error NotActivated { network: string; intent: string }
-export error DeploymentRefused { reason: string }
+export { DeploymentRefused }
 export error LimitRefused { reason: string }
 export error AttemptHeld { reason: string }
 export error SignerUnavailable { reason: string }

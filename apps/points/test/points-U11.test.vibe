@@ -339,6 +339,7 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer, NodeServices.l
         schemaVersion: "1",
         ruleVersion: "slop-points-v1",
         generatedAt: at("03"),
+        collectedThrough: null,
         indexDigest: ranked.indexDigest,
         totals: { contributors: 3, points: 70 },
         contributors: [

@@ -156,6 +156,41 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     }))
   })
 
+  it.effect(`A reply is checked against the evidence the model was shown, without a review submitted after the merge (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const clean = baseEvidence()
+    const url = clean.pull.html_url
+    const lateUrl = `${url}#pullrequestreview-1`
+    const evidence: Evidence = {
+      ...clean,
+      pull: { ...clean.pull, updated_at: "2026-12-06T10:00:00.000Z" },
+      reviews: [{ id: 1, node_id: "PRR_late", html_url: lateUrl, body: "Seen after the merge.", state: "APPROVED", user: { node_id: "U_mallory", login: "mallory", type: "User" }, submitted_at: "2026-12-06T10:00:00.000Z", commit_id: clean.pull.head.sha }],
+      evidenceUrls: [...clean.evidenceUrls, lateUrl],
+    }
+    const single = try singleValueCall(evidence, policy)
+    const group = try (effect {
+      provide Layer.mergeAll(noRetention, unusedGitHub) {
+        return try prepareWorkUnitEvidence([{ evidence, policy }], [repo])
+      }
+    })
+    const joint = try jointValueCall(group)
+    const claimIds = group.claims.map((claim) => claim.id)
+    const dimensions = { alignment: "stated", impact: "narrow", complexity: "small", verification: "read", maintenance: "none", overlap: "none" }
+    const assessed = { status: "assessed", tier: "micro", rationale: "A narrow correction", dimensions, evidenceUrls: [url], relatedPullRequests: [], limitations: [], reviews: [] }
+    const scored = { ...assessed, reviews: [{ sourceId: "PRR_late", duplicateOf: null, tier: "standard", finding: "A finding", outcome: "An outcome", evidenceUrls: [lateUrl, url] }] }
+    const units = (assessment: unknown) => ({ units: [{ claimIds, assessment }] })
+    try Effect.try(() => assert.deepStrictEqual({
+      single: [single.output.validate(assessed)?.tier, single.output.explain(assessed)],
+      joint: [joint.output.validate(units(assessed))?.units.map((unit) => unit.assessment.tier), joint.output.explain(units(assessed))],
+      lateReviewScored: [single.output.validate(scored), joint.output.validate(units(scored))],
+      shown: [single.prompt.item.includes("PRR_late"), joint.prompt.item.includes("PRR_late")],
+    }, {
+      single: ["micro", undefined],
+      joint: [["micro"], undefined],
+      lateReviewScored: [undefined, undefined],
+      shown: [false, false],
+    }))
+  })
+
   it.effect('singleValueCall and jointValueCall keep prompt.system cache-stable, put policies in prompt.policy, wrap untrusted evidence in nonce delimiters, expose explain and tier effort (spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
     const evidence = baseEvidence()
     const single = try singleValueCall(evidence, policy)

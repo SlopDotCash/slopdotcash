@@ -12,7 +12,7 @@ import { branchChangeAllowed, branchConflictText, changeEffect, entryNumber, ent
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
 import { defaultMinor, maxMinor, minMinor, type RepositoryLookup, stableDecimals, submissionFeeSettingOf } from "@repo/backend/client";
 import type { IntegrationBranchChoice, StoredRepository } from "../../../flows/projects/github.vibe";
-import { boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
+import { boundedContribution, boundedText, type FundingChoice, type MonthlyPoolValue, monthlyCapDisplay, monthlyPoolValue, type RewardAssetKind, rewardFields, validRepositoryPath } from "../../../flows/projects/proposal.ts";
 import { type AssetKind, assetSymbol, formatRewardCapDisplay } from "../../../kernels/assetText.ts";
 import { contributionLabels, type SkillRuleField, skillRuleFields } from "../fields/contribution.ts";
 import { type LinkInput, normalizeWebsiteInput, normalizeXInput, withOwnerLinks, xInputValue } from "../../../kernels/projectLinks.ts";
@@ -425,6 +425,10 @@ function lengthError(value: string, minimum: number, maximum: number): string | 
   return boundedText(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
 }
 
+function contributionError(value: string, minimum: number, maximum: number): string | undefined {
+  return boundedContribution(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
+}
+
 function linkError(input: LinkInput): string | undefined {
   return input.ok ? undefined : input.error;
 }
@@ -521,8 +525,8 @@ function errorsOf(value: UpdateDraft, added: ReadonlyArray<PendingRepository>, f
     ["goal", lengthError(value.goal, 24, 600)],
     ["website", linkError(normalizeWebsiteInput(value.website))],
     ["x", linkError(normalizeXInput(value.x))],
-    ["criteria", lengthError(value.criteria, 6, 2_000)],
-    ...skillRuleFields.map((field) => [field, value[field].trim() === "" ? undefined : lengthError(value[field], 1, 2_000)] as const),
+    ["criteria", contributionError(value.criteria, 6, 2_000)],
+    ...skillRuleFields.map((field) => [field, value[field].trim() === "" ? undefined : contributionError(value[field], 1, 2_000)] as const),
     ["monthlyAmount", !bountyOnly && choice.mode === "monthly" && !amount.valid ? amount.error : undefined],
     ...(token ? [[token.field, token.message] as const] : []),
     ["maintainerShare", !bountyOnly && monthly && choice.mode === "monthly" ? entries.shareError : undefined],

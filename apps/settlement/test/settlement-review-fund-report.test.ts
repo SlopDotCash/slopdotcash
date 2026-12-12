@@ -112,6 +112,20 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(canonical.violations, []);
   });
 
+  it('refuses one pull request paid twice under a case-variant repository name (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const duplicateEntry = { ...receipt(2, "101"), repository: "Acme/Demo", pullNumber: 1 };
+    const duplicate = { ...duplicateEntry, receiptSha256: computeReceiptSha256(fund, period, duplicateEntry) };
+    const twice = verifyGivingReport(
+      report([receipt(1, "101"), duplicate, receipt(3, "102")], [
+        ["101", 2, "50000000"],
+        ["102", 1, "25000000"],
+      ]),
+    );
+    assert.strictEqual(twice.ok, false);
+    assert.strictEqual(twice.checks.sequenceAndUniqueness, false);
+    assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
+  });
+
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const outOfMonth = verifyGivingReport(
       report(

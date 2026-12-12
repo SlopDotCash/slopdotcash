@@ -9,11 +9,11 @@ import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import { ReleaseCall, ReserveReleases, reserveReleaseJournal } from "../reserveRelease/routes.vibe"
 import { durableValues } from "../reserveRelease/store.vibe"
 import { bindDestinations, failureKind } from "./binding.vibe"
-import { AttesterConfig, DeploymentRefused, signerMarker } from "./evm.vibe"
 import { releaseApprover } from "./reserveRelease.vibe"
 import { RecoveryRefused, type RecoveryServices, reconcileRequested } from "./operatorReconcile.vibe"
 import { type SignerScope, scopeOfPath } from "./privateScope.vibe"
-import { type BindingRequest, SolanaAttesterConfig, completeSolanaBinding, prepareSolanaBinding, solanaSignerMarker } from "./solana.vibe"
+import { AttesterConfig, DeploymentRefused, signerMarker, signerStackName } from "./evm.vibe"
+import { type BindingRequest, SolanaAttesterConfig, completeSolanaBinding, completeSolanaPrizeBinding, prepareSolanaBinding, prepareSolanaPrizeBinding, solanaSignerMarker } from "./solana.vibe"
 import { type AttesterEnv, attesterNetwork, attesterRun, evmConfig, familyOf, pinnedScopes, solanaConfig } from "./attester.vibe"
 import { type LedgerVars, ledgerServices } from "../jobs/services.vibe"
 
@@ -91,7 +91,16 @@ schema SolanaCall {
   readonly transaction?: string
 }
 
-effect function solanaBinding(env: AttesterObjectEnv, scope: SignerScope, step: "pay" | "complete-bind") {
+type SolanaStep = "pay" | "complete-bind" | "prize-bind" | "prize-complete-bind"
+
+const SOLANA_STEPS: Readonly<Record<string, SolanaStep>> = {
+  "/v1/pay": "pay",
+  "/v1/complete-bind": "complete-bind",
+  "/v1/prize/bind": "prize-bind",
+  "/v1/prize/complete-bind": "prize-complete-bind",
+}
+
+effect function solanaBinding(env: AttesterObjectEnv, scope: SignerScope, step: SolanaStep) {
   const request = try HttpServerRequest.HttpServerRequest
   const body = try jsonBody(requestKib)
   const call = try Schema.decodeUnknownEffect(SolanaCall)(body, { onExcessProperty: "error" })
@@ -101,7 +110,9 @@ effect function solanaBinding(env: AttesterObjectEnv, scope: SignerScope, step: 
   const config = try solanaConfig(env, scope)
   provide SolanaAttesterConfig = config {
     if (step === "pay") return json(try prepareSolanaBinding(scope, payment))
+    if (step === "prize-bind") return json(try prepareSolanaPrizeBinding(scope, payment))
     if (transaction === undefined) throw new TransactionRequired()
+    if (step === "prize-complete-bind") return json(try completeSolanaPrizeBinding(scope, payment, transaction))
     return json(try completeSolanaBinding(scope, payment, transaction))
   }
 }
@@ -159,7 +170,9 @@ effect function served(env: AttesterObjectEnv) {
   const family = familyOf(network)
   if (path === "/v1/monthly-reserve-release") return monthlyRelease(env, scope, network) catch effect (error) => try rejected(path, error)
   if (path === "/v1/bind-destinations" && family === "evm") return bound(env, scope) catch effect (error) => try rejected(path, error)
-  if ((path === "/v1/pay" || path === "/v1/complete-bind") && family === "solana") return solanaBinding(env, scope, path === "/v1/pay" ? "pay" : "complete-bind") catch effect (error) => try rejected(path, error)
+  const step = Object.hasOwn(SOLANA_STEPS, path) ? SOLANA_STEPS[path] : undefined
+  const prizeStack = signerStackName(env.SIGNER_STACK) === "prize"
+  if (step !== undefined && family === "solana" && step.startsWith("prize-") === prizeStack && (!prizeStack || scope.kind === "ordinary")) return solanaBinding(env, scope, step) catch effect (error) => try rejected(path, error)
   return notFound
 }
 

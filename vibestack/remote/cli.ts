@@ -824,8 +824,12 @@ export async function main(argv: readonly string[], cwd = process.cwd()): Promis
         if (args.some((arg) => arg === "--help" || arg === "-h")) { console.log(USAGE); return 0; }
         return await { runs: () => runs(cwd), attach: () => attach(args, cwd), cancel: () => cancel(args, cwd), pull: () => pull(args, cwd) }[command]();
       }
-      case "stop": case "destroy": case "template": return await boatAction(command, cwd, args);
-      case "gc": return await gc(args);
+      case "stop": case "destroy": case "template": case "gc": {
+        const allowed = command === "gc" ? ["--yes", "--stopped"] : command === "template" ? ["--if-stale", "--refresh"] : [];
+        const unknown = args.filter((arg) => !allowed.includes(arg));
+        if (unknown.length) { console.error(`unknown argument for ${command}: ${unknown.join(" ")}\n${USAGE}`); return 2; }
+        return command === "gc" ? await gc(args) : await boatAction(command, cwd, args);
+      }
       case undefined: case "help": case "--help": case "-h": console.log(USAGE); return 0;
       default: console.error(USAGE); return 2;
     }

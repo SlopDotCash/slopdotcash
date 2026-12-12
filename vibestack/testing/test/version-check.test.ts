@@ -109,6 +109,21 @@ describe("version-check semver, cache, and project detection", () => {
     const authoring = makeTempDir("vs-ver-authoring-");
     writeJson(path.join(authoring, "packages/vibestack/package.json"), { name: "vibestack", version: "0.3.8" });
     expect(detectProjectVibestack(authoring).mode).toBe("authoring");
+
+    const bomCatalog = makeTempDir("vs-ver-bom-catalog-");
+    writeJson(path.join(bomCatalog, "package.json"), {
+      name: "bom-app",
+      devDependencies: { vibestack: "catalog:" },
+    });
+    writeFile(path.join(bomCatalog, "pnpm-workspace.yaml"), "\uFEFFcatalog:\n  vibestack: 1.2.3\n");
+    expect(detectProjectVibestack(bomCatalog).specifier).toBe("1.2.3");
+
+    const bomPackage = makeTempDir("vs-ver-bom-package-");
+    writeFile(
+      path.join(bomPackage, "package.json"),
+      "\uFEFF{\"name\":\"bom-app\",\"devDependencies\":{\"vibestack\":\"1.2.3\"}}\n",
+    );
+    expect(detectProjectVibestack(bomPackage).specifier).toBe("1.2.3");
   });
 
   it("honors cache TTL, negative cache, offline fail-open, CI skip, and env overrides", () => {

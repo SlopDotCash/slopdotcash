@@ -5,11 +5,15 @@ import { prizeTokenOf, wholePrizeTokens } from "../kernels/prizeTokens.ts";
 
 export type Hex = `0x${string}`;
 
+export type PrizeNetwork = "base-mainnet" | "robinhood-mainnet" | "solana-mainnet";
+
+export const PRIZE_NETWORKS: ReadonlyArray<PrizeNetwork> = ["base-mainnet", "robinhood-mainnet", "solana-mainnet"];
+
 export type PrizeDraft = {
   readonly title: string;
   readonly description: string;
   readonly repositories: readonly string[];
-  readonly network: "base-mainnet" | "robinhood-mainnet";
+  readonly network: PrizeNetwork;
   readonly rule: "split" | "picks";
   readonly token: string;
   readonly statedAmount: string;
@@ -65,7 +69,7 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (!plain(draft.description, 20, 2000, true)) return "description";
   const names = draft.repositories.map((name) => name.toLowerCase());
   if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !repositoryName.test(name)) || new Set(names).size !== names.length) return "repositories";
-  if (draft.network !== "base-mainnet" && draft.network !== "robinhood-mainnet") return "network";
+  if (!PRIZE_NETWORKS.includes(draft.network)) return "network";
   if (draft.rule !== "split" && draft.rule !== "picks") return "rule";
   const token = prizeTokenOf(draft.network, draft.token);
   if (token === undefined || token.address !== draft.token) return "token";

@@ -58,6 +58,19 @@ export interface ReviewedSolanaProgram {
   readonly rotationDelaySeconds: bigint;
 }
 
+export interface ReviewedSolanaPrizeProgram {
+  readonly network: ReviewedSolanaNetwork;
+  readonly sourceCommit: string;
+  readonly programId: string;
+  readonly codeSha256: string;
+  readonly registrar: string;
+  readonly identityAuthority: string;
+  readonly splitSigner: string;
+  readonly feeRecipient: string;
+  readonly networkDomain: string;
+  readonly bindingDelaySeconds: bigint;
+}
+
 const SOURCE_COMMIT = "7fdedd3507c3f79217ccc896ace0e0b7472ca092";
 const PROXY_CODE_SHA256 = "afb62459ccdd87d344b8bfa367c8dc49586323316bb8a51f1dfbe753336c0509";
 
@@ -205,3 +218,10 @@ export const MAINNET_EXECUTION: Readonly<Record<MainnetNetwork, boolean>> = Obje
   "robinhood-mainnet": true,
   "solana-mainnet": true,
 });
+
+export const REVIEWED_SOLANA_PRIZE_PROGRAMS: ReadonlyArray<ReviewedSolanaPrizeProgram> = [];
+
+/** @throws {never} */
+export function reviewedSolanaPrizeProgram(network: string): ReviewedSolanaPrizeProgram | undefined {
+  return REVIEWED_SOLANA_PRIZE_PROGRAMS.find((entry) => entry.network === network);
+}

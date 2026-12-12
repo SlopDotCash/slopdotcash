@@ -1,12 +1,12 @@
 // spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"; spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position"
 import { Schema } from "effect";
 import { contract } from "vibestack/testing";
-import type { Address } from "@repo/platform/chain/solanaWire";
+import type { Address, Blockhash, FetchedTransaction } from "@repo/platform/chain/solanaWire";
 import { type Bytes32, type EvmAddress, type Hex, U128_MAX } from "../chain/evm/abi.ts";
 import { EVENT_TOPICS } from "../chain/evm/events.ts";
 import { type U64, U64_MAX, concat, u64le } from "../chain/solana/bytes.ts";
 import { anchorDiscriminator } from "../chain/solana/instructions.ts";
-import { depositInstruction, evmDeposits } from "./decode.ts";
+import { depositInstruction, evmDeposits, executionOrder } from "./decode.ts";
 
 const PROGRAM = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS" as Address;
 const PROJECT = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin" as Address;
@@ -77,5 +77,45 @@ export const aFinalizedDepositedLogInsideItsPageDecodesOnce = contract({
     const [only] = read.kind === "decoded" ? read.value : [];
     return read.kind === "decoded" && read.value.length === 1 && only !== undefined && only.amount === value.amount && only.index === value.index &&
       only.depositor === `0x${value.depositor.toString(16).padStart(40, "0")}` && only.block === value.block;
+  },
+});
+
+const fetchedWithInnerGroups = (groups: ReadonlyArray<number>): FetchedTransaction => {
+  const child = { programIndex: 0, accounts: [], data: new Uint8Array(), stackHeight: undefined };
+  return {
+    slot: 1,
+    blockTime: undefined,
+    wire: new Uint8Array(),
+    transaction: {
+      signatures: [],
+      messageBytes: new Uint8Array(),
+      message: {
+        version: "legacy",
+        header: { requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: 0 },
+        accountKeys: [PROGRAM],
+        recentBlockhash: PROGRAM as unknown as Blockhash,
+        instructions: [{ programIndex: 0, accounts: [], data: new Uint8Array() }],
+      },
+    },
+    meta: {
+      err: false,
+      fee: 0n,
+      preBalances: [],
+      postBalances: [],
+      preTokenBalances: [],
+      postTokenBalances: [],
+      loadedWritable: [],
+      loadedReadonly: [],
+      innerInstructions: groups.map((index) => ({ index, instructions: [child] })),
+    },
+  };
+};
+
+export const innerInstructionGroupsMustNameOneTopLevelInstructionOnce = contract({
+  input: Schema.Struct({ groups: Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: -1, maximum: 3 }))).check(Schema.isMaxLength(3)) }),
+  run: (value) => executionOrder(fetchedWithInnerGroups(value.groups)),
+  invariant: (value, flat) => {
+    const valid = value.groups.every((index) => index === 0) && value.groups.length <= 1;
+    return valid ? flat !== undefined && flat.length === 1 + value.groups.length : flat === undefined;
   },
 });

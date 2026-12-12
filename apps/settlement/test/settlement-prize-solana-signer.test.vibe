@@ -1,0 +1,372 @@
+import { assert, layer } from "@effect/vitest"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
+import type { D1Database } from "@repo/platform/bindings"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import type { Address } from "@repo/platform/chain/solana"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { d1, first, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { fileJournal } from "@repo/platform/journal"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { frozenCopy } from "@repo/platform/testing/frozen"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
+import { ed25519Verification } from "../src/chain/solana/instructions.ts"
+import { decodePicksBatch, decodeSplit } from "../src/chain/solana/prize/accounts.ts"
+import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
+import { openStaging, proposeSplit, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { prizePicksMessage, prizeSplitMessage } from "../src/chain/solana/prize/messages.ts"
+import { type PrizeEntry, pickSourceDigestSolana, prizeRoot } from "../src/chain/solana/prize/tree.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { prizePrecheck } from "../src/signer/prizeChecks.ts"
+import { solanaSplitState } from "../src/signer/prizeChecksSolana.ts"
+import { signReadyLists } from "../src/signer/prizeSigner.vibe"
+import { type PrizeChain, accountData, commitPicks, createPrize, deposit, freeze, prizeChain, prizeFixtures, proposeRotation, removeUpgradeAuthority, unfreeze, unwrap, untilTime, voidSplit, word } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit } from "./support/solana/program.ts"
+
+const network = "solana-mainnet"
+const USDC = NETWORKS[network].assets[0].address as Address
+const DAY = 86_400n
+const funded = 5_000_000n
+const reason = "Picked for the clearest write-up of the protocol change"
+const usedPrizeId = word("75".repeat(32))
+const usedSource = word("c3".repeat(32))
+
+interface Row {
+  readonly actorId: string
+  readonly gross: string
+  readonly sourceDigest: string
+  readonly reason?: string
+}
+
+type PotName = "signed" | "refusals" | "rounds" | "picks" | "deadline" | "open"
+
+interface Pot {
+  readonly prize: Address
+  readonly windowEnd: bigint
+  readonly payoutDeadline: bigint
+}
+
+service Bench {
+  readonly chain: PrizeChain
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly db: D1Database
+  readonly journalPath: string
+  readonly pins: ReadonlyArray<Readonly<Record<string, string>>>
+  readonly pots: Readonly<Record<PotName, Pot>>
+}
+
+let rowCounter = 0
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+function hex(fill: string) {
+  return word(fill.repeat(32))
+}
+
+function entry(actorId: bigint, gross: bigint, source: Bytes32, withReason = false): Row {
+  const base = { actorId: actorId.toString(), gross: gross.toString(), sourceDigest: source }
+  return withReason ? { ...base, reason } : base
+}
+
+effect function asEntries(rows: ReadonlyArray<Row>) {
+  return try Effect.try(() => rows.map((row) => ({ actorId: BigInt(row.actorId), gross: BigInt(row.gross), sourceDigest: row.sourceDigest as Bytes32 }) satisfies PrizeEntry))
+}
+
+effect function totalOf(rows: ReadonlyArray<Row>) {
+  return try Effect.try(() => rows.reduce((sum, row) => sum + BigInt(row.gross), 0n).toString())
+}
+
+function awardPreload(program: Address, owner: Address) {
+  const at = prizeAddresses(program)
+  const bytes = new Uint8Array(107)
+  bytes.set(accountDiscriminator("Award"), 0)
+  return { address: at.award(at.prize(owner, usedPrizeId), usedSource), owner: program, executable: false, bytes }
+}
+
+const Started = Layer.effect(Bench, effect {
+  const programId = try Effect.try(() => prizeFixtures().programId)
+  const chain = try prizeChain({ mint: USDC, rehearsal: true, preload: ({ keys }) => [awardPreload(programId, keys.sponsor.address)] })
+  const { addresses, keys } = chain
+  const unlock = try Effect.try(() => removeUpgradeAuthority(addresses, { authority: keys.authority.address }))
+  try promise(() => submit(chain, keys.authority, [unlock]))
+  const programData = try promise(() => accountData(chain, addresses.programData()))
+  if (programData === undefined) return try die(new Error("No program data"))
+  const review = {
+    network,
+    sourceCommit: "0".repeat(40),
+    programId: chain.programId,
+    codeSha256: try sha256Hex(programData.slice(45)),
+    registrar: keys.registrar.address,
+    identityAuthority: keys.identityAuthority.address,
+    splitSigner: keys.splitSigner.address,
+    feeRecipient: keys.feeRecipient.address,
+    networkDomain: chain.config.network.slice(2),
+    bindingDelaySeconds: chain.config.bindingDelay,
+  } satisfies ReviewedSolanaPrizeProgram
+  const time = (try promise(() => finalizedTime(chain))).time
+  const now = try Effect.try(() => BigInt(time))
+  const windowEnd = now + 40n
+  const sponsor = keys.sponsor.address
+  const plans = [
+    { name: "signed", prizeId: hex("71"), rule: "split", windowEnd, payoutDeadline: windowEnd + 15n * DAY },
+    { name: "refusals", prizeId: usedPrizeId, rule: "split", windowEnd, payoutDeadline: windowEnd + 15n * DAY },
+    { name: "rounds", prizeId: hex("72"), rule: "split", windowEnd, payoutDeadline: windowEnd + 15n * DAY },
+    { name: "picks", prizeId: hex("73"), rule: "sponsorPicks", windowEnd, payoutDeadline: windowEnd + 15n * DAY },
+    { name: "deadline", prizeId: hex("74"), rule: "sponsorPicks", windowEnd, payoutDeadline: windowEnd + 60n },
+    { name: "open", prizeId: hex("76"), rule: "sponsorPicks", windowEnd: now + DAY, payoutDeadline: now + 16n * DAY },
+  ] as const
+  const created = try Effect.all(plans.map<(readonly [PotName, Pot])!!>((plan) => effect {
+    const prize = addresses.prize(sponsor, plan.prizeId)
+    try promise(() => submit(chain, keys.sponsor, [
+      createPrize(addresses, { owner: sponsor, mint: chain.mint, prizeId: plan.prizeId, windowStart: now - 10n, windowEnd: plan.windowEnd, payoutDeadline: plan.payoutDeadline, rule: plan.rule, statedAmount: funded }),
+      deposit(addresses, { depositor: sponsor, prize, mint: chain.mint, source: chain.sponsorTokens, amount: funded }),
+    ]))
+    return [plan.name, { prize, windowEnd: plan.windowEnd, payoutDeadline: plan.payoutDeadline }] as const
+  }), { concurrency: "unbounded" })
+  const pots = Object.fromEntries(created) as Bench["pots"]
+  const pins = plans.map((plan) => ({ chain: "solana", kind: "prize", network, programId: chain.programId, prize: pots[plan.name].prize, owner: sponsor, prizeId: plan.prizeId, mint: USDC, networkDomain: review.networkDomain, genesisHash: NETWORKS[network].genesisHash, splitSigner: keys.splitSigner.address }))
+  try untilTime(chain, windowEnd)
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { PAYMENTS_DB: "prize-solana-signer" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "PAYMENTS_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed`))
+  const db = try promise(() => database(mf, "PAYMENTS_DB"))
+  const scratch = try acquireRelease(Effect.try(() => frozenCopy([])), (copy) => orDie(Effect.try(() => copy.dispose())))
+  return { chain, review, db, journalPath: `${scratch.root}/prize-solana-signer.sqlite`, pins, pots }
+})
+
+effect function query(text: string, ...params: ReadonlyArray<string | number | null>) {
+  const { db } = try Bench
+  try promise(() => db.prepare(text).bind(...params).run())
+}
+
+effect function listed(prize: Address, kind: "split" | "picks", sequence: number, entries: ReadonlyArray<Row>, extra: { readonly excluded?: ReadonlyArray<string> } = {}) {
+  rowCounter += 1
+  const id = `solana-list-${rowCounter}`
+  try query("INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, excluded_actor_ids, total, count, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?)", id, network, prize, kind, sequence, JSON.stringify(entries), JSON.stringify(extra.excluded ?? []), try totalOf(entries), entries.length, "2026-12-11T00:00:00.000Z")
+  return id
+}
+
+effect function rewritten(id: string, entries: ReadonlyArray<Row>, extra: { readonly excluded?: ReadonlyArray<string> } = {}) {
+  try query("UPDATE prize_award_lists SET status = 'ready', refusal = NULL, attestation = NULL, signer = NULL, signed_at = NULL, entries = ?, excluded_actor_ids = ?, total = ?, count = ? WHERE id = ?", JSON.stringify(entries), JSON.stringify(extra.excluded ?? []), try totalOf(entries), entries.length, id)
+}
+
+schema StoredId {
+  readonly id: string
+}
+
+schema ListState {
+  readonly status: string
+  readonly refusal: string | null
+  readonly attestation: string | null
+  readonly signer: string | null
+}
+
+effect function idOf(prize: Address, sequence: number) {
+  const { db } = try Bench
+  provide d1(db) {
+    const row = try first(StoredId, sql`SELECT id FROM prize_award_lists WHERE vault = ${prize} AND kind = 'split' AND sequence = ${sequence}`)
+    if (row === undefined) return try die(new Error(`no split ${sequence} for ${prize}`))
+    return row.id
+  }
+}
+
+effect function stateOf(id: string) {
+  const { db } = try Bench
+  provide d1(db) {
+    const row = try first(ListState, sql`SELECT status, refusal, attestation, signer FROM prize_award_lists WHERE id = ${id}`)
+    if (row === undefined) return try die(new Error(`no row ${id}`))
+    return row
+  }
+}
+
+effect function signerRun(seed?: Uint8Array) {
+  const { chain, review, db, journalPath, pins } = try Bench
+  const env = {
+    PAYMENT_NETWORK: network,
+    PAYMENT_DEPLOYMENTS: try Effect.try(() => JSON.stringify(pins)),
+    PAYMENT_RPC_URLS: try Effect.try(() => JSON.stringify({ [network]: chain.validator.url })),
+    SOLANA_SPLIT_SIGNER_SEED: try Effect.try(() => bytesToHex(seed ?? chain.keys.splitSigner.seed)),
+  }
+  provide Layer.mergeAll(d1(db), fileJournal(journalPath), outbound) {
+    return try signReadyLists(env, [], { programs: [review], genesis: chain.validator.genesis })
+  }
+}
+
+effect function refusalAfter(id: string, entries: ReadonlyArray<Row>, extra: { readonly excluded?: ReadonlyArray<string> } = {}) {
+  try rewritten(id, entries, extra)
+  try signerRun()
+  return (try stateOf(id)).refusal
+}
+
+effect function attestationOf(id: string) {
+  const state = try stateOf(id)
+  return try Effect.try(() => JSON.parse(state.attestation ?? "null") as { readonly signature: string; readonly root: Bytes32; readonly signer: Address })
+}
+
+effect function staged(payer: Keypair, prize: Address, entries: ReadonlyArray<PrizeEntry>) {
+  const { chain } = try Bench
+  const instructions = try Effect.try(() => [unwrap(openStaging(chain.addresses, { stager: payer.address, prize })), unwrap(stageEntries(chain.addresses, { stager: payer.address, prize, entries }))])
+  try promise(() => submit(chain, payer, instructions))
+}
+
+effect function finalizedAccount(address: Address) {
+  const { chain } = try Bench
+  const read = effect {
+    const data = try promise(() => accountData(chain, address))
+    if (data === undefined) throw new Error("not finalized yet")
+    return data
+  }
+  return try read.pipe(Effect.retry({ times: 600, schedule: Schedule.spaced("250 millis") }), Effect.orDie)
+}
+
+layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('a ready split is signed and the program accepts it in propose_split, and a row is never signed twice for the same round (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once")', () => effect {
+    const { chain, pots, review } = try Bench
+    const { prize } = pots.signed
+    const rows = [entry(501n, 2_000_000n, hex("b1")), entry(502n, 1_000_000n, hex("b2"))]
+    const id = try listed(prize, "split", 1, rows)
+    const run = try signerRun()
+    const signed = try stateOf(id)
+    const attestation = try attestationOf(id)
+    const entries = try asEntries(rows)
+    const root = try Effect.try(() => prizeRoot(entries))
+    const message = try Effect.try(() => prizeSplitMessage({ programId: chain.programId, prize, networkDomain: word(review.networkDomain), root, total: 3_000_000n, count: 2, round: 1 }))
+    try rewritten(id, [entry(501n, 3_000_000n, hex("b1"))])
+    const again = try signerRun()
+    const resigned = try stateOf(id)
+    try staged(chain.keys.payer, prize, entries)
+    const proposal = try Effect.try(() => [ed25519Verification(chain.keys.splitSigner.address, hexToBytes(attestation.signature), message), unwrap(proposeSplit(chain.addresses, { proposer: chain.keys.payer.address, prize }))])
+    try promise(() => submit(chain, chain.keys.payer, proposal))
+    const valid = try Effect.try(() => ed25519.verify(hexToBytes(attestation.signature), message, ed25519.getPublicKey(chain.keys.splitSigner.seed), { zip215: false }))
+    const split = decodeSplit(try finalizedAccount(chain.addresses.split(prize)))
+    try same({
+      run: { signed: run.signed, failures: run.failures },
+      status: signed.status,
+      signer: signed.signer,
+      attestation: { keys: Object.keys(attestation), root: attestation.root, signer: attestation.signer, valid },
+      again: { signed: again.signed, refused: again.refused },
+      resigned: { status: resigned.status, refusal: resigned.refusal },
+      split: { round: split?.round, root: split?.root, total: split?.total },
+    }, {
+      run: { signed: 1, failures: [] },
+      status: "signed",
+      signer: chain.keys.splitSigner.address,
+      attestation: { keys: ["signature", "root", "signer"], root, signer: chain.keys.splitSigner.address, valid: true },
+      again: { signed: 0, refused: 1 },
+      resigned: { status: "refused", refusal: "already_signed" },
+      split: { round: 1, root, total: 3_000_000n },
+    })
+  })
+
+  it.effect('a ready picks batch is signed and commit_picks accepts it, then a batch behind the chain, a source not above the last pick, a pick without a reason and more than 50 picks are refused, and the next batch is signed (spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance")', () => effect {
+    const { chain, pots, review } = try Bench
+    const { prize } = pots.picks
+    const sponsor = chain.keys.sponsor
+    const firstPick = [entry(601n, 700_000n, try Effect.try(() => pickSourceDigestSolana(prize, 1, 601n)), true)]
+    const id = try listed(prize, "picks", 1, firstPick)
+    const picked = try asEntries(firstPick)
+    try signerRun()
+    const signed = (try stateOf(id)).status
+    const attestation = try attestationOf(id)
+    const message = try Effect.try(() => prizePicksMessage({ programId: chain.programId, prize, networkDomain: word(review.networkDomain), root: prizeRoot(picked), total: 700_000n, count: 1, batch: 1 }))
+    try staged(sponsor, prize, picked)
+    try promise(() => submit(chain, sponsor, [ed25519Verification(chain.keys.splitSigner.address, hexToBytes(attestation.signature), message), commitPicks(chain.addresses, { owner: sponsor.address, prize, batch: 1 })]))
+    const batch = decodePicksBatch(try finalizedAccount(try Effect.try(() => chain.addresses.batch(prize, 1))))
+    const behind = try refusalAfter(id, firstPick)
+    const next = try Effect.try(() => pickSourceDigestSolana(prize, 2, 602n))
+    const second = try listed(prize, "picks", 2, [entry(602n, 1_000n, word(`00000001${"00".repeat(27)}01`), true)])
+    try signerRun()
+    const notAbove = (try stateOf(second)).refusal
+    const noReason = try refusalAfter(second, [{ ...entry(602n, 1_000n, next), reason: "too short" }])
+    const many = try Effect.try(() => Array.from({ length: 51 }, (_, index) => entry(BigInt(700 + index), 1_000n, word(`00000002${(index + 1).toString(16).padStart(56, "0")}`), true)))
+    const tooMany = try refusalAfter(second, many)
+    try rewritten(second, [entry(602n, 1_000n, next, true)])
+    try signerRun()
+    try same({ signed, batch: { batch: batch?.batch, total: batch?.total }, behind, notAbove, noReason, tooMany, next: (try stateOf(second)).status }, { signed: "signed", batch: { batch: 1, total: 700_000n }, behind: "wrong_batch", notAbove: "bad_entries", noReason: "reason_missing", tooMany: "too_many", next: "signed" })
+  })
+
+  it.effect('an unsorted list, a team or excluded account, a used source and a list above the free balance are refused, and a list signed by a rotated-out signer is signed again (spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain")', () => effect {
+    const { chain, pots } = try Bench
+    const { prize } = pots.refusals
+    const id = try listed(prize, "split", 1, [entry(1501n, 1_000n, hex("c2")), entry(1502n, 1_000n, hex("c1"))])
+    try signerRun()
+    const unsorted = (try stateOf(id)).refusal
+    const team = try refusalAfter(id, [entry(202660855n, 1_000n, hex("c1"))])
+    const excluded = try refusalAfter(id, [entry(1602n, 1_000n, hex("c1"))], { excluded: ["1602"] })
+    const used = try refusalAfter(id, [entry(1701n, 1_000n, usedSource)])
+    const over = try refusalAfter(id, [entry(1801n, funded + 1n, hex("c1"))])
+    const retired = try Effect.try(() => keypair())
+    try rewritten(id, [entry(2401n, 1_000n, hex("c4"))])
+    try query("UPDATE prize_award_lists SET status = 'signed', signer = ?, attestation = ?, signed_at = ? WHERE id = ?", retired.address, "{}", "2026-12-11T00:00:00.000Z", id)
+    const run = try signerRun()
+    const resigned = try stateOf(id)
+    const attestation = try attestationOf(id)
+    try same({ unsorted, team, excluded, used, over, run: run.failures, resigned: { status: resigned.status, signer: resigned.signer, attested: attestation.signer } }, {
+      unsorted: "bad_entries", team: "excluded_actor", excluded: "excluded_actor", used: "source_used", over: "over_balance",
+      run: [], resigned: { status: "signed", signer: chain.keys.splitSigner.address, attested: chain.keys.splitSigner.address },
+    })
+  })
+
+  it.effect(`a frozen program leaves rows ready, the identity authority signs nothing, and a key that is not the live split signer refuses (spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key")`, () => effect {
+    const { chain, pots } = try Bench
+    const { prize } = pots.refusals
+    const id = try listed(prize, "split", 2, [entry(2501n, 1_000n, hex("d1"))])
+    try promise(() => submit(chain, chain.keys.payer, [freeze(chain.addresses, { registrar: chain.keys.registrar.address })], [chain.keys.registrar]))
+    const frozen = try signerRun()
+    const stranger = try Effect.try(() => keypair())
+    try signerRun(stranger.seed)
+    const whileFrozen = (try stateOf(id)).status
+    const identity = try signerRun(chain.keys.identityAuthority.seed)
+    try promise(() => submit(chain, chain.keys.payer, [unfreeze(chain.addresses, { registrar: chain.keys.registrar.address })], [chain.keys.registrar]))
+    try signerRun(stranger.seed)
+    try same({ frozen: frozen.failures, whileFrozen, identity: identity.failures.filter((failure) => failure.startsWith(prize)), after: (try stateOf(id)).refusal }, { frozen: [], whileFrozen: "ready", identity: [`${prize}: signer_is_identity_authority`], after: "signer_not_split_signer" })
+  })
+
+  it.effect('a split behind the chain is refused, the next round waits while a proposal is under review and is signed once the registrar voids it, a list waits until the window ends, and a picks batch at the payout deadline is refused (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")', () => effect {
+    const { chain, pots, review } = try Bench
+    const { prize } = pots.rounds
+    const proposed = [entry(1101n, 1_000n, hex("e1"))]
+    const proposedEntries = try asEntries(proposed)
+    const message = try Effect.try(() => prizeSplitMessage({ programId: chain.programId, prize, networkDomain: word(review.networkDomain), root: prizeRoot(proposedEntries), total: 1_000n, count: 1, round: 1 }))
+    try staged(chain.keys.payer, prize, proposedEntries)
+    try promise(() => submit(chain, chain.keys.payer, [ed25519Verification(chain.keys.splitSigner.address, ed25519.sign(message, chain.keys.splitSigner.seed), message), unwrap(proposeSplit(chain.addresses, { proposer: chain.keys.payer.address, prize }))]))
+    const behind = try listed(prize, "split", 1, [entry(1102n, 1_000n, hex("e2"))])
+    const next = try listed(prize, "split", 2, [entry(1103n, 1_000n, hex("e3"))])
+    const open = try listed(pots.open.prize, "picks", 1, [entry(1104n, 1_000n, hex("e4"), true)])
+    try signerRun()
+    const during = [try stateOf(behind), try stateOf(next), try stateOf(open)].map((state) => state.refusal ?? state.status)
+    try promise(() => submit(chain, chain.keys.payer, [freeze(chain.addresses, { registrar: chain.keys.registrar.address }), voidSplit(chain.addresses, { registrar: chain.keys.registrar.address, prize }), unfreeze(chain.addresses, { registrar: chain.keys.registrar.address })], [chain.keys.registrar]))
+    try untilTime(chain, pots.deadline.payoutDeadline)
+    const late = try listed(pots.deadline.prize, "picks", 1, [entry(1901n, 1_000n, hex("e5"), true)])
+    try signerRun()
+    const after = [try stateOf(next), try stateOf(open), try stateOf(late)].map((state) => state.refusal ?? state.status)
+    try same({ during, after }, { during: ["wrong_round", "ready", "ready"], after: ["signed", "ready", "past_deadline"] })
+  })
+
+  it.effect('a pending split signer rotation leaves rows ready that would otherwise be refused (spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain")', () => effect {
+    const { chain, pots } = try Bench
+    const id = try idOf(pots.refusals.prize, 1)
+    try rewritten(id, [entry(2601n, funded + 1n, hex("f1"))])
+    const next = try Effect.try(() => keypair())
+    try promise(() => submit(chain, chain.keys.payer, [proposeRotation(chain.addresses, { registrar: chain.keys.registrar.address, role: "split_signer", next: next.address })], [chain.keys.registrar]))
+    const pending = try signerRun()
+    try same({ status: (try stateOf(id)).status, failures: pending.failures }, { status: "ready", failures: [] })
+  })
+
+  it.effect('a split whose review would end within a day of the backstop, or after a committed split, is refused (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")', () => effect {
+    const windowEnd = 1_000_000n
+    const view = (now: bigint, committed: boolean) => ({ rule: "split" as const, windowEnd, payoutDeadline: windowEnd + 15n * DAY, finalizedTime: now, now, split: solanaSplitState(committed ? { prize: USDC, root: hex("02"), total: 1n, count: 1, round: 1, proposedAt: windowEnd, committedAt: windowEnd, awarded: 0n, objected: false, voided: false, committed: true, released: false } : undefined), picksBatches: undefined })
+    const row = { kind: "split" as const, sequence: 1, entries: JSON.stringify([entry(1n, 1n, hex("aa"))]), excludedActorIds: "[]", total: "1", count: 1 }
+    const late = windowEnd + 90n * DAY - 96n * 3_600n
+    try same([
+      prizePrecheck(row, view(late, false)),
+      prizePrecheck(row, view(late - 1n, false)).kind,
+      prizePrecheck({ ...row, sequence: 2 }, view(windowEnd, true)),
+    ], [{ kind: "refused", reason: "too_close_to_backstop" }, "entries", { kind: "refused", reason: "split_committed" }])
+  })
+})

@@ -1,18 +1,28 @@
 // spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { type Address, SolanaRpc, solanaRpc } from "@repo/platform/chain/solana"
 import { nowSeconds } from "@repo/platform/clock"
 import { type EvmAddress, U128_MAX, decodeUint } from "../chain/evm/abi.ts"
 import { prizeFactoryGetter } from "../chain/evm/prizeFactory.ts"
 import { PRIZE_FREE_BALANCE_CALL, PRIZE_OBJECTION_USED_CALL, PRIZE_PICKS_BATCHES_CALL, PRIZE_SPLIT_CALL, PRIZE_SPLIT_CHUNKS_CALL, PRIZE_TOTAL_DEPOSITED_CALL, decodeObjectionUsed, decodePicksBatches, decodePrizeSplit } from "../chain/evm/prizeState.ts"
+import { decodeConfig, decodePrize, decodeSplit } from "../chain/solana/prize/accounts.ts"
+import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
 import { NETWORKS } from "../kernels/networks.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
 import { cachedText, keepText, prizeChainCache, prizeChainKey } from "./chainCache.ts"
 import { PrizeChainView } from "./client.vibe"
 
-export interface PrizeChainTarget {
+export type PrizeChainTarget = {
   readonly network: "base-mainnet" | "robinhood-mainnet"
   readonly vault: string
   readonly factory: string
+  readonly rule: "split" | "picks"
+  readonly statedAmount: string
+} | {
+  readonly network: "solana-mainnet"
+  readonly vault: string
+  readonly programId: string
+  readonly genesis: string
   readonly rule: "split" | "picks"
   readonly statedAmount: string
 }
@@ -39,7 +49,30 @@ effect function kept(key: string, view: PrizeChainView) {
   tryPromise(() => keepText(cache, key, JSON.stringify(view))) catch () => undefined
 }
 
-effect function live(target: PrizeChainTarget) {
+effect function liveSolana(target: PrizeChainTarget & { readonly network: "solana-mainnet" }) {
+  const unavailable = new PrizeChainUnavailable({ vault: target.vault })
+  const at = try Effect.try(() => prizeAddresses(target.programId as Address))
+  const prizeKey = target.vault as Address
+  const read = try (try SolanaRpc).accounts([at.config(), prizeKey, try Effect.try(() => at.split(prizeKey))], "finalized")
+  const [configAccount, prizeAccount, splitAccount] = read.value
+  const owned = (account: typeof configAccount) => account !== undefined && account.owner === at.program ? account.data : undefined
+  const configData = owned(configAccount)
+  const prizeData = owned(prizeAccount)
+  const config = configData === undefined ? undefined : decodeConfig(configData)
+  const prize = prizeData === undefined ? undefined : decodePrize(prizeData)
+  if (config === undefined || prize === undefined) throw unavailable
+  const funded = prize.totalDeposited >= (try Effect.try(() => BigInt(target.statedAmount)))
+  const base = { readAt: try nowSeconds(), freeBalance: String(prize.free), totalDeposited: String(prize.totalDeposited), funded, frozen: config.frozen }
+  if (target.rule === "picks") return { ...base, picksBatches: prize.picksBatches } satisfies PrizeChainView
+  const splitData = owned(splitAccount)
+  const split = splitData === undefined ? undefined : decodeSplit(splitData)
+  if (splitData !== undefined && split === undefined) throw unavailable
+  if (split === undefined || split.round === 0) return { ...base, objectionUsed: prize.objectionUsed } satisfies PrizeChainView
+  const proposedAt = Number(split.proposedAt)
+  return { ...base, objectionUsed: prize.objectionUsed, split: { round: split.round, proposedAt, reviewEndsAt: proposedAt + SPLIT_REVIEW_SECONDS, objected: split.objected, voided: split.voided, committedChunks: split.committed ? 1 : 0, chunks: 1 } } satisfies PrizeChainView
+}
+
+effect function live(target: PrizeChainTarget & { readonly factory: string }) {
   const rpc = try EvmRpc
   const vault = target.vault as EvmAddress
   const call = (to: string, data: `0x${string}`) => rpc.call({ to: to as EvmAddress, data, block: "latest" })
@@ -63,6 +96,11 @@ effect function live(target: PrizeChainTarget) {
 }
 
 effect function fresh(target: PrizeChainTarget, urls: Redacted.Redacted<ReadonlyArray<string>>, client: HttpClient.HttpClient) {
+  if (target.network === "solana-mainnet") {
+    provide Layer.provide(solanaRpc({ urls, genesis: target.genesis }), Layer.succeed(HttpClient.HttpClient, client)) {
+      return try liveSolana(target)
+    }
+  }
   const chainId = try Effect.try(() => BigInt(NETWORKS[target.network].chainId))
   provide Layer.provide(evmRpc({ urls, chainId }), Layer.succeed(HttpClient.HttpClient, client)) {
     return try live(target)

@@ -1,0 +1,41 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/evmScan.md, "A page starts at the cursor and never passes the finalized head"
+import { EvmRpc } from "@repo/platform/chain/evm"
+import { decodeUint, escrowGetter } from "../chain/evm/abi.ts"
+import { isolated } from "../jobs/steps.vibe"
+import { scanEvmPayments } from "../scan/evm.vibe"
+import { paymentIndexer } from "../scan/index.vibe"
+import { syncSolanaPrizeAwards } from "../scan/solanaPrize.vibe"
+import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
+import { type PinnedDeployment, pinKindOf } from "../vault/pins.vibe"
+import { AttesterConfig, DeploymentRefused, onChain, reviewedDeployment } from "./evm.vibe"
+import { SolanaAttesterConfig, onVerifiedSolanaPrize } from "./solana.vibe"
+
+const DECIMALS_MAX = 255n
+
+effect function recordedEvmPrize(pin: PinnedDeployment) {
+  const { prizeReviews } = try AttesterConfig
+  const deployment = try reviewedDeployment(pin.network, pin.vault, "BindDestination")
+  const asset = try onChain(deployment, effect {
+    const facts = verifyEvmDeployment(deployment.review, "finalized", undefined, prizeReviews) catch effect (error) => match (error) {
+      when DeploymentMismatch: throw new DeploymentRefused({ reason: error.message });
+      default: throw error;
+    }
+    if (facts === undefined) throw new DeploymentRefused({ reason: "Prize deployment required" })
+    const decimals = decodeUint(try (try EvmRpc).call({ to: facts.token, data: escrowGetter("decimals"), block: "finalized" }), DECIMALS_MAX)
+    if (decimals === undefined) throw new DeploymentRefused({ reason: "Prize token decimals unavailable" })
+    return { address: facts.token, decimals: Number(decimals) }
+  })
+  provide paymentIndexer({ asset, reviews: prizeReviews }) {
+    return try scanEvmPayments({ ...deployment.review, revision: 0 })
+  }
+}
+
+export effect function recordEvmPrizeAwards(failures: string[]) {
+  const { pins } = try AttesterConfig
+  for (const pin of pins) if (pinKindOf(pin) === "prize") try isolated(`prize awards ${pin.network}`, recordedEvmPrize(pin), failures)
+}
+
+export effect function recordSolanaPrizeAwards(failures: string[]) {
+  const { prizePins } = try SolanaAttesterConfig
+  for (const pin of prizePins) try isolated(`prize awards ${pin.network}`, onVerifiedSolanaPrize(pin, (facts) => syncSolanaPrizeAwards(pin, facts)), failures)
+}

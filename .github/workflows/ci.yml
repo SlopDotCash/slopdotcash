@@ -444,9 +444,19 @@ jobs:
           merge-multiple: true
           path: .
       - id: verify-tasks
+        name: Check in a cgroup that keeps memory for the runner, so an overrun ends one program, not the runner
         env:
           VITEST_MAX_WORKERS: "3"
-        run: pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream
+        run: |
+          check=/sys/fs/cgroup/check
+          if sudo mkdir -p "$check" \
+            && echo $(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) * 1024 - 1536 * 1024 * 1024 )) | sudo tee "$check/memory.max" > /dev/null \
+            && echo $$ | sudo tee "$check/cgroup.procs" > /dev/null; then
+            echo "The check runs in $check: memory.max $(< "$check/memory.max") bytes, memory.swap.max $(< "$check/memory.swap.max")."
+          else
+            echo "::warning::$check could not be set up, so the check runs without a memory limit."
+          fi
+          pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream
       - name: Report Turbo task timings
         if: ${{ !cancelled() }}
         run: |

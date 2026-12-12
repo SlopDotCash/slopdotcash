@@ -6,6 +6,7 @@ import { type Chain, isChain } from "@repo/settlement/kernels/networks";
 import { referrerOf } from "../../../flows/projects/draftStore.vibe";
 import type { RepositoryLookup } from "@repo/backend/client";
 import {
+  boundedContribution,
   boundedText,
   emptyProposal,
   type FundingChoice,
@@ -284,6 +285,10 @@ function lengthError(value: string, minimum: number, maximum: number): string | 
   return boundedText(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
 }
 
+function contributionError(value: string, minimum: number, maximum: number): string | undefined {
+  return boundedContribution(value, minimum, maximum) ? undefined : `Enter ${minimum} to ${maximum} characters.`;
+}
+
 function linkError(input: LinkInput): string | undefined {
   return input.ok ? undefined : input.error;
 }
@@ -410,10 +415,10 @@ export function proposalErrors(p: Proposal, nowMs?: number): FieldErrors {
     ["name", lengthError(p.name, 2, 80)],
     ["headline", lengthError(p.headline, 8, 120)],
     ["goal", lengthError(p.goal, 24, 600)],
-    ["criteria", lengthError(p.criteria, 6, 2_000)],
+    ["criteria", contributionError(p.criteria, 6, 2_000)],
     ["website", linkError(normalizeWebsiteInput(p.website))],
     ["x", linkError(normalizeXInput(p.x))],
-    ...skillRuleFields.map((field) => [field, p[field].trim() === "" ? undefined : lengthError(p[field], 1, 2_000)] as const),
+    ...skillRuleFields.map((field) => [field, p[field].trim() === "" ? undefined : contributionError(p[field], 1, 2_000)] as const),
   ] as const;
   for (const [field, error] of lengths) if (error) errors[field] = error;
   Object.assign(errors, legalErrors(p), rewardErrors(p, nowMs));

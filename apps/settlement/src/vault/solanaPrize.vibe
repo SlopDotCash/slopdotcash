@@ -1,0 +1,88 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/contracts/solanaPrize.md, "The program's upgrade authority writes the Config once, with four distinct keys, a non-zero network and a binding delay of at most 14 days"; spec/contracts/solanaPrize.md, "The registrar replaces the identity authority, the split signer or itself only after seven days, and the four keys stay distinct"
+import { REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, SYSTEM_PROGRAM, SolanaRpc, address } from "@repo/platform/chain/solana"
+import { sha256Hex } from "@repo/platform/crypto"
+import type { Bytes32 } from "../chain/evm/abi.ts"
+import { decodeConfig, decodePrize } from "../chain/solana/prize/accounts.ts"
+import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
+import { NETWORKS } from "../kernels/networks.ts"
+import { prizeTokenOf } from "../kernels/prizeTokens.ts"
+import { DeploymentUnverified, programCode } from "../owner/solanaDeployment.vibe"
+import { DeploymentRefused, SolanaPrizePin } from "./pins.vibe"
+
+export interface SolanaPrizeFacts {
+  readonly windowStart: bigint
+  readonly windowEnd: bigint
+  readonly payoutDeadline: bigint
+  readonly rule: "split" | "picks"
+  readonly mint: Address
+  readonly owner: Address
+  readonly identityAuthority: Address
+  readonly splitSigner: Address
+  readonly statedAmount: bigint
+  readonly free: bigint
+  readonly picksBatches: number
+  readonly frozen: boolean
+  readonly rotationPending: boolean
+}
+
+const PRIZE_ID = /^0x[0-9a-f]{64}$/u
+const SOLANA_PRIZE_NETWORK = "solana-mainnet"
+
+effect function refuse(reason: string): never!DeploymentRefused {
+  throw new DeploymentRefused({ reason })
+}
+
+effect function key(text: string, what: string) {
+  const parsed = address(text)
+  if (parsed === undefined) return try refuse(`Invalid prize ${what} address`)
+  return parsed
+}
+
+export effect function solanaPrizePin(value: unknown) {
+  return Schema.decodeUnknownEffect(SolanaPrizePin)(value, { onExcessProperty: "error" }) catch effect () => { throw new DeploymentRefused({ reason: "Malformed Solana prize pin" }) }
+}
+
+export effect function verifySolanaPrize(pin: SolanaPrizePin, reviews: ReadonlyArray<ReviewedSolanaPrizeProgram> = REVIEWED_SOLANA_PRIZE_PROGRAMS) {
+  if (pin.network !== SOLANA_PRIZE_NETWORK || pin.genesisHash !== NETWORKS[SOLANA_PRIZE_NETWORK].genesisHash) return try refuse("Only Solana mainnet prizes are supported")
+  const review = reviews.find((entry) => entry.network === pin.network && entry.programId === pin.programId)
+  if (review === undefined) return try refuse("Solana prize program is not reviewed")
+  const program = try key(pin.programId, "program")
+  const code = programCode(null, program) catch effect (error) => match (error) {
+    when DeploymentUnverified: try refuse(`Solana prize program: ${error.message}`);
+    default: throw error;
+  }
+  if ((try sha256Hex(code)) !== review.codeSha256) return try refuse("Solana prize program bytes differ from the review")
+  const owner = try key(pin.owner, "owner")
+  const mint = try key(pin.mint, "mint")
+  if (!PRIZE_ID.test(pin.prizeId)) return try refuse("Invalid prize ID")
+  const prizeId = pin.prizeId as Bytes32
+  const at = prizeAddresses(program)
+  const prize = at.prize(owner, prizeId)
+  const read = try (try SolanaRpc).accounts([at.config(), prize], "finalized")
+  const [configAccount, prizeAccount] = read.value
+  const config = configAccount === undefined || configAccount.owner !== program ? undefined : decodeConfig(configAccount.data)
+  if (config === undefined) return try refuse("Solana prize Config missing")
+  if (config.registrar !== review.registrar || config.feeRecipient !== review.feeRecipient || config.network !== `0x${review.networkDomain}`
+    || pin.networkDomain !== review.networkDomain || config.bindingDelay !== review.bindingDelaySeconds)
+    return try refuse("Solana prize Config differs from the review")
+  if (prize !== pin.prize) return try refuse("Prize address is not the program's prize for this owner and ID")
+  const state = prizeAccount === undefined || prizeAccount.owner !== program ? undefined : decodePrize(prizeAccount.data)
+  if (state === undefined || state.owner !== owner || state.prizeId !== prizeId || state.mint !== mint) return try refuse("Prize account differs from the pin")
+  if (prizeTokenOf(pin.network, mint) === undefined) return try refuse("Prize mint is not a prize token for the network")
+  return {
+    windowStart: state.windowStart,
+    windowEnd: state.windowEnd,
+    payoutDeadline: state.payoutDeadline,
+    rule: state.rule === "Split" ? "split" : "picks",
+    mint,
+    owner,
+    identityAuthority: config.identityAuthority,
+    splitSigner: config.splitSigner,
+    statedAmount: state.statedAmount,
+    free: state.free,
+    picksBatches: state.picksBatches,
+    frozen: config.frozen,
+    rotationPending: [config.pendingRegistrar, config.pendingIdentityAuthority, config.pendingSplitSigner].some((pending) => pending !== SYSTEM_PROGRAM),
+  } satisfies SolanaPrizeFacts
+}

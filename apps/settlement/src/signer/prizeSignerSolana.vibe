@@ -1,0 +1,160 @@
+// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A frozen factory leaves every list ready"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizeSigner.md, "A round or batch is signed at most once"; spec/settlement/prizeSigner.md, "A list signed by a rotated-out split signer is signed again before it reaches the chain"
+import { REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, SYSTEM_PROGRAM, SolanaRpc, solanaRpc } from "@repo/platform/chain/solana"
+import { ConfigInvalid, jsonVar } from "@repo/platform/config"
+import { rows, sql } from "@repo/platform/d1"
+import type { Bytes32 } from "../chain/evm/abi.ts"
+import { decodeConfig, decodePrize, decodeSplit } from "../chain/solana/prize/accounts.ts"
+import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
+import { createJournal } from "../journal/journal.vibe"
+import { NETWORKS } from "../kernels/networks.ts"
+import { type SolanaPrizePin, pinsOf } from "../vault/pins.vibe"
+import { verifySolanaPrize } from "../vault/solanaPrize.vibe"
+import { prizePrecheck } from "./prizeChecks.ts"
+import { type SolanaPrizeView, solanaAttestation, solanaDecision, solanaEntries, solanaSplitState, splitSignerKey } from "./prizeChecksSolana.ts"
+import { ListRow, type PrizeSignerEnv, PrizeSignerRefused, type RunReport, listOf, refuse, reopened, signRow } from "./prizeSigner.vibe"
+import { prizePinsOf } from "./solana.vibe"
+
+export interface SolanaSignerPrograms {
+  readonly programs: ReadonlyArray<ReviewedSolanaPrizeProgram>
+  readonly genesis: string
+}
+
+export const SOLANA_SIGNER_PROGRAMS: SolanaSignerPrograms = { programs: REVIEWED_SOLANA_PRIZE_PROGRAMS, genesis: NETWORKS["solana-mainnet"].genesisHash }
+
+const network = "solana-mainnet"
+const rowsPerVault = 20
+const accountsPerRead = 100
+const RpcUrls = Schema.Record(Schema.String, Schema.String)
+
+effect function solanaSignerConfig(env: PrizeSignerEnv) {
+  const urls = try jsonVar("PAYMENT_RPC_URLS", env.PAYMENT_RPC_URLS, RpcUrls)
+  const url = urls[network]
+  if (url === undefined || url === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "has no URL for this network" })
+  const key = splitSignerKey(env.SOLANA_SPLIT_SIGNER_SEED ?? "")
+  if (key === undefined) throw new ConfigInvalid({ name: "SOLANA_SPLIT_SIGNER_SEED", issue: "is not an Ed25519 seed" })
+  const pins = (try prizePinsOf(try pinsOf(env, "PAYMENT_DEPLOYMENTS"))).filter((pin) => pin.network === network)
+  return { url: Redacted.make(url), key, pins }
+}
+
+effect function usedSources(program: Address, prize: Address, sources: ReadonlyArray<Bytes32>) {
+  const at = prizeAddresses(program)
+  const used = new Set<Bytes32>()
+  for (let start = 0; start < sources.length; start += accountsPerRead) {
+    const slice = sources.slice(start, start + accountsPerRead)
+    const read = try (try SolanaRpc).accounts(slice.map((source) => at.award(prize, source)), "finalized")
+    slice.forEach((source, index) => {
+      if (read.value[index]?.owner === program) used.add(source)
+    })
+  }
+  return used
+}
+
+effect function prizeState(pin: SolanaPrizePin) {
+  const program = pin.programId as Address
+  const prize = pin.prize as Address
+  const at = prizeAddresses(program)
+  const rpc = try SolanaRpc
+  const read = try rpc.accounts([at.config(), prize, at.split(prize)], "finalized")
+  const [configAccount, prizeAccount, splitAccount] = read.value
+  const config = configAccount?.owner === program ? decodeConfig(configAccount.data) : undefined
+  const state = prizeAccount?.owner === program ? decodePrize(prizeAccount.data) : undefined
+  const split = splitAccount?.owner === program ? decodeSplit(splitAccount.data) : undefined
+  const time = try rpc.blockTime(read.slot)
+  if (config === undefined || state === undefined || (splitAccount !== undefined && split === undefined) || time === undefined) throw new PrizeSignerRefused({ reason: "prize_state_unreadable" })
+  const finalizedTime = try orDie(Effect.try(() => BigInt(time)))
+  return {
+    config,
+    view: {
+      programId: program,
+      prize,
+      networkDomain: `0x${pin.networkDomain}` as Bytes32,
+      rule: state.rule === "Split" ? "split" : "picks",
+      windowEnd: state.windowEnd,
+      payoutDeadline: state.payoutDeadline,
+      finalizedTime,
+      now: finalizedTime,
+      split: state.rule === "Split" ? solanaSplitState(split) : undefined,
+      picksBatches: state.rule === "Split" ? undefined : state.picksBatches,
+      free: state.free,
+      lastPickSource: state.lastPickSource,
+    } satisfies SolanaPrizeView,
+  }
+}
+
+effect function decided(row: ListRow, view: SolanaPrizeView) {
+  const list = listOf(row)
+  const checked = prizePrecheck(list, view)
+  if (checked.kind !== "entries") return checked
+  const entries = solanaEntries(list, view, checked.awards, checked.excluded)
+  if (entries.kind !== "entries") return entries
+  const used = try usedSources(view.programId, view.prize, entries.entries.map((entry) => entry.sourceDigest))
+  return solanaDecision(list, view, entries.entries, used)
+}
+
+effect function prizeRun(config: { readonly url: Redacted.Redacted<string>; readonly key: { readonly address: Address; readonly attest: (message: Uint8Array) => string | undefined } }, pin: SolanaPrizePin, ready: ReadonlyArray<ListRow>, stale: ReadonlyArray<ListRow>, solana: SolanaSignerPrograms) {
+  provide solanaRpc({ urls: Redacted.make([Redacted.value(config.url)]), genesis: solana.genesis }) {
+    try verifySolanaPrize(pin, solana.programs)
+    const signer = config.key.address
+    const reviewed = solana.programs.find((review) => review.network === pin.network && review.programId === pin.programId)
+    const { config: live, view } = try prizeState(pin)
+    if (signer === live.identityAuthority || signer === reviewed?.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+    if (live.frozen) {
+      try Effect.logInfo("prize_list_frozen", { vault: pin.prize, waiting: ready.length })
+      return { signed: 0, refused: 0, waiting: ready.length }
+    }
+    if (live.pendingSplitSigner !== SYSTEM_PROGRAM) {
+      try Effect.logInfo("prize_list_rotation_pending", { vault: pin.prize, waiting: ready.length })
+      return { signed: 0, refused: 0, waiting: ready.length }
+    }
+    const isLive = signer === live.splitSigner
+    const listed = isLive ? [...try reopened(stale, view), ...ready] : ready
+    let signed = 0
+    let refusedCount = 0
+    let waiting = 0
+    for (const row of listed) {
+      const decision = isLive ? try decided(row, view) : { kind: "refused" as const, reason: "signer_not_split_signer" as const }
+      if (decision.kind === "wait") {
+        waiting += 1
+      } else if (decision.kind === "refused") {
+        try refuse(row, decision.reason)
+        refusedCount += 1
+      } else {
+        const { plan } = decision
+        const attest = () => {
+          const signature = config.key.attest(plan.message)
+          return signature === undefined ? undefined : solanaAttestation(signature, plan.root, signer)
+        }
+        if (try signRow(network, signer, row, plan.digest, attest)) signed += 1
+        else refusedCount += 1
+      }
+    }
+    return { signed, refused: refusedCount, waiting }
+  }
+}
+
+export effect function signReadySolanaLists(env: PrizeSignerEnv, solana: SolanaSignerPrograms = SOLANA_SIGNER_PROGRAMS) {
+  const config = try solanaSignerConfig(env)
+  try createJournal()
+  const failures: string[] = []
+  let signed = 0
+  let refusedCount = 0
+  let waiting = 0
+  for (const vault of [...new Set(config.pins.map((pin) => pin.prize))]) {
+    const pin = config.pins.find((candidate) => candidate.prize === vault)
+    if (pin === undefined) continue
+    const listed = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND status = 'ready' ORDER BY kind, sequence LIMIT ${rowsPerVault}`)
+    const stale = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${network} AND vault = ${vault} AND status = 'signed' AND signer <> ${config.key.address} ORDER BY sequence DESC LIMIT 1`)
+    if (listed.length === 0 && stale.length === 0) continue
+    const outcome = prizeRun(config, pin, listed, stale, solana) catch effect (error) => {
+      const kind = error instanceof PrizeSignerRefused ? error.reason : error._tag
+      try Effect.logError("prize_signer_vault_failed", { vault, kind })
+      failures.push(`${vault}: ${kind}`)
+      return { signed: 0, refused: 0, waiting: listed.length }
+    }
+    signed += outcome.signed
+    refusedCount += outcome.refused
+    waiting += outcome.waiting
+  }
+  return { signed, refused: refusedCount, waiting, failures } satisfies RunReport
+}

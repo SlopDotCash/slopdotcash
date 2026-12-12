@@ -23,6 +23,7 @@ export interface WorkerVersion {
 
 export interface WorkerDeployment {
   readonly id: string;
+  readonly createdOn: string;
   readonly versions: ReadonlyArray<{ readonly versionId: string; readonly percentage: number }>;
   readonly annotations: Readonly<Record<string, string>>;
 }
@@ -52,6 +53,7 @@ export interface PagesDeployment {
   readonly commitDirty: boolean;
   readonly manifest: Readonly<Record<string, string>>;
   readonly worker: string | undefined;
+  readonly services: ReadonlyArray<string>;
 }
 
 export interface CloudflareState {
@@ -259,8 +261,9 @@ function pagesApi({ next, createdOn }: Sequence) {
       const branch = text(form.get("branch")) ?? "main";
       const worker = form.get("_worker.bundle") ?? form.get("_worker.js");
       const environment = branch === configured.productionBranch ? "production" : "preview";
-      if (worker !== null && typeof worker !== "string" && text(form.get("wrangler_config_hash")) !== undefined) {
-        const vars = Object.fromEntries((await bundleBindings(worker)).flatMap((binding) => binding.type === "plain_text" && typeof binding.text === "string" ? [[binding.name, { type: "plain_text", value: binding.text } satisfies EnvVar]] : []));
+      const bindings = worker !== null && typeof worker !== "string" && text(form.get("wrangler_config_hash")) !== undefined ? await bundleBindings(worker) : [];
+      if (bindings.length > 0) {
+        const vars = Object.fromEntries(bindings.flatMap((binding) => binding.type === "plain_text" && typeof binding.text === "string" ? [[binding.name, { type: "plain_text", value: binding.text } satisfies EnvVar]] : []));
         const current = projectOf(project);
         pagesProjects[project] = { ...current, [environment]: { ...current[environment], ...vars } };
       }
@@ -273,6 +276,7 @@ function pagesApi({ next, createdOn }: Sequence) {
         commitDirty: text(form.get("commit_dirty")) === "true",
         manifest: Schema.decodeUnknownSync(Manifest)(JSON.parse(text(form.get("manifest")) ?? "{}")),
         worker: worker === null || typeof worker === "string" ? undefined : sha256(new Uint8Array(await worker.arrayBuffer())),
+        services: bindings.flatMap((binding) => binding.type === "service" ? [binding.name] : []).sort(),
       };
       (pagesDeployments[project] ??= []).push(deployment);
       return envelope(pagesView(project, deployment));
@@ -387,7 +391,7 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     const unknown = chosen.find((version) => !existing.has(version.versionId));
     if (unknown !== undefined) throw new Refusal(400, 10200, `version ${unknown.versionId} does not exist for ${script}`);
     if (chosen.reduce((sum, version) => sum + version.percentage, 0) !== 100) throw new Refusal(400, 10201, "deployment percentages must total 100");
-    const deployment = { id: next(), versions: chosen, annotations };
+    const deployment = { id: next(), createdOn: createdOn(), versions: chosen, annotations };
     (deployments[script] ??= []).push(deployment);
     return deployment;
   }
@@ -457,8 +461,10 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
       const deployment = deploy(script, body.versions.map((version) => ({ versionId: version.version_id, percentage: version.percentage })), body.annotations ?? {});
       return envelope({ id: deployment.id, versions: body.versions, annotations: deployment.annotations, strategy: "percentage" });
     }
-    if (resource === "deployments" && method === "GET")
-      return envelope({ deployments: [...deployments[script] ?? []].reverse().map((deployment) => ({ id: deployment.id, strategy: "percentage", annotations: deployment.annotations, versions: deployment.versions.map((version) => ({ version_id: version.versionId, percentage: version.percentage })) })) });
+    if (resource === "deployments" && method === "GET") {
+      known(script);
+      return envelope({ deployments: [...deployments[script] ?? []].reverse().map((deployment) => ({ id: deployment.id, created_on: deployment.createdOn, strategy: "percentage", annotations: deployment.annotations, versions: deployment.versions.map((version) => ({ version_id: version.versionId, percentage: version.percentage })) })) });
+    }
     if (resource === "secrets" && method === "PUT" && item === undefined) {
       const body = await decoded(SecretBody, request);
       const names = secrets[script] ??= [];

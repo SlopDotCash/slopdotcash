@@ -17,13 +17,26 @@ export schema PrizeAttestation {
   readonly attestation: string
 }
 
+export schema PrizeSolanaAttestation {
+  readonly kind: "split" | "picks"
+  readonly sequence: number
+  readonly entries: ReadonlyArray<PrizeAward>
+  readonly total: string
+  readonly count: number
+  readonly root: string
+  readonly attestation: string
+  readonly signer: string
+}
+
+export const PrizePublishedAttestation = Schema.Union([PrizeAttestation, PrizeSolanaAttestation])
+
 export const prizeAttestation = route({
   method: "GET",
   path: "/api/v1/prizes/:vault/attestation/:network",
   access: "public",
   limitKib: 1,
   request: undefined,
-  answer: PrizeAttestation,
+  answer: PrizePublishedAttestation,
   rejected: "prize_attestation_unavailable",
   cache: "private",
 })
@@ -32,7 +45,7 @@ export schema PrizeDraftBody {
   readonly title: string
   readonly description: string
   readonly repositories: ReadonlyArray<string>
-  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly network: "base-mainnet" | "robinhood-mainnet" | "solana-mainnet"
   readonly rule: "split" | "picks"
   readonly token?: string
   readonly statedAmount: string
@@ -88,7 +101,7 @@ export schema PrizePot {
   readonly description: string
   readonly sponsor: PrizeSponsor
   readonly repositories: ReadonlyArray<PrizeRepository>
-  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly network: "base-mainnet" | "robinhood-mainnet" | "solana-mainnet"
   readonly token: string
   readonly rule: "split" | "picks"
   readonly statedAmount: string

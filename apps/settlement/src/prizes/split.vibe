@@ -5,6 +5,7 @@ import { answered, handle, json, refuse } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
 import { WindowLedger } from "@repo/ports/points"
+import type { Address } from "@repo/platform/chain/solana"
 import type { EvmAddress } from "../chain/evm/abi.ts"
 import { type PrizeSplitRun, prizeSplitsRoute } from "../client/operator.vibe"
 import { ReservedAwardFeedAccess } from "../operator/reservedAwards.vibe"
@@ -12,14 +13,14 @@ import { backstopSeconds, cut, kept, splitStep, standingsView } from "../../gen/
 import { PrizeChain } from "./chainView.vibe"
 import { prizeFounders } from "./events.vibe"
 import { type PrizeStanding, prizeStandings } from "./client.vibe"
-import { PrizeFactories } from "./pots.vibe"
+import { prizeChainTarget, prizeReviewOf } from "./pots.vibe"
 import { estimateShare, proposedOrder, rankedWeights, splitList } from "./splitList.ts"
 
 const potsPerCall = 10
 
 schema SplitPotRow {
   readonly id: string
-  readonly network: "base-mainnet" | "robinhood-mainnet"
+  readonly network: "base-mainnet" | "robinhood-mainnet" | "solana-mainnet"
   readonly vault: string | null
   readonly repositories: string
   readonly excluded_actor_ids: string
@@ -105,11 +106,12 @@ effect function scorePot(pot: SplitPotRow) {
   const vault = pot.vault ?? ""
   const row = { ...pot, vault }
   const base = { id: row.id, vault, network: row.network }
-  const factory = (try PrizeFactories).factories.find((entry) => entry.network === row.network)
-  if (factory === undefined) return try record({ ...base, outcome: "not_open" })
+  const review = try prizeReviewOf(row.network)
+  const target = review === undefined ? undefined : prizeChainTarget({ ...row, rule: "split" }, review)
+  if (target === undefined) return try record({ ...base, outcome: "not_open" })
   const now = try nowSeconds()
   if (now < row.window_end) return try record({ ...base, outcome: "window_open" })
-  const chain = (try PrizeChain).read({ network: row.network, vault: row.vault, factory: factory.factory, rule: "split", statedAmount: row.stated_amount }, { fresh: true }) catch () => undefined
+  const chain = (try PrizeChain).read(target, { fresh: true }) catch () => undefined
   if (chain === undefined) return try record({ ...base, outcome: "waiting:chain" })
   const split = chain.split
   const round = split?.round ?? 0
@@ -128,7 +130,8 @@ effect function scorePot(pot: SplitPotRow) {
   const excludedIds = barred(excluded)
   const step = stepWith(true, window.provisionalIds.some((id) => !excludedIds.has(id)))
   if (step !== "WriteList") return try record({ ...base, outcome: stepOutcome[step] ?? step, round: round + 1 })
-  const list = try Effect.try(() => splitList(row.vault as EvmAddress, free, window.weights, excludedIds))
+  const at = row.network === "solana-mainnet" ? { network: row.network, vault: row.vault as Address } : { network: row.network, vault: row.vault as EvmAddress }
+  const list = try Effect.try(() => splitList(at, free, window.weights, excludedIds))
   if (list === undefined) return try record({ ...base, outcome: "no_work", round: round + 1 })
   const sequence = round + 1
   const id = `pl_${row.network}_${row.vault}_split_${sequence}`

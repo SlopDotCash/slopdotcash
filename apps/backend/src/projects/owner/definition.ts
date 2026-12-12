@@ -608,7 +608,7 @@ function validateContribution(value: unknown): void {
   exactKeys(contribution, contributionFields, "project.contribution");
   for (const field of contributionFields) {
     const entry = contribution[field];
-    if (typeof entry !== "string" || !entry.isWellFormed() || entry.length < (field === "approvedScope" ? 6 : 0) || entry.length > 2000) fail(`project.contribution.${field} is invalid`);
+    if (typeof entry !== "string" || !entry.isWellFormed() || [...entry].length < (field === "approvedScope" ? 6 : 0) || [...entry].length > 2000) fail(`project.contribution.${field} is invalid`);
   }
 }
 

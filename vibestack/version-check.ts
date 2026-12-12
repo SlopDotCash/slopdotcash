@@ -121,7 +121,7 @@ export function classifyVersionDrift(
 function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
@@ -134,7 +134,7 @@ function readWorkspaceCatalogVibestack(root: string): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
-    const lines = fs.readFileSync(wsFile, "utf8").split(/\r?\n/);
+    const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
     let inCatalog = false;
     for (const raw of lines) {
       const line = raw.replace(/\s+#.*$/, "");

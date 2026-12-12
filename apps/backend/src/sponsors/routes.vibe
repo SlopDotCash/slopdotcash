@@ -36,6 +36,7 @@ import {
   liveOutOfRotation,
   loadProgrammeRow,
   pendingIntentOf,
+  receiptWithTx,
   summaryOfRow,
 } from "./store.vibe"
 import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "./terms.ts"
@@ -168,6 +169,9 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
   if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
+  if (txHash !== null && (try receiptWithTx(row.id, "deposit", row.network, txHash))) {
+    throw refused(409, "duplicate_tx_hash", "That transaction is already recorded as a deposit for this programme.")
+  }
   const result = try applyDeposit(row, { programmeId: row.id, amountMinor: amount, month, txHash, note }, nowMs)
   if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")
   return json(result, 201, privateHeaders)
@@ -197,6 +201,9 @@ effect function payoutHandler(programmeId: string, actor: Actor) {
   const unreserved = availableMinorOf(row) - pendingMinor
   if (amount > unreserved) {
     throw refused(422, "insufficient_unreserved_balance", "Payout amount exceeds unreserved sponsor balance.")
+  }
+  if (txHash !== null && (try receiptWithTx(row.id, "monthly_payout", row.network, txHash))) {
+    throw refused(409, "duplicate_tx_hash", "That transaction is already recorded as a payout for this programme.")
   }
   const result = try applyMonthlyPayout(row, pendingMinor, { programmeId: row.id, amountMinor: amount, month: input.month, txHash, note }, nowMs)
   if (result === undefined) throw refused(409, "balance_conflict", "Sponsor balance changed concurrently; retry.")

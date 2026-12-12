@@ -71,7 +71,7 @@ export function fieldsCompleteOf(manifest: Manifest): boolean {
   if (contribution === undefined) return false
   return contributionFields.every((field) => {
     const entry = contribution[field]
-    return typeof entry === "string" && entry.length >= (field === "approvedScope" ? 6 : 0) && entry.length <= 2000
+    return typeof entry === "string" && [...entry].length >= (field === "approvedScope" ? 6 : 0) && [...entry].length <= 2000
   })
 }
 

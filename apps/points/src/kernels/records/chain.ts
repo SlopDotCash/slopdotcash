@@ -46,7 +46,7 @@ function ruleFits(revision: Revision): boolean {
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
   const signed = award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
-  return signed && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return signed && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {

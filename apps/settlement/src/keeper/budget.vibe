@@ -193,7 +193,7 @@ export function solanaReservationId(message: Uint8Array) {
   return `solana:${base64Encode(message)}`
 }
 
-export effect function solanaMaximum(message: Uint8Array, signer: SolanaAddress) {
+export effect function solanaMaximum(message: Uint8Array, signer: SolanaAddress, rentBytes: number = PROJECT_SIZE) {
   const decoded = decodeMessage(message)
   if (decoded.kind !== "decoded" || decoded.value.version !== "legacy") throw new BudgetRefused({ reason: "Unexpected keeper message format" })
   const { header, accountKeys } = decoded.value
@@ -207,7 +207,7 @@ export effect function solanaMaximum(message: Uint8Array, signer: SolanaAddress)
   const writable = accountKeys.slice(1, count - header.readonlyUnsigned)
   const state = try rpc.accounts(writable, "confirmed")
   if (state.value.length !== writable.length) throw new BudgetRefused({ reason: "Solana account quote unavailable" })
-  const rent = try rpc.rentExemption(PROJECT_SIZE, "confirmed")
+  const rent = try rpc.rentExemption(rentBytes, "confirmed")
   if (rent < 0n) throw new BudgetRefused({ reason: "Solana rent quote unavailable" })
   return fee + widen(state.value.filter((entry) => entry === undefined).length) * rent
 }
@@ -253,6 +253,15 @@ effect function expiredSolanaReserve(row: GasRow) {
   try inTransaction((tx) => tx.run(sql`UPDATE gas SET settled_day = ${day}, expiry_evidence = ${evidence} WHERE id = ${row.id} AND actual IS NULL AND expiry_evidence IS NULL`))
 }
 
+schema JournalKey { readonly key: string }
+
+effect function refundsPrizeRent(transactionId: string) {
+  const keys = try inTransaction((tx) => effect {
+    return try decoded(JournalKey, try tx.all(sql`SELECT key FROM journal WHERE json_extract(value, '$.transactionId') = ${transactionId}`), "keeper journal")
+  })
+  return keys.length > 0 && keys.every((entry) => entry.key.startsWith("keeper:prize:solana:"))
+}
+
 export effect function reconcileSolanaGas(scope: SolanaGasScope) {
   const rpc = try SolanaRpc
   const millis = try Clock.currentTimeMillis
@@ -274,10 +283,10 @@ export effect function reconcileSolanaGas(scope: SolanaGasScope) {
       throw new BudgetRefused({ reason: "Gas receipt identity mismatch" })
     const before = fetched.meta.preBalances[0]
     const after = fetched.meta.postBalances[0]
-    if (before === undefined || after === undefined || before < after) throw new BudgetRefused({ reason: "Unreconciled native balance change" })
+    if (before === undefined || after === undefined || (before < after && (fetched.meta.err || !(try refundsPrizeRent(row.transaction_id))))) throw new BudgetRefused({ reason: "Unreconciled native balance change" })
     if (fetched.blockTime === undefined) throw new BudgetRefused({ reason: "Finalized gas receipt time unavailable" })
     if (!Number.isSafeInteger(fetched.blockTime) || fetched.blockTime < 0) throw new BudgetRefused({ reason: "Invalid finalized receipt time" })
-    if (try settleGroup(scope, row, before - after, fetched.blockTime, millis)) settled += 1
+    if (try settleGroup(scope, row, before < after ? fetched.meta.fee : before - after, fetched.blockTime, millis)) settled += 1
     else exceeded += 1
   }
   if (exceeded > 0) throw new BudgetRefused({ reason: "A native charge exceeded its reserve; the current operator transaction budget must cover that exact charge" })

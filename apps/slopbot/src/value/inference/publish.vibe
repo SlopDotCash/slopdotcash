@@ -22,14 +22,14 @@ import { noChangePromotionMatches } from "../workUnits/acceptance.vibe"
 import { GroupReads, type GroupRepository } from "../workUnits/group.vibe"
 import { reuseMergeResolution } from "../workUnits/merge.vibe"
 import { nativeMergeCarrierMatches } from "../workUnits/native.vibe"
-import { sourceDigestOf, workUnitDigest } from "../workUnits/prepare.vibe"
+import { lockedMergedEvidence, sourceDigestOf, workUnitDigest } from "../workUnits/prepare.vibe"
 import { PublicationChecks, type PublicationJob, type Registration } from "../workUnits/publish.vibe"
 import { workUnitIdentity, workUnitSourceBindings } from "../workUnits/record.vibe"
 import { appendSingleRecord, sourceKindOf } from "../workUnits/store.vibe"
 import type { Policy, WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
-import { digestRead } from "../../../gen/slopbot__valueHistory.effect.vibe"
+import { coveredReviews, digestRead } from "../../../gen/slopbot__valueHistory.effect.vibe"
 import type { Authority } from "../../../gen/slopbot__valueInference.effect.vibe"
-import { type ValueAssessment, type WorkUnitAssessment, validateEvidenceAssessment, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
+import { type ValueAssessment, type WorkUnitAssessment, assessmentOf, validateEvidenceAssessment, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
 import { type ProducerIdentity, producerIdentity } from "./run.vibe"
 
 export error ValueRefused { reason: string }
@@ -249,7 +249,7 @@ export effect function prepareValueRecord(result: SingleResult, evidence: Eviden
   if ((supersedes === null && revisionReason !== null) || (supersedes !== null && (revisionReason === null || revisionReason.trim() === "")))
     throw new ValueRefused({ reason: "A value successor requires an explicit change reason" })
   if (!evidenceMatchesRepository(evidence, repository)) throw new ValueRefused({ reason: "Value source does not match its registered repository policy" })
-  const assessment = validateEvidenceAssessment(result.verdict, evidence)
+  const assessment = recordedValue(result.verdict, evidence)
   const occurredAt = evidence.pull.merged_at ?? evidence.pull.closed_at
   if (evidence.pull.state !== "closed" || occurredAt === null || !Number.isFinite(millisOf(occurredAt))) throw new ValueRefused({ reason: "Value record requires a closed outcome with its occurrence date" })
   if (assessment === undefined) throw new ValueRefused({ reason: "Value result lacks a validated assessment" })
@@ -338,6 +338,17 @@ export interface RecordedFields {
   readonly assessment?: unknown
 }
 
+function coveredEvidence(evidence: Evidence, assessments: ReadonlyArray<unknown>): Evidence {
+  const beforeMerge = new Set(lockedMergedEvidence(evidence).reviews.map((review) => review.node_id))
+  const assessed = assessments.flatMap((assessment) => assessmentOf(assessment)?.reviews.map((review) => review.sourceId) ?? [])
+  const covered = new Set(coveredReviews(evidence.reviews.map(({ node_id }) => ({ reviewId: node_id, afterMerge: !beforeMerge.has(node_id) })), assessed).map(({ reviewId }) => reviewId))
+  return { ...evidence, reviews: evidence.reviews.filter((review) => covered.has(review.node_id)) }
+}
+
+function recordedValue(assessment: unknown, evidence: Evidence) {
+  return validateEvidenceAssessment(assessment, coveredEvidence(evidence, [assessment]))
+}
+
 export effect function recordedReading(evidence: Evidence, policy: Policy, repository: RegisteredRepository, record: RecordedFields) {
   if (evidence.limitations.length > 0 || policy.text.trim() === "") return "incomplete" as const
   const { pull } = evidence
@@ -346,7 +357,7 @@ export effect function recordedReading(evidence: Evidence, policy: Policy, repos
     && record.occurredAt === (pull.merged_at ?? pull.closed_at) && record.policySha === policy.sha && policy.sha === pull.base.sha && record.rubricVersion === valueRubricVersion
   if (!sameOutcome || typeof recorded !== "string") return "stale" as const
   const produced = typeof producerRevision === "string" && shaPattern.test(producerRevision) && typeof assessedAt === "string" && Number.isFinite(millisOf(assessedAt)) && producerAdmitted(record.model)
-  const assessment = validateEvidenceAssessment(record.assessment, evidence)
+  const assessment = recordedValue(record.assessment, evidence)
   const observed = try metadataCompatibleDigest(evidence, policy, recorded)
   const read = digestRead({ recorded, observed, merged: pull.merged_at !== null, assessed: produced && assessment?.status === "assessed", sameOutcome })
   return read === recorded ? { produced, assessment } : "stale" as const
@@ -361,8 +372,10 @@ interface RecordedGroup {
   readonly units: ReadonlyArray<{ readonly workUnitId: string; readonly claimIds: ReadonlyArray<string>; readonly assessment: unknown }>
 }
 
-export function recordedAssessment({ units }: Pick<RecordedGroup, "units">, evidence: WorkUnitEvidence) {
-  return validateWorkUnitAssessment({ units: units.map(({ claimIds, assessment }) => ({ claimIds, assessment })) }, evidence)
+export function recordedAssessment({ units }: { readonly units: ReadonlyArray<Pick<RecordedGroup["units"][number], "claimIds" | "assessment">> }, evidence: WorkUnitEvidence) {
+  const assessments = units.map(({ assessment }) => assessment)
+  const sources = evidence.sources.map((source) => ({ ...source, evidence: coveredEvidence(source.evidence, assessments) }))
+  return validateWorkUnitAssessment({ units: units.map(({ claimIds, assessment }) => ({ claimIds, assessment })) }, { ...evidence, sources })
 }
 
 export function identifies({ units }: Pick<RecordedGroup, "units">, assessment: WorkUnitAssessment | undefined): assessment is WorkUnitAssessment {

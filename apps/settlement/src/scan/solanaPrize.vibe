@@ -1,0 +1,66 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"
+import { type Address, SolanaRpc } from "@repo/platform/chain/solana"
+import { isoNow } from "@repo/platform/clock"
+import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
+import type { Bytes32 } from "../chain/evm/abi.ts"
+import { parsedAwards } from "../chain/evm/prizeState.ts"
+import { decodeAward } from "../chain/solana/prize/accounts.ts"
+import { prizeAddresses, prizeAwardObligationId } from "../chain/solana/prize/addresses.ts"
+import { prizeTokenOf } from "../kernels/prizeTokens.ts"
+import type { SolanaPrizePin } from "../vault/pins.vibe"
+import type { SolanaPrizeFacts } from "../vault/solanaPrize.vibe"
+
+const ACCOUNTS_PER_READ = 100
+
+schema PotRow { readonly id: string }
+schema ListRow { readonly id: string; readonly entries: string }
+schema RecordedRow { readonly id: string; readonly github_user_id: string; readonly gross_base: string; readonly fee_base: string; readonly source_digest: string; readonly state: string }
+
+export error PrizeAwardsRefused { reason: string }
+
+effect function signedSources(pin: SolanaPrizePin) {
+  const lists = try rows(ListRow, sql`SELECT id, entries FROM prize_award_lists WHERE network = ${pin.network} AND vault = ${pin.prize} AND status = 'signed' ORDER BY kind, sequence`)
+  const sources = new Set<Bytes32>()
+  for (const list of lists) {
+    const parsed = parsedAwards(list.entries)
+    if (parsed === undefined) throw new PrizeAwardsRefused({ reason: `Signed prize list ${list.id} is unreadable` })
+    for (const award of parsed.awards) sources.add(award.sourceDigest.toLowerCase() as Bytes32)
+  }
+  return [...sources]
+}
+
+export effect function syncSolanaPrizeAwards(pin: SolanaPrizePin, facts: SolanaPrizeFacts) {
+  const pot = try first(PotRow, sql`SELECT id FROM prize_pots WHERE network = ${pin.network} AND vault = ${pin.prize} AND status = 'registered'`)
+  if (pot === undefined) return 0
+  const token = prizeTokenOf(pin.network, facts.mint)
+  if (token === undefined) throw new PrizeAwardsRefused({ reason: "Prize mint is not a prize token for the network" })
+  const program = pin.programId as Address
+  const prize = pin.prize as Address
+  const at = prizeAddresses(program)
+  const recorded = new Map((try rows(RecordedRow, sql`SELECT id, github_user_id, gross_base, fee_base, source_digest, state FROM payment_obligations WHERE network = ${pin.network} AND vault = ${pin.prize}`)).map((row) => [row.id, row]))
+  const sources = try signedSources(pin)
+  const now = try isoNow()
+  const writes: Statement[] = []
+  for (let start = 0; start < sources.length; start += ACCOUNTS_PER_READ) {
+    const slice = sources.slice(start, start + ACCOUNTS_PER_READ)
+    const read = try (try SolanaRpc).accounts(slice.map((source) => at.award(prize, source)), "finalized")
+    for (const [index, source] of slice.entries()) {
+      const account = read.value[index]
+      if (account === undefined || account.owner !== program) continue
+      const award = decodeAward(account.data)
+      if (award === undefined || award.prize !== prize || award.sourceDigest.toLowerCase() !== source) throw new PrizeAwardsRefused({ reason: "Prize award account differs from its signed list" })
+      const id = prizeAwardObligationId(prize, source)
+      const digest = source.slice(2)
+      const existing = recorded.get(id)
+      if (existing !== undefined && (existing.github_user_id !== award.actorId.toString() || existing.gross_base !== award.gross.toString() || existing.fee_base !== award.fee.toString() || existing.source_digest !== digest))
+        throw new PrizeAwardsRefused({ reason: "Recorded prize award differs from the chain" })
+      if (existing === undefined && award.reclaimed && !award.paid) continue
+      if (existing === undefined)
+        writes.push(sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (${id}, ${pot.id}, ${award.actorId.toString()}, ${pin.network}, 'solana', ${prize}, ${facts.mint}, ${token.decimals}, ${award.gross.toString()}, ${award.fee.toString()}, ${digest}, ${award.paid ? "paid" : "reserved"}, ${now}, NULL)`)
+      else if (award.paid && existing.state === "reserved")
+        writes.push(sql`UPDATE payment_obligations SET state = 'paid' WHERE id = ${id} AND state = 'reserved'`)
+    }
+  }
+  if (writes.length > 0) try (try D1).batch(writes)
+  return writes.length
+}

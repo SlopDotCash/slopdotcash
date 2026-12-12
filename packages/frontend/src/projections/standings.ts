@@ -1,13 +1,19 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { compareCodeUnits, eventThirds, type GitHubActor, type LeaderboardSnapshot, type PenaltyDeductions, penaltyDeductions, pointsOf, type PublishedPenalty, type RepositoryRegistry, registryOf, type ScoreEvent } from "@repo/points/client";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
-import { pointsFor, rankAt, type StandingEntry } from "../../gen/frontend__projections.ts";
+import { type LoginKey, ownerAccount, pointsFor, rankAt, type StandingEntry } from "../../gen/frontend__projections.ts";
 import { compareActors, type ProjectCycleView, type ProjectTerms } from "./projectView.ts";
 
 export interface Standing {
   readonly actor: number;
   readonly points: number;
   readonly rank: number;
+}
+
+export interface RankedActor {
+  readonly id: string;
+  readonly login: string;
 }
 
 export interface ClosedCycleContributor {
@@ -79,6 +85,23 @@ export function standingsFor(entries: ReadonlyArray<StandingEntry>, period: numb
   const scored = [...new Set(rows.map((entry) => entry.actor))].map((actor) => ({ actor, points: pointsFor(rows, actor, period) })).filter((row) => row.points > 0);
   const totals = scored.map((row) => row.points);
   return scored.map((row) => ({ ...row, rank: rankAt(totals, row.points) })).sort((left, right) => right.points - left.points || left.actor - right.actor);
+}
+
+/** @throws {never} */
+export function loginKey(login: string): LoginKey {
+  return login.toLowerCase();
+}
+
+/** @throws {never} */
+export function isOwnerAccount(actor: RankedActor, logins: ReadonlyArray<string> = [actor.login]): boolean {
+  return ownerAccount(Number(githubUserIdFromNodeId(actor.id)), logins.map(loginKey));
+}
+
+/** @throws {never} */
+export function publicStandings<T extends { readonly rank: number; readonly actor: RankedActor; readonly points: number }>(rows: ReadonlyArray<T>, loginsOf?: (row: T) => ReadonlyArray<string>): ReadonlyArray<T> {
+  const shown = rows.filter((row) => !isOwnerAccount(row.actor, loginsOf?.(row)));
+  const totals = shown.map((row) => row.points);
+  return shown.map((row) => ({ ...row, rank: rankAt(totals, row.points) }));
 }
 
 function actorFromCycle(actor: { readonly id: string; readonly login: string }): GitHubActor {
