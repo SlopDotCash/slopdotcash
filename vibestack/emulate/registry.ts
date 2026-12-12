@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
-import { loadConfig } from "../config.ts";
+import { loadConfig, normalizeWorkspacePatterns, parsePnpmWorkspacePackages } from "../config.ts";
 import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
@@ -853,35 +853,18 @@ function inferServiceFromEnv(envVar: string): string {
 function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; readonly excludes: string[] } | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
-  const content = fs.readFileSync(wsFile, "utf8");
-  const includes: string[] = [];
-  const excludes: string[] = [];
-  let inPackages = false;
-  for (const rawLine of content.split(/\r?\n/)) {
-    const noComment = rawLine.replace(/#.*$/, "");
-    if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
-      inPackages = true;
-      continue;
-    }
-    if (inPackages) {
-      if (!/^\s/.test(noComment)) {
-        inPackages = false;
-        continue;
-      }
-      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
-      if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
-    }
-  }
-  return includes.length > 0 ? { includes, excludes } : undefined;
+  // Reuse the canonical workspace parser from config.ts so the audit reads
+  // every packages form pnpm accepts (flow sequences, column-zero block
+  // items, quoted "#" in a glob) exactly as workspace discovery does. An
+  // explicitly declared list stays declared even when it is empty or
+  // exclude-only; only a file with no packages key falls back.
+  const parsed = parsePnpmWorkspacePackages(fs.readFileSync(wsFile, "utf8"));
+  if (parsed === undefined) return undefined;
+  const { include, exclude } = normalizeWorkspacePatterns(parsed);
+  return {
+    includes: include.map((pattern) => normalizeRelPosix(pattern)),
+    excludes: exclude.map((pattern) => normalizeRelPosix(pattern)),
+  };
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
