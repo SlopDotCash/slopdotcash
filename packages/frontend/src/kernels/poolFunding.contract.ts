@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { lockedByPledges, type PoolDisplay } from "../../gen/frontend__projections.ts";
-import { cyclePoolFunding, type FundingMonthStart, type FundingPledge, type FundingVault, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
+import { cyclePoolFunding, payingVaultFreeMinor, type FundingMonthStart, type FundingPledge, type FundingVault, type PoolCap, type PoolFunding, poolFunding, promisedOwed, zeroedPoolCap } from "./poolFunding.ts";
 import { vectors } from "./vectors.ts";
 
 const VAULT = "0x4F891b8c3d3fab9150fcdc94176b96863cd02899";
@@ -204,3 +204,19 @@ export const aNewVaultFundedAndThenWithdrawnShowsTheWithdrawal = vectors<readonl
   [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 0n], { display: "PointsOnly", period: december }],
   [[start(0n, 0n, "2026-12-01T14:27:00Z"), 100_000_000n, 50_000_000n], { display: "PointsOnly", period: december }],
 ], ([first, free, withdrawn]) => shownFunding(spentVaultOf(first, free, withdrawn)));
+
+export const payingVaultFreeMinorCanonicalisesUppercaseEvmPrefix = vectors<readonly [ReadonlyArray<string>, ReadonlyArray<string>], string>(
+  [
+    [[[VAULT.replace("0x", "0X")], [VAULT.toLowerCase()]], "10"],
+    [[[VAULT, VAULT.replace("0x", "0X")], [VAULT.toLowerCase(), VAULT.replace("0x", "0X")]], "10"],
+    [[[VAULT], [OTHER_VAULT]], "undefined"],
+  ],
+  ([deployments, vaults]) =>
+    String(
+      payingVaultFreeMinor(
+        deployments.map((vault) => ({ network: "base-mainnet", vault })),
+        vaults.map((vault) => ({ network: "base-mainnet", vault, freeBalance: 10n })),
+        networkPays,
+      ),
+    ),
+);
