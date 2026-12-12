@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -422,6 +423,27 @@ describe("studio page build lock", () => {
     let ran = false;
     await expect(withPageBuildLock(studio, async () => { ran = true; }, 200)).rejects.toThrow(/page build lock/u);
     expect(ran).toBe(false);
+    expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid}\n`);
+  });
+  it("takes over a dead holder's lock without waiting for it to age", async () => {
+    const studio = makeTempDir("studio-lock-");
+    const lockFile = path.join(studio, ".vibe/page-build.lock");
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    const dead = spawnSync(process.execPath, ["-e", ""]);
+    fs.writeFileSync(lockFile, `${dead.pid}\n`);
+    let ran = false;
+    await withPageBuildLock(studio, async () => { ran = true; }, 200);
+    expect(ran).toBe(true);
+    expect(fs.existsSync(lockFile)).toBe(false);
+  });
+
+  it("does not unlink a successor's lock on release", async () => {
+    const studio = makeTempDir("studio-lock-");
+    const lockFile = path.join(studio, ".vibe/page-build.lock");
+    await withPageBuildLock(studio, async () => {
+      fs.rmSync(lockFile);
+      fs.writeFileSync(lockFile, `${process.pid}\n`);
+    }, 200);
     expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid}\n`);
   });
 });
