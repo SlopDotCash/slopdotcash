@@ -448,7 +448,7 @@ const [rev3, rev4, rev5] = [actor("rev3"), actor("rev4"), actor("rev5")]
 const [revA, revB, revC, revD, revE, revF] = [actor("reva"), actor("revb"), actor("revc"), actor("revd"), actor("reve"), actor("revf")]
 const robot = actor("dependabot", "Bot")
 
-it.effect('Review bands: on each side of the 1 November 2026 policy switch only eligible reviews receive a band, and the band follows the published scoring policy (spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "The acceptance instant selects the policy")', () => effect {
+it.effect(`Review bands: on each side of the 1 November 2026 policy switch only eligible reviews receive a band, and the band follows the published scoring policy (spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "The acceptance instant selects the policy"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
   const valuePolicy = pull(201, "2026-11-10T12:00:00Z", vic, [commit("v1", vic, 10, 2)], {
     assessment: assessment("large", "head-201", "e", "Large change."),
     reviewValues: [valued("PRR_r1", "standard"), valued("PRR_r2", "deep"), valued("PRR_r5", "triage"), valued("PRR_r6", "none"), valued("PRR_r7", "standard"), valued("PRR_r8", "deep")],
@@ -534,6 +534,20 @@ it.effect('Review bands: on each side of the 1 November 2026 policy switch only 
   })
   const staleRefusal = try refusal(facts([], { closedUnmerged: [staleDecision] }))
   try Effect.try(() => assert.strictEqual(staleRefusal, "Value review decision does not match the current head"))
+  const lateReview = review("PRR_late", rev3, "APPROVED", "2026-11-11T09:00:00Z", substantive)
+  const lateSingle = { ...valuePolicy, reviews: [...valuePolicy.reviews, lateReview] }
+  const jointFirst = pull(203, "2026-11-09T10:00:00Z", alice, [commit("j1", alice, 30, 10)], { reviews: [review("PRR_j1", rev1, "APPROVED", "2026-11-08T09:00:00Z", substantive)] })
+  const jointSecond = pull(204, "2026-11-10T10:00:00Z", bob, [commit("j1", alice, 30, 10), commit("j2", bob, 15, 5)])
+  const jointUnit = { ...unit("wu_slop_joint_late_review", "medium", [jointFirst, jointSecond], ["j1", "j2"], "Joint change."), reviewValues: [valued("PRR_j1", "standard")] }
+  const lateFirst = { ...jointFirst, reviews: [...jointFirst.reviews, lateReview] }
+  const beforeLate = try scoreSnapshot(facts([valuePolicy, jointFirst, jointSecond], { joint: [decision("g", [jointFirst, jointSecond], [jointUnit])] }))
+  const afterLate = try scoreSnapshot(facts([lateSingle, lateFirst, jointSecond], { joint: [decision("g", [lateFirst, jointSecond], [jointUnit])] }))
+  const ledgerOf = (scored: typeof beforeLate) => plain(scored.ledger.map((event) => [event.id, event.actor.id, event.scoreThirds]))
+  try Effect.try(() => assert.deepStrictEqual({
+    ledger: ledgerOf(afterLate),
+    late: afterLate.reviewExclusions.filter((exclusion) => exclusion.reviewId === "PRR_late").map((exclusion) => exclusion.reason),
+    credited: afterLate.ledger.some((event) => event.source.id === "PRR_late" || event.actor.id === rev3.id),
+  }, { ledger: ledgerOf(beforeLate), late: ["post-merge", "post-merge"], credited: false }))
 })
 
 it.effect('A review of a merged pull request that awaits its value assessment earns provisional credit until the assessment replaces it (spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order")', () => effect {

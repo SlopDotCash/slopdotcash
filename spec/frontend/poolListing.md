@@ -159,7 +159,9 @@ in the Security bounties section instead. The page shows a Featured section
 as a grid of cards, then a Community section as rows, ten to a page with
 previous and next controls ([pagination](../ui/pagination.md)), each holding
 the entries of its tier (`tier`) and hidden when it has none; with no entry
-at all, once the read settled, it says "No projects yet.". A description
+at all, once the read settled, it says "No funded projects this month." while
+the All projects view below has an entry, and "No projects yet." otherwise
+(`emptyProjectsText`). A description
 longer than 500 characters shows its first 500 characters, counted by code
 point, with trailing space trimmed and "..." after it. Whether the project
 is active and whether its security program is open are read once, from its
@@ -214,11 +216,14 @@ pure val shownCountValues = Set(0, 1)
 
 ### Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount
 
-Above its sections, Home's Projects section offers a segmented control
-labelled "Choose which projects to list" with two views, "Funded" and "All
-projects", exactly one of them chosen. The view comes from the `projects` query
-parameter alone: "all" is the All projects view, and an absent or any other
-value is the Funded view, the one Home opens on. Choosing pushes one history
+Home's Projects section offers a segmented control labelled "Choose which
+projects to list" with two views, "Funded" and "All projects", exactly one
+of them chosen. It sits at the right edge of the Community heading row.
+The enlarged heading and control share the same height. With no Community
+rows the control stays available on its own (`projectsViewHeading`).
+The `projects` query parameter alone sets the view. The value "all" selects
+All projects. Any other value or no parameter selects Funded, the default.
+Choosing a different view pushes one history
 entry that sets `projects=all` or removes the parameter, keeping every other
 query parameter and the fragment, so the view can be shared and back,
 forward and reload restore it; choosing the view already shown does
@@ -229,8 +234,13 @@ loading, a paused or retired project, a held one and a bounty card stay out
 of both views. A project the monthly listing leaves out is unfunded
 (`homeCardLabel`): its card and row show "No pool this month" with an
 "Unfunded" tag in place of any monthly amount, tag, warning or maintainer
-share, say "Fund this project", and open the project's funding view
-(`/projects/<slug>/funding`) instead of its page. It sorts as points only,
+share, and keep the "+<committed> reviews" line of a committed review budget
+([views](./views.md), `V::reviewBudgetShown`). A visitor can fund a project
+only through its vault, in the funding section (`#funding`) of the project's
+page, which shows nothing for a project with no vault. So an unfunded project
+with a vault also says "Fund this project" and opens its page at that
+section, and one with no vault yet says nothing more and opens its page
+(`unfundedLines`, `unfundedTarget`). It sorts as points only,
 after every pool with an amount (`shownAmount`). Each view keeps the
 sections, the order, the loading state and the ten-row Community pages; a
 change of view starts Community at its first page. With no entry in the
@@ -246,6 +256,9 @@ pure val unfundedAmountText = "No pool this month"
 pure val unfundedTagText = "Unfunded"
 pure val fundProjectText = "Fund this project"
 pure val noFundedProjectsText = "No funded projects this month."
+type UnfundedLine = ReviewBudgetLine | FundProjectLine
+type UnfundedTarget = ProjectFundingSection | ProjectPage
+pure def projectsViewHeading(communityCount: int): str = if (communityCount > 0) "Community" else ""
 pure def projectsViewOf(projectsQuery: str): ProjectsView = if (projectsQuery == allProjectsQuery) AllProjects else FundedProjects
 pure def projectsViewQuery(view: ProjectsView): str = if (view == AllProjects) allProjectsQuery else ""
 pure def projectsViewChanges(shown: ProjectsView, chosen: ProjectsView): bool = shown != chosen
@@ -256,6 +269,10 @@ pure def shownAmount(label: HomeCardLabel, promise: P::PromiseFacts): M::Amount 
   if (label == PoolCard) P::listedAmount(promise) else M::zero
 pure def emptyProjectsText(view: ProjectsView, allProjectsCount: int): str =
   if (view == FundedProjects and allProjectsCount > 0) noFundedProjectsText else noProjectsText
+pure def unfundedLines(reviewCommitted: bool, hasVault: bool): List[UnfundedLine] =
+  val review = if (V::reviewBudgetShown(reviewCommitted)) List(ReviewBudgetLine) else List()
+  if (hasVault) review.append(FundProjectLine) else review
+pure def unfundedTarget(hasVault: bool): UnfundedTarget = if (hasVault) ProjectFundingSection else ProjectPage
 pure def lawFundedViewIsTheHomeListing(entry: HomeEntry, held: bool): bool =
   inProjectsView(FundedProjects, entry, held) iff onHome(entry, held)
 pure def lawAllProjectsKeepsEveryFundedProject(entry: HomeEntry, held: bool): bool =
@@ -274,6 +291,12 @@ pure def lawUnknownProjectsQueryIsFunded(projectsQuery: str): bool =
 pure def lawProjectsViewRoundTrips(view: ProjectsView): bool = projectsViewOf(projectsViewQuery(view)) == view
 pure def lawEmptyAllProjectsSaysNoProjects(allProjectsCount: int): bool =
   emptyProjectsText(AllProjects, allProjectsCount) == noProjectsText
+pure def lawUnfundedCardKeepsACommittedReviewBudget(reviewCommitted: bool, hasVault: bool): bool =
+  unfundedLines(reviewCommitted, hasVault).includes(ReviewBudgetLine) iff V::reviewBudgetShown(reviewCommitted)
+pure def lawFundCallOnlyWhereAVaultTakesDeposits(reviewCommitted: bool, hasVault: bool): bool =
+  unfundedLines(reviewCommitted, hasVault).includes(FundProjectLine) iff hasVault
+pure def lawFundCallOpensTheFundingSection(reviewCommitted: bool, hasVault: bool): bool =
+  unfundedLines(reviewCommitted, hasVault).includes(FundProjectLine) iff unfundedTarget(hasVault) == ProjectFundingSection
 pure val projectsQueryValues = Set("", "all", "funded", "All")
 pure val allProjectsCountValues = Set(0, 1, 3)
 ```

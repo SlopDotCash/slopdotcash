@@ -101,4 +101,33 @@ describe("publish-skill refusal side effects", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+  test("refuses duplicate frontmatter keys instead of taking the last value", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-publish-duplicate-"));
+    try {
+      fs.mkdirSync(path.join(scratch, "skills", "slop-contributor"), { recursive: true });
+      fs.writeFileSync(
+        path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
+        "---\nname: not-the-skill\nname: slop-contributor\ndescription: \"Valid contributor skill\"\n---\n\n# Slop\n",
+      );
+      execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: scratch });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: scratch });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: scratch });
+      execFileSync("git", ["add", "-A"], { cwd: scratch });
+      execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
+      const recorder = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: recorder.io,
+        }),
+      ).not.toBe(0);
+      expect(recorder.out() + recorder.err()).toContain("Duplicate key in SKILL.md frontmatter: name");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
 });

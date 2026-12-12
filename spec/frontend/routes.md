@@ -20,9 +20,10 @@ and when fonts are ready, for 10 000 ms. Aligning opens every enclosing
 `details` element and disclosure that reveals it. A key press, pointer press,
 touch or wheel ends it at once. Back and forward restore the scroll position
 remembered for that history entry instead of re-aligning the target. A
-history entry that changes only a presentation query (Home's `audience`)
-keeps the reader's current viewport instead of re-aligning, and records that
-position for the new entry so back and forward restore it (development
+history entry that changes only a presentation query (Home's `audience`
+and its `projects` view, `presentationQuery`) keeps the reader's current
+viewport instead of re-aligning, and records that position for the new
+entry so back and forward restore it (development
 `src/Link.tsx` `useHashScroll` and `formal/models/ui/ui_hash_navigation.qnt`
 at `67fd54fd4`). A click
 on an internal link with the primary button and no modifier navigates in the
@@ -39,6 +40,7 @@ pure def alignTo(alignment: HashAlignment): AlignTo =
   if (not(stillAligning(alignment))) NoAlignment
   else if (alignment.restoring or alignment.queryOnly) RestorePosition else AlignTarget
 pure def inPageNavigation(button: int, modified: bool): bool = button == 0 and not(modified)
+pure def presentationQuery(path: str, parameter: str): bool = path == "/" and (parameter == "audience" or parameter == "projects")
 pure def lawReaderInputEndsAlignment(alignment: HashAlignment): bool =
   alignment.readerInput implies alignTo(alignment) == NoAlignment
 pure def lawAlignmentSettlesAfterTenSeconds(alignment: HashAlignment): bool =

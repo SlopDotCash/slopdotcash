@@ -11,7 +11,9 @@ enrollment per member, supplies the trusted clock and the fresh identifiers
 counters, and checks the rules here on every member.
 
 The transport validates addresses (at most 254 bytes, the shared address
-pattern) and stores only digests of high-entropy tokens. `addressKey` is the
+pattern), trims the address and lowercases its domain part (the local part
+is unchanged) before storing it, passing it to the model and comparing
+replays, and stores only digests of high-entropy tokens. `addressKey` is the
 digest of the lowercased address. Plaintext tokens and mail bodies never enter
 public projections. Provider delivery is distinct from enrollment; in-app
 notices ([Notifications](../operations/notifications.md)) do not depend on

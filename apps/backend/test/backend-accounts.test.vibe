@@ -401,13 +401,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
   it.effect('Verify an address, choose consent, unsubscribe and meet the request limit (spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"; spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"; spec/backend/accounts.md, "Active memberships are public and a hide request is refused")', () => effect {
     const area = try Area
     const nora = try area.signIn("10", "nora")
-    const request = { email: " nora@example.test ", enabled: true, idempotencyKey: "nora-request-0001", securityEnabled: true }
+    const request = { email: " nora@Example.Test ", enabled: true, idempotencyKey: "nora-request-0001", securityEnabled: true }
     const signedOut = shown(try get("/api/v1/notifications/email"))
     const otherActor = shown(try get("/api/v1/notifications/email", nora, { "x-slop-expected-github-id": "11" }))
     const initial = fields(try get("/api/v1/notifications/email", nora))
     const requested = try post(at.email, "/api/v1/notifications/email/verification", request, nora)
     const pending = fields(requested).pending as Body | null
-    const replayed = (try post(at.email, "/api/v1/notifications/email/verification", request, nora)).status
+    const replayed = (try post(at.email, "/api/v1/notifications/email/verification", { ...request, email: "nora@example.test" }, nora)).status
     const conflicting = shown(try post(at.email, "/api/v1/notifications/email/verification", { ...request, enabled: false }, nora))
     const limited = try post(at.email, "/api/v1/notifications/email/verification", { ...request, idempotencyKey: "nora-request-0002" }, nora)
     const forged = shown(try post(at.email, "/api/v1/notifications/email/verification", { ...request, githubId: "7" }, nora))

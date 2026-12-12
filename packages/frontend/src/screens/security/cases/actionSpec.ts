@@ -99,6 +99,11 @@ function awardSpec(record: SecurityCase): ActionSpec | null {
   };
 }
 
+/** @throws {never} */
+function currentFirst(options: ReadonlyArray<readonly [string, string]>, current: string | undefined): ReadonlyArray<readonly [string, string]> {
+  return [...options.filter(([value]) => value === current), ...options.filter(([value]) => value !== current)];
+}
+
 function paymentSpec(action: "consent-payment" | "prepare-payment", record: SecurityCase): ActionSpec | null {
   if (record.paymentNetworks.length === 0) return null;
   const consent = action === "consent-payment";
@@ -106,7 +111,15 @@ function paymentSpec(action: "consent-payment" | "prepare-payment", record: Secu
     title: consent ? "Visibility" : record.settlement ? "Refresh payment" : "Prepare payment",
     submit: consent ? "Accept" : record.settlement ? "Refresh" : "Prepare",
     fields: [
-      { name: "network", label: "Network", kind: "select", options: record.paymentNetworks.map((network) => [network, network] as const) },
+      {
+        name: "network",
+        label: "Network",
+        kind: "select",
+        options: currentFirst(
+          record.paymentNetworks.map((network) => [network, network] as const),
+          record.settlement?.network,
+        ),
+      },
       {
         name: "confirmation",
         label: consent
@@ -217,14 +230,17 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
             name: "remediationState",
             label: "Remediation state",
             kind: "select",
-            options: [
-              ["investigating", "Investigating"],
-              ["fixing", "Fixing"],
-              ["retest", "Retest"],
-              ["resolved", "Resolved"],
-              ["mitigation-verified", "Mitigated"],
-              ["reopened", "Reopened"],
-            ],
+            options: currentFirst(
+              [
+                ["investigating", "Investigating"],
+                ["fixing", "Fixing"],
+                ["retest", "Retest"],
+                ["resolved", "Resolved"],
+                ["mitigation-verified", "Mitigated"],
+                ["reopened", "Reopened"],
+              ],
+              record.remediationState,
+            ),
           },
           { name: "patchDigest", label: "Patch SHA-256", kind: "text", when: { field: "remediationState", values: ["retest", "resolved", "mitigation-verified"] } },
           { name: "evidenceReference", label: "Evidence ref", kind: "text", optional: true, requiredWhen: { field: "remediationState", values: ["resolved", "mitigation-verified"] } },
@@ -240,11 +256,14 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
             name: "disclosureState",
             label: "Disclosure state",
             kind: "select",
-            options: [
-              ["embargoed", "Embargoed"],
-              ["redaction-approved", "Redaction approved"],
-              ["disclosed", "Disclosed"],
-            ],
+            options: currentFirst(
+              [
+                ["embargoed", "Embargoed"],
+                ["redaction-approved", "Redaction approved"],
+                ["disclosed", "Disclosed"],
+              ],
+              record.disclosureState,
+            ),
           },
           { name: "evidenceReference", label: "Approval ref", kind: "text" },
           { name: "redactedContentDigest", label: "Redacted SHA-256", kind: "text", optional: true, requiredWhen: { field: "disclosureState", values: ["redaction-approved", "disclosed"] } },
@@ -278,7 +297,7 @@ export function actionSpec(action: string, record: SecurityCase): ActionSpec | n
       return {
         title: "Public recognition",
         submit: "Save my choice",
-        fields: [{ name: "recognition", label: "Public name", kind: "select", options: [...choices].sort(([value]) => (value === record.recognition ? -1 : 1)) }],
+        fields: [{ name: "recognition", label: "Public name", kind: "select", options: currentFirst(choices, record.recognition) }],
       };
     }
     case "appeal":

@@ -469,11 +469,16 @@ publication](../settlement/referralPublication.md) machine's rule.
 Production publishes, with the payment attesters, the prize attester and
 the prize split signer of each mainnet that has a reviewed configuration for
 them. Each takes as pins only the prize vaults that the registry snapshot
-records for its network under a reviewed prize factory, and runs with no
-pins, no schedule and optional secrets until there is one; it is published
-only once it exists and is never created by the release. The release refuses
-a prize vault whose identity authority is also an escrow identity authority
-on the same network.
+records for its network under a reviewed prize factory, or on Solana mainnet
+under a reviewed prize program, and runs with no pins, no schedule and
+optional secrets until there is one; it is published only once it exists and
+is never created by the release. The release refuses a prize vault whose
+identity authority is also an escrow identity authority on the same network,
+and a split signer that is either identity authority; on Solana it refuses a
+reviewed prize program whose identity authority or split signer is also its
+registrar or fee recipient. An escrow attester never takes a prize pin, and
+the site is bound to the Solana prize attester only once that attester runs
+with pins.
 
 ```quint
 pure def feeVariable(r: Release): bool = r.environment == Staging or r.fee.variableEnabled
