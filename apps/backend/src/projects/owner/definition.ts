@@ -369,15 +369,61 @@ function validatePayoutExclusions(value: unknown, field: string): void {
 
 const maxProjectImageLength = 16_384;
 
+function isWebpImage(bytes: Uint8Array): boolean {
+  const text = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+  const word = (at: number) => (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16) | ((bytes[at + 3] ?? 0) << 24);
+  if (bytes.length < 20 || text(0, 4) !== "RIFF" || text(8, 12) !== "WEBP" || word(4) !== bytes.length - 8) return false;
+  const chunk = text(12, 16);
+  if (chunk !== "VP8 " && chunk !== "VP8L" && chunk !== "VP8X") return false;
+  const chunkSize = word(16);
+  return chunkSize > 0 && 20 + chunkSize + (chunkSize % 2) <= bytes.length;
+}
+
+function isJpegImage(bytes: Uint8Array): boolean {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
+  let at = 2;
+  let framed = false;
+  let scanned = false;
+  while (at < bytes.length) {
+    if (bytes[at] !== 0xff) return false;
+    while (at < bytes.length && bytes[at] === 0xff) at += 1;
+    const marker = bytes[at] ?? 0;
+    at += 1;
+    if (marker === 0xd9) return framed && scanned && at === bytes.length;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    if (at + 2 > bytes.length) return false;
+    const length = ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+    if (length < 2 || at + length > bytes.length) return false;
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) framed = true;
+    at += length;
+    if (marker !== 0xda) continue;
+    scanned = true;
+    while (at < bytes.length) {
+      if (bytes[at] !== 0xff) {
+        at += 1;
+        continue;
+      }
+      const next = bytes[at + 1] ?? 0;
+      if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+        at += 2;
+        continue;
+      }
+      break;
+    }
+  }
+  return false;
+}
+
 function assertProjectImage(value: unknown): void {
   if (typeof value !== "string" || value.length > maxProjectImageLength || !/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/u.test(value)) fail("Project image must be a small WebP or JPEG image.");
-  let bytes: string;
+  let decoded: string;
   try {
-    bytes = atob(value.slice(value.indexOf(",") + 1));
+    decoded = atob(value.slice(value.indexOf(",") + 1));
   } catch {
     fail("Project image encoding is invalid.");
   }
-  const valid = value.startsWith("data:image/webp;") ? bytes.slice(0, 4) === "RIFF" && bytes.slice(8, 12) === "WEBP" : bytes.startsWith("\xff\xd8\xff") && bytes.endsWith("\xff\xd9");
+  const bytes = Uint8Array.from(decoded, (character) => character.charCodeAt(0));
+  const valid = value.startsWith("data:image/webp;") ? isWebpImage(bytes) : isJpegImage(bytes);
   if (!valid) fail("Project image bytes must match its WebP or JPEG type.");
 }
 
