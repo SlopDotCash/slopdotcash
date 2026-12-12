@@ -658,3 +658,13 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact capitalised Headers objects", () => {
+  it("redacts and flags header values under a Headers key however it is capitalised", () => {
+    const value = "opaque123456";
+    const payload = { Headers: { "x-custom-token-value": value, "x-request-id": "req1" } };
+    expect(redactPayload(payload)).toEqual({ Headers: { "x-custom-token-value": "[REDACTED]", "x-request-id": "req1" } });
+    expect(findSecrets(payload).length).toBeGreaterThan(0);
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+  });
+});
