@@ -1156,8 +1156,16 @@ export function isCargoGlobPattern(pattern: string): boolean {
 function cargoPatternParts(pattern: string): string[] | null {
   const norm = pattern.trim().replaceAll("\\", "/");
   if (!norm || norm.startsWith("/")) return null;
-  const parts = norm.split("/").filter((part) => part !== "" && part !== ".");
-  return parts.length && !parts.includes("..") ? parts : null;
+  const parts: string[] = [];
+  for (const part of norm.split("/")) {
+    if (!part || part === ".") continue;
+    const last = parts[parts.length - 1];
+    // A `..` after a literal segment cancels it (`crates/../gen` is `gen`); a leading `..`
+    // stays, so a member may name a sibling of the workspace root (`../child2`, `../crates/*`).
+    if (part === ".." && last && last !== ".." && last !== "**" && !isCargoGlobPattern(last)) parts.pop();
+    else parts.push(part);
+  }
+  return parts.length ? parts : null;
 }
 
 function cargoGlobSegment(part: string): RegExp | null {
@@ -1221,17 +1229,18 @@ export function cargoPatternMatches(pattern: string, rel: string): boolean {
 
 /** Whether an `exclude` entry names `rel` or a directory above it. Entries are literal paths. */
 export function cargoExcluded(excludes: readonly string[], rel: string): boolean {
+  const target = cargoPatternParts(rel)?.join("/") ?? rel;
   return excludes.some((entry) => {
     const parts = cargoPatternParts(entry);
     if (!parts) return false;
     const named = parts.join("/");
-    return rel === named || rel.startsWith(`${named}/`);
+    return target === named || target.startsWith(`${named}/`);
   });
 }
 
 const CARGO_GLOB_PRUNE = new Set([".git", "node_modules", "target"]);
 
-/** The directories under `root` a Cargo workspace member pattern names, sorted; [] when it names none. */
+/** The directories a Cargo workspace member pattern names relative to `root`, sorted; [] when it names none. A leading `..` may leave `root`, as Cargo allows. */
 export function expandCargoWorkspacePattern(root: string, pattern: string): string[] {
   const parts = cargoPatternParts(pattern);
   if (!parts) return [];

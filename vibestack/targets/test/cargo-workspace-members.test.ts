@@ -87,6 +87,30 @@ describe("cargo workspace member globs", () => {
     expect(genIn(["crates/*"])).toBe(false);
   });
 
+  it("keeps members outside the workspace root reachable via a leading ..", () => {
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-cargo-parent-"));
+    roots.push(parent);
+    const root = path.join(parent, "ws");
+    const crate = (abs: string, name: string) => {
+      fs.mkdirSync(path.join(abs, "src"), { recursive: true });
+      fs.writeFileSync(path.join(abs, "Cargo.toml"), `[package]\nname = "${name}"\nversion = "0.1.0"\nedition = "2021"\n`);
+      fs.writeFileSync(path.join(abs, "src", "lib.rs"), "");
+    };
+    crate(path.join(parent, "child2"), "child2");
+    crate(path.join(parent, "sib", "keep"), "keep");
+    crate(path.join(parent, "sib", "skip"), "skip");
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "Cargo.toml"),
+      '[workspace]\nmembers = ["../child2", "../sib/*"]\nexclude = ["../sib/skip"]\n',
+    );
+    expect(expandCargoWorkspacePattern(root, "../sib/*")).toEqual(["../sib/keep", "../sib/skip"]);
+    expect(memberDirs(root)).toEqual(["../child2", "../sib/keep"]);
+    expect(configDirs(root)).toEqual(["../child2", "../sib/keep"]);
+    expect(cargoPatternMatches("../child2", "../child2")).toBe(true);
+    expect(cargoPatternMatches("crates/../gen", "gen")).toBe(true);
+  });
+
   it("expands a pattern naming a symlinked member directory", () => {
     const root = workspace(["crates/link*"]);
     fs.symlinkSync(path.join(root, "plain"), path.join(root, "crates", "linkplain"), "dir");
