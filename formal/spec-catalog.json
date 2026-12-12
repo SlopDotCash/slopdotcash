@@ -36596,7 +36596,7 @@
     },
     {
       "path": "spec/settlement/reservedAwardsFeed.md",
-      "sha256": "f59ab6f554639f3c79d2ef80f76f7af0f7da136bf8a1be41ce7b4362bcec549c",
+      "sha256": "47b14f6bceaf1130615a119e95cdf360f140d3b6124deb27cf2d1775b7396891",
       "module": "settlement__reservedAwardsFeed",
       "stories": [
         {
@@ -36605,7 +36605,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them",
-          "line": 117
+          "line": 131
         }
       ],
       "rules": [
@@ -36636,10 +36636,12 @@
             "sameRow",
             "feedRows",
             "lawBoundAwardNotListed",
+            "lawAutomaticReviewCoversOnlyConfirmedWallets",
             "lawTeamAndClosedNotListed",
             "lawOneRowPerAccountAndProject",
             "lawMissingWalletWins",
             "awaiting",
+            "automaticAward",
             "oValues",
             "awardsValues",
             "teamValues",
@@ -36648,7 +36650,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds",
-          "line": 124,
+          "line": 138,
           "definitions": [
             "WaitingAward",
             "reminderAfterDays",
@@ -36662,7 +36664,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded",
-          "line": 171,
+          "line": 188,
           "definitions": [
             "untold",
             "unnotifiedCount",
@@ -36685,11 +36687,11 @@
         },
         {
           "target": "../operations/paymentRun.md",
-          "line": 127
+          "line": 141
         },
         {
           "target": "../operations/notifications.md",
-          "line": 144
+          "line": 159
         }
       ]
     },

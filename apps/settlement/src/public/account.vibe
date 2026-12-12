@@ -159,19 +159,20 @@ function balancesOf(payments: ReadonlyArray<{ readonly payment: AccountPayment; 
     .map(({ net, ...asset }) => ({ ...asset, netBase: net.toString() }))
 }
 
-effect function automaticAwards(payments: ReadonlyArray<{ readonly payment: AccountPayment }>) {
+type ReservedDestination = Pick<AccountPayment, "id" | "projectId" | "network" | "vault"> & { readonly chain: string }
+
+export effect function automaticAwards(pending: ReadonlyArray<ReservedDestination>) {
   const result = new Set<string>()
   const registry = try Effect.serviceOption(RegistryManifests)
   if (Option.isNone(registry)) return result
-  const pending = payments.map(({ payment }) => payment).filter((payment) => payment.state === "reserved")
-  for (const project of new Set(pending.map((payment) => payment.projectId))) {
+  for (const [project, awards] of Map.groupBy(pending, (row) => row.projectId)) {
     const manifest = registry.value.project(project) catch () => undefined
     if (manifest === undefined) continue
     const deployments = projectDeployments(manifest, "ordinary") catch () => []
     for (const deployment of deployments) {
       if (deployment.walletAuthorization !== "automatic-v1") continue
-      for (const row of pending) {
-        if (row.projectId !== project || row.network !== deployment.network || row.chain !== deployment.chain) continue
+      for (const row of awards) {
+        if (row.network !== deployment.network || row.chain !== deployment.chain) continue
         if (deployment.family === "solana" ? row.vault === deployment.vault : row.vault.toLowerCase() === deployment.vault.toLowerCase()) result.add(row.id)
       }
     }
@@ -184,7 +185,7 @@ export effect function paymentsAccount(githubId: string, separateDirectHistory: 
   if (found === undefined) throw new RowMismatch({ text: "payments account", issue: "Payment account projection is unavailable" })
   const payments: Array<{ readonly payment: AccountPayment; readonly net: bigint; readonly solanaBinding: "pending" | "finalized" | null }> = []
   for (const row of try listOf(PaymentRow, found.payments, "account payments")) payments.push(try paymentOf(row))
-  const automatic = try automaticAwards(payments)
+  const automatic = try automaticAwards(payments.map(({ payment }) => payment).filter((payment) => payment.state === "reserved"))
   const before = try listOf(AccountWallet, found.wallets, "account wallets")
   const consents = try listOf(PayoutConsentRow, found.payoutConsents, "account payout consents")
   const bindings = try payoutBindings(githubId, consents)

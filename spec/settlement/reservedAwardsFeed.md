@@ -64,9 +64,17 @@ uses, and *bound* when it is confirmed and a payout binding is on record for
 that claim on the award's network and vault: a signed EVM binding
 authorization (vault compared lower-case) or a Solana binding attempt that
 did not fail, for an obligation of the same account, network and vault. A
-binding in progress needs nothing more from the contributor. An award that
-is not confirmed needs a wallet; one confirmed and not bound needs an
-authorization; one confirmed and bound is being paid and is left out.
+binding in progress needs nothing more from the contributor.
+
+For a reviewed ordinary `automatic-v1` deployment the effective wallet
+authorization already covers the project, even before a binding attempt or
+outbox entry exists. Use the same project, network, chain and vault match as
+the payouts page. Compare Solana vaults exactly and EVM vaults without
+regard to case. Missing or invalid deployment reviews, bounty vaults and
+prizes confer no automatic authorization. An unconfirmed award still needs
+a wallet. A confirmed award needs authorization only when neither a binding
+nor automatic authorization covers it. Leave covered awards out of the
+feed and reminder count without changing their payment state.
 Several reserved awards of one account and project are one row, which keeps
 the network of the first award read (by project, then numeric account id),
 and a missing wallet wins over a missing authorization: nothing can be
@@ -82,12 +90,12 @@ writes nothing.
 
 ```quint
 type Need = NeedsWallet | NeedsAuthorize
-type ReservedAward = { actor: int, project: str, network: str, testnet: bool, confirmed: bool, bound: bool }
+type ReservedAward = { actor: int, project: str, network: str, testnet: bool, confirmed: bool, bound: bool, automatic: bool }
 type FeedRow = { actor: int, project: str, network: str, needs: Need }
 pure def needOf(confirmed: bool): Need = if (confirmed) NeedsAuthorize else NeedsWallet
 pure def listedAward(o: ReservedAward, team: List[int], closed: List[int], staging: bool): bool =
   not(team.includes(o.actor)) and not(closed.includes(o.actor)) and (staging or not(o.testnet))
-    and not(o.confirmed and o.bound)
+    and not(o.confirmed and (o.bound or o.automatic))
 pure def mergedNeed(a: Need, b: Need): Need = if (a == NeedsWallet or b == NeedsWallet) NeedsWallet else NeedsAuthorize
 pure def sameRow(r: FeedRow, o: ReservedAward): bool = r.actor == o.actor and r.project == o.project
 pure def feedRows(awards: List[ReservedAward], team: List[int], closed: List[int], staging: bool): List[FeedRow] =
@@ -97,6 +105,9 @@ pure def feedRows(awards: List[ReservedAward], team: List[int], closed: List[int
     else rows.append({ actor: o.actor, project: o.project, network: o.network, needs: needOf(o.confirmed) }))
 pure def lawBoundAwardNotListed(o: ReservedAward, team: List[int], closed: List[int], staging: bool): bool =
   (o.confirmed and o.bound) implies not(listedAward(o, team, closed, staging))
+pure def lawAutomaticReviewCoversOnlyConfirmedWallets(o: ReservedAward, team: List[int], closed: List[int], staging: bool): bool =
+  o.automatic implies (if (o.confirmed) not(listedAward(o, team, closed, staging))
+    else listedAward(o, team, closed, staging) == listedAward({ ...o, automatic: false }, team, closed, staging))
 pure def lawTeamAndClosedNotListed(o: ReservedAward, team: List[int], closed: List[int], staging: bool): bool =
   (team.includes(o.actor) or closed.includes(o.actor)) implies feedRows(List(o), team, closed, staging).length() == 0
 pure def lawOneRowPerAccountAndProject(awards: List[ReservedAward], team: List[int], closed: List[int], staging: bool): bool =
@@ -105,10 +116,13 @@ pure def lawOneRowPerAccountAndProject(awards: List[ReservedAward], team: List[i
 pure def lawMissingWalletWins(awards: List[ReservedAward], team: List[int], closed: List[int], staging: bool): bool =
   feedRows(awards, team, closed, staging).every(r =>
     awards.some(o => sameRow(r, o) and listedAward(o, team, closed, staging) and not(o.confirmed)) implies r.needs == NeedsWallet)
-pure val awaiting: ReservedAward = { actor: 1, project: "asi", network: "base-mainnet", testnet: false, confirmed: false, bound: false }
+pure val awaiting: ReservedAward = { actor: 1, project: "asi", network: "base-mainnet", testnet: false, confirmed: false, bound: false, automatic: false }
+pure val automaticAward: ReservedAward = { ...awaiting, automatic: true, confirmed: true }
 pure val oValues = Set(awaiting, { ...awaiting, confirmed: true }, { ...awaiting, confirmed: true, bound: true },
+  automaticAward, { ...awaiting, automatic: true },
   { ...awaiting, actor: 2, network: "base-sepolia", testnet: true })
 pure val awardsValues = Set(List(), List(awaiting), List({ ...awaiting, confirmed: true }, awaiting),
+  List(automaticAward, { ...awaiting, confirmed: true }), List(automaticAward, { ...awaiting, automatic: true }),
   List({ ...awaiting, confirmed: true }, { ...awaiting, confirmed: true, bound: true }, { ...awaiting, actor: 2, testnet: true }))
 pure val teamValues = Set(List(), List(2))
 pure val closedValues = Set(List(), List(1))
@@ -136,8 +150,9 @@ amount, address or month. It is saved only while the award is still
 reserved, so an award paid between the read and the write gets none. The
 notice key and its recipient make a replay, an overlapping run or every
 later run add nothing, so each award is reminded at most once however often
-the run goes; an award that is paid, bound, or whose account is staff or
-closed is never reminded. One run writes at most `remindersPerRun` (50)
+the run goes. Paid awards, bound awards, awards covered by an effective
+automatic authorization, and awards for staff or closed accounts never
+receive a reminder. One run writes at most `remindersPerRun` (50)
 reminders, in the feed's order, and leaves the rest to the next runs. Both
 numbers are proposals that wait on the owner.
 The Inbox keeps the notice whether or not its contributor has signed in;
@@ -159,12 +174,14 @@ pure def lawRemindedAwardNeverRemindedAgain(waiting: WaitingAward, team: List[in
 pure def lawNoReminderInTheFirstWeek(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
   waiting.ageDays < reminderAfterDays implies not(reminderDue(waiting, team, closed, staging))
 pure def lawStaffClosedAndBoundAwardsNeverReminded(waiting: WaitingAward, team: List[int], closed: List[int], staging: bool): bool =
-  (team.includes(waiting.award.actor) or closed.includes(waiting.award.actor) or (waiting.award.confirmed and waiting.award.bound))
+  (team.includes(waiting.award.actor) or closed.includes(waiting.award.actor) or (waiting.award.confirmed and (waiting.award.bound or waiting.award.automatic)))
     implies not(reminderDue(waiting, team, closed, staging))
 pure val waitingValues = Set({ award: awaiting, ageDays: 8, reminded: false, signedIn: true },
   { award: awaiting, ageDays: 6, reminded: false, signedIn: true }, { award: awaiting, ageDays: 90, reminded: true, signedIn: false },
   { award: awaiting, ageDays: 30, reminded: false, signedIn: false },
   { award: { ...awaiting, confirmed: true, bound: true }, ageDays: 30, reminded: false, signedIn: true },
+  { award: automaticAward, ageDays: 30, reminded: false, signedIn: true },
+  { award: { ...awaiting, automatic: true }, ageDays: 7, reminded: false, signedIn: true },
   { award: { ...awaiting, actor: 2, network: "base-sepolia", testnet: true }, ageDays: 7, reminded: false, signedIn: true })
 ```
 
@@ -202,6 +219,7 @@ pure def lawOnlyARecentOrNeverSignedInAwardStaysUntold(waiting: WaitingAward, te
   val after = if (reminderDue(waiting, team, closed, staging)) { ...waiting, reminded: true } else waiting
   untold(after, team, closed, staging) implies (waiting.ageDays < reminderAfterDays or not(waiting.signedIn))
 pure val waitingAwardsValues = Set(List(), List({ award: awaiting, ageDays: 8, reminded: false, signedIn: true }),
+  List({ award: automaticAward, ageDays: 8, reminded: false, signedIn: false }),
   List({ award: awaiting, ageDays: 8, reminded: true, signedIn: true }, { award: { ...awaiting, actor: 2 }, ageDays: 1, reminded: false, signedIn: true }),
   List({ award: awaiting, ageDays: 40, reminded: true, signedIn: false }, { award: { ...awaiting, actor: 2 }, ageDays: 9, reminded: true, signedIn: true }))
 ```
