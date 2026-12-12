@@ -588,6 +588,53 @@ pure def sometimesSubmissionFeeBound(r: Release): bool =
   serviceAt(r, SubmissionFee).phase == ServiceBound and r.environment == Production
 ```
 
+### Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published
+
+PRD section 5, "Paid human checks" (owner decision, 11 December 2026):
+`HUMAN_CHECKS_MODE` is `off`, `dry_run` or `live` and is `off` in production,
+and on staging unless a Base Sepolia test deployment is recorded. Before
+publishing Slopbot, the release reads the mode of the reviewed Slopbot, site
+and, where the environment has one, submission-fee configurations; an absent
+value reads `off`, any other unknown value is `ChecksUnknown`. It refuses
+unless all three agree, so the browser routes, the indexer and the resolver
+never disagree. A mode other than `off` needs the environment's published
+human-check terms to name a deployed contract (production reads the Base
+terms, staging the Base Sepolia terms). The submission-fee Worker in `live`
+also needs `HUMAN_CHECK_RESOLVER_KEY` in its secret inventory, read by name
+only, and neither that key nor `HUMAN_CHECKS_RPC_URL` may appear among its
+plain variables. A refusal fails the service and leaves the release
+partially published. The local default is `off`.
+
+```quint
+import humanChecks as HC from "../slopbot/humanChecks"
+type ChecksMode = ChecksOff | ChecksDryRun | ChecksLive | ChecksUnknown
+type HumanChecksRelease = { slopbot: ChecksMode, site: ChecksMode, resolver: ChecksMode, resolverChecked: bool,
+  contractPublished: bool, resolverKeyHeld: bool, secretInVars: bool }
+pure def checksContractPublished(environment: Environment): bool =
+  if (environment == Production) HC::deployedTerms(HC::baseMainnetTerms) else HC::deployedTerms(HC::baseSepoliaTerms)
+pure def humanChecksPublishable(h: HumanChecksRelease): bool =
+  h.slopbot != ChecksUnknown and h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot)
+    and not(h.secretInVars) and (h.slopbot != ChecksOff implies h.contractPublished)
+    and ((h.resolverChecked and h.resolver == ChecksLive) implies h.resolverKeyHeld)
+pure def lawHumanChecksModesAgree(h: HumanChecksRelease): bool =
+  humanChecksPublishable(h) implies (h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot))
+pure def lawUnpublishedContractKeepsChecksOff(h: HumanChecksRelease): bool =
+  (not(h.contractPublished) and humanChecksPublishable(h)) implies h.slopbot == ChecksOff
+pure def lawLiveResolverNeedsItsKey(h: HumanChecksRelease): bool =
+  (h.resolverChecked and h.resolver == ChecksLive and not(h.resolverKeyHeld)) implies not(humanChecksPublishable(h))
+pure val reviewedHumanChecks: HumanChecksRelease = { slopbot: ChecksOff, site: ChecksOff, resolver: ChecksOff,
+  resolverChecked: true, contractPublished: false, resolverKeyHeld: false, secretInVars: false }
+pure val hValues = Set(reviewedHumanChecks, { ...reviewedHumanChecks, resolverChecked: false },
+  { ...reviewedHumanChecks, site: ChecksDryRun },
+  { ...reviewedHumanChecks, slopbot: ChecksDryRun, site: ChecksDryRun, resolver: ChecksDryRun },
+  { ...reviewedHumanChecks, slopbot: ChecksDryRun, site: ChecksDryRun, resolver: ChecksDryRun, contractPublished: true },
+  { ...reviewedHumanChecks, slopbot: ChecksLive, site: ChecksLive, resolver: ChecksLive, contractPublished: true },
+  { ...reviewedHumanChecks, slopbot: ChecksLive, site: ChecksLive, resolver: ChecksLive, contractPublished: true,
+    resolverKeyHeld: true },
+  { ...reviewedHumanChecks, slopbot: ChecksUnknown, site: ChecksUnknown, resolver: ChecksUnknown },
+  { ...reviewedHumanChecks, secretInVars: true })
+```
+
 ### A production fee-converter release keeps the RPC rotation of every active version
 
 Before a production upload of the fee converter outside a rotation run, the

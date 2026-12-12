@@ -6,6 +6,7 @@ import type { SubmissionFeeReview } from "../run/publisher.vibe"
 import { Cloudflare } from "../wrangler/cloudflare.vibe"
 import { secretNames } from "../wrangler/outputs.vibe"
 import { ConfigRefused, type Reviewed } from "./config.vibe"
+import { humanCheckResolverKey, humanChecksRpcUrl } from "./humanChecks.vibe"
 import { type Publication, type SecretValues, plainRelease, publishWorker } from "./order.vibe"
 
 export interface SolanaReleaseTerms {
@@ -36,7 +37,7 @@ const endpointSecretNames: ReadonlyArray<string> = endpointNames.map(([, name]) 
 const solanaEndpoint = "RPC_URL_SUBMISSION_FEE_SOLANA"
 const solanaSeed = "SUBMISSION_FEE_SOLANA_RESOLVER_SEED"
 const solanaSecretNames: ReadonlyArray<string> = [solanaEndpoint, solanaSeed]
-const allowedSecrets: ReadonlySet<string> = new Set([resolverKey, ...endpointSecretNames, ...solanaSecretNames])
+const allowedSecrets: ReadonlySet<string> = new Set([resolverKey, ...endpointSecretNames, ...solanaSecretNames, humanCheckResolverKey, humanChecksRpcUrl])
 const modes: ReadonlyMap<string, FeeMode> = new Map([["off", "FeeOff"], ["dry_run", "FeeDryRun"], ["live", "FeeLive"]])
 const address = /^0x[0-9a-fA-F]{40}$/u
 const httpsUrl = /^https:\/\/[^\s]+$/u
@@ -158,7 +159,7 @@ function refusal(facts: SubmissionFeeFacts) {
   return "Submission fee resolver secret inventory is not ready"
 }
 
-effect function heldSecrets(name: string) {
+export effect function heldSecrets(name: string) {
   const cloudflare = try Cloudflare
   const step = `${name} secrets`
   return try secretNames(try cloudflare.wrangler(step, { args: ["secret", "list", "--name", name, "--format=json"] }), step)

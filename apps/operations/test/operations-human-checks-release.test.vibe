@@ -1,0 +1,46 @@
+// spec/operations/release.md, "Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { repoRoot } from "@repo/platform/testing/paths"
+import { type Reviewed, pagesOf, readReviewed } from "../src/release/publish/config.vibe"
+import { humanChecksFacts, humanChecksRefusal } from "../src/release/publish/humanChecks.vibe"
+import { configsFor } from "../src/release/publish/order.vibe"
+
+effect function only(found: ReadonlyArray<Reviewed> | string | Reviewed) {
+  if (typeof found === "string") return try die(new Error(found))
+  if ("file" in found) return found
+  const [first] = found
+  if (first === undefined) return try die(new Error("no reviewed configuration"))
+  return first
+}
+
+function withMode(reviewed: Reviewed, mode: string, extra: Readonly<Record<string, string>> = {}): Reviewed {
+  return { ...reviewed, file: { ...reviewed.file, vars: { ...reviewed.file.vars, HUMAN_CHECKS_MODE: mode, ...extra } } }
+}
+
+layer(NodeServices.layer)((it) => {
+  it.effect("The checked-in configurations keep paid human checks off in production and staging, and a mismatched, unpublished or keyless mode is refused", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const production = { slopbot: try only(configsFor(reviewed, "Slopbot", "Production")), site: try only(pagesOf(reviewed, "Production")), fees: try only(configsFor(reviewed, "SubmissionFee", "Production")) }
+    const stagingSite = try only(pagesOf(reviewed, "Staging"))
+    const checked = humanChecksRefusal(humanChecksFacts("Production", production.slopbot, production.site, production.fees, []))
+    const stagingChecked = humanChecksRefusal(humanChecksFacts("Staging", production.slopbot, stagingSite, undefined, []))
+    const siteOnly = humanChecksRefusal(humanChecksFacts("Production", production.slopbot, withMode(production.site, "dry_run"), production.fees, []))
+    const allDryRun = humanChecksRefusal(humanChecksFacts("Production", withMode(production.slopbot, "dry_run"), withMode(production.site, "dry_run"), withMode(production.fees, "dry_run"), []))
+    const stagingLive = humanChecksRefusal(humanChecksFacts("Staging", withMode(production.slopbot, "live"), withMode(stagingSite, "live"), undefined, []))
+    const unknown = humanChecksRefusal(humanChecksFacts("Production", withMode(production.slopbot, "on"), withMode(production.site, "on"), withMode(production.fees, "on"), []))
+    const keyInVars = humanChecksRefusal(humanChecksFacts("Production", production.slopbot, production.site, withMode(production.fees, "off", { HUMAN_CHECK_RESOLVER_KEY: "0x" }), []))
+    assert.deepStrictEqual(
+      { checked, stagingChecked, siteOnly, allDryRun, stagingLive, unknown, keyInVars },
+      {
+        checked: undefined,
+        stagingChecked: undefined,
+        siteOnly: "HUMAN_CHECKS_MODE must be off, dry_run or live and the same in Slopbot, the site and the submission-fee Worker",
+        allDryRun: "HUMAN_CHECKS_MODE stays off until this environment's human-check terms name a deployed contract",
+        stagingLive: "HUMAN_CHECKS_MODE stays off until this environment's human-check terms name a deployed contract",
+        unknown: "HUMAN_CHECKS_MODE must be off, dry_run or live and the same in Slopbot, the site and the submission-fee Worker",
+        keyInVars: "Human check secrets must not be plain variables",
+      },
+    )
+  })
+})

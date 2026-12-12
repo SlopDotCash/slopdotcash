@@ -1,0 +1,37 @@
+// spec/operations/release.md, "Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published"
+import { type ChecksMode, type Environment, type HumanChecksRelease, checksContractPublished, humanChecksPublishable } from "../../../gen/operations__release.effect.vibe"
+import type { Reviewed } from "./config.vibe"
+
+export const humanCheckResolverKey = "HUMAN_CHECK_RESOLVER_KEY"
+export const humanChecksRpcUrl = "HUMAN_CHECKS_RPC_URL"
+const humanCheckSecrets: ReadonlySet<string> = new Set([humanCheckResolverKey, humanChecksRpcUrl])
+
+export function checksModeOf(reviewed: Reviewed | undefined): ChecksMode {
+  const text = (reviewed?.file.vars?.HUMAN_CHECKS_MODE ?? "off").trim()
+  if (text === "off") return "ChecksOff"
+  if (text === "dry_run") return "ChecksDryRun"
+  if (text === "live") return "ChecksLive"
+  return "ChecksUnknown"
+}
+
+export function humanChecksFacts(environment: Environment, slopbot: Reviewed, site: Reviewed, resolver: Reviewed | undefined, inventory: ReadonlyArray<string>): HumanChecksRelease {
+  const vars = [slopbot, site, ...(resolver === undefined ? [] : [resolver])].flatMap((reviewed) => Object.keys(reviewed.file.vars ?? {}))
+  return {
+    slopbot: checksModeOf(slopbot),
+    site: checksModeOf(site),
+    resolver: checksModeOf(resolver),
+    resolverChecked: resolver !== undefined,
+    contractPublished: checksContractPublished(environment),
+    resolverKeyHeld: inventory.includes(humanCheckResolverKey),
+    secretInVars: vars.some((name) => humanCheckSecrets.has(name)),
+  }
+}
+
+export function humanChecksRefusal(facts: HumanChecksRelease): string | undefined {
+  if (humanChecksPublishable(facts)) return undefined
+  if (facts.secretInVars) return "Human check secrets must not be plain variables"
+  if (facts.slopbot === "ChecksUnknown" || facts.site !== facts.slopbot || (facts.resolverChecked && facts.resolver !== facts.slopbot))
+    return "HUMAN_CHECKS_MODE must be off, dry_run or live and the same in Slopbot, the site and the submission-fee Worker"
+  if (!facts.contractPublished) return "HUMAN_CHECKS_MODE stays off until this environment's human-check terms name a deployed contract"
+  return "HUMAN_CHECKS_MODE live needs HUMAN_CHECK_RESOLVER_KEY in the submission-fee Worker's secrets"
+}
