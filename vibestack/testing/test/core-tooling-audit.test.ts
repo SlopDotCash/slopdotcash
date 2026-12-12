@@ -658,3 +658,18 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("shelled gen imports after string comment markers", () => {
+  it("still sees the shell when a URL or comment marker shares the import line", () => {
+    const proj = makeTempDir("vibestack-shelled-string-");
+    writeTree(proj, {
+      "src/a.ts": 'const u = "https://example.com"; import { apply } from "../gen/orders.effect.ts";\nexport const run = apply;\n',
+      "src/b.ts": 'const s = "/*"; import { apply } from "../gen/billing.effect.ts"; const t = "*/";\nexport const run = apply;\n',
+      "src/c.ts": '// import { apply } from "../gen/ghost.effect.ts";\nexport const x = 1;\n',
+    });
+    const shells = shelled(proj);
+    expect(shells.has("orders")).toBe(true);
+    expect(shells.has("billing")).toBe(true);
+    expect(shells.has("ghost")).toBe(false);
+  });
+});
