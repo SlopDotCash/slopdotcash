@@ -58,24 +58,38 @@ function flatAnd(e: Json): Json[] {
   return cur ? [cur] : [];
 }
 
-/** Skip strings and line comments while tracking bracket depth to split top-level expressions in `.qnt`. */
+/** Skip strings and comments while tracking bracket depth to split top-level expressions in `.qnt`. Quint strings have no escapes, so a string ends at its next quote. */
 function scanNext(src: string, i: number): number {
   const ch = src[i];
   if (ch === "/" && src[i + 1] === "/") {
     const nl = src.indexOf("\n", i + 2);
     return nl < 0 ? src.length : nl;
   }
+  if (ch === "/" && src[i + 1] === "*") {
+    const close = src.indexOf("*/", i + 2);
+    return close < 0 ? src.length : close + 2;
+  }
   if (ch === '"') {
-    for (let j = i + 1; j < src.length; j++) {
-      if (src[j] === "\\") { j++; continue; }
-      if (src[j] === '"') return j + 1;
-    }
-    return src.length;
+    const close = src.indexOf('"', i + 1);
+    return close < 0 ? src.length : close + 1;
   }
   return i + 1;
 }
 
-function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
+/** `src` with every comment blanked to spaces, newlines and offsets kept, so only code is searched; strings stay whole. */
+function maskNonCode(src: string): string {
+  const chars = src.split("");
+  for (let i = 0; i < src.length; i++) {
+    const next = scanNext(src, i);
+    if (next <= i + 1) continue;
+    if (src[i] !== '"') for (let j = i; j < next; j++) if (chars[j] !== "\n") chars[j] = " ";
+    i = next - 1;
+  }
+  return chars.join("");
+}
+
+function findDefBodySpan(source: string, defName: string): { start: number; end: number } | undefined {
+  const qnt = maskNonCode(source);
   const re = new RegExp(`^([ \\t]*)pure\\s+def\\s+${defName}\\b`, "m");
   const m = re.exec(qnt);
   if (!m) return undefined;
@@ -171,7 +185,9 @@ function splitTopLevelSpans(
 }
 
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+function extractConjunctSpans(source: string, span: { start: number; end: number }): ConjunctSpan[] {
+  const qnt = maskNonCode(source);
+  const written = (spans: ConjunctSpan[]) => spans.map((part) => ({ ...part, text: source.slice(part.start, part.end) }));
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
@@ -188,17 +204,17 @@ function extractConjunctSpans(qnt: string, span: { start: number; end: number })
   // Form 1: `and { c0, c1, ... }`
   const andBlock = /^and\s*\{/.exec(qnt.slice(start, end));
   if (andBlock && qnt[end - 1] === "}") {
-    return splitTopLevelSpans(qnt, start + andBlock[0].length, end - 1, (i) => (qnt[i] === "," ? 1 : 0));
+    return written(splitTopLevelSpans(qnt, start + andBlock[0].length, end - 1, (i) => (qnt[i] === "," ? 1 : 0)));
   }
 
   // Form 2: `c0 and c1 and ...`
-  return splitTopLevelSpans(qnt, start, end, (i) => (
+  return written(splitTopLevelSpans(qnt, start, end, (i) => (
     qnt.startsWith("and", i)
     && (i === start || !/\w/.test(qnt[i - 1]))
     && (i + 3 >= end || !/\w/.test(qnt[i + 3]))
       ? 3
       : 0
-  ));
+  )));
 }
 
 async function runWithConcurrency<T, R>(items: readonly T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
