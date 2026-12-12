@@ -132,7 +132,25 @@ const INSTALL_FILES = new Set([
   "build.ninja",
   "tupfile",
   "tuprules.tup",
+  "conanfile.py",
+  "pkgbuild",
+  "apkbuild",
+  "tiltfile",
+  "fastfile",
+  "appfile",
+  "matchfile",
+  "pluginfile",
+  "noxfile.py",
+  "dodo.py",
+  "settings.gradle",
+  "settings.gradle.kts",
+  ".justfile",
+  "bsdmakefile",
 ]);
+
+/** Executed package and task recipes whose names carry a version or a config-format suffix. */
+const EXECUTED_RECIPE =
+  /^(?:package(?:@swift-\d+(?:\.\d+){0,2})?\.swift|taskfile(?:\.dist)?\.ya?ml|\.?lefthook\.(?:ya?ml|toml|json))$/u;
 
 const MSBUILD_EXTENSIONS = "csproj|fsproj|vbproj|vcxproj|proj|props|targets";
 const GYP_EXTENSION = "gyp|gypi";
@@ -199,11 +217,13 @@ export function surfacesOf(path: string): ScanSurface[] {
     surfaces.add("agentInstructions");
   if (
     INSTALL_FILES.has(name) ||
+    EXECUTED_RECIPE.test(name) ||
     rubyManifest ||
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
     BUILD_RECIPE.test(lower) ||
     inDirectory(lower, ".husky") ||
+    inDirectory(lower, ".lefthook") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
     /(?:^|\/)(?:install|setup|bootstrap)[^/]*\.(?:sh|ps1|bat|cmd|py|js|mjs)$/u.test(lower)
