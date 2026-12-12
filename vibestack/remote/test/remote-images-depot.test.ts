@@ -44,6 +44,7 @@ describe("images", () => {
       [image({ savedAt: new Date(now - 72 * HOUR - 1).toISOString() }), box, stale("age")],
     ];
     expect(table.map(([saved, held]) => debt(saved, held, now))).toEqual(table.map(([, , due]) => due));
+    expect(debt(image({ savedAt: new Date(now + HOUR).toISOString() }), box, now)).toEqual({ kind: "stale", why: "future" } as ImageDebt);
   });
 
   it("saves a stale image at most every six hours, and never replaces an image whose depot new boxes can use by one from a box that keeps its depot elsewhere", () => {
@@ -62,6 +63,8 @@ describe("images", () => {
       [old(6, { depot: elsewhere }), { ...box, depot: elsewhere }, "setup"],
     ];
     expect(table.map(([saved, held]) => saveDue(saved, held, now, "/Users/me"))).toEqual(table.map(([, , why]) => why));
+    expect(saveDue(old(-1), box, now, "/Users/me")).toBe("setup");
+    expect(saveDue(image({ savedAt: new Date(now + HOUR).toISOString() }), box, now, "/Users/me")).toBe("future");
   });
 
   it("starts a save after a green run when the image is behind, not within an hour of one that started or failed nor within six hours of one that worked; says a failed save once and keeps the image before it; keeps the image a save replaced until the next save removes it", async () => {
