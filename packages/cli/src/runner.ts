@@ -193,15 +193,41 @@ function commandManifest(command: RegisteredCommand) {
   };
 }
 
-function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<string> {
-  const tokens = new Set<string>();
-  if (command === undefined) return tokens;
-  for (const [name, spec] of Object.entries(command.flags)) {
-    if (spec.kind !== "string") continue;
-    tokens.add(`--${name}`);
-    if (spec.short) tokens.add(`-${spec.short}`);
+interface FlagTokens {
+  readonly valueFlags: ReadonlySet<string>;
+  readonly booleanShorts: ReadonlySet<string>;
+  readonly stringShorts: ReadonlySet<string>;
+}
+
+function flagTokens(command: RegisteredCommand | undefined): FlagTokens {
+  const valueFlags = new Set<string>();
+  const booleanShorts = new Set<string>(["h"]);
+  const stringShorts = new Set<string>();
+  if (command !== undefined) {
+    for (const [name, spec] of Object.entries(command.flags)) {
+      if (spec.kind === "string") {
+        valueFlags.add(`--${name}`);
+        if (spec.short) {
+          valueFlags.add(`-${spec.short}`);
+          stringShorts.add(spec.short);
+        }
+      } else if (spec.short) {
+        booleanShorts.add(spec.short);
+      }
+    }
   }
-  return tokens;
+  return { valueFlags, booleanShorts, stringShorts };
+}
+
+function tokenExpectsValue(token: string, tokens: FlagTokens): boolean {
+  if (tokens.valueFlags.has(token)) return true;
+  if (!/^-[^-]/u.test(token)) return false;
+  const cluster = [...token.slice(1)];
+  for (const [index, short] of cluster.entries()) {
+    if (tokens.stringShorts.has(short)) return index === cluster.length - 1;
+    if (!tokens.booleanShorts.has(short)) return false;
+  }
+  return false;
 }
 
 function extractGlobalFlags(
@@ -212,7 +238,7 @@ function extractGlobalFlags(
   let help = false;
   let passthrough = false;
   let expectFlagValue = false;
-  let valueFlags: ReadonlySet<string> = new Set();
+  let tokens: FlagTokens = flagTokens(undefined);
   let sawCommand = false;
   const rest: string[] = [];
   for (const token of argv) {
@@ -240,8 +266,8 @@ function extractGlobalFlags(
     }
     if (!sawCommand) {
       sawCommand = true;
-      valueFlags = stringFlagTokens(byName.get(token));
-    } else if (valueFlags.has(token)) {
+      tokens = flagTokens(byName.get(token));
+    } else if (tokenExpectsValue(token, tokens)) {
       expectFlagValue = true;
     }
     rest.push(token);
