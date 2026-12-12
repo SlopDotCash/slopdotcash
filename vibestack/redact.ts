@@ -377,8 +377,9 @@ function redactInlineParamsAndPatterns(text: string): string {
 
 function redactParsedUrl(rawUrl: string): string | undefined {
   const isAbsolute = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawUrl);
-  const isRelative = !isAbsolute && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
-  if (!isAbsolute && !isRelative) return undefined;
+  const isProtocolRelative = !isAbsolute && rawUrl.startsWith("//");
+  const isRelative = !isAbsolute && !isProtocolRelative && (rawUrl.startsWith("/") || rawUrl.startsWith("?") || rawUrl.startsWith("#"));
+  if (!isAbsolute && !isProtocolRelative && !isRelative) return undefined;
   try {
     const parsed = isAbsolute ? new URL(rawUrl) : new URL(rawUrl, RELATIVE_URL_SENTINEL_ORIGIN);
     if (parsed.username) parsed.username = REDACTED;
@@ -400,14 +401,15 @@ function redactParsedUrl(rawUrl: string): string | undefined {
       parsed.hash = `#${redactParamString(frag)}`;
     }
     let pathname = redactPatternMatches(parsed.pathname);
-    if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
+    if ((isAbsolute || isProtocolRelative) && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
-    if (isAbsolute && parsed.hostname === "rpc.ankr.com") {
+    if ((isAbsolute || isProtocolRelative) && parsed.hostname === "rpc.ankr.com") {
       pathname = pathname.replace(ANKR_PATH_KEY_RE, `$1${REDACTED}`);
     }
     parsed.pathname = pathname;
     const full = parsed.toString();
+    if (isProtocolRelative) return full.replace(/^https?:/, "");
     if (!isAbsolute && full.startsWith(RELATIVE_URL_SENTINEL_ORIGIN)) {
       const stripped = full.slice(RELATIVE_URL_SENTINEL_ORIGIN.length);
       if (rawUrl.startsWith("?") || rawUrl.startsWith("#")) {
