@@ -47,6 +47,7 @@ interface Contract {
   sendFails: boolean
   readonly refuses: Set<number>
   readonly silent: Set<number>
+  readonly unreachable: Set<number>
   readonly deposits: Map<number, Record>
   readonly sent: Hex[]
   readonly mined: Map<Hex, { readonly block: number; readonly ok: boolean }>
@@ -98,6 +99,7 @@ function contractRpc(chain: Contract): Handler {
           return answered(encodeFunctionResult({ abi: submissionDepositsAbi, functionName: "deposits", result: chain.deposits.get(Number(decoded.args[0])) ?? none }))
         if (decoded.functionName !== "resolveMany") return refused(-32601, "unexpected call")
         const ids = decoded.args[0].map(Number)
+        if (ids.some((id) => chain.unreachable.has(id))) return refused(-32000, "upstream unavailable")
         const named = ids.find((id) => chain.refuses.has(id))
         if (named !== undefined) return refused(3, "execution reverted", encodeErrorResult({ abi: submissionDepositsAbi, errorName: "PayoutFailed", args: [BigInt(named)] }))
         if (chain.broken || ids.some((id) => chain.silent.has(id))) return refused(3, "execution reverted", "0x")
@@ -134,7 +136,7 @@ const solanaPayerX = solanaAddressFromHex("22".repeat(32))
 const solanaPayerY = solanaAddressFromHex("33".repeat(32))
 
 const Started = Layer.effect(World, effect {
-  const chain: Contract = { latest: firstBlock, nonce: 0, estimate: 100_000n, broken: false, sendFails: false, refuses: new Set(), silent: new Set(), deposits: new Map(), sent: [], mined: new Map() }
+  const chain: Contract = { latest: firstBlock, nonce: 0, estimate: 100_000n, broken: false, sendFails: false, refuses: new Set(), silent: new Set(), unreachable: new Set(), deposits: new Map(), sent: [], mined: new Map() }
   const solana = createFakeSolanaLedger(solanaOwnerAddr, solanaResolverAddr)
   const { urls: [robinhoodUrl = "", baseUrl = "", solanaUrl = ""], ...base } = try startedFeeWorld("fees-submission-fee-sends", start, [contractRpc(chain), down, solanaFeeRpc(solana)])
   return { ...base, chain, solana, robinhoodUrl, baseUrl, solanaUrl }
@@ -323,17 +325,27 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const aloneRaw = chain.sent[chain.sent.length - 1]
     mine(chain, true)
     const parkedLast = try parkedRows()
+    chain.unreachable.add(12)
+    try nextDay()
+    try deposit(40, 1, 2_000_000n)
+    const heldRun = try pass()
+    const heldRaw = chain.sent[chain.sent.length - 1]
+    mine(chain, true)
+    const parkedHeld = try parkedRows()
+    chain.unreachable.clear()
     const robinhood = (run: DepositRun) => entryOf(run, network) as NetworkResult
     try Effect.try(() => assert.deepStrictEqual({
       refused: [robinhood(refusedRun).send, robinhood(refusedRun).parked, idsOf(refusedRaw), parkedFirst],
       released: [robinhood(releasedRun).released, idsOf(releasedRaw)],
       broken: [robinhood(brokenRun).send, robinhood(brokenRun).parked, rowsAfter - rowsBefore],
       alone: [robinhood(aloneRun).send, robinhood(aloneRun).parked, idsOf(aloneRaw), parkedLast],
+      held: [robinhood(heldRun).send, robinhood(heldRun).released, idsOf(heldRaw), parkedHeld],
     }, {
       refused: ["sent", 1, [{ id: 10, refund: true }], [{ deposit_id: 9, reason: "payout_failed", released: 0 }]],
       released: [1, [{ id: 9, refund: true }]],
       broken: ["reverted", 0, 0],
       alone: ["sent", 1, [{ id: 11, refund: true }], [{ deposit_id: 9, reason: "payout_failed", released: 1 }, { deposit_id: 12, reason: "reverted_alone", released: 0 }]],
+      held: ["sent", 0, [{ id: 40, refund: true }], [{ deposit_id: 9, reason: "payout_failed", released: 1 }, { deposit_id: 12, reason: "reverted_alone", released: 0 }]],
     }))
   })
 
