@@ -380,6 +380,15 @@ describe("staging isolation for rate limits and signer stack", () => {
     expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
       'references mainnet marker "base-mainnet"',
     );
+    expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum" }))).toContain(
+      'references mainnet marker "ethereum"',
+    );
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORKS: '["ethereum"]' })),
+    ).toContain('references mainnet marker "ethereum"');
+    expect(
+      findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "ethereum-sepolia" })) ?? "",
+    ).not.toContain('references mainnet marker "ethereum"');
     expect(
       findConfigIsolationIssue(
         stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),
