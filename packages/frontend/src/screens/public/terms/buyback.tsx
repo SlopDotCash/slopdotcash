@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026",
+  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026. Contributor distribution approved 11 December 2026",
   body: (
     <>
       <h2>What it is</h2>
@@ -12,8 +12,12 @@ export const buyback: TermsPage = {
         Since 5 December 2026, all verified fee income is allocated to SLOP on
         Robinhood Chain. The buyback runs automatically. The treasury keeps
         three quarters of the SLOP acquired. The buyback no longer burns SLOP:
-        the other quarter is set aside in the fee wallet for contributors, and
-        paying it out is not live yet.
+        the other quarter is the contributor share. From December 2026, which
+        also takes the quarter set aside since 12 November 2026, each month is
+        filed once after its allocations freeze, and each member sees their
+        part on Payouts as computed, not yet claimable. Claims open only after
+        the owner activates a separate distributor contract; until then the
+        share stays in the fee wallet.
       </p>
 
       <h2>Where the money comes from</h2>
@@ -45,7 +49,10 @@ export const buyback: TermsPage = {
         </li>
         <li>
           All SLOP acquired stays in the Robinhood Chain fee wallet: three
-          quarters for the treasury and a quarter set aside for contributors.
+          quarters for the treasury and a quarter for contributors. Once claims
+          open, the fee wallet sends the distributor exactly what the next
+          monthly claim root needs, and members claim from their Robinhood
+          Chain payout wallet.
         </li>
         <li>
           Every amount is worked out from a running total of what has come in

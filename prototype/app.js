@@ -2341,11 +2341,21 @@
   }
 
   function renderSlopDistributionPayouts() {
+    var d = DATA.payouts.slopDistribution;
+    var head = '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">Buyback terms</a></div>';
+    if (!d.rows.length)
+      return '<section class="card-panel" data-proto-id="payouts-slop-distribution">' + head + '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed yet. December 2026 is the first month filed, once its allocations freeze.</p></section>';
     return (
-      '<section class="card-panel" data-proto-id="payouts-slop-distribution">' +
-      '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">How it is split</a></div>' +
-      '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed. Filings start with the first month the owner names. Each filed month then lists your share here as computed, not yet claimable.</p>' +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">The contributor share, a quarter of the SLOP the buyback acquires, less what was burned before burning ended, is worked out each month by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
+      '<section class="card-panel" data-proto-id="payouts-slop-distribution">' + head +
+      '<dl class="facts-grid" data-proto-id="payouts-distribution-filed"><dt>Filed</dt><dd class="mono">' + esc(d.filed) + "</dd></dl>" +
+      '<div class="table-wrap"><table class="data-table" data-proto-id="payouts-distribution-rows"><thead><tr><th>Project</th><th>Month</th><th>Network</th><th class="num-col">Amount</th><th>Status</th></tr></thead><tbody>' +
+      d.rows
+        .map(function (r) {
+          return "<tr><td><strong>" + esc(r.projectId) + "</strong></td><td>" + esc(r.period + " · " + r.role) + '</td><td><span class="chip">Robinhood Chain</span></td><td class="num-col mono">' + esc(r.amount) + '</td><td><span class="chip">Computed, not yet claimable</span></td></tr>';
+        })
+        .join("") +
+      "</tbody></table></div>" +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-wallet">Claims go to your Robinhood Chain payout wallet in <a class="text-link" href="#account/wallets">Settings</a>. The wallet used by the first live claim tree stays fixed for this program.</p>' +
       "</section>"
     );
   }

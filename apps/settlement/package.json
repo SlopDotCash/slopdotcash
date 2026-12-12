@@ -26,6 +26,10 @@
       "types": "./.vibe/declarations/src/slopDistribution/binding.d.vibe.ts",
       "default": "./src/slopDistribution/binding.vibe"
     },
+    "./slopDistribution/member": {
+      "types": "./.vibe/declarations/src/slopDistribution/member.d.vibe.ts",
+      "default": "./src/slopDistribution/member.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"

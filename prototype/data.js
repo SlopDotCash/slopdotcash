@@ -366,6 +366,13 @@ window.SLOP_DATA = {
     referrals: [
       { code: "SLOP-OCTO-26", invitedProject: "VibeLang", claimable: "120.00 USDC", status: "Claimable", claimed: false },
     ],
+    slopDistribution: {
+      filed: "1,550 SLOP",
+      rows: [
+        { projectId: "slop", period: "December 2026", role: "Contributor", amount: "1,250 SLOP" },
+        { projectId: "escrow-guard", period: "December 2026", role: "Maintainer", amount: "300 SLOP" },
+      ],
+    },
   },
 
   inboxNotices: [
@@ -681,10 +688,10 @@ window.SLOP_DATA = {
 
     buyback: {
       title: "SLOP buyback",
-      stamp: "Terms set 12 November 2026. Changed 5 and 6 December 2026.",
+      stamp: "Terms set 12 November 2026. Changed 5, 6 and 11 December 2026.",
       statusHtml:
         "<p><strong>Status: buyback live since 12 November 2026. Nothing bought yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase will be listed on this page with its transaction once it is confirmed on chain.</p>" +
-        "<p><strong>Contributor share: computed, not yet claimable.</strong> Monthly filings start with the first month the owner names; none is filed or published yet. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
+        "<p><strong>Contributor share: computed, not yet claimable.</strong> From December 2026, which also takes the quarter set aside since 12 November 2026, each month is filed once after its allocations freeze, and each member sees their part on Payouts as computed, not yet claimable. Claims open only after the owner activates a separate distributor contract; until then the share stays in the Robinhood Chain fee wallet.</p>",
       bodyHtml:
         "<h2>What it is</h2>" +
         "<p>All of Slop's fee income buys SLOP on Robinhood Chain. Of the SLOP bought, a quarter is the contributor share, worked out each month for the contributors and maintainers of funded projects, and three quarters stay with the treasury. No new burn is made. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +

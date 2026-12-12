@@ -1,0 +1,49 @@
+// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+const BaseUnits = Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,77})$/u))
+
+export schema DistributionMonthRow {
+  readonly period: string
+  readonly projectId: string
+  readonly role: "contributor" | "maintainer"
+  readonly amountBase: string
+}
+
+export const DistributionAccount = Schema.Struct({
+  schema: Schema.Literal("slop-distribution-account-v1"),
+  state: Schema.Literals(["not_filed", "computed", "claimable", "claimed", "unknown"]),
+  live: Schema.Boolean,
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 })),
+  filedBase: BaseUnits,
+  claimedBase: BaseUnits,
+  claimableBase: BaseUnits,
+  wallet: Schema.NullOr(Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{40}$/u))),
+  months: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
+  rows: Schema.Array(Schema.Struct({
+    period: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)),
+    projectId: Schema.String,
+    role: Schema.Literals(["contributor", "maintainer"]),
+    amountBase: BaseUnits,
+  })),
+})
+export type DistributionAccount = typeof DistributionAccount.Type
+
+export const distributionAccountPath = "/api/v1/slop-distribution/me"
+
+export const distributionAccount = route({
+  method: "GET",
+  path: distributionAccountPath,
+  access: "session",
+  walletSignIn: true,
+  limitKib: 1,
+  request: undefined,
+  answer: DistributionAccount,
+  rejected: "unavailable",
+  cache: "private",
+  refusalHeaders: { "cache-control": "private, no-store" },
+  unauthenticated: { status: 401, code: "sign_in_required", message: "" },
+  sessionExpired: { status: 401, code: "sign_in_required", message: "" },
+})
+
+export const distributionApi: ReadonlyArray<AnyRoute> = [distributionAccount]
