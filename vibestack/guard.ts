@@ -281,12 +281,34 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
+const GIT_VALUE_OPTIONS = new Set(["--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
+
+/** A git command's subcommand index and the directories its global options name: `-C` moves where git runs, `--work-tree` where its paths live. */
+function gitGlobal(words: string[], dir: string): { at: number; cwd: string; workTree: string | undefined } {
+  let at = 1, cwd = dir, workTree: string | undefined;
+  for (; words[at]?.startsWith("-"); at++) {
+    const word = words[at]!;
+    const attached = /^--(git-dir|work-tree|namespace|super-prefix|config-env|attr-source)=(.+)$/.exec(word);
+    if (word === "-C" && words[at + 1]) cwd = path.resolve(cwd, words[++at]!);
+    else if (word.startsWith("-C") && word.length > 2) cwd = path.resolve(cwd, word.slice(2));
+    else if (word === "-c" || GIT_VALUE_OPTIONS.has(word)) {
+      if (word === "--work-tree" && words[at + 1]) workTree = path.resolve(cwd, words[at + 1]!);
+      at++;
+    } else if (attached?.[1] === "work-tree") workTree = path.resolve(cwd, attached[2]!);
+    else if (word.startsWith("-c") && word.length > 2) continue;
+  }
+  return { at, cwd, workTree };
+}
+
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+  return segments(line, cwd).flatMap(({ words, dir }) => {
+    const [verb, ...rest] = words;
     let base = dir, args = rest;
     if (verb === "git") {
-      for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
+      const global = gitGlobal(words, dir);
+      base = global.workTree ?? global.cwd;
+      args = words.slice(global.at);
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
@@ -310,11 +332,9 @@ const UNPROVED_REASON = "accept unproved lowers obligations from proved to simul
 /** Where `git … worktree add` puts its worktree, and the directory git runs in; undefined when the segment adds none. */
 function worktreeTarget(words: string[], dir: string): { target: string; base: string } | undefined {
   if (words[0] !== "git") return undefined;
-  let at = 1, base = dir;
-  for (; words[at]?.startsWith("-"); at++) {
-    if (words[at] === "-C" && words[at + 1]) base = path.resolve(base, words[++at]!);
-    else if (words[at] === "-c") at++;
-  }
+  const global = gitGlobal(words, dir);
+  let at = global.at;
+  const base = global.cwd;
   if (words[at] !== "worktree" || words[at + 1] !== "add") return undefined;
   for (at += 2; at < words.length; at++) {
     if (/^(?:-b|-B|--reason)$/.test(words[at]!)) at++;

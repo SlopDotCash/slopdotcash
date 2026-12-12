@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,16 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("git global options", () => {
+  it("counts git rm and worktree add past global options that take a separate value", () => {
+    expect(shellDeletes("git --work-tree /other rm test/x", "/repo")).toEqual(["/other/test/x"]);
+    expect(shellDeletes("git --git-dir /repo/.git rm test/x", "/repo")).toEqual(["/repo/test/x"]);
+    expect(shellDeletes("git --namespace ns -C sub rm test/x", "/repo")).toEqual(["/repo/sub/test/x"]);
+    expect(shellDeletes("git -Csub rm test/x", "/repo")).toEqual(["/repo/sub/test/x"]);
+    expect(decide({ tool: "Bash", command: "git --git-dir /repo/.git worktree add /tmp/wt", cwd: "/repo" }).kind).toBe("deny");
   });
 });
 
