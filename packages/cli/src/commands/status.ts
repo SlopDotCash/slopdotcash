@@ -47,7 +47,7 @@ function listSpecs(rootDir: string): readonly string[] {
 function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
   const globs = workspaceGlobs(rootDir);
   const results: PackageSummary[] = [];
-  for (const relPath of workspaceDirs(rootDir, globs.length > 0 ? globs : ["apps/*", "packages/*"])) {
+  for (const relPath of workspaceDirs(rootDir, globs ?? ["apps/*", "packages/*"])) {
     const pkgDir = path.join(rootDir, relPath);
     const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
     if (!manifest) continue;
