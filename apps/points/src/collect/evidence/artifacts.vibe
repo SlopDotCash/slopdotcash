@@ -192,6 +192,7 @@ function documentProblem(bytes: Uint8Array, complete: boolean, reference: Refere
     if (sniffed === undefined) lines = jsonLines(text, complete)
     else if (meaningfulJson(sniffed.value)) structured = sniffed.value
   }
+  try {
   if (reference.id === "backend-logs" || reference.id === "frontend-logs") {
     const lineCount = text.split(/\r?\n/).filter((line) => line.trim() !== "").length
     const records = (Array.isArray(structured) && structured.length >= 2)
@@ -203,6 +204,9 @@ function documentProblem(bytes: Uint8Array, complete: boolean, reference: Refere
   if (reference.id === "llm-trajectory") {
     const trajectory = structured ?? lines
     if (trajectory === undefined || (JSON.stringify(trajectory) ?? "").length < 120 || !hasTrajectorySemantics(trajectory)) return "trajectory evidence lacks substantive model/input/output records"
+  }
+  } catch {
+    return reference.id === "llm-trajectory" ? "trajectory evidence lacks substantive model/input/output records" : "log evidence needs at least three recognizable log lines or structured records"
   }
   return undefined
 }

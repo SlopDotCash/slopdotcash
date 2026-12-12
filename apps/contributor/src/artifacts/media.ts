@@ -617,6 +617,7 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
     else if (meaningfulJson(sniffed.value)) json = sniffed;
   }
   const structured = json?.value ?? lines;
+  try {
   if (expectation.rowId === "backend-logs" || expectation.rowId === "frontend-logs") {
     const nonBlank = text.split(/\r?\n/).filter((line) => line.trim());
     const value = json?.value;
@@ -632,6 +633,11 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
     if (structured === undefined || structured === null || JSON.stringify(structured).length < 120 || !hasTrajectorySemantics(structured)) {
       return "trajectory evidence lacks substantive model/input/output records";
     }
+  }
+  } catch {
+    return expectation.rowId === "llm-trajectory"
+      ? "trajectory evidence lacks substantive model/input/output records"
+      : "log evidence needs at least three recognizable log lines or structured records";
   }
   return null;
 }
