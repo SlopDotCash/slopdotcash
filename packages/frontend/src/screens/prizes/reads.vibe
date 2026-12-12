@@ -102,7 +102,7 @@ export type PicksOutcome =
 
 effect function signedAttestation(pot: PrizePot, batch: number) {
   const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
-  return read !== undefined && read.kind === "picks" && read.sequence === batch ? read : undefined
+  return read !== undefined && "chunks" in read && read.kind === "picks" && read.sequence === batch ? read : undefined
 }
 
 export effect function waitPicks(actor: string, pot: PrizePot, batch: number, intervalMs: number) {

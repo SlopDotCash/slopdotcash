@@ -94,6 +94,7 @@ export class MonthlyReserveRelease extends WorkerEntrypoint<AttesterWorkerEnv> {
 }
 
 const SOLANA_BINDING_PATHS: ReadonlySet<string> = new Set(["/v1/pay", "/v1/complete-bind", "/v1/security/pay", "/v1/security/complete-bind"]);
+const SOLANA_PRIZE_PATHS: ReadonlySet<string> = new Set(["/v1/prize/bind", "/v1/prize/complete-bind"]);
 
 export class SolanaBinding extends WorkerEntrypoint<AttesterWorkerEnv> {
   async fetch(request: Request): Promise<Response> {
@@ -101,7 +102,8 @@ export class SolanaBinding extends WorkerEntrypoint<AttesterWorkerEnv> {
     const ordinary = path === "/v1/pay" || path === "/v1/complete-bind";
     const production = this.env.SIGNER_STACK === "production" && this.env.PAYMENT_NETWORK === "solana-mainnet";
     const staging = this.env.SIGNER_STACK === "test" && this.env.SLOP_ENVIRONMENT === "staging" && this.env.PAYMENT_NETWORK === "solana-devnet";
-    const allowedPath = (production && SOLANA_BINDING_PATHS.has(path)) || (staging && ordinary);
+    const prize = this.env.SIGNER_STACK === "prize" && this.env.PAYMENT_NETWORK === "solana-mainnet";
+    const allowedPath = (production && SOLANA_BINDING_PATHS.has(path)) || (staging && ordinary) || (prize && SOLANA_PRIZE_PATHS.has(path));
     const admitted = request.method === "POST" && allowedPath;
     return forwarded(this.env, request, admitted);
   }
