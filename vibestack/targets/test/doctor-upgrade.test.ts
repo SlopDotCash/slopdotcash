@@ -812,3 +812,18 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("initProject script detection", () => {
+  it("adds spec:check beside a check script that merely mentions inspect", () => {
+    const dir = makeTempDir("vs-init-inspect-");
+    writeJson(path.join(dir, "package.json"), {
+      name: "inspect-demo",
+      type: "module",
+      scripts: { check: "inspect files" },
+    });
+    initProject(dir, { lang: "ts", warn: () => {} });
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as { scripts: Record<string, string> };
+    expect(pkg.scripts.check).toBe("inspect files");
+    expect(pkg.scripts["spec:check"]).toBe("spec check");
+  });
+});
