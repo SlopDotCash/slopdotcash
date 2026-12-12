@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -77,6 +78,49 @@ describe("package.json files saved with a byte order mark", () => {
         bom({ name: "@repo/nested", scripts: { check: "node spec.ts check" } }),
       );
       expect(checkScript(scratch)).toBe("node spec.ts check");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("pr-gate checks a nested spec root whose package.json starts with a BOM and reports the uncited test it adds", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-pr-gate-bom-root-"));
+    try {
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: scratch, stdio: "ignore" });
+      git("-c", "init.defaultBranch=main", "init", "-q");
+      git("config", "user.email", "test@example.com");
+      git("config", "user.name", "Test");
+      const spec = "# Probe\n\n## Story: Count\n\nA count starts at one.\n\n### A count is positive\n\n```quint\npure def positive(n: int): bool = n > 0\n```\n";
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe", private: true, type: "module" }));
+      fs.writeFileSync(path.join(scratch, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
+      fs.mkdirSync(path.join(scratch, "spec"), { recursive: true });
+      fs.writeFileSync(path.join(scratch, "spec/index.md"), spec);
+      const nested = path.join(scratch, "packages", "nested");
+      fs.mkdirSync(path.join(nested, "spec"), { recursive: true });
+      fs.mkdirSync(path.join(nested, "src"), { recursive: true });
+      fs.mkdirSync(path.join(nested, "test"), { recursive: true });
+      fs.writeFileSync(
+        path.join(nested, "package.json"),
+        bom({ name: "@repo/nested", private: true, type: "module", scripts: { check: "node spec.ts check" } }),
+      );
+      fs.writeFileSync(path.join(nested, "spec/index.md"), spec);
+      fs.writeFileSync(path.join(nested, "src/count.ts"), "export const count = 1;\n");
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      fs.writeFileSync(
+        path.join(nested, "test/count.test.ts"),
+        'import { expect, it } from "vitest";\nimport { count } from "../src/count.ts";\n\nit("counts", () => {\n  expect(count).toBe(1);\n});\n',
+      );
+      const rec = createRecorder();
+      const code = await runCli({ argv: ["pr-gate", "--base", "HEAD", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io });
+      const payload = JSON.parse(rec.out()) as {
+        readonly data?: { readonly roots: readonly string[]; readonly added: readonly { readonly kind: string; readonly file: string }[] };
+      };
+      expect([code, payload.data?.roots, payload.data?.added.map((item) => [item.kind, item.file])]).toEqual([
+        1,
+        [".", "packages/nested"],
+        [["uncited", "packages/nested/test/count.test.ts"]],
+      ]);
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
