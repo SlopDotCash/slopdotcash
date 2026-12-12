@@ -12,3 +12,10 @@ describe("parseTomlStringArray", () => {
     expect(parseTomlStringArray('[workspace]\nmembers = ["crates/a", "crates/b"] # comment', workspace, "members")).toEqual(["crates/a", "crates/b"]);
   });
 });
+
+describe("parseTomlStringArray quoted key", () => {
+  it("reads members written under a quoted TOML key", () => {
+    expect(parseTomlStringArray('[workspace]\n"members" = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray("[workspace]\n'members' = ['crates/b']", workspace, "members")).toEqual(["crates/b"]);
+  });
+});

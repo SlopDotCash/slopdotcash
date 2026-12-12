@@ -560,7 +560,7 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     }
     if (!inSection) continue;
     if (!collecting) {
-      const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
+      const m = new RegExp(`^(?:${keyName}|"${keyName}"|'${keyName}')\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
       collecting = true;
       buffer = m[1]!;
