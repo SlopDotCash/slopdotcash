@@ -1,6 +1,6 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
 import { describe, expect, it } from "vitest";
-import { artifactIdentity } from "../src/collect/evidence/artifacts.vibe";
+import { artifactIdentity } from "@repo/contributor/artifacts/policy";
 import { trustedArtifacts } from "../src/collect/evidence/policy.vibe";
 
 const uuid = "abcdef01-2345-6789-abcd-ef0123456789";
@@ -24,10 +24,10 @@ describe("points evidence trusted artifact identity", () => {
 
   it("collector identity folds only case-insensitive segments", () => {
     const release = "https://github.com/acme/widget/releases/download/pr-evidence/shot.png";
-    expect(artifactIdentity("https://github.com/ACME/WIDGET/releases/download/pr-evidence/shot.png")).toBe(artifactIdentity(release));
-    expect(artifactIdentity("https://github.com/acme/widget/releases/download/pr-evidence/SHOT.png")).not.toBe(artifactIdentity(release));
-    expect(artifactIdentity("https://github.com/acme/widget/releases/download/PR-EVIDENCE/shot.png")).not.toBe(artifactIdentity(release));
-    expect(artifactIdentity(`https://github.com/ACME/WIDGET/assets/012/${uuid.toUpperCase()}`))
-      .toBe(artifactIdentity(`https://github.com/acme/widget/assets/12/${uuid}`));
+    expect(artifactIdentity(new URL("https://github.com/ACME/WIDGET/releases/download/pr-evidence/shot.png"))).toBe(artifactIdentity(new URL(release)));
+    expect(artifactIdentity(new URL("https://github.com/acme/widget/releases/download/pr-evidence/SHOT.png"))).not.toBe(artifactIdentity(new URL(release)));
+    expect(artifactIdentity(new URL("https://github.com/acme/widget/releases/download/PR-EVIDENCE/shot.png"))).not.toBe(artifactIdentity(new URL(release)));
+    expect(artifactIdentity(new URL(`https://github.com/ACME/WIDGET/assets/012/${uuid.toUpperCase()}`)))
+      .toBe(artifactIdentity(new URL(`https://github.com/acme/widget/assets/12/${uuid}`)));
   });
 });

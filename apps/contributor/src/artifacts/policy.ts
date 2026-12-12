@@ -197,7 +197,7 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   return references;
 }
 
-function artifactIdentity(url: URL): string {
+export function artifactIdentity(url: URL): string {
   if (url.hostname.toLowerCase() !== githubAuthorityHost) return `${url.origin}${url.pathname}`;
   const segments = url.pathname.split("/");
   const [, owner, repo, section, ...rest] = segments;
