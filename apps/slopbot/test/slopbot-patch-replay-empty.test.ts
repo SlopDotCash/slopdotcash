@@ -14,6 +14,7 @@ describe("accepted patch replay of empty transitions", () => {
     const parsed = parseHunks("@@ -1,2 +0,0 @@\n-hello\n-world\n", false);
     expect(parsed.ok).toBe(true);
     expect(hasSubmittedPostimages("", parsed.hunks)).toBe(true);
+    expect(hasSubmittedPostimages("still here\n", parsed.hunks)).toBe(false);
     expect(replay("hello\nworld\n", parsed.hunks, parsed.hunks)).toEqual({ ok: true, text: "" });
   });
 });
