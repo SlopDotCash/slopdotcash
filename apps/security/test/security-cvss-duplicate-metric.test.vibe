@@ -1,0 +1,33 @@
+// spec/security/reportNotices.md, "A legacy direct report is received only from a checked GitHub receipt"
+import { assert, describe, it } from "@effect/vitest"
+import { analysisOf } from "../src/forwarding/analysis.vibe"
+
+describe('forwarded advisory analysis (spec/security/reportNotices.md, "A legacy direct report is received only from a checked GitHub receipt")', () => {
+  it("does not let a repeated CVSS metric restate the vector", () => {
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }), {
+      severityHint: "critical",
+      lossHint: "possible",
+      priority: "urgent",
+    })
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }), {
+      severityHint: "medium",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+    assert.deepStrictEqual(analysisOf({ severity: "low", cvss: "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/AV:N" }), {
+      severityHint: "low",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+    assert.deepStrictEqual(analysisOf({ severity: "critical", cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H/I:H" }), {
+      severityHint: "critical",
+      lossHint: "unknown",
+      priority: "urgent",
+    })
+    assert.deepStrictEqual(analysisOf({ severity: null, cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/AV" }), {
+      severityHint: "unknown",
+      lossHint: "unknown",
+      priority: "normal",
+    })
+  })
+})
