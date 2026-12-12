@@ -895,6 +895,15 @@ console.log("pyright 1.1.400");
   });
 });
 
+describe("parseCheckArgs positional directory", () => {
+  it("rejects an empty argument instead of silently taking the next directory", () => {
+    expect(parseCheckArgs(["proj"]).dir).toBe("proj");
+    expect(() => parseCheckArgs([""])).toThrow(/unexpected argument/);
+    expect(() => parseCheckArgs(["", "proj"])).toThrow(/unexpected argument/);
+    expect(() => parseCheckArgs(["proj", ""])).toThrow(/unexpected argument/);
+  });
+});
+
 describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", () => {
   function traceLoadedModules(entryPath: string): string[] {
     const script = [
