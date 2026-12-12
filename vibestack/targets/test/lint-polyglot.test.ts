@@ -378,6 +378,38 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
     expect(res.ok).toBe(true);
     expect(res.issues).toEqual([]);
   });
+
+  it("sees unsafe extern, unsafe attributes, and allow wrapped in cfg_attr", async () => {
+    const dir = makeProject("vs-lint-rs-extern-", {
+      "Cargo.toml": '[package]\nname = "ffi"\nversion = "0.1.0"\n',
+      "src/lib.rs": [
+        "#![forbid(unsafe_code)]",
+        '#[cfg_attr(feature = "ffi", allow(unsafe_code))]',
+        'pub unsafe extern "C" fn ffi_entry() {}',
+        'unsafe extern "C" { fn puts(s: *const u8) -> i32; }',
+        "#[unsafe(no_mangle)]",
+        'pub extern "C" fn exported() {}',
+        "#[cfg_attr(test, allow(clippy::unwrap_used))]",
+        "pub fn bad_allow() {}",
+        '#[cfg_attr(feature = "ffi", cfg_attr(feature = "x", allow(clippy::panic)))]',
+        "pub fn nested_bad_allow() {}",
+        '#[cfg_attr(feature = "ffi", allow(clippy::expect_used, reason = "checked invariant"))]',
+        "pub fn ok_allow() {}",
+        '#[cfg_attr(feature = "allow(unsafe_code)", derive(Debug))]',
+        "pub struct Ok;",
+      ].join("\n"),
+    });
+    const res = await lintPolyglotOwner(dir, "rust");
+    expect(res.ok).toBe(false);
+    expect(res.issues.filter((i) => i.rule === "rust/unsafe").map((i) => i.message)).toEqual([
+      "#[allow(unsafe_code)] is forbidden in src/",
+      "unsafe extern is forbidden in src/",
+      "unsafe extern is forbidden in src/",
+      "unsafe attribute is forbidden in src/",
+    ]);
+    expect(res.issues.filter((i) => i.rule === "rust/hygiene").length).toBe(2);
+    expect(res.issues.length).toBe(6);
+  });
 });
 
 describe("lintPolyglotOwner (Solidity linter)", () => {
