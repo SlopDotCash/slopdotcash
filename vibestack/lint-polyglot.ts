@@ -330,9 +330,17 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
     abs_path = os.path.join(owner_dir, rel)
     issues = []
     try:
-        with open(abs_path, "r", encoding="utf-8") as fh:
+        with tokenize.open(abs_path) as fh:
             source = fh.read()
     except OSError:
+        return issues
+    except (SyntaxError, LookupError) as exc:
+        issues.append({
+            "rule": "python/syntax",
+            "file": rel,
+            "line": 1,
+            "message": f"Python source encoding is not readable: {exc}",
+        })
         return issues
 
     lines = source.splitlines()

@@ -803,3 +803,13 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stackWarn?.detail).toContain("flask");
   });
 });
+
+describe("lintPolyglotOwner Python source encoding", () => {
+  it("lints a latin-1 coding-cookie source instead of failing the whole checker", async () => {
+    const dir = makeProject("vs-lint-latin1-", { "src/bad.py": "x = 1\n" });
+    fs.writeFileSync(path.join(dir, "src", "bad.py"), Buffer.from("# -*- coding: latin-1 -*-\nname = 'caf\xe9'\neval('1')\n", "latin1"));
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.issues.map((i) => i.rule)).toContain("python/safety");
+    expect(result.issues.map((i) => i.rule)).not.toContain("python/runtime");
+  });
+});
