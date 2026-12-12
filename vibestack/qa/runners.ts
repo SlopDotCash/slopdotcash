@@ -261,7 +261,7 @@ function scanTagEnd(xml: string, start: number): number {
   return -1;
 }
 
-/** The next `</tag>` at or after `from`, skipping CDATA sections whose text may name the close tag. */
+/** The next `</tag>` at or after `from`, skipping CDATA sections and XML comments whose text may name the close tag. */
 function findCloseTag(xml: string, from: number, tag: string): { index: number; end: number } | undefined {
   const close = `</${tag}>`;
   let at = from;
@@ -269,22 +269,25 @@ function findCloseTag(xml: string, from: number, tag: string): { index: number; 
     const closeAt = xml.indexOf(close, at);
     if (closeAt === -1) return undefined;
     const cdataAt = xml.indexOf("<![CDATA[", at);
-    if (cdataAt === -1 || closeAt < cdataAt) return { index: closeAt, end: closeAt + close.length };
-    const cdataEnd = xml.indexOf("]]>", cdataAt);
-    if (cdataEnd === -1) return undefined;
-    at = cdataEnd + 3;
+    const commentAt = xml.indexOf("<!--", at);
+    const skipAt = cdataAt === -1 ? commentAt : commentAt === -1 ? cdataAt : Math.min(cdataAt, commentAt);
+    if (skipAt === -1 || closeAt < skipAt) return { index: closeAt, end: closeAt + close.length };
+    const endMarker = skipAt === cdataAt ? "]]>" : "-->";
+    const skipEnd = xml.indexOf(endMarker, skipAt);
+    if (skipEnd === -1) return undefined;
+    at = skipEnd + endMarker.length;
   }
 }
 
-/** The same text with CDATA sections blanked to spaces, so tag searches skip their contents at unchanged offsets. */
-function blankCdata(xml: string): string {
-  return xml.replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, (section) => " ".repeat(section.length));
+/** The same text with CDATA sections and XML comments blanked to spaces, so tag searches skip their contents at unchanged offsets. */
+function blankCdataAndComments(xml: string): string {
+  return xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (section) => " ".repeat(section.length));
 }
 
 /** Zero-dependency JUnit / xUnit XML parser shared by pytest, Swift, and Gradle QA runners. */
 export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
   const cases: ParsedJunitTestCase[] = [];
-  const searchable = blankCdata(xml);
+  const searchable = blankCdataAndComments(xml);
   let pos = 0;
   for (;;) {
     const start = searchable.indexOf("<testcase", pos);
@@ -315,7 +318,7 @@ export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
     const failureMessages: string[] = [];
     let status: "passed" | "failed" | "skipped" = "passed";
 
-    const searchableBody = blankCdata(body);
+    const searchableBody = blankCdataAndComments(body);
     let failPos = 0;
     for (;;) {
       const failAt = searchableBody.indexOf("<failure", failPos);
