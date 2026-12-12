@@ -104,7 +104,7 @@ effect function monthView(verified: VerifiedDeployment, period: Period, frozen: 
   } satisfies ChainView
 }
 
-export effect function retainedFreeze(stored: MonthlyIntentRecord | undefined, verified: VerifiedDeployment, plan: AttestationPlan) {
+effect function retainedFreeze(stored: MonthlyIntentRecord | undefined, verified: VerifiedDeployment, plan: AttestationPlan) {
   const recorded = stored?.frozenAt
   if (recorded === undefined) return try freezeMonth(verified, plan)
   const frozenAt = /^[1-9][0-9]{0,15}$/u.test(recorded) ? Number(recorded) : Number.NaN
