@@ -1,4 +1,4 @@
-// spec/operations/recordPublication.md, "Money state is derived from validated manifests and recreated from finalized on-chain evidence"
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { payment } from "../src/release/record/receipts.ts";
 
