@@ -117,7 +117,14 @@ describe("command names", () => {
       scriptOf("vsr", ["pnpm", "dlx", "--package", "typescript", "tsc"]),
       scriptOf("vsr", ["npx", "-p", "typescript", "tsc"]),
       scriptOf("vsr", ["npx", "--call=tsc --noEmit"]),
-    ]).toEqual(["tsc", "tsc", "tsc", "my-bundler", "echo", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc"]);
+      // A `-c` after the program is the program's own flag, and npx options that take a bare value
+      // (`--shell`, `--userconfig`, `--cache`) do not name the program either.
+      scriptOf("npx", ["eslint", "-c", "eslint.config.js", "src"]),
+      scriptOf("npx", ["--", "eslint", "-c", "cfg.js"]),
+      scriptOf("npx", ["--shell", "/bin/bash", "tsc"]),
+      scriptOf("npx", ["--userconfig", "/tmp/npmrc", "tsc"]),
+      scriptOf("npx", ["--cache", "/tmp/npm-cache", "tsc"]),
+    ]).toEqual(["tsc", "tsc", "tsc", "my-bundler", "echo", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "tsc", "eslint", "eslint", "tsc", "tsc", "tsc"]);
     expect(scriptOf("vsr", ["/usr/local/bin/dafny", "verify"])).toBe("dafny");
     expect(scriptOf("vsr", ["node", "vibestack/spec.ts", "check"])).toBe("node");
     expect([

@@ -352,7 +352,7 @@ function programScript(argv: readonly string[]): string | null {
 
 /** Options of `pnpm dlx`/`pnpx` and `npx` that take a value, so the program is found after them, not in them. */
 const DLX_VALUE_FLAGS = new Set(["--package", "--allow-build", "--use-node-version"]);
-const NPX_VALUE_FLAGS = new Set(["--package", "-p", "--workspace", "-w"]);
+const NPX_VALUE_FLAGS = new Set(["--package", "-p", "--workspace", "-w", "--shell", "--userconfig", "--cache"]);
 
 /** The command line after a tool's own options: `dlx --package typescript tsc` runs `tsc`, not `typescript`. */
 function afterToolOptions(args: readonly string[], valueFlags: ReadonlySet<string>): readonly string[] {
@@ -377,10 +377,16 @@ function dlxScript(args: readonly string[]): string | null {
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
   if (tool === "npx") {
-    const call = args.findIndex((arg) => arg === "-c" || arg === "--call" || arg.startsWith("--call="));
-    if (call >= 0) {
-      const command = args[call]!.startsWith("--call=") ? args[call]!.slice("--call=".length) : (args[call + 1] ?? "");
-      return programScript(command.split(/\s+/).filter(Boolean));
+    // Shell mode is npx's own option, so it only counts before the program name (and before `--`):
+    // a `-c` after the program is the program's flag, as in `npx eslint -c eslint.config.js`.
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (arg === "--" || !arg.startsWith("-")) break;
+      if (NPX_VALUE_FLAGS.has(arg)) i++;
+      else if (arg === "-c" || arg === "--call" || arg.startsWith("--call=")) {
+        const command = arg.startsWith("--call=") ? arg.slice("--call=".length) : (args[i + 1] ?? "");
+        return programScript(command.split(/\s+/).filter(Boolean));
+      }
     }
     const program = afterToolOptions(args, NPX_VALUE_FLAGS);
     return program.length ? programScript(program) : null;
