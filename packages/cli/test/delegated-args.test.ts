@@ -36,4 +36,18 @@ describe("buildDelegatedArgs", () => {
       buildDelegatedArgs({ positionals: ["start", "svc"], strings: [["--timeout", "5000"]], json: true }),
     ).toEqual(["start", "--timeout=5000", "--json", "--", "svc"]);
   });
+
+  test("trims a padded delegated subcommand but leaves later positionals untouched", () => {
+    expect(buildDelegatedArgs({ positionals: [" status ", "/abs/target dir "], json: false })).toEqual([
+      "status",
+      "--",
+      "/abs/target dir ",
+    ]);
+    expect(buildDelegatedArgs({ positionals: ["\tstart\n", "svc"], json: true })).toEqual([
+      "start",
+      "--json",
+      "--",
+      "svc",
+    ]);
+  });
 });
