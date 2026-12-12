@@ -32,6 +32,7 @@ import {
   pytestRunner,
   readCargoManifestPackageName,
   resolveCargoFileTarget,
+  resolvePolyglotStoryTests,
   resolveSafeGradlewPath,
   selectQaRunner,
   swiftRunner,
@@ -285,6 +286,62 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(isRunnableTestPath("contracts/test/gen/VaultConformanceBase.t.sol", dirs)).toBe(false);
     expect(isRunnableTestPath("ios/Tests/AppTests.swift", dirs)).toBe(true);
     expect(isRunnableTestPath("android/app/src/test/kotlin/AppTest.kt", dirs)).toBe(true);
+    expect(isRunnableTestPath("android/app/src/test/java/AppTest.java", dirs)).toBe(true);
+    expect(isRunnableTestPath("android/app/src/test/java/AppTests.java", dirs)).toBe(true);
+    expect(selectQaRunner("android/app/src/test/java/AppTest.java")).toBe(gradleRunner);
+  });
+
+  it("discovers a story cited by a Java Gradle test and maps its JUnit methods", () => {
+    const root = makeProject({
+      "spec/index.md": ["# Counter", "", "## Story: Add numbers", "", "Adds two integers."].join("\n"),
+      "android/settings.gradle.kts": 'include(":app")\n',
+      "android/app/build.gradle.kts": "",
+      "android/app/src/main/java/app/Counter.java": "package app;\npublic final class Counter {}\n",
+      "android/app/src/main/kotlin/app/Helper.kt": "package app\nclass Helper\n",
+      "android/app/src/test/java/app/CounterTest.java": [
+        "package app;",
+        "",
+        "import java.util.stream.Stream;",
+        "import org.junit.jupiter.api.Test;",
+        "import org.junit.jupiter.params.ParameterizedTest;",
+        "import org.junit.jupiter.api.TestFactory;",
+        "",
+        "// spec/index.md, \"Story: Add numbers\"",
+        "public final class CounterTest {",
+        "  @Test",
+        "  void addsNumbers() {}",
+        "",
+        "  @ParameterizedTest",
+        "  void addsMany(int n) {}",
+        "",
+        "  @org.junit.jupiter.api.Test public void addsOnOneLine() {}",
+        "",
+        "  @TestFactory",
+        "  Stream<Object> addsDynamically() { return Stream.empty(); }",
+        "}",
+        "",
+      ].join("\n"),
+    });
+
+    const stories = discoverStories(root);
+    expect(stories).toHaveLength(1);
+    expect(stories[0]!.coverage).toBe("covered");
+    expect(stories[0]!.testFiles).toEqual(["android/app/src/test/java/app/CounterTest.java"]);
+
+    const mapped = resolvePolyglotStoryTests(
+      path.join(root, "android/app/src/test/java/app/CounterTest.java"),
+      "gradle",
+      stories,
+    );
+    expect(mapped?.get(stories[0]!.id)).toEqual(["addsDynamically", "addsMany", "addsNumbers", "addsOnOneLine"]);
+
+    const closure = extractDirectImports(
+      fs.realpathSync(root),
+      path.join(root, "android/app/src/test/java/app/CounterTest.java"),
+      "",
+    );
+    expect(closure.files).toContain("android/app/src/main/java/app/Counter.java");
+    expect(closure.files).toContain("android/app/src/main/kotlin/app/Helper.kt");
   });
 
   it("extracts direct imports across Rust, Python, Solidity (with remappings), Swift, and Kotlin and hashes polyglot locks", () => {

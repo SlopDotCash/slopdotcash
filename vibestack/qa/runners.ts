@@ -354,18 +354,34 @@ function findSpanBraceEnd(lines: readonly string[], startIdx: number): number {
   return lines.length;
 }
 
-function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
+const JVM_TEST_ANNOTATION_RE =
+  /^@(?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate)\b/;
+const JVM_ANNOTATION_PREFIX_RE = /^@[A-Za-z_][A-Za-z0-9_.]*(?:\s*\([^)]*\))?\s*/;
+
+/** Test methods of a Gradle test file: Kotlin `fun` and Java method declarations under a JUnit test annotation. */
+function scanJvmTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
   const found: { name: string; lineIdx: number }[] = [];
   let sawTestAnno = false;
   for (let i = 0; i < lines.length; i += 1) {
-    const trimmed = lines[i]!.trim();
-    if (/^@Test\b/.test(trimmed)) { sawTestAnno = true; continue; }
+    let rest = lines[i]!.trim();
+    if (JVM_TEST_ANNOTATION_RE.test(rest)) {
+      sawTestAnno = true;
+      rest = rest.replace(JVM_ANNOTATION_PREFIX_RE, "");
+      while (rest.startsWith("@")) {
+        const stripped = rest.replace(JVM_ANNOTATION_PREFIX_RE, "");
+        if (stripped === rest) break;
+        rest = stripped;
+      }
+      if (!rest) continue;
+    }
     if (!sawTestAnno) continue;
-    const fnMatch = /^(?:(?:public|internal|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(trimmed);
+    const fnMatch =
+      /^(?:(?:public|internal|override|suspend)\s+)*fun\s+(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\(/.exec(rest) ??
+      /^(?:(?:public|private|protected|static|final|synchronized)\s+)*(?:<[^>]+>\s*)?(?:void|[A-Za-z_$][A-Za-z0-9_$.]*(?:<[^;{}]*>)?(?:\[\])?)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(rest);
     if (fnMatch) {
-      found.push({ name: fnMatch[1]!, lineIdx: i });
+      found.push({ name: (fnMatch[1] ?? fnMatch[2])!, lineIdx: i });
       sawTestAnno = false;
-    } else if (trimmed && !trimmed.startsWith("@") && !trimmed.startsWith("//")) {
+    } else if (rest && !rest.startsWith("@") && !rest.startsWith("//") && !rest.startsWith("/*") && !rest.startsWith("*")) {
       sawTestAnno = false;
     }
   }
@@ -429,7 +445,7 @@ function parsePolyglotTestSpans(lines: readonly string[], runnerId: QaRunnerId):
     return { spans, isSkippable: isCStyleAnnotationSkippable };
   }
   if (runnerId === "gradle") {
-    for (const fn of scanKotlinTestFns(lines)) {
+    for (const fn of scanJvmTestFns(lines)) {
       spans.push({ name: fn.name, startLine: fn.lineIdx + 1, endLine: findSpanBraceEnd(lines, fn.lineIdx) });
     }
     return { spans, isSkippable: isCStyleAnnotationSkippable };
@@ -438,7 +454,7 @@ function parsePolyglotTestSpans(lines: readonly string[], runnerId: QaRunnerId):
 }
 
 /**
- * Map each selected story in a shared polyglot test file (`.rs`, `.py`, `.t.sol`, `.swift`, `.kt`)
+ * Map each selected story in a shared polyglot test file (`.rs`, `.py`, `.t.sol`, `.swift`, `.kt`, `.java`)
  * to the specific test functions citing that story or its rules for per-story pass/fail attribution.
  */
 export function resolvePolyglotStoryTests(
@@ -1737,13 +1753,14 @@ function resolveGradleTestFilters(absFile: string, stories: readonly QaStory[], 
   try { text = fs.readFileSync(absFile, "utf8"); } catch { return []; }
   const pkgMatch = /^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)/m.exec(text);
   const pkgPrefix = pkgMatch ? `${pkgMatch[1]!}.` : "";
-  const clsMatch = /^\s*(?:public\s+|internal\s+|open\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(text);
+  const clsMatch =
+    /^\s*(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\s*\([^)]*\))?\s+)*(?:(?:public|private|protected|internal|open|final|abstract|sealed|non-sealed|static|data|value|enum|annotation)\s+)*class\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/m.exec(text);
   const fqcn = clsMatch ? `${pkgPrefix}${clsMatch[1]!}` : "";
 
   const surgical = extractCitedTestNames(absFile, stories, specDir, {
     allTests: (lines) => {
       const map = new Map<number, string>();
-      for (const fn of scanKotlinTestFns(lines)) {
+      for (const fn of scanJvmTestFns(lines)) {
         map.set(fn.lineIdx + 1, fqcn ? `${fqcn}.${fn.name}` : fn.name);
       }
       return map;
