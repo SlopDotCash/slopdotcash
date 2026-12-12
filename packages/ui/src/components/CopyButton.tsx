@@ -22,9 +22,14 @@ export type CopyButtonProps = Omit<ButtonProps, "children" | "onClick" | "onCopy
   labels?: CopyLabels;
   /** `primary` is the page's main action, as the agent prompt's copy control, turning `ok` once copied. */
   tone?: "quiet" | "primary";
-  /** How long "Copied" stays before the control is ready again, in milliseconds. */
+  /** How long "Copied" stays before the control is ready again, in milliseconds. Invalid values fall back to 2000. */
   restAfter?: number;
 };
+
+const defaultRestAfter = 2000;
+
+const restDelay = (restAfter: number): number =>
+  Number.isFinite(restAfter) && restAfter >= 0 ? Math.min(restAfter, Number.MAX_SAFE_INTEGER) : defaultRestAfter;
 
 const visible = (labels: CopyLabels, status: CopyStatus) => (status === "Copied" ? labels.copied : status === "CopyFailed" ? labels.failed : labels.ready);
 
@@ -36,7 +41,7 @@ const accessibleLabel = (label: string, shown: string | undefined, iconOnly: boo
  * a layout that draws the control differently once a copy failed.
  * @model spec/ui/copy.md
  */
-export function CopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
+export function CopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = defaultRestAfter, disabled, className, ...props }: CopyButtonProps) {
   const [state, send] = useReducer(step, initial);
   const mountedRef = useRef(true);
   const restingRef = useRef<AbortController | null>(null);
@@ -62,7 +67,7 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     if (!canRest(next)) return;
     const controller = new AbortController();
     restingRef.current = controller;
-    const timer = AbortSignal.timeout(restAfter);
+    const timer = AbortSignal.timeout(restDelay(restAfter));
     timer.addEventListener(
       "abort",
       () => {
