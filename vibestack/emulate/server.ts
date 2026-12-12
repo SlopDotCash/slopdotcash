@@ -551,7 +551,8 @@ function isValidWsCloseCode(code: number): boolean {
   );
 }
 
-const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM keeps a leading U+FEFF: validation must not alter valid text.
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /** Decode a text message / close reason, or null when the bytes are not valid UTF-8 (RFC 6455 §8.1). */
 function decodeWsUtf8(payload: Buffer): string | null {
