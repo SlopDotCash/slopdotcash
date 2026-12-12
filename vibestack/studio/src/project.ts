@@ -821,11 +821,11 @@ function pidAlive(pid: number): boolean {
   }
 }
 
-async function withPageBuildLock<T>(studio: string, fn: () => Promise<T>): Promise<T> {
+export async function withPageBuildLock<T>(studio: string, fn: () => Promise<T>, waitMs = 120_000): Promise<T> {
   const lockDir = path.join(studio, ".vibe");
   const lockFile = path.join(lockDir, "page-build.lock");
   fs.mkdirSync(lockDir, { recursive: true });
-  const deadline = Date.now() + 120_000;
+  const deadline = Date.now() + waitMs;
   for (;;) {
     try {
       const fd = fs.openSync(lockFile, "wx");
@@ -838,7 +838,7 @@ async function withPageBuildLock<T>(studio: string, fn: () => Promise<T>): Promi
         const text = fs.readFileSync(lockFile, "utf8").trim();
         const pid = Number(text);
         const stat = fs.statSync(lockFile);
-        if ((text && !pidAlive(pid)) || Date.now() - stat.mtimeMs > 120_000) stale = true;
+        if ((text && !pidAlive(pid)) || (!text && Date.now() - stat.mtimeMs > 120_000)) stale = true;
       } catch {
         stale = false;
       }
@@ -853,7 +853,9 @@ async function withPageBuildLock<T>(studio: string, fn: () => Promise<T>): Promi
   try {
     return await fn();
   } finally {
-    try { fs.unlinkSync(lockFile); } catch { /* already removed */ }
+    try {
+      if (fs.readFileSync(lockFile, "utf8").trim() === String(process.pid)) fs.unlinkSync(lockFile);
+    } catch { /* already removed */ }
   }
 }
 

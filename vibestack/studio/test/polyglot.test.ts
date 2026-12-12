@@ -18,6 +18,7 @@ import {
   parseCommandString,
   projectName,
   specCommand,
+  withPageBuildLock,
   type Snapshot,
 } from "../src/project.ts";
 
@@ -407,5 +408,20 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
     });
     expect(simStep.available).toBe(true);
     expect(simStep.state).toEqual({ balance: "115792089237316195423570985008687907853269984665640564039457584007913129639935" });
+  });
+});
+
+describe("studio page build lock", () => {
+  it("does not steal an old lock whose holder is still running", async () => {
+    const studio = makeTempDir("studio-lock-");
+    const lockFile = path.join(studio, ".vibe/page-build.lock");
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, `${process.pid}\n`);
+    const old = new Date(Date.now() - 121_000);
+    fs.utimesSync(lockFile, old, old);
+    let ran = false;
+    await expect(withPageBuildLock(studio, async () => { ran = true; }, 200)).rejects.toThrow(/page build lock/u);
+    expect(ran).toBe(false);
+    expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid}\n`);
   });
 });
