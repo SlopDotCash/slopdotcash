@@ -255,6 +255,7 @@ export function mergeResolutionLineCounts(resolution: Resolution, commit: Resolv
   if (resolution.kind === "combined-parent-delta") return combinedParentLineCounts(resolution, commit);
   if (!mergeResolutionMatches(resolution, commit) || resolution.gitVersion !== mergeGitVersion || sha256Of(resolution.patch) !== resolution.patchSha256) return null;
   if (resolution.paths.length === 0) return [];
+  if (!resolution.patch.startsWith("diff --git ") || !resolution.patch.endsWith("\n")) return null;
   const sections = resolution.patch.split(/^diff --git /mu).slice(1);
   if (sections.length !== resolution.paths.length) return null;
   const files: LineCount[] = [];
@@ -368,6 +369,7 @@ function combinedParentLineCounts(resolution: CombinedParent, commit: ResolvedCo
     resolution.files.length !== resolution.paths.length
   )
     return null;
+  if (resolution.patch.length > 0 && !resolution.patch.startsWith("diff --combined ")) return null;
   const sections = resolution.patch.split(/^diff --combined /mu).slice(1);
   if (sections.length !== resolution.paths.length || (resolution.paths.length === 0) !== (resolution.patch.length === 0)) return null;
   const counts: LineCount[] = [];

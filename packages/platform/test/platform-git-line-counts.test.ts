@@ -24,7 +24,41 @@ function counted(hunk: string) {
   );
 }
 
+function countedPatch(patch: string) {
+  return mergeResolutionLineCounts(
+    {
+      commitSha: oid("a"),
+      parents: [oid("b"), oid("c")],
+      gitVersion: "git version 2.56.0",
+      automaticTree: oid("d"),
+      resolvedTree: oid("e"),
+      hadConflicts: false,
+      patch,
+      patchSha256: sha256Of(patch),
+      paths: ["witness.txt"],
+    },
+    commit,
+  );
+}
+
 describe("mergeResolutionLineCounts", () => {
+  it('refuses patch bytes outside the diff sections, as the combined-parent counter already refuses an unterminated patch (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    const section = `diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n--- a/witness.txt\n+++ b/witness.txt\n@@ -1 +1 @@\n-old\n+new\n`;
+    assert.deepStrictEqual(
+      {
+        clean: countedPatch(section),
+        leadingGarbage: countedPatch(`GARBAGE NOT A DIFF\n${section}`),
+        leadingBlankLines: countedPatch(`\n\n${section}`),
+        unterminated: countedPatch(section.slice(0, -1)),
+      },
+      {
+        clean: [{ path: "witness.txt", additions: 1, deletions: 1 }],
+        leadingGarbage: null,
+        leadingBlankLines: null,
+        unterminated: null,
+      },
+    );
+  });
   it('refuses a two-parent section with no added or deleted line, as the combined-parent counter already does (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
     assert.deepStrictEqual(
       {
