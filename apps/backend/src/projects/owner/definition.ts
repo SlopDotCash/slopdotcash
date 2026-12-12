@@ -124,8 +124,11 @@ function nonPublicIpv6(hostname: string): boolean {
   const right = tail === undefined ? [] : groups(tail);
   const parts = tail === undefined ? left : [...left, ...Array.from({ length: 8 - left.length - right.length }, () => 0), ...right];
   const [first = 0, second = 0] = parts;
-  if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) return nonPublicIpv4(`${(parts[6] ?? 0) >> 8}.${(parts[6] ?? 0) & 0xff}.${(parts[7] ?? 0) >> 8}.${(parts[7] ?? 0) & 0xff}`);
-  return parts.every((part) => part === 0) || (parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1) || (first & 0xffc0) === 0xfe80 || (first & 0xfe00) === 0xfc00 || (first & 0xff00) === 0xff00 || (first === 0x2001 && second === 0x0db8);
+  const embedded = () => nonPublicIpv4(`${(parts[6] ?? 0) >> 8}.${(parts[6] ?? 0) & 0xff}.${(parts[7] ?? 0) >> 8}.${(parts[7] ?? 0) & 0xff}`);
+  if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) return embedded();
+  if (first === 0x64 && second === 0xff9b && parts[2] === 1) return true;
+  if (first === 0x64 && second === 0xff9b && parts.slice(2, 6).every((part) => part === 0)) return embedded();
+  return parts.every((part) => part === 0) || (parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1) || (first & 0xffc0) === 0xfe80 || (first & 0xffc0) === 0xfec0 || (first & 0xfe00) === 0xfc00 || (first & 0xff00) === 0xff00 || (first === 0x2001 && second === 0x0db8);
 }
 
 function nonPublicHost(hostname: string): boolean {
