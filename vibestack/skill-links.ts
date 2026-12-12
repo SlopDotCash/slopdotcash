@@ -80,7 +80,7 @@ export function resolvePackageAssets(basePkgDir = path.resolve(import.meta.dirna
 
 function availableDirectory(directory: string, warn: (message: string) => void): boolean {
   const entry = fs.lstatSync(directory, { throwIfNoEntry: false });
-  if (!entry || entry.isDirectory()) return true;
+  if (!entry || entry.isDirectory() || fs.statSync(directory, { throwIfNoEntry: false })?.isDirectory()) return true;
   warn(`Preserved ${directory}. Expected a project directory.`);
   return false;
 }
@@ -116,9 +116,10 @@ export function linkProjectAgents(project: string, warn: (message: string) => vo
     } else warn(`Preserved ${destination}. Expected a link to ${source}.`);
   }
 
-  if (fs.lstatSync(canonical, { throwIfNoEntry: false })?.isDirectory()) {
+  if (fs.statSync(canonical, { throwIfNoEntry: false })?.isDirectory()) {
     const skills = fs.readdirSync(canonical, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")
+      .filter((entry) => !entry.name.startsWith(".")
+        && fs.statSync(path.join(canonical, entry.name), { throwIfNoEntry: false })?.isDirectory()
         && fs.statSync(path.join(canonical, entry.name, "SKILL.md"), { throwIfNoEntry: false })?.isFile())
       .map((entry) => entry.name).sort();
     const settingsPath = path.join(project, ".agents/claude-settings.json");
