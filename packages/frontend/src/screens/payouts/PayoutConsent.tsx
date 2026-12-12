@@ -10,6 +10,7 @@ import { type AccessLost, walletChains } from "../../wallets/core/binding.vibe";
 import { Downloads } from "../account/WalletManagement.tsx";
 import { ConsentReview } from "./ConsentReview.tsx";
 import { useFeed } from "./feed.ts";
+import { walletAuthorized } from "./status.ts";
 import { authorize, type BindingView, claimAward, claimRuntime, claimTarget, type ConsentRuntime, type ConsentServices, closeConsent, consentRuntime, openConsent, reservedPayment, watchOffers } from "./payoutDesk.vibe";
 
 export type PayoutConsentProps = {
@@ -137,7 +138,7 @@ export function PayoutConsent(props: PayoutConsentProps) {
   if (claimOffered(walletChains[payment.chain], true, held)) return <ConsentControl key={`claim:${payment.chain}`} {...props} claim={undefined} />;
   if (!claim) return null;
   if (payment.walletAuthorization === "automatic-v1") {
-    return <Status role="status" presentation={{ tone: "Neutral", icon: "Clock", label: "Wallet authorized" }} />;
+    return payment.deliveryState === "needs_wallet" ? null : <Status role="status" presentation={walletAuthorized} />;
   }
   if (payment.bindingStatus !== undefined) {
     return (

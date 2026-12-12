@@ -165,6 +165,11 @@ pure val factsValues = Set(
 Only finalized exact settlement is shown as paid. Held, submitted and
 scheduled payments keep their obligation and say so. Each state is a
 [status presentation](../ui/status.md): a tone, an icon and a word.
+An ordinary automatic vault can reserve an award before its delivery row
+exists. When delivery still says it needs a wallet but this account has
+already authorized one on the award's chain, show “Wallet authorized”
+once. Omit the link to add a wallet. This says nothing about whether the
+payment is queued, submitted or complete.
 PRD section 6 names these states; development shows them through
 `PAYMENT_STATUS` and `AWARD_STATUS` in `src/PayoutRows.tsx` (commit 7acb6d13c).
 

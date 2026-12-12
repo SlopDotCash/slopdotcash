@@ -10,7 +10,6 @@ import type { PageRuntime } from "../../app/runtime.vibe";
 import type { AccessLost } from "../../wallets/core/binding.vibe";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { payoutMessages } from "../../flows/account/payouts.vibe";
-import { CHAIN_NAMES } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import { ContributorAllocationRow } from "./ContributorAllocationRow.tsx";
 import { useFeed } from "./feed.ts";
@@ -18,7 +17,7 @@ import { netAmountProps } from "./PayoutAmount.tsx";
 import { PayoutConsent } from "./PayoutConsent.tsx";
 import { allocationOf, followPayouts, type PayoutsShown } from "./payoutDesk.vibe";
 import { PayoutRow } from "./PayoutRow.tsx";
-import { awardStatus, paymentStatus, receivedStatus } from "./status.ts";
+import { awardStatus, paymentRowStatus, receivedStatus } from "./status.ts";
 
 const cycleMonth = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
 
@@ -71,9 +70,7 @@ function AwardsAndPayments({ account, consent }: { account: PaymentsAccount; con
               projectId={payment.projectId}
               amount={netAmountProps(payment)}
               note={payment.contributionMonth ? formatCycleMonth(payment.contributionMonth) : undefined}
-              status={paymentStatus(payment)}
-              statusTitle={payment.deliveryState === "needs_wallet" ? `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet` : undefined}
-              statusHref={payment.deliveryState === "needs_wallet" ? "/account#wallets" : undefined}
+              {...paymentRowStatus(payment, account.wallets)}
               explorerUrl={transactionUrl(payment.network, payment.transactionId ?? payment.submittedTransactionId)}
             >
               {consent?.(payment)}

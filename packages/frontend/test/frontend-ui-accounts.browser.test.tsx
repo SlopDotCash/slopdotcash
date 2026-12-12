@@ -483,7 +483,9 @@ describe("Payout authorization", () => {
     await site.finalize();
     await site.sql("INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at) VALUES('automatic-award',?,?,'base-mainnet','base',?,?,6,'1000000','20000',?,'reserved',?)", nextProject, actor, automatic.vault, automatic.asset, "a".repeat(64), now);
     await site.open("/earnings");
-    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ visible: true, count: 1 });
+    await shown({ text: "Needs wallet", exact: true }).toMatchObject({ count: 0 });
+    await shown(named("link", "Wallet authorized")).toMatchObject({ count: 0 });
     await shown(authorize).toMatchObject({ count: 1 });
     await shown(claim).toMatchObject({ count: 0 });
     expect(await signs()).toBe(2);

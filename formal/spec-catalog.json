@@ -14947,7 +14947,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "2bfd21e57aab5d2b88fcac76e408a3e31d36f90e7383155d516cf694ff233db8",
+      "sha256": "7a21de055ce66a62e17412282c92d8a4e5bb5367115d7542213d57c9a42a9e6c",
       "module": "frontend__projections",
       "stories": [
         {
@@ -14960,23 +14960,23 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals",
-          "line": 227
+          "line": 232
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 342
+          "line": 347
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 543
+          "line": 548
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 606
+          "line": 611
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 718
+          "line": 723
         }
       ],
       "rules": [
@@ -15065,7 +15065,7 @@
         },
         {
           "heading": "Story: Distinguish an award decision from its funding and payment / A contributor's projected amount leaves out the month's published maintainer share",
-          "line": 202,
+          "line": 207,
           "definitions": [
             "contributorPool",
             "lawProjectionNeverAboveTheAmount",
@@ -15075,7 +15075,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / Monthly and lifetime standings sum the same accepted-work history",
-          "line": 229,
+          "line": 234,
           "definitions": [
             "StandingEntry",
             "lifetimePoints",
@@ -15090,7 +15090,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / An external prize's standing freezes at its deadline and gives its founder nothing",
-          "line": 255,
+          "line": 260,
           "definitions": [
             "PrizeStandingShown",
             "prizeStandingShown",
@@ -15124,7 +15124,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 344,
+          "line": 349,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -15145,7 +15145,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 424,
+          "line": 429,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -15161,7 +15161,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 470,
+          "line": 475,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -15177,7 +15177,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 510,
+          "line": 515,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -15190,7 +15190,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 545,
+          "line": 550,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -15202,7 +15202,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 571,
+          "line": 576,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -15219,7 +15219,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 612,
+          "line": 617,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -15236,7 +15236,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 645,
+          "line": 650,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -15253,7 +15253,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 682,
+          "line": 687,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -15265,7 +15265,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 724,
+          "line": 729,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -15288,7 +15288,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 783,
+          "line": 788,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -15329,71 +15329,71 @@
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 204
+          "line": 209
         },
         {
           "target": "../backend/projects.md",
-          "line": 210
+          "line": 215
         },
         {
           "target": "../backend/projects.md",
-          "line": 258
+          "line": 263
         },
         {
           "target": "../points/window.md",
-          "line": 273
+          "line": 278
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 290
+          "line": 295
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 373
+          "line": 378
         },
         {
           "target": "./vaultLocks.md",
-          "line": 379
+          "line": 384
         },
         {
           "target": "./presentation.md",
-          "line": 430
+          "line": 435
         },
         {
           "target": "./poolListing.md",
-          "line": 440
+          "line": 445
         },
         {
           "target": "./vaultLocks.md",
-          "line": 519
+          "line": 524
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 547
+          "line": 552
         },
         {
           "target": "./requests.md",
-          "line": 550
+          "line": 555
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 574
+          "line": 579
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 684
+          "line": 689
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 692
+          "line": 697
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 736
+          "line": 741
         },
         {
           "target": "../ui/status.md",
-          "line": 793
+          "line": 798
         }
       ]
     },
