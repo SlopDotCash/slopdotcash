@@ -314,9 +314,10 @@ describe("vibestack.json v2 schema and ownerConfigFor", () => {
       expect(() => loadConfig(root)).toThrow(new RegExp(`unknown key "${key}"`));
     }
     const known = makeProject({
-      "vibestack.json": JSON.stringify({ signOff: true, stages: { tests: "skip" }, remote: { memoryGb: 8 } }),
+      "vibestack.json": JSON.stringify({ signOff: true, stages: { tests: "skip" }, studio: { components: false }, remote: { memoryGb: 8 } }),
     });
     expect(loadConfig(known).signOff).toBe(true);
+    expect(loadConfig(known).studio.components).toBe(false);
   });
 
   it("rejects invalid driver timeouts and unsafe driver cwd", () => {

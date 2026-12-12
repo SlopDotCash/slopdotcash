@@ -76,6 +76,7 @@ export interface VibestackStudioConfig {
   dev?: string;
   build?: string;
   check?: string;
+  components?: boolean;
 }
 
 export interface VibestackSpecConfig {
@@ -536,10 +537,14 @@ function parseRawConfig(raw: unknown, source: string): VibestackConfig {
   }
   if (raw.studio !== undefined) {
     if (!isRecord(raw.studio)) throw new Error(`${source}: studio must be an object`);
-    rejectUnknownKeys(raw.studio, ["dev", "build", "check"], "studio", source);
+    rejectUnknownKeys(raw.studio, ["dev", "build", "check", "components"], "studio", source);
     const studio: VibestackStudioConfig = {};
     for (const key of ["dev", "build", "check"] as const) {
       if (raw.studio[key] !== undefined) studio[key] = parseNonEmptyString(raw.studio[key], `studio.${key}`, source);
+    }
+    if (raw.studio.components !== undefined) {
+      if (typeof raw.studio.components !== "boolean") throw new Error(`${source}: studio.components must be true or false`);
+      studio.components = raw.studio.components;
     }
     parsed.studio = studio;
   }
