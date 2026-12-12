@@ -434,15 +434,20 @@ export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<R
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {
   const out: unknown[] = [];
   let query = "";
+  let pinnedThrough: number | undefined;
+  const seenCursors = new Set<number>();
   try {
     for (let i = 0; i < MAX_PAGES; i += 1) {
       const data = asRecord(await fetchJson(url + query));
       if (data === null || !Array.isArray(data.payments) || typeof data.through !== "number" || !Number.isInteger(data.through)) {
         return null;
       }
+      if (pinnedThrough === undefined) pinnedThrough = data.through;
+      else if (data.through !== pinnedThrough) return null;
       for (const item of data.payments as ReadonlyArray<unknown>) out.push(item);
       if (data.next === null || data.next === undefined) return out;
-      if (typeof data.next !== "number" || !Number.isInteger(data.next)) return null;
+      if (typeof data.next !== "number" || !Number.isInteger(data.next) || seenCursors.has(data.next)) return null;
+      seenCursors.add(data.next);
       query = `?after=${data.next}&through=${data.through}`;
     }
   } catch {
