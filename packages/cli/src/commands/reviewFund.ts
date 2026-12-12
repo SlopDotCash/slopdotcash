@@ -36,6 +36,9 @@ export const reviewFundCommand = defineCommand({
   },
   run: async ({ flags, positionals }) => {
     const action = positionals[0];
+    if (positionals.length > 1) {
+      return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
+    }
     if (action !== "list" && action !== "report" && action !== "receipt") {
       return { ok: false, message: "Pass a subcommand: list, report, or receipt.", exitCode: 2 };
     }
@@ -52,6 +55,9 @@ export const reviewFundCommand = defineCommand({
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
     const project = flags.project?.trim() ?? "";
     if (project === "") return { ok: false, message: "Pass --project <id>.", exitCode: 2 };
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(project)) {
+      return { ok: false, message: `Invalid project id "${project}".`, exitCode: 2 };
+    }
 
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
     try {
@@ -79,7 +85,14 @@ export const reviewFundCommand = defineCommand({
       const fund = flags.fund?.trim() ?? "";
       const month = flags.month?.trim() ?? "";
       if (fund === "") return { ok: false, message: "Pass --fund <id>.", exitCode: 2 };
+      if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(fund)) {
+        return { ok: false, message: `Invalid review fund id "${fund}".`, exitCode: 2 };
+      }
       if (month === "") return { ok: false, message: "Pass --month <YYYY-MM>.", exitCode: 2 };
+      const calendar = await import("@repo/settlement/kernels/calendar");
+      if (calendar.parsePeriod(month) === undefined) {
+        return { ok: false, message: `Invalid month "${month}". Pass --month as a month written YYYY-MM.`, exitCode: 2 };
+      }
 
       if (action === "report") {
         const report = await kernel.walkGivingReport({
