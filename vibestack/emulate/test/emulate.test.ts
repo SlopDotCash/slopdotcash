@@ -16,6 +16,7 @@ import {
   createCannedMatcher,
   createEmulatorControlClient,
   createEmulatorServer,
+  emulatorOrigin,
   createPngFixture,
   createVoiceTranscriptMap,
   createWavFixture,
@@ -97,6 +98,23 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 describe("emulate/server", () => {
+  it("brackets an IPv6 host in the origin a client fetches, leaving IPv4 and names bare", async () => {
+    expect(emulatorOrigin("::", 8080)).toBe("http://[::]:8080");
+    expect(emulatorOrigin("[::1]", 8080)).toBe("http://[::1]:8080");
+    for (const [host, originHost] of [["::1", "[::1]"], ["[::1]", "[::1]"], ["127.0.0.1", "127.0.0.1"], ["localhost", "localhost"]] as const) {
+      const srv = await createEmulatorServer<Record<string, never>>({
+        options: { host },
+        createInitial: () => ({}),
+        onRequest: (_req, res) => sendJson(res, 200, { ok: true }),
+      });
+      runningServers.push(srv);
+      expect(srv.origin).toBe(`http://${originHost}:${srv.port}`);
+      const response = await fetch(`${srv.origin}/ping`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ ok: true });
+    }
+  });
+
   it("isolates state by x-vibestack-namespace header and vibestack-ns cookie, supports control plane & atomic 0o600 persistence", async () => {
     const dir = makeTempDir("vs-emu-srv-");
     const stateFile = path.join(dir, "state.json");

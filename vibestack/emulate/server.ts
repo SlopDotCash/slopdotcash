@@ -187,6 +187,17 @@ export class PayloadTooLargeError extends Error {
   }
 }
 
+/** A bracketed IPv6 host as `listen` takes it: brackets belong to the URL form only. */
+function bareEmulatorHost(host: string): string {
+  return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+}
+
+/** The origin a client fetches for a server bound to `host`: an IPv6 literal needs brackets in a URL, though `listen` takes it bare. */
+export function emulatorOrigin(host: string, port: number): string {
+  const bare = bareEmulatorHost(host);
+  return `http://${bare.includes(":") ? `[${bare}]` : bare}:${port}`;
+}
+
 /** Safe own-property lookup on plain object dictionaries, preventing prototype chain reads. */
 export function ownGet<T>(record: Readonly<Record<string, T>> | undefined, key: string | undefined): T | undefined {
   if (record === undefined || key === undefined) return undefined;
@@ -1705,7 +1716,7 @@ export async function createEmulatorServer<S>(config: EmulatorServerConfig<S>): 
   }
 
   const requestedPort = config.options?.port ?? 0;
-  const host = config.options?.host ?? "127.0.0.1";
+  const host = bareEmulatorHost(config.options?.host ?? "127.0.0.1");
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(requestedPort, host, () => {
@@ -1714,7 +1725,7 @@ export async function createEmulatorServer<S>(config: EmulatorServerConfig<S>): 
     });
   });
   const port = (server.address() as AddressInfo).port;
-  const origin = `http://${host}:${port}`;
+  const origin = emulatorOrigin(host, port);
   return {
     origin,
     port,
