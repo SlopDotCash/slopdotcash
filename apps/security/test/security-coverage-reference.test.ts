@@ -16,6 +16,9 @@ describe("referencedPath", () => {
         "src/foo.ts#L12",
         "../outside.ts",
         "src/../../outside.ts",
+        "\\slop-scan\\symlink\\CLAUDE.md",
+        "/slop-scan//symlink/./CLAUDE.md",
+        "/slop-scan/../src/foo.ts",
       ].map(referencedPath),
       [
         "src/foo.ts",
@@ -28,6 +31,9 @@ describe("referencedPath", () => {
         "src/foo.ts",
         "../outside.ts",
         "../outside.ts",
+        "/slop-scan/symlink/CLAUDE.md",
+        "/slop-scan/symlink/CLAUDE.md",
+        "/src/foo.ts",
       ],
     );
   });
