@@ -1270,6 +1270,49 @@ describe("emulate/verifier-regressions", () => {
     expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
   });
 
+  it("names a known service only for its own host or a subdomain, not a lookalike domain", () => {
+    const root = makeTempDir("vs-emu-host-boundary-");
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "src", "client.ts"),
+      [
+        'export const openai = "https://api.openai.com/v1/models";',
+        'export const openaiApex = "https://openai.com/v1/models";',
+        'export const notOpenai = "https://notopenai.com/v1/models";',
+        'export const notOpenaiSub = "https://api.notopenai.com/v1/models";',
+        'export const myStripe = "https://my-stripe.com/pay";',
+        'export const evilMaps = "https://evilgoogleapis.com/maps/api/geocode/json";',
+        'export const places = "https://places.googleapis.com/maps/api/place/details/json";',
+        'export const github = "https://api.github.com/repos";',
+        'export const notGithub = "https://notgithub.com/repos";',
+      ].join("\n"),
+    );
+    saveManifest(root, {
+      version: 1,
+      entries: [
+        {
+          service: "openai",
+          kind: "http",
+          provider: "vibestack-custom",
+          baseUrlEnv: "OPENAI_BASE_URL",
+          files: [],
+          status: "unverified",
+          contractHash: "",
+        },
+      ],
+    });
+    const audit = auditExternalServices(root);
+    expect(audit.services.map((s) => [s.service, s.covered])).toEqual([
+      ["evilgoogleapis", false],
+      ["github", false],
+      ["google-maps", false],
+      ["my-stripe", false],
+      ["notgithub", false],
+      ["notopenai", false],
+      ["openai", true],
+    ]);
+  });
+
   it("keeps an unscoped fault armed when resetting a single namespace", async () => {
     const srv = await createEmulatorServer<{ n: number }>({
       createInitial: () => ({ n: 0 }),
