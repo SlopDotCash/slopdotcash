@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,26 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("copy and move", () => {
+  it("counts a copy or move destination as a write", () => {
+    expect(shellWrites("cp src/f gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp -r src gen/", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("mv src/f gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cp -t gen src/f", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("cp --target-directory=gen src/f", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("mv -t gen src/f", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("cp gen/f src/f", "/repo")).toEqual(["/repo/src/f"]);
+    expect(shellWrites("cp src/f", "/repo")).toEqual([]);
+  });
+
+  it("counts a move source as a delete, but not a copy source", () => {
+    expect(shellDeletes("mv test/x.test.ts src/y.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("mv -t src test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("mv a.test.ts b.test.ts src/", "/repo")).toEqual(["/repo/a.test.ts", "/repo/b.test.ts"]);
+    expect(shellDeletes("cp test/x.test.ts src/y.ts", "/repo")).toEqual([]);
   });
 });
 
