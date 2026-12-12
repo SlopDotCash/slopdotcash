@@ -30,6 +30,7 @@ import {
 import { decimal, wholeBig } from "../evm/abi.ts"
 import { solanaGenesis } from "../runtime/pins.ts"
 import { GasBudget, PayoutFailed, type ProbeResult, type SendEntry, SendReverted, SubmissionFeeRefused, SubmissionFeeSigners } from "./chain.vibe"
+import { stateText } from "./codec.vibe"
 import { type Mode, SubmissionFeeConfigInvalid } from "./config.vibe"
 import { type ParkReason, park, sendConfigOf } from "./parked.vibe"
 import {
@@ -1208,9 +1209,9 @@ effect function planSolanaResolutions(config: SolanaLedgerConfig) {
       if (paidByThis && item.outcome === "refund_due") action = "refund"
       else if (paidByThis && item.outcome === "kept_due" && deposit.token === config.mint && deposit.keptTo === config.feeWallet) action = "keep"
     }
+    const nextState = action === "refund" ? "refund_due" : action === "keep" ? "kept_due" : "open"
+    if (stateText(deposit.state) !== nextState) try (try D1).run(setDue(config.network, deposit.depositId, nextState))
     if (action === null) continue
-    const nextState = action === "refund" ? "refund_due" : "kept_due"
-    if (deposit.state === "Open") try (try D1).run(setDue(config.network, deposit.depositId, nextState))
     if (!held.has(deposit.depositId)) {
       entries.push({ id: deposit.depositId, refund: action === "refund" })
       if (deposit.accepted === 1) accepted.add(deposit.depositId)

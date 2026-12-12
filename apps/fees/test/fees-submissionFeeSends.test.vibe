@@ -5,7 +5,7 @@ import { privateKeyToAccount } from "viem/accounts"
 import { isoNow } from "@repo/platform/clock"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import type { Handler } from "@repo/platform/testing"
-import { askItem, dueOutcome } from "@repo/slopbot/fee/items"
+import { askItem, dueOutcome, reopenKeptOnMerge } from "@repo/slopbot/fee/items"
 import { feeNetworks, feeWallet } from "../gen/backend__submissionFeeTerms.ts"
 import { submissionDepositsAbi } from "../src/submissionFee/abi.ts"
 import { type DepositRun, type NetworkFailure, type NetworkResult, type SubmissionFeeWorkerEnv, depositPass } from "../src/submissionFee/run.vibe"
@@ -725,6 +725,68 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       parked: [5, 5, 5],
       halfBudget: ["sent", [{ id: 21, refund: true }]],
       prioritized: ["sent", [{ id: 27, refund: true }, { id: 22, refund: true }, { id: 23, refund: true }, { id: 24, refund: true }, { id: 25, refund: true }]],
+    }))
+  })
+
+  it.effect(`A reopened Solana kept_due item resets its deposit due state to open, and updates it to refund_due on merge (spec/fees/submissionFeeDeposits.md, "What may be sent for a deposit is the pull request row's due outcome or a refund"; spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => effect {
+    const world = try World
+    const { solana } = world
+    const pull = { repositoryId: 900, pullNumber: 230 }
+    const at = new Date(start).toISOString()
+    try ask(230, 230)
+    solana.deposits.set(28, {
+      id: 28,
+      payer: solanaPayerY,
+      nonce: 28n,
+      item: item(230),
+      amount: 2_000_000n,
+      depositedAt: Math.floor(start / 1000),
+      open: true,
+    })
+    const env: SubmissionFeeWorkerEnv = {
+      SUBMISSION_FEE_MODE: "off",
+      SUBMISSION_FEE_SOLANA_MODE: "dry_run",
+      RPC_URL_SUBMISSION_FEE_SOLANA: world.solanaUrl,
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX: "20000",
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY: "2000000",
+    }
+    schema StateRow { readonly state: string }
+    const stateOf28 = () => provided(effect {
+      const found = try rows(StateRow, sql`SELECT state FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 28`)
+      return found[0]?.state ?? null
+    })
+    const plannedFor28 = () => provided(effect {
+      const found = try rows(SendSeen, sql`SELECT deposits, mode, state, reason, raw_tx FROM submission_fee_solana_sends WHERE mode = 'dry_run' ORDER BY rowid DESC LIMIT 1`)
+      const entries = try Effect.try(() => JSON.parse(found[0]?.deposits ?? "[]") as ReadonlyArray<{ readonly id: number; readonly refund: boolean }>)
+      return entries.find((entry) => entry.id === 28) ?? null
+    })
+    try provided(depositPass(env, feeNetworks))
+    const initialOpen = try stateOf28()
+    try decide(230, "kept_due")
+    try provided(depositPass(env, feeNetworks))
+    const firstKept = [try stateOf28(), try plannedFor28()]
+    const reopenedForAppeal = try provided(reopenKeptOnMerge(pull, at))
+    try provided(depositPass(env, feeNetworks))
+    const afterAppealReopen = [reopenedForAppeal, try stateOf28(), try plannedFor28()]
+    try decide(230, "kept_due")
+    try provided(depositPass(env, feeNetworks))
+    const secondKept = try stateOf28()
+    const reopenedForMerge = try provided(reopenKeptOnMerge(pull, at))
+    try decide(230, "refund_due")
+    try provided(depositPass(env, feeNetworks))
+    const afterMergedRefund = [reopenedForMerge, try stateOf28(), try plannedFor28()]
+    try Effect.try(() => assert.deepStrictEqual({
+      initialOpen,
+      firstKept,
+      afterAppealReopen,
+      secondKept,
+      afterMergedRefund,
+    }, {
+      initialOpen: "open",
+      firstKept: ["kept_due", { id: 28, refund: false }],
+      afterAppealReopen: [true, "open", null],
+      secondKept: "kept_due",
+      afterMergedRefund: [true, "refund_due", { id: 28, refund: true }],
     }))
   })
 })
