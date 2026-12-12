@@ -399,12 +399,41 @@ export function aggregateCycle(
   };
 }
 
+
+const OCCURRED_AT = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:\d{2})$/u;
+
+// The calendar month of an instant is its UTC month, not the month spelled
+// at the front of the text: 2026-11-01T00:30+02:00 happened in October UTC,
+// and an impossible date (Feb 30) happened in no month at all. Date.parse
+// alone rolls such dates over, so the written components must round-trip.
+function occurredAtMonth(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const match = OCCURRED_AT.exec(value);
+  if (match === null) return null;
+  const [year = 0, month = 1, day = 1, hour = 0, minute = 0, second = 0] =
+    match.slice(1, 7).map((part) => Number(part ?? "0"));
+  const zone = match[7] ?? "Z";
+  if (zone !== "Z" && zone !== "z" && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
+  const written = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
+  written.setUTCFullYear(year);
+  const real =
+    written.getUTCFullYear() === year &&
+    written.getUTCMonth() === month - 1 &&
+    written.getUTCDate() === day &&
+    written.getUTCHours() === hour &&
+    written.getUTCMinutes() === minute &&
+    written.getUTCSeconds() === second;
+  if (!real) return null;
+  const time = Date.parse(value.replace(/t/i, "T").replace(/z$/i, "Z"));
+  return Number.isFinite(time) ? new Date(time).toISOString().slice(0, 7) : null;
+}
+
 export function aggregateCycleSnapshot(snapInput: unknown, month: string): CycleSnapshotCounts {
   const snap = asRecord(snapInput) ?? {};
   const ledger = asArray(snap.ledger).map(asRecord).filter((e): e is RawRecord => e !== null);
   const count = (category: string, inMonth: boolean) =>
     ledger.filter(
-      (e) => e.category === category && (!inMonth || (typeof e.occurredAt === "string" && e.occurredAt.startsWith(month))),
+      (e) => e.category === category && (!inMonth || occurredAtMonth(e.occurredAt) === month),
     ).length;
   return {
     merged: count("merged-pull-request", false),
