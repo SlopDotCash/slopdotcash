@@ -94,6 +94,9 @@ SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output", "getou
 OS_SHELL_FUNCS = {"system", "popen"}
 MARSHAL_FUNCS = {"load", "loads"}
 SAFE_YAML_LOADERS = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
+YAML_LOAD_FUNCS = {"load", "load_all"}
+YAML_UNSAFE_FUNCS = {"unsafe_load", "unsafe_load_all", "full_load", "full_load_all"}
+YAML_UNSAFE_LOADER_CLASSES = {"Loader", "UnsafeLoader", "FullLoader"}
 CTYPES_UNSAFE_FUNCS = {
     "memmove", "memset", "cast", "string_at", "wstring_at",
     "CDLL", "PyDLL", "WinDLL", "OleDLL", "CFUNCTYPE",
@@ -367,7 +370,8 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
     subprocess_names = set()
     os_shell_names = set()
     marshal_names = set()
-    yaml_load_names = set()
+    yaml_load_names = {}
+    yaml_unsafe_names = {}
     ctypes_names = set()
     ctypes_aliases = {"ctypes"}
     yaml_aliases = {"yaml"}
@@ -425,8 +429,10 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                         marshal_names.add(alias.asname or alias.name)
             elif mod == "yaml":
                 for alias in node.names:
-                    if alias.name == "load":
-                        yaml_load_names.add(alias.asname or alias.name)
+                    if alias.name in YAML_LOAD_FUNCS:
+                        yaml_load_names[alias.asname or alias.name] = alias.name
+                    elif alias.name in YAML_UNSAFE_FUNCS or alias.name in YAML_UNSAFE_LOADER_CLASSES:
+                        yaml_unsafe_names[alias.asname or alias.name] = alias.name
             elif mod == "ctypes":
                 for alias in node.names:
                     if alias.name in CTYPES_UNSAFE_FUNCS:
@@ -706,10 +712,24 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                     "message": "marshal.load/loads is forbidden",
                 })
 
-            is_yaml_load = (
-                (root_mod in yaml_aliases and fn == "load")
-                or (isinstance(node.func, ast.Name) and node.func.id in yaml_load_names)
-            )
+            yaml_load_name = None
+            if root_mod in yaml_aliases and fn in YAML_LOAD_FUNCS:
+                yaml_load_name = fn
+            elif isinstance(node.func, ast.Name) and node.func.id in yaml_load_names:
+                yaml_load_name = yaml_load_names[node.func.id]
+            is_yaml_load = yaml_load_name is not None
+            yaml_unsafe_name = None
+            if root_mod in yaml_aliases and (fn in YAML_UNSAFE_FUNCS or fn in YAML_UNSAFE_LOADER_CLASSES):
+                yaml_unsafe_name = fn
+            elif isinstance(node.func, ast.Name) and node.func.id in yaml_unsafe_names:
+                yaml_unsafe_name = yaml_unsafe_names[node.func.id]
+            if yaml_unsafe_name is not None:
+                issues.append({
+                    "rule": "python/safety",
+                    "file": rel,
+                    "line": node.lineno,
+                    "message": f"yaml.{yaml_unsafe_name} constructs arbitrary Python objects from YAML and is forbidden; use yaml.safe_load() or Loader=yaml.SafeLoader",
+                })
             if is_yaml_load:
                 loader_node = None
                 if len(node.args) >= 2:
@@ -725,7 +745,7 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
                         "rule": "python/safety",
                         "file": rel,
                         "line": node.lineno,
-                        "message": "yaml.load() without Loader=SafeLoader is forbidden; use yaml.safe_load() or Loader=yaml.SafeLoader",
+                        "message": f"yaml.{yaml_load_name}() without Loader=SafeLoader is forbidden; use yaml.safe_load() or Loader=yaml.SafeLoader",
                     })
 
             if (root_mod in ctypes_aliases and fn in CTYPES_UNSAFE_FUNCS) or (isinstance(node.func, ast.Name) and node.func.id in ctypes_names):
