@@ -411,6 +411,25 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const pinnedTag = publishing.publish("PaymentAttesters", target) catch (error) => described(error)
       const pinnedSite = try settled(publishing.site(target))
       const solanaPinned = { prepared: pinnedPrepared, tag: pinnedTag, site: pinnedSite, workers: prizeWorkersOf([solanaPrizeAttesterName, solanaSplitSignerName, solanaAttesterName]), services: (api.state.pagesDeployments[siteProject] ?? []).map((deployment) => deployment.services) }
+      const solanaEscrow = files.join(root, "apps/settlement/wrangler/attester.solana-mainnet.production.jsonc")
+      const backup = "SOLANA_RECOVERY_RPC_URL"
+      const solanaPlan = attesterPlanWith([solanaPrizePin]).map((entry) => entry.network === "solana-mainnet" ? { ...entry, ordinary: [{ projectId: "journey", network: entry.network, chain: "solana" }] } : entry)
+      try written(planFile, JSON.stringify(solanaPlan))
+      effect function escrowSecrets(names: ReadonlyArray<string>) {
+        try written(solanaEscrow, JSON.stringify({ ...solanaAttesterConfig, optionalSecrets: names }))
+        return try settled(publishing.prepare(target))
+      }
+      for (const name of solanaSecrets) try secret(served, "PUT", name, solanaAttesterName)
+      const absent = try escrowSecrets([backup])
+      try secret(served, "PUT", backup, solanaAttesterName)
+      const present = try escrowSecrets([backup])
+      const unlisted = try escrowSecrets([])
+      const unrelated = try escrowSecrets(["STRAY_SECRET"])
+      const duplicate = try escrowSecrets([backup, backup])
+      try written(files.join(root, "apps/settlement/wrangler/attester.base-mainnet.production.jsonc"), JSON.stringify({ ...attesterConfig, optionalSecrets: [backup] }))
+      const otherNetwork = try escrowSecrets([backup])
+      const recovery = { absent, present, unlisted, unrelated, duplicate, otherNetwork }
+      try written(files.join(root, "apps/settlement/wrangler/attester.base-mainnet.production.jsonc"), JSON.stringify(attesterConfig))
       try existingWorker(served, "slop-stray")
       const unmappedScript = try settled(publishing.prepare(target))
       effect function lookup(answers: IdentityLookups["answers"], page: number) {
@@ -570,6 +589,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         attester,
         prizeWorkers,
         solanaPinned,
+        recovery,
         paymentNetworks,
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
@@ -579,7 +599,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:"), dnsTlsHeaders: tampered.dnsTlsHeaders, problems: tampered.problems.map(deploymentNamed) } : tampered,
         identityChecks,
         submissionFee,
-        repoTables: { owned: repoOwners.size, undeclared: repoUndeclared },
+        repoTables: { owned: repoOwners.size, reuse: repoOwners.get("payment_wallet_public_reuse"), undeclared: repoUndeclared },
         sandboxContainer: { missingMerge: sandboxMissingMerge, tag: sandboxTag, ...containerObserved },
         stderrTail: { noisyOk, noisyFail },
       }
@@ -598,6 +618,14 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       unmappedScript: "scripts: the account holds Worker scripts that no reviewed configuration or decommission entry maps: slop-stray",
       unsigned: `attesters: ${attesterName} lacks PAYMENT_RPC_URLS, SIGNER_PRIVATE_KEY`,
       prepared: "ok",
+      recovery: {
+        absent: "ok",
+        present: "ok",
+        unlisted: `attesters: ${solanaAttesterName} holds secrets its reviewed configuration does not list: SOLANA_RECOVERY_RPC_URL`,
+        unrelated: "attesters: apps/settlement/wrangler/attester.solana-mainnet.production.jsonc declares unsupported optional attester secrets",
+        duplicate: "attesters: apps/settlement/wrangler/attester.solana-mainnet.production.jsonc declares unsupported optional attester secrets",
+        otherNetwork: "attesters: apps/settlement/wrangler/attester.base-mainnet.production.jsonc declares unsupported optional attester secrets",
+      },
       planned: [1, 2].map(() => ({ args: ["deployments", "attesters", "mainnet", "--registry", files.join(bundle, "registry/snapshot.json")], account: accountId, token: true })),
       imported: [{ args: ["disclosures", "--database", productionDatabase, "--root", root], account: accountId, token: true }],
       migrated: migrations,
@@ -678,7 +706,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         schedules: [...feeCrons].sort(),
         liveStray: { outcome: "Submission fee resolver secret inventory is not ready", uploads: 0 },
       },
-      repoTables: { owned: 270, undeclared: undefined },
+      repoTables: { owned: 271, reuse: "backend", undeclared: undefined },
       sandboxContainer: {
         missingMerge: "the release bundle has no built apps/security/sandbox/.build/merge.mjs for slop-vetting-sandbox-staging",
         tag: sourceSha,

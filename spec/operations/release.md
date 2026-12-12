@@ -478,7 +478,20 @@ registrar or fee recipient. An escrow attester never takes a prize pin, and
 the site is bound to the Solana prize attester only once that attester runs
 with pins.
 
+The production Solana mainnet escrow attester alone may declare one optional
+secret, `SOLANA_RECOVERY_RPC_URL`. It lets the signer check an older signed
+request with a second operator. Without it the release can proceed and
+those requests stay on hold. The plan still requires every primary RPC and
+signing secret. No other escrow attester can declare optional secrets.
+
 ```quint
+pure def escrowOptionalSecretsAllowed(environment: Environment, network: str, solana: bool, names: List[str]): bool =
+  names == List() or (environment == Production and solana and network == "solana-mainnet"
+    and names == List("SOLANA_RECOVERY_RPC_URL"))
+pure def lawEscrowRecoveryOnlyOnProductionSolana(environment: Environment, network: str, solana: bool, names: List[str]): bool =
+  (escrowOptionalSecretsAllowed(environment, network, solana, names) and names.length() > 0)
+    implies environment == Production and solana and network == "solana-mainnet"
+      and names.length() == 1 and names.includes("SOLANA_RECOVERY_RPC_URL")
 pure def feeVariable(r: Release): bool = r.environment == Staging or r.fee.variableEnabled
 pure def row(service: Service, on: bool): ServiceRow =
   { service: service, enabled: on, phase: if (on) ServicePending else ServiceSkipped }

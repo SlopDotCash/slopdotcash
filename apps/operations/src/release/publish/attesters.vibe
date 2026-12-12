@@ -1,6 +1,6 @@
 // spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
-import type { Environment } from "../../../gen/operations__release.effect.vibe"
+import { type Environment, escrowOptionalSecretsAllowed } from "../../../gen/operations__release.effect.vibe"
 import { registrySnapshotPath } from "../run/collect.vibe"
 import { Cloudflare } from "../wrangler/cloudflare.vibe"
 import { ConfigRefused, type Reviewed } from "./config.vibe"
@@ -68,7 +68,8 @@ function boundaryIssue(reviewed: Reviewed, environment: Environment, entry: Plan
   const pinned = Object.keys(vars).some((name) => pinVariables.some((pin) => name.startsWith(pin)) && !(name === "PAYMENT_DEPLOYMENTS" && vars[name] === "[]"))
   if (pinned || vars.PAYMENT_DEPLOYMENTS !== "[]" || (reviewed.file.triggers?.crons ?? []).length > 0) return `${reviewed.path} must stay zero-pin and unscheduled; the release derives its pins and schedule from the registry snapshot`
   const declared = [...reviewed.file.expectedSecrets ?? []].sort()
-  if ((reviewed.file.optionalSecrets ?? []).length > 0 || JSON.stringify(declared) !== JSON.stringify(entry.secrets)) return `${reviewed.path} must expect exactly the secrets ${entry.secrets.join(", ")}`
+  if (!escrowOptionalSecretsAllowed(environment, entry.network, entry.family === "solana", [...reviewed.file.optionalSecrets ?? []])) return `${reviewed.path} declares unsupported optional attester secrets`
+  if (JSON.stringify(declared) !== JSON.stringify(entry.secrets)) return `${reviewed.path} must expect exactly the secrets ${entry.secrets.join(", ")}`
   if ([...entry.ordinary, ...entry.security].some((pin) => pin.network !== entry.network)) return `the ${entry.network} attester plan pins a deployment of another network`
   return undefined
 }
