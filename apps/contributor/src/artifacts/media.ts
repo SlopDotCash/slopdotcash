@@ -713,7 +713,8 @@ export function judgeBody(received: Received, expectation: Expectation): BodyVer
     return refused("artifact-invalid", `artifact exceeds the ${expectation.fullContentLimit}-byte content verification limit`, complete, expectsDocument);
   }
   const contentType = mediaType(received.contentType);
-  if (isHtmlResponse(contentType, bytes)) return refused("artifact-html", "response is HTML, not an uploaded artifact", complete, expectsDocument);
+  const htmlDocument = expectation.extension === ".html" && expected === "document";
+  if (!htmlDocument && isHtmlResponse(contentType, bytes)) return refused("artifact-html", "response is HTML, not an uploaded artifact", complete, expectsDocument);
   const actual = mediaKind(bytes, complete);
   const document = expectsDocument || (actual === null && expected === null);
   if (expected !== null && (((expected === "image" || expected === "video") && actual !== expected) || (actual !== null && expected !== actual))) {

@@ -302,7 +302,8 @@ effect function verdict(reference: Reference, token: Redacted.Redacted<string> |
   if (bytes.length === 0) return { status: "artifact-empty", detail: "response body is empty" } satisfies ArtifactResult
   if (digestLimit !== undefined && !complete) return { status: "artifact-invalid", detail: `artifact exceeds the ${digestLimit}-byte content verification limit` } satisfies ArtifactResult
   const contentType = (response.headers["content-type"] ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? ""
-  if (htmlResponse(contentType, bytes)) return { status: "artifact-html", detail: "response is HTML, not an uploaded artifact" } satisfies ArtifactResult
+  const htmlDocument = reference.extension === ".html" && reference.expectedKind === "document"
+  if (!htmlDocument && htmlResponse(contentType, bytes)) return { status: "artifact-html", detail: "response is HTML, not an uploaded artifact" } satisfies ArtifactResult
   const actualKind = recognized(bytes, complete)
   const expected = reference.expectedKind
   const needsMedia = expected === "image" || expected === "video"
