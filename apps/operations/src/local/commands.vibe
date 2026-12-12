@@ -73,10 +73,27 @@ export function parsedStages(args: ReadonlyArray<string>, cwd: string) {
   const [modeText = "", ...rest] = args
   const mode = Object.hasOwn(modes, modeText) ? modes[modeText] : undefined
   const groups: string[][] = [[]]
+  let separatorSeen = false
+  let commandSeen = false
   for (const arg of rest) {
-    if (arg === stageFlag) groups.push([])
-    else groups[groups.length - 1]?.push(arg)
-  }
+    if (arg === stageFlag && commandSeen) {
+      groups[groups.length - 1]?.push(arg)
+      continue
+    }
+    if (arg === stageFlag) {
+      if (separatorSeen) return undefined
+      const current = groups[groups.length - 1] ?? []
+      const complete = groups.length === 1 ? fixtures(current, "--program") !== undefined : stageOf(current, cwd) !== undefined
+      if (!complete) return undefined
+      groups.push([])
+      separatorSeen = false
+      commandSeen = false
+      continue
+    }
+    groups[groups.length - 1]?.push(arg)
+    if (groups.length > 1 && arg === "--" && !separatorSeen) separatorSeen = true
+      else if (separatorSeen) commandSeen = true
+}
   const [head = [], ...stageArgs] = groups
   const programs = fixtures(head, "--program")
   const stages = stageArgs.flatMap((group) => {
