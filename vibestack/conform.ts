@@ -576,7 +576,39 @@ async function drive(
 }
 
 function stripScriptComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  let out = "";
+  let quote: string | undefined;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i]!;
+    const next = source[i + 1];
+    if (quote !== undefined) {
+      out += ch;
+      if (ch === "\\") {
+        if (next !== undefined) { out += next; i++; }
+      } else if (ch === quote || (ch === "\n" && quote !== "`")) {
+        quote = undefined;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; out += ch; continue; }
+    if (ch === "/" && next === "/") {
+      while (i < source.length && source[i] !== "\n") i++;
+      i--;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") out += "\n";
+        i++;
+      }
+      i++;
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 const readCargoCrateName = readCargoPackageName;
