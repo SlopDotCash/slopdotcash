@@ -182,12 +182,12 @@ export function standingResolveAction(
   },
   row: StandingRow | null,
 ): "refund" | "keep" | null {
-  const depositState = depositStates[deposit.state];
+  const depositState = Object.hasOwn(depositStates, deposit.state) ? depositStates[deposit.state] : undefined;
   if (depositState === undefined) return null;
   const kind = tokenKind(chainOf(network), deposit.token.toLowerCase());
   const judgement: Judgement = deposit.accepted === 1 ? "Accepted" : deposit.accepted === 0 ? "Refused" : "Unjudged";
   const paidByThis = row !== null && row.paidNetwork === network && row.paidDepositId === deposit.depositId;
-  const itemOutcome: ItemOutcome = row !== null && row.outcome !== null ? itemOutcomes[row.outcome] ?? "Undecided" : "Undecided";
+  const itemOutcome: ItemOutcome = row !== null && row.outcome !== null && Object.hasOwn(itemOutcomes, row.outcome) ? itemOutcomes[row.outcome] : "Undecided";
   const action = generatedStandingResolveAction({
     resolveFacts: {
       finalized: deposit.finalizedAt !== null,
