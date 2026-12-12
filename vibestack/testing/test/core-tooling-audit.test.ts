@@ -658,3 +658,26 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("machine.ts proven-state copies", () => {
+  it("keeps a Map state's own properties and kind when it is proved again", () => {
+    class Bag extends Map<string, number> {
+      label = "orders";
+      total(): number {
+        return [...this.values()].reduce((sum, value) => sum + value, 0);
+      }
+    }
+    const state = new Bag([["k", 3]]);
+    const first = prove("demo", state, { type: "a" });
+    const second = prove("demo", first, { type: "b" });
+    expect(second).not.toBe(first);
+    expect(second).toBeInstanceOf(Bag);
+    expect(second.label).toBe("orders");
+    expect(second.total()).toBe(3);
+
+    const list = Object.assign([1, 2], { label: "items" });
+    const listSecond = prove("demo", prove("demo", list, { type: "a" }), { type: "b" });
+    expect(listSecond.label).toBe("items");
+    expect([...listSecond]).toEqual([1, 2]);
+  });
+});
