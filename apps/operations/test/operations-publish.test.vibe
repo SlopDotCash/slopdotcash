@@ -646,4 +646,40 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       stderrTail: { noisyOk: "built", noisyFail: "noisy fail: node exited 1: final stderr cause" },
     }))
   }), 600_000)
+  it.effect(`Read reviewed Worker configurations written as JSONC with trailing commas (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`, () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-reviewed-jsonc-" })
+    const root = files.join(directory, "checkout")
+    const configPath = files.join(root, "apps/operations/wrangler/notify.production.jsonc")
+    try written(configPath, `{
+      // reviewed production notify Worker
+      "name": "slop-notify",
+      "main": "../../app/dist/notify.js",
+      "workers_dev": false,
+      "preview_urls": false,
+      "triggers": { "crons": ["*/5 * * * *", /* hourly */], },
+      "vars": { "SLOP_ENVIRONMENT": "production", "NOTE": "keep, } and, ] intact", },
+      "expectedSecrets": [
+        "EXAMPLE_SECRET", // the only secret
+      ],
+    }
+    `)
+    const reviewed = try readReviewed(root)
+    try written(configPath, `{ "name": "slop-notify", "build": 1/**/2 }`)
+    const joined = try settled(readReviewed(root))
+    try Effect.try(() => assert.deepStrictEqual({
+      names: reviewed.map((entry) => entry.file.name),
+      note: reviewed[0]?.file.vars?.NOTE,
+      crons: reviewed[0]?.file.triggers?.crons,
+      secrets: reviewed[0]?.file.expectedSecrets,
+      joined,
+    }, {
+      names: ["slop-notify"],
+      note: "keep, } and, ] intact",
+      crons: ["*/5 * * * *"],
+      secrets: ["EXAMPLE_SECRET"],
+      joined: "apps/operations/wrangler/notify.production.jsonc is not JSON with comments",
+    }))
+  }))
 })
