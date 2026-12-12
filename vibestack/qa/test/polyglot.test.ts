@@ -94,6 +94,14 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("drops a JUnit character reference that names no XML character instead of throwing", () => {
+    const cases = parseJunitXml(
+      `<testcase classname="C" name="n"><failure message="bad &#x110000; and &#xD800; and &#0; refs, good &#65;&#x42;">x</failure></testcase>`,
+    );
+    expect(cases[0]!.status).toBe("failed");
+    expect(cases[0]!.failureMessages[0]).toContain("bad  and  and  refs, good AB");
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),

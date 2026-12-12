@@ -217,16 +217,17 @@ function ownerRelativePath(relFile: string, ownerRelPrefix: string): string {
 }
 
 function decodeXmlEntities(text: string): string {
+  // A character reference naming no XML character (past U+10FFFF, a surrogate, a control) is dropped, not thrown on:
+  // one malformed reference in a failure message must not lose the whole report.
+  const charRef = (code: number): string =>
+    code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff)
+      || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
+      ? String.fromCodePoint(code)
+      : "";
   return text
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replace(/&#([0-9]+);/g, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => charRef(Number.parseInt(hex, 16)))
+    .replace(/&#([0-9]+);/g, (_, dec: string) => charRef(Number.parseInt(dec, 10)))
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
     .replaceAll("&quot;", '"')
