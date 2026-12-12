@@ -216,18 +216,22 @@ export effect function retryOpenBatch<A, E, R>(state: ExpectedState, hydrate: (a
 
 effect function completeText<T extends PendingText>(pull: T, comments: PageState, reviews: PageState, moreReviews: string) {
   let commentsState = comments
+  const commentCursors = new Set<string>()
   while (commentsState.pageInfo.hasNextPage) {
     const after = commentsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} comments cursor is missing` })
+    if (after === null || after === "" || commentCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments cursor is missing or repeated` })
+    commentCursors.add(after)
     const data = try decoded(CommentsData, try (try Graphql).execute(morePullRequestCommentsQuery, { id: pull.id, after }), "data")
     const page = try commentsOf(data.node.comments, "data.node.comments", pull.id)
     pull.comments.push(...page.nodes)
     commentsState = pageState(page)
   }
   let reviewsState = reviews
+  const reviewCursors = new Set<string>()
   while (reviewsState.pageInfo.hasNextPage) {
     const after = reviewsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews cursor is missing` })
+    if (after === null || after === "" || reviewCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews cursor is missing or repeated` })
+    reviewCursors.add(after)
     const { node } = try decoded(ReviewsData, try (try Graphql).execute(moreReviews, { id: pull.id, after }), "data")
     if (node.id !== pull.id) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed identity during review pagination` })
     if ((try commitSha(node.headRefOid, "data.node.headRefOid")) !== pull.headRefOid) throw new OpenSetChanged({ message: `PR #${pull.number} changed head during review pagination` })
@@ -305,9 +309,11 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     pull.files = null
     filesState = null
   }
+  const fileCursors = new Set<string>()
   while (filesState !== null && filesState.pageInfo.hasNextPage) {
     const after = filesState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} files cursor is missing` })
+    if (after === null || after === "" || fileCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} files cursor is missing or repeated` })
+    fileCursors.add(after)
     const { node } = try decoded(FilesData, try (try Graphql).execute(moreFilesQuery, { id: pull.id, after }), "data")
     if (node.files === null && parsed.state === "OPEN" && node.state === "OPEN" && node.headRefOid === pull.headRefOid) {
       pull.files = null
@@ -319,9 +325,11 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     filesState = pageState({ ...node.files, nodes: node.files.nodes })
   }
   let closingState = parsed.closing
+  const closingCursors = new Set<string>()
   while (closingState.pageInfo.hasNextPage) {
     const after = closingState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing` })
+    if (after === null || after === "" || closingCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing or repeated` })
+    closingCursors.add(after)
     const { node } = try decoded(ClosingIssuesData, try (try Graphql).execute(moreClosingIssuesQuery, { id: pull.id, after }), "data")
     pull.closingIssueIds.push(...node.closingIssuesReferences.nodes.map((issue) => issue.id))
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
@@ -336,9 +344,11 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
 effect function inlineComments(reviewId: string, artifactId: string, first: Page<TextSource>) {
   const comments = [...first.nodes]
   let pageInfo = first.pageInfo
+  const cursors = new Set<string>()
   while (pageInfo.hasNextPage) {
     const after = pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Review ${reviewId} comments cursor is missing` })
+    if (after === null || after === "" || cursors.has(after)) throw new MergedRecordInvalid({ message: `Review ${reviewId} comments cursor is missing or repeated` })
+    cursors.add(after)
     const { node } = try decoded(MoreInlineData, try (try Graphql).execute(moreReviewInlineCommentsQuery, { id: reviewId, after }), "data")
     if (node.id !== reviewId) throw new MergedRecordInvalid({ message: `Review ${reviewId} changed identity during pagination` })
     const page = try commentsOf(node.comments, "data.node.comments", artifactId)
@@ -487,17 +497,21 @@ effect function completeIssue(node: IssueNode, path: string) {
     referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.state === "OPEN" && reference.isCrossRepository === false && reference.source.id !== undefined ? [reference.source.id] : []))]
   }
   let commentsState = pageState(comments)
+  const commentCursors = new Set<string>()
   while (commentsState.pageInfo.hasNextPage) {
     const after = commentsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} comments cursor is missing` })
+    if (after === null || after === "" || commentCursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} comments cursor is missing or repeated` })
+    commentCursors.add(after)
     const page = try commentsOf((try decoded(CommentsData, try (try Graphql).execute(moreIssueCommentsQuery, { id: node.id, after }), "data")).node.comments, "data.node.comments", node.id)
     allComments.push(...page.nodes)
     commentsState = pageState(page)
   }
   let closingState: PageState = { totalCount: node.closedByPullRequestsReferences.totalCount, pageInfo: node.closedByPullRequestsReferences.pageInfo }
+  const closingCursors = new Set<string>()
   while (closingState.pageInfo.hasNextPage) {
     const after = closingState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests cursor is missing` })
+    if (after === null || after === "" || closingCursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests cursor is missing or repeated` })
+    closingCursors.add(after)
     const page = (try decoded(ClosingPullRequestsData, try (try Graphql).execute(moreClosingPullRequestsQuery, { id: node.id, after }), "data")).node.closedByPullRequestsReferences
     try closingOf(page, "data.node.closedByPullRequestsReferences")
     closingState = { totalCount: page.totalCount, pageInfo: page.pageInfo }

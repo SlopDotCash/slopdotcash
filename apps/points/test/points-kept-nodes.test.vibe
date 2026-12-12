@@ -5,7 +5,7 @@ import { webCrypto } from "@repo/platform/crypto"
 import { hydrateIssues } from "../src/collect/merged/hydrate.vibe"
 import { type KeptNodeOptions, keptGraphql, keptNodeStats, keptReferenceStatesQuery, keptUpdatesQuery } from "../src/collect/merged/kept.vibe"
 import { keptNodeOptions } from "../src/collect/merged/keptLog.vibe"
-import { issueDetailsQuery, moreIssueReferencesQuery, pullRequestDetailsQuery } from "../src/collect/merged/wire.vibe"
+import { issueDetailsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, pullRequestDetailsQuery } from "../src/collect/merged/wire.vibe"
 import { Graphql, executeNodeBatch } from "../src/ingestion/graphql.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
@@ -231,6 +231,43 @@ it.live('A kept issue answer whose referenced pull request changed state is read
         afterReopen: { references: ["pr-78"], reused: 0, live: 1 },
         unchanged: { references: [], reused: 1, live: 0 },
       }))
+    })
+  }
+})
+
+it.live(`A repeated comments cursor stops issue hydration instead of looping (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")`, () => effect {
+  const id = "issue-907"
+  const updatedAt = "2026-12-06T00:00:00Z"
+  const empty = { totalCount: 0, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }
+  const comment = (commentId: string) => ({ id: commentId, body: "hi", createdAt: updatedAt, updatedAt, authorAssociation: "MEMBER", url: `https://github.com/ada/widgets/issues/907#${commentId}`, author: null })
+  const commentsPage = (commentId: string) => ({ totalCount: 2, nodes: [comment(commentId)], pageInfo: { hasNextPage: true, endCursor: "cursor-x" } })
+  let continuationCalls = 0
+  const unsupported = () => die("Unexpected GitHub read")
+  const inner = Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+    execute: (query, variables) => effect {
+      if (query === issueDetailsQuery) {
+        return { nodes: [{
+          __typename: "Issue", id, number: 907, title: "Closed issue", state: "CLOSED",
+          url: "https://github.com/ada/widgets/issues/907", body: "", createdAt: updatedAt, updatedAt,
+          closedAt: updatedAt, stateReason: "COMPLETED", author: null, labels: empty, assignees: empty,
+          comments: commentsPage("comment-1"), closedByPullRequestsReferences: empty,
+        }] }
+      }
+      if (query === moreIssueCommentsQuery && variables?.after === "cursor-x") {
+        continuationCalls += 1
+        if (continuationCalls > 3) return try die("repeated cursor looped")
+        return { node: { comments: commentsPage("comment-2") } }
+      }
+      return try die("Unexpected query")
+    },
+  })
+  provide inner {
+    const refused = hydrateIssues([{ id, kind: "Issue" as const, outcome: null, commitPage: null }], "closed") catch effect (error) => { return { tag: error._tag, message: error.message } }
+    assert.deepEqual({ refused, continuationCalls }, {
+      refused: { tag: "MergedRecordInvalid", message: "Issue #907 comments cursor is missing or repeated" },
+      continuationCalls: 1,
     })
   }
 })
