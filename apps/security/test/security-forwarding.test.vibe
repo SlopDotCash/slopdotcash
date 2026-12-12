@@ -264,6 +264,20 @@ effect function withoutMarker(forwarding: Forwarding.Shape, marker: string) {
   try orDie(Effect.try(() => forwarding.fake.alterNext(/GET \/repos\/slop-test\/intake\/security-advisories\/GHSA-/u, alter)))
 }
 
+effect function cyclingListing(forwarding: Forwarding.Shape) {
+  const listed = `${forwarding.fake.authority}/repos/slop-test/intake/security-advisories?sort=created&direction=desc&per_page=100`
+  const page = (after: string): Alter => async (response) => {
+    const headers = new WorkerHeaders([...response.headers])
+    headers.set("link", `<${listed}&after=${after}>; rel="next"`)
+    return new WorkerResponse(new Uint8Array(await response.arrayBuffer()), { status: response.status, headers }) as unknown as Altered
+  }
+  try orDie(Effect.try(() => {
+    forwarding.fake.alterNext(/GET \/repos\/slop-test\/intake\/security-advisories\?sort=created&direction=desc&per_page=100$/u, page("100"))
+    forwarding.fake.alterNext(/GET \/repos\/slop-test\/intake\/security-advisories\?sort=created&direction=desc&per_page=100&after=100$/u, page("200"))
+    forwarding.fake.alterNext(/GET \/repos\/slop-test\/intake\/security-advisories\?sort=created&direction=desc&per_page=100&after=200$/u, page("100"))
+  }))
+}
+
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`Forward the approved saved report and verify its GitHub receipt (spec/security/forwarding.md, "Story: Forward the approved saved report using the researcher's consent"; spec/security/forwarding.md, "Story: Reconcile the exact privately submitted copy and verify its receipt"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/security/forwarding.md, "The atomic claim and exact readback precede any GitHub POST"; spec/security/forwarding.md, "Only recognized throttling reopens the same draft without a listing"; spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/journey.md, "Forwarding sends only the current qualified version with the reporter's grant")`, () => effect {
     const forwarding = try Forwarding
@@ -334,18 +348,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const grant = try consented(forwarding, id)
     try orDie(Effect.try(() => forwarding.fake.failNext(reports, { disconnect: true })))
     const lost = try call(forwarding, send, [grant], { expectedRevision: 1 })
+    try cyclingListing(forwarding)
+    const listedBefore = forwarding.fake.requests.filter((sent) => sent.method === "GET" && sent.url.includes("/security-advisories?")).length
     const early = try call(forwarding, reconcile, [grant], { expectedRevision: 3 })
+    const listedReads = forwarding.fake.requests.filter((sent) => sent.method === "GET" && sent.url.includes("/security-advisories?")).length - listedBefore
     forwarding.clock.advance(5 * 60_000)
     const reopened = try call(forwarding, reconcile, [grant], { expectedRevision: 4 })
     try same({
       borrowed: refusal(borrowed),
       lost: brief(lost),
-      early: brief(early),
+      early: [...brief(early), listedReads],
       reopened: [...brief(reopened), shown(reopened).retryAllowed],
     }, {
       borrowed: [409, "grant_required"],
       lost: [202, "uncertain", 3],
-      early: [202, "uncertain", 4],
+      early: [202, "uncertain", 4, 3],
       reopened: [200, "draft", 5, true],
     })
   })
