@@ -136,21 +136,32 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-function readWorkspaceCatalogVibestack(root: string): string | undefined {
+/** The vibestack pin of one pnpm catalog: "" is the default (`catalog:` or `catalogs.default`), a name is that entry of `catalogs:`. */
+function readWorkspaceCatalogVibestack(root: string, name: string): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
     const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
-    let inCatalog = false;
+    let block: "catalog" | "catalogs" | undefined;
+    let current: string | undefined;
+    let depth = 0;
     for (const raw of lines) {
       const line = raw.replace(/\s+#.*$/, "");
-      if (/^[^\s#]/.test(line)) {
-        inCatalog = /^catalog:\s*$/.test(line);
+      if (!line.trim() || line.trimStart().startsWith("#")) continue;
+      const indent = line.length - line.trimStart().length;
+      const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
+      const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
+      if (indent === 0) {
+        block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
+        current = block === "catalog" ? "" : undefined;
         continue;
       }
-      if (!inCatalog) continue;
-      const match = /^\s+["']?vibestack["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
-      if (match?.[1]) return match[1];
+      if (block === "catalogs" && entry && !value) {
+        depth = indent;
+        current = entry[1] === "default" ? "" : entry[1];
+        continue;
+      }
+      if (entry && value && current === name && entry[1] === "vibestack" && (block === "catalog" || indent > depth)) return value;
     }
   } catch {
     /* ignore unreadable workspace file */
@@ -166,7 +177,8 @@ function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown
       const value = (group as Record<string, unknown>).vibestack;
       if (typeof value === "string" && value.trim()) {
         const trimmed = value.trim();
-        if (trimmed === "catalog:") return readWorkspaceCatalogVibestack(root) ?? trimmed;
+        const catalog = /^catalog:(.*)$/.exec(trimmed)?.[1];
+        if (catalog !== undefined) return readWorkspaceCatalogVibestack(root, catalog === "default" ? "" : catalog) ?? trimmed;
         return trimmed;
       }
     }
