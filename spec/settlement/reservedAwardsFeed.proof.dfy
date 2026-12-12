@@ -52,6 +52,9 @@ lemma FoldFeedProperties(acc: seq<FeedRow>, xs: seq<ReservedAward>)
           assert next[i] in next;
           assert next[i].actor == r.actor && next[i].project == r.project && next[i].needs.NeedsWallet?;
         } else {
+          assert needOf(o.confirmed).NeedsWallet?;
+          assert next == acc + [FeedRow(o.actor, o.project, o.network, needOf(o.confirmed))];
+          assert next[|acc|] == FeedRow(o.actor, o.project, o.network, needOf(o.confirmed));
           assert next[|acc|] in next;
           assert next[|acc|].actor == r.actor && next[|acc|].project == r.project && next[|acc|].needs.NeedsWallet?;
         }
