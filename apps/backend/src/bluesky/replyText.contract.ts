@@ -41,6 +41,8 @@ const cases: ReadonlyArray<readonly [unknown, ReplyText]> = [
   [`${at(0x200c)} ${at(0x200d)}`, refused("empty")],
   [at(0x301, 0xfe0f), refused("empty")],
   [at(0x2800, 0x3164, 0xffa0, 0x115f, 0x1160), refused("empty")],
+  [at(0xad, 0x180e, 0x200b, 0x2060), refused("empty")],
+  [at(0x200e, 0x2063, 0x61c), refused("empty")],
   [undefined, refused("empty")],
   [42, refused("empty")],
   [`safe${at(0x202e)}gnp.exe`, refused("hidden")],
