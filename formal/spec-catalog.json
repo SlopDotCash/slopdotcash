@@ -2892,7 +2892,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "0163c92c5242d4bfcbc34da05bed83ca7af94c484d6377d6af6976a1a5f39f1d",
+      "sha256": "d7d7679533a0da61ddf3d07eb8c383ff01c27820edfb3d9ce2232e18ebd2dda4",
       "module": "backend__projects",
       "stories": [
         {
@@ -2901,11 +2901,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 326
+          "line": 333
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 839
+          "line": 846
         }
       ],
       "rules": [
@@ -2981,7 +2981,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts",
-          "line": 203,
+          "line": 210,
           "definitions": [
             "PrizeTerms",
             "maxPledgeBasisPoints",
@@ -2995,7 +2995,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 256,
+          "line": 263,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -3007,7 +3007,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 277,
+          "line": 284,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -3020,7 +3020,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / A revision's reward records the named fee rate of its rail",
-          "line": 309,
+          "line": 316,
           "definitions": [
             "FeeRail",
             "railFeeBasisPoints"
@@ -3028,7 +3028,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 328,
+          "line": 335,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -3056,7 +3056,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 464,
+          "line": 471,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -3070,7 +3070,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 498,
+          "line": 505,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -3089,7 +3089,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An external prize keeps its event window and founder, and its pledge only rises once the event starts",
-          "line": 558,
+          "line": 565,
           "definitions": [
             "prizeRevisionAccepted",
             "ownerPledgeChange",
@@ -3103,7 +3103,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 599,
+          "line": 606,
           "definitions": [
             "appendable",
             "facts2",
@@ -3118,7 +3118,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 636,
+          "line": 643,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -3126,7 +3126,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 660,
+          "line": 667,
           "definitions": [
             "Removal",
             "canRemove",
@@ -3140,7 +3140,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 702,
+          "line": 709,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -3159,7 +3159,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 774,
+          "line": 781,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -3174,7 +3174,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 841,
+          "line": 848,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -3193,7 +3193,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 965,
+          "line": 972,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -3206,7 +3206,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 994,
+          "line": 1001,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -3217,7 +3217,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 1020,
+          "line": 1027,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -3276,79 +3276,79 @@
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 235
+          "line": 242
         },
         {
           "target": "../frontend/projections.md",
-          "line": 238
+          "line": 245
         },
         {
           "target": "../settlement/money.md",
-          "line": 314
+          "line": 321
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 335
+          "line": 342
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 338
+          "line": 345
         },
         {
           "target": "./intakeCap.md",
-          "line": 339
-        },
-        {
-          "target": "./submissionFeeSettings.md",
-          "line": 339
-        },
-        {
-          "target": "./evaluationOptIn.md",
-          "line": 340
-        },
-        {
-          "target": "../points/seasons.md",
-          "line": 341
-        },
-        {
-          "target": "./closureConsent.md",
           "line": 346
         },
         {
-          "target": "../frontend/projectLinks.md",
-          "line": 352
+          "target": "./submissionFeeSettings.md",
+          "line": 346
+        },
+        {
+          "target": "./evaluationOptIn.md",
+          "line": 347
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 348
         },
         {
           "target": "./closureConsent.md",
-          "line": 354
+          "line": 353
+        },
+        {
+          "target": "../frontend/projectLinks.md",
+          "line": 359
+        },
+        {
+          "target": "./closureConsent.md",
+          "line": 361
         },
         {
           "target": "./projectComposition.md",
-          "line": 382
+          "line": 389
         },
         {
           "target": "../frontend/views.md",
-          "line": 522
+          "line": 529
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 525
+          "line": 532
         },
         {
           "target": "./projectComposition.md",
-          "line": 670
+          "line": 677
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 724
+          "line": 731
         },
         {
           "target": "../security/program.md",
-          "line": 728
+          "line": 735
         },
         {
           "target": "./projectComposition.md",
-          "line": 784
+          "line": 791
         }
       ]
     },
@@ -43193,7 +43193,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "d98fae8a6ecc81637b798fcb6479f3ae78902cb6e7d897be2e6e5a7be0c1fd6e",
+      "sha256": "db0c399d3eaca8873a9a8a7de70ec1903a258d8ad9ffaaea845ec3031bf81cba",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -43202,15 +43202,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 325
+          "line": 329
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 591
+          "line": 595
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 792
+          "line": 796
         }
       ],
       "rules": [
@@ -43257,7 +43257,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 155,
+          "line": 159,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -43268,7 +43268,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 184,
+          "line": 188,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -43281,7 +43281,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
-          "line": 225,
+          "line": 229,
           "definitions": [
             "allowanceReserve",
             "claimCost",
@@ -43298,7 +43298,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged",
-          "line": 276,
+          "line": 280,
           "definitions": [
             "storedLimitBytes",
             "keptDays",
@@ -43314,7 +43314,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 327,
+          "line": 331,
           "definitions": [
             "PullRead",
             "Admission",
@@ -43334,7 +43334,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 416,
+          "line": 420,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -43363,7 +43363,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 518,
+          "line": 522,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -43372,7 +43372,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 553,
+          "line": 557,
           "definitions": [
             "targetOf",
             "parked",
@@ -43389,7 +43389,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 593,
+          "line": 597,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -43423,7 +43423,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 674,
+          "line": 678,
           "definitions": [
             "keyA",
             "keyValues",
@@ -43458,7 +43458,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 798,
+          "line": 802,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -43493,15 +43493,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 343
+          "line": 347
         },
         {
           "target": "./valueInference.md",
-          "line": 348
+          "line": 352
         },
         {
           "target": "./valueInference.md",
-          "line": 358
+          "line": 362
         }
       ]
     },

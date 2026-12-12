@@ -290,8 +290,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const id = tool.id
     const base = manifest(tool)
     try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome, closed_at) VALUES (?, ?, ?, ?, 0, 5, ?)", `actor-${closedId}`, String(closedId), `member-${closedId}`, "2026-11-01T00:00:00.000Z", "2026-11-15T00:00:00.000Z")
-    const closedReferrer = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${closedId}` }, as: steward })
-    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${strangerId}` }, as: steward })
+    const closedReferrer = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${closedId}`, source: "x-sec" }, as: steward })
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${strangerId}`, source: "x-sec" }, as: steward })
+    const arrivals = try area.sql("SELECT project_id, source FROM project_arrivals ORDER BY project_id")
     const first = try area.sql("SELECT revision, status, json_extract(manifest, '$.slopbot') AS slopbot, referrer_github_id FROM projects WHERE id = ?", id)
     const strangerCreate = try area.request("/api/v1/projects", { json: { manifest: manifest(try listed("setup-other", "extra", appendedId)) }, as: stranger })
     const branchless = manifest(try listed("setup-branch", "extra", appendedId))
@@ -335,6 +336,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       closedReferrer: refused(closedReferrer),
       created: [created.status, project(created), setupOf(created)],
       first,
+      arrivals,
       strangerCreate: outcome(strangerCreate),
       unbranched: refused(unbranched),
       invalid: refused(invalid),
@@ -365,6 +367,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       closedReferrer: [422, "invalid_referrer", `@member-${closedId} has closed their slop.cash account, so they cannot be recorded as the referrer. Clear the referral.`],
       created: [201, [1, "paused", "community"], ["retry", "retry_scan", "The scan service is unavailable. Check again later.", null, "paused"]],
       first: [{ revision: 1, status: "paused", slopbot: null, referrer_github_id: String(strangerId) }],
+      arrivals: [{ project_id: id, source: "x-sec" }],
       strangerCreate: [403, "authority_required"],
       unbranched: [422, "invalid_repository", `member-${stewardId}/extra has no branch named release.`],
       invalid: [422, "invalid_manifest", "project.links.repository is not an allowed HTTPS URL"],

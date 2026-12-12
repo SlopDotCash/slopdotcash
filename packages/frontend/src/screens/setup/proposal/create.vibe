@@ -2,6 +2,7 @@
 import type { CallFailure } from "../../../platform/api.vibe"
 import { type EditorAccountChanged, createProject, requireEditorActor } from "../../../flows/projects/api.vibe"
 import { Session } from "../../../session/session.vibe"
+import { arrivalSource } from "../../../platform/arrivalSource.ts"
 
 export const creationUnconfirmed = "Project creation could not be confirmed."
 
@@ -23,7 +24,7 @@ function accessLost(failure: Failure): boolean {
 
 effect function created(setup: NewSetup) {
   try requireEditorActor(setup.actor)
-  const answer = try createProject({ manifest: setup.manifest, referrer: setup.referrer, monthlyAmount: setup.monthlyAmount, bountyAmount: setup.bountyAmount, expectedActor: setup.actor })
+  const answer = try createProject({ manifest: setup.manifest, referrer: setup.referrer, source: arrivalSource(), monthlyAmount: setup.monthlyAmount, bountyAmount: setup.bountyAmount, expectedActor: setup.actor })
   try requireEditorActor(setup.actor)
   return answer
 }

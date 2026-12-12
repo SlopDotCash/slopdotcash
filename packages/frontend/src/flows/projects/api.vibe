@@ -12,6 +12,7 @@ export error EditorAccountChanged { message: string }
 export interface NewProject {
   readonly manifest: unknown
   readonly referrer: string | null
+  readonly source?: string | null
   readonly monthlyAmount: string | null
   readonly bountyAmount?: string | null
   readonly expectedActor: string
@@ -42,6 +43,7 @@ export effect function createProject(project: NewProject) {
   const body = {
     manifest: project.manifest,
     ...(project.referrer === null ? {} : { referrer: project.referrer }),
+    ...(project.source === undefined || project.source === null ? {} : { source: project.source }),
     ...(project.monthlyAmount === null ? {} : { monthlyAmount: project.monthlyAmount }),
     ...(bountyAmount === null ? {} : { bountyAmount }),
   }
