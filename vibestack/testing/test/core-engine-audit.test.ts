@@ -575,3 +575,21 @@ describe("parse, prove, review, and units fixes", () => {
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
   });
 });
+
+describe("memory.ts waiter freshness", () => {
+  it("does not keep room for a waiter last seen in the future", () => {
+    const GB = 1024 ** 3;
+    const scope = "/sys/fs/cgroup/vs.slice/vs-a.scope";
+    const now = 100_000;
+    const lease = (file: string, fields: Partial<LeaseRecord>): LeaseRecord & { file: string } => ({
+      owner: 1, started: "1", boot: "b", key: file, estimate: 2 * GB, cgroup: scope, chain: [1], since: 0, file, ...fields,
+    });
+    const me = { estimate: 2 * GB, chain: [500, 1], since: 10, file: "me" };
+    const running = lease("running", { pid: 7, chain: [7, 1], estimate: 1 * GB, rss: 1 * GB });
+    const levels = [{ dir: scope, limit: 14 * GB, room: me.estimate + marginAt(14 * GB) }];
+    const recent = lease("recent", { since: 5, waiting: true, seen: now, estimate: 8 * GB });
+    expect(admitsNow(me, [running, recent], levels, now)).toBe(false);
+    const future = lease("future", { since: 5, waiting: true, seen: now + 365 * 86_400_000, estimate: 8 * GB });
+    expect(admitsNow(me, [running, future], levels, now)).toBe(true);
+  });
+});
