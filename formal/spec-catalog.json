@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "b540f8c88f7bafe42676120d677f0006c6c6b1e8af2177f0b147978bf94952ca",
+      "sha256": "650b6076550a8e6a185e4a3c162a1b4225a13eb11660e834aa9db7427cf3928c",
       "module": "app",
       "stories": [
         {
@@ -16785,7 +16785,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
+      "sha256": "784f5ea1178063841aae656b0b1b753f27d101c7d6f0f17273743a68ae816fd7",
       "module": "frontend__routes",
       "stories": [
         {
@@ -16855,15 +16855,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 88
+          "line": 90
         },
         {
           "target": "../app/index.md",
-          "line": 105
+          "line": 107
         },
         {
           "target": "./navigation.md",
-          "line": 106
+          "line": 108
         }
       ]
     },

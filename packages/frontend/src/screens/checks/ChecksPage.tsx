@@ -64,7 +64,7 @@ function past(iso: string | null): boolean {
 function Facts({ check }: { check: CheckView }) {
   const due = check.deadlineAt === null ? undefined : deadlineLabel(check.phase);
   return (
-    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
+    <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-1 sm:grid-cols-[max-content_minmax(0,1fr)]">
       <dt className="text-muted-foreground">Fee</dt>
       <dd>{usdc(check.amountMinor)}</dd>
       <dt className="text-muted-foreground">Checker receives ({sharePercent(check.shareBps)})</dt>

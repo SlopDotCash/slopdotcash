@@ -80,7 +80,9 @@ Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`
 prize (`/prizes/new`), alongside the shell-unknown public pages
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`, `/proving-ground`,
 `/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, and the
-terms pages. The
+terms pages. The private human checks page `/checks` is titled "Human checks"
+and has no canonical; a moderator's notice link adds only the check id, which
+the deposit already makes public. The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development

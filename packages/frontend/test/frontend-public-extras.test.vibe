@@ -64,6 +64,10 @@ describe("public extra routes and heads", () => {
       canonical: `${SITE_ORIGIN}/recruiting`,
     })
   })
+  it("recognizes the private /checks page, titled Human checks with no canonical", () => {
+    assert.deepStrictEqual(extraRouteOf("/checks"), { kind: "Checks" })
+    assert.deepStrictEqual(extraRouteHead({ kind: "Checks" }), { title: "Human checks · Slop", canonical: undefined })
+  })
 })
 
 describe("public extra reads", () => {
