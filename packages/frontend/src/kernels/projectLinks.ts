@@ -119,16 +119,17 @@ function sameAddress(family: "evm" | "solana", left: string, right: string): boo
 
 /** @throws {never} */
 function vaultNetwork(project: ChainProject, deployment: VaultDeployment): VaultNetwork[] {
-  if (!isNetworkKey(deployment.network)) return [];
-  const network = NETWORKS[deployment.network];
-  const asset = deployment.asset ?? "";
+  const recorded = deployment.network.trim();
+  if (!isNetworkKey(recorded)) return [];
+  const network = NETWORKS[recorded];
+  const asset = (deployment.asset ?? "").trim();
   const own = project.rewardAsset;
   const native = network.family === "solana" ? { address: SOLANA_NATIVE_ASSET, symbol: "SOL" } : { address: EVM_NATIVE_ASSET, symbol: "ETH" };
   const symbol = asset === ""
     ? ""
     : ((sameAddress(network.family, asset, native.address) ? native.symbol : undefined) ??
       network.assets.find((entry) => sameAddress(network.family, entry.address, asset))?.symbol ??
-      (own !== undefined && own.network === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
+      (own !== undefined && own.network.trim() === network.chain && sameAddress(network.family, own.address.trim(), asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
   return [{ network: network.testnet ? `${CHAIN_NAMES[network.chain]} testnet` : CHAIN_NAMES[network.chain], symbol }];
 }
 
