@@ -215,6 +215,7 @@ interface CachedDep {
 interface DepCacheEntry {
   readonly stamp: string;
   readonly deps: readonly CachedDep[];
+  readonly unresolved: readonly string[];
 }
 
 function extractRelativeSpecifiers(text: string): string[] {
@@ -243,7 +244,18 @@ function createVibeDepTracker() {
       return [];
     }
     const hit = cache.get(filePath);
-    if (hit && hit.stamp === stamp) return hit.deps;
+    if (hit && hit.stamp === stamp) {
+      if (hit.unresolved.length === 0) return hit.deps;
+      const deps = [...hit.deps];
+      const unresolved: string[] = [];
+      for (const spec of hit.unresolved) {
+        const resolved = resolveRelativeImport(filePath, spec);
+        if (resolved) deps.push({ file: resolved, paths: canonicalPaths(resolved) });
+        else unresolved.push(spec);
+      }
+      cache.set(filePath, { stamp, deps, unresolved });
+      return deps;
+    }
     let text: string;
     try {
       text = fs.readFileSync(filePath, "utf8");
