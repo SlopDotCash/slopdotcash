@@ -6850,7 +6850,7 @@
     },
     {
       "path": "spec/contributor/agentKey.md",
-      "sha256": "1f7e0948896d40d71d288ce88fb616d90cd5d3f05d9211ce009ea7e7e976badb",
+      "sha256": "573f46b1c4412fede299dfab9fce81c94a7d98cb9883660a6a054b9eeae5d595",
       "module": "contributor__agentKey",
       "stories": [
         {
