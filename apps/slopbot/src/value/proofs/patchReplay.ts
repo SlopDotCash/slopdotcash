@@ -290,8 +290,13 @@ export function hasSubmittedPostimages(source: string, hunks: Hunk[]): boolean {
     //@ invariant 0 <= i && i <= hunks.length
     //@ decreases hunks.length - i
     const hunk = hunks[i];
+    if (hunk.after.length === 0) {
+      if (hunk.newCount !== 0 || hunk.newStart > starts.length) return false;
+      i = i + 1;
+      continue;
+    }
     const line = hunk.newStart - 1;
-    if (hunk.after.length === 0 || line < 0 || line >= starts.length) return false;
+    if (line < 0 || line >= starts.length) return false;
     const start = starts[line];
     if (start + hunk.after.length > source.length) return false;
     if (source.slice(start, start + hunk.after.length) !== hunk.after) return false;
@@ -364,6 +369,9 @@ export function distinct(values: number[]): boolean {
 /** @throws {never} */
 export function replay(parent: string, original: Hunk[], accepted: Hunk[]): Replayed {
   //@ requires original.length === accepted.length
+  if (parent === "" && original.length === 1 && accepted.length === 1 && original[0].before === "" && original[0].oldStart === 0 && original[0].oldCount === 0) {
+    return { ok: true, text: original[0].after };
+  }
   let cursor = 0;
   let output = "";
   let i = 0;
