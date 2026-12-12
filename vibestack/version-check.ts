@@ -136,17 +136,31 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-function readWorkspaceCatalogVibestack(root: string): string | undefined {
+function readWorkspaceCatalogVibestack(root: string, name?: string): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
     const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
+    let inCatalogs = false;
     let inCatalog = false;
+    let catalogIndent = -1;
     for (const raw of lines) {
       const line = raw.replace(/\s+#.*$/, "");
       if (/^[^\s#]/.test(line)) {
-        inCatalog = /^catalog:\s*$/.test(line);
+        inCatalogs = name !== undefined && /^catalogs:\s*$/.test(line);
+        inCatalog = name === undefined && /^catalog:\s*$/.test(line);
+        catalogIndent = -1;
         continue;
+      }
+      if (inCatalogs) {
+        const indent = line.length - line.trimStart().length;
+        const header = /^\s+["']?([A-Za-z0-9._-]+)["']?:\s*$/.exec(line);
+        if (header && (catalogIndent === -1 || indent <= catalogIndent)) {
+          catalogIndent = indent;
+          inCatalog = header[1] === name;
+          continue;
+        }
+        if (!inCatalog || indent <= catalogIndent) continue;
       }
       if (!inCatalog) continue;
       const match = /^\s+["']?vibestack["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
@@ -167,6 +181,12 @@ function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown
       if (typeof value === "string" && value.trim()) {
         const trimmed = value.trim();
         if (trimmed === "catalog:") return readWorkspaceCatalogVibestack(root) ?? trimmed;
+        const named = /^catalog:([A-Za-z0-9._-]+)$/.exec(trimmed);
+        if (named?.[1]) {
+          return readWorkspaceCatalogVibestack(root, named[1])
+            ?? (named[1] === "default" ? readWorkspaceCatalogVibestack(root) : undefined)
+            ?? trimmed;
+        }
         return trimmed;
       }
     }
