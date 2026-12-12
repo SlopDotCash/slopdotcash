@@ -71,7 +71,12 @@ const pairHash = (left: Bytes32, right: Bytes32) => keccak256(`0x01${left.slice(
 /** @throws {RangeError} */
 export function allocationRoot(entries: ReadonlyArray<MonthlyEntry>): Bytes32 {
   if (entries.length === 0) throw new RangeError("Empty monthly allocation");
-  let level = entries.map(monthlyLeaf);
+  const sources = new Set<Bytes32>();
+  let level = entries.map((entry) => {
+    if (sources.has(entry.sourceDigest)) throw new RangeError("Repeated monthly source");
+    sources.add(entry.sourceDigest);
+    return monthlyLeaf(entry);
+  });
   while (level.length > 1) level = Array.from({ length: Math.ceil(level.length / 2) }, (_, i) => (2 * i + 1 < level.length ? pairHash(level[2 * i], level[2 * i + 1]) : level[2 * i]));
   return level[0];
 }
