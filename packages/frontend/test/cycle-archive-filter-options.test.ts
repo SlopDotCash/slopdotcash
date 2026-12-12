@@ -27,7 +27,6 @@ describe("cycle archive filter options", () => {
     ]);
     const names: Record<string, string> = { alpha: "Zeta Project", beta: "Alpha Project", zeta: "Mid Project" };
     const view = archiveView(cycles, { projectFilter: "", monthFilter: "", stateFilter: "" }, (projectId) => names[projectId] ?? projectId);
-    // Shown labels: Alpha/Mid/Zeta Project; states Approved (payment-ready), Held (wound-up), Paid.
     expect(view.options.project).toEqual(["beta", "zeta", "alpha"]);
     expect(view.options.state).toEqual(["payment-ready", "wound-up", "paid"]);
   });
