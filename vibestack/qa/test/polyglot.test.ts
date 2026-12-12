@@ -94,6 +94,28 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("keeps entity and character references inside JUnit CDATA literal", () => {
+    const xml = `<testsuites><testsuite name="gradle">
+    <testcase classname="HtmlTest" name="escapes" time="0.1">
+      <failure message="expected &amp;lt;div&amp;gt;"><![CDATA[expected: &lt;div&gt; but was: &amp;lt;span&amp;gt; &#65; &#x42; &quot;q&quot; &apos;a&apos;]]></failure>
+    </testcase>
+    <testcase classname="HtmlTest" name="mixed" time="0.1">
+      <error message="x">outside &amp; <![CDATA[inside &amp;]]> tail &lt;</error>
+    </testcase>
+    <testcase classname="HtmlTest" name="split" time="0.1">
+      <failure message="y"><![CDATA[a]]]]><![CDATA[>b &amp;]]></failure>
+    </testcase>
+  </testsuite></testsuites>`;
+
+    const cases = parseJunitXml(xml);
+    expect(cases).toHaveLength(3);
+    expect(cases[0]!.failureMessages[0]).toBe(
+      "expected &lt;div&gt;\nexpected: &lt;div&gt; but was: &amp;lt;span&amp;gt; &#65; &#x42; &quot;q&quot; &apos;a&apos;",
+    );
+    expect(cases[1]!.failureMessages[0]).toBe("x\noutside & inside &amp; tail <");
+    expect(cases[2]!.failureMessages[0]).toBe("y\na]]>b &amp;");
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),

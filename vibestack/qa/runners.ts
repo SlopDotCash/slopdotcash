@@ -217,8 +217,20 @@ function ownerRelativePath(relFile: string, ownerRelPrefix: string): string {
 }
 
 function decodeXmlEntities(text: string): string {
+  let out = "";
+  let rest = text;
+  for (;;) {
+    const start = rest.indexOf("<![CDATA[");
+    if (start < 0) return out + decodeXmlEntityRefs(rest);
+    const end = rest.indexOf("]]>", start + "<![CDATA[".length);
+    if (end < 0) return out + decodeXmlEntityRefs(rest);
+    out += decodeXmlEntityRefs(rest.slice(0, start)) + rest.slice(start + "<![CDATA[".length, end);
+    rest = rest.slice(end + "]]>".length);
+  }
+}
+
+function decodeXmlEntityRefs(text: string): string {
   return text
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
       const code = Number.parseInt(hex, 16);
       return Number.isFinite(code) ? String.fromCodePoint(code) : "";
