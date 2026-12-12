@@ -45,12 +45,14 @@ function type2Tx({
   r,
   s = 1n,
   rawPriorityItem,
+  accessList = encList([]),
 }: {
   priorityFee: bigint;
   maxFee: bigint;
   r: bigint;
   s?: bigint;
   rawPriorityItem?: Uint8Array;
+  accessList?: Uint8Array;
 }): string {
   const body = encList([
     encBytes(intBytes(8453n)),
@@ -61,7 +63,7 @@ function type2Tx({
     encBytes(new Uint8Array(20).fill(0x11)),
     encBytes(intBytes(0n)),
     encBytes(new Uint8Array(0)),
-    encList([]),
+    accessList,
     encBytes(intBytes(0n)),
     encBytes(intBytes(r)),
     encBytes(intBytes(s)),
@@ -88,6 +90,14 @@ describe("decodeSignedEvm secp256k1 and EIP-1559 bounds", () => {
   it("rejects EIP-1559 transactions where maxPriorityFeePerGas exceeds maxFeePerGas", () => {
     const res = decodeSignedEvm(type2Tx({ priorityFee: 10n, maxFee: 2n, r: 1n }));
     expect(res.kind).toBe("malformed");
+  });
+
+  it("refuses a deeply nested RLP access list as malformed instead of overflowing the stack", () => {
+    let nested = encList([]);
+    for (let depth = 0; depth < 100; depth += 1) nested = encList([nested]);
+    expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList: nested })).kind).toBe("malformed");
+    const entry = encList([encList([encBytes(new Uint8Array(20).fill(0x22)), encList([encBytes(new Uint8Array(32).fill(0x33))])])]);
+    expect(decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, accessList: entry })).kind).toBe("decoded");
   });
 
   it("rejects EIP-1559 transactions with a non-canonical maxPriorityFeePerGas item", () => {
