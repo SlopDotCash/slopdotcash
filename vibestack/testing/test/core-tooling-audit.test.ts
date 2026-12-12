@@ -685,7 +685,7 @@ describe("vite.ts HMR guard failure flag (run265)", () => {
     guard.configureServer({ environments: { client: { moduleGraph: graph } } });
     const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
     await expect(load.call({}, entry)).rejects.toThrow("compile failed");
-    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    const hotUpdate = vibePlugin.hotUpdate as unknown as (this: unknown, ctx: unknown) => Promise<unknown>;
     await hotUpdate.call(
       { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } },
       { file: helper, modules: [helperMod], server: { ws: { send: () => undefined } } },
