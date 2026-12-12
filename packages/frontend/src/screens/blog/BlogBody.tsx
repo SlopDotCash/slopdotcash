@@ -71,6 +71,16 @@ export function VideoPlayer({ media, poster, label }: { media: Pick<BlogMedia, "
   );
 }
 
+function keyed<T>(values: ReadonlyArray<T>, name: (value: T) => string) {
+  const seen = new Map<string, number>();
+  return values.map((value) => {
+    const base = name(value);
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { key: `${count}:${base}`, value };
+  });
+}
+
 function Block({ block }: { block: BlogBlock }) {
   switch (block.kind) {
     case "paragraph":
@@ -90,9 +100,9 @@ function Block({ block }: { block: BlogBlock }) {
         </h3>
       );
     case "list": {
-      const items = block.items.map((item, index) => (
-        <li key={index}>
-          <Inline text={item} />
+      const items = keyed(block.items, (item) => item).map(({ key, value }) => (
+        <li key={key}>
+          <Inline text={value} />
         </li>
       ));
       return block.ordered ? <ol className="ml-6 list-decimal space-y-1">{items}</ol> : <ul className="ml-6 list-disc space-y-1">{items}</ul>;
@@ -146,9 +156,9 @@ function Block({ block }: { block: BlogBlock }) {
 export function BlogBody({ body }: { body: ReadonlyArray<BlogBlock> }) {
   return (
     <div className="flex flex-col gap-5 text-foreground">
-      {body.map((block, index) => (
-        <Fragment key={index}>
-          <Block block={block} />
+      {keyed(body, (block) => JSON.stringify(block)).map(({ key, value }) => (
+        <Fragment key={key}>
+          <Block block={value} />
         </Fragment>
       ))}
     </div>
