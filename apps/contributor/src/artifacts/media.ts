@@ -325,7 +325,8 @@ function isoChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArr
 }
 
 function isoChild(boxes: ReadonlyArray<IsoBox> | null, type: string): IsoBox | null {
-  return boxes?.find((box) => box.type === type) ?? null;
+  const found = boxes?.filter((box) => box.type === type) ?? [];
+  return found.length === 1 ? (found[0] ?? null) : null;
 }
 
 function isoAvailableChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<IsoBox> | null {

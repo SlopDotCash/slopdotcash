@@ -485,15 +485,21 @@ export function isoChild(list: IsoList, tag: number): IsoBox {
   //@ ensures \result.ok ==> \result.tag == tag
   //@ ensures \result.payloadStart >= 0
   if (!list.ok) return missingBox(0);
+  let found = missingBox(0);
   let i = 0;
   while (i < list.boxes.length) {
     //@ invariant 0 <= i && i <= list.boxes.length
+    //@ invariant found.payloadStart >= 0
+    //@ invariant found.ok ==> found.tag == tag
     //@ decreases list.boxes.length - i
     const box = list.boxes[i];
-    if (box.ok && box.tag === tag) return box;
+    if (box.ok && box.tag === tag) {
+      if (found.ok) return missingBox(0);
+      found = box;
+    }
     i = i + 1;
   }
-  return missingBox(0);
+  return found;
 }
 
 function oneOf(values: number[], value: number): boolean {
