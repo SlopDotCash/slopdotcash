@@ -692,3 +692,49 @@ describe("vite.ts HMR guard custom-query loads (run265)", () => {
     expect(result).toBeUndefined();
   });
 });
+
+describe("vite.ts HMR guard custom-query failure flag (run266)", () => {
+  it("a failing custom-query load does not set the failure flag; a failing plain load does", async () => {
+    const dir = makeTempDir("vibestack-vite-custom-fail-");
+    const entry = path.join(dir, "entry.vibe");
+    const helper = path.join(dir, "helper.ts");
+    const unrelated = path.join(dir, "unrelated.ts");
+    fs.writeFileSync(entry, 'import { h } from "./helper.ts";\nexport const e = h;\n');
+    fs.writeFileSync(helper, "export const h = 1;\n");
+    fs.writeFileSync(unrelated, "export const u = 1;\n");
+    const entryMod = { file: entry, id: entry, importers: [] as unknown[] };
+    const unrelatedMod = { file: unrelated, id: unrelated, importers: [] as unknown[] };
+    const graph = { idToModuleMap: new Map([[entry, entryMod]]) };
+    let failPlain = false;
+    let hotCalls = 0;
+    const vibePlugin = {
+      name: "vibelang",
+      load: (id: string) => {
+        if (id.includes("?custom")) throw new Error("custom boom");
+        if (failPlain) throw new Error("plain boom");
+        return "export const e = 1;\n";
+      },
+      hotUpdate: () => { hotCalls++; return [entryMod]; },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({ environments: { client: { moduleGraph: graph } } });
+    const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
+    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    const ctx = { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } };
+    const unrelatedCtx = { file: unrelated, modules: [unrelatedMod], server: { ws: { send: () => undefined } } };
+    await load.call({}, entry);
+    await expect(load.call({}, `${entry}?custom=1`)).rejects.toThrow("custom boom");
+    // Unrelated file: only relevant if the failure flag was set.
+    expect(await hotUpdate.call(ctx, unrelatedCtx)).toBeUndefined();
+    expect(hotCalls).toBe(0);
+    failPlain = true;
+    await expect(load.call({}, entry)).rejects.toThrow("plain boom");
+    failPlain = false;
+    await hotUpdate.call(ctx, unrelatedCtx);
+    expect(hotCalls).toBe(1);
+  });
+});

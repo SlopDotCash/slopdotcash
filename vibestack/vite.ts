@@ -486,6 +486,7 @@ export function vibelangHmrGuard(options: VibelangHmrGuardOptions = {}): Plugin 
         ) {
           const cleaned = cleanId(id);
           const isVibe = isVibeFile(cleaned);
+          const plain = isVibe && !hasCustomVibeQuery(id);
           const key = isVibe ? vibeCacheKey(cleaned) : "";
           const env = getEnvState(this?.environment?.name);
           const revAtStart = env.compileRev;
@@ -500,7 +501,7 @@ export function vibelangHmrGuard(options: VibelangHmrGuardOptions = {}): Plugin 
           }
           try {
             const result = await origLoad.call(this, id);
-            if (isVibe && revAtStart === env.compileRev) {
+            if (plain && revAtStart === env.compileRev) {
               const code = typeof result === "string" ? result : result?.code;
               if (typeof code === "string") {
                 env.compiledCode.set(key, code);
