@@ -172,10 +172,10 @@ export function aggregateModels(lbInput: unknown) {
     const isPr = e.category === "merged-pull-request";
     const sourceId = asString(asRecord(e.source)?.id);
     const actorId = asString(asRecord(e.actor)?.id);
-    if (isPr) mergedIds.add(sourceId);
+    if (isPr && sourceId !== "") mergedIds.add(sourceId);
     else if (e.category === "substantive-review") acceptedReviews += 1;
-    else continue;
-    const own = ((isPr ? byArtifact : bySource).get(sourceId) ?? []).filter(
+    else if (!isPr) continue;
+    const own = (sourceId === "" ? [] : (isPr ? byArtifact : bySource).get(sourceId) ?? []).filter(
       (a) => asRecord(a.actor)?.id === actorId,
     );
     const keys = [...new Set(own.map((a) => keyOf.get(a)))].filter(
@@ -254,7 +254,8 @@ export function aggregateLeaderboard(lbInput: unknown) {
     const category = asString(e.category);
     if (category === "trace-doubling") continue;
     if (category === "merged-pull-request") {
-      merged.add(asString(asRecord(e.source)?.id));
+      const sourceId = asString(asRecord(e.source)?.id);
+      if (sourceId !== "") merged.add(sourceId);
       continue;
     }
     cats[category] = (cats[category] ?? 0) + 1;
