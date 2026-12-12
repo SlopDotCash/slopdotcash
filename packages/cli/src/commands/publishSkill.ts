@@ -105,6 +105,7 @@ const DISCOVERY_INDEX_URL = `${PUBLIC_SITE_ORIGIN}/.well-known/agent-skills/inde
 const MAX_SKILL_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 const MAX_SKILL_FILE_BYTES = 1024 * 1024;
+const MAX_REGISTRY_RESPONSE_BYTES = 1024 * 1024;
 const ALLOWED_FRONTMATTER_KEYS: ReadonlySet<string> = new Set(["name", "description", "license", "allowed-tools", "metadata"]);
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/u;
 const ENV_NAME_PATTERN = /^[A-Z][A-Z0-9_]*$/u;
@@ -535,6 +536,47 @@ function writePackages(outDir: string, skills: readonly ValidatedSkill[]): reado
   return written.sort();
 }
 
+async function readRegistryResponseText(
+  response: Response,
+): Promise<{ readonly text: string; readonly truncated: boolean }> {
+  const body = response.body;
+  if (body === null) {
+    const text = await response.text();
+    return Buffer.byteLength(text, "utf8") > MAX_REGISTRY_RESPONSE_BYTES
+      ? { text: text.slice(0, 500), truncated: true }
+      : { text, truncated: false };
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  let truncated = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (totalBytes + value.byteLength > MAX_REGISTRY_RESPONSE_BYTES) {
+        const keep = MAX_REGISTRY_RESPONSE_BYTES - totalBytes;
+        if (keep > 0) chunks.push(value.subarray(0, keep));
+        totalBytes = MAX_REGISTRY_RESPONSE_BYTES;
+        truncated = true;
+        await reader.cancel().catch(() => undefined);
+        break;
+      }
+      totalBytes += value.byteLength;
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder("utf-8").decode(joined), truncated };
+}
+
 async function submitSkill(
   registry: ResolvedRegistry,
   skill: ValidatedSkill,
@@ -553,12 +595,16 @@ async function submitSkill(
     },
     body: JSON.stringify(payload),
   });
-  const text = await response.text();
+  const { text, truncated } = await readRegistryResponseText(response);
   let parsed: unknown;
-  try {
-    parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
-  } catch {
-    parsed = text.slice(0, 500);
+  if (truncated) {
+    parsed = { truncated: true, preview: text.slice(0, 500) };
+  } else {
+    try {
+      parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+    } catch {
+      parsed = text.slice(0, 500);
+    }
   }
   const receipt: PublishReceipt = {
     name: skill.name,
