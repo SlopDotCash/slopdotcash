@@ -19,8 +19,17 @@ export function referencedPath(reference: string): string {
   const path = trimmed
     .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
     .replace(/#L\d+(?:-L?\d+)?$/u, "")
-    .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
-  return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
+    .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "")
+    .replaceAll("\\", "/");
+  const rooted = path.startsWith("/slop-scan/");
+  const relative = rooted ? path : path.replace(/^(?:\.\/|\/)+/u, "");
+  const segments: string[] = [];
+  for (const segment of relative.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === ".." && segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `${rooted ? "/" : ""}${segments.join("/")}`;
 }
 
 function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
