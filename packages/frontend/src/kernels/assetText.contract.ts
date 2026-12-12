@@ -87,10 +87,13 @@ export const knownAssetsKeepTheirKind = vectors<PaymentAsset, AssetTicker | unde
   [{ network: "robinhood-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, { kind: "token", symbol: "SLOP" }],
   [{ network: "base-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, undefined],
   [{ network: "robinhood-mainnet", assetAddress: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", assetDecimals: 18 }, { kind: "native", symbol: "ETH" }],
+  [{ network: " base-mainnet ", assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 }, { kind: "stablecoin", symbol: "USDC" }],
 ], knownAsset);
 
 export const networksShowTheirRecordedLabel = vectors<string, string>([
   ["base-mainnet", "Base"],
+  [" base-mainnet ", "Base"],
+  ["\tsolana-mainnet\n", "Solana"],
   ["base-sepolia", "Base Sepolia (test)"],
   ["robinhood-testnet", "Robinhood Chain Testnet (test)"],
   ["anvil", "Local EVM test"],
