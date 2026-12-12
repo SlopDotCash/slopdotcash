@@ -16,6 +16,9 @@ export const aBlankTransactionIdIsNotExactFinality = vectors<PaidPayment, readon
   [paid(""), [false, true]],
   [paid("   "), [false, true]],
   [paid("\t\n"), [false, true]],
+  [paid("\u200b"), [false, true]],
+  [paid("\u2060"), [false, true]],
+  [paid(" \u200b "), [false, true]],
   [paid(null), [false, true]],
 ], (payment) => {
   const facts = paymentFacts(payment);
