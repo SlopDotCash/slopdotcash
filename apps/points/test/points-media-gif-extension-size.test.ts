@@ -10,10 +10,10 @@ function gif(extension: ReadonlyArray<number>): Uint8Array {
 
 describe('GIF extension blocks (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
   it("requires the fixed first block size each known extension label declares", () => {
-    expect(mediaOf(gif([0x21, 0xf9, 4, 0, 10, 0, 0, 0]), true )).kind).toBe(imageKind);
-    expect(mediaOf(gif([0x21, 0xff, 11, ...new Array(11).fill(0x41), 0]), true )).kind).toBe(imageKind);
-    expect(mediaOf(gif([0x21, 0xf9, 0]), true )).kind).toBe(noKind);
-    expect(mediaOf(gif([0x21, 0xff, 3, 0x41, 0x42, 0x43, 0]), true )).kind).toBe(noKind);
-    expect(mediaOf(gif([0x21, 0x01, 4, 0, 0, 0, 0, 0]), true )).kind).toBe(noKind);
+    expect(mediaOf(gif([0x21, 0xf9, 4, 0, 10, 0, 0, 0]), true).kind).toBe(imageKind);
+    expect(mediaOf(gif([0x21, 0xff, 11, ...new Array(11).fill(0x41), 0]), true).kind).toBe(imageKind);
+    expect(mediaOf(gif([0x21, 0xf9, 0]), true).kind).toBe(noKind);
+    expect(mediaOf(gif([0x21, 0xff, 3, 0x41, 0x42, 0x43, 0]), true).kind).toBe(noKind);
+    expect(mediaOf(gif([0x21, 0x01, 4, 0, 0, 0, 0, 0]), true).kind).toBe(noKind);
   });
 });
