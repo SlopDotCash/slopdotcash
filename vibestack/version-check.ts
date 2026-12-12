@@ -243,8 +243,11 @@ export function readVersionCache(cacheFile = defaultVersionCachePath()): Version
   const parsed = readJsonRecord(cacheFile);
   if (!parsed) return undefined;
   const latest = typeof parsed.latest === "string" ? parseSemver(parsed.latest)?.raw : undefined;
-  const checkedAt = typeof parsed.checkedAt === "number" && Number.isFinite(parsed.checkedAt) ? parsed.checkedAt : undefined;
-  const failedAt = typeof parsed.failedAt === "number" && Number.isFinite(parsed.failedAt) ? parsed.failedAt : undefined;
+  // A future timestamp (clock skew, restored cache, hand-edited file) has negative age and
+  // would count as fresh until that future time plus the TTL, suppressing refresh for years.
+  const now = Date.now();
+  const checkedAt = typeof parsed.checkedAt === "number" && Number.isFinite(parsed.checkedAt) && parsed.checkedAt <= now ? parsed.checkedAt : undefined;
+  const failedAt = typeof parsed.failedAt === "number" && Number.isFinite(parsed.failedAt) && parsed.failedAt <= now ? parsed.failedAt : undefined;
   if (!latest && checkedAt === undefined && failedAt === undefined) return undefined;
   return {
     ...(latest ? { latest } : {}),
@@ -360,10 +363,10 @@ export function resolveLatestVersionSync(options: ResolveLatestVersionOptions = 
   const now = options.now ?? Date.now();
   const cached = readVersionCache(cacheFile);
 
-  if (cached?.latest && cached.checkedAt !== undefined && now - cached.checkedAt < POSITIVE_TTL_MS) {
+  if (cached?.latest && cached.checkedAt !== undefined && now - cached.checkedAt >= 0 && now - cached.checkedAt < POSITIVE_TTL_MS) {
     return cached.latest;
   }
-  if (cached?.failedAt !== undefined && now - cached.failedAt < NEGATIVE_TTL_MS) {
+  if (cached?.failedAt !== undefined && now - cached.failedAt >= 0 && now - cached.failedAt < NEGATIVE_TTL_MS) {
     return cached.latest;
   }
   if (options.allowNetwork === false) {
