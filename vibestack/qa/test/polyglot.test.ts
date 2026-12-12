@@ -95,11 +95,13 @@ describe("qa/runners parsers and selection", () => {
   });
 
   it("parses JUnit XML attribute values containing a literal > and CDATA naming close tags", () => {
-    const xml = `<testsuites><testsuite name="s" tests="5">
+    const xml = `<testsuites><testsuite name="s" tests="6">
+      <!-- <testcase classname="mod" name="old" /> -->
       <testcase classname="mod" name="test_cmp[2>1]" time="0.1" />
       <testcase classname='a>b' name='test_single[3>2]' time='0.2' />
       <testcase classname="mod" name="test_fail" time="0.3"><failure message="assert 3 > 2 failed">stack</failure></testcase>
       <testcase classname="mod" name="test_out" time="0.4"><system-out><![CDATA[</testcase><failure message="fake"/>]]></system-out></testcase>
+      <testcase classname="mod" name="test_commented" time="0.45"><!-- <failure message="fake"/> </testcase> --></testcase>
       <testcase classname="mod" name="test_after" time="0.5" />
     </testsuite></testsuites>`;
 
@@ -109,6 +111,7 @@ describe("qa/runners parsers and selection", () => {
       ["a>b", "test_single[3>2]", "passed", 200],
       ["mod", "test_fail", "failed", 300],
       ["mod", "test_out", "passed", 400],
+      ["mod", "test_commented", "passed", 450],
       ["mod", "test_after", "passed", 500],
     ]);
     expect(cases[2]!.failureMessages).toEqual(["assert 3 > 2 failed\nstack"]);
