@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { checkPolyglotToolchainExtras, checkTargetToolchains, doctor, installPolyglotToolchains, projectNeedsChromium } from "../../doctor.ts";
 import { parseAppDirResponse, planWebDevice, renderTerminalQr, runWebDevice } from "../../device-web.ts";
-import { planPackage, runPackage } from "../../package.ts";
+import { planPackage, runPackage, runPackageCommand } from "../../package.ts";
 import { parseInitArgs } from "../../pipeline.ts";
 import { detectTargetPresets } from "../../remote/presets.ts";
 import {
@@ -779,6 +779,11 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     });
     expect(liveEvery.ok).toBe(true);
     expect(liveEvery.steps.map((s) => s.step.target)).toEqual(["everything-dev", "everything-dev", "docker"]);
+
+    expect(await runPackageCommand(["--owner", "typo", everyDir])).toBe(2);
+    expect(await runPackageCommand(["--target", "rustt", everyDir])).toBe(2);
+    expect(await runPackageCommand(["--dry-run", "--target", "docker", everyDir])).toBe(0);
+    expect(await runPackageCommand([makeTempDir("vs-pkg-empty-")])).toBe(0);
 
     const helpRes = await runSpecCli(["--help"], hybridDir);
     expect(helpRes.stdout).toContain("package");
