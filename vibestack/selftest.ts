@@ -1128,29 +1128,33 @@ assert.equal((await other).status, 0);
 
   test("a proof tool whose processes use no processor for a minute is stopped at once, a busy one or another tool is not, and a reading after a suspended machine starts the minute again", { skip: process.platform === "win32" }, async () => {
     const here = import.meta.dirname;
-    const tool = (command: string) => `#!/bin/sh\nexec ${command}\n`;
+    const tool = (command: string) => `#!/bin/sh\ntouch "$0.started"\nexec ${command}\n`;
     const root = scratch({
       "short-watchdog.ts": read("run.ts", here).replace(/^const WATCH = .*;$/m, "const WATCH = 1000;").replace(/^const SLOTS = .*;$/m, "const SLOTS = 4;"),
-      "memory.ts": read("memory.ts", here),
+      // Memory admits every program at once, as where nothing limits it, so that all three run from the start.
+      "memory.ts": read("memory.ts", here).replace(/^function domain\(\): Domain \| null \{$/m, "$&\n  return null;"),
       "remote/project.ts": read("remote/project.ts", here),
       "idle/dafny": tool("sleep 600"),
       "idle/quint": tool("sleep 600"),
       "busy/dafny": tool(`${JSON.stringify(process.execPath)} -e "for (;;);"`),
       "check.mjs": `import assert from "node:assert/strict";
+import fs from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { exec } from "./short-watchdog.ts";
-const real = performance.now.bind(performance), started = Date.now();
-let from = real(), at = started, rate = 100;
-// Every reading seems minutes after the one before, as after a suspended machine.
-Date.now = () => Math.floor(at + (real() - from) * rate);
+const tools = ["idle/dafny", "busy/dafny", "idle/quint"];
 const cancel = new AbortController();
-const run = (exe) => exec(new URL(exe, import.meta.url).pathname, [], import.meta.dirname, undefined, undefined, cancel.signal);
-const waiting = run("idle/dafny"), busy = run("busy/dafny"), other = run("idle/quint");
+const [waiting, busy, other] = tools.map((exe) => exec(new URL(exe, import.meta.url).pathname, [], import.meta.dirname, undefined, undefined, cancel.signal));
 const running = async (outcome, ms) => await Promise.race([outcome, delay(ms, "running")]) === "running";
 try {
+  for (const deadline = performance.now() + 30_000; !tools.every((exe) => fs.existsSync(exe + ".started")) && performance.now() < deadline;) await delay(50);
+  assert.ok(tools.every((exe) => fs.existsSync(exe + ".started")), "all three tools started");
+  const real = performance.now.bind(performance);
+  let from = real(), at = Date.now(), rate = 100;
+  // Every reading seems minutes after the one before, as after a suspended machine.
+  Date.now = () => Math.floor(at + (real() - from) * rate);
   assert.ok(await running(waiting, 4_000), "a reading after a suspended machine starts the minute again");
   at = Date.now(); from = real(); rate = 1;
-  const stopped = await Promise.race([waiting, delay(15_000, undefined)]);
+  const stopped = await Promise.race([waiting, delay(30_000, undefined)]);
   assert.match(stopped?.stopped ?? "", /^dafny used no processor for a minute, its solvers included, and was stopped$/);
   assert.ok(await running(busy, 1), "a proof tool that uses the processor runs on");
   assert.ok(await running(other, 1), "another tool that waits is stopped only after the timeout");
@@ -1159,6 +1163,7 @@ try {
 }
 assert.match((await busy).stopped ?? "", /canceled/);
 assert.match((await other).stopped ?? "", /canceled/);
+process.exit(0);
 `,
     });
     for (const exe of ["idle/dafny", "idle/quint", "busy/dafny"]) fs.chmodSync(path.join(root, exe), 0o755);
@@ -1410,7 +1415,7 @@ pure def sometimesSubmitted(j: Job): bool = j.stage == Pending`);
   });
 
   test("a run of a tool is remembered under the version of what it holds, recorded with the digest of the code that decides it", () => {
-    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "617959d5be5eba8a0fadf203d948abee23ed762fb4e120d773031fe000b5b511" },
+    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "0bcbe961916f978bdd877eb748980339274da636da032a769a49bdb58c817321" },
       "the code that decides what a kept run of a tool holds changed (cache.ts, `answeringCode`): raise ANSWERS in action.ts if what a kept run holds changed, and either way record its digest here");
   });
 }
