@@ -12,6 +12,13 @@ export interface ConditionalGitHub {
   readonly reads: ReadonlyArray<ConditionalRead>;
 }
 
+function etagMatches(sentTag: string, etag: string): boolean {
+  return sentTag
+    .split(",")
+    .map((candidate) => candidate.trim())
+    .some((candidate) => candidate === "*" || candidate.replace(/^W\//u, "") === etag);
+}
+
 /** @throws {never} */
 export function conditionalGitHub(fetch: typeof globalThis.fetch, lastModified: string): ConditionalGitHub {
   const reads: ConditionalRead[] = [];
@@ -33,7 +40,9 @@ export function conditionalGitHub(fetch: typeof globalThis.fetch, lastModified: 
       const body = await answer.arrayBuffer();
       const content = createHash("sha256").update(new Uint8Array(body)).digest("hex");
       const etag = `"${createHash("sha256").update(`${request.headers.get("authorization") ?? ""}\n${request.url}\n${content}`).digest("hex")}"`;
-      const unchanged = sentTag === etag || (sentTag === null && sentDate === lastModified && (served.get(page) ?? content) === content);
+      const unchanged =
+        (sentTag !== null && etagMatches(sentTag, etag)) ||
+        (sentTag === null && sentDate === lastModified && (served.get(page) ?? content) === content);
       served.set(page, content);
       reads.push({ page, status: unchanged ? 304 : 200, validator });
       if (unchanged) return new Response(null, { status: 304, headers: { etag, "last-modified": lastModified } });
