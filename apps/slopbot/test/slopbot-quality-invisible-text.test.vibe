@@ -1,0 +1,13 @@
+// spec/slopbot/closureActivation.md, "An objective-quality receipt counts only when signed by the configured verifier key under the approved profile, bound to the exact subject and unexpired"
+import { assert, describe, it } from "@effect/vitest"
+import { qualityText } from "../src/activation/quality.vibe"
+
+describe("objective quality receipt text", () => {
+  it("invisible characters are not receipt evidence text", () => {
+    assert.strictEqual(qualityText("\u200b".repeat(8)), false)
+    assert.strictEqual(qualityText("\u202e".repeat(8)), false)
+    assert.strictEqual(qualityText("\u2800".repeat(8)), false)
+    assert.strictEqual(qualityText("run the tests"), true)
+    assert.strictEqual(qualityText("short"), false)
+  })
+})

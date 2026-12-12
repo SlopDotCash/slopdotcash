@@ -40,8 +40,8 @@ function record(value: unknown): Fields | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : undefined
 }
 
-function text(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length >= 8
+export function qualityText(value: unknown): value is string {
+  return typeof value === "string" && value.replace(/[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu, "").trim().length >= 8
 }
 
 function digest(value: unknown): value is string {
@@ -103,7 +103,7 @@ effect function artifact(repositoryId: number, path: string, ref: string) {
 effect function removedBehavior(context: ReviewContext, subject: QualitySubject, proof: Fields) {
   const path = proof.path
   const removed = proof.removedLines
-  if (!safePath(path) || !text(proof.requiredBehavior) || !text(removed) || proof.scopeChangeApproved !== false || proof.behaviorAbsent !== true || !digest(proof.baselineSha256)) return undefined
+  if (!safePath(path) || !qualityText(proof.requiredBehavior) || !qualityText(removed) || proof.scopeChangeApproved !== false || proof.behaviorAbsent !== true || !digest(proof.baselineSha256)) return undefined
   const baseline = try artifact(context.repository.id, path, subject.baseSha)
   if (baseline.kind !== "file" || (try sha256Hex(baseline.text)) !== proof.baselineSha256 || !baseline.text.includes(removed)) return undefined
   const candidate = try artifact(context.repository.id, path, subject.headSha)
@@ -115,7 +115,7 @@ effect function removedBehavior(context: ReviewContext, subject: QualitySubject,
 function reproducedRegression(context: ReviewContext, subject: QualitySubject, proof: Fields): Proven {
   const baseline = record(proof.baseline)
   const candidate = record(proof.candidate)
-  if (!text(proof.command) || !digest(proof.environmentSha256) || !digest(proof.harnessSha256) || proof.workflowUnchanged !== true || proof.patchCaused !== true || proof.externalFailure !== false) return undefined
+  if (!qualityText(proof.command) || !digest(proof.environmentSha256) || !digest(proof.harnessSha256) || proof.workflowUnchanged !== true || proof.patchCaused !== true || proof.externalFailure !== false) return undefined
   if (baseline === undefined || candidate === undefined) return undefined
   const exit = candidate.exitCode
   const matched = baseline.sourceSha === subject.baseSha && candidate.sourceSha === subject.headSha && baseline.exitCode === 0 &&
@@ -144,7 +144,7 @@ function pointed(document: unknown, pointer: string) {
 
 effect function contradictedClaim(context: ReviewContext, evidence: unknown, proof: Fields) {
   const { claim, path, commit, pointer } = proof
-  if (!text(claim) || !context.itemText.includes(claim) || claim !== evidence || !safePath(path) || !commitSha(commit) || !digest(proof.sha256)) return undefined
+  if (!qualityText(claim) || !context.itemText.includes(claim) || claim !== evidence || !safePath(path) || !commitSha(commit) || !digest(proof.sha256)) return undefined
   if (typeof pointer !== "string" || !pointer.startsWith("/") || !scalar(proof.claimed) || !scalar(proof.observed) || proof.claimed === proof.observed) return undefined
   const sourceUrl = permalink(context, path, commit)
   if (!context.itemText.includes(sourceUrl)) return undefined
@@ -187,7 +187,7 @@ effect function verifiedReceipt(envelopeText: string, trust: QualityTrust, subje
   const rule = record(receipt.rule)
   const quote = rule?.quote
   const source = rule?.source
-  const ruleInGuidance = typeof source === "string" && text(quote) && context.policy.some((file) => !file.truncated && file.path === source && file.text.includes(quote))
+  const ruleInGuidance = typeof source === "string" && qualityText(quote) && context.policy.some((file) => !file.truncated && file.path === source && file.text.includes(quote))
   const kind = typeof receipt.kind === "string" ? kinds[receipt.kind] ?? "UnsupportedKind" : "UnsupportedKind"
   const facts: QualityReceipt = {
     commentAuthor: 0,
@@ -211,7 +211,7 @@ effect function verifiedReceipt(envelopeText: string, trust: QualityTrust, subje
     verifiedAt: Math.ceil(verifiedMillis / 1000),
     expiresAt: Math.floor(expiresMillis / 1000),
     ruleInGuidance,
-    evidenceInItem: text(receipt.evidence) && context.itemText.includes(receipt.evidence) && text(receipt.repair),
+    evidenceInItem: qualityText(receipt.evidence) && context.itemText.includes(receipt.evidence) && qualityText(receipt.repair),
     receiptKind: kind,
     predicateHolds: true,
   }
@@ -219,7 +219,7 @@ effect function verifiedReceipt(envelopeText: string, trust: QualityTrust, subje
   if (!digest(trust.profile) || !receiptCounts(facts, trust, subject, now)) return undefined
   const checked: Proven = proven(context, subject, kind, receipt) catch () => undefined
   const counted = { ...facts, predicateHolds: checked !== undefined }
-  if (checked === undefined || !receiptCounts(counted, trust, subject, now) || kind === "UnsupportedKind" || typeof source !== "string" || !text(quote)) return undefined
+  if (checked === undefined || !receiptCounts(counted, trust, subject, now) || kind === "UnsupportedKind" || typeof source !== "string" || !qualityText(quote)) return undefined
   const defect: VerifiedDefect = {
     id: try sha256Hex(payload),
     kind: receipt.kind as VerifiedDefect["kind"],
