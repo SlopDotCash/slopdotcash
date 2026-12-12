@@ -53,6 +53,7 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
   let lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
 
   const reset = () => {
+    if (raw.isTransaction) raw.exec("ROLLBACK");
     raw.deserialize(snapshot);
     raw.exec("PRAGMA foreign_keys = ON;");
     totalChanges = raw.prepare("SELECT total_changes() AS count");
