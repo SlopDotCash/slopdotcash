@@ -1249,20 +1249,7 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    it("counts a strict unmatched canned invocation in callCount", () => {
-    const matcher = createCannedMatcher<{ text: string }, string>({
-      rules: [
-        { id: "second-call", callCount: 2, respond: "two" },
-        { id: "never", textContains: "zzz", respond: "never" },
-      ],
-    });
-    expect(() => matcher.match({ text: "first" })).toThrow(/callCount=1/);
-    expect(matcher.callCount).toBe(1);
-    expect(matcher.match({ text: "second" })).toBe("two");
-    expect(matcher.callCount).toBe(2);
-  });
-
-  // Global RegExp in createCannedMatcher works repeatedly
+    // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });
@@ -1281,6 +1268,19 @@ describe("emulate/verifier-regressions", () => {
     );
     const auditRes = auditExternalServices(auditDir);
     expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
+  });
+
+  it("counts a strict unmatched canned invocation in callCount", () => {
+    const matcher = createCannedMatcher<{ text: string }, string>({
+      rules: [
+        { id: "second-call", callCount: 2, respond: "two" },
+        { id: "never", textContains: "zzz", respond: "never" },
+      ],
+    });
+    expect(() => matcher.match({ text: "first" })).toThrow(/callCount=1/);
+    expect(matcher.callCount).toBe(1);
+    expect(matcher.match({ text: "second" })).toBe("two");
+    expect(matcher.callCount).toBe(2);
   });
 
   it("keeps an unscoped fault armed when resetting a single namespace", async () => {
