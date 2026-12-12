@@ -1287,7 +1287,10 @@ describe("emulate/verifier-regressions", () => {
       acceptWebSocket(
         { headers: { "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } } as never,
         socket as never,
-        { onClose: (code, reason) => closed.push({ code, reason }), onText: (text) => texts.push(text) },
+        {
+          onClose: (code, reason) => { closed.push({ code, reason }); },
+          onText: (text) => { texts.push(text); },
+        },
       );
       const mask = Buffer.from([1, 2, 3, 4]);
       const masked = Buffer.from(payload.map((byte, i) => byte ^ mask[i % 4]!));
