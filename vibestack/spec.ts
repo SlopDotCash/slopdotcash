@@ -7,6 +7,15 @@ if (!process.env.NODE_COMPILE_CACHE) {
   const compiled = module.enableCompileCache?.();
   if (compiled?.directory) process.env.NODE_COMPILE_CACHE ??= compiled.directory;
 }
+// A reader that closes the pipe early (`spec check --json | head`) is not a
+// failure: end quietly instead of crashing on an unhandled EPIPE, as the
+// remote box entry already does for its stdout.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "EPIPE") process.exit(0);
+    throw error;
+  });
+}
 const [command, ...rest] = process.argv.slice(2);
 const needsNode26 = () => {
   if (Number(process.versions.node.split(".")[0]) >= 26) return false;

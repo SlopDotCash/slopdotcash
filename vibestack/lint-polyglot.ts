@@ -839,6 +839,9 @@ async function lintPythonOwner(ownerDir: string): Promise<PolyglotLintResult> {
     child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
     child.once("error", reject);
     child.once("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+    // A Python that exits before reading its payload must surface as the
+    // lint failure below, not as an unhandled EPIPE crash.
+    child.stdin.on("error", () => undefined);
     child.stdin.end(JSON.stringify({ ownerDir, files, ownMachines, localPkgs }));
   });
   if (output.code !== 0) {
