@@ -55,7 +55,7 @@ export function callPaths(call: PlannedCall): ReadonlySet<string> {
 
 /** @throws {never} */
 export function coveredPaths(inspection: RepositoryInspection): ReadonlySet<string> {
-  return new Set([...inspection.deterministic.map((record) => record.path), ...inspection.media.map((record) => record.path), ...inspection.artifacts.map((artifact) => artifact.path)]);
+  return new Set([...inspection.deterministic, ...inspection.media, ...inspection.artifacts].map((record) => referencedPath(record.path)));
 }
 
 /** @throws {never} */
