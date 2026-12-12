@@ -75,7 +75,7 @@ function scanNext(src: string, i: number): number {
   return i + 1;
 }
 
-function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
+export function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
   const re = new RegExp(`^([ \\t]*)pure\\s+def\\s+${defName}\\b`, "m");
   const m = re.exec(qnt);
   if (!m) return undefined;
@@ -109,7 +109,7 @@ function findDefBodySpan(qnt: string, defName: string): { start: number; end: nu
       depth--;
     } else if (depth === 0 && ch === "\n") {
       const rest = qnt.slice(cur + 1);
-      if (/^[ \t]*(?:pure\s+(?:def|val)|type\s|import\s|const\s|\})/.test(rest)) {
+      if (/^[ \t]*(?:(?:pure\s+)?(?:def|val)\b|action\b|run\b|var\b|assume\b|temporal\b|module\b|type\s|import\s|const\s|\})/.test(rest)) {
         end = cur;
         break;
       }
@@ -171,7 +171,7 @@ function splitTopLevelSpans(
 }
 
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+export function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
