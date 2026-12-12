@@ -283,6 +283,14 @@ function createVibeDepTracker() {
   return { isTransitiveDep };
 }
 
+function moduleFile(mod: AnyModuleNode): string | undefined {
+  if (mod.file) return mod.file;
+  const id = (mod as { id?: string | null }).id;
+  if (!id) return undefined;
+  const cleaned = cleanId(id);
+  return path.isAbsolute(cleaned) || /^[a-zA-Z]:[\\/]/.test(cleaned) ? cleaned : undefined;
+}
+
 function hasVibeImporter(modules: readonly AnyModuleNode[]): boolean {
   const visited = new Set<AnyModuleNode>();
   const stack: AnyModuleNode[] = [...modules];
@@ -291,7 +299,8 @@ function hasVibeImporter(modules: readonly AnyModuleNode[]): boolean {
     if (visited.has(mod)) continue;
     visited.add(mod);
     for (const importer of mod.importers) {
-      if (importer.file && isVibeFile(importer.file)) return true;
+      const importerFile = moduleFile(importer);
+      if (importerFile && isVibeFile(importerFile)) return true;
       stack.push(importer);
     }
   }
