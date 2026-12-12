@@ -171,11 +171,11 @@ interface FontTable {
   readonly length: number;
 }
 
-function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
+function tablesEnd(bytes: Uint8Array, floor: number, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
   const tags = new Set<string>();
   let end = directoryEnd;
   for (const table of tables) {
-    if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
+    if (tags.has(table.tag) || table.offset < floor || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
   }
@@ -193,15 +193,49 @@ function directory(bytes: Uint8Array, start: number, count: number, size: number
   return tables;
 }
 
-function wellFormedSfnt(bytes: Uint8Array): boolean {
-  if (bytes.length < 12 || ![0x00010000, 0x4f54544f, 0x74727565].includes(uint32(bytes, 0))) return false;
-  const count = uint16(bytes, 4);
-  const directoryEnd = 12 + 16 * count;
-  if (count === 0 || directoryEnd > bytes.length) return false;
-  const tables = directory(bytes, 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
-  const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
+function sfntFaceEnd(bytes: Uint8Array, start: number, floor: number | null): number | null {
+  if (start + 12 > bytes.length || ![0x00010000, 0x4f54544f, 0x74727565, 0x74797031].includes(uint32(bytes, start))) return null;
+  const count = uint16(bytes, start + 4);
+  const directoryEnd = start + 12 + 16 * count;
+  if (count === 0 || directoryEnd > bytes.length) return null;
+  const tables = directory(bytes, start + 12, count, 16, (index) => ({ tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 8), length: uint32(bytes, index + 12) }));
+  const end = tables === null ? null : tablesEnd(bytes, floor ?? directoryEnd, directoryEnd, tables);
   const head = tables?.findLast((table) => table.tag === "head" || table.tag === "bhed");
-  return end !== null && head !== undefined && head.length >= 12 && bytes.length <= align4(end);
+  return end !== null && head !== undefined && head.length >= 12 ? end : null;
+}
+
+function wellFormedSfnt(bytes: Uint8Array): boolean {
+  const end = sfntFaceEnd(bytes, 0, null);
+  return end !== null && bytes.length <= align4(end);
+}
+
+function wellFormedTtc(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || ascii(bytes, 0, 4) !== "ttcf") return false;
+  const major = uint16(bytes, 4);
+  if (uint16(bytes, 6) !== 0 || (major !== 1 && major !== 2)) return false;
+  const numFonts = uint32(bytes, 8);
+  const headerEnd = 12 + 4 * numFonts + (major === 2 ? 12 : 0);
+  if (numFonts === 0 || headerEnd > bytes.length) return false;
+  let end = headerEnd;
+  if (major === 2) {
+    const dsigTag = uint32(bytes, 12 + 4 * numFonts);
+    const dsigLength = uint32(bytes, 16 + 4 * numFonts);
+    const dsigOffset = uint32(bytes, 20 + 4 * numFonts);
+    if (dsigTag === 0) {
+      if (dsigLength !== 0 || dsigOffset !== 0) return false;
+    } else {
+      if (dsigTag !== 0x44534947 || dsigOffset < headerEnd || dsigOffset % 4 !== 0 || dsigOffset + dsigLength > bytes.length) return false;
+      end = Math.max(end, dsigOffset + dsigLength);
+    }
+  }
+  for (let face = 0; face < numFonts; face += 1) {
+    const faceOffset = uint32(bytes, 12 + 4 * face);
+    if (faceOffset < headerEnd || faceOffset % 4 !== 0) return false;
+    const faceEnd = sfntFaceEnd(bytes, faceOffset, headerEnd);
+    if (faceEnd === null) return false;
+    end = Math.max(end, faceEnd);
+  }
+  return bytes.length <= align4(end);
 }
 
 function wellFormedWoff(bytes: Uint8Array): boolean {
@@ -210,7 +244,7 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
   const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
-  let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
+  let end = tables === null ? null : tablesEnd(bytes, directoryEnd, directoryEnd, tables);
   for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
     const offset = uint32(bytes, offsetAt);
     const length = uint32(bytes, lengthAt);
@@ -230,6 +264,7 @@ const IMAGE_FORMATS = [
   { extension: /\.gif$/iu, format: "gif", check: wellFormedGif },
   { extension: /\.webp$/iu, format: "webp", check: wellFormedWebp },
   { extension: /\.(?:ttf|otf)$/iu, format: "sfnt", check: wellFormedSfnt },
+  { extension: /\.(?:ttc|otc)$/iu, format: "ttc", check: wellFormedTtc },
   { extension: /\.woff$/iu, format: "woff", check: wellFormedWoff },
   { extension: /\.woff2$/iu, format: "woff2", check: wellFormedWoff2 },
 ] as const;
