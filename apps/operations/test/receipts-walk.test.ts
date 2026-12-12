@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { walk } from "../src/release/record/receipts.ts";
 
-const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 
 describe("receipt pagination walk", () => {
-  it(`refuses a cursor that does not advance instead of refetching one page (${citation})`, async () => {
+  it(`refuses a cursor that does not advance instead of refetching one page (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")`, async () => {
     let fetches = 0;
     const fetchJson = async () => {
       fetches += 1;
@@ -14,7 +13,7 @@ describe("receipt pagination walk", () => {
     expect(fetches).toBe(2);
   });
 
-  it(`refuses a backwards cursor and a changing through snapshot (${citation})`, async () => {
+  it(`refuses a backwards cursor and a changing through snapshot (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")`, async () => {
     const pages = [
       { payments: [], next: 5, through: 100 },
       { payments: [], next: 3, through: 100 },
@@ -27,7 +26,7 @@ describe("receipt pagination walk", () => {
     await expect(walk(async () => shifting.shift(), "https://example.test/vault-payments")).resolves.toBeNull();
   });
 
-  it(`walks a stable advancing cursor to the end (${citation})`, async () => {
+  it(`walks a stable advancing cursor to the end (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")`, async () => {
     const pages = [
       { payments: [{ id: "a" }], next: 5, through: 100 },
       { payments: [{ id: "b" }], next: 9, through: 100 },
