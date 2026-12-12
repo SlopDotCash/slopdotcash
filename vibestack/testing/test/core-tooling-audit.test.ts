@@ -658,3 +658,31 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard unresolved imports (run265)", () => {
+  it("tracks a helper created after the vibe import first failed to resolve", () => {
+    const dir = makeTempDir("vibestack-vite-later-");
+    const entry = path.join(dir, "entry.vibe");
+    fs.writeFileSync(entry, 'import { h } from "./later.ts";\nexport const e = h;\n');
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => "export const e = 1;\n",
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({
+      environments: { client: { moduleGraph: { idToModuleMap: new Map([[entry, { file: entry, importers: [] }]]) } } },
+    });
+    const watch = vibePlugin.watchChange as (id: string, change: { event: string }) => void;
+    watch(path.join(dir, "later.ts"), { event: "update" });
+    expect(seen).toEqual([]);
+    fs.writeFileSync(path.join(dir, "later.ts"), "export const h = 1;\n");
+    watch(path.join(dir, "later.ts"), { event: "create" });
+    expect(seen).toEqual(["later.ts"]);
+  });
+});
