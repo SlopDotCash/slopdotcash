@@ -116,7 +116,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
 
-      for (const loopbackHost of ["LOCALHOST", "127.0.0.2"]) {
+      for (const loopbackHost of ["LOCALHOST", "localhost.", "127.0.0.2", "127.0.0.2."]) {
         const result = await runDeviceWith(
           {
             flags: {
@@ -179,7 +179,7 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         reused: true,
       });
 
-      for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2"]) {
+      for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2", "example.com.."]) {
         const bad = await runDeviceWith(
           {
             flags: {
