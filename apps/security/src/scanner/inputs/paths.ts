@@ -168,36 +168,36 @@ function located(base: string, workspace: Workspace, manifest?: string): Resolve
   return { kind: "unresolved" };
 }
 
-function exportTarget(value: unknown): string | undefined {
-  if (typeof value === "string") return value;
-  if (typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const record = value as Readonly<Record<string, unknown>>;
-    for (const key of ["default", "import", "types"]) {
-      const resolved = exportTarget(record[key]);
-      if (resolved !== undefined) return resolved;
+function exportTargets(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (Array.isArray(value)) return value.flatMap(exportTargets);
+  if (typeof value === "object" && value !== null) {
+    for (const [key, entry] of Object.entries(value)) {
+      if (!["import", "node", "workerd", "default"].includes(key)) continue;
+      const resolved = exportTargets(entry);
+      if (resolved.length > 0) return resolved;
     }
   }
-  return undefined;
+  return [];
 }
 
-function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string | undefined {
-  if (Object.hasOwn(exports, subpath)) return exportTarget(exports[subpath]);
+function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string[] {
+  if (Object.hasOwn(exports, subpath)) return exportTargets(exports[subpath]);
   const patterns = Object.entries(exports)
     .filter(([key]) => key.includes("*"))
     .sort(([left], [right]) => right.indexOf("*") - left.indexOf("*") || right.length - left.length);
   for (const [key, rawTarget] of patterns) {
     const star = key.indexOf("*");
-    const target = exportTarget(rawTarget);
+    const targets = exportTargets(rawTarget);
     const prefix = key.slice(0, star);
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
-      if (target === undefined) return undefined;
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
-      if (middle.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
-      return target.replaceAll("*", () => middle);
+      if (middle.split("/").some((part) => part === "" || part === "." || part === "..")) return [];
+      return targets.map((target) => target.replaceAll("*", () => middle));
     }
   }
-  return undefined;
+  return [];
 }
 
 /** @throws {never} */
@@ -208,10 +208,13 @@ export function resolveImport(from: string, specifier: string, workspace: Worksp
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
     .sort((left, right) => right.name.length - left.name.length)[0];
   if (owner === undefined) return specifier.startsWith("@repo/") ? { kind: "unresolved" } : { kind: "external" };
-  const target = exported(owner.exports, specifier === owner.name ? "." : `./${specifier.slice(owner.name.length + 1)}`);
-  if (target === undefined) return { kind: "unresolved" };
+  const targets = exported(owner.exports, specifier === owner.name ? "." : `./${specifier.slice(owner.name.length + 1)}`);
   const manifest = owner.directory === "." ? "package.json" : `${owner.directory}/package.json`;
-  return located(posix.normalize(posix.join(owner.directory, target)), workspace, manifest);
+  for (const target of targets) {
+    const resolved = located(posix.normalize(posix.join(owner.directory, target)), workspace, manifest);
+    if (resolved.kind !== "unresolved") return resolved;
+  }
+  return { kind: "unresolved" };
 }
 
 /** @throws {never} */
