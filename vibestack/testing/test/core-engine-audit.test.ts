@@ -31,7 +31,7 @@ import {
 import { codeOf, expandListHelpers } from "../../parse.ts";
 import { isolatedCopies, readVerdict } from "../../prove.ts";
 import { defines } from "../../review.ts";
-import { quoteCmdArg } from "../../run.ts";
+import { quoteCmdArg, relativeTo } from "../../run.ts";
 import { parseStamps } from "../../toolchain.ts";
 import { checkVerifiedSource } from "../../units.ts";
 
@@ -573,5 +573,16 @@ describe("parse, prove, review, and units fixes", () => {
     expect(() => checkVerifiedSource("src/bad2.ts", [
       'export function load() { return require("fs"); }',
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
+  });
+});
+
+describe("relativeTo checkout path boundaries", () => {
+  it("does not rewrite a sibling directory whose name continues the root's", () => {
+    withTempDir("vibestack-relative-", (root) => {
+      expect(relativeTo(root, `${root}/src/a.ts`)).toBe("src/a.ts");
+      expect(relativeTo(root, `${root}~old/src/a.ts`)).toBe(`${root}~old/src/a.ts`);
+      expect(relativeTo(root, `${root}é/src/a.ts`)).toBe(`${root}é/src/a.ts`);
+      expect(relativeTo(root, `${root}#2/src/a.ts`)).toBe(`${root}#2/src/a.ts`);
+    });
   });
 });
