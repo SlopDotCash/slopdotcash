@@ -4075,7 +4075,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       monthlyCount: 2,
       legacyClients: [
         { client: "claude-code", mergedPullRequests: 1, declarations: 1 },
-        { client: "codex", mergedPullRequests: 0, declarations: 3 },
+        { client: "codex", mergedPullRequests: 1, declarations: 3 },
       ],
       decRepeatedPrefix: {
         declarationsWithoutExactModel: 1,
