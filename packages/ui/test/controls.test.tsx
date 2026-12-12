@@ -5,7 +5,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, TokenAmount, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -116,6 +116,13 @@ it("renders a lucide Check icon inside a checked Checkbox", () => {
   const svg = host.querySelector("svg");
   expect(svg).not.toBeNull();
   expect(svg?.classList.contains("lucide-check")).toBe(true);
+});
+
+it("shows the token address when a TokenAmount symbol is empty", () => {
+  const host = show(<TokenAmount value="1.5" symbol="" token="0xabc" gross="" fee="0.01" />);
+  expect(host.textContent).toContain("0xabc");
+  expect(host.textContent).not.toContain("Gross");
+  expect(host.textContent).toContain("Fee");
 });
 
 it("shows a name's first grapheme whole as its initial, never half a character", () => {
