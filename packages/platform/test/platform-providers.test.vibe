@@ -118,6 +118,7 @@ layer(Live, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     fake.reply((sent) => sent.model === "declined", { text: "I cannot help with that.", stopReason: "refusal" }, usage)
     fake.reply((sent) => sent.model === "long", { text: "{\"verdict\":", stopReason: "max_tokens" }, usage)
     fake.reply((sent) => sent.model === "filtered", { text: "", stopReason: "content_filter" }, usage)
+    fake.reply((sent) => sent.model === "declined-responses", { text: "I cannot help with that.", stopReason: "refusal" }, usage)
     fake.reply((sent) => sent.model === "sequenced", { text: "{\"verdict\":", stopReason: "stop_sequence" }, usage)
     fake.reply((sent) => sent.model === "sequenced", { text: "{\"verdict\":", stopReason: "stop_sequence" }, usage)
     const outcomes = [
@@ -128,6 +129,7 @@ layer(Live, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try ask(call("orbio", "declined")),
       try ask(call("surplus-anthropic", "long")),
       try ask(call("surplus-openai", "filtered")),
+      try ask(call("surplus-openai", "declined-responses")),
       try ask(call("surplus-anthropic", "sequenced", { accept: "allText" })),
       try ask(call("orbio", "sequenced", { accept: "exact" })),
     ]
@@ -140,6 +142,7 @@ layer(Live, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       { category: "Refused", reason: "stop-refusal", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "declined" },
       { category: "Incomplete", reason: "stop-max_tokens", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "long" },
       { category: "Refused", reason: "incomplete-content_filter", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: { ...counted, cacheWrite: 0 }, model: "filtered" },
+      { category: "Refused", reason: "refusal", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: { ...counted, cacheWrite: 0 }, model: "declined-responses" },
       { category: "Incomplete", reason: "stop-stop_sequence", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "sequenced" },
       { category: "Incomplete", reason: "stop-stop_sequence", status: 200, retryAfterSeconds: undefined, resetAt: undefined, usage: counted, model: "sequenced" },
     ])
