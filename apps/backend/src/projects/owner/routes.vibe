@@ -198,7 +198,7 @@ effect function notAlreadyListed(manifest: Json) {
 
 effect function registryFits(manifest: Json, replaces: boolean) {
   const others = (try listedManifests()).filter((listed) => !replaces || listed.id !== manifest.id).map((listed) => listed.manifest)
-  const problem = registryProblem([...others, manifest])
+  const problem = registryProblem([...others, manifest], true)
   if (problem !== undefined) throw refusal(putProjectsById.registryConflict, problem)
 }
 

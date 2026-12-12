@@ -927,12 +927,16 @@ function strictStored(value: unknown): Json {
 }
 
 /** @throws {never} */
-export function registryProblem(values: ReadonlyArray<unknown>): string | undefined {
+export function registryProblem(values: ReadonlyArray<unknown>, candidate = false): string | undefined {
   return problemOf(() => {
     if (values.length > 100) fail("project registry must contain 0 to 100 projects");
     const projects = values.map(strictStored);
     if (projects.filter((project) => isRecord(project.skill) && project.skill.publishAtRoot === true).length > 1) fail("project registry must declare at most one root-published contributor skill");
     const repositories = (project: Json) => list(project.repositories).filter(isRecord).flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
+    const permanentIds = (project: Json, authorityKey: string, appendedKey: string) => [
+      String(record(project.authority, "project.authority")[authorityKey]),
+      ...list(project.repositories).filter(isRecord).flatMap((repository) => typeof repository[appendedKey] === "string" ? [repository[appendedKey]] : []),
+    ];
     const groups: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
       ["ids", projects.map((project) => project.id)],
       ["contributor skills", projects.map((project) => record(project.skill, "project.skill").id)],
@@ -940,6 +944,18 @@ export function registryProblem(values: ReadonlyArray<unknown>): string | undefi
       ["repositories", projects.flatMap(repositories)],
     ];
     for (const [field, entries] of groups) if (new Set(entries).size !== entries.length) fail(`project registry contains duplicate ${field}`);
+    if (candidate && projects.length > 0) {
+      const next = projects[projects.length - 1];
+      const others = projects.slice(0, -1);
+      const permanent: ReadonlyArray<readonly [string, string, string]> = [
+        ["repository github ids", "repositoryId", "githubId"],
+        ["repository node ids", "repositoryNodeId", "nodeId"],
+      ];
+      for (const [field, authorityKey, appendedKey] of permanent) {
+        const listed = new Set(others.flatMap((project) => permanentIds(project, authorityKey, appendedKey)));
+        if (permanentIds(next, authorityKey, appendedKey).some((id) => listed.has(id))) fail(`project registry contains duplicate ${field}`);
+      }
+    }
     for (const project of projects)
       for (const repositoryId of list(project.repositories).filter(isRecord).flatMap(repositoryIdentities)) {
         const legacyId = legacyHolder(repositoryId);

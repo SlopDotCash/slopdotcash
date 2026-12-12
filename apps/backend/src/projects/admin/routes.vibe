@@ -173,7 +173,7 @@ effect function revise(actor: Actor, projectId: string) {
   try keptFeeMode(projectId, previous, next)
   const text = JSON.stringify(applyCatchUpChange(previous, next, now))
   const manifest = manifestOf(text, `administrator revision of ${projectId}`) catch effect () => { throw invalid("Project manifest is invalid") }
-  const conflict = registryProblem([...(try listedManifests()).filter((listed) => listed.id !== projectId).map((listed) => listed.manifest), next])
+  const conflict = registryProblem([...(try listedManifests()).filter((listed) => listed.id !== projectId).map((listed) => listed.manifest), next], true)
   if (conflict !== undefined) throw refused(manifestRows.registryConflict, conflict)
   const loaded = try loadProject(projectId)
   const event = placementOf(previous, next, loaded.state) ?? { type: "adminRevise", exception: exceptionOf(loaded, previous, next, manifest, expectedRevision), exclusions: [...exclusionsOf(manifest)], appendReads: try appendReadsOf(projectId, appendedOf(previous, next)) } satisfies Event
