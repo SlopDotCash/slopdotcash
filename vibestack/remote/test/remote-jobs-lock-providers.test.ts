@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
 import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
-import { withLock, withLockBy } from "../lock.ts";
+import { appendJsonlRotated, withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
@@ -268,6 +268,25 @@ describe("lock", () => {
     fs.writeFileSync(lock, "not a lock");
     await expect(withLock(lock, () => "ran")).rejects.toThrow();
   }, 60_000);
+  it("appends a rotated log entry only under its lock, so a rotation cannot rewrite away another process's entry", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-"));
+    dirs.push(dir);
+    const file = path.join(dir, "runs.jsonl");
+    const lock = path.join(dir, "runs-log.lock");
+    fs.writeFileSync(file, "{\"run\":1}\n{\"run\":2}\n{\"run\":3}\n");
+    const body = `import { appendJsonlRotated } from ${JSON.stringify(path.join(import.meta.dirname, "..", "lock.ts"))};
+      await appendJsonlRotated(${JSON.stringify(file)}, { run: 4 }, ${JSON.stringify(lock)}, 10, 2);`;
+    let child: ReturnType<typeof spawn> | undefined;
+    await withLock(lock, async () => {
+      child = spawn(process.execPath, ["--input-type=module", "-e", body], { stdio: "ignore" });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(fs.readFileSync(file, "utf8")).toBe("{\"run\":1}\n{\"run\":2}\n{\"run\":3}\n");
+    });
+    const code = await new Promise((resolve) => child?.on("close", resolve));
+    expect(code).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe("{\"run\":3}\n{\"run\":4}\n");
+  }, 60_000);
+
 });
 
 describe("providers", () => {
