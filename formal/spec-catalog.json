@@ -1429,18 +1429,18 @@
     },
     {
       "path": "spec/backend/email.md",
-      "sha256": "402a98bbd8396e23586fa91e56b67d2d9db547df5a79b80d93fce9ed1685e529",
+      "sha256": "218edba37342180c03a37c4738ec6b40fa6674777e1495bb1a8fc603ff516111",
       "module": "backend__email",
       "stories": [
         {
           "heading": "Story: Verify a notification address and choose consent",
-          "line": 30
+          "line": 32
         }
       ],
       "rules": [
         {
           "heading": "Story: Verify a notification address and choose consent / A verification request records the requested consent and is idempotent per request key",
-          "line": 36,
+          "line": 38,
           "definitions": [
             "VerificationDelivery",
             "Verification",
@@ -1469,7 +1469,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Delivery of the verification mail has its own state",
-          "line": 109,
+          "line": 111,
           "definitions": [
             "canMarkDelivery",
             "markDelivery"
@@ -1477,7 +1477,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Verification is account-bound, single-use, unexpired and applies the consent requested with it",
-          "line": 127,
+          "line": 129,
           "definitions": [
             "revisionOf",
             "verificationByToken",
@@ -1488,7 +1488,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Consent changes are compare-and-set and enabling binds the exact destination version",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "SecurityChoice",
             "ConsentOutcome",
@@ -1503,7 +1503,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Unsubscribe withdraws both categories only for the destination version its token was issued for",
-          "line": 193,
+          "line": 195,
           "definitions": [
             "canIssueUnsubscribe",
             "issueUnsubscribe",
@@ -1516,7 +1516,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Account closure withdraws both consents and cancels pending verification",
-          "line": 223,
+          "line": 225,
           "definitions": [
             "closeEnrollment",
             "wellFormed",
@@ -1526,7 +1526,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Simulation samples exercise replay, rate limits, stale versions and revisions",
-          "line": 263,
+          "line": 265,
           "definitions": [
             "sampleRequested",
             "sampleVerified",
@@ -1553,11 +1553,11 @@
         },
         {
           "target": "../operations/notifications.md",
-          "line": 17
+          "line": 19
         },
         {
           "target": "../operations/notifications.md",
-          "line": 22
+          "line": 24
         }
       ]
     },
