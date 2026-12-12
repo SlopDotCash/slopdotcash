@@ -31,6 +31,9 @@ describe("shown", () => {
     expect(shown(Object(1n))).not.toBe(shown(Object(2n)));
     expect(shown(() => 1)).not.toBe(shown(Symbol("a")));
     expect(shown(Symbol("a"))).not.toBe(shown(Symbol("b")));
+    expect(shown([,])).not.toBe(shown([null]));
+    expect(shown([,])).not.toBe(shown([undefined]));
+    expect(shown([1, , 3])).not.toBe(shown([1, null, 3]));
     expect(shown("plain")).toBe(shown("plain"));
     expect(shown({ a: 1 })).toBe(shown({ a: 1 }));
   });
