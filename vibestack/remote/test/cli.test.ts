@@ -66,6 +66,44 @@ describe("the shim", () => {
   });
 });
 
+describe("setup", () => {
+  it("restores the executable bit on shims that lost it, creates fresh ones executable, and leaves a non-shim file alone", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-setup-"));
+    const bin = path.join(home, "bin");
+    fs.mkdirSync(bin, { recursive: true });
+    for (const name of ["pnpm", "vibestack-remote"]) {
+      fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n# vibestack remote shim\necho old\n", { mode: 0o644 });
+      fs.chmodSync(path.join(bin, name), 0o644);
+    }
+    fs.writeFileSync(path.join(bin, "npx"), "#!/bin/sh\necho mine\n", { mode: 0o644 });
+    fs.chmodSync(path.join(bin, "npx"), 0o644);
+    const env = {
+      HOME: home,
+      XDG_DATA_HOME: path.join(home, "data"),
+      XDG_CONFIG_HOME: path.join(home, "config"),
+      XDG_CACHE_HOME: path.join(home, "cache"),
+      VIBESTACK_BIN_DIR: bin,
+      CLAUDE_CONFIG_DIR: path.join(home, "claude"),
+      CODEX_HOME: path.join(home, "codex"),
+      SHELL: "/bin/sh",
+    };
+    const before = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+    Object.assign(process.env, env);
+    try {
+      expect(await main(["setup"], home)).toBe(0);
+      const state = (name: string) => [fs.readFileSync(path.join(bin, name), "utf8").includes("echo old"), (fs.statSync(path.join(bin, name)).mode & 0o111) !== 0];
+      expect([state("pnpm"), state("vibestack-remote"), state("vsr")]).toEqual([[false, true], [false, true], [false, true]]);
+      expect(fs.readFileSync(path.join(bin, "npx"), "utf8")).toContain("echo mine");
+    } finally {
+      for (const [key, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("turboPassesChrome", () => {
   it("says when a strict turbo.json would keep the box's browser from the page explores it starts", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-turbo-"));
