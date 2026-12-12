@@ -6,6 +6,7 @@ import { unbanned } from "../../../gen/backend__projectComposition.effect.vibe"
 import { descriptionFits, mayAdd, titleFits } from "../../../gen/backend__wantedItems.effect.vibe"
 import { currentPath } from "../../authority/live.vibe"
 import { getWantedItems as readRows, postWantedItems as writeRows } from "../../client/refusals.vibe"
+import { showsNothing } from "../../client/visibleText.ts"
 import { type WantedItem, listWantedItems, wantedItemLink, writeWantedItem } from "../../client/wantedItems.vibe"
 import { publicReadOf, sourceOf, standing } from "../../listing/view.vibe"
 import { currentAuthority } from "../owner/routes.vibe"
@@ -113,7 +114,7 @@ effect function added(projectId: string, actor: Actor, owned: { readonly paths: 
   const open = try openCount(projectId)
   const titleCharacters = try Effect.try(() => characterCount(title))
   const descriptionCharacters = try Effect.try(() => characterCount(description))
-  if (!titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
+  if (showsNothing(title) || showsNothing(description) || !titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
   const row = try addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
   if (row === undefined) throw refused(writeRows.invalidItem)
   return json(itemOf(row, try originOf()), 201, privateAnswer)
