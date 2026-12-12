@@ -176,10 +176,22 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
       optedInAt: row.opted_in_at ?? row.updated_at,
     })
   }
+  const facetTokens = (rows: ReadonlyArray<TokenRow>) => {
+    const seen = new Set<string>()
+    const tokens: string[] = []
+    for (const token of rows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right))) {
+      const key = token.toLowerCase()
+      if (!seen.has(key)) {
+        seen.add(key)
+        tokens.push(token)
+      }
+    }
+    return tokens
+  }
   return {
     members,
-    languages: languageRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
-    projects: projectRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
+    languages: facetTokens(languageRows),
+    projects: facetTokens(projectRows),
   } satisfies RecruitingDirectoryAnswer
 }
 
