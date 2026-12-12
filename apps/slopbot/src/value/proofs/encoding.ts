@@ -19,8 +19,12 @@ export function base64Text(bytes: Uint8Array): string {
 
 /** @throws {never} */
 export function contentsPath(repository: string, path: string, ref: string): string | undefined {
+  const segment = (part: string): boolean => part !== "" && part !== "." && part !== "..";
+  const ownerRepo = repository.split("/");
+  const segments = path.split("/");
+  if (ownerRepo.length !== 2 || !ownerRepo.every(segment) || !segments.every(segment)) return undefined;
   try {
-    return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
+    return `/repos/${ownerRepo.map(encodeURIComponent).join("/")}/contents/${segments.map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
   } catch {
     return undefined;
   }

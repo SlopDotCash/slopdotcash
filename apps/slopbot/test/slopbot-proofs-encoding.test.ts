@@ -29,3 +29,16 @@ describe("slopbot proof encoding helpers", () => {
     expect(await gunzipped(emptyGz, Number.POSITIVE_INFINITY)).toBeUndefined();
   });
 });
+
+describe("contentsPath segment shape", () => {
+  it("refuses empty and dot segments instead of addressing a neighbour path", () => {
+    expect(contentsPath("acme/widget", "../secret.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/./a.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "/src/a.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src//a.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/a.ts/", "main")).toBeUndefined();
+    expect(contentsPath("../widget", "src/a.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme", "src/a.ts", "main")).toBeUndefined();
+    expect(contentsPath("acme/widget", "src/a b.ts", "main")).toBe("/repos/acme/widget/contents/src/a%20b.ts?ref=main");
+  });
+});
