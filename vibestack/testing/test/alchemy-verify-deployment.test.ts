@@ -320,3 +320,35 @@ describe("verifyDeploymentEndpoints origin confinement and probe validation", ()
     expect(receipt.ok).toBe(true);
   });
 });
+
+describe("verifyDeploymentEndpoints non-finite options", () => {
+  it("probes with the default attempt bound when maxAttempts is not finite", async () => {
+    let calls = 0;
+    const receipt = await verifyDeploymentEndpoints("https://preview.example.com", [{ path: "/health" }], {
+      maxAttempts: Number.NaN,
+      throwOnFailure: false,
+      fetch: () => {
+        calls += 1;
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      },
+    });
+    expect(receipt.ok).toBe(true);
+    expect(receipt.probes[0]?.attempts).toBe(1);
+    expect(calls).toBe(1);
+
+    let failingCalls = 0;
+    const failing = await verifyDeploymentEndpoints("https://preview.example.com", [{ path: "/health" }], {
+      maxAttempts: Number.POSITIVE_INFINITY,
+      initialDelayMs: Number.NaN,
+      throwOnFailure: false,
+      sleep: () => Promise.resolve(),
+      fetch: () => {
+        failingCalls += 1;
+        return Promise.resolve(new Response("no", { status: 503 }));
+      },
+    });
+    expect(failing.ok).toBe(false);
+    expect(failing.probes[0]?.attempts).toBe(6);
+    expect(failingCalls).toBe(6);
+  });
+});
