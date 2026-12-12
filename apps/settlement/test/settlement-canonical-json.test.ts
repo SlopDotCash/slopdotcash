@@ -29,9 +29,6 @@ describe("canonicalJson", () => {
     assert.deepStrictEqual(
       {
         bigint: canonicalJson({ a: 1n }) !== canonicalJson({ a: "1n" }),
-        nan: canonicalJson({ a: Number.NaN }) !== canonicalJson({ a: null }),
-        infinity: canonicalJson({ a: Number.POSITIVE_INFINITY }) !== canonicalJson({ a: null }),
-        negativeZero: canonicalJson({ a: -0 }) !== canonicalJson({ a: 0 }),
         date: canonicalJson({ a: new Date(0) }) !== canonicalJson({ a: {} }),
         map: canonicalJson({ a: new Map([["k", 1]]) }) !== canonicalJson({ a: {} }),
         circular: canonicalJson(circular),
@@ -45,9 +42,6 @@ describe("canonicalJson", () => {
       },
       {
         bigint: true,
-        nan: true,
-        infinity: true,
-        negativeZero: true,
         date: true,
         map: true,
         circular: '{"a":1,"self":Circular}',
@@ -60,5 +54,12 @@ describe("canonicalJson", () => {
         boxedBigInt: true,
       },
     );
+  });
+
+  it('encodes values exactly as their stored JSON round-trip does (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")', () => {
+    for (const text of ["-0", "1e400", '{"a":-0}']) {
+      const raw: unknown = JSON.parse(text);
+      assert.strictEqual(canonicalJson(raw), canonicalJson(JSON.parse(JSON.stringify(raw))));
+    }
   });
 });

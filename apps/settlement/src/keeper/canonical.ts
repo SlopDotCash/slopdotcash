@@ -1,9 +1,16 @@
 // spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
 
+function encodeEntries(value: object, seen: Set<object>): string[] {
+  const entries: string[] = [];
+  for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+    const encoded = encodeCanonical(child, seen);
+    if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
+  }
+  return entries;
+}
+
 function encodeCanonical(value: unknown, seen: Set<object>): string | undefined {
   if (typeof value === "bigint") return `${value}n`;
-  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
-  if (Object.is(value, -0)) return "-0";
   if (typeof value === "function" || typeof value === "symbol") return typeof value;
   if (value instanceof Date) return `Date(${Number.isNaN(value.getTime()) ? "invalid" : value.toISOString()})`;
   if (typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Map) && !(value instanceof Set)) {
@@ -27,11 +34,7 @@ function encodeCanonical(value: unknown, seen: Set<object>): string | undefined 
                     : value instanceof ArrayBuffer
                       ? `[${[...new Uint8Array(value)].join(",")}]`
                       : "";
-        const entries: string[] = [];
-        for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
-          const encoded = encodeCanonical(child, seen);
-          if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
-        }
+        const entries = encodeEntries(value, seen);
         return `${name}(${payload}${payload !== "" && entries.length > 0 ? "," : ""}{${entries.join(",")}})`;
       } finally {
         seen.delete(value);
@@ -45,12 +48,7 @@ function encodeCanonical(value: unknown, seen: Set<object>): string | undefined 
       if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item, seen) ?? "null").join(",")}]`;
       if (value instanceof Map) return `Map([${[...value].map(([key, entry]) => `[${encodeCanonical(key, seen) ?? "undefined"},${encodeCanonical(entry, seen) ?? "undefined"}]`).join(",")}])`;
       if (value instanceof Set) return `Set([${[...value].map((entry) => encodeCanonical(entry, seen) ?? "undefined").join(",")}])`;
-      const entries: string[] = [];
-      for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
-        const encoded = encodeCanonical(child, seen);
-        if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
-      }
-      return `{${entries.join(",")}}`;
+      return `{${encodeEntries(value, seen).join(",")}}`;
     } finally {
       seen.delete(value);
     }
