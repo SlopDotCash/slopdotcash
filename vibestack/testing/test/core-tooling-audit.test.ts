@@ -515,6 +515,65 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
   });
 
+  it("tracks every static relative import form in vibelangHmrGuard dependency scanning", () => {
+    const dir = makeTempDir("vibestack-vite-forms-");
+    const helpers = [
+      "mid.ts", "types.ts", "nospace.ts", "re.ts", "side.ts", "data.json",
+      "tpl.ts", "req.ts", "eq.ts", "res.ts", "unrelated.ts", "fake.ts",
+    ];
+    for (const helper of helpers) {
+      fs.writeFileSync(path.join(dir, helper), helper.endsWith(".json") ? "{}\n" : "export const h = 1;\n");
+    }
+    const entry = path.join(dir, "entry.vibe");
+    fs.writeFileSync(entry, 'import mid, { x } from "./mid.ts";\nexport const e = mid;\n');
+    fs.writeFileSync(path.join(dir, "mid.ts"), [
+      'import type T, { type U } from "./types.ts";',
+      'import{x}from"./nospace.ts";',
+      'export{x}from"./re.ts";',
+      'import"./side.ts";',
+      'const data = await import("./data.json", { with: { type: "json" } });',
+      "const tpl = await import(`./tpl.ts`);",
+      'const req = require("./req.ts");',
+      'import eq = require("./eq.ts");',
+      'const res = require.resolve("./res.ts");',
+      'export const o = { from: "./fake.ts" };',
+      'export const m = { data, tpl, req, eq, res };',
+      "",
+    ].join("\n"));
+
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => "export const e = 1;\n",
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({
+      environments: {
+        client: {
+          moduleGraph: {
+            idToModuleMap: new Map([[entry, { file: entry, importers: [] }]]),
+          },
+        },
+      },
+    });
+
+    for (const helper of helpers) {
+      (vibePlugin.watchChange as (id: string, change: { event: string }) => void)(
+        path.join(dir, helper),
+        { event: "update" },
+      );
+    }
+    expect(seen.sort()).toEqual([
+      "data.json", "eq.ts", "mid.ts", "nospace.ts", "re.ts",
+      "req.ts", "res.ts", "side.ts", "tpl.ts", "types.ts",
+    ]);
+  });
+
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
     const mapStr = canonical(new Map([["a", 1]]), "scalar");
     const setStr = canonical(new Set(["a"]), "scalar");
