@@ -187,7 +187,8 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
     try save(history)
     const firstPage = try inbox(member)
     const secondPage = try inbox(member, firstPage.nextCursor ?? "")
-    const offsetCursor = JSON.stringify(["2030-01-01T07:00:00.000+07:00", (JSON.parse(firstPage.nextCursor ?? "[]") as ReadonlyArray<string>)[1]])
+    const cursorParts = try orDie(Effect.try(() => JSON.parse(firstPage.nextCursor ?? "[]") as ReadonlyArray<string>))
+    const offsetCursor = JSON.stringify(["2030-01-01T07:00:00.000+07:00", cursorParts[1]])
     const offsetPage = try inbox(member, offsetCursor)
     const invalidCursor = try ask("/api/v1/notifications?cursor=invalid", { as: member })
 
