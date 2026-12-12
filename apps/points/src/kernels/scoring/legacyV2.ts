@@ -288,7 +288,8 @@ export function isRecognizedTestFile(path: string): boolean {
   const dot = extensionDot(normalized);
   if (dot < 0) return false;
   const stem = normalized.slice(0, dot);
-  return isTestNameStem(stem) || stem.endsWith("_test");
+  const base = stem.slice(stem.lastIndexOf("/") + 1);
+  return isTestNameStem(stem) || stem.endsWith("_test") || (normalized.endsWith(".py") && base.startsWith("test_") && base.length > 5);
 }
 
 /** @throws {never} */
