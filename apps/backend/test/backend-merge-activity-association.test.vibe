@@ -1,0 +1,18 @@
+// spec/backend/mergeActivity.md, "Outside pull requests come from authors who cannot merge, never bots or drafts"
+import { assert, describe, it } from "@effect/vitest"
+import { associationOf } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merge activity author association", () => {
+  it("reads known associations and unknown ones as NoAssociation", () => {
+    assert.strictEqual(associationOf({ authorAssociation: "OWNER" }), "Owner")
+    assert.strictEqual(associationOf({ authorAssociation: "FIRST_TIME_CONTRIBUTOR" }), "FirstTimer")
+    assert.strictEqual(associationOf({ authorAssociation: "NONE" }), "NoAssociation")
+    assert.strictEqual(associationOf({}), "NoAssociation")
+  })
+
+  it("a prototype key is not an association", () => {
+    for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+      assert.strictEqual(associationOf({ authorAssociation: name }), "NoAssociation")
+    }
+  })
+})
