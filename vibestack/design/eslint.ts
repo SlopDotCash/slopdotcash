@@ -41,7 +41,8 @@ const noLiteralColors = {
       const holder = node.parent?.type === "TemplateLiteral" ? node.parent.parent : node.parent
       const keyName = holder?.key?.name ?? (typeof holder?.key?.value === "string" ? holder.key.value : "")
       const style = within === "style" || holder?.type === "Property" && colored.test(keyName)
-      if (style ? (hasHexOrFn ? inStyle.test(trimmed) : true) : (hasHexOrFn && anywhere.test(trimmed))) {
+      const presentation = within !== undefined && /^(?:fill|stroke|stopColor|stop-color|color|bgcolor|floodColor|flood-color|lightingColor|lighting-color)$/.test(within)
+      if (style ? (hasHexOrFn ? inStyle.test(trimmed) : true) : (hasHexOrFn && anywhere.test(trimmed)) || (presentation && /^[a-z]+$/i.test(trimmed) && namedOnly.test(trimmed))) {
         context.report({ node, messageId: "literal", data: { value } })
       }
     }

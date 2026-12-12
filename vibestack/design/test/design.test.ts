@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
-import { expect, onTestFinished, test } from "vitest"
+import { describe, expect, it, onTestFinished, test } from "vitest"
 import { designSystem } from "../eslint.ts"
 import { check, syncDoc, themeCss, tokensCss } from "../generate.ts"
 import { buildTokenProject, checkTokenProject } from "../project.ts"
@@ -284,3 +284,21 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(escapedDoc).toContain("| `keyframes.fade` | 0% { opacity: 0; } 100% { opacity: 1; } |")
   expect(check(special, escapedDoc)).toEqual([])
 }, 60_000)
+
+describe("no-literal-colors presentation attributes", () => {
+  it("refuses a named color in fill, as it already refuses a hex there", () => {
+    const entries = designSystem({
+      tailwind: {},
+      tokens: { color: { light: {} }, rounded: {}, shadow: {}, dropShadow: {}, font: {}, text: {}, weight: {}, leading: {}, tracking: {}, z: {} },
+      entryPoint: "theme.css",
+    } as never) as unknown as [unknown, { plugins: Record<string, { rules: Record<string, { create: (context: unknown) => Record<string, (node: unknown) => void> }> }> }]
+    const rule = entries[1].plugins["design-system"]!.rules["no-literal-colors"]!
+    const reports: unknown[] = []
+    const visitors = rule.create({ sourceCode: { getAllComments: () => [] }, report: (problem: unknown) => reports.push(problem) })
+    const literal = (value: string, attribute: string) => ({ type: "Literal", value, parent: { type: "JSXAttribute", name: { name: attribute } } })
+    visitors.Literal!(literal("red", "fill"))
+    visitors.Literal!(literal("none", "fill"))
+    visitors.Literal!(literal("currentColor", "stroke"))
+    expect(reports).toHaveLength(1)
+  });
+});
