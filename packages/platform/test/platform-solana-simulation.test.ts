@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
-import { simulationFromRpc } from "../src/chain/solanaWire.ts";
+import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -246,5 +246,37 @@ describe("simulationFromRpc and SolanaRpc.simulate", () => {
         issue: "simulated account count differs from the request",
       },
     });
+  });
+});
+
+describe("optional Solana RPC counts", () => {
+  it('refuses negative or fractional optional counts instead of passing them to callers (spec/settlement/solanaScan.md, "Stale or partial work leaves the authoritative prefix intact")', () => {
+    expect(
+      blockFromRpc({
+        blockhash: "11111111111111111111111111111111",
+        previousBlockhash: "11111111111111111111111111111111",
+        parentSlot: 5,
+        blockHeight: -2.5,
+        blockTime: 1_700_000_000,
+      }),
+    ).toEqual({ kind: "malformed", issue: "block height is not an exact integer" });
+    expect(
+      statusesFromRpc(
+        { context: { slot: 1 }, value: [{ slot: 5, confirmations: -1.5, err: null }] },
+        1,
+      ),
+    ).toEqual({ kind: "malformed", issue: "confirmations are not an exact integer" });
+    expect(
+      simulationFromRpc(
+        { context: { slot: 1 }, value: { err: null, accounts: [], unitsConsumed: -4200 } },
+        0,
+      ),
+    ).toEqual({ kind: "malformed", issue: "units consumed is not an exact integer" });
+    expect(
+      simulationFromRpc(
+        { context: { slot: 1 }, value: { err: null, accounts: [], unitsConsumed: 4200 } },
+        0,
+      ).kind,
+    ).toBe("decoded");
   });
 });

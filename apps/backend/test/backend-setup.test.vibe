@@ -399,7 +399,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const steward = try member(stewardId)
     const pending = try listed("pending-new", "other", otherId)
     const application = "app_creation0001"
-    const text = JSON.stringify(manifest(pending))
+    const text = JSON.stringify(manifest(pending, { contribution: { ...contribution, approvedScope: "🔧".repeat(6), maintainerNotes: "📝".repeat(2000) } }))
     try seedApplication(application, pending.id, `member-${stewardId}/other`, text, null)
     const published = try area.request(`/api/v1/project-applications/${application}/publish`, { json: {}, as: steward })
     const publication = try area.sql("SELECT p.revision, p.status, p.source_application_id, a.status AS application FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ?", pending.id)
