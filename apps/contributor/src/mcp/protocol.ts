@@ -16,7 +16,7 @@ export const mcpPath = "/mcp" as const;
 export const mcpBodyLimitBytes = 16 * 1024;
 
 const supportedProtocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-const defaultProtocolVersion = "2025-03-26" as const;
+const defaultProtocolVersion = supportedProtocolVersions[0];
 
 export const mcpServerInfo = {
   name: "slop-cash",
