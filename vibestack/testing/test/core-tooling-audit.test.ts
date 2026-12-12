@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts credential values under compound field names ending in a value suffix", () => {
+        const payload = {
+          apiKeyValue: "opaque-api-value",
+          accessTokenValue: "opaque-access-value",
+          refreshTokenValue: "opaque-refresh-value",
+          privateKeyHex: "opaque-private-material",
+          tokenValue: "opaque-token-value",
+          token_count: 42,
+          session_count: 3,
+        };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.apiKeyValue).toBe("[REDACTED]");
+    expect(scrubbed.accessTokenValue).toBe("[REDACTED]");
+    expect(scrubbed.refreshTokenValue).toBe("[REDACTED]");
+    expect(scrubbed.privateKeyHex).toBe("[REDACTED]");
+    expect(scrubbed.tokenValue).toBe("[REDACTED]");
+    expect(scrubbed.token_count).toBe(42);
+    expect(scrubbed.session_count).toBe(3);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(5);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
@@ -658,3 +679,4 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
