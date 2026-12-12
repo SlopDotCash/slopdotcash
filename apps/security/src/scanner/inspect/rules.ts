@@ -11,8 +11,35 @@ interface Rule {
   readonly surfaces?: ScanSurface[];
 }
 
-const INSTALL_HOOKS = ["preinstall", "install", "postinstall", "prepare", "prepublish"];
-const COMPOSER_INSTALL_HOOKS = ["pre-install-cmd", "post-install-cmd", "pre-update-cmd", "post-update-cmd", "post-autoload-dump"];
+const INSTALL_HOOKS = [
+  "preinstall",
+  "install",
+  "postinstall",
+  "prepublish",
+  "preprepare",
+  "prepare",
+  "postprepare",
+  "prepack",
+  "postpack",
+  "dependencies",
+  "pnpm:devPreinstall",
+];
+const COMPOSER_INSTALL_HOOKS = [
+  "pre-install-cmd",
+  "post-install-cmd",
+  "pre-update-cmd",
+  "post-update-cmd",
+  "pre-autoload-dump",
+  "post-autoload-dump",
+  "post-root-package-install",
+  "post-create-project-cmd",
+  "pre-package-install",
+  "post-package-install",
+  "pre-package-update",
+  "post-package-update",
+  "pre-package-uninstall",
+  "post-package-uninstall",
+];
 
 /** @throws {never} */
 function commandToken(name: string): string {

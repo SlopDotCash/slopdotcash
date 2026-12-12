@@ -19,6 +19,7 @@ describe("installHookCommands lifecycle events", () => {
         prepack: "node h.js",
         postpack: "node i.js",
         dependencies: "node j.js",
+        "pnpm:devPreinstall": "node k.js",
         prepublishOnly: "node publish-only.js",
         test: "vitest",
       }),
@@ -34,6 +35,7 @@ describe("installHookCommands lifecycle events", () => {
       "node h.js",
       "node i.js",
       "node j.js",
+      "node k.js",
     ]);
   });
 
