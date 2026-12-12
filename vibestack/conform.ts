@@ -112,7 +112,8 @@ export function resolveExternalDrivers(
   if (scripts) {
     for (const [scriptName, command] of Object.entries(scripts)) {
       if (!scriptName.startsWith("driver:")) continue;
-      const specName = scriptName.slice("driver:".length);
+      const specName = scriptName.slice("driver:".length).trim();
+      if (!specName) continue;
       merged.set(specName, {
         specName,
         label: `script ${scriptName}`,
@@ -123,7 +124,9 @@ export function resolveExternalDrivers(
     }
   }
   if (ownerDrivers) {
-    for (const [specName, config] of Object.entries(ownerDrivers)) {
+    for (const [rawSpecName, config] of Object.entries(ownerDrivers)) {
+      const specName = rawSpecName.trim();
+      if (!specName) continue;
       merged.set(specName, {
         specName,
         label: `driver ${specName}`,
