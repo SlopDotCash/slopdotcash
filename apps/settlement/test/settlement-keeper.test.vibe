@@ -6,6 +6,7 @@ import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
 import type { Hex } from "@repo/platform/chain/evm"
 import { type Address, SYSTEM_PROGRAM, addressOf, base58Encode, base64Decode, base64Encode, isBlockhash } from "@repo/platform/chain/solana"
+import { decodeTransaction } from "@repo/platform/chain/solanaWire"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { decoded, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -1149,7 +1150,10 @@ function chainAnswer(chain: SolanaChain, call: RpcCall): unknown {
       const listed = chain.listedReservation
       const raw = chain.sent.get(signature) ?? (listed?.signature === signature ? listed.wire : undefined)
       if (landed === undefined || raw === undefined) return null
-      return { slot: 10, blockTime: chain.chainTime, transaction: [raw, "base64"], meta: { err: landed.failed ? { InstructionError: [0, "Custom"] } : null, fee: Number(FEE), preBalances: [Number(PAYER_BALANCE)], postBalances: [Number(PAYER_BALANCE - landed.charge)] } }
+      const decodedTx = decodeTransaction(base64Decode(raw) ?? new Uint8Array())
+      const total = decodedTx.kind === "decoded" ? decodedTx.value.message.accountKeys.length + (decodedTx.value.message.version === 0 ? decodedTx.value.message.lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length, 0) : 0) : 1
+      const pad = Array.from({ length: Math.max(0, total - 1) }, () => 0)
+      return { slot: 10, blockTime: chain.chainTime, transaction: [raw, "base64"], meta: { err: landed.failed ? { InstructionError: [0, "Custom"] } : null, fee: Number(FEE), preBalances: [Number(PAYER_BALANCE), ...pad], postBalances: [Number(PAYER_BALANCE - landed.charge), ...pad] } }
     }
     default: return null
   }
