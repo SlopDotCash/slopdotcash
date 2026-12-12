@@ -107,6 +107,7 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
     at = at + 46 + nameLength + extraLength + commentLength;
     i = i + 1;
   }
+  if (at !== directoryEnd) return { error: 2, records };
   return { error: 0, records };
 }
 

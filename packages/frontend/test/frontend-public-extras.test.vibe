@@ -315,7 +315,7 @@ describe("public extra reads", () => {
         subject: "@acme-hiring · Acme",
         actionPath: "/account#recruiting",
       }),
-      { title: "Recruiting introduction from @acme-hiring · Acme", action: "Manage recruiting settings" },
+      { sender: "@acme-hiring · Acme", title: "Recruiting introduction", action: "Manage recruiting settings" },
     )
   }, provideFetch((request) => {
     const url = new URL(request.url)

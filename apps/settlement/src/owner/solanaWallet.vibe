@@ -1,7 +1,8 @@
 // spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"
-import { type Address, type Blockhash, type FetchedTransaction, type Message, type Signature, SYSTEM_PROGRAM, SolanaRpc, base58Decode, base64Encode, decodeMessage } from "@repo/platform/chain/solana"
-import { concat, readU64, sameBytes } from "../chain/solana/bytes.ts"
-import { type Instruction, compileLegacy, signedBy, unsignedTransaction } from "../chain/solana/transactions.ts"
+import { type Address, type Blockhash, type FetchedTransaction, type Message, type Signature, type TokenBalance, SYSTEM_PROGRAM, TOKEN_PROGRAM, SolanaRpc, base58Decode, base64Encode, decodeMessage } from "@repo/platform/chain/solana"
+import { type U64, concat, readU64, sameBytes, u64le } from "../chain/solana/bytes.ts"
+import { type TokenProgram, tokenAccountAddress } from "../chain/solana/pda.ts"
+import { type Instruction, compileLegacy, resolveInstruction, signedBy, unsignedTransaction } from "../chain/solana/transactions.ts"
 
 export error WalletActionRefused { message: string }
 
@@ -20,10 +21,19 @@ export type WalletCheck =
   | { readonly status: "failed"; readonly prefix: WalletPrefix }
   | { readonly status: "finalized"; readonly prefix: WalletPrefix; readonly fetched: FetchedTransaction; readonly accountKeys: ReadonlyArray<Address> }
 
+interface TokenDepositGuard {
+  readonly mint: Address
+  readonly tokenProgram: TokenProgram
+  readonly decimals: number
+  readonly vault: Address
+  readonly gross: U64
+}
+
 export interface WalletMessage {
   readonly payer: Address
   readonly blockhash: Blockhash
   readonly bytes: Uint8Array
+  readonly tokenDeposit?: TokenDepositGuard
 }
 
 const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111"
@@ -104,8 +114,43 @@ function lighthouseAssertion(assertion: Parsed["instructions"][number], wallet: 
     && data.slice(17).every((byte) => byte === 0)
 }
 
-effect function guardedKeys(wallet: Address, expectedBytes: Uint8Array, fetched: FetchedTransaction) {
-  const expected = try parsedMessage(expectedBytes)
+function tokenAssertionFloor(data: Uint8Array, tokenProgram: TokenProgram) {
+  if (!sameBytes(data.slice(0, 4), Uint8Array.of(10, 4, 4, 2))) return undefined
+  const unassigned = data.length === 27 && sameBytes(data.slice(12), Uint8Array.of(4, 3, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 5, 8))
+  const delegated = tokenProgram === TOKEN_PROGRAM && data.length === 59
+    && sameBytes(data.slice(12, 15), Uint8Array.of(4, 3, 1))
+    && sameBytes(data.slice(47, 49), Uint8Array.of(0, 6))
+    && sameBytes(data.slice(57), Uint8Array.of(5, 8))
+  return unassigned || delegated ? readU64(data, 4) : undefined
+}
+
+function tokenDepositAssertion(actual: Parsed, end: number, deposit: TokenDepositGuard, fetched: FetchedTransaction): boolean {
+  const assertion = actual.instructions[end + 1]
+  const wallet = actual.keys[0]
+  if (wallet === undefined || assertion === undefined || assertion.program !== LIGHTHOUSE || assertion.accounts.length !== 1) return false
+  const { mint, tokenProgram, decimals, vault, gross } = deposit
+  const source = tokenAccountAddress(wallet, mint, tokenProgram)
+  const index = actual.keys.indexOf(source)
+  const floor = tokenAssertionFloor(assertion.data, tokenProgram)
+  if (index < 0 || assertion.accounts[0] !== source || floor === undefined) return false
+  if (fetched.meta.err) return true
+  const balance = (entries: ReadonlyArray<TokenBalance>) => {
+    const matching = entries.filter((entry) => entry.accountIndex === index)
+    const [entry] = matching
+    return matching.length === 1 && entry?.owner === wallet && entry.mint === mint && entry.programId === tokenProgram && entry.decimals === decimals ? entry.amount : undefined
+  }
+  const post = balance(fetched.meta.postTokenBalances)
+  if (post === undefined || post < floor || balance(fetched.meta.preTokenBalances) === undefined) return false
+  const [inner] = fetched.meta.innerInstructions
+  const transfer = inner?.instructions[0]
+  return fetched.meta.innerInstructions.length === 1 && inner?.index === end - 1 && inner.instructions.length === 1 && transfer?.stackHeight === 2
+    && sameAction(resolveInstruction(transfer, actual.keys), {
+      program: tokenProgram, accounts: [source, mint, vault, wallet], data: concat(Uint8Array.of(12), u64le(gross), Uint8Array.of(decimals)),
+    })
+}
+
+effect function guardedKeys(wallet: Address, message: WalletMessage, fetched: FetchedTransaction) {
+  const expected = try parsedMessage(message.bytes)
   const actual = try parsedMessage(fetched.transaction.messageBytes)
   if (actual.keys[0] !== wallet || expected.keys[0] !== wallet || actual.blockhash !== expected.blockhash) throw refused(mismatchMessage)
   const additional = new Set<string>()
@@ -120,16 +165,19 @@ effect function guardedKeys(wallet: Address, expectedBytes: Uint8Array, fetched:
   }
   const end = start + expected.instructions.length
   if (!expected.instructions.every((wanted, index) => sameAction(actual.instructions[start + index], wanted))) throw refused(mismatchMessage)
-  if (actual.instructions.length === end + 1) {
+  const tail = actual.instructions.length - end
+  if (tail === 1 || tail === 2) {
     const assertion = actual.instructions[end]
     const floor = assertion === undefined || assertion.data.length !== 26 ? undefined : readU64(assertion.data, 4)
-    const innerAtAssertion = fetched.meta.innerInstructions.some((inner) => inner.index === end && inner.instructions.length > 0)
+    const innerAtAssertion = fetched.meta.innerInstructions.some((inner) => inner.index >= end && inner.instructions.length > 0)
     const postPayer = fetched.meta.postBalances[0]
-    if (assertion === undefined || floor === undefined || !lighthouseAssertion(assertion, wallet) || innerAtAssertion || postPayer === undefined || postPayer < floor) throw refused(mismatchMessage)
+    if (assertion === undefined || floor === undefined || !lighthouseAssertion(assertion, wallet) || innerAtAssertion) throw refused(mismatchMessage)
+    if (!fetched.meta.err && (postPayer === undefined || postPayer < floor)) throw refused(mismatchMessage)
+    if (tail === 2 && (message.tokenDeposit === undefined || !tokenDepositAssertion(actual, end, message.tokenDeposit, fetched))) throw refused(mismatchMessage)
     const payer = try (try SolanaRpc).account(wallet, "finalized")
     if (payer === undefined || payer.owner !== SYSTEM_PROGRAM || payer.executable || payer.data.length !== 0) throw refused(mismatchMessage)
     additional.add(LIGHTHOUSE)
-  } else if (actual.instructions.length !== end) throw refused(mismatchMessage)
+  } else if (tail !== 0) throw refused(mismatchMessage)
   const positions = new Map(expected.keys.map((entry, index) => [entry, index] as const))
   for (const [index, entry] of actual.keys.entries()) {
     const previous = positions.get(entry)
@@ -156,8 +204,8 @@ export effect function checkWalletTransaction(wallet: Address, message: WalletMe
   const wire = fetched.wire
   const resigned = exact || (wire[0] === 1 && wire.length > 65 && sameBytes(wire.slice(1, 65), signature) && signedBy(wire.slice(65), signature, wallet))
   if (!resigned) throw refused(mismatchMessage)
-  const checked = exact ? { keys: (try parsedMessage(message.bytes)).keys, prefix: "" as WalletPrefix } : try guardedKeys(wallet, message.bytes, fetched)
+  if (status.err !== fetched.meta.err) throw refused("Finalized transaction status disagrees with its receipt.")
+  const checked = exact ? { keys: (try parsedMessage(message.bytes)).keys, prefix: "" as WalletPrefix } : try guardedKeys(wallet, message, fetched)
   if (fetched.meta.err) return { status: "failed", prefix: checked.prefix } satisfies WalletCheck
-  if (status.err) throw refused("Finalized transaction status disagrees with its receipt.")
   return { status: "finalized", prefix: checked.prefix, fetched, accountKeys: checked.keys } satisfies WalletCheck
 }

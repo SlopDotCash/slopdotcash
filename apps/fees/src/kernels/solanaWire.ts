@@ -208,7 +208,7 @@ export function parseSolanaWire(bytes: Uint8Array): WireParse {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures \result.kind == "failure" ==> 1 <= \result.error && \result.error <= 7
-  //@ ensures \result.kind == "transaction" ==> bytes.length <= 1232 && \result.value.messageOffset < bytes.length && \result.value.signatureCount == \result.value.requiredSignatures && \result.value.readonlySigned <= \result.value.requiredSignatures && \result.value.requiredSignatures <= \result.value.keyCount && \result.value.readonlyUnsigned <= \result.value.keyCount - \result.value.requiredSignatures
+  //@ ensures \result.kind == "transaction" ==> bytes.length <= 1232 && \result.value.messageOffset < bytes.length && \result.value.signatureCount == \result.value.requiredSignatures && 1 <= \result.value.requiredSignatures && \result.value.readonlySigned < \result.value.requiredSignatures && \result.value.requiredSignatures <= \result.value.keyCount && \result.value.readonlyUnsigned <= \result.value.keyCount - \result.value.requiredSignatures
   //@ ensures \result.kind == "transaction" ==> \result.value.messageOffset < \result.value.staticStart && \result.value.staticStart + \result.value.keyCount * 32 == \result.value.blockhashOffset && \result.value.blockhashOffset + 32 <= bytes.length
   //@ ensures \result.kind == "transaction" ==> (\result.value.unversioned ==> \result.value.lookups.length == 0)
   //@ ensures \result.kind == "transaction" ==> forall(i, 0 <= i && i < \result.value.instructions.length ==> validInstruction(\result.value.instructions[i], bytes.length, \result.value.keyCount))
@@ -236,7 +236,7 @@ export function parseSolanaWire(bytes: Uint8Array): WireParse {
   if (keys.error !== 0) return { kind: "failure", error: keys.error };
   at = keys.next;
   const keyCount = keys.value;
-  if (keyCount < requiredSignatures || signatureCount !== requiredSignatures || readonlySigned > requiredSignatures || readonlyUnsigned > keyCount - requiredSignatures) return { kind: "failure", error: 5 };
+  if (requiredSignatures === 0 || keyCount < requiredSignatures || signatureCount !== requiredSignatures || readonlySigned >= requiredSignatures || readonlyUnsigned > keyCount - requiredSignatures) return { kind: "failure", error: 5 };
   const staticStart = at;
   if (keyCount * 32 > bytes.length - at) return { kind: "failure", error: 1 };
   at += keyCount * 32;

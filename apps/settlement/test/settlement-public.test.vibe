@@ -14,7 +14,8 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { area, pages, unmatchedApi, worker } from "@repo/platform/worker"
 import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { contributorAllocation, recipientAllocation } from "../src/client/contributorAllocation.vibe"
-import { reservedAwardsRoute } from "../src/client/operator.vibe"
+import { projectArrivalsRoute, reservedAwardsRoute } from "../src/client/operator.vibe"
+import { ProjectArrivalRoutes } from "../src/operator/projectArrivals.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
 import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, remindReservedAwards, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
@@ -62,7 +63,7 @@ interface OperatorAnswer {
 
 const operatorAssets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("missing", { status: 404 }) as unknown as globalThis.Response) }
 
-const operatorArea = area({ name: "reservedAwards", api: [reservedAwardsRoute], routes: ReservedAwardFeedRoutes, provides: Layer.empty })
+const operatorArea = area({ name: "reservedAwards", api: [reservedAwardsRoute, projectArrivalsRoute], routes: Layer.mergeAll(ReservedAwardFeedRoutes, ProjectArrivalRoutes), provides: Layer.empty })
 const operatorSite = pages({
   areas: [operatorArea, unmatchedApi],
   services: (env: OperatorEnv) => Layer.mergeAll(
@@ -674,6 +675,32 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     })
     const stagingRest = try site.readDeposits("staging", `${path}?before=${encodeURIComponent(`base-sepolia:${fundedTransaction(60)}:0`)}`)
     try same(ids(stagingRest).length, 50)
+  })
+
+  it.effect('Read where new projects came from: only the exact operator secret reads the recorded source tags, newest first, and every other caller sees the ordinary unknown API path (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found")', () => effect {
+    const site = try Public
+    const path = "/api/v1/operator/project-arrivals"
+    const bearer = `Bearer ${feedToken}`
+    const unknown = try operatorAsk(site.imports, "/api/v1/operator/no-such-route")
+    const refused = [
+      try operatorAsk(site.imports, path),
+      try operatorAsk(site.imports, path, { token: feedToken }),
+      try operatorAsk(site.imports, path, { token: feedToken, authorization: "Bearer wrong" }),
+    ]
+    try same(refused, refused.map(() => unknown))
+    const empty = try operatorAsk(site.imports, path, { token: feedToken, authorization: bearer })
+    try same([empty.status, empty.body], [200, { arrivals: [] }])
+    provide d1(site.imports) {
+      try (try D1).batch([
+        sql`INSERT INTO project_arrivals (project_id, source, recorded_at) VALUES ('first-tool', 'x-sec', '2026-12-12T10:00:00.000Z')`,
+        sql`INSERT INTO project_arrivals (project_id, source, recorded_at) VALUES ('second-tool', 'x-sec-security', '2026-12-12T11:00:00.000Z')`,
+      ])
+    }
+    const listed = try operatorAsk(site.imports, path, { token: feedToken, authorization: bearer })
+    try same([listed.status, listed.body], [200, { arrivals: [
+      { projectId: "second-tool", source: "x-sec-security", recordedAt: "2026-12-12T11:00:00.000Z" },
+      { projectId: "first-tool", source: "x-sec", recordedAt: "2026-12-12T10:00:00.000Z" },
+    ] }])
   })
 
   it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed counts every award whose contributor has not been reached, the reserved notice alone and a reminder to an account that never signed in included, until that account signs in (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {

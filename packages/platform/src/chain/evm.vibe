@@ -6,6 +6,7 @@ import {
   type Hex,
   type TypedDataDefinition,
   checksum,
+  countQuantity,
   decodeResult as decodeResultUnchecked,
   encodeCall as encodeCallUnchecked,
   hash32,
@@ -296,8 +297,14 @@ effect function transactionOf(method: string, wire: WireTransaction) {
   } satisfies Transaction
 }
 
-function blockParam(block: BlockRef) {
-  return typeof block === "bigint" ? toQuantity(block) : block
+effect function quantityParam(method: string, value: bigint) {
+  const quantity = toQuantity(value)
+  if (quantity === undefined) throw new RpcMalformed({ method, issue: "quantity is negative" })
+  return quantity
+}
+
+effect function blockParam(method: string, block: BlockRef) {
+  return typeof block === "bigint" ? try quantityParam(method, block) : block
 }
 
 function ordered(left: Log, right: Log) {
@@ -326,7 +333,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return found
   }
   effect function blockByNumber(number: bigint) {
-    const found = try blockAt(toQuantity(number))
+    const found = try blockAt(try quantityParam("eth_getBlockByNumber", number))
     if (found !== undefined && found.number !== number) throw new RpcMalformed({ method: "eth_getBlockByNumber", issue: "block number differs from the one asked for" })
     return found
   }
@@ -340,7 +347,9 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return canonicalAtIndex && found.logs.every((log) => log.blockHash === found.blockHash && log.transactionHash === found.transactionHash) ? found : undefined
   }
   effect function logs(filter: LogFilter) {
-    const wire = try rpc.call("eth_getLogs", [{ address: filter.address, topics: filter.topics, fromBlock: toQuantity(filter.fromBlock), toBlock: toQuantity(filter.toBlock) }], Schema.Array(WireLog))
+    const fromBlock = try quantityParam("eth_getLogs", filter.fromBlock)
+    const toBlock = try quantityParam("eth_getLogs", filter.toBlock)
+    const wire = try rpc.call("eth_getLogs", [{ address: filter.address, topics: filter.topics, fromBlock, toBlock }], Schema.Array(WireLog))
     const found: Log[] = []
     for (const log of wire) found.push(try logOf("eth_getLogs", log))
     return found.sort(ordered)
@@ -356,13 +365,15 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return try dataOf(method, "result", try rpc.call(method, params, Schema.String))
   }
   effect function storageAt(address: Address, slot: Hex, block: BlockRef) {
-    const word = try hexAt("eth_getStorageAt", [address, slot, blockParam(block)])
+    const word = try hexAt("eth_getStorageAt", [address, slot, try blockParam("eth_getStorageAt", block)])
     if (word.length !== 66) throw new RpcMalformed({ method: "eth_getStorageAt", issue: "storage word is not 32 bytes" })
     return word
   }
   effect function feeHistory(blocks: number, percentiles: ReadonlyArray<number>) {
     const method = "eth_feeHistory"
-    const wire = try rpc.call(method, [`0x${blocks.toString(16)}`, "latest", percentiles], WireFeeHistory)
+    const count = countQuantity(blocks)
+    if (count === undefined) throw new RpcMalformed({ method, issue: "block count is not a non-negative integer" })
+    const wire = try rpc.call(method, [count, "latest", percentiles], WireFeeHistory)
     const baseFeePerGas: bigint[] = []
     for (const fee of wire.baseFeePerGas) baseFeePerGas.push(try big(method, "baseFeePerGas", fee))
     const reward: bigint[][] = []
@@ -372,6 +383,22 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
       reward.push(values)
     }
     return { oldestBlock: try big(method, "oldestBlock", wire.oldestBlock), baseFeePerGas, gasUsedRatio: wire.gasUsedRatio, reward } satisfies FeeHistory
+  }
+  effect function call(request: CallRequest) {
+    return try hexAt("eth_call", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from } }, try blockParam("eth_call", request.block)])
+  }
+  effect function balance(address: Address, block: BlockRef) {
+    return try quantityAt("eth_getBalance", [address, try blockParam("eth_getBalance", block)])
+  }
+  effect function nonce(address: Address, block: BlockRef) {
+    return try quantityAt("eth_getTransactionCount", [address, try blockParam("eth_getTransactionCount", block)])
+  }
+  effect function code(address: Address, block: BlockRef) {
+    return try hexAt("eth_getCode", [address, try blockParam("eth_getCode", block)])
+  }
+  effect function estimateGas(request: GasRequest) {
+    const value = request.value === undefined ? undefined : try quantityParam("eth_estimateGas", request.value)
+    return try quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...value === undefined ? {} : { value } }])
   }
   effect function sendRaw(bytes: Hex) {
     return try hashOf("eth_sendRawTransaction", "result", try rpc.call("eth_sendRawTransaction", [bytes], Schema.String))
@@ -384,12 +411,12 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     finalizedReceipt,
     transaction,
     logs,
-    call: (request) => hexAt("eth_call", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from } }, blockParam(request.block)]),
-    balance: (address, block) => quantityAt("eth_getBalance", [address, blockParam(block)]),
-    nonce: (address, block) => quantityAt("eth_getTransactionCount", [address, blockParam(block)]),
-    code: (address, block) => hexAt("eth_getCode", [address, blockParam(block)]),
+    call,
+    balance,
+    nonce,
+    code,
     storageAt,
-    estimateGas: (request) => quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...request.value === undefined ? {} : { value: toQuantity(request.value) } }]),
+    estimateGas,
     gasPrice: () => quantityAt("eth_gasPrice", []),
     feeHistory,
     maxPriorityFee: () => quantityAt("eth_maxPriorityFeePerGas", []),

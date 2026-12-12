@@ -184,6 +184,7 @@ function depositTime(project: string, depositedAt: string): number {
 function depositPage(project: string, raw: unknown): DepositPage {
   const page = Schema.decodeUnknownSync(DepositPage)(raw);
   if (page.projectId !== project) throw new RangeError(`the deposits of ${project} came back as ${page.projectId}`);
+  if (!Number.isSafeInteger(page.total) || page.total < page.deposits.length || page.deposits.length > fundersPage) throw new RangeError(`the deposits of ${project} came back with a page or count the funders read never answers`);
   return page;
 }
 
@@ -228,7 +229,9 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     const pages = read.pages.map((raw) => depositPage(read.projectId, raw));
     const last = pages.at(-1);
     if (last === undefined || nextBefore(read.projectId, last, from) !== undefined) throw new RangeError(`the deposits of ${read.projectId} were cut short`);
+    if (pages.some((page) => page.total !== last.total)) throw new RangeError(`the deposits of ${read.projectId} changed while they were being read`);
     const listed = new Map(pages.flatMap((page) => page.deposits).map((deposit) => [deposit.id, deposit]));
+    if (last.deposits.length < fundersPage && listed.size !== last.total) throw new RangeError(`the deposits of ${read.projectId} were cut short`);
     for (const deposit of listed.values()) {
       const amount = pricedMicro(deposit);
       deposits.push({ project: read.projectId, month: periodContaining(depositTime(read.projectId, deposit.depositedAt)), depositor: walletKey(deposit.depositor), micro: amount ?? 0, priced: amount !== undefined });

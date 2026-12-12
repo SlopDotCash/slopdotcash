@@ -426,13 +426,21 @@ it.live('The snapshot publishes exact unit memberships from hash-pinned stale hi
 
 it.live(`A pinned repository uses the real historical scoring and snapshot validator (spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review")`, () => effect {
   const world = try Effect.try(() => seeded())
-  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
+  const clock = settableClock(start)
+  provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world), clock.layer) {
   try scoped(effect {
+    const started = try Clock.currentTimeMillis
+    clock.set(started + 300_001)
     const { collection } = try collected(world)
     const project = registryAnswer(world).projects[0]
     const pin: HistoricalPin = { projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, manifestSha256: try sha256Hex(JSON.stringify(project)) }
     const registry = repositoryRegistry(world)
     const historical = try createHistoricalSnapshot(collection, pin, project)
+    const stale = validateHistoricalSnapshot(historical, registry, pin, project, started) catch (error) => message(error)
+    const edge = try validateHistoricalSnapshot(historical, registry, pin, project, started + 1)
+    const current = try validateHistoricalSnapshot(historical, registry, pin, project, try Clock.currentTimeMillis)
+    try same(stale, "snapshot.generatedAt cannot be in the future")
+    try same([edge.generatedAt, current.generatedAt], [collection.generatedAt, collection.generatedAt])
     const other = { ...registry.registered[0], id: "ada/gadgets", name: "gadgets", githubUrl: "https://github.com/ada/gadgets", nodeId: "R_gadgets" }
     const wider = { ...registry, registered: [...registry.registered, other], targets: [...registry.targets, other] }
     const ordinary = validatePublishable(historical, wider, start) catch (error) => message(error)

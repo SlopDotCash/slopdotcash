@@ -2,4 +2,4 @@
 import { writes as mergeActivity } from "./mergeActivity/tables.ts";
 import { writes as wantedItems } from "./wantedItems/tables.ts";
 
-export const writes = ["projects", "project_revisions", "project_revision_kinds", "project_repositories", "project_applications", ...mergeActivity, ...wantedItems] as const;
+export const writes = ["projects", "project_revisions", "project_revision_kinds", "project_repositories", "project_applications", "project_arrivals", ...mergeActivity, ...wantedItems] as const;

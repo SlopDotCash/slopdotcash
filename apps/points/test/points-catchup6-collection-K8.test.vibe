@@ -6,12 +6,15 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
+import { repoRoot } from "@repo/platform/testing/paths"
 import { type ValueCensus, ValueEvidenceRefused, ValueInputs } from "@repo/ports/points"
 import type { HistoricalPin } from "../src/client/snapshot/validate.vibe"
+import { acceptedReviewHistory, acceptedReviewHistoryPath } from "../src/collect/feeds/history.vibe"
 import { type HistoricalCollectionPhase, type HistoricalRequest, approvedHistoryFrom, assertMergedCensus, collectHistorical } from "../src/collect/run/historical.vibe"
 import { phased } from "../src/corrections/reviewed/replay/services.vibe"
 import { PointsJournal } from "../src/kernels/records/records.schema.ts"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { createHistoricalSnapshot } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
 import { type Seeded, closedAt, repository, seeded, start } from "./support/u5/github.ts"
 import { jsonAnswer } from "./support/u3/github.ts"
@@ -175,6 +178,67 @@ it.live(`A historical collection reads only the pinned repository after its merg
       contexts: 1,
       implementation: undefined,
     })
+    const registered = repositoryRegistry(world)
+    const other = { ...registered.registered[0], id: "ada/gadgets", name: "gadgets", githubUrl: "https://github.com/ada/gadgets", projectId: "gadgets", nodeId: "R_gadgets" }
+    try fs.writeFileString(base.registryPath, JSON.stringify({
+      ...registered,
+      registered: [...registered.registered, other],
+      projects: [...registered.projects, { id: "gadgets", skillSourcePath: "skills/gadgets/SKILL.md" }],
+    }))
+    const retained = try fs.readFileString(`${repoRoot}/${acceptedReviewHistoryPath}`)
+    const file = `${directory}/${acceptedReviewHistoryPath}`
+    for (const [slop, eliza, project, counts] of [
+      [repository, other.id, "gadgets", [2, 0]],
+      [other.id, repository, "widgets", [10, 3]],
+    ] as const) {
+      const bytes = retained.replaceAll("SlopDotCash/slopdotcash", slop).replaceAll("elizaOS/eliza", eliza).replaceAll('"eliza"', JSON.stringify(project))
+      try fs.writeFileString(file, bytes)
+      const full = try acceptedReviewHistory(directory)
+      const scoped = try effect {
+        provide layers(world, []) {
+          return try collectHistorical(reviewedRequest)
+        }
+      }
+      const { events, attributions } = scoped.collection.acceptedReviewHistory.value
+      try same([events.length, attributions.length], counts)
+      try same(scoped.collection.acceptedReviewHistory, {
+        path: acceptedReviewHistoryPath,
+        sha256: try sha256Hex(bytes),
+        value: {
+          events: full.value.events.filter((event) => event.repository === repository),
+          attributions: full.value.attributions.filter((entry) => entry.run?.repositoryId === repository),
+        },
+      })
+      const foreign = createHistoricalSnapshot({ ...scoped.collection, acceptedReviewHistory: full }, base.pin, base.project) catch (error) => message(error)
+      try same(foreign, "Historical leaderboard input is outside the pinned repository")
+      if (slop !== repository) continue
+      try same(events.map((event) => event.source.number), [730, 731])
+      const { events: all, attributions: markers } = full.value
+      const [marker] = markers
+      const [first] = all
+      const [local, reviewed] = events
+      if (marker === undefined || marker.run === null || first === undefined || local === undefined || reviewed === undefined) return try Effect.die("Missing retained review fixtures")
+      const { reviewHistory, ...award } = reviewed
+      const later = reviewHistory?.[1]
+      if (later === undefined || later.sourceId === award.source.id) return try Effect.die("Missing a distinct follow-up review")
+      const repeated = { ...award, occurredAt: later.submittedAt, source: { ...award.source, id: later.sourceId, url: later.url } }
+      for (const invalid of [
+        { events: [...all, first] },
+        { events: [...all, repeated] },
+        { events: [{ ...first, repository }, ...all.slice(1)] },
+        { events: [{ ...first, category: "merged-pull-request" }, ...all.slice(1)] },
+        { attributions: [...markers, marker] },
+        { attributions: [{ ...marker, sourceId: "PRR_missing" }] },
+        { attributions: [{ ...marker, sourceUrl: local.source.url }] },
+        { attributions: [{ ...marker, artifactId: local.id.split(":")[0] }] },
+        { attributions: [{ ...marker, actor: local.actor }] },
+        { attributions: [{ ...marker, run: { ...marker.run, repositoryId: repository } }] },
+      ]) {
+        try fs.writeFileString(file, JSON.stringify({ schemaVersion: "2", ...full.value, ...invalid }))
+        const refused = Effect.provide(collectHistorical(reviewedRequest), layers(world, [])) catch (error) => error._tag
+        try same(refused, "HistoricalCollectionRefused")
+      }
+    }
     const changed: Array<unknown> = []
     for (const change of [{ id: "PR_different" }, { number: row.number + 1 }, { headRefOid: "b".repeat(40) }, { mergedAt: try isoAt(Date.parse(row.mergedAt) + 1000) }]) {
       const observed = { id: row.id, number: row.number, headRefOid: row.headSha, mergedAt: row.mergedAt, ...change }
