@@ -116,6 +116,17 @@ export function boundedText(value: string, minimum: number, maximum: number): bo
 }
 
 /** @throws {never} */
+export function contributionLength(value: string): number {
+  return [...value.trim()].length;
+}
+
+/** @throws {never} */
+export function boundedContribution(value: string, minimum: number, maximum: number): boolean {
+  const length = contributionLength(value);
+  return length >= minimum && length <= maximum;
+}
+
+/** @throws {never} */
 export function slugify(value: string): string {
   const slug = value
     .toLowerCase()

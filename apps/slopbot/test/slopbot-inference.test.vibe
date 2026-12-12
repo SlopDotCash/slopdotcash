@@ -216,6 +216,37 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try same({ first, renamed, deleted, unchanged, calls: (try callsAbout(7)).length }, { first: ["Published"], renamed: ["Current"], deleted: ["Published"], unchanged: ["Current"], calls: 2 })
   })
 
+  it.effect(`A review submitted after the merge leaves a single and a joint assessment current, and a changed source is assessed again without it (spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way")`, () => effect {
+    const { world } = try Journey
+    const reviewed = (number: number, body: string, submittedAt: string) => Effect.try(() => world.github.world.addReview(repository, number, { author: "grace", state: "COMMENTED", body, submittedAt }))
+    const round = (id: string, number: number, time: string) => effect {
+      try batch(requested(id, number, time))
+      return try consumed(number)
+    }
+    const answer = (number: number, text: string) => sync(() => world.providers.reply((call) => sonnet(call) && about(number)(call), { text, model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
+    const calls = effect { return [(try callsAbout(6)).length, (try callsAbout(7)).length] }
+    try Effect.try(() => world.github.world.addUser({ id: 102, login: "grace" }))
+    const before = try calls
+    for (const number of [6, 7]) try reviewed(number, "Seen after the merge.", "2026-11-09T18:00:00Z")
+    const late = [try round("inference-6c", 6, "2026-11-10T00:08:00.000Z"), try round("inference-7e", 7, "2026-11-10T00:09:00.000Z")]
+    const lateCalls = try calls
+    const claimIds = [try sha256Hex(claimKey("R_alpha01", world.heads.get(7) ?? "", fileOf(7)))]
+    const url = `https://github.com/${repository}/pull/7`
+    const early = [try reviewed(6, "Seen before the merge.", "2026-11-08T03:00:00Z"), try reviewed(7, "Seen before the merge.", "2026-11-08T03:00:00Z")]
+    const [first = [], second = []] = early.map((id) => [{ sourceId: `PRR_kwDO${id.toString(36)}`, duplicateOf: null, tier: "none", finding: "Read", outcome: "None", evidenceUrls: [] }])
+    try answer(6, assessedVerdict(6, first))
+    try answer(7, jointVerdict(7, claimIds, [url], second))
+    const changed = [try round("inference-6d", 6, "2026-11-10T00:10:00.000Z"), try round("inference-7f", 7, "2026-11-10T00:11:00.000Z")]
+    const again = [try round("inference-6e", 6, "2026-11-10T00:12:00.000Z"), try round("inference-7g", 7, "2026-11-10T00:13:00.000Z")]
+    try same({ late, lateCalls, changed, again, calls: try calls }, {
+      late: [["Current"], ["Current"]],
+      lateCalls: before,
+      changed: [["Published"], ["Published"]],
+      again: [["Current"], ["Current"]],
+      calls: before.map((count) => count + 1),
+    })
+  })
+
   it.effect('Three non-free attempts without a retained result exhaust the source key, and a Surplus spending denial goes to Orbio in the same attempt, which publishes or waits as budget (spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop")', () => effect {
     const { world } = try Journey
     const outcomes: ReadonlyArray<string>[] = []

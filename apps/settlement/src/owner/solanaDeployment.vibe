@@ -46,11 +46,11 @@ effect function finalizedAccount(at: Address) {
   return try (try SolanaRpc).account(at, "finalized")
 }
 
-effect function programCode(deployment: SolanaDeployment, program: Address, executedAtSlot: number | undefined) {
+export effect function programCode(upgradeAuthority: string | null, program: Address, executedAtSlot?: number) {
   const account = try finalizedAccount(program)
   if (account === undefined || !account.executable) throw unverified("Program is not executable")
   if (account.owner !== UPGRADEABLE_LOADER) {
-    if (account.owner !== BPF_LOADER_2 || deployment.upgradeAuthority !== null) throw unverified("Unsupported program loader or authority")
+    if (account.owner !== BPF_LOADER_2 || upgradeAuthority !== null) throw unverified("Unsupported program loader or authority")
     return account.data
   }
   const pointer = account.data
@@ -62,7 +62,7 @@ effect function programCode(deployment: SolanaDeployment, program: Address, exec
   const flag = content[12] ?? 2
   if (content.length <= 45 || readU32(content, 0) !== 3 || flag > 1) throw unverified("Invalid ProgramData metadata")
   const authority = flag === 1 ? addressOf(content.slice(13, 45)) ?? null : null
-  if (authority !== deployment.upgradeAuthority) throw unverified("Upgrade authority mismatch")
+  if (authority !== upgradeAuthority) throw unverified("Upgrade authority mismatch")
   if (executedAtSlot !== undefined && readU64(content, 4) >= try orDie(Effect.try(() => BigInt(executedAtSlot)))) throw unverified("Program version was not effective before the receipt slot")
   return content.slice(45)
 }
@@ -106,7 +106,7 @@ function supportsAutomaticBinding(code: Uint8Array) {
 export effect function verifiedDeployment(deployment: SolanaDeployment, executedAtSlot?: number) {
   if (executedAtSlot !== undefined && (!Number.isSafeInteger(executedAtSlot) || executedAtSlot < 0)) throw unverified("Invalid receipt slot")
   const program = try key(deployment.programId, "program")
-  const code = try programCode(deployment, program, executedAtSlot)
+  const code = try programCode(deployment.upgradeAuthority, program, executedAtSlot)
   if ((try sha256Hex(code)) !== deployment.codeSha256) throw unverified("Deployed program bytes differ from reviewed digest")
   const automaticWalletBinding = deployment.walletAuthorization === "automatic-v1"
   if (automaticWalletBinding && (deployment.scope !== "ordinary" || !supportsAutomaticBinding(code))) throw unverified("Program lacks reviewed automatic wallet authorization")

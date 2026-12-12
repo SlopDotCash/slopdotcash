@@ -78,6 +78,7 @@ type Fields = Readonly<Record<string, unknown>>
 const POLICY_KEYS = ["schemaVersion", "effectiveCycle", "chain", "feeBasisPoints", "withdrawalFeeBasisPoints", "feeMode", "deployments"]
 const REVIEW_KEYS = ["authority", "vaultImplementation", "vaultImplementationCodeSha256", "factoryImplementation", "factoryImplementationCodeSha256"]
 const DEPLOYMENT_KEYS = ["network", "vault", "programId", "upgradeAuthority", "projectPda", "networkDomain", "asset", "owner", "identityAuthority", "feeRecipient", "deploymentTransaction", "sourceCommit", "codeSha256", "bindingDelaySeconds", "rotationDelaySeconds", "factory", "factoryCodeSha256", "registrar"]
+const SOLANA_PRIZE_KEYS = ["chain", "kind", "network", "programId", "prize", "owner", "prizeId", "mint", "networkDomain", "genesisHash", "splitSigner"]
 const DIGEST = /^[0-9a-f]{64}$/u
 const COMMIT = /^[0-9a-f]{40}$/u
 const EVM_TRANSACTION = /^0x[0-9a-f]{64}$/u
@@ -162,6 +163,18 @@ function deploymentKeys(entry: Fields, chain: Chain): ReadonlyArray<string> {
     ...DEPLOYMENT_KEYS,
     ...(chainFamily(chain) === "solana" ? ["rotationAuthority"] : []),
   ]
+}
+
+effect function solanaPrizeEntry(value: unknown) {
+  const entry = try exactKeys(value, SOLANA_PRIZE_KEYS)
+  const network = textOf(entry.network)
+  const facts = network !== undefined && isNetworkKey(network) ? NETWORKS[network] : undefined
+  const prizeId = textOf(entry.prizeId)
+  const networkDomain = textOf(entry.networkDomain)
+  if (entry.chain !== "solana" || entry.kind !== "prize" || facts === undefined || facts.family !== "solana" || entry.genesisHash !== facts.genesisHash
+    || prizeId === undefined || !PRIZE_ID.test(prizeId) || networkDomain === undefined || !DIGEST.test(networkDomain)
+    || ![entry.programId, entry.prize, entry.owner, entry.mint, entry.splitSigner].every((key) => fundingAddress("solana", key)))
+    throw new PolicyInvalid({ message: "Invalid prize deployment" })
 }
 
 effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop: boolean, chain: Chain, value: unknown, networks: Set<string>) {
@@ -254,7 +267,11 @@ export effect function reviewedEntries(projectId: string, value: unknown, scope:
     throw new PolicyInvalid({ message: "Invalid escrow chain or fee policy" })
   const networks = new Set<string>()
   const deployments: ReviewedDeployment[] = []
-  for (const entry of listed) deployments.push(try reviewedDeployment(projectId, scope, onTop, chain, entry, fieldsOf(entry)?.kind === "prize" ? new Set<string>() : networks))
+  for (const entry of listed) {
+    const prize = fieldsOf(entry)?.kind === "prize"
+    if (prize && chain === "solana") try solanaPrizeEntry(entry)
+    else deployments.push(try reviewedDeployment(projectId, scope, onTop, chain, entry, prize ? new Set<string>() : networks))
+  }
   return deployments
 }
 

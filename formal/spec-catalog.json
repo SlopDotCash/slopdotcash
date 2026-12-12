@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "6af567142459a49fdf2bb8dbee269e1640dabced67e171f55771691a7731512b",
+      "sha256": "2f2d18db10b74d21e928d20b44908ad53cb5f978c4189a65947cf5001f594050",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 318,
+          "line": 326,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 370,
+          "line": 378,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 428,
+          "line": 436,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1155,7 +1155,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 324
+          "line": 332
         }
       ]
     },
@@ -14229,7 +14229,7 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "1aeb67c0d0a5e81a3af4042e58a99ae4e384e90f4fb7c2465e01c93cd7052a61",
+      "sha256": "d5c0d40454c8137787342fe2bdfdad63dcbd832ba359bd55340826de7049101d",
       "module": "frontend__poolListing",
       "stories": [
         {
@@ -14311,7 +14311,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home opens on the Funded projects, and its All projects view adds each project left out only for its funding, labelled unfunded with no amount",
-          "line": 215,
+          "line": 217,
           "definitions": [
             "ProjectsView",
             "HomeCardLabel",
@@ -14320,6 +14320,8 @@
             "unfundedTagText",
             "fundProjectText",
             "noFundedProjectsText",
+            "UnfundedLine",
+            "UnfundedTarget",
             "projectsViewOf",
             "projectsViewQuery",
             "projectsViewChanges",
@@ -14327,6 +14329,8 @@
             "homeCardLabel",
             "shownAmount",
             "emptyProjectsText",
+            "unfundedLines",
+            "unfundedTarget",
             "lawFundedViewIsTheHomeListing",
             "lawAllProjectsKeepsEveryFundedProject",
             "lawAllProjectsAddsOnlyUnfundedProjects",
@@ -14337,13 +14341,16 @@
             "lawUnknownProjectsQueryIsFunded",
             "lawProjectsViewRoundTrips",
             "lawEmptyAllProjectsSaysNoProjects",
+            "lawUnfundedCardKeepsACommittedReviewBudget",
+            "lawFundCallOnlyWhereAVaultTakesDeposits",
+            "lawFundCallOpensTheFundingSection",
             "projectsQueryValues",
             "allProjectsCountValues"
           ]
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 281,
+          "line": 300,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -14408,11 +14415,15 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 168
+          "line": 170
+        },
+        {
+          "target": "./views.md",
+          "line": 235
         },
         {
           "target": "./projections.md",
-          "line": 284
+          "line": 303
         }
       ]
     },
@@ -16192,7 +16203,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "67c84f3aa9cbd78797fd48b479de8c71450bff4209f9e921aaee2f16a4090d8f",
+      "sha256": "5d5cef6c03d105e681111f592354e9f7439b37386abbf7e46f1c89e737f85e09",
       "module": "frontend__routes",
       "stories": [
         {
@@ -16201,7 +16212,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address",
-          "line": 63
+          "line": 65
         }
       ],
       "rules": [
@@ -16215,6 +16226,7 @@
             "stillAligning",
             "alignTo",
             "inPageNavigation",
+            "presentationQuery",
             "lawReaderInputEndsAlignment",
             "lawAlignmentSettlesAfterTenSeconds",
             "lawHistoryRestoresItsOwnPosition",
@@ -16226,7 +16238,7 @@
         },
         {
           "heading": "Story: Give every route one title and canonical address / Each route has one title, canonical and index policy, and private routes never name a private identifier",
-          "line": 69,
+          "line": 71,
           "definitions": [
             "RouteHead",
             "pageOf",
@@ -16262,15 +16274,15 @@
         },
         {
           "target": "./feePages.md",
-          "line": 88
+          "line": 90
         },
         {
           "target": "../app/index.md",
-          "line": 105
+          "line": 107
         },
         {
           "target": "./navigation.md",
-          "line": 106
+          "line": 108
         }
       ]
     },
@@ -19349,7 +19361,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "fe7050e89831be89aa7dcdac398d1c523f84fb0465b25f033fd92ef7680669c6",
+      "sha256": "f9abe6733cbdafa18f280d91f1728f207134cc21074cae6a36da7f4eba6d9e02",
       "module": "operations__release",
       "stories": [
         {
@@ -19552,7 +19564,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 537,
+          "line": 542,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -19566,7 +19578,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 591,
+          "line": 596,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -19581,7 +19593,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 633,
+          "line": 638,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -19601,7 +19613,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 668,
+          "line": 673,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -19616,7 +19628,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 698,
+          "line": 703,
           "definitions": [
             "goodRef",
             "refValues",
@@ -19713,7 +19725,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 676
+          "line": 681
         }
       ]
     },
@@ -23001,7 +23013,7 @@
     },
     {
       "path": "spec/points/payoutRecognition.md",
-      "sha256": "4c9f46fc9f7963b38d90579f95f9363a6189cf9899ff980532da6a65d208773c",
+      "sha256": "a0a2aa18a5861b8b180a6eff58a54bfc49371776234a05f2d2a0af4cef86d927",
       "module": "points__payoutRecognition",
       "stories": [
         {
@@ -23570,12 +23582,16 @@
     },
     {
       "path": "spec/points/publication.md",
-      "sha256": "8ada45f4db849a8303ee54b32edfe62c229587086beefa1f615b3f2467fe87fc",
+      "sha256": "63b356c094d5d465ffcb22a8d10c649fbbfdc0eb36acd45e6c8da8dc2d16bd43",
       "module": "points__publication",
       "stories": [
         {
           "heading": "Story: Keep published history stable when imports race or fail",
           "line": 16
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work",
+          "line": 111
         }
       ],
       "rules": [
@@ -23644,6 +23660,18 @@
             "recordIdValues",
             "historicalHoldValues",
             "weight_stage"
+          ]
+        },
+        {
+          "heading": "Story: See when the published Points last took in new work / The published Points name the newest instant their collected work reaches",
+          "line": 117,
+          "definitions": [
+            "collectedThrough",
+            "lawNoEndIsAfterCollectedThrough",
+            "lawRepublishKeepsCollectedThrough",
+            "lawNewerCollectionMovesCollectedThrough",
+            "coverageEndsValues",
+            "endValues"
           ]
         }
       ],
@@ -31729,7 +31757,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "8d992dd61d74167ec7696322c037ad95e53d4dae1d38b7f06c48f0d508087a7f",
+      "sha256": "7154009df09b7d5e9ac692b2670ea11463d655980e08abb765e1a3c95469b635",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -31802,7 +31830,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
-          "line": 139,
+          "line": 142,
           "definitions": [
             "prizeSplitReviewSeconds",
             "prizeChunksPerRun",
@@ -31812,7 +31840,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run",
-          "line": 165,
+          "line": 177,
           "definitions": [
             "SplitFault",
             "splitFaultFails"
@@ -35009,7 +35037,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "2c9338a8d6a584807940860abf740c97bd830ff6111a0c423d1024fe1dff6dd6",
+      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35018,23 +35046,23 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 136
+          "line": 139
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 222
+          "line": 242
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 250
+          "line": 270
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 333
+          "line": 353
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 448
+          "line": 468
         }
       ],
       "rules": [
@@ -35053,14 +35081,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot pays in the network's stablecoin or a reviewed project token",
-          "line": 48,
+          "line": 49,
           "definitions": [
             "tokenOk"
           ]
         },
         {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
-          "line": 65,
+          "line": 68,
           "definitions": [
             "teamLogins",
             "repositoriesOk",
@@ -35070,7 +35098,7 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot is an external prize's contributor pool when it splits that project's work over its event",
-          "line": 90,
+          "line": 93,
           "definitions": [
             "eventPool",
             "poolStartable",
@@ -35080,14 +35108,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 126,
+          "line": 129,
           "definitions": [
             "ruleCode"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 141,
+          "line": 144,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -35098,7 +35126,7 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 170,
+          "line": 176,
           "definitions": [
             "Registration",
             "forgetSeconds",
@@ -35108,14 +35136,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 207,
+          "line": 223,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 227,
+          "line": 247,
           "definitions": [
             "listLimit",
             "funded",
@@ -35124,14 +35152,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 255,
+          "line": 275,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 268,
+          "line": 288,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -35142,7 +35170,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 317,
+          "line": 337,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -35150,7 +35178,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 345,
+          "line": 365,
           "definitions": [
             "counted",
             "windowWeight",
@@ -35159,7 +35187,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 366,
+          "line": 386,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -35170,7 +35198,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 384,
+          "line": 404,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -35186,14 +35214,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 435,
+          "line": 455,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 454,
+          "line": 474,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -35212,21 +35240,21 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 74
+          "line": 77
         },
         {
           "target": "../backend/projects.md",
-          "line": 93
+          "line": 96
         },
         {
           "target": "../points/window.md",
-          "line": 103
+          "line": 106
         }
       ]
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "b9900712ed262e37ace5330bc26a3352d4aeac460ad53b38ae77edef968ab332",
+      "sha256": "471926d571b6844be716586d1afbfa89d6a2581404bb99c6ea158be25ec17cb2",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -35245,14 +35273,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 40,
+          "line": 45,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 49,
+          "line": 55,
           "definitions": [
             "Timing",
             "splitReview",
@@ -35264,7 +35292,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 88,
+          "line": 97,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -35272,7 +35300,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 107,
+          "line": 121,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -35280,28 +35308,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 120,
+          "line": 136,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 135,
+          "line": 151,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 146,
+          "line": 162,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 157,
+          "line": 178,
           "definitions": [
             "escrowReader"
           ]
@@ -37612,7 +37640,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "ef5cffeeb8195f666cec65c7a06aaa04b9ea2f5d60084c33dea581dbfadf83e7",
+      "sha256": "3f8b15fc62a446d8623ad026ea6669bdb03495a414006e3fe429a53d50b18ad1",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -37621,23 +37649,23 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves",
-          "line": 154
+          "line": 162
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence",
-          "line": 288
+          "line": 296
         },
         {
           "heading": "Story: Keep each vault's first read of the month",
-          "line": 519
+          "line": 527
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read",
-          "line": 567
+          "line": 575
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero",
-          "line": 608
+          "line": 616
         }
       ],
       "rules": [
@@ -37701,7 +37729,7 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves / A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old",
-          "line": 156,
+          "line": 164,
           "definitions": [
             "SavedState",
             "SavedCreation",
@@ -37748,7 +37776,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / Only a reviewed registry binding can obtain totals",
-          "line": 290,
+          "line": 298,
           "definitions": [
             "canBeginRead",
             "beginBoundRead",
@@ -37771,7 +37799,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / The write compares the latest row atomically",
-          "line": 354,
+          "line": 362,
           "definitions": [
             "countersAdvance",
             "isOlder",
@@ -37827,7 +37855,7 @@
         },
         {
           "heading": "Story: Keep each vault's first read of the month / The first finalized read of each UTC month is recorded once per vault and never changes",
-          "line": 521,
+          "line": 529,
           "definitions": [
             "sameMonthStart",
             "monthStartOf",
@@ -37840,7 +37868,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / An ordinary vault read stores its month pledges, keeping the newest read of each month",
-          "line": 569,
+          "line": 577,
           "definitions": [
             "withMonthPledges",
             "alwaysPledgesOfTheOrdinaryVault",
@@ -37855,7 +37883,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A failed refresh keeps the last totals marked stale",
-          "line": 610,
+          "line": 618,
           "definitions": [
             "Freshness",
             "ShownBalance",
@@ -37885,12 +37913,16 @@
           "line": 41
         },
         {
+          "target": "./signer.md",
+          "line": 48
+        },
+        {
           "target": "../frontend/projections.md",
-          "line": 540
+          "line": 548
         },
         {
           "target": "./monthPledges.md",
-          "line": 572
+          "line": 580
         }
       ]
     },
@@ -42535,7 +42567,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "65b022c6008548f2a5339ecb17617759463bd3587e42e2434b5dfdce26e818b9",
+      "sha256": "cad5385680ce88b6f5dc9cb5b54e940ce1d0de59af7db2afd6366fb8e616c727",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -42647,6 +42679,15 @@
             "lawChangedOutcomeIsNeverKept",
             "lawOnlyMergedAssessmentIsKept",
             "lawMergedAssessmentIsKept",
+            "SourceReview",
+            "coveredReviews",
+            "lawUnassessedLaterReviewIsLeftOut",
+            "lawEveryOtherReviewIsCovered",
+            "earlyReview",
+            "lateReview",
+            "sourceReviewsValues",
+            "assessedIdsValues",
+            "laterReviewValues",
             "pinValues",
             "nodeValues",
             "keptRead",
@@ -42655,7 +42696,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 289,
+          "line": 315,
           "definitions": [
             "rootRecord",
             "siblingRecord",
@@ -42972,7 +43013,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "467fa5a66f22f7aa4580e6c70a8b1db717b1d7c4f6a18394fa6239640ae50ea5",
+      "sha256": "d98fae8a6ecc81637b798fcb6479f3ae78902cb6e7d897be2e6e5a7be0c1fd6e",
       "module": "slopbot__valueRequests",
       "stories": [
         {

@@ -1,7 +1,7 @@
-// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"
 import { type LookedUpMember, type Person, type XProfile, pointsMember, pointsPeople } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
-import { type ProfileIndex, assembleProjection, maxShardBytes, profileIndexOf, shardCount, shardPath } from "@repo/points/client"
+import { type ProfileIndex, assembleProjection, collectedThroughOf, maxShardBytes, profileIndexOf, shardCount, shardPath } from "@repo/points/client"
 import { call } from "../platform/api.vibe"
 import { downloadBounded, downloadBoundedBytes, revalidated } from "../platform/bounded.vibe"
 import { Unreadable, resource } from "./resource.vibe"
@@ -54,7 +54,8 @@ export effect function loadPointsJournal() {
   const index = Schema.decodeUnknownEffect(IndexShards)(parsed) catch effect () => { throw new Unreadable({ message: pointsMessages.journalInvalid }) }
   if (index.shards.length !== shardCount) throw new Unreadable({ message: pointsMessages.journalInvalid })
   const parts = try Effect.forEach(index.shards, (shard, position) => shardText(shard.path, position), { concurrency: "unbounded" })
-  return assembleProjection(indexText, parts) catch effect (error) => { throw new Unreadable({ message: error.message }) }
+  const journal = assembleProjection(indexText, parts) catch effect (error) => { throw new Unreadable({ message: error.message }) }
+  return { ...journal, collectedThrough: collectedThroughOf(journal.coverage) }
 }
 
 export effect function pointsJournalReads() {

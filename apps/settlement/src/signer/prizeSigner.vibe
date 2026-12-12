@@ -15,13 +15,15 @@ import { NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import { createJournal, journaled } from "../journal/journal.vibe"
 import { verifyPrizeDeployment } from "../vault/evmTotals.vibe"
 import { PinnedDeployment, pinsOf } from "../vault/pins.vibe"
-import { type PrizeListRow, type PrizeRefusal, type PrizeVaultView, prizeAttestation, prizeDecision, prizePrecheck, signerAddress } from "./prizeChecks.ts"
+import { SOLANA_SIGNER_PROGRAMS, type SolanaSignerPrograms, signReadySolanaLists } from "./prizeSignerSolana.vibe"
+import { type PrizeListRow, type PrizeRefusal, type PrizeTimingView, type PrizeVaultView, prizeAttestation, prizeDecision, prizePrecheck, signerAddress } from "./prizeChecks.ts"
 
 export interface PrizeSignerEnv {
   readonly PAYMENT_NETWORK?: string
   readonly PAYMENT_DEPLOYMENTS?: string
   readonly PAYMENT_RPC_URLS?: string
   readonly SPLIT_SIGNER_PRIVATE_KEY?: string
+  readonly SOLANA_SPLIT_SIGNER_SEED?: string
 }
 
 export interface RunReport {
@@ -39,7 +41,7 @@ const rowsPerVault = 20
 const Pins = Schema.Array(PinnedDeployment)
 const RpcUrls = Schema.Record(Schema.String, Schema.String)
 
-schema ListRow {
+export schema ListRow {
   readonly id: string
   readonly vault: string
   readonly kind: "split" | "picks"
@@ -87,11 +89,11 @@ effect function signerConfig(env: PrizeSignerEnv) {
   } satisfies SignerConfig
 }
 
-function listOf(row: ListRow): PrizeListRow {
+export function listOf(row: ListRow): PrizeListRow {
   return { kind: row.kind, sequence: row.sequence, entries: row.entries, excludedActorIds: row.excluded_actor_ids, total: row.total, count: row.count }
 }
 
-effect function refuse(row: ListRow, reason: PrizeRefusal) {
+export effect function refuse(row: ListRow, reason: PrizeRefusal) {
   try (try D1).run(sql`UPDATE prize_award_lists SET status = 'refused', refusal = ${reason} WHERE id = ${row.id} AND status = 'ready'`)
   if (reason === "too_close_to_backstop") try Effect.logInfo("prize_list_missed", { id: row.id, reason })
   else try Effect.logWarning("prize_list_refused", { id: row.id, reason })
@@ -130,30 +132,30 @@ effect function consumedOf(vault: EvmAddress, sources: ReadonlyArray<Bytes32>, b
   return consumed
 }
 
-effect function signOnce(config: SignerConfig, row: ListRow, digest: `0x${string}`) {
-  const key = `prize-signed:${config.network}:${row.vault}:${row.kind}:${row.sequence}:${config.signer}`
+effect function signOnce(network: string, signer: string, row: ListRow, digest: string, attest: () => string | undefined) {
+  const key = `prize-signed:${network}:${row.vault}:${row.kind}:${row.sequence}:${signer}`
   return try journaled((entries) => effect {
     const stored = try entries.get(key)
     if (stored !== undefined) {
       const earlier = Schema.decodeUnknownEffect(SignedEntry)(stored) catch () => undefined
       return earlier !== undefined && earlier.rowId === row.id && earlier.digest === digest ? earlier.attestation : undefined
     }
-    const attestation = prizeAttestation(digest, Redacted.value(config.key))
+    const attestation = attest()
     if (attestation === undefined) throw new PrizeSignerRefused({ reason: "signing_failed" })
     try entries.put(key, { rowId: row.id, digest, attestation })
     return attestation
   })
 }
 
-effect function signRow(config: SignerConfig, row: ListRow, digest: `0x${string}`) {
-  const attestation = try signOnce(config, row, digest)
+export effect function signRow(network: string, signer: string, row: ListRow, digest: string, attest: () => string | undefined) {
+  const attestation = try signOnce(network, signer, row, digest, attest)
   if (attestation === undefined) {
     try refuse(row, "already_signed")
     return false
   }
   const at = try isoNow()
-  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signer = ${config.signer}, signed_at = ${at} WHERE id = ${row.id} AND status = 'ready'`)
-  try Effect.logInfo("prize_list_signed", { id: row.id, network: config.network, vault: row.vault, kind: row.kind, sequence: row.sequence })
+  try (try D1).run(sql`UPDATE prize_award_lists SET status = 'signed', attestation = ${attestation}, signer = ${signer}, signed_at = ${at} WHERE id = ${row.id} AND status = 'ready'`)
+  try Effect.logInfo("prize_list_signed", { id: row.id, network, vault: row.vault, kind: row.kind, sequence: row.sequence })
   return true
 }
 
@@ -165,11 +167,11 @@ effect function decided(config: SignerConfig, row: ListRow, view: PrizeVaultView
   return prizeDecision(list, view, checked.awards, checked.excluded, consumed)
 }
 
-function onChain(row: ListRow, view: PrizeVaultView) {
+function onChain(row: ListRow, view: PrizeTimingView) {
   return row.kind === "split" ? (view.split?.round ?? 0) >= row.sequence : (view.picksBatches ?? 0) >= row.sequence
 }
 
-effect function reopened(rows: ReadonlyArray<ListRow>, view: PrizeVaultView) {
+export effect function reopened(rows: ReadonlyArray<ListRow>, view: PrizeTimingView) {
   const ready: ListRow[] = []
   for (const row of rows) {
     if (onChain(row, view)) continue
@@ -204,7 +206,7 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: Rea
       } else if (decision.kind === "refused") {
         try refuse(row, decision.reason)
         refused += 1
-      } else if (try signRow(config, row, decision.plan.digest)) {
+      } else if (try signRow(config.network, config.signer, row, decision.plan.digest, () => prizeAttestation(decision.plan.digest, Redacted.value(config.key)))) {
         signed += 1
       } else {
         refused += 1
@@ -214,7 +216,8 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: Rea
   }
 }
 
-export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES) {
+export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES, solana: SolanaSignerPrograms = SOLANA_SIGNER_PROGRAMS) {
+  if (env.PAYMENT_NETWORK === "solana-mainnet") return try signReadySolanaLists(env, solana)
   const config = try signerConfig(env)
   try createJournal()
   const failures: string[] = []

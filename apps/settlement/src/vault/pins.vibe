@@ -3,6 +3,8 @@ import { ConfigInvalid } from "@repo/platform/config"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import type { Stack } from "../../gen/settlement__signer.effect.vibe"
 
+export error DeploymentRefused { reason: string }
+
 export schema PinnedReview {
   readonly authority: string
   readonly vaultImplementation: string
@@ -81,6 +83,20 @@ export schema SolanaPin {
   readonly walletAuthorization?: "automatic-v1"
   readonly payoutPolicy?: "ordinary" | "security-bounty"
   readonly feeMode?: "deduct-from-gross" | "charged-on-top"
+}
+
+export schema SolanaPrizePin {
+  readonly chain: "solana"
+  readonly kind: "prize"
+  readonly network: string
+  readonly programId: string
+  readonly prize: string
+  readonly owner: string
+  readonly prizeId: string
+  readonly mint: string
+  readonly networkDomain: string
+  readonly genesisHash: string
+  readonly splitSigner: string
 }
 
 export type PinKind = "escrow" | "prize"

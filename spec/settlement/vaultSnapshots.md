@@ -45,6 +45,14 @@ deployment is answered from the stored record and appends nothing. The other
 purpose's registered deployment never refuses or conflicts with a
 registration, whatever its network, asset or decimals.
 
+Ordinary vault setup carries [account payout authorization](./signer.md)
+only from a reviewed factory, Solana program or matching ordinary registry
+deployment that explicitly supports `automatic-v1`. Prefer that source
+when multiple reviewed candidates match. Verify the selected deployment
+before registration. On EVM the reviewed upgrade and the limit of one
+binding nonce per consent are required. A legacy deployment, private
+bounty or prize does not inherit this capability from another vault.
+
 ```quint
 import money as M from "./money"
 import monthPledges as P from "./monthPledges"

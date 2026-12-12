@@ -46,7 +46,7 @@ export interface LeafArguments {
 
 export type PledgeIssue = "nonPositivePledge" | "pledgeOutsideU64" | "pledgePeriodCount" | "repeatedPledgePeriod" | "invalidPledgePeriod";
 
-export type InstructionIssue = "invalidIdentity" | "zeroMonthlyCap" | "invalidLeafPosition" | PledgeIssue;
+export type InstructionIssue = "invalidIdentity" | "zeroMonthlyCap" | "invalidLeafPosition" | "invalidEntries" | "outsideRange" | PledgeIssue;
 
 export const PLEDGE_REFUSALS: Readonly<Record<PledgeIssue, string>> = {
   nonPositivePledge: "A pledge must be positive",
@@ -58,11 +58,13 @@ export const PLEDGE_REFUSALS: Readonly<Record<PledgeIssue, string>> = {
 
 export type Built<A> = { readonly kind: "built"; readonly value: A } | { readonly kind: "refused"; readonly issue: InstructionIssue };
 
-function built<A>(value: A): Built<A> {
+/** @throws {never} */
+export function built<A>(value: A): Built<A> {
   return { kind: "built", value };
 }
 
-function refused<A>(issue: InstructionIssue): Built<A> {
+/** @throws {never} */
+export function refused<A>(issue: InstructionIssue): Built<A> {
   return { kind: "refused", issue };
 }
 
