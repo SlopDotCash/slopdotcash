@@ -262,7 +262,7 @@ function offset(value: unknown): number | undefined {
 
 interface Page { readonly nodes: ReadonlyArray<unknown>; readonly start: number; readonly total: number; readonly hasNext: boolean; readonly hasPrevious: boolean }
 
-function connection(type: string, values: ReadonlyArray<unknown>, args: Args): Obj {
+function connection(type: string, values: ReadonlyArray<unknown>, args: Args, total: number = values.length): Obj {
   const first = typeof args.first === "number" ? args.first : undefined;
   const last = typeof args.last === "number" ? args.last : undefined;
   const bound = first ?? last ?? 0;
@@ -272,7 +272,7 @@ function connection(type: string, values: ReadonlyArray<unknown>, args: Args): O
   let end = before === undefined ? values.length : Math.min(values.length, before);
   if (first !== undefined) end = Math.min(end, start + first);
   else if (last !== undefined) start = Math.max(start, end - last);
-  return new Obj(`${type}Connection`, { nodes: values.slice(start, end), start, total: values.length, hasNext: end < values.length, hasPrevious: start > 0 } satisfies Page);
+  return new Obj(`${type}Connection`, { nodes: values.slice(start, end), start, total, hasNext: end < values.length, hasPrevious: start > 0 } satisfies Page);
 }
 
 function connectionType(node: string): ObjectType {
@@ -516,7 +516,7 @@ const types: Record<string, ObjectType> = {
           } catch (error) {
             throw new FieldFailure(error instanceof Error ? error.message : "Invalid search query", "INVALID_SEARCH");
           }
-          return connection("SearchResultItem", found.slice(0, 1000).map(itemObj), args);
+          return connection("SearchResultItem", found.slice(0, 1000).map(itemObj), args, found.length);
         },
       },
     }),
