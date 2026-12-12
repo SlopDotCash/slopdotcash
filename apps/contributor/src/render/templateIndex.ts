@@ -184,6 +184,7 @@ export function decodeTemplateIndex(text: string): DecodedIndex {
     if (!boundedTree(index[role].files.map((file) => file.path))) return { kind: "unboundedTree", role };
   }
   const sourcePaths = index.renderer.sources.map((source) => source.path);
+  if (index.renderer.paths.length !== guideRendererPaths.length || index.renderer.paths.some((path, i) => path !== guideRendererPaths[i])) return { kind: "wrongRendererSources" };
   if (sourcePaths.length !== rendererSourcePaths.length || sourcePaths.some((path, n) => path !== rendererSourcePaths[n]))
     return { kind: "wrongRendererSources" };
   const recomputed = templateSha256({
