@@ -14411,7 +14411,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "94c896e7b96210d4aeecc841542426768ff9f81c04a1e6a361dfd5d77b06aa93",
+      "sha256": "017e934f776a587ba4d331787648c75e406229854f1f9dad70d1a32fd84ca367",
       "module": "frontend__presentation",
       "stories": [
         {

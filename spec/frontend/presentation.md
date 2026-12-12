@@ -384,9 +384,9 @@ is its link, and following it marks the notice read first: the mark waits for
 any write in progress, and when it fails the reader stays on the page and sees
 why. Acknowledgment stays its own action, shown on the row itself while a case
 notice awaits it, and an acknowledged case notice keeps its acknowledgment mark
-on the row. A row's accessible name is its unread state, sender, subject,
-acknowledgment and age, and inside a bundle also the detail or exact time that
-leads it; its preview only describes it. A write, or the read after it, that fails in
+on the row. A row's accessible name is its unread state, sender, subject, a
+failed or uncertain email mark, acknowledgment and age, and inside a bundle also
+the detail or exact time that leads it; its preview only describes it. A write, or the read after it, that fails in
 transport keeps the page shown and says what was not saved above the list;
 only a confirmed sign-out or account change clears the page.
 

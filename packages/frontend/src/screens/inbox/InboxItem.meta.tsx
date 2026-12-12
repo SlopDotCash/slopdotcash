@@ -28,14 +28,14 @@ export const meta: ComponentMeta<InboxItemProps> = {
       await userEvent.click(screen.getByRole("link", { name: /^Unread, .*Open security cases, /u }));
       await expect(onFollow).toHaveBeenCalledWith([notices.caseNotice.eventKey], notices.caseNotice.actionPath);
       await expect(onAcknowledge).toHaveBeenCalledTimes(1);
-      await expect(screen.queryByRole("img", { name: "Acknowledged" })).toBeNull();
+      await expect(screen.queryByRole("link", { name: /acknowledged/u })).toBeNull();
     },
     // spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
     Revision: async () => {
       onOpen.mockClear();
       onToggle.mockClear();
-      const row = screen.getByRole("button", { expanded: false });
-      await expect(row.getAttribute("aria-label")).not.toContain(notices.revision.detail);
+      await expect(screen.queryByRole("button", { name: /monthly budget/u })).toBeNull();
+      const row = screen.getByRole("button", { expanded: false, name: /^Unread, acme-vault: Settings changed, /u });
       await userEvent.click(row);
       await expect(onOpen).toHaveBeenCalledWith([notices.revision.eventKey]);
       await expect(onToggle).toHaveBeenCalledTimes(1);
@@ -49,9 +49,8 @@ export const meta: ComponentMeta<InboxItemProps> = {
     },
     // spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"
     Read: async () => {
-      await expect(screen.queryByRole("img", { name: "Unread" })).toBeNull();
-      await expect(screen.getByRole("img", { name: "Email: failed" })).toBeTruthy();
-      await expect(screen.getByRole("link", { name: /Payment paid: Open payouts/u }).getAttribute("href")).toBe(notices.payment.actionPath);
+      await expect(screen.queryByRole("link", { name: /^Unread/u })).toBeNull();
+      await expect(screen.getByRole("link", { name: /Payment paid: Open payouts, Email: failed, /u }).getAttribute("href")).toBe(notices.payment.actionPath);
     },
     // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
     Appeal: async () => {
@@ -62,7 +61,6 @@ export const meta: ComponentMeta<InboxItemProps> = {
     },
     // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"
     Acknowledged: async () => {
-      await expect(screen.getByRole("img", { name: "Acknowledged" })).toBeTruthy();
       await expect(screen.getByRole("link", { name: /, acknowledged, /u })).toBeTruthy();
       await expect(screen.queryByRole("button", { name: /^Acknowledge:/u })).toBeNull();
     },

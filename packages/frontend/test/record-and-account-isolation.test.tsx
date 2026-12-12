@@ -733,7 +733,7 @@ describe("Recruiting opt-in, directory filtering, and Inbox presentation", () =>
         ),
       );
     await renderIntro();
-    expect(noticeHost.querySelector("button")?.textContent).toMatch(/^@acme-hiring · Acme.*Recruiting introduction/u);
+    expect(noticeHost.querySelector("button > [aria-hidden]")?.textContent).toMatch(/^@acme-hiring · Acme.*Recruiting introduction/u);
     expect(noticeHost.textContent).not.toMatch(/settings changed/iu);
     await act(() => Promise.resolve(noticeHost.querySelector("button")?.click()));
     await renderIntro();

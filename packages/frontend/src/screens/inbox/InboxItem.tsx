@@ -81,6 +81,8 @@ function worstDelivery(notices: ReadonlyArray<InboxNotice>): Delivery {
   return deliveries.includes("failed") ? "failed" : deliveries.includes("uncertain") ? "uncertain" : undefined;
 }
 
+const deliveryWords = (delivery: Delivery) => (delivery === "failed" || delivery === "uncertain" ? `, ${emailDeliveryLabel(delivery)}` : "");
+
 function DeliveryMark({ delivery }: { delivery: Delivery }) {
   if (delivery !== "failed" && delivery !== "uncertain") return null;
   const label = emailDeliveryLabel(delivery);
@@ -114,6 +116,8 @@ function Summary({ action, name, unread, sender, subject, preview, trailing }: S
   );
   const content = (
     <>
+      <span className="sr-only">{name}</span>
+      <span aria-hidden className="contents">
       <UnreadMark unread={unread} />
       {sender === null ? null : <span className={cn("truncate", unread ? "font-semibold text-foreground" : "text-muted-foreground")}>{sender}</span>}
       <span className={cn("truncate", sender === null ? "col-start-2 row-start-1" : "col-span-2 col-start-2 row-start-2 md:col-span-1 md:col-start-3 md:row-start-1")}>
@@ -121,15 +125,16 @@ function Summary({ action, name, unread, sender, subject, preview, trailing }: S
         {preview ? <span id={previewId} className="text-muted-foreground"> · {preview}</span> : null}
       </span>
       <span className={cn("row-start-1 inline-flex items-center gap-1.5", sender === null ? "col-start-3" : "col-start-3 md:col-start-4")}>{trailing}</span>
+      </span>
     </>
   );
   const describedBy = preview ? previewId : undefined;
   return action.kind === "toggle" ? (
-    <button type="button" aria-label={name} aria-describedby={describedBy} aria-expanded={action.opened} aria-controls={action.controls} onClick={action.onToggle} className={className}>
+    <button type="button" aria-describedby={describedBy} aria-expanded={action.opened} aria-controls={action.controls} onClick={action.onToggle} className={className}>
       {content}
     </button>
   ) : (
-    <a href={action.href} aria-label={name} aria-describedby={describedBy} onClick={action.onFollow} className={className}>
+    <a href={action.href} aria-describedby={describedBy} onClick={action.onFollow} className={className}>
       {content}
     </a>
   );
@@ -182,7 +187,7 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
         };
   const lead = detail ?? formatDateTime(notice.sourceAt);
   const acknowledged = notice.kind === "security_case" && notice.acknowledgedAt ? ", acknowledged" : "";
-  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}${inBundle ? `, ${lead}` : ""}${acknowledged}, ${age}`;
+  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}${inBundle ? `, ${lead}` : ""}${deliveryWords(delivery)}${acknowledged}, ${age}`;
   return (
     <li className="border-b border-border last:border-0">
       <div className="flex items-center gap-2">
@@ -246,7 +251,7 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
   const count = notices.length;
   const unread = notices.filter((notice) => notice.readAt === null).map((notice) => notice.eventKey);
   const label = `${labelOf(look)} (${count})`;
-  const name = `${bundle.unread > 0 ? `${bundle.unread} unread, ` : ""}${labelOf(look)}, ${count} notices, ${ageOf(newest.sourceAt, readAtMs).long}`;
+  const name = `${bundle.unread > 0 ? `${bundle.unread} unread, ` : ""}${labelOf(look)}, ${count} notices${deliveryWords(worstDelivery(notices))}, ${ageOf(newest.sourceAt, readAtMs).long}`;
   return (
     <li className="border-b border-border last:border-0">
       <Summary

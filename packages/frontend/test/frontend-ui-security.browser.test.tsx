@@ -612,6 +612,7 @@ const marks = "/api/v1/notifications/read";
 
 const unreadOf = (user: User) => site.sql("SELECT count(*) AS unread FROM notifications WHERE recipient_github_id = ? AND read_at IS NULL", String(user.id));
 const noticeRow = (subject: string) => named("button", subject, { exact: false });
+const unreadRows = (role: "button" | "link") => named(role, "unread, ", { exact: false });
 const noticeLink = (subject: string) => named("link", `${subject}: Settings changed: Open project`);
 
 // spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"
@@ -703,7 +704,8 @@ describe("Read, acknowledge and escalate private case notices", () => {
 
     await site.click(named("button", "Mark page read"));
     await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 3 }]);
-    await shown(named("img", "Unread")).toMatchObject({ count: 0 });
+    await shown(unreadRows("button")).toMatchObject({ count: 0 });
+    await shown(unreadRows("link")).toMatchObject({ count: 0 });
     await shown(named("button", "Mark page read")).toMatchObject({ count: 0 });
     await site.click(named("radio", "Unread"));
     await shown({ text: "No unread notices on this page. 3 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
@@ -712,7 +714,7 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await site.click(named("button", "Older notifications"));
     await shown(noticeRow("Paging 001")).toMatchObject({ visible: true });
     await shown(named("radio", "Unread")).toMatchObject({ checked: true });
-    await shown(named("img", "Unread")).toMatchObject({ count: 3 });
+    await shown(unreadRows("button")).toMatchObject({ count: 3 });
     await shown(named("button", "Older notifications")).toMatchObject({ focused: true, disabled: true });
     await shown(named("button", "Newer notifications")).toMatchObject({ disabled: false });
     await site.click(named("button", "Newer notifications"));
@@ -785,18 +787,16 @@ describe("Read, acknowledge and escalate private case notices", () => {
     );
     await site.open("/inbox");
     const waiting = named("button", `Unread, ${vaultKit}: Reports are waiting`, { exact: false });
-    const caseNotices = named("button", `Case ${caseId.slice(-8)} updated, 2 notices`, { exact: false });
-    const acknowledged = (step: number) => named("link", `Case ${caseId.slice(-8)} updated: Open security cases, ${formatDateTime(caseAt(step))}, acknowledged, `, { exact: false });
+    const caseNotices = named("button", `Case ${caseId.slice(-8)} updated, 2 notices, Email: failed, `, { exact: false });
+    const caseNotice = (step: number, marks: string) => named("link", `Case ${caseId.slice(-8)} updated: Open security cases, ${formatDateTime(caseAt(step))}, ${marks}, `, { exact: false });
     await site.click(named("radio", "Reviews"));
     await shown(waiting).toMatchObject({ visible: true });
     await shown(caseNotices).toMatchObject({ visible: true });
-    await shown(named("img", "Email: failed")).toMatchObject({ count: 1 });
-    await shown(named("img", "Acknowledged")).toMatchObject({ count: 0 });
+    await shown(named("link", "acknowledged", { exact: false })).toMatchObject({ count: 0 });
     await site.click(caseNotices);
-    await shown(acknowledged(1)).toMatchObject({ visible: true, href: `/security?case=${encodeURIComponent(caseId)}` });
-    await shown(acknowledged(2)).toMatchObject({ visible: true });
-    await shown(named("img", "Acknowledged")).toMatchObject({ count: 2 });
-    await shown(named("img", "Email: failed")).toMatchObject({ count: 2 });
+    await shown(caseNotice(1, "Email: failed, acknowledged")).toMatchObject({ visible: true, href: `/security?case=${encodeURIComponent(caseId)}` });
+    await shown(caseNotice(2, "acknowledged")).toMatchObject({ visible: true });
+    await shown(named("link", "Email: failed", { exact: false })).toMatchObject({ count: 1 });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
     await site.click(named("radio", "Projects"));
     await shown(waiting).toMatchObject({ count: 0 });
@@ -825,7 +825,7 @@ describe("The author appeals and Slopbot triages first", () => {
 
     await signIn(users.root.login, "/inbox");
     const open = named("link", "Slopbot: Appeal to decide: Open appeal on GitHub", { exact: false });
-    await shown(named("img", "Unread")).toMatchObject({ count: 1 });
+    await shown(unreadRows("link")).toMatchObject({ count: 1 });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
     await shown(open).toMatchObject({ visible: true, href: path });
     await site.allow(`^unexpected GET https://github\\.com/${users.max.login}/${vaultKit}/pull/5$`);
@@ -838,7 +838,8 @@ describe("The author appeals and Slopbot triages first", () => {
     await site.sql("UPDATE slopbot_appeals SET resolved_at = ?, resolution = 'denied', resolved_by = 'moderator' WHERE appeal_key = ?", new Date().toISOString(), key);
     await site.open("/inbox");
     await shown({ text: "Appeal resolved" }).toMatchObject({ visible: true });
-    await shown(named("img", "Unread")).toMatchObject({ count: 0 });
+    await shown(unreadRows("button")).toMatchObject({ count: 0 });
+    await shown(unreadRows("link")).toMatchObject({ count: 0 });
     await shown(open).toMatchObject({ count: 0 });
     await shown(noticeRow("Appeal to decide")).toMatchObject({ count: 0 });
   });
