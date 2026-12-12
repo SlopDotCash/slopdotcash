@@ -1343,16 +1343,20 @@ export async function resolveAlchemyStateLayer<TState = unknown>(
 ): Promise<Layer<TState, never, never>> {
   const env = options.env ?? process.env;
   const load = loadFromOrigin(options.from);
-  if (env.ALCHEMY_STATE_STORE === "cloudflare") {
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const store = env.ALCHEMY_STATE_STORE?.trim().toLowerCase();
+  if (store) {
+    if (store !== "cloudflare") {
+      throw new Error(`ALCHEMY_STATE_STORE "${env.ALCHEMY_STATE_STORE}" is not a known state store; use "cloudflare" or leave it unset for R2/local state`);
+    }
     const StateStoreMod = await load("@alchemy.run/cloudflare/StateStore");
     return StateStoreMod.state({
-      ...(env.CLOUDFLARE_ACCOUNT_ID ? { accountId: env.CLOUDFLARE_ACCOUNT_ID } : {}),
+      ...(accountId ? { accountId } : {}),
     });
   }
-  const bucket = env.R2_STATE_BUCKET;
-  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
-  const accessKeyId = env.R2_STATE_ACCESS_KEY_ID;
-  const secretAccessKey = env.R2_STATE_SECRET_ACCESS_KEY;
+  const bucket = env.R2_STATE_BUCKET?.trim();
+  const accessKeyId = env.R2_STATE_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = env.R2_STATE_SECRET_ACCESS_KEY?.trim();
   if (bucket && accountId && accessKeyId && secretAccessKey) {
     const [EffectMod, LayerMod, ScopeMod, BucketStateMod, StateMod] = await Promise.all([
       load("effect/Effect"),
@@ -1381,12 +1385,21 @@ export async function resolveAlchemyStateLayer<TState = unknown>(
         const make = BucketStateMod.makeBucketState({
           id: "r2",
           label: "Cloudflare R2",
-          prefix: env.R2_STATE_PREFIX ?? options.defaultPrefix ?? "alchemy/",
+          prefix: env.R2_STATE_PREFIX?.trim() || options.defaultPrefix || "alchemy/",
           objects: EffectMod.succeed(objects),
         }).pipe(ScopeMod.provide(scope), EffectMod.provideContext(context));
         return yield* EffectMod.cached(make);
       }),
     );
+  }
+  if (bucket || accessKeyId || secretAccessKey) {
+    const missing = [
+      ...(bucket ? [] : ["R2_STATE_BUCKET"]),
+      ...(accountId ? [] : ["CLOUDFLARE_ACCOUNT_ID"]),
+      ...(accessKeyId ? [] : ["R2_STATE_ACCESS_KEY_ID"]),
+      ...(secretAccessKey ? [] : ["R2_STATE_SECRET_ACCESS_KEY"]),
+    ];
+    throw new Error(`Remote R2 state is partly configured; missing ${missing.join(", ")}. Set the whole R2 state environment or none of it, so state does not fork to local`);
   }
   const LocalStateMod = await load("alchemy/State/LocalState");
   return LocalStateMod.localState();
