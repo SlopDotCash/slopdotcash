@@ -87,7 +87,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: alice.cookie },
     })
     const bobEnabled = try area.request("/api/v1/recruiting/opt-in", {
-      json: { optedIn: true, languages: ["Go"], projects: ["other-proj"], note: "Backend Go" },
+      json: { optedIn: true, languages: ["Go", "rust"], projects: ["other-proj"], note: "Backend Go" },
       headers: { cookie: bob.cookie },
     })
 
@@ -190,7 +190,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       aliceEnabledStatus: aliceEnabled.status,
       bobEnabledStatus: bobEnabled.status,
       allDirLogins: (allDir.members as ReadonlyArray<Body>).map((entry) => entry.login).sort(),
-      rustDirLogins: (rustDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
+      rustDirLogins: (rustDir.members as ReadonlyArray<Body>).map((entry) => entry.login).sort(),
       projectDirLogins: (projectDir.members as ReadonlyArray<Body>).map((entry) => entry.login),
       combinedMissCount: (combinedMiss.members as ReadonlyArray<unknown>).length,
       combinedMissFacets: { languages: combinedMiss.languages, projects: combinedMiss.projects },
@@ -236,7 +236,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       aliceEnabledStatus: 200,
       bobEnabledStatus: 200,
       allDirLogins: ["alice-dev", "bob-dev"],
-      rustDirLogins: ["alice-dev"],
+      rustDirLogins: ["alice-dev", "bob-dev"],
       projectDirLogins: ["alice-dev"],
       combinedMissCount: 0,
       combinedMissFacets: { languages: ["Go", "Rust", "TypeScript"], projects: ["other-proj", "slop", "vibestack"] },
@@ -263,7 +263,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       aliceDisabledAgainStatus: 200,
       aliceAuditEvents: [1, 0],
       aliceAuditEventsUnchanged: true,
-      afterOptOutCount: 0,
+      afterOptOutCount: 1,
       introAfterOptOut: [404, "recruiting_not_opted_in"],
       walletRefusals: [401, 401, 401],
       bobClosedStatus: 200,
