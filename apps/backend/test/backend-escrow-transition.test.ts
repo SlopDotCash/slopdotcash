@@ -111,3 +111,27 @@ it(`Leaves prize vaults out of escrow deployment matching, upgrade history check
   expect(transitionProblem(prizeOnly, newEscrowWithHistory, "2026-11-15T00:00:00.000Z", { escrow: newEscrowWithHistory.escrow })).toBe("A new escrow deployment cannot carry reviewed EVM upgrade history");
   expect(transitionProblem(prizeOnly, movedChain, "2026-11-15T00:00:00.000Z", { escrow: movedChain.escrow })).toBeUndefined();
 });
+
+it('Compares reviewed EVM upgrade history by canonical key order (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const entry = {
+    authority: "0x00000000000000000000000000000000000000a1",
+    vaultImplementation: "0x00000000000000000000000000000000000000a2",
+    vaultImplementationCodeSha256: "c".repeat(64),
+    factoryImplementation: "0x00000000000000000000000000000000000000a3",
+    factoryImplementationCodeSha256: "d".repeat(64),
+    reviewedAt: "2026-11-01T00:00:00.000Z",
+  };
+  const upgrade = {
+    authority: "0x00000000000000000000000000000000000000b1",
+    vaultImplementation: "0x00000000000000000000000000000000000000b2",
+    vaultImplementationCodeSha256: "e".repeat(64),
+    factoryImplementation: "0x00000000000000000000000000000000000000b3",
+    factoryImplementationCodeSha256: "f".repeat(64),
+    history: [entry],
+  };
+  const previous = projectWith([{ ...baseDeployment, evmUpgrade: upgrade }]);
+  const reordered = projectWith([{ ...baseDeployment, evmUpgrade: { ...upgrade, history: [Object.fromEntries(Object.entries(entry).reverse())] } }]);
+  const mutated = projectWith([{ ...baseDeployment, evmUpgrade: { ...upgrade, history: [{ ...entry, reviewedAt: "2026-11-02T00:00:00.000Z" }] } }]);
+  expect(transitionProblem(previous, reordered, "2026-11-15T00:00:00.000Z", { escrow: reordered.escrow })).toBeUndefined();
+  expect(transitionProblem(previous, mutated, "2026-11-15T00:00:00.000Z", { escrow: mutated.escrow })).toBe("Reviewed EVM upgrade history must append the outgoing implementation");
+});

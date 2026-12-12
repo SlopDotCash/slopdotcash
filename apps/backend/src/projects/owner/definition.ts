@@ -1025,7 +1025,7 @@ function assertEvmUpgradeHistory(previous: Json, next: Json): void {
   const before = list(previous.history);
   const after = list(next.history);
   const changed = implementationReview(previous) !== implementationReview(next);
-  if (after.length !== before.length + (changed ? 1 : 0) || before.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(after[index])) || (changed && implementationReview(after[before.length]) !== implementationReview(previous))) fail("Reviewed EVM upgrade history must append the outgoing implementation");
+  if (after.length !== before.length + (changed ? 1 : 0) || before.some((entry, index) => canonical(entry) !== canonical(after[index])) || (changed && implementationReview(after[before.length]) !== implementationReview(previous))) fail("Reviewed EVM upgrade history must append the outgoing implementation");
 }
 
 function deploymentKeyChanged(deployment: Json, successor: Json, key: string): boolean {
