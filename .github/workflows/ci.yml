@@ -447,9 +447,6 @@ jobs:
         name: Check in a cgroup that keeps memory for the runner, so an overrun ends one program, not the runner
         env:
           VITEST_MAX_WORKERS: "3"
-        # The check may use all of the runner's memory but 1.5 GiB, which the runner and the system use about 0.9 GiB
-        # of, and all of its swap. memory.ts admits programs against memory.max. Where the cgroup cannot be set up, the
-        # check runs without it, as before.
         run: |
           check=/sys/fs/cgroup/check
           if sudo mkdir -p "$check" \
