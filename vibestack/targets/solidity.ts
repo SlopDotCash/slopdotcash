@@ -359,7 +359,7 @@ export function parseHalmosOutput(output: string): HalmosResult {
       counterexamples.push({ test, detail: detailLines.join("\n") });
     }
   }
-  return { ok: failed === 0, passed, failed, counterexamples };
+  return { ok: failed === 0 && passed > 0, passed, failed, counterexamples };
 }
 
 function hasHalmosTests(ownerDir: string): boolean {
@@ -858,12 +858,13 @@ async function testSolidityOwner(req: TestRequest): Promise<StageOutcome | undef
 export function parseSlitherJson(stdout: string): SolidityAuditResult {
   const trimmed = stdout.trim();
   const start = trimmed.indexOf("{");
-  if (start < 0) return { ok: true, tool: "slither", findings: [] };
+  if (start < 0) return { ok: false, tool: "slither", findings: [] };
   try {
     const parsed = JSON.parse(trimmed.slice(start)) as {
       results?: { detectors?: { impact?: string; check?: string; description?: string }[] };
     };
-    const detectors = Array.isArray(parsed.results?.detectors) ? parsed.results.detectors : [];
+    const detectors = parsed.results?.detectors;
+    if (!Array.isArray(detectors)) return { ok: false, tool: "slither", findings: [] };
     const findings: SolidityAuditFinding[] = detectors
       .filter((d) => d.impact === "High" || d.impact === "Medium")
       .map((d) => ({
@@ -873,7 +874,7 @@ export function parseSlitherJson(stdout: string): SolidityAuditResult {
       }));
     return { ok: findings.length === 0, tool: "slither", findings };
   } catch {
-    return { ok: true, tool: "slither", findings: [] };
+    return { ok: false, tool: "slither", findings: [] };
   }
 }
 
@@ -882,7 +883,8 @@ export function parseAderynJson(jsonText: string): SolidityAuditResult {
     const parsed = JSON.parse(jsonText) as {
       high_issues?: { issues?: { title?: string; description?: string; detector_name?: string; instances?: unknown[] }[] };
     };
-    const rawIssues = Array.isArray(parsed.high_issues?.issues) ? parsed.high_issues.issues : [];
+    const rawIssues = parsed.high_issues?.issues;
+    if (!Array.isArray(rawIssues)) return { ok: false, tool: "aderyn", findings: [] };
     const findings: SolidityAuditFinding[] = rawIssues.map((issue) => ({
       severity: "High",
       check: String(issue.detector_name ?? issue.title ?? "aderyn"),
@@ -890,7 +892,7 @@ export function parseAderynJson(jsonText: string): SolidityAuditResult {
     }));
     return { ok: findings.length === 0, tool: "aderyn", findings };
   } catch {
-    return { ok: true, tool: "aderyn", findings: [] };
+    return { ok: false, tool: "aderyn", findings: [] };
   }
 }
 
@@ -932,10 +934,15 @@ export async function runSolidityStaticAudit(
     );
     const parsed = parseSlitherJson(r.stdout);
     if (!parsed.ok) {
+      const out = `${r.stdout}\n${r.stderr}`.trim();
       return {
         ok: false,
-        summary: `Slither found ${parsed.findings.length} high/medium severity finding(s)`,
-        detail: parsed.findings.map((f) => `[${f.severity}] ${f.check}: ${f.description}`).join("\n"),
+        summary: parsed.findings.length
+          ? `Slither found ${parsed.findings.length} high/medium severity finding(s)`
+          : "Slither static audit failed",
+        detail: parsed.findings.length
+          ? parsed.findings.map((f) => `[${f.severity}] ${f.check}: ${f.description}`).join("\n")
+          : (r.stopped ? `${r.stopped}\n${out}`.trim() : out),
         cacheable: false,
       };
     }
@@ -956,6 +963,7 @@ export async function runSolidityStaticAudit(
   const cacheDir = cacheDirectory(req.root);
   fs.mkdirSync(cacheDir, { recursive: true });
   const reportPath = path.join(cacheDir, `aderyn-${digest(req.ownerDir).slice(0, 8)}.json`);
+  fs.rmSync(reportPath, { force: true });
   const r = await exec(
     exe,
     [".", "--src", "src", "--path-excludes", "gen/", "--skip-build", "--skip-cloc", "--skip-update-check", "--highs-only", "-o", reportPath],
@@ -973,13 +981,18 @@ export async function runSolidityStaticAudit(
       cacheable: false,
     };
   }
-  const reportText = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "{}";
+  const reportText = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "";
   const parsed = parseAderynJson(reportText);
   if (!parsed.ok) {
+    const out = `${r.stdout}\n${r.stderr}`.trim();
     return {
       ok: false,
-      summary: `Aderyn found ${parsed.findings.length} high severity finding(s)`,
-      detail: parsed.findings.map((f) => `[${f.severity}] ${f.check}: ${f.description}`).join("\n"),
+      summary: parsed.findings.length
+        ? `Aderyn found ${parsed.findings.length} high severity finding(s)`
+        : "Aderyn static audit failed",
+      detail: parsed.findings.length
+        ? parsed.findings.map((f) => `[${f.severity}] ${f.check}: ${f.description}`).join("\n")
+        : out,
       cacheable: false,
     };
   }
@@ -1146,7 +1159,7 @@ async function verifySolidityOwner(req: VerifyRequest): Promise<StageOutcome | u
     });
     return {
       ok: false,
-      summary: `Halmos found ${parsed.failed || 1} counterexample(s)`,
+      summary: parsed.failed ? `Halmos found ${parsed.failed} counterexample(s)` : "Halmos ran no check_* harnesses",
       detail: cited.length ? cited.join("\n\n") : output,
       cacheable: false,
     };
