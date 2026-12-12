@@ -95,7 +95,7 @@ function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyL
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u.test(label)))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
