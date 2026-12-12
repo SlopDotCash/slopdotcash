@@ -5,7 +5,7 @@ import { bytesToHex } from "@noble/hashes/utils.js"
 import { type Address, SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
-import { keyBytes as keyOf } from "../src/chain/solana/pda.ts"
+import { keyBytes as keyOf, tokenAccountAddress } from "../src/chain/solana/pda.ts"
 import { type Built, ed25519Verification } from "../src/chain/solana/instructions.ts"
 import type { Instruction } from "../src/chain/solana/transactions.ts"
 import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
@@ -122,17 +122,25 @@ it.effect(`the sponsor and funder builders equal the program client's accounts, 
   const derived = try Effect.try(() => {
     const given = inputsOf(deposit?.inputs) as { depositor: Address; prize: Address; mint: Address; tokenProgram: Address; amount: bigint }
     const taken = inputsOf(withdraw?.inputs) as { owner: Address; prize: Address; mint: Address; tokenProgram: Address; gross: bigint }
-    return [
-      depositPrize({ program: fixtures.programId, ...given }),
-      productionWithdrawUnused({ program: fixtures.programId, ...taken }),
+    const funded = depositPrize({ program: fixtures.programId, ...given, source: undefined })
+    const drawn = productionWithdrawUnused({ program: fixtures.programId, ...taken, destination: undefined })
+    const refused = [
       depositPrize({ program: fixtures.programId, ...given, amount: 1n << 64n }),
       productionCreatePrize({ program: fixtures.programId, owner: given.depositor, prizeId: ZERO, mint: given.mint, windowStart: 1n << 63n, windowEnd: 2n, payoutDeadline: 3n, rule: "split", statedAmount: 1n }),
+      productionCreatePrize({ program: fixtures.programId, owner: given.depositor, prizeId: ZERO, mint: given.mint, windowStart: 1n, windowEnd: 2n, payoutDeadline: 3n, rule: "toString" as never, statedAmount: 1n }),
       productionCommitPicks({ program: fixtures.programId, owner: given.depositor, prize: given.prize, batch: -1 }),
-    ].map((made) => (made.kind === "built" ? made.value.accounts[3].key : made.issue))
+    ].map((made) => (made.kind === "built" ? "built" : made.issue))
+    return {
+      depositSource: funded.kind === "built" ? funded.value.accounts[3].key : undefined,
+      depositExpected: tokenAccountAddress(given.depositor, given.mint, given.tokenProgram),
+      withdrawDestination: drawn.kind === "built" ? drawn.value.accounts[4].key : undefined,
+      withdrawExpected: tokenAccountAddress(taken.owner, taken.mint, taken.tokenProgram),
+      refused,
+    }
   })
-  assert.deepStrictEqual(derived.slice(2), ["outsideRange", "outsideRange", "outsideRange"])
-  assert.match(derived[0] as string, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)
-  assert.match(derived[1] as string, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)
+  assert.strictEqual(derived.depositSource, derived.depositExpected)
+  assert.strictEqual(derived.withdrawDestination, derived.withdrawExpected)
+  assert.deepStrictEqual(derived.refused, ["outsideRange", "outsideRange", "outsideRange", "outsideRange"])
 })
 
 it.effect('source digests differ for another prize, batch or actor (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before")', () => effect {
