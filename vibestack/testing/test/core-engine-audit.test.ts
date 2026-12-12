@@ -29,7 +29,7 @@ import {
   writeWhole,
 } from "../../memory.ts";
 import { codeOf, expandListHelpers } from "../../parse.ts";
-import { isolatedCopies, readVerdict } from "../../prove.ts";
+import { isolatedCopies, readVerdict, splice } from "../../prove.ts";
 import { defines } from "../../review.ts";
 import { quoteCmdArg } from "../../run.ts";
 import { parseStamps } from "../../toolchain.ts";
@@ -573,5 +573,13 @@ describe("parse, prove, review, and units fixes", () => {
     expect(() => checkVerifiedSource("src/bad2.ts", [
       'export function load() { return require("fs"); }',
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
+  });
+});
+
+describe("splice onto empty generated Dafny", () => {
+  it("adds axioms to blank generated text instead of crashing on the trimmed tail", () => {
+    const spliced = splice("", { axioms: [{ name: "a_ensures", text: "lemma {:axiom} a_ensures()\n  ensures true" }] });
+    expect(spliced.dfy).toContain("lemma {:axiom} a_ensures()");
+    expect(spliced.regions).toHaveLength(spliced.dfy.split("\n").length);
   });
 });

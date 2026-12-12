@@ -463,8 +463,8 @@ export function splice(gen: string, { proof, stepBody, axioms, lib }: Additions,
     tail.push([`// ---- Std.Collections.Seq, as Dafny's standard library declares it (added by the tools) ----\n\n${STD_SEQ}`, { def: STD_MODULE, generated: false }]);
   if (tail.length) {
     while (lines.length && !lines.at(-1)!.trim()) { lines.pop(); regions.pop(); }
-    lines[lines.length - 1] = lines.at(-1)!.trimEnd();
-    for (const [text, r] of tail) add(`\n${text}`, r);
+    if (lines.length) lines[lines.length - 1] = lines.at(-1)!.trimEnd();
+    for (const [text, r] of tail) add(lines.length ? `\n${text}` : text, r);
     add("", genRegions.at(-1)!);
   }
   return { dfy: lines.join("\n"), regions };
