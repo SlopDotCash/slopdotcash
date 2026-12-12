@@ -21,4 +21,32 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it('never throws and does not collide non-JSON values with JSON ones (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")', () => {
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    const shared = { x: 1 };
+    assert.deepStrictEqual(
+      {
+        bigint: canonicalJson({ a: 1n }) !== canonicalJson({ a: "1n" }),
+        nan: canonicalJson({ a: Number.NaN }) !== canonicalJson({ a: null }),
+        infinity: canonicalJson({ a: Number.POSITIVE_INFINITY }) !== canonicalJson({ a: null }),
+        negativeZero: canonicalJson({ a: -0 }) !== canonicalJson({ a: 0 }),
+        date: canonicalJson({ a: new Date(0) }) !== canonicalJson({ a: {} }),
+        map: canonicalJson({ a: new Map([["k", 1]]) }) !== canonicalJson({ a: {} }),
+        circular: canonicalJson(circular),
+        sharedNotCircular: canonicalJson({ a: shared, b: shared }),
+      },
+      {
+        bigint: true,
+        nan: true,
+        infinity: true,
+        negativeZero: true,
+        date: true,
+        map: true,
+        circular: '{"a":1,"self":Circular}',
+        sharedNotCircular: '{"a":{"x":1},"b":{"x":1}}',
+      },
+    );
+  });
 });
