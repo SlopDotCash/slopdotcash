@@ -29,7 +29,7 @@ export function referencedPath(reference: string): string {
     if (segment === ".." && segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop();
     else segments.push(segment);
   }
-  return `${rooted && segments[0] === "slop-scan" ? "/" : ""}${segments.join("/")}`;
+  return `${rooted ? "/" : ""}${segments.join("/")}`;
 }
 
 function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
