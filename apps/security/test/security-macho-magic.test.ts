@@ -17,7 +17,7 @@ describe('Mach-O artifact quarantine (spec/security/admission.md, "Risky artifac
       files: magics.map(([path, magic]) => ({ path, bytes: new Uint8Array([...magic, ...payload]) })),
     });
     expect(inspection.artifacts.map((artifact) => [artifact.path, artifact.type, artifact.state])).toEqual(
-      magics.map(([path]) => [path, "binary", "quarantined"]),
+      [...magics].sort(([left], [right]) => (left < right ? -1 : 1)).map(([path]) => [path, "binary", "quarantined"]),
     );
     expect(inspection.coverage.source.state).toBe("complete");
     expect(inspection.visibilityGaps).toEqual([]);
