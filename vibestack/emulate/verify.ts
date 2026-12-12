@@ -555,19 +555,21 @@ export function parseSseStream(text: string): readonly ParsedSseFrame[] {
   let dataLines: string[] = [];
 
   const flush = (): void => {
-    if (dataLines.length === 0 && currentEvent === undefined && currentId === undefined) return;
+        if (dataLines.length === 0) {
+          currentEvent = undefined;
+          return;
+        }
     const rawData = dataLines.join("\n");
     frames.push({
       ...(currentId !== undefined ? { id: currentId } : {}),
       ...(currentEvent !== undefined ? { event: currentEvent } : {}),
       data: parseSseDataValue(rawData),
     });
-    currentId = undefined;
-    currentEvent = undefined;
-    dataLines = [];
+      currentEvent = undefined;
+      dataLines = [];
   };
 
-  for (const rawLine of text.split(/\r?\n/)) {
+    for (const rawLine of text.replace(/^\uFEFF/u, "").split(/\r\n|\r|\n/)) {
     if (rawLine === "") {
       flush();
       continue;
