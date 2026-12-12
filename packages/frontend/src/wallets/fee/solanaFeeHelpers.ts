@@ -20,6 +20,23 @@ export function decodeBase64Bytes(value: string): Uint8Array {
 }
 
 /** @throws {never} */
+export function solanaWireBytes(prepared: Uint8Array, payer: string): Uint8Array | undefined {
+  const alreadyWire =
+    prepared.length > 65 && prepared[0] === 1 && prepared.subarray(1, 65).every((byte) => byte === 0);
+  const message = alreadyWire ? prepared.subarray(65) : prepared;
+  if (message.length < 69 || message[0] !== 1 || message[1] !== 0) return undefined;
+  const keyCount = message[3] ?? 0;
+  if (keyCount < 1 || keyCount > 127 || (message[2] ?? 0) >= keyCount) return undefined;
+  if (message.length < 4 + keyCount * 32 + 33) return undefined;
+  if (encodeBase58Bytes(message.subarray(4, 36)) !== payer) return undefined;
+  if (alreadyWire) return prepared;
+  const wire = new Uint8Array(65 + message.length);
+  wire[0] = 1;
+  wire.set(message, 65);
+  return wire;
+}
+
+/** @throws {never} */
 export function encodeBase58Bytes(bytes: Uint8Array): string {
   if (bytes.length === 0) return "";
   let zeros = 0;
