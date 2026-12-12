@@ -574,7 +574,7 @@ function validateRepository(value: unknown, index: number): Json {
   if (!sameKeys([...requiredKeys].sort()) && !sameKeys([...requiredKeys, "aliases"].sort())) fail(`${field} has unexpected or missing fields`);
   if (presentIdentityKeys.length === 3) {
     text(repository.githubId, `${field}.githubId`, { max: 20, pattern: /^[1-9][0-9]*$/u });
-    text(repository.nodeId, `${field}.nodeId`, { max: 100 });
+    text(repository.nodeId, `${field}.nodeId`, { max: 100, pattern: nodeIdPattern });
     const countsFrom = text(repository.countsFrom, `${field}.countsFrom`, { max: 24, pattern: /^[0-9]{4}-[0-9]{2}-01T00:00:00\.000Z$/u });
     const parsed = new Date(countsFrom);
     if (Number.isNaN(parsed.getTime()) || parsed.toISOString() !== countsFrom) fail(`${field}.countsFrom must be an exact UTC month start`);
