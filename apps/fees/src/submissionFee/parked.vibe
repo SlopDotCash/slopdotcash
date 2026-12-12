@@ -79,9 +79,6 @@ export effect function recheck(network: string, config: SendConfig, chain: Submi
     ORDER BY checked_at, deposit_id LIMIT ${parkedChecksPerRun}`)
   let released = 0
   for (const row of waiting) {
-    // A parked deposit whose recheck throws (a provider refusal with no revert data, a malformed
-    // deposits record) must not hold up the rest: stamp the check so the row rotates behind the
-    // others and the sends after this recheck still go. The release refusal stays fatal.
     released += recheckOne(network, config, chain, row) catch effect (error) => {
       if (error._tag === "SubmissionFeeRefused") throw error
       try Effect.logWarning("submission_fee_parked_recheck_failed", { network, depositId: row.deposit_id })

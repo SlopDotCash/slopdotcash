@@ -1242,8 +1242,6 @@ effect function recheckSolana(config: SolanaLedgerConfig, sendConfig: SendConfig
     ORDER BY checked_at, deposit_id LIMIT ${parkedChecksPerRun}`)
   let released = 0
   for (const row of waiting) {
-    // As in the EVM recheck: a throwing row is stamped and rotated, never left at the head of
-    // the queue blocking every later release. The release refusal stays fatal.
     released += recheckSolanaOne(config, sendConfig, chain, row) catch effect (error) => {
       if (error._tag === "SubmissionFeeRefused") throw error
       try Effect.logWarning("submission_fee_parked_recheck_failed", { network: config.network, depositId: row.deposit_id })
