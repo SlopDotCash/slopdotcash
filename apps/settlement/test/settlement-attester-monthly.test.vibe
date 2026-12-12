@@ -3,6 +3,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import { secp256k1 } from "@noble/curves/secp256k1.js"
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
 import { type Hex, evmRpc, recoverDigest } from "@repo/platform/chain/evm"
+import { SYSTEM_PROGRAM, SolanaRpc, TOKEN_PROGRAM } from "@repo/platform/chain/solana"
 import type { D1Database } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, rows, sql } from "@repo/platform/d1"
@@ -30,11 +31,13 @@ import { createJournal, journaled } from "../src/journal/journal.vibe"
 import { MonthlyFacts, awardSource, executionSnapshot } from "../src/monthly/store.vibe"
 import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, prepareRelease } from "../src/reserveRelease/release.vibe"
 import { AttemptHeld, AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
-import { MonthlyRefused, publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
+import { type MonthlyIntentRecord, MonthlyRefused, publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
+import type { AttestationPlan } from "../src/monthlyCommitment/plan.vibe"
+import type { VerifiedDeployment } from "../src/owner/solanaDeployment.vibe"
 import { releaseApprover } from "../src/signer/reserveRelease.vibe"
 import { SolanaAttesterConfig, solanaAttesterConfig } from "../src/signer/solana.vibe"
 import type { EvmDeployment } from "../src/vault/policy.vibe"
-import { attestSolanaMonth } from "../src/signer/solanaMonthly.vibe"
+import { attestSolanaMonth, retainedFreeze } from "../src/signer/solanaMonthly.vibe"
 import { attestEvmMonth } from "../src/signer/monthlyRoot.vibe"
 import { NOVEMBER_2026, type EscrowStack, FEE_RECIPIENT, entriesFrom, escrowStack, word } from "./support/evm/deploy.ts"
 
@@ -455,6 +458,46 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       reasonKept: true,
       published: [],
       refused: [],
+    }))
+  })
+
+  it.effect(`An interrupted Solana signer re-reads every source before it signs the retained freeze time, and a retained signature stays resumable (spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed")`, () => effect {
+    const source = "ab".repeat(32)
+    const verified: VerifiedDeployment = { program: TOKEN_PROGRAM, project: SYSTEM_PROGRAM, vault: SYSTEM_PROGRAM, owner: SYSTEM_PROGRAM, asset: { kind: "Native" }, decimals: 9, scope: "ordinary" }
+    const plan: AttestationPlan = { request: { projectId, period, network: "solana-mainnet", snapshotSha256: "cd".repeat(32) }, deployment: {}, family: "solana", allocationRoot: "", messageHex: "00", totalGrossBase: "3000000", entries: [{ githubUserId: "101", grossMicro: "3000000", sourceDigest: source }] }
+    const rpc = Layer.succeed(SolanaRpc, {
+      genesisHash: () => effect { return "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" },
+      slot: () => effect { return 4242 },
+      blockHeight: () => effect { return 4242 },
+      blockhash: () => Effect.die("unused"),
+      blockhashValid: () => effect { return { slot: 4242, value: true } },
+      firstAvailableBlock: () => effect { return 0 },
+      block: () => effect { return undefined },
+      blockTime: () => effect { return 1700000100 },
+      account: () => effect { return undefined },
+      accounts: (addresses) => effect { return { slot: 4242, value: addresses.map((_, index) => index % 2 === 1 ? { owner: TOKEN_PROGRAM, lamports: 1n, data: Uint8Array.of(1), executable: false } : undefined) } },
+      programAccounts: () => effect { return [] },
+      rentExemption: () => effect { return 0n },
+      signatures: () => effect { return [] },
+      transaction: () => effect { return undefined },
+      signatureStatuses: (signatures) => effect { return signatures.map(() => undefined) },
+      feeForMessage: () => effect { return undefined },
+      simulate: () => Effect.die("unused"),
+      sendRaw: () => Effect.die("unused"),
+    })
+    const intent: MonthlyIntentRecord = { snapshotSha256: "cd".repeat(32), messageHex: "00", authority: "authority", frozenAt: "1700000000" }
+    const unsigned = try Effect.provide(retainedFreeze(intent, verified, plan), rpc)
+    const signed = try Effect.provide(retainedFreeze({ ...intent, authorization: { plan: { request: plan.request, deployment: {}, family: "solana", allocationRoot: "", messageHex: "00", totalGrossBase: "3000000", entries: [...plan.entries] }, signatureHex: "00" } }, verified, plan), rpc)
+    try Effect.try(() => assert.deepStrictEqual({
+      frozenAt: unsigned.frozenAt,
+      consumed: unsigned.consumed,
+      otherMonthSources: unsigned.otherMonthSources,
+      signedOtherMonthSources: signed.otherMonthSources,
+    }, {
+      frozenAt: 1700000000,
+      consumed: [],
+      otherMonthSources: [source],
+      signedOtherMonthSources: [],
     }))
   })
 
