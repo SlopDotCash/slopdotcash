@@ -542,12 +542,22 @@ function unavailableMessage(unavailable: ReadonlyArray<UnavailableEvidenceArtifa
   return `Evidence collection is incomplete: ${unavailable.length} score-bearing artifact(s) stayed unavailable after ${evidenceTransientRetries + 1} attempts${detail}`
 }
 
-function artifactIdentity(url: string) {
+export function artifactIdentity(url: string) {
   const parsed = URL.parse(url)
   if (parsed === null) return undefined
-  const segments = parsed.pathname.toLowerCase().split("/")
-  if (segments.length === 6 && segments[3] === "assets") segments[4] = (segments[4] ?? "").replace(/^0+(?=\d)/u, "")
-  return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${segments.join("/")}`
+  if (parsed.hostname.toLowerCase() !== "github.com") return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}`
+  const segments = parsed.pathname.split("/")
+  const [, owner, repo, section, ...rest] = segments
+  if (owner?.toLowerCase() === "user-attachments") return `${parsed.protocol}//github.com${parsed.pathname.toLowerCase()}`
+  if (owner === undefined || repo === undefined || section === undefined) return `${parsed.protocol}//github.com${parsed.pathname}`
+  const repository = `${owner.toLowerCase()}/${repo.toLowerCase()}`
+  if (section.toLowerCase() === "assets" && rest.length === 2) {
+    return `${parsed.protocol}//github.com/${repository}/assets/${(rest[0] ?? "").replace(/^0+(?=\d)/u, "")}/${(rest[1] ?? "").toLowerCase()}`
+  }
+  if (section.toLowerCase() === "releases" && rest[0]?.toLowerCase() === "download") {
+    return `${parsed.protocol}//github.com/${repository}/releases/download/${rest.slice(1).join("/")}`
+  }
+  return `${parsed.protocol}//github.com${parsed.pathname}`
 }
 
 function pullRequestRanks(pullRequests: ReadonlyArray<PullRequestRecord>) {
