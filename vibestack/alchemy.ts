@@ -208,6 +208,7 @@ const ASSET_HASH_CHUNK_BYTES = 256 * 1024;
 const RETRYABLE_STATUSES = new Set([404, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530]);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_PROBE_REDIRECTS = 10;
+const MAX_PROBE_BODY_BYTES = 16 * 1024 * 1024;
 const REQUEST_BODY_HEADERS = new Set([
   "content-encoding",
   "content-language",
@@ -504,6 +505,39 @@ function stripRequestBodyHeaders(headers: Readonly<Record<string, string>>): Rec
   return out;
 }
 
+/** The probe body as text, or undefined when it is larger than a probe may read. */
+async function readProbeBody(response: Response): Promise<string | undefined> {
+  const body = response.body;
+  if (body === null) {
+    const text = await response.text();
+    return new TextEncoder().encode(text).byteLength > MAX_PROBE_BODY_BYTES ? undefined : text;
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_PROBE_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return undefined;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8").decode(joined);
+}
+
 function validateProbeResponse(
   check: EndpointCheck,
   method: "GET" | "HEAD" | "POST",
@@ -648,7 +682,16 @@ async function probeOnce(
     if (currentMethod === "HEAD") {
       await cancelBody(response);
     } else {
-      bodyText = await response.text();
+      const body = await readProbeBody(response);
+      if (body === undefined) {
+        return {
+          ok: false,
+          status: response.status,
+          retryable: false,
+          error: `response body is larger than ${String(MAX_PROBE_BODY_BYTES)} bytes`,
+        };
+      }
+      bodyText = body;
     }
     const mismatch = validateProbeResponse(
       check,
