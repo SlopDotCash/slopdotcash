@@ -313,7 +313,7 @@ export function admitsNow(me: Asking, leases: readonly (LeaseRecord & { file: st
   const inside = (asking: Asking) => asking.chain.some((pid) => admitted.has(pid));
   const turn = (a: Asking, b: Asking) => Number(inside(b)) - Number(inside(a)) || a.since - b.since || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0);
   const ahead = others
-    .filter((lease) => lease.waiting && now - (lease.seen ?? lease.since) < STALE_WAITER_MS && turn(lease, me) < 0)
+    .filter((lease) => lease.waiting && now - (lease.seen ?? lease.since) >= 0 && now - (lease.seen ?? lease.since) < STALE_WAITER_MS && turn(lease, me) < 0)
     .sort(turn);
   const under = (lease: LeaseRecord, level: Level) => lease.cgroup === level.dir || lease.cgroup.startsWith(`${level.dir}/`);
   return levels.every((level) => {
