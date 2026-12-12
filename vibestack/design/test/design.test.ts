@@ -152,7 +152,7 @@ test("Tailwind compiles each scale into its utility, and design.md lists each pa
 test("a token name Tailwind's utilities already give another meaning is refused, as is one name in two groups that share a utility", async () => {
   const add = (group: string, name: string) => {
     if (group === "color") return { ...tokens, color: { ...tokens.color, light: { ...tokens.color.light, [name]: "oklch(0.5 0.1 200)" } } }
-    const value = { text: "1rem", shadow: "0 1px 2px oklch(0 0 0)", font: "Inter", weight: "500", gradient: "none" }[group]
+    const value = { text: "1rem", shadow: "0 1px 2px oklch(0 0 0)", font: "Inter", weight: "500", gradient: "none", rounded: "1rem" }[group]
     return { ...tokens, [group]: { ...(tokens as unknown as Record<string, object>)[group], [name]: value } }
   }
   for (const [group, name, problem] of [
@@ -163,6 +163,14 @@ test("a token name Tailwind's utilities already give another meaning is refused,
     ["font", "bold", "font.bold: Tailwind's font- already takes bold"], ["weight", "mono", "weight.mono: Tailwind's font- already takes mono"],
     ["weight", "sans", "weight.sans: also a font, so font-sans would set the font; rename one"],
     ["shadow", "white", "shadow.white: Tailwind's shadow- already takes white"], ["gradient", "to-r", "gradient.to-r: Tailwind's bg-gradient- already takes to-r"],
+    ["color", "safe-top", "color.light.safe-top: also the generated CSS variable --safe-top"],
+    ["color", "native-inset-top", "color.light.native-inset-top: also the generated CSS variable --native-inset-top"],
+    ["color", "text-sm", "color.light.text-sm: also the generated CSS variable --text-sm"],
+    ["color", "z-index-modal", "color.light.z-index-modal: also the generated CSS variable --z-index-modal"],
+    ["color", "outline-width-focus", "color.light.outline-width-focus: also the generated CSS variable --outline-width-focus"],
+    ["font", "weight-strong", "font.weight-strong: Tailwind's font- already takes weight-strong"],
+    ["rounded", "sm", "rounded.sm: also the derived radius"],
+    ["text", "sm--line-height", "text.sm--line-height: --text-sm--line-height is a font size's line height"],
   ] as const) expect(() => parseTokens(add(group, name)), `${group}.${name}`).toThrow(problem)
   expect(() => parseTokens({ ...add("color", "focus"), focus: { width: "3px" } })).toThrow("color.light.focus: also the focus ring width")
   expect(() => parseTokens({ ...add("color", "glow"), shadow: { glow: "0 0 8px oklch(0 0 0)" } })).toThrow("shadow.glow: also a color, so shadow-glow would set the color; rename one")

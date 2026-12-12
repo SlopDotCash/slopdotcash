@@ -85,7 +85,7 @@ const taken: [group: string, utilities: string, names: RegExp][] = [
   ["color.light", "bg-, text-, border-, outline-, ring-, shadow-, divide- or decoration-", new RegExp(`^(?:auto|balance|base|center|collapse|contain|cover|current|dashed|dotted|double|ellipsis|end|fixed|from-font|hidden|inherit|initial|inner|inset|justify|left|lg|local|md|no-repeat|none|nowrap|pretty|right|scroll|separate|sm|solid|start|transparent|wavy|wrap|xl|xs|(?:b|be|bs|e|l|r|s|t|x|y|blend|bottom|clip|conic|duration|ease|font|gradient|linear|offset|origin|radial|radius|repeat|shadow|spacing|top)(?:-.*)?)$`)],
   ["text", "text-", new RegExp(`^(?:balance|center|clip|ellipsis|end|justify|left|nowrap|pretty|right|start|wrap|white|black|current|inherit|transparent|(?:${palette})-\\d+|shadow(?:-.*)?)$`)],
   ["shadow", "shadow-", new RegExp(`^(?:initial|none|white|black|current|inherit|transparent|(?:${palette})-\\d+)$`)],
-  ["font", "font-", /^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|stretch(?:-.*)?)$/],
+  ["font", "font-", /^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|stretch(?:-.*)?|weight(?:-.*)?)$/],
   ["weight", "font-", /^(?:sans|serif|mono|stretch(?:-.*)?)$/],
   ["gradient", "bg-gradient-", /^to(?:-.*)?$/],
 ]
@@ -123,6 +123,15 @@ export function parseTokens(input: unknown): Tokens {
     .concat(taken.flatMap(([at, utilities, reserved]) => names(at).filter((name) => reserved.test(name))
       .map((name) => `${at}.${name}: Tailwind's ${utilities} already takes ${name}, so the class would be ambiguous; rename it`)))
     .concat(names("color.light").includes("focus") && group("focus").width !== undefined ? ["color.light.focus: also the focus ring width, so outline-focus would be ambiguous; rename one"] : [])
+    // A name that spells a variable the generator also writes would overwrite it, or be overwritten by it: a
+    // color `safe-top` and the safe-area inset, a radius `sm` and the derived one, a size `sm--line-height`
+    // and the line height of `sm`.
+    .concat(names("color.light").filter((name) => /^(?:safe-(?:top|bottom|left|right)|native-inset-(?:top|bottom|left|right)|outline-(?:width|offset)-focus|(?:text|breakpoint|blur|animate|leading|tracking|transition-duration|z-index)-.+)$/.test(name))
+      .map((name) => `color.light.${name}: also the generated CSS variable --${name}, so one would overwrite the other; rename it`))
+    .concat(names("rounded").filter((name) => /^(?:sm|md|lg|xl)$/.test(name))
+      .map((name) => `rounded.${name}: also the derived radius, so rounded-${name} would be ambiguous; rename it`))
+    .concat(names("text").filter((name) => /--(?:line-height|letter-spacing)$/.test(name))
+      .map((name) => `text.${name}: --text-${name} is a font size's ${name.endsWith("line-height") ? "line height" : "letter spacing"}, not a size; rename it`))
   if (problems.length) throw new Error(problems.join("\n"))
   const given = structuredClone(input) as Partial<Tokens>
   return { ...given, shadow: given.shadow ?? {}, dropShadow: given.dropShadow ?? {}, motion: { duration: {}, ease: {}, ...given.motion }, breakpoint: given.breakpoint ?? {}, rounded: given.rounded ?? {}, gradient: given.gradient ?? {}, text: given.text ?? {}, weight: given.weight ?? {}, leading: given.leading ?? {}, tracking: given.tracking ?? {}, z: given.z ?? {}, blur: given.blur ?? {}, keyframes: given.keyframes ?? {}, animate: given.animate ?? {} } as Tokens
