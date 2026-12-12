@@ -558,8 +558,6 @@ export async function runPackageCommand(argv: readonly string[], cwd = process.c
   }
 
   if (owner || target) {
-    // A filter that matches nothing is a typo, not a successful no-op: CI must not go green
-    // having packaged nothing. Bare no-steps (no filter) stays exit 0 below.
     const all = planPackage(targetRoot);
     const owners = [...new Set(all.map((step) => step.owner))].sort();
     const targets = [...new Set(all.map((step) => step.target))].sort();
