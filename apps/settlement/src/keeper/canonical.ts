@@ -18,13 +18,15 @@ function encodeCanonical(value: unknown, seen: Set<object>): string | undefined 
             ? JSON.stringify(`${value.source}/${value.flags}`)
             : value instanceof Error
               ? JSON.stringify(`${value.name}:${value.message}`)
-              : value instanceof Number || value instanceof String || value instanceof Boolean
-                ? (encodeCanonical(value.valueOf(), seen) ?? "undefined")
-                : ArrayBuffer.isView(value)
-                  ? `[${[...new Uint8Array(value.buffer, value.byteOffset, value.byteLength)].join(",")}]`
-                  : value instanceof ArrayBuffer
-                    ? `[${[...new Uint8Array(value)].join(",")}]`
-                    : "";
+              : value instanceof Symbol
+                ? JSON.stringify(value.description ?? "")
+                : value instanceof Number || value instanceof String || value instanceof Boolean || value instanceof BigInt
+                  ? (encodeCanonical(value.valueOf(), seen) ?? "undefined")
+                  : ArrayBuffer.isView(value)
+                    ? `[${[...new Uint8Array(value.buffer, value.byteOffset, value.byteLength)].join(",")}]`
+                    : value instanceof ArrayBuffer
+                      ? `[${[...new Uint8Array(value)].join(",")}]`
+                      : "";
         const entries: string[] = [];
         for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
           const encoded = encodeCanonical(child, seen);
