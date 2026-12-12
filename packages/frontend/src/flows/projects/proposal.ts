@@ -15,8 +15,8 @@ const unknownTokenDecimals = 36;
 const assetAmount = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u;
 const zeroAmount = /^0(?:\.0+)?$/u;
 const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
-const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
-const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
+const repositoryLink = /^(?:(https?):\/\/)?(?:www\.)?github\.com(?::(\d+))?\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
+const repositorySsh = /^(?:ssh:\/\/git@(?:github\.com(?::22)?|ssh\.github\.com:443)\/|git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
 const repositoryBare = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+)\/$/u;
 
 export const emptyProposal = Object.freeze({
@@ -105,7 +105,15 @@ export function validRepositoryPath(value: string): boolean {
 /** @throws {never} */
 export function normalizeRepositoryInput(value: string): string {
   const trimmed = value.trim();
-  const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
+  const link = repositoryLink.exec(trimmed);
+  if (link !== null) {
+    const scheme = link[1]?.toLowerCase();
+    const port = link[2];
+    const defaultPort = scheme === "http" ? "80" : "443";
+    if (port === undefined || port === defaultPort || (scheme === undefined && port === "80")) return normalizeRepositoryInput(`${link[3]}/${link[4]}`);
+    return trimmed;
+  }
+  const match = repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
   return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
 }
 
