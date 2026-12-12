@@ -296,6 +296,10 @@ export async function runCli(options: RunCliOptions): Promise<number> {
       emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
       return 2;
     }
+    if (tail[1] !== undefined) {
+      emitFailure(options.io, json, "help", `Unexpected positional argument "${tail[1]}". Run "pnpm cli help ${targetName}" to show help for one command.`);
+      return 2;
+    }
     if (json) {
       emitJson(options.io, { ok: true, command: "help", data: commandManifest(target) });
     } else {
