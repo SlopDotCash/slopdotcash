@@ -268,6 +268,10 @@ describe("qa/runners parsers and selection", () => {
         "## Story: Retry",
         "",
         "Retries work.",
+        "",
+        "## Story: Wrap",
+        "",
+        "Wraps values.",
       ].join("\n"),
       "src/test/kotlin/CalcTest.kt": [
         "package calc",
@@ -291,6 +295,16 @@ describe("qa/runners parsers and selection", () => {
         "    @org.junit.jupiter.api.Test fun retries() {",
         "    }",
         "",
+        `    // ${cite("spec/index.md", "Story: Wrap")}`,
+        "    @ParameterizedTest",
+        "    @ValueSource(strings = [",
+        '        "1",',
+        "    ]) fun wraps(value: String) {",
+        "    }",
+        "",
+        "    fun helper() {",
+        "    }",
+        "",
         "    @BeforeEach",
         "    fun setUp() {",
         "    }",
@@ -307,6 +321,7 @@ describe("qa/runners parsers and selection", () => {
     expect(mapping?.get(cite("spec/index.md", "Story: Add"))).toEqual(["adds two numbers"]);
     expect(mapping?.get(cite("spec/index.md", "Story: Parse"))).toEqual(["parses"]);
     expect(mapping?.get(cite("spec/index.md", "Story: Retry"))).toEqual(["retries"]);
+    expect(mapping?.get(cite("spec/index.md", "Story: Wrap"))).toEqual(["wraps"]);
   });
 });
 

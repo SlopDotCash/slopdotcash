@@ -382,11 +382,13 @@ function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: n
   let annoDepth = 0;
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i]!.trim();
-    if (annoDepth > 0) {
-      annoDepth = kotlinAnnoParenDepth(trimmed, annoDepth).depth;
-      continue;
-    }
     let rest = trimmed;
+    if (annoDepth > 0) {
+      const scanned = kotlinAnnoParenDepth(trimmed, annoDepth);
+      annoDepth = scanned.depth;
+      if (annoDepth > 0) continue;
+      rest = trimmed.slice(scanned.at).trimStart();
+    }
     let lineSaw: boolean = sawTestAnno;
     while (rest.startsWith("@")) {
       const head = KOTLIN_ANNO_HEAD_RE.exec(rest);
