@@ -285,8 +285,11 @@ describe("Register the vault of a prize pot", () => {
     await userEvent.click(button("Connect Payer wallet"));
     await userEvent.click(button("Create the vault"));
     await expect.poll(() => wallet.sent).toEqual([{ to: factory, data: "0x1234" }]);
-    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
-    finalized.resolve("registered");
+    try {
+      await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    } finally {
+      finalized.resolve("registered");
+    }
     await expect.element(button("Fund this prize")).toBeVisible();
     await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
     expect(document.body.textContent).not.toContain("Waiting for the network");
