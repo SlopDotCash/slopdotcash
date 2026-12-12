@@ -243,8 +243,6 @@ export function readVersionCache(cacheFile = defaultVersionCachePath()): Version
   const parsed = readJsonRecord(cacheFile);
   if (!parsed) return undefined;
   const latest = typeof parsed.latest === "string" ? parseSemver(parsed.latest)?.raw : undefined;
-  // A future timestamp (clock skew, restored cache, hand-edited file) has negative age and
-  // would count as fresh until that future time plus the TTL, suppressing refresh for years.
   const now = Date.now();
   const checkedAt = typeof parsed.checkedAt === "number" && Number.isFinite(parsed.checkedAt) && parsed.checkedAt <= now ? parsed.checkedAt : undefined;
   const failedAt = typeof parsed.failedAt === "number" && Number.isFinite(parsed.failedAt) && parsed.failedAt <= now ? parsed.failedAt : undefined;
