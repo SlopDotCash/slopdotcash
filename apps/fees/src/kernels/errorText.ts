@@ -31,8 +31,33 @@ export function isSchemeChar(c: string): boolean {
   return isLetter(c) || (c >= "0" && c <= "9") || c === "+" || c === "." || c === "-";
 }
 
-export function errorText(text: string): string {
+/** @throws {never} */
+//@ pure
+export function isInvisibleCode(code: number): boolean {
+  return (code < 32 && !(code >= 9 && code <= 13)) || (code >= 127 && code <= 159)
+    || code === 173 || (code >= 1536 && code <= 1541) || code === 1564 || code === 1757
+    || code === 1807 || code === 2192 || code === 2193 || code === 2274 || code === 6158
+    || (code >= 8203 && code <= 8207) || (code >= 8234 && code <= 8238)
+    || (code >= 8288 && code <= 8292) || (code >= 8294 && code <= 8303)
+    || (code >= 65529 && code <= 65531)
+    || code === 10240 || code === 12644 || code === 65440 || code === 4447 || code === 4448
+    || (code >= 65024 && code <= 65039) || (code >= 57344 && code <= 63743);
+}
+
+export function withoutInvisible(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    if (!isInvisibleCode(text.charCodeAt(i))) out = out + text.slice(i, i + 1);
+    i += 1;
+  }
+  return out;
+}
+
+export function errorText(rawText: string): string {
   //@ ensures 0 < \result.length && \result.length <= 400
+  const text = withoutInvisible(rawText);
   let end = 0;
   while (end < text.length && !(end + 13 <= text.length && text.slice(end, end + 13) === "Request body:")) {
     //@ invariant 0 <= end && end <= text.length
