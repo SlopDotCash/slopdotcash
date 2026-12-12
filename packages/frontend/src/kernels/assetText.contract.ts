@@ -71,6 +71,8 @@ export const paymentAmountsNameOnlyReviewedAssets = vectors<readonly [bigint, Pa
   [[1_500_000n, { network: "base-mainnet", assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", assetDecimals: 18 }], "0.0000000000015 token 0x8335…2913"],
   [[1n, { network: "anvil", assetAddress: "0x1234567890abcdef1234567890abcdef12345678", assetDecimals: 18 }], "0.000000000000000001 token 0x1234…5678"],
   [[12_345_000_000n, { network: "robinhood-mainnet", assetAddress: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", assetDecimals: 6 }], "12,345 USDG"],
+  [[1n, { network: "anvil", assetAddress: "abc", assetDecimals: 0 }], "1 token abc"],
+  [[1n, { network: "anvil", assetAddress: "", assetDecimals: 0 }], "1 token unknown"],
 ], ([value, asset]) => formatAssetAmount(value, asset));
 
 export const paymentAmountsNameNativeCoins = vectors<readonly [bigint, PaymentAsset], string>([

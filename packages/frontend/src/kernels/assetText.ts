@@ -165,6 +165,8 @@ export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset
 
 /** @throws {RangeError} */
 export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
-  const label = paymentAssetSymbol(asset, named) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+  const address = asset.assetAddress;
+  const shortAddress = address.length === 0 ? "unknown" : address.length <= 10 ? address : `${address.slice(0, 6)}…${address.slice(-4)}`;
+  const label = paymentAssetSymbol(asset, named) ?? `token ${shortAddress}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }
