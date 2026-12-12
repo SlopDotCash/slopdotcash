@@ -1582,7 +1582,7 @@ function lintSolidityOwner(ownerDir: string): PolyglotLintResult {
 /** Fast, zero-external-dependency static policy linter for Rust, Solana, Python, and Solidity owners. */
 export async function lintPolyglotOwner(ownerDir: string, lang: TargetLang): Promise<PolyglotLintResult> {
   if (lang === "python" || lang === "rust" || lang === "solana" || lang === "solidity") {
-    let isDirectory = false;
+    let isDirectory: boolean;
     try {
       isDirectory = fs.statSync(ownerDir).isDirectory();
     } catch {
