@@ -120,11 +120,12 @@ export function projectCounts(projects: ReadonlyArray<AdminProject>): { readonly
 
 /** @throws {never} */
 export function chainOf(network: string): Chain | undefined {
-  return isChain(network) ? network : undefined;
+  const recorded = network.trim();
+  return isChain(recorded) ? recorded : undefined;
 }
 
 /** @throws {never} */
 export function networkName(network: string): string {
   const chain = chainOf(network);
-  return chain === undefined ? network : CHAIN_NAMES[chain];
+  return chain === undefined ? network.trim() : CHAIN_NAMES[chain];
 }
