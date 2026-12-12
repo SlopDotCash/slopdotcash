@@ -61,7 +61,30 @@ class Obj {
   }
 }
 
-const lexeme = /[\s,]+|#[^\n\r]*|(\.\.\.|[!$&():=@[\]{|}])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|("""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*")|([_A-Za-z][_0-9A-Za-z]*)/uy;
+const lexeme = /[\s,]+|#[^\n\r]*|(\.\.\.|[!$&():=@[\]{|}])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|("""(?:\\"""|[\s\S])*?"""|"(?:[^"\\\n]|\\.)*")|([_A-Za-z][_0-9A-Za-z]*)/uy;
+
+/** The value of a block string, by the GraphQL BlockStringValue algorithm: dedent by the common indentation of the lines after the first, drop leading and trailing blank lines, and unescape `\"""`. */
+function blockStringValue(raw: string): string {
+  const lines = raw.split(/\r\n|[\n\r]/u);
+  let commonIndent: number | undefined;
+  for (const line of lines.slice(1)) {
+    const indent = /^[ \t]*/u.exec(line)?.[0].length ?? 0;
+    if (indent < line.length && (commonIndent === undefined || indent < commonIndent)) commonIndent = indent;
+  }
+  const dedented = lines.map((line, index) => (index === 0 || commonIndent === undefined ? line : line.slice(commonIndent)));
+  while (dedented.length > 0 && (dedented[0] ?? "").trim() === "") dedented.shift();
+  while (dedented.length > 0 && (dedented.at(-1) ?? "").trim() === "") dedented.pop();
+  return dedented.join("\n").replaceAll('\\"""', '"""');
+}
+
+/** The value of a single-line string; a raw tab is a GraphQL source character even though JSON forbids it, and anything else JSON refuses is a parse error, not a throw. */
+function stringValue(text: string, at: Location): string {
+  try {
+    return JSON.parse(text.replaceAll("\t", "\\t")) as string;
+  } catch {
+    throw new Syntax(`Parse error on ${text} at [${at.line}, ${at.column}]`);
+  }
+}
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -75,7 +98,7 @@ function tokenize(source: string): Token[] {
     const [, punct, number, text, name] = found;
     if (punct !== undefined) tokens.push({ kind: "punct", text: punct, value: punct, at });
     else if (number !== undefined) tokens.push({ kind: "number", text: number, value: Number(number), at });
-    else if (text !== undefined) tokens.push({ kind: "string", text, value: text.startsWith('"""') ? text.slice(3, -3).trim() : JSON.parse(text), at });
+    else if (text !== undefined) tokens.push({ kind: "string", text, value: text.startsWith('"""') ? blockStringValue(text.slice(3, -3)) : stringValue(text, at), at });
     else if (name !== undefined) tokens.push({ kind: "name", text: name, value: name, at });
   }
   return tokens;
