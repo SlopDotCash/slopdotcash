@@ -20,7 +20,7 @@ function reply(meta: Record<string, unknown>) {
       header: { requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: 0 },
       accountKeys: [SYSTEM_PROGRAM],
       recentBlockhash: SYSTEM_PROGRAM as unknown as Blockhash,
-      instructions: [],
+      instructions: [{ programIndex: 0, accounts: [0], data: new Uint8Array() }],
       lookups: [{ table: SYSTEM_PROGRAM, writableIndexes: [0], readonlyIndexes: [] }],
     },
   });
@@ -43,9 +43,12 @@ describe("transactionFromRpc metadata", () => {
       { postBalances: [9, 21, 22] },
       { preTokenBalances: token(2, 6) },
       { postTokenBalances: token(1, 1000) },
+      { innerInstructions: [{ index: 1, instructions: [] }] },
+      { preTokenBalances: [...token(1, 6), ...token(1, 6)] },
     ]) {
       expect(transactionFromRpc(reply(meta), signature).kind).toBe("malformed");
     }
     expect(transactionFromRpc(reply({ preTokenBalances: token(1, 255) }), signature).kind).toBe("decoded");
+    expect(transactionFromRpc(reply({ innerInstructions: [{ index: 0, instructions: [] }] }), signature).kind).toBe("decoded");
   });
 });
