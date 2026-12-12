@@ -1770,7 +1770,7 @@ lemma SaveStepFacts(inbox: operations__notifications_Inbox, key: int, r: int)
     forall k, t :: operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
 {
   hide *;
-  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_essentialKind, operations__notifications_categoryOf;
   var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
   if !operations__notifications_noticeExists(inbox, key, r) {
     var added := next.notices[|inbox.notices|];
