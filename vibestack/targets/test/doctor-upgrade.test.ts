@@ -812,3 +812,16 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("vibestack device CLI --app (run266)", () => {
+  it("refuses a --app that would silently replace the positional directory", async () => {
+    const dir = makeTempDir("vs-device-app-pos-");
+    const other = makeTempDir("vs-device-app-other-");
+    const res = await runSpecCli(["device", dir, "--app", other, "--json"], dir);
+    expect(res.code).toBe(2);
+    expect(JSON.parse(res.stdout)).toMatchObject({ ok: false, code: "INVALID_OPTION" });
+    expect(JSON.parse(res.stdout).message).toContain("pass the app directory once");
+    const dup = await runSpecCli(["device", "--app", dir, "--app", other, "--json"], dir);
+    expect(dup.code).toBe(2);
+  });
+});
