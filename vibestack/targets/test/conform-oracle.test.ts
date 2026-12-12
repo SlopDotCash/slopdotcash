@@ -541,3 +541,14 @@ describe("TargetBackend registry (vibelang, ts) and Model.ir", () => {
     expect(tsPlainOut.files.find((f) => f.path === "tally.react.ts")?.content).toContain("./tally.store.ts");
   });
 });
+
+describe("resolveExternalDrivers blank spec names", () => {
+  it("ignores driver entries whose spec name is empty or only whitespace", () => {
+    const config = { command: "node driver.mjs", timeoutMs: 10_000, cache: true, probeRaw: false, cwd: "." };
+    const merged = resolveExternalDrivers(
+      { "": config, "  ": config, real: config },
+      { "driver:": "node x.mjs", "driver:  ": "node y.mjs", "driver:legacy": "node legacy.mjs" },
+    );
+    expect(merged.map((entry) => entry.specName).sort()).toEqual(["legacy", "real"]);
+  });
+});
