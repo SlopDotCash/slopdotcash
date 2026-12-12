@@ -23423,7 +23423,7 @@
     },
     {
       "path": "spec/points/protectedMonths.md",
-      "sha256": "c9cf887288cb44f8aeca8726b7dc470a9255f5f7b332b0ad8a8088fecb5f04c6",
+      "sha256": "d25625bfe574e4174aa34bb2a475f2123f40deff623abda1dc63a8afa87ae9da",
       "module": "points__protectedMonths",
       "stories": [
         {
@@ -23441,6 +23441,7 @@
             "PoolKind",
             "PoolKey",
             "CandidateRevision",
+            "HoldProgress",
             "ReviewedMembership",
             "MergePoolAward",
             "mergePoolKeys",
@@ -23456,6 +23457,9 @@
             "heldPools",
             "joinsHeldPool",
             "holdPass",
+            "heldAfterEveryPass",
+            "progressAfter",
+            "holdUntilSettled",
             "heldRevisions",
             "publishedCandidates",
             "lawUnionKeepsCommitted",
@@ -23467,6 +23471,8 @@
             "lawEveryCandidateHeldOrPublished",
             "lawPublishedCandidatesPassTheImportGuard",
             "lawSharedPoolHeld",
+            "lawASettledPassStaysSettled",
+            "lawStoppingHoldsWhatEveryPassHolds",
             "lawNothingHeldWithoutProtection",
             "lawOnlyAMergeHasPools",
             "lawMembershipReplacesTheDecisionRecord"
@@ -23474,7 +23480,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / The generator reads the protected months only from this site's own route, once, with a bounded answer",
-          "line": 153,
+          "line": 170,
           "definitions": [
             "protectedMonthsPath",
             "protectedMonthsSchema",
@@ -23490,7 +23496,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / The protected-months route answers only the configured operator secret and names months and projects only",
-          "line": 191,
+          "line": 208,
           "definitions": [
             "ProtectedRouteAnswer",
             "ProtectedListingBody",
@@ -23503,7 +23509,7 @@
         },
         {
           "heading": "Story: Publish a fresh collection without changing a paid month / Simulation samples include paid months, whole projects and chained revisions",
-          "line": 236,
+          "line": 253,
           "definitions": [
             "paidMonth",
             "otherMonth",
@@ -23554,7 +23560,7 @@
         },
         {
           "target": "../settlement/reservedAwardsFeed.md",
-          "line": 196
+          "line": 213
         }
       ]
     },
