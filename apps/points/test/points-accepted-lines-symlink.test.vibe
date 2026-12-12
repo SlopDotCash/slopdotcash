@@ -1,0 +1,76 @@
+// spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"
+import { assert, layer } from "@effect/vitest";
+import { NodeServices } from "@effect/platform-node";
+import { Effect, FileSystem } from "effect";
+import { gitAt } from "@repo/platform/git";
+import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe";
+
+const citation = 'spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"';
+
+effect function fixtureGit(directory: string, args: ReadonlyArray<string>) {
+  return yield* gitAt(directory, args);
+}
+
+effect function commitAll(directory: string, message: string) {
+  yield* fixtureGit(directory, ["add", "-A"]);
+  yield* fixtureGit(directory, ["-c", "user.name=Ada", "-c", "user.email=ada@example.test", "commit", "-qm", message]);
+  const commit = (yield* fixtureGit(directory, ["rev-parse", "HEAD"])).trim();
+  const tree = (yield* fixtureGit(directory, ["rev-parse", "HEAD^{tree}"])).trim();
+  return { commit, tree };
+}
+
+effect function repoWithSymlink() {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: "points-accepted-symlink-" });
+  yield* fixtureGit(directory, ["init", "-q", "-b", "main"]);
+  yield* fs.writeFileString(directory + "/src.ts", "export const a = 1;\n");
+  yield* fs.writeFileString(directory + "/other.ts", "export const b = 2;\n");
+  const base = yield* commitAll(directory, "base");
+  yield* fs.symlink("src.ts", directory + "/link.ts");
+  const added = yield* commitAll(directory, "add symlink");
+  return { directory, base, added };
+}
+
+effect function weights(directory: string, baseTree: string, headTree: string, submitted: ReadonlyArray<{ commit: string; tree: string }>) {
+  return yield* readAcceptedLineRange(
+    directory,
+    { baseTree, acceptedBaseTree: baseTree, acceptedTree: headTree, submitted, claimed: submitted.map((s) => s.commit) },
+    () => Effect.succeed(true),
+  );
+}
+
+layer(NodeServices.layer)(
+  "points accepted line symlink weights",
+  (it) => {
+    it.effect(`counts an added symlink path instead of losing the range (${citation})`, () =>
+      Effect.scoped(Effect.gen(function* () {
+        const repo = yield* repoWithSymlink();
+        const proof = yield* weights(repo.directory, repo.base.tree, repo.added.tree, [repo.added]);
+        assert.deepStrictEqual(proof.byCommit.get(repo.added.commit), { additions: 1, deletions: 0 });
+      })),
+    );
+
+    it.effect(`counts a retargeted symlink as an addition and a deletion (${citation})`, () =>
+      Effect.scoped(Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const repo = yield* repoWithSymlink();
+        yield* fs.remove(repo.directory + "/link.ts");
+        yield* fs.symlink("other.ts", repo.directory + "/link.ts");
+        const retargeted = yield* commitAll(repo.directory, "retarget symlink");
+        const proof = yield* weights(repo.directory, repo.base.tree, retargeted.tree, [repo.added, retargeted]);
+        assert.deepStrictEqual(proof.byCommit.get(retargeted.commit), { additions: 1, deletions: 1 });
+      })),
+    );
+
+    it.effect(`counts a removed symlink path as a deletion (${citation})`, () =>
+      Effect.scoped(Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const repo = yield* repoWithSymlink();
+        yield* fs.remove(repo.directory + "/link.ts");
+        const removed = yield* commitAll(repo.directory, "remove symlink");
+        const proof = yield* weights(repo.directory, repo.base.tree, removed.tree, [repo.added, removed]);
+        assert.deepStrictEqual(proof.byCommit.get(removed.commit), { additions: 0, deletions: 1 });
+      })),
+    );
+  },
+);

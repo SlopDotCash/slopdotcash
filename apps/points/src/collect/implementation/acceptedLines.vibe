@@ -31,7 +31,7 @@ interface TreeChange {
 }
 
 const oid = /^[0-9a-f]{40}$/u
-const rawChange = /^:(000000|100644|100755) (000000|100644|100755) ([0-9a-f]{40}) ([0-9a-f]{40}) ([ADM])$/u
+const rawChange = /^:(000000|100644|100755|120000) (000000|100644|100755|120000) ([0-9a-f]{40}) ([0-9a-f]{40}) ([ADM])$/u
 const absent = "0".repeat(40)
 const emptyText = gitObjectId("blob", new Uint8Array())
 export const acceptedLineCommitLimit = 64
