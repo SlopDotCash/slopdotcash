@@ -14410,7 +14410,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "93c816b975efbc66467e04c4f0e8407b6805821a3705622a747b374843a6b9a5",
+      "sha256": "dc1cf2f994ff2349408093a88f387553543f142162725e367885c672a19482ee",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -14744,11 +14744,11 @@
         },
         {
           "target": "./projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves",
-          "line": 611
+          "line": 612
         },
         {
           "target": "./projections.md#monthly-and-lifetime-standings-sum-the-same-accepted-work-history",
-          "line": 621
+          "line": 622
         }
       ]
     },
