@@ -25,7 +25,6 @@ export interface NumericBounds {
 
 const NUMERIC_KINDS = new Set<string>(["SafeInt", "I64", "U64", "I128", "U128", "I256", "U256", "BigInt"]);
 const CANONICAL_DECIMAL = /^(?:0|-?[1-9][0-9]*)$/;
-const DECIMAL_INT = /^-?\d+$/;
 
 const BOUNDS_TABLE: Record<NumericKind, NumericBounds> = {
   int:     { kind: "int",     wide: false, min: -9007199254740991n, max: 9007199254740991n },
@@ -43,12 +42,28 @@ export function numericBounds(kind: NumericKind): NumericBounds {
   return BOUNDS_TABLE[kind];
 }
 
+const DECIMAL_NUMBER = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/;
+
+/** The exact integer a JSON number spells, in plain, fractional or exponent form, or undefined where it spells none. */
+function decimalInteger(src: string): bigint | undefined {
+  const match = DECIMAL_NUMBER.exec(src);
+  if (!match) return undefined;
+  const digits = match[2] + (match[3] ?? "");
+  const shift = Number(match[4] ?? 0) - (match[3]?.length ?? 0);
+  if (!Number.isSafeInteger(shift) || digits.length + Math.abs(shift) > 100_000) return undefined;
+  const sign = match[1] === "-" ? -1n : 1n;
+  if (shift >= 0) return sign * BigInt(digits) * 10n ** BigInt(shift);
+  const cut = -shift;
+  if (cut >= digits.length || !digits.endsWith("0".repeat(cut))) return undefined;
+  return sign * BigInt(digits.slice(0, -cut));
+}
+
 /** Parse Quint IR JSON without losing precision on integer literals beyond 2^53 - 1. */
 export function parseIrJson(text: string): Json {
   const reviver = (key: string, value: unknown, context?: { source?: string }): unknown => {
     if (key === "value" && typeof value === "number" && !Number.isSafeInteger(value)) {
       const src = context?.source;
-      if (src !== undefined && DECIMAL_INT.test(src)) return BigInt(src);
+      if (src !== undefined) return decimalInteger(src) ?? value;
     }
     return value;
   };
