@@ -55,7 +55,7 @@ function walkFiles(baseDir: string, ext: string, relBase = "", out: string[] = [
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
       walkFiles(path.join(baseDir, entry.name), ext, relBase ? `${relBase}/${entry.name}` : entry.name, out);
-    } else if (entry.isFile() && entry.name.endsWith(ext)) {
+    } else if (entry.name.endsWith(ext) && (entry.isFile() || (entry.isSymbolicLink() && fs.statSync(path.join(baseDir, entry.name), { throwIfNoEntry: false })?.isFile() === true))) {
       out.push(relBase ? `${relBase}/${entry.name}` : entry.name);
     }
   }
