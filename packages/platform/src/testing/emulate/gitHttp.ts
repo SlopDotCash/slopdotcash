@@ -43,6 +43,9 @@ function runGitHttpBackend(root: string, req: ParsedRequest): Promise<Buffer> {
     child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
     child.on("error", reject);
     child.on("close", () => resolve(Buffer.concat(chunks)));
+    // git may answer and exit before reading a large request body; the
+    // resulting EPIPE on stdin must not crash the emulator process.
+    child.stdin.on("error", () => undefined);
     child.stdin.end(req.rawBytes);
   });
 }

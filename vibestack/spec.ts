@@ -7,6 +7,15 @@ if (!process.env.NODE_COMPILE_CACHE) {
   const compiled = module.enableCompileCache?.();
   if (compiled?.directory) process.env.NODE_COMPILE_CACHE ??= compiled.directory;
 }
+// A reader that closes the pipe early (`spec check --json | head`) is
+// not a failure: swallow EPIPE instead of crashing on it, and let the
+// command finish with its real exit code, so a failed invocation whose
+// stderr pipe is closed still reports failure instead of success.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+}
 const [command, ...rest] = process.argv.slice(2);
 const needsNode26 = () => {
   if (Number(process.versions.node.split(".")[0]) >= 26) return false;
