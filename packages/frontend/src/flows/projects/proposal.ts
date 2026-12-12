@@ -109,10 +109,13 @@ export function normalizeRepositoryInput(value: string): string {
   return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
 }
 
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u2800\u3164\uffa0\u115f\u1160]|(?![\u200c\u200d])\p{Cf}/gu;
+
 /** @throws {never} */
 export function boundedText(value: string, minimum: number, maximum: number): boolean {
   const length = value.trim().length;
-  return length >= minimum && length <= maximum;
+  const visible = value.replace(invisibleText, "").trim().length;
+  return visible >= minimum && length <= maximum;
 }
 
 /** @throws {never} */
@@ -123,7 +126,8 @@ export function contributionLength(value: string): number {
 /** @throws {never} */
 export function boundedContribution(value: string, minimum: number, maximum: number): boolean {
   const length = contributionLength(value);
-  return length >= minimum && length <= maximum;
+  const visible = [...value.replace(invisibleText, "").trim()].length;
+  return visible >= minimum && length <= maximum;
 }
 
 /** @throws {never} */
