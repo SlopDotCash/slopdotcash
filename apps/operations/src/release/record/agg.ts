@@ -82,20 +82,34 @@ const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
 };
 
 function modelKey(provider: unknown, model: unknown): string | null {
-  const p0 = asString(provider).trim().toLowerCase();
-  const p = Object.hasOwn(PROVIDER_ALIASES, p0) ? PROVIDER_ALIASES[p0] : p0;
+  const canonical = (name: string) =>
+    Object.hasOwn(PROVIDER_ALIASES, name) ? PROVIDER_ALIASES[name]! : name;
+  let p = canonical(asString(provider).trim().toLowerCase());
   let m = asString(model).trim().toLowerCase();
-  if (p === "" || m === "") return null;
-  for (const pre of [
-    p,
-    ...Object.keys(PROVIDER_ALIASES).filter((alias) => PROVIDER_ALIASES[alias] === p),
-  ]) {
+  if (m === "") return null;
+  // A known-provider prefix in the model spelling names that provider too: it
+  // fills a blank provider field, and the remainder must still name a model,
+  // so "xai/unavailable" is no more exact than "openai/unavailable".
+  const prefixes = [p, ...Object.keys(PROVIDER_ALIASES), ...Object.values(PROVIDER_ALIASES)]
+    .filter((pre) => pre !== "")
+    .sort((a, b) => b.length - a.length);
+  for (const pre of prefixes) {
     if (m.startsWith(`${pre}/`)) {
+      if (p === "") p = canonical(pre);
       m = m.slice(pre.length + 1);
       break;
     }
   }
-  if (m === "" || m === "unavailable") return null;
+  if (
+    p === "" ||
+    m === "" ||
+    m === "unavailable" ||
+    m.endsWith("/unavailable") ||
+    m.startsWith("/") ||
+    prefixes.includes(m)
+  ) {
+    return null;
+  }
   m = m.replaceAll(/(^|[a-z]-)(\d)-(\d)(?!\d)/gu, "$1$2.$3");
   return `${p}/${m}`;
 }
