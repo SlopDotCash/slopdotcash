@@ -105,6 +105,11 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
   const flags = (spec.flags ?? {}) as F;
+  for (const [name, flag] of Object.entries(flags)) {
+    if (name === "json" || name === "help" || flag.short === "h") {
+      throw new Error(`Command "${spec.name}" must not define --${name}: --json, --help and -h are global flags`);
+    }
+  }
   const parseConfig = buildParseConfig(flags);
   return {
     name: spec.name,
