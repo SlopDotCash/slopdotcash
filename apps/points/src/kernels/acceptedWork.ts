@@ -11,7 +11,18 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
   const path = reviewPath.exec(parsed.pathname);
   if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
-  const ownerRepo = `${path[1] ?? ""}/${path[2] ?? ""}`;
+  const segments: string[] = [];
+  for (const segment of [path[1] ?? "", path[2] ?? ""]) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return undefined;
+    }
+    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
+    segments.push(decoded);
+  }
+  const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
   return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
 }
 
