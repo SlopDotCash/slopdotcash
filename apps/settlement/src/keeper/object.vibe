@@ -1,10 +1,12 @@
 // spec/settlement/keeperLifecycle.md, "Public and wrong internal routes cannot start work"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/keeperLifecycle.md, "Restart abandons only ephemeral work and unresolved callers from that instance"; spec/settlement/keeperDiagnostics.md, "An invocation exception reports only a fixed failure response"; spec/settlement/keeperDiagnostics.md, "Failed results aggregate into positive counts with no output for healthy work"
+// spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"
 import type { DurableObjectNamespace, DurableObjectState, Fetcher } from "@repo/platform/bindings"
 import { JsonRpcSchedule, type RpcUnavailable } from "@repo/platform/chain/rpc"
 import { webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
 import { durableJournal } from "@repo/platform/journal"
 import type { Caller, KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vibe"
+import { type Chain, pacedKeeperRead } from "../../gen/settlement__keeperRpc.effect.vibe"
 import { type KeeperConfig, journalRegistry, keeperConfig, keeperMode, modelConfiguration } from "./config.vibe"
 import { CAUSE_LABELS, type KeeperResult, STAGE_LABELS, failedInvocation, unavailableWorkSummary } from "./diagnostics.vibe"
 import { type KeeperCore, type Started, conclusionOf, configuredStart, keeperCore } from "./lifecycle.vibe"
@@ -53,18 +55,12 @@ export effect function admitRequest(object: KeeperObject, requestId: number, cal
   return try object.core.begin(requestId)
 }
 
-const SOLANA_READS = new Set([
-  "getGenesisHash", "getSlot", "getBlockHeight", "getBlock", "getBlockTime", "getLatestBlockhash", "isBlockhashValid",
-  "getFirstAvailableBlock", "getAccountInfo", "getMultipleAccounts", "getProgramAccounts", "getMinimumBalanceForRentExemption",
-  "getSignaturesForAddress", "getTransaction", "getSignatureStatuses", "getFeeForMessage",
-])
-
 const NANOS_PER_MILLISECOND = 1_000_000n
-const SOLANA_READ_SPACING = 360n * NANOS_PER_MILLISECOND
-const SOLANA_SCAN_WINDOW = 480_000n * NANOS_PER_MILLISECOND
+const READ_SPACING = 360n * NANOS_PER_MILLISECOND
+const READ_RETRY_WINDOW = 480_000n * NANOS_PER_MILLISECOND
 const MAX_RATE_LIMIT_RETRY_MS = 10_000
 
-effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>, retryDeadline: bigint) {
+effect function keeperReadSchedule(chain: Chain, rpcUrl: Redacted.Redacted<string>, retryDeadline: bigint) {
   const selected = Redacted.value(rpcUrl)
   const gate = try Semaphore.make(1)
   let lastStarted: bigint | undefined = undefined
@@ -72,7 +68,7 @@ effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>, retryDeadl
   let suspended: RpcUnavailable | undefined = undefined
   effect function startRead(notBefore = 0n) {
     let now = try Clock.monotonicTimeNanos
-    const spaced = lastStarted === undefined ? now : lastStarted + SOLANA_READ_SPACING
+    const spaced = lastStarted === undefined ? now : lastStarted + READ_SPACING
     const next = notBefore > spaced ? notBefore : spaced
     while (now < next) {
       const remaining = next - now
@@ -83,7 +79,7 @@ effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>, retryDeadl
   }
   return {
     run: ({ url, method, timeoutMs }, exchange) => {
-      if (url !== selected || !SOLANA_READS.has(method)) return exchange
+      if (url !== selected || !pacedKeeperRead(chain, method)) return exchange
       return Semaphore.withPermit(gate, effect {
         if (suspended !== undefined) throw suspended
         try startRead()
@@ -115,11 +111,12 @@ effect function solanaReadSchedule(rpcUrl: Redacted.Redacted<string>, retryDeadl
 
 export effect function runObject(object: KeeperObject, runId: number) {
   const { config, core, mode } = object
-  if (config?.family !== "solana") return try keeperTick(core, runId, config, mode)
-  const deadline = (try Clock.monotonicTimeNanos) + SOLANA_SCAN_WINDOW
-  const schedule = try solanaReadSchedule(config.rpcUrl, deadline)
-  provide ScheduledSolanaScanDeadline = deadline {
-    provide JsonRpcSchedule = schedule {
+  if (config?.family !== "solana" && config?.network !== "robinhood-mainnet") return try keeperTick(core, runId, config, mode)
+  const deadline = (try Clock.monotonicTimeNanos) + READ_RETRY_WINDOW
+  const schedule = try keeperReadSchedule(config.chain, config.rpcUrl, deadline)
+  provide JsonRpcSchedule = schedule {
+    if (config.family !== "solana") return try keeperTick(core, runId, config, mode)
+    provide ScheduledSolanaScanDeadline = deadline {
       return try keeperTick(core, runId, config, mode)
     }
   }

@@ -31898,7 +31898,7 @@
     },
     {
       "path": "spec/settlement/keeperRpc.md",
-      "sha256": "886fb2a928dd57e8bf679c152f789efcafc02c34c77d972fa8842c2966cff2fc",
+      "sha256": "05edb471a08313d48710eaee40bdaf7a2f20326acb9e0dcce7ef04457a4a6539",
       "module": "settlement__keeperRpc",
       "stories": [
         {
@@ -31932,6 +31932,8 @@
           "heading": "Story: Rotate an unavailable endpoint and keep the same keeper / Exact chain preflight on the selected endpoint precedes any keeper work",
           "line": 46,
           "definitions": [
+            "pacedKeeperRead",
+            "lawTransactionSubmissionNeverPaced",
             "canPreflight",
             "preflight",
             "keeperWorkMayProceed",
@@ -31944,6 +31946,7 @@
             "sometimesInvalidOverride",
             "sometimesWrongChain",
             "sometimesUnavailable",
+            "chainValues",
             "kValues",
             "endpointIdValues",
             "selectionIdValues",
