@@ -69,6 +69,15 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     expect(escapeDafny("seq")).toBe("seq_");
     expect(escapeDafny("map")).toBe("map_");
     expect(escapeDafny("refines")).toBe("refines_");
+    expect(escapeDafny("this")).toBe("this_");
+    expect(escapeDafny("ORDINAL")).toBe("ORDINAL_");
+    expect(escapeDafny("object?")).toBe("object?_");
+    expect(escapeDafny("array2")).toBe("array2_");
+    expect(escapeDafny("array10?")).toBe("array10?_");
+    expect(escapeDafny("bv8")).toBe("bv8_");
+    expect(escapeDafny("bv0")).toBe("bv0_");
+    expect(escapeDafny("array1")).toBe("array1");
+    expect(escapeDafny("bv02")).toBe("bv02");
     expect(escapeDafny("_tmp")).toBe("i_tmp");
     expect(escapeDafny("order")).toBe("order");
   });

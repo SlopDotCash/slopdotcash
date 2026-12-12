@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import type { Model } from "../../gen.ts";
-import { emitSolidityModule } from "../../gen/solidity.ts";
+import { emitSolidityModule, toSolidityCamel } from "../../gen/solidity.ts";
 import type { Spec } from "../../parse.ts";
 import {
   checkWagmiAbiSync,
@@ -383,6 +383,15 @@ function runFoundryVaultTests(
 }
 
 describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
+  it("escapes sized elementary type names used as identifiers, and only those", () => {
+    for (const name of ["uint256", "int8", "bytes32", "bytes1", "fixed128x19", "ufixed256x80"]) {
+      expect(toSolidityCamel(name)).toBe(`${name}_`);
+    }
+    for (const name of ["uint7", "bytes33", "uint264", "fixed128x81", "amount"]) {
+      expect(toSolidityCamel(name)).toBe(name);
+    }
+  });
+
   it("emits I<Name>.sol and <Name>ConformanceBase.t.sol with bounded types, events, errors, snapshot, and citations", async () => {
     const { specs, models, model } = await compileSpecMd("vault", VAULT_SPEC_MD);
     const emitted = emitSolidityModule(model.ir);

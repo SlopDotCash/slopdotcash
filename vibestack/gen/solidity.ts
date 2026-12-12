@@ -64,10 +64,19 @@ export function toSolidityCamel(name: string): string {
   return solIdent(head + tail);
 }
 
+function isSolidityTypeName(name: string): boolean {
+  const sized = /^(u?int|bytes|u?fixed)(\d+)(?:x(\d+))?$/.exec(name);
+  if (!sized) return false;
+  const bits = Number(sized[2]);
+  if (sized[1] === "bytes") return sized[3] === undefined && bits >= 1 && bits <= 32;
+  if (bits < 8 || bits > 256 || bits % 8 !== 0) return false;
+  return sized[1]!.endsWith("fixed") ? sized[3] !== undefined && Number(sized[3]) >= 1 && Number(sized[3]) <= 80 : sized[3] === undefined;
+}
+
 function solIdent(name: string): string {
   const clean = name.replace(/[^A-Za-z0-9_]/g, "_");
   const prefixed = /^[0-9]/.test(clean) ? `_${clean}` : clean || "_item";
-  return SOLIDITY_KEYWORDS.has(prefixed) ? `${prefixed}_` : prefixed;
+  return SOLIDITY_KEYWORDS.has(prefixed) || isSolidityTypeName(prefixed) ? `${prefixed}_` : prefixed;
 }
 
 function aliasBaseName(ir: ModuleIR, t: Json): string | undefined {

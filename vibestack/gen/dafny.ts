@@ -20,7 +20,7 @@ export const DAFNY_KEYWORDS: ReadonlySet<string> = new Set([
   "datatype", "type", "const", "ghost", "static",
   "reads", "modifies", "assert", "assume", "print",
   "by", "calc", "reveal",
-  "bool", "char", "int", "nat", "real", "string", "object", "array",
+  "bool", "char", "int", "nat", "real", "string", "object", "object?", "array", "ORDINAL", "this",
   "as", "is", "label", "modify", "expect", "yield", "yields", "returns",
   "unchanged", "witness", "constructor", "iterator", "abstract", "extends",
   "refines", "opened", "provides", "reveals", "include", "newtype",
@@ -28,8 +28,10 @@ export const DAFNY_KEYWORDS: ReadonlySet<string> = new Set([
   "copredicate", "inductive",
 ]);
 
+const DAFNY_TYPE_TOKENS = /^(?:array(?:\?|[2-9]\??|[1-9]\d+\??)|bv(?:0|[1-9]\d*))$/;
+
 export function escapeDafny(name: string): string {
-  if (DAFNY_KEYWORDS.has(name)) return `${name}_`;
+  if (DAFNY_KEYWORDS.has(name) || DAFNY_TYPE_TOKENS.test(name)) return `${name}_`;
   if (name.startsWith("_")) return `i${name}`;
   return name;
 }
