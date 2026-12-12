@@ -4,7 +4,8 @@ import { mainnet, mainnetExecution, reviewedActivation } from "../../gen/settlem
 
 /** @throws {never} */
 export function networkPays(network: string): boolean {
-  if (!isNetworkKey(network)) return false;
-  const service = NETWORKS[network].service;
+  const recorded = network.trim();
+  if (!isNetworkKey(recorded)) return false;
+  const service = NETWORKS[recorded].service;
   return !mainnet(service) || mainnetExecution(reviewedActivation, service);
 }
