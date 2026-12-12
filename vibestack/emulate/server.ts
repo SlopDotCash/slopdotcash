@@ -988,6 +988,9 @@ function globToRegExp(pattern: string): RegExp {
         if (pattern[i + 2] === "/") {
           out += "(?:.*/)?";
           i += 2;
+        } else if (i + 2 === pattern.length && i >= 2 && pattern[i - 1] === "/" && out.endsWith("/")) {
+          out = `${out.slice(0, -1)}(?:/.*)?`;
+          i += 1;
         } else {
           out += ".*";
           i += 1;
