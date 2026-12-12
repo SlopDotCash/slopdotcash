@@ -50,6 +50,27 @@ describe("doctor reads every place pnpm pins a stack major", () => {
       "package.json": "{}\n",
     });
     expect(stackProblems(catalog)).toEqual(["pnpm-workspace.yaml overrides tailwindcss ^3.4.0: the stack uses version 4"]);
+
+    const spaced = scratch({
+      "pnpm-workspace.yaml": "overrides:\n  tailwindcss: 3.0.0 - 3.9.9\n  alchemy: ^1.0.0 || ^1.5.0\n",
+      "package.json": "{}\n",
+    });
+    expect(stackProblems(spaced)).toEqual([
+      "pnpm-workspace.yaml overrides tailwindcss 3.0.0 - 3.9.9: the stack uses version 4",
+      "pnpm-workspace.yaml overrides alchemy ^1.0.0 || ^1.5.0: the stack uses version 2",
+    ]);
+
+    const spacedFlow = scratch({
+      "pnpm-workspace.yaml": "overrides: { tailwindcss: 3.0.0 - 3.9.9, unenv: 2.0.0 }\n",
+      "package.json": "{}\n",
+    });
+    expect(stackProblems(spacedFlow)).toEqual(["pnpm-workspace.yaml overrides tailwindcss 3.0.0 - 3.9.9: the stack uses version 4"]);
+
+    const spacedCatalog = scratch({
+      "pnpm-workspace.yaml": "catalog:\n  tailwindcss: 3.0.0 - 3.9.9\noverrides:\n  tailwindcss: catalog:\n",
+      "package.json": "{}\n",
+    });
+    expect(stackProblems(spacedCatalog)).toEqual(["pnpm-workspace.yaml overrides tailwindcss 3.0.0 - 3.9.9: the stack uses version 4"]);
   });
 
   it("flags root pnpm.overrides and optionalDependencies", () => {

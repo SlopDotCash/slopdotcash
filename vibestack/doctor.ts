@@ -264,7 +264,7 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
     const line = raw.replace(/\s+#.*$/, "");
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const indent = line.length - line.trimStart().length;
-    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
+    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s](?:.*\S)?)?)\s*$/.exec(line);
     const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
     if (indent === 0) {
       block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
@@ -288,7 +288,7 @@ function workspaceOverrides(workspace: string): Array<[string, string]> {
   const found: Array<[string, string]> = [];
   let inBlock = false, flow: string | undefined;
   const entry = (text: string) => {
-    const match = /^\s*(?:"([^"]+)"|'([^']+)'|([^:\s][^:]*?))\s*:\s*(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/.exec(text);
+    const match = /^\s*(?:"([^"]+)"|'([^']+)'|([^:\s][^:]*?))\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s](?:.*\S)?))\s*$/.exec(text);
     if (match) found.push([match[1] ?? match[2] ?? match[3]!, match[4] ?? match[5] ?? match[6]!]);
   };
   for (const raw of workspace.split(/\r?\n/)) {
