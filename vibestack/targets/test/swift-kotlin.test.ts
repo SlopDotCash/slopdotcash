@@ -113,6 +113,18 @@ describe("Swift and Kotlin TargetBackends", () => {
     expect(kotlinTarget.isTestFile?.("src/Counter.kt")).toBe(false);
   });
 
+  it("stamps the Gradle version catalog as a Kotlin input", () => {
+    const ownerDir = makeTempDir("vs-kotlin-catalog");
+    fs.mkdirSync(path.join(ownerDir, "gradle"), { recursive: true });
+    fs.writeFileSync(path.join(ownerDir, "build.gradle.kts"), "");
+    fs.writeFileSync(path.join(ownerDir, "gradle", "libs.versions.toml"), "[versions]\n");
+    const stamped = kotlinTarget.fastStamps?.(ownerDir, ownerDir).map(([file]) => file) ?? [];
+    expect(stamped).toContain("gradle/libs.versions.toml");
+    const before = kotlinTarget.inputFingerprint?.(ownerDir, "types", "normal");
+    fs.writeFileSync(path.join(ownerDir, "gradle", "libs.versions.toml"), "[versions]\nkotlin = \"2.0.0\"\n");
+    expect(kotlinTarget.inputFingerprint?.(ownerDir, "types", "normal")).not.toBe(before);
+  });
+
   it("emits idiomatic Swift 6, typechecks with swiftc 6.3.1, replays Quint traces, and runs self-tests + custom testCommand", async () => {
     const { specs, models, model } = await compileSpecMarkdown(makeTempDir, "counter", COUNTER_SPEC_MD, "vs-swift");
     const emittedMod = emitSwiftModule(model.ir);
