@@ -184,6 +184,8 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
     expect(isLoopbackHost("[::1]")).toBe(true);
     expect(isLoopbackHost("0.0.0.0")).toBe(false);
     expect(isLoopbackHost("192.168.1.42")).toBe(false);
+    expect(isLoopbackHost("127.999.999.999")).toBe(false);
+    expect(isLoopbackHost("[127.0.0.1]")).toBe(false);
   });
 
   it("refuses non-loopback host or serverUrl without allowExposure, and warns when acknowledged", () => {
