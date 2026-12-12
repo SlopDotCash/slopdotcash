@@ -390,5 +390,21 @@ esac`);
     expect(normalizeOrigin("git@github.com:lalalune/vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
     expect(normalizeOrigin("https://x-access-token:abc@github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    // A transport port is not a path segment: every spelling of one repository
+    // names the same key and the same https seeding URL.
+    expect(normalizeOrigin("ssh://git@ssh.github.com:443/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("ssh://git@github.com:22/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("git://github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("git@github.com:/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("github.com:a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("git@GITHUB.COM:a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+    expect(normalizeOrigin("ssh://git@[2001:db8::1]:2222/a/b.git")).toEqual({ key: "[2001:db8::1]/a/b", https: "https://[2001:db8::1]/a/b" });
+    expect(normalizeOrigin("git@[2001:db8::1]:a/b.git")).toEqual({ key: "[2001:db8::1]/a/b", https: "https://[2001:db8::1]/a/b" });
+    // An http(s) port is part of where the repository is served from.
+    expect(normalizeOrigin("https://git.example.com:8443/a/b.git")).toEqual({ key: "git.example.com:8443/a/b", https: "https://git.example.com:8443/a/b" });
+    // Local paths and other schemes name no seeding URL.
+    expect(normalizeOrigin("/srv/git/a/b.git")).toBeNull();
+    expect(normalizeOrigin("../a/b.git")).toBeNull();
+    expect(normalizeOrigin("file:///srv/git/a/b.git")).toBeNull();
   });
 });

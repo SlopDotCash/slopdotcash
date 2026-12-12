@@ -87,12 +87,28 @@ const slug = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(
 
 /** github.com/owner/name, without credentials or .git, for keys and seeding. */
 export function normalizeOrigin(url: string): { key: string; https: string | null } | null {
-  const ssh = url.match(/^(?:ssh:\/\/)?[^@/]+@([^:/]+)[:/](.+?)(?:\.git)?\/?$/);
-  const http = url.match(/^https?:\/\/(?:[^@/]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/);
-  const match = http ?? ssh;
-  if (!match) return null;
-  const [, host, repoPath] = match as unknown as [string, string, string];
-  return { key: `${host}/${repoPath}`, https: `https://${host}/${repoPath}` };
+  const named = (host: string, repoPath: string, port = ""): { key: string; https: string } | null => {
+    const path = repoPath.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+    if (!path) return null;
+    // GitHub's SSH-over-443 hosts serve the same repositories as github.com.
+    const name = host.toLowerCase().replace(/^(?:alt)?ssh\.github\.com$/, "github.com");
+    return { key: `${name}${port}/${path}`, https: `https://${name}${port}/${path}` };
+  };
+  // URL form: scheme://[user@]host[:port]/path. The port is the transport's,
+  // so only an http(s) origin keeps it in the https seeding URL; an ssh or git
+  // port (ssh://git@ssh.github.com:443/owner/name) is not a path segment.
+  const urlForm = url.match(/^(ssh|git|https?):\/\/(?:[^@/]+@)?(\[[^\]]+\]|[^/:]+)(?::(\d+))?\/(.+)$/);
+  if (urlForm) {
+    const [, scheme, host, port, repoPath] = urlForm as unknown as [string, string, string, string | undefined, string];
+    return named(host, repoPath, scheme.startsWith("http") && port ? `:${port}` : "");
+  }
+  if (url.includes("://")) return null;
+  // Scp-like form: [user@]host:path, the path relative to the user's home or
+  // absolute. Without a user, git reads host:path as ssh only where the host
+  // cannot be a local path, so a bare name with a colon stays local.
+  const scp = url.match(/^(?:[^@/]+@)?(\[[^\]]+\]|[^/:]+):(.+)$/);
+  if (scp && (url.includes("@") || scp[1]!.startsWith("[") || scp[1]!.includes("."))) return named(scp[1]!, scp[2]!);
+  return null;
 }
 
 export function findWorktree(cwd: string): Worktree | null {
