@@ -284,6 +284,75 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     expect(workspaceGlobs(root).include).toEqual(["packages/[a-z]*"]);
     expect(workspaceMemberDirs(root)).toEqual(["packages/alpha"]);
   });
+
+  it("refuses asset exports whose key or target Node would reject as outside the package", async () => {
+    const { ESLint } = await loadEslintTools();
+    const root = makeTempDir("vibestack-barrel-asset-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "root", private: true }),
+      "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+      "packages/ui/package.json": JSON.stringify({
+        name: "@repo/ui",
+        exports: { ".": "./src/index.ts", "./styles.css": "./styles.css" },
+      }),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: withWorkspaceBarrels([], { root }) as never,
+    });
+    const hits = async (exports: unknown) => {
+      const [res] = await lint.lintText(JSON.stringify({ name: "@repo/ui", exports }), {
+        filePath: path.join(root, "packages/ui/package.json"),
+      });
+      return res!.messages.filter((m) => m.ruleId === "barrel/exports").map((m) => m.message);
+    };
+    expect(await hits({ ".": "./src/index.ts", "./styles.css": "./styles.css" })).toEqual([]);
+    expect(await hits({ ".": "./src/index.ts", "./tokens.json": { types: "./tokens.d.ts", default: "./tokens.json" } })).toEqual([]);
+    for (const target of [
+      "../shared/styles.css",
+      "/abs/styles.css",
+      "https://example.com/styles.css",
+      "styles.css",
+      "./a/../styles.css",
+      "./a/./styles.css",
+      "./node_modules/styles.css",
+      "./%2e%2e/styles.css",
+      "./a%2fstyles.css",
+      "./a\\..\\styles.css",
+      "./..\\styles.css",
+      "./a\\..\\..\\secret.css",
+    ]) {
+      const msgs = await hits({ ".": "./src/index.ts", "./styles.css": target });
+      expect(msgs.some((m) => m.includes("inside its package")), target).toBe(true);
+    }
+    const conditional = await hits({
+      ".": "./src/index.ts",
+      "./styles.css": { types: "../tokens.d.ts", default: "./styles.css" },
+    });
+    expect(conditional.some((m) => m.includes("inside its package"))).toBe(true);
+    const badKey = await hits({ ".": "./src/index.ts", "./a/../styles.css": "./styles.css" });
+    expect(badKey.some((m) => m.includes("inside its package"))).toBe(true);
+    const badBackslashKey = await hits({ ".": "./src/index.ts", "./a\\..\\styles.css": "./styles.css" });
+    expect(badBackslashKey.some((m) => m.includes("inside its package"))).toBe(true);
+
+    // The same verdict keeps the asset out of the import allowlist.
+    writeTree(root, {
+      "packages/ui/package.json": JSON.stringify({
+        name: "@repo/ui",
+        exports: { ".": "./src/index.ts", "./styles.css": "../shared/styles.css" },
+      }),
+    });
+    const relint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: withWorkspaceBarrels([], { root }) as never,
+    });
+    const [importRes] = await relint.lintText('import "@repo/ui/styles.css";\n', {
+      filePath: path.join(root, "src/app.ts"),
+    });
+    expect(importRes!.messages.some((m) => m.ruleId === "barrel/no-subpath-imports")).toBe(true);
+  });
 });
 
 describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes", () => {
