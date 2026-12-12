@@ -727,8 +727,11 @@ describe("Show a member's own SLOP distribution on Payouts", () => {
     const wallet = `0x${hex("c", 40)}`;
     await close("2026-12");
     await filing("2026-12", "original", "d", [[users.ada.id, "contributor", "slop", "1250"]]);
-    await site.sql("INSERT INTO slop_distribution_trees(id,period,live,merkle_root,total_base,entries,digest,finalized_block,built_at) VALUES(1,'2026-12',1,?,?,?,?,7,?)", `0x${hex("e", 64)}`, slop("1250"), JSON.stringify([{ actor: users.ada.id, wallet, amount: slop("1250") }]), hex("f", 64), "2027-01-06T00:00:00.000Z");
-    await site.sql("INSERT INTO slop_distribution_pins(github_id,wallet,block,tree_id,pinned_at) VALUES(?,?,7,1,?)", String(users.ada.id), wallet, "2027-01-06T00:00:00.000Z");
+    const root = `0x${hex("e", 64)}`;
+    const body = JSON.stringify({ id: 1, period: "2026-12", live: true, merkleRoot: root, totalBase: slop("1250"), entries: [{ wallet, cumulativeBase: slop("1250") }] });
+    const bodySha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await site.sql("INSERT INTO slop_distribution_trees(id,period,live,network,merkle_root,total_base,entries,digest,finalized_block,body,body_sha256,built_at) VALUES(1,'2026-12',1,'robinhood-mainnet',?,?,?,?,7,?,?,?)", root, slop("1250"), JSON.stringify([{ actor: users.ada.id, wallet, amount: slop("1250") }]), hex("f", 64), body, bodySha256, "2027-01-06T00:00:00.000Z");
+    await site.sql("INSERT INTO slop_distribution_pins(github_id,wallet,block,claim_id,record_sha256,tree_id,pinned_at) VALUES(?,?,7,?,?,1,?)", String(users.ada.id), wallet, `claim-${users.ada.id}`, hex("b", 64), "2027-01-06T00:00:00.000Z");
     await site.view(375, 812, false);
     await signIn(users.ada.login, "/earnings");
     await shown({ text: "Claim status unknown", within: distribution }).toMatchObject({ visible: true });

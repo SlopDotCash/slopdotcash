@@ -590,7 +590,7 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 
   it.effect.skipIf(!hasRealProviderKey)("Two real readings escalate a quality disagreement about specific, plausible work", () => effect {
     const bench = try Chain
-    const check = try disputed(bench, "Ran the change locally on macOS 15 with Safari 19. The upload form accepts files up to 10 MB as described; the progress bar stalls at 99% for 3 seconds before completing. Ready to submit with that note.")
+    try disputed(bench, "Ran the change locally on macOS 15 with Safari 19. The upload form accepts files up to 10 MB as described; the progress bar stalls at 99% for 3 seconds before completing. Ready to submit with that note.")
     const report = try adjudicatedWith(realProviderKeys)
     assert.deepStrictEqual(report, { decided: 0, ruled: 0, escalated: 1, skipped: 0 })
   })

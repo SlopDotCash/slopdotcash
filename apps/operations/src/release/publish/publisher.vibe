@@ -309,6 +309,15 @@ function onlyConfig(found: ReadonlyArray<Reviewed> | string) {
   return only ?? "no reviewed configuration"
 }
 
+effect function humanChecksIssue(resolvers: ReadonlyArray<Reviewed> | string, environment: Environment, slopbot: Reviewed, site: Reviewed) {
+  const resolver = onlyConfig(resolvers)
+  const resolverConfig = typeof resolver === "string" ? undefined : resolver
+  const inventory = resolverConfig !== undefined && checksModeOf(resolverConfig) === "ChecksLive" ? try heldSecrets(resolverConfig.file.name) : []
+  const checksRpc = Option.getOrUndefined(try Config.option(Config.Redacted(humanChecksRpcUrl)))
+  const chain = try readChecksChain(environment, checksRpc === undefined ? undefined : Redacted.value(checksRpc))
+  return humanChecksRefusal(humanChecksFacts(environment, slopbot, site, resolverConfig, inventory, chain))
+}
+
 effect function feeVersions() {
   const state = try workerState()
   const latest = try inspectVersion(state.latest.id)
@@ -439,12 +448,7 @@ export function publisher(options: PublisherOptions) {
         return identity.tag
       }
       if (service === "Slopbot") {
-        const resolver = onlyConfig(configsFor(ready.reviewed, "SubmissionFee", target.environment))
-        const resolverConfig = typeof resolver === "string" ? undefined : resolver
-        const inventory = resolverConfig !== undefined && checksModeOf(resolverConfig) === "ChecksLive" ? try heldSecrets(resolverConfig.file.name) : []
-        const checksRpc = Option.getOrUndefined(try Config.option(Config.Redacted(humanChecksRpcUrl)))
-        const chain = try readChecksChain(target.environment, checksRpc === undefined ? undefined : Redacted.value(checksRpc))
-        const checksIssue = humanChecksRefusal(humanChecksFacts(target.environment, reviewed, ready.site, resolverConfig, inventory, chain))
+        const checksIssue = try humanChecksIssue(configsFor(ready.reviewed, "SubmissionFee", target.environment), target.environment, reviewed, ready.site)
         if (checksIssue !== undefined) throw refused(checksIssue)
       }
       if (service === "Slopbot" || service === "RepositoryAccess") {

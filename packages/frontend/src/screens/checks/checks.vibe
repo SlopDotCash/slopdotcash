@@ -1,13 +1,13 @@
 // spec/slopbot/humanChecks.md, "A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized"; spec/slopbot/humanChecks.md, "Only the checker's own signed-in browser session claims or delivers a check"; spec/slopbot/humanChecks.md, "A moderator who is neither requester nor checker decides an escalated dispute once"; spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type CheckerOptInState, getCheckerOptIn, updateCheckerOptIn } from "@repo/backend/client"
-import { type CheckList, type CheckView, type DepositTerms, type OpenCheckBody, claimCheck, decideDispute, deliverCheck, disputeReason, listChecks, openCheck, readCheck } from "@repo/slopbot/client"
+import { type CheckView, type OpenCheckBody, claimCheck, decideDispute, deliverCheck, disputeReason, listChecks, openCheck, readCheck } from "@repo/slopbot/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
 import { connectEvm } from "../../wallets/core/evm.vibe"
 import { type CheckAction, type CheckChain, type CheckDeposit, depositCheck, sendCheckAction } from "../../wallets/checks/humanChecks.vibe"
 
-export type { CheckAction, CheckerOptInState, CheckList, CheckView, DepositTerms, OpenCheckBody }
+export type { CheckAction, CheckerOptInState, CheckView, OpenCheckBody }
 
 const limitBytes = 512 * 1024
 

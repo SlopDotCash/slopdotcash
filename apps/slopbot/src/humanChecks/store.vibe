@@ -140,7 +140,7 @@ export function openStatements(row: Omit<CheckRow, "phase" | "checker_github_id"
   ]
 }
 
-export function saveStatements(current: StoredCheck, next: HumanCheck, label: string, actor: string | null, chainEventId: number | null, at: string) {
+function saveStatements(current: StoredCheck, next: HumanCheck, label: string, actor: string | null, chainEventId: number | null, at: string) {
   const version = current.row.version + 1
   return [
     transition(current.row.check_id, version, label, actor, chainEventId, at),
