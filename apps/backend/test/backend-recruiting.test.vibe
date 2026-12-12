@@ -396,4 +396,28 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     })
     try same([answer.status, fields(answer).error ?? null], [201, null])
   })
+
+  it.effect(`recruitingLanguageNamesKeepTheirPunctuation: opt-in and directory filtering accept real language names such as .NET, F*, Cap'n Proto and Graphviz (DOT) (${storyOptIn}; ${storyIntro})`, () => effect {
+    const area = try Area
+    const target = try member("903", "polyglot-dev")
+    const languages = [".NET", "F*", "Cap'n Proto", "Graphviz (DOT)", "1C:Enterprise", "한국어"]
+    const opt = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages, projects: ["slop"], note: "Compiler and tooling work" },
+      headers: { cookie: target.cookie },
+    })
+    const filtered = try Effect.all(languages.map((language) =>
+      area.request(`/api/v1/recruiting/directory?language=${encodeURIComponent(language)}`)), { concurrency: "unbounded" })
+    const invalid = shown(try area.request("/api/v1/recruiting/directory?language=%3Cscript%3E"))
+    try same({
+      optStatus: opt.status,
+      savedLanguages: fields(opt).languages,
+      filterLogins: filtered.map((answer) => (fields(answer).members as ReadonlyArray<Body>).map((entry) => entry.login)),
+      invalid,
+    }, {
+      optStatus: 200,
+      savedLanguages: languages,
+      filterLogins: languages.map(() => ["polyglot-dev"]),
+      invalid: [400, "invalid_request"],
+    })
+  })
 })
