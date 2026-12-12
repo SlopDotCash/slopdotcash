@@ -227,7 +227,7 @@
     "packages/contracts/solana/scripts/acceptance-extended.ts": "85d9ed32a3b9618b2429d8993d1cbb97597a0a4343a63714e5f80ff2152907db",
     "packages/contracts/solana/scripts/acceptance.ts": "2db90193d74894de937e1b1a8af5b8f1f23a2a309b869fcdc9a7357a4aa40f4d",
     "packages/contracts/solana/scripts/bootstrap-linux.sh": "85d5c889a4332ca6481e3d52d84c236c1aa7544a7240f2488f52b02cebc27569",
-    "packages/contracts/solana/scripts/config-plan.mjs": "0b7ae7948196f7fc70a16fe8bd1a78f1b7b231724249ba2f4d8ff77f583a11de",
+    "packages/contracts/solana/scripts/config-plan.mjs": "b513db2923b401321ffef6532970b5f0f7829e8a5b676532ee5cd782e4453ec7",
     "packages/contracts/solana/scripts/deploy-testnet.sh": "cfbc35a572b7dd1c7f2bcc084de57cd4c20a54d5a7028d290ad4ae8795f38300",
     "packages/contracts/solana/scripts/failure-evidence.mjs": "68a46e76510aa92b4d0c7a989d13b9e3d94376acbadab006582223710e448efe",
     "packages/contracts/solana/scripts/owner-plan.mjs": "478a65d4e919c8fa31a7df1699d04d484cc3451a47873aa3e4412f1d5d8eea6d",
