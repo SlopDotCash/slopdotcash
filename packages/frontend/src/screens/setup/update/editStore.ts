@@ -67,11 +67,16 @@ function openingOf(runtime: PageRuntime, projectId: string): Opening {
       listeners.add(notify);
       if (!started) {
         started = true;
-        void runtime.runPromise(openUpdateDraft(projectId)).then(async (saver) => {
-          const { payload } = await Effect.runPromise(saver.view());
-          store = editStore(payload, saver);
-          for (const listener of listeners) listener();
-        });
+        void runtime
+          .runPromise(openUpdateDraft(projectId))
+          .then(async (saver) => {
+            const { payload } = await Effect.runPromise(saver.view());
+            store = editStore(payload, saver);
+            for (const listener of listeners) listener();
+          })
+          .catch(() => {
+            started = false;
+          });
       }
       return () => listeners.delete(notify);
     },
