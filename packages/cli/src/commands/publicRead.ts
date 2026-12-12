@@ -20,7 +20,7 @@ function declaredByteLength(response: Response): number | undefined {
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
   const baseOrigin = new URL(origin).origin;
   let target = new URL(pathname, baseOrigin);
-  if (target.origin !== baseOrigin) {
+  if (target.origin !== baseOrigin || target.username !== "" || target.password !== "") {
     throw new Error(`${pathname} escapes origin ${baseOrigin}`);
   }
   const signal = AbortSignal.timeout(30_000);
@@ -37,7 +37,7 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
     } catch {
       break;
     }
-    if (next.origin !== baseOrigin) {
+    if (next.origin !== baseOrigin || next.username !== "" || next.password !== "") {
       throw new Error(`${pathname} escapes origin ${baseOrigin}`);
     }
     if (redirects >= 5) {
