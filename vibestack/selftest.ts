@@ -4084,7 +4084,7 @@ for (let i = 0; i < actions; i++) console.log("00:00.00" + i + " click");
     for (const part of ["bin", "package.json"]) fs.cpSync(path.join(project, "packages/vibestack", part), path.join(installed, part), { recursive: true });
     fs.symlinkSync(path.join(project, "vibestack"), path.join(installed, "src"));
     const log = path.join(home, "foreign.log");
-    const foreign = (line = "") => `#!/bin/sh\n# vibestack-hook is not run here\necho "$3" >> '${log}'\n${line}exit 3\n`;
+    const foreign = (line = "") => `#!/bin/sh\n# vibestack-hook is not run here\necho "$HOME/.git/vibestack-hook"\necho "$3" >> '${log}'\n${line}exit 3\n`;
     fs.writeFileSync(path.join(hooks, "post-checkout"), foreign(), { mode: 0o755 });
     assert.match(vibestack(repo, ["link"]), /vibestack-hook \(worktree hook launcher\)/);
     assert.match(vibestack(repo, ["link"]), /already up to date/, "linking again changes nothing");
@@ -4194,7 +4194,7 @@ for (let i = 0; i < actions; i++) console.log("00:00.00" + i + " click");
     assert.deepEqual([hookFiles(), script.includes("# vibestack-worktrees-hook\n")], [["post-checkout"], true], "before git 2.54 the hook is a script, written where there is none");
     assert.match(doctorSays(before254), registered);
     const stale = script.replace(/^f=.*$/m, `"$(git rev-parse --git-common-dir)/vibestack-hook" post-checkout "$@"`);
-    const theirs = "echo vibestack-hook mine\n";
+    const theirs = 'echo "$HOME/.git/vibestack-hook" mine\n';
     fs.writeFileSync(path.join(hooks, "post-checkout"), stale + theirs);
     assert.deepEqual([link(before254), link(before254), read(".git/hooks/post-checkout", repo)], ["post-checkout (worktree hook)", "", script + theirs], "a line the user adds to Vibestack's script stays when Vibestack's own is made current");
     assert.match(link(from254), /post-checkout \(removed: the config hook runs in its place\)$/);
@@ -7960,7 +7960,7 @@ await win.close();
 
   test("init gives a project the repository's guard on what the tools write, and each agent's SessionStart hook beside the project's own", async () => {
     const json = (root: string, file: string) => JSON.parse(read(file, root));
-    const mine = { type: "command", command: "echo vibestack-hook mine" };
+    const mine = { type: "command", command: 'echo "$HOME/.git/vibestack-hook" mine' };
     const fresh = scratch({ ".codex/hooks.json": JSON.stringify({ hooks: { SessionStart: [{ hooks: [mine] }] } }) });
     init(fresh);
     const { permissions, hooks } = json(project, ".agents/claude-settings.json");
