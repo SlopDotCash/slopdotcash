@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { trusted } from "vibelang-runtime";
 import { isExcludedSpecPath, loadConfig } from "../../config.ts";
+import { tryLock } from "../../memory.ts";
 import type { Result } from "../../pipeline.ts";
 import { escapeRegex, onPath, parseCommandString, type ParsedCommand } from "../../run.ts";
 import { vibestackCommand } from "../../skill-links.ts";
@@ -811,51 +812,22 @@ function pageIsFresh(studio: string): boolean {
   return inputs.every((f) => (fs.statSync(f).isDirectory() ? newest(f) : fs.statSync(f).mtimeMs) <= built);
 }
 
-function pidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
 export async function withPageBuildLock<T>(studio: string, fn: () => Promise<T>, waitMs = 120_000): Promise<T> {
   const lockDir = path.join(studio, ".vibe");
   const lockFile = path.join(lockDir, "page-build.lock");
   fs.mkdirSync(lockDir, { recursive: true });
   const deadline = Date.now() + waitMs;
   for (;;) {
-    try {
-      const fd = fs.openSync(lockFile, "wx");
-      try { fs.writeFileSync(fd, `${process.pid}\n`); } finally { fs.closeSync(fd); }
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
-      let stale = false;
+    const held = tryLock(lockFile);
+    if (typeof held === "function") {
       try {
-        const text = fs.readFileSync(lockFile, "utf8").trim();
-        const pid = Number(text);
-        const stat = fs.statSync(lockFile);
-        if ((text && !pidAlive(pid)) || (!text && Date.now() - stat.mtimeMs > 120_000)) stale = true;
-      } catch {
-        stale = false;
+        return await fn();
+      } finally {
+        held();
       }
-      if (stale) {
-        try { fs.unlinkSync(lockFile); } catch { /* raced */ }
-        continue;
-      }
-      if (Date.now() >= deadline) throw new Error(`Timed out waiting for Studio page build lock: ${lockFile}`, { cause: e });
-      await new Promise((resolve) => setTimeout(resolve, 50));
     }
-  }
-  try {
-    return await fn();
-  } finally {
-    try {
-      if (fs.readFileSync(lockFile, "utf8").trim() === String(process.pid)) fs.unlinkSync(lockFile);
-    } catch { /* already removed */ }
+    if (Date.now() >= deadline) throw new Error(`Timed out waiting for Studio page build lock: ${lockFile} is held by process ${held}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 
