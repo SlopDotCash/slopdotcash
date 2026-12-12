@@ -134,6 +134,49 @@ describe("qa/runners parsers and selection", () => {
     expect(cargoAssertions[2]!.status).toBe("skipped");
   });
 
+  it("reads Doc-tests lines and raw or non-ASCII test names in cargo test output", () => {
+    const cargoStd = [
+      "running 3 tests",
+      "test auth::test_login ... ok",
+      "test auth::r#async ... ok",
+      "test über::test_ü ... ok",
+      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out",
+      "",
+      "   Doc-tests my_crate",
+      "",
+      "running 4 tests",
+      "test src/lib.rs - add_one (line 5) ... ok",
+      "test src/lib.rs - Foo::bar (line 10) ... FAILED",
+      "test src/lib.rs - (line 3) ... FAILED",
+      "test src/lib.rs - slow (line 20) ... ignored",
+      "",
+      "failures:",
+      "",
+      "---- src/lib.rs - Foo::bar (line 10) stdout ----",
+      "thread panicked: assertion failed",
+      "",
+      "---- src/lib.rs - (line 3) stdout ----",
+      "error[E0432]: unresolved import",
+      "",
+      "failures:",
+      "    src/lib.rs - Foo::bar (line 10)",
+      "    src/lib.rs - (line 3)",
+      "",
+      "test result: FAILED. 1 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out",
+    ].join("\n");
+
+    const assertions = parseCargoTestOutput(cargoStd);
+    expect(assertions).toHaveLength(7);
+    expect(assertions[1]).toMatchObject({ fullName: "auth::r#async", title: "r#async", status: "passed" });
+    expect(assertions[2]).toMatchObject({ fullName: "über::test_ü", title: "test_ü", status: "passed" });
+    expect(assertions[3]).toMatchObject({ fullName: "src/lib.rs - add_one (line 5)", title: "add_one", status: "passed" });
+    expect(assertions[4]).toMatchObject({ fullName: "src/lib.rs - Foo::bar (line 10)", title: "bar", status: "failed" });
+    expect(assertions[4]!.failureMessages[0]).toContain("assertion failed");
+    expect(assertions[5]).toMatchObject({ fullName: "src/lib.rs - (line 3)", status: "failed" });
+    expect(assertions[5]!.failureMessages[0]).toContain("unresolved import");
+    expect(assertions[6]).toMatchObject({ fullName: "src/lib.rs - slow (line 20)", title: "slow", status: "skipped" });
+  });
+
   it("parses forge test --json output with compiler log preamble and mixed duration formats", () => {
     const forgeOut = [
       "[⠒] Compiling...",
