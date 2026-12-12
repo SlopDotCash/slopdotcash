@@ -224,6 +224,33 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("scans the default Foundry profile's src, not another profile's, in every written form", () => {
+    const oracle = 'string constant FEED = "https://api.chainlink.network/v1";\n';
+    const other = 'string constant X = "https://api.stripe.com/v1";\n';
+    const forms = [
+      '[profile.ci]\nsrc = "ci_src"\n\n[profile.default]\nsrc = "contracts_src"\n',
+      'profile.default.src = "contracts_src"\n',
+      '[profile]\ndefault.src = "contracts_src"\n',
+      '[profile."default"]\n"src" = \'contracts_src\'\n',
+      'profile = { ci = { src = "ci_src" }, default = { src = "contracts_src" } }\n',
+      '[profile]\ndefault = { src = "contracts_src" }\n',
+      '[profile.default]\nsrc = "contracts_src" # the default sources\n\n[profile.ci]\nsrc = "ci_src"\n',
+    ];
+    for (const foundry of forms) {
+      const root = makeTempDir("vs-emu-foundry-");
+      writeFiles(root, {
+        "foundry.toml": foundry,
+        "contracts_src/Oracle.sol": oracle,
+        "ci_src/Other.sol": other,
+        "src/Other.sol": other,
+      });
+      const audit = auditExternalServices(root);
+      expect(audit.scannedFiles).toBe(1);
+      expect(audit.uncovered.map((s) => s.service)).toEqual(["chainlink"]);
+      expect(audit.uncovered[0]?.references.map((r) => r.file)).toEqual(["contracts_src/Oracle.sol"]);
+    }
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");

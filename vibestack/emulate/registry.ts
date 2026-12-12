@@ -930,13 +930,77 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
+/** The parts of a TOML dotted key, quoted parts unquoted; undefined when the key is not one. */
+function tomlKeyParts(raw: string): string[] | undefined {
+  const parts: string[] = [];
+  let rest = raw.trim();
+  while (rest) {
+    const match = /^(?:([A-Za-z0-9_-]+)|"([^"]*)"|'([^']*)')\s*(\.\s*)?/.exec(rest);
+    if (!match) return undefined;
+    parts.push(match[1] ?? match[2] ?? match[3] ?? "");
+    rest = rest.slice(match[0].length);
+    if (rest && !match[4]) return undefined;
+  }
+  return parts.length ? parts : undefined;
+}
+
+/** The string a TOML value starts with, basic escapes decoded; undefined for any other value. */
+function tomlStringValue(raw: string): string | undefined {
+  const value = raw.trim();
+  const triple = /^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')/.exec(value);
+  if (triple) return triple[1] ?? triple[2];
+  if (value.startsWith("'")) return /^'([^']*)'/.exec(value)?.[1];
+  const basic = /^"((?:\\.|[^"\\])*)"/.exec(value)?.[1];
+  if (basic === undefined) return undefined;
+  return basic.replace(/\\(u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)/g, (_whole, escape: string) =>
+    escape.startsWith("u") || escape.startsWith("U")
+      ? String.fromCodePoint(Number.parseInt(escape.slice(1), 16))
+      : ({ n: "\n", t: "\t", r: "\r", b: "\b", f: "\f" } as Record<string, string>)[escape] ?? escape,
+  );
+}
+
+/** The `src` an inline TOML table value names, as in `default = { src = "contracts" }`. */
+function inlineTomlSrc(raw: string): string | undefined {
+  const match = /(?:^|[{,]\s*)["']?src["']?\s*=\s*("[^"]*"|'[^']*')/.exec(raw.trim());
+  return match ? tomlStringValue(match[1]!) : undefined;
+}
+
+/**
+ * The source directory the default Foundry profile names. Another profile's `src` is that profile's alone:
+ * `[profile.ci]` written before `[profile.default]`, a dotted `profile.default.src`, and the inline
+ * `profile = { default = { src = ... } }` all name the default directory the audit must scan, while a
+ * bare top-level `src` keeps working as it did.
+ */
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
   try {
-    const text = fs.readFileSync(foundryPath, "utf8");
-    const match = /^\s*src\s*=\s*["']([^"']+)["']/m.exec(text);
-    if (match?.[1]?.trim()) return normalizeRelPosix(match[1].trim());
+    const text = fs.readFileSync(foundryPath, "utf8").replace(/^\uFEFF/, "");
+    let table: string[] = [];
+    let rootSrc: string | undefined;
+    let defaultSrc: string | undefined;
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const header = /^\[\[?\s*(.+?)\s*\]\]?\s*(?:#.*)?$/.exec(line);
+      if (header) {
+        table = tomlKeyParts(header[1]!) ?? [];
+        continue;
+      }
+      const assignment = /^([^=]+?)\s*=\s*(.+)$/.exec(line);
+      const key = assignment ? tomlKeyParts(assignment[1]!) : undefined;
+      if (!assignment || !key) continue;
+      const full = [...table, ...key].join(".");
+      const value = assignment[2]!;
+      if (full === "profile.default.src") defaultSrc = tomlStringValue(value);
+      else if (full === "profile.default") defaultSrc = inlineTomlSrc(value);
+      else if (full === "profile") {
+        const inner = /["']?default["']?\s*=\s*\{([^{}]*)\}/.exec(value)?.[1];
+        if (inner !== undefined) defaultSrc = inlineTomlSrc(`{${inner}}`);
+      } else if (full === "src") rootSrc = tomlStringValue(value);
+    }
+    const found = defaultSrc?.trim() ? defaultSrc : rootSrc;
+    if (found?.trim()) return normalizeRelPosix(found.trim());
   } catch { /* ignore unreadable foundry.toml */ }
   return "src";
 }
