@@ -661,9 +661,9 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(noticeRow("Paging 098")).toMatchObject({ visible: true });
     await site.unfail("GET", "/api/v1/notifications");
 
-    const held = named("button", "Payout held, 2 notices", { exact: false });
+    const held = named("button", "Payout held, ", { exact: false });
     await site.click(named("radio", "Money"));
-    await shown(held).toMatchObject({ visible: true });
+    await shown(named("button", "Payout held, 2 notices", { exact: false })).toMatchObject({ visible: true });
     await shown(noticeRow("Paging")).toMatchObject({ count: 0 });
     await site.click(held);
     await shown(named("link", "Payout held: Open payouts", { exact: false })).toMatchObject({ count: 2, href: "/earnings" });
@@ -681,6 +681,21 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await at("/earnings");
     expect(await readOf(heldKey(2))).toEqual([{ read: 1 }]);
     expect(await unreadOf(users.rae)).toEqual([{ unread: 99 }]);
+
+    await seedHeldPayouts(users.rae, 3, 3);
+    await site.open("/inbox");
+    await site.click(named("radio", "Money"));
+    await site.click(held);
+    await site.hold("POST", marks);
+    await site.click(heldLink(3));
+    await site.click(named("radio", "Unread"));
+    await site.click(noticeRow("Paging 097"));
+    await shown(noticeLink("Paging 097")).toMatchObject({ visible: true });
+    await site.release("POST", marks);
+    await at("/earnings");
+    expect(await readOf(heldKey(3))).toEqual([{ read: 1 }]);
+    expect(await readOf("project-revision:paging-097:1")).toEqual([{ read: 1 }]);
+    expect(await unreadOf(users.rae)).toEqual([{ unread: 98 }]);
 
     await site.open("/inbox");
     await site.fail("POST", marks, 503, { error: "unavailable" });
@@ -705,29 +720,29 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(named("button", "Mark page read")).toMatchObject({ count: 0 });
     await site.click(named("button", "Mark these read"));
     await shown({ text: "Marked read", exact: true }).toMatchObject({ visible: true });
-    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 4 }]);
+    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 5 }]);
     await site.click(named("radio", "Money"));
     await shown(named("link", "Unread, ", { exact: false })).toMatchObject({ count: 1 });
     await site.click(named("radio", "All"));
 
     await site.click(named("button", "Mark page read"));
-    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 3 }]);
+    await expect.poll(() => unreadOf(users.rae), { timeout: journeyMs }).toEqual([{ unread: 4 }]);
     await shown(unreadRows("button")).toMatchObject({ count: 0 });
     await shown(unreadRows("link")).toMatchObject({ count: 0 });
     await shown(named("button", "Mark page read")).toMatchObject({ count: 0 });
     await site.click(named("radio", "Unread"));
-    await shown({ text: "No unread notices on this page. 3 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "No unread notices on this page. 4 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
     await shown({ text: "You're all caught up" }).toMatchObject({ count: 0 });
 
     await site.click(named("button", "Older notifications"));
     await shown(noticeRow("Paging 001")).toMatchObject({ visible: true });
     await shown(named("radio", "Unread")).toMatchObject({ checked: true });
-    await shown(unreadRows("button")).toMatchObject({ count: 3 });
+    await shown(unreadRows("button")).toMatchObject({ count: 4 });
     await shown(named("button", "Older notifications")).toMatchObject({ focused: true, disabled: true });
     await shown(named("button", "Newer notifications")).toMatchObject({ disabled: false });
     await site.click(named("button", "Newer notifications"));
     await shown(named("radio", "Unread")).toMatchObject({ checked: true });
-    await shown({ text: "No unread notices on this page. 3 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "No unread notices on this page. 4 unread are on other pages.", exact: true }).toMatchObject({ visible: true });
     await shown(named("button", "Newer notifications")).toMatchObject({ focused: true });
     await site.click(named("button", "Older notifications"));
     await site.fail("POST", marks, 401, { error: "unauthenticated" });
@@ -736,11 +751,11 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(noticeRow("Paging 002")).toMatchObject({ count: 0 });
     await site.unfail("POST", marks);
 
-    await seedHeldPayouts(users.rae, 3, 3);
+    await seedHeldPayouts(users.rae, 4, 4);
     await site.open("/inbox?points");
-    await site.click(named("button", "Payout held, 3 notices", { exact: false }));
+    await site.click(named("button", "Payout held, 4 notices", { exact: false }));
     await site.hold("POST", marks);
-    await site.click(heldLink(3));
+    await site.click(heldLink(4));
     await site.open("/account", "other");
     await signOut(users.rae.login);
     await signIn(users.out.login, "/account", "other");
@@ -753,10 +768,10 @@ describe("Read, acknowledge and escalate private case notices", () => {
     expect(await site.leaks("Paging 0")).toBe(false);
     expect(await site.leaks(users.rae.login)).toBe(false);
     expect(new URL(await site.where()).pathname).toBe("/inbox");
-    await expect.poll(() => readOf(heldKey(3)), { timeout: journeyMs }).toEqual([{ read: 1 }]);
+    await expect.poll(() => readOf(heldKey(4)), { timeout: journeyMs }).toEqual([{ read: 1 }]);
     expect(new URL(await site.where()).pathname).toBe("/inbox");
-    expect(await site.leaks(heldKey(3))).toBe(false);
-    expect(await unreadOf(users.rae)).toEqual([{ unread: 3 }]);
+    expect(await site.leaks(heldKey(4))).toBe(false);
+    expect(await unreadOf(users.rae)).toEqual([{ unread: 4 }]);
   });
 
   // spec/security/intake.md, "Only verified exact object bytes permit an atomic case and Inbox receipt"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"; spec/frontend/presentation.md, "Opening an unread row marks only that notice read and never acknowledges it"
