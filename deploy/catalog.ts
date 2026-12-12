@@ -339,10 +339,11 @@ function stagingViolation(entry: ReviewedConfig): string | undefined {
   if (vars.SIGNER_STACK !== undefined && vars.SIGNER_STACK !== "test") {
     return `${entry.path} runs staging signer stack "${vars.SIGNER_STACK}"`;
   }
-  const texts = [entry.file.name, ...Object.keys(vars), ...Object.values(vars)].map((text) =>
-    text.toLowerCase().replaceAll("_", "-"),
+  const normalize = (text: string) => text.toLowerCase().replaceAll("_", "-");
+  const texts = [entry.file.name, ...Object.keys(vars), ...Object.values(vars)].map(normalize);
+  const mainnetMarker = MAINNET_MARKERS.find((marker) =>
+    texts.some((text) => text.includes(normalize(marker))),
   );
-  const mainnetMarker = MAINNET_MARKERS.find((marker) => texts.some((text) => text.includes(marker)));
   if (mainnetMarker) return `${entry.path} references mainnet marker "${mainnetMarker}"`;
   const mainnetChain = Object.entries(vars).find(
     ([key, value]) => key.endsWith("_CHAIN_ID") && MAINNET_CHAIN_IDS.has(String(Number(value.trim()))),

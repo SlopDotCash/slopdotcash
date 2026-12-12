@@ -350,6 +350,11 @@ describe("staging isolation for rate limits and signer stack", () => {
     expect(findConfigIsolationIssue(stagingVars({ PAYMENT_NETWORK: "Base_Mainnet" }))).toContain(
       'references mainnet marker "base-mainnet"',
     );
+    expect(
+      findConfigIsolationIssue(
+        stagingVars({ SOLANA_GENESIS_HASH: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" }),
+      ),
+    ).toContain('references mainnet marker "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"');
     expect(findConfigIsolationIssue(stagingVars({ BASE_CHAIN_ID: "0x2105" }))).toContain(
       "references mainnet chain 0x2105",
     );
