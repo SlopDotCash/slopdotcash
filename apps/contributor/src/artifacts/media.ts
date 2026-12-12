@@ -514,8 +514,10 @@ function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   return entries.some((track) => {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
     const kind = children?.find((element) => element.id === "83");
+    const codec = children?.find((element) => element.id === "86");
     const settings = children?.find((element) => element.id === "e0");
-    if (ebmlUnsigned(bytes, kind) !== 1 || settings === undefined || settings.truncated) return false;
+    if (ebmlUnsigned(bytes, kind) !== 1 || codec === undefined || codec.truncated || !ascii(bytes, codec.payloadStart, codec.end).startsWith("V_")) return false;
+    if (settings === undefined || settings.truncated) return false;
     const videoChildren = ebmlChildren(bytes, settings.payloadStart, settings.end);
     const width = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "b0"));
     const height = ebmlUnsigned(bytes, videoChildren?.find((element) => element.id === "ba"));
