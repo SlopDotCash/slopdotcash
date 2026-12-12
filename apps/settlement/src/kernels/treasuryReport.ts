@@ -175,8 +175,9 @@ function coveredFrom(registry: Registry, reported: Period): number {
 
 /** @throws {RangeError} */
 function depositTime(project: string, depositedAt: string): number {
-  const time = Math.floor(Date.parse(depositedAt) / 1000);
-  if (!Number.isSafeInteger(time)) throw new RangeError(`a deposit of ${project} has no valid time`);
+  const millis = Date.parse(depositedAt);
+  const time = Math.floor(millis / 1000);
+  if (!Number.isSafeInteger(time) || new Date(millis).toISOString() !== depositedAt) throw new RangeError(`a deposit of ${project} has no valid time`);
   return time;
 }
 
