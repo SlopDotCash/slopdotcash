@@ -362,7 +362,7 @@ function parseStages(raw: unknown, field: string, source: string): OwnerStagesCo
 
 function parseDrivers(raw: unknown, field: string, source: string): Record<string, OwnerDriverEntry> {
   if (!isRecord(raw)) throw new Error(`${source}: ${field} must be an object`);
-  const drivers: Record<string, OwnerDriverEntry> = {};
+  const drivers: Record<string, OwnerDriverEntry> = Object.create(null);
   for (const [name, entry] of Object.entries(raw)) {
     const entryField = `${field}.${name}`;
     if (typeof entry === "string") {
@@ -537,7 +537,7 @@ function parseRawConfig(raw: unknown, source: string): VibestackConfig {
 
 function resolveDrivers(entries: Record<string, OwnerDriverEntry> | undefined): Record<string, ResolvedDriverConfig> {
   if (!entries) return {};
-  const resolved: Record<string, ResolvedDriverConfig> = {};
+  const resolved: Record<string, ResolvedDriverConfig> = Object.create(null);
   for (const [name, entry] of Object.entries(entries)) {
     if (typeof entry === "string") {
       resolved[name] = {
