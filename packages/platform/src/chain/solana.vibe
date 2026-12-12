@@ -1,3 +1,4 @@
+// spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault"
 // spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"; spec/settlement/solanaScan.md, "Stale or partial work leaves the authoritative prefix intact"
 import { ed25519Verify } from "../crypto.vibe"
 import { type JsonRpc, type RpcFailure, RpcMalformed, jsonRpc } from "./rpc.vibe"
@@ -144,7 +145,7 @@ export service SolanaRpc {
   rentExemption(size: number, commitment: Commitment): bigint!RpcFailure
   signatures(address: Address, page: SignaturePage, commitment: Commitment): (ReadonlyArray<SignatureEntry>)!RpcFailure
   transaction(signature: Signature, commitment: Commitment): (FetchedTransaction | undefined)!RpcFailure
-  signatureStatuses(signatures: ReadonlyArray<Signature>): (ReadonlyArray<SignatureStatus | undefined>)!RpcFailure
+  signatureStatuses(signatures: ReadonlyArray<Signature>, minimumSlot?: number): (ReadonlyArray<SignatureStatus | undefined>)!RpcFailure
   feeForMessage(message: Uint8Array, commitment: Commitment): (bigint | undefined)!RpcFailure
   simulate(transaction: Uint8Array, accounts: ReadonlyArray<Address>, commitment: Commitment): Simulation!RpcFailure
   sendRaw(transaction: Uint8Array, options: SendOptions): Signature!RpcFailure
@@ -227,8 +228,12 @@ function reader(rpc: JsonRpc): SolanaRpc.Shape {
       const reply = try rpc.call("getTransaction", [signature, { commitment, encoding: "base64", maxSupportedTransactionVersion: 0 }], RpcTransaction)
       return try decoded("getTransaction", transactionFromRpc(reply, signature))
     },
-    signatureStatuses: (signatures) => effect {
+    signatureStatuses: (signatures, minimumSlot) => effect {
       const reply = try rpc.call("getSignatureStatuses", [signatures, { searchTransactionHistory: true }], RpcStatusesReply)
+      if (minimumSlot !== undefined) {
+        const slot = try exact("getSignatureStatuses", exactCount(reply.context.slot), "missing context slot")
+        if (slot < minimumSlot) throw new RpcMalformed({ method: "getSignatureStatuses", issue: "stale status history" })
+      }
       return try decoded("getSignatureStatuses", statusesFromRpc(reply, signatures.length))
     },
     feeForMessage: (message, commitment) => effect {

@@ -3,15 +3,15 @@
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import { REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
-import { type Account, type Address, type Blockhash, MAX_TRANSACTION_BYTES, SYSTEM_PROGRAM, SolanaRpc, address, addressOf, base64Decode, base64Encode, decodeTransaction, solanaRpc } from "@repo/platform/chain/solana"
+import { type Account, type Address, type Blockhash, MAX_TRANSACTION_BYTES, SYSTEM_PROGRAM, SolanaRpc, address, addressOf, base64Decode, base64Encode, decodeTransaction, hostedSolanaOperator, isSignature, solanaRpc } from "@repo/platform/chain/solana"
 import type { Message } from "@repo/platform/chain/solanaWire"
 import { millisOf, nowSeconds } from "@repo/platform/clock"
 import { ConfigInvalid, jsonVar } from "@repo/platform/config"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { first, rows, sql } from "@repo/platform/d1"
-import { type Stack, canRetireReverted, initial as unbound, permitsAccountProof } from "../../gen/settlement__signer.effect.vibe"
+import { type Stack, canRetireReverted, initial as unbound, permitsAccountProof, permitsSignedHandoffRetirement } from "../../gen/settlement__signer.effect.vibe"
 import type { Bytes32 } from "../chain/evm/abi.ts"
-import { type AwardAccount, type BindingAccount, type ProjectAccount, decodeAward, decodeBinding } from "../chain/solana/accounts.ts"
+import { type AwardAccount, type BindingAccount, type ProjectAccount, decodeAward, decodeBinding, decodeProject } from "../chain/solana/accounts.ts"
 import { type Digest, type I64, type U64, digest, i64, sameBytes, u64 } from "../chain/solana/bytes.ts"
 import { type WalletAuthorization, decodeEscrowCall } from "../chain/solana/instructions.ts"
 import { bindingMessage } from "../chain/solana/messages.ts"
@@ -49,12 +49,14 @@ export service SolanaAttesterConfig {
   readonly prizeReviews: ReadonlyArray<ReviewedSolanaPrizeProgram>
   readonly prizeGenesis: string
   readonly rpcUrls: Redacted.Redacted<Readonly<Record<string, string>>>
+  readonly recoveryUrl: Redacted.Redacted<string> | undefined
   readonly seed: Redacted.Redacted<string> | undefined
 }
 
 export interface SolanaAttesterVars {
   readonly SIGNER_STACK?: string
   readonly PAYMENT_RPC_URLS?: string
+  readonly SOLANA_RECOVERY_RPC_URL?: string
   readonly SOLANA_SIGNER_SEED?: string
   readonly TEST_SOLANA_SIGNER_SEED?: string
 }
@@ -82,6 +84,7 @@ export effect function solanaAttesterConfig(vars: SolanaAttesterVars, pins: stri
     prizeReviews: REVIEWED_SOLANA_PRIZE_PROGRAMS,
     prizeGenesis: NETWORKS["solana-mainnet"].genesisHash,
     rpcUrls: Redacted.make(try jsonVar("PAYMENT_RPC_URLS", vars.PAYMENT_RPC_URLS, RpcUrls)),
+    recoveryUrl: vars.SOLANA_RECOVERY_RPC_URL === undefined ? undefined : Redacted.make(vars.SOLANA_RECOVERY_RPC_URL),
     seed: seed === undefined || seed === "" ? undefined : Redacted.make(seed),
   } satisfies SolanaAttesterConfig.Shape
 }
@@ -341,14 +344,23 @@ effect function initializedAccount(at: Address) {
 }
 
 export effect function bindingAt(verified: VerifiedDeployment, at: Address) {
-  const account = try initializedAccount(at)
-  if (account === undefined) return undefined
+  return try bindingOf(verified, try finalizedAccount(at))
+}
+
+effect function bindingOf(verified: VerifiedDeployment, account: Account | undefined) {
+  if (account === undefined || (account.owner === SYSTEM_PROGRAM && !account.executable && account.data.length === 0)) return undefined
   const decoded = decodeBinding(account, verified.program)
   if (decoded.kind !== "decoded") throw held("Malformed contract state")
   return decoded.value
 }
 
-export effect function authorizedBinding(tables: PaymentTables, reviewed: ReviewedSolana, verified: VerifiedDeployment, request: BindingWork) {
+effect function observedProject(verified: VerifiedDeployment, account: Account | undefined) {
+  const decoded = decodeProject(account, verified.program)
+  if (decoded.kind !== "decoded") throw held("Missing handoff project")
+  return decoded.value
+}
+
+export effect function authorizedBinding(tables: PaymentTables, reviewed: ReviewedSolana, verified: VerifiedDeployment, request: BindingWork, minimumSlot?: number) {
   const checked = try checkedRequest(request)
   const authorization = try solanaAuthorization(tables, request)
   if (!("idempotencyKey" in request)) {
@@ -359,9 +371,13 @@ export effect function authorizedBinding(tables: PaymentTables, reviewed: Review
     const proof = { ...active, user: Number(checked.actor), address: checked.destination, digest: checked.claimDigest }
     if (!Number.isSafeInteger(active.user) || !permitsAccountProof(proof, active, verified.scope === "ordinary", verified.automaticWalletBinding === true)) throw held("Account proof not valid for this vault")
   }
-  const project = try finalizedProject(verified)
+  const at = bindingAddress(verified.program, verified.project, checked.actor)
+  const awardAt = awardAddress(verified.program, verified.project, checked.obligation)
+  const snapshot = minimumSlot === undefined ? undefined : try (try SolanaRpc).accounts([verified.project, awardAt, at], "finalized")
+  if (snapshot !== undefined && snapshot.slot < (minimumSlot ?? 0)) throw held("Stale handoff snapshot")
+  const project = snapshot === undefined ? try finalizedProject(verified) : try observedProject(verified, snapshot.value[0])
   if (project.mint !== reviewed.deployment.asset || project.network !== digest(reviewed.deployment.networkDomain)) throw held("Project domain mismatch")
-  const award = decodeAward(try finalizedAccount(awardAddress(verified.program, verified.project, checked.obligation)), verified.program)
+  const award = decodeAward(snapshot === undefined ? try finalizedAccount(awardAt) : snapshot.value[1], verified.program)
   if (award.kind !== "decoded") throw held("Finalized award mismatch")
   const state = award.value
   if (state.gross === 0n || state.awardId !== checked.obligation || awardId(verified.project, state.source) !== checked.obligation || state.project !== verified.project || state.actor !== checked.actor
@@ -369,8 +385,7 @@ export effect function authorizedBinding(tables: PaymentTables, reviewed: Review
     throw held("Finalized award mismatch")
   if (reviewed.deployment.projectId !== authorization.projectId || authorization.asset !== reviewed.deployment.asset || authorization.decimals !== verified.decimals || state.gross.toString() !== authorization.grossBase || state.fee.toString() !== authorization.feeBase || state.source !== authorization.sourceDigest.toLowerCase())
     throw held("Finalized award differs from authorized ledger")
-  const at = bindingAddress(verified.program, verified.project, checked.actor)
-  const binding = try bindingAt(verified, at)
+  const binding = snapshot === undefined ? try bindingAt(verified, at) : try bindingOf(verified, snapshot.value[2])
   if (binding !== undefined && (binding.actor !== checked.actor || binding.network !== project.network || binding.version === 0n)) throw held("Binding account mismatch")
   return { proof: authorization.proof, obligation: checked.obligation, reviewed, verified, project, award: state, binding, bindingAddress: at, actor: checked.actor, destination: checked.destination, claimDigest: checked.claimDigest } satisfies BindingContext
 }
@@ -745,9 +760,16 @@ effect function verifyStoredWire(attempt: SolanaAttempt, context: BindingContext
   const instruction = message.instructions.at(-1)
   const binding = instruction === undefined ? undefined : decodeEscrowCall(instruction.data)
   if ((binding?.name !== "bind_wallet" && binding?.name !== "bind_authorized_wallet") || !signedBy(messageBytes, signatures[0], context.project.identityAuthority)) throw held("Invalid binding signature")
-  if (proof === undefined && (signatures.length !== 2 || !signatures[1].every((byte) => byte === 0))) throw held("Previous wallet handoff has a destination signature")
+  if (proof === undefined) {
+    if (signatures.length !== 2) throw held("Invalid wallet signature slots")
+    const valid = attempt.cosigner === undefined
+      ? signedBy(messageBytes, signatures[1], context.destination)
+      : attempt.cosigner === context.destination && signatures[1].every((byte) => byte === 0)
+    if (!valid) throw held("Previous wallet signature does not match the journal")
+  }
   const expected = try bindingWire(context, message.recentBlockhash, binding.expiresAt, proof)
   if (!sameBytes(messageBytes, expected.bytes)) throw held("Binding transaction differs from current authorization")
+  return message.recentBlockhash
 }
 
 schema HandoffRow {
@@ -775,6 +797,43 @@ effect function preparedHandoffs(candidate: BindingCandidate) {
     ORDER BY o.id, t.id`)
 }
 
+effect function unchangedHandoff(context: BindingContext, award: BindingCandidate, minimumSlot?: number) {
+  const refreshed = try authorizedBinding(ORDINARY_SCOPE.tables, context.reviewed, context.verified, award, minimumSlot)
+  return !refreshed.award.paid && refreshed.project.identityAuthority === context.project.identityAuthority && refreshed.binding?.version === context.binding?.version
+    && refreshed.binding?.claimDigest === context.binding?.claimDigest && refreshed.binding?.destination === context.binding?.destination
+}
+
+effect function signedHandoffHistory(context: BindingContext, award: BindingCandidate, prior: SolanaAttempt, blockhash: Blockhash) {
+  if (!isSignature(prior.transactionId)) throw held("Invalid handoff identity")
+  const rpc = try SolanaRpc
+  const height = try rpc.blockHeight("finalized")
+  const slot = try rpc.slot("finalized")
+  const validity = try rpc.blockhashValid(blockhash, "finalized", slot)
+  const expired = height > prior.lastValidBlockHeight && slot >= height && validity.slot >= slot && !validity.value
+  const complete = (try rpc.firstAvailableBlock()) === 0
+  const [status] = try rpc.signatureStatuses([prior.transactionId], validity.slot)
+  const transaction = try rpc.transaction(prior.transactionId, "finalized")
+  const unchanged = try unchangedHandoff(context, award, validity.slot)
+  return { expired, complete, absent: status === undefined && transaction === undefined, unchanged }
+}
+
+effect function reconcileSignedHandoff(context: BindingContext, award: BindingCandidate, prior: SolanaAttempt, blockhash: Blockhash) {
+  const config = try SolanaAttesterConfig
+  const primary = URL.parse(Redacted.value(config.rpcUrls)[award.network] ?? "")
+  const recovery = config.recoveryUrl === undefined ? null : URL.parse(Redacted.value(config.recoveryUrl))
+  if (recovery === null || primary === null || recovery.username !== "" || recovery.password !== "" || recovery.hash !== "") throw held("Independent recovery RPC required")
+  const local = config.stack === "TestStack" && primary.hostname === "127.0.0.1" && recovery.hostname === primary.hostname
+  const firstOperator = hostedSolanaOperator(primary.href)
+  const otherOperator = hostedSolanaOperator(recovery.href)
+  const separate = local ? primary.origin !== recovery.origin : firstOperator !== undefined && otherOperator !== undefined && firstOperator !== otherOperator
+  if (!separate) throw held("Independent recovery RPC required")
+  const primaryRead = try signedHandoffHistory(context, award, prior, blockhash)
+  provide solanaRpc({ urls: Redacted.make([recovery.href]), genesis: context.reviewed.deployment.genesisHash }) {
+    const recoveryRead = try signedHandoffHistory(context, award, prior, blockhash)
+    if (!permitsSignedHandoffRetirement(primaryRead, recoveryRead, separate)) throw held("Previous signed wallet request needs reconciliation")
+  }
+}
+
 effect function checkHandoff(candidate: BindingCandidate, context: BindingContext, previous: HandoffRow, height: number) {
   if (!IDEMPOTENCY.test(previous.id)) throw held("Invalid previous attempt")
   const award = { ...candidate, obligationId: previous.obligationId }
@@ -782,14 +841,16 @@ effect function checkHandoff(candidate: BindingCandidate, context: BindingContex
   const key = attemptKey(request)
   const prior = try within(ORDINARY_SCOPE.journal, (entries) => readSolanaAttempt(entries, key))
   if (prior === undefined || prior.obligationId !== award.obligationId || prior.network !== award.network || prior.vault !== award.vault
-    || prior.cosigner !== context.destination || prior.fingerprint !== (try fingerprintOf(context, request))) throw held("Unresolved earlier payment attempt")
-  try verifyStoredWire(prior, context)
+    || prior.fingerprint !== (try fingerprintOf(context, request))) throw held("Unresolved earlier payment attempt")
+  const blockhash = try verifyStoredWire(prior, context)
   if (height <= prior.lastValidBlockHeight) throw held("Previous wallet handoff is still live")
   const status = try statusOf(prior.transactionId)
   if (status !== undefined && (!status.finalized || !status.failed)) throw held("Previous wallet handoff needs reconciliation")
-  const refreshed = try authorizedBinding(ORDINARY_SCOPE.tables, context.reviewed, context.verified, award)
-  if (refreshed.award.paid || refreshed.project.identityAuthority !== context.project.identityAuthority || refreshed.binding?.version !== context.binding?.version
-    || refreshed.binding?.claimDigest !== context.binding?.claimDigest || refreshed.binding?.destination !== context.binding?.destination) throw held("Previous wallet handoff needs reconciliation")
+  if (prior.cosigner === undefined) {
+    if (status !== undefined || prior.generation !== prior.lastValidBlockHeight) throw held("Previous signed wallet request needs reconciliation")
+    try reconcileSignedHandoff(context, award, prior, blockhash)
+  }
+  if (!(try unchangedHandoff(context, award))) throw held("Previous wallet handoff needs reconciliation")
   return { key, prior, retirement: `retired:${candidate.network}:${previous.id}`, block: status?.slot ?? height } satisfies CheckedHandoff
 }
 

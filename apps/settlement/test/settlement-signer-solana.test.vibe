@@ -131,6 +131,11 @@ function accountAnswer(params: ReadonlyArray<unknown>) {
 function chainAnswer(call: RpcCall): unknown {
   switch (call.method) {
     case "getGenesisHash": return genesis
+    case "getSlot": return 1500
+    case "getFirstAvailableBlock": return 0
+    case "isBlockhashValid": return { context: { slot: 1500 }, value: false }
+    case "getMultipleAccounts": return { context: { slot: 1500 }, value: (Array.isArray(call.params[0]) ? call.params[0] : []).map((key) => accountAnswer([key]).value) }
+    case "getTransaction": return null
     case "getAccountInfo": return accountAnswer(call.params)
     case "getLatestBlockhash": return { context: { slot: 10 }, value: { blockhash: fakeChain.blockhash, lastValidBlockHeight: fakeChain.lastValidBlockHeight } }
     case "getBlockHeight": {
@@ -144,7 +149,7 @@ function chainAnswer(call: RpcCall): unknown {
       sent.push(String(call.params[0]))
       return wire === undefined ? null : transactionId(wire)
     }
-    case "getSignatureStatuses": return { context: { slot: 10 }, value: (Array.isArray(call.params[0]) ? call.params[0] : []).map(() => fakeChain.status === null ? null : { slot: 40, confirmations: null, ...fakeChain.status }) }
+    case "getSignatureStatuses": return { context: { slot: 1500 }, value: (Array.isArray(call.params[0]) ? call.params[0] : []).map(() => fakeChain.status === null ? null : { slot: 40, confirmations: null, ...fakeChain.status }) }
     default: return null
   }
 }
@@ -190,10 +195,10 @@ effect function authorize(id: string, wallet: Wallet, record: string, member = g
   return { message, signature }
 }
 
-effect function signer(pins: ReadonlyArray<unknown> = [pin]) {
+effect function signer(pins: ReadonlyArray<unknown> = [pin], recovery?: string) {
   const { db, rpc, journalPath } = try Bench
   const urls = try Effect.try(() => JSON.stringify({ [network]: rpc }))
-  const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed }, try Effect.try(() => JSON.stringify(pins)))
+  const config = try solanaAttesterConfig({ SIGNER_STACK: "test", PAYMENT_RPC_URLS: urls, TEST_SOLANA_SIGNER_SEED: identitySeed, ...(recovery === undefined ? {} : { SOLANA_RECOVERY_RPC_URL: recovery }) }, try Effect.try(() => JSON.stringify(pins)))
   return Layer.mergeAll(d1(db), fileJournal(journalPath), webCrypto, outbound, Layer.succeed(SolanaAttesterConfig, config))
 }
 
@@ -570,5 +575,129 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       held.failed, stillHeld.failed, rotated.submitted.length, successor.failed, renewed.submitted.length,
       rotated.submitted[0] !== renewed.submitted[0], sent.length - start,
     ], [1, 1, 1, 1, 1, true, 7]))
+  }, 60000)
+
+  it.effect('A signed legacy Solana request needs two complete histories before a new automatic binding (spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault"; spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+    const member = "503"
+    const destination = walletOf(0x39)
+    const claimId = "6378a8ef-5c12-469f-a53e-73a6bc47550a"
+    const claimDigest = digest("d".repeat(64)) as Digest
+    const name = "expired-signed-binding"
+    const projectDigest = registryProjectDigest(name)
+    const projectPda = projectAddress(program, owner, projectDigest, "Ordinary")
+    const priorPin = { ...pin, projectId: name, projectPda, vault: vaultAddress(program, projectPda) }
+    const executable = new TextEncoder().encode("fixture:slop:bind_authorized_wallet:v1")
+    const codeSha256 = try Effect.try(() => bytesToHex(sha256(executable)))
+    const reviewed = { ...priorPin, codeSha256, walletAuthorization: "automatic-v1" }
+    const award = awardId(projectPda, source)
+    const id = "legacy-wallet-completed"
+    const key = `solana:attester:${network}:${id}`
+    const original = { obligationId: award, network, vault: priorPin.vault, githubUserId: member, claimId, claimDigest, destination: destination.address, idempotencyKey: id }
+    accounts.set(program, { owner: "BPFLoader2111111111111111111111111111111111", executable: true, data: code })
+    accounts.set(projectPda, { owner: program, executable: false, data: anchored("Project", 340, [
+      [8, keyBytes(owner)], [40, digestBytes(projectDigest)], [72, domain()], [104, keyBytes(identity.address)], [136, keyBytes(feeRecipient)],
+      [168, keyBytes(SYSTEM_PROGRAM)], [249, word(bindingDelay)], [298, word(rotationDelay)],
+    ]) })
+    accounts.set(awardAddress(program, projectPda, award), { owner: program, executable: false, data: anchored("Obligation", 145, [
+      [8, word(gross)], [16, digestBytes(source)], [48, keyBytes(projectPda)], [80, digestBytes(award)], [112, word(503n)], [120, word(gross - fee)], [128, word(fee)],
+    ]) })
+    try claim(claimId, destination, claimDigest, null, member)
+    try authorize(claimId, destination, claimDigest, member, "6381b2ed-6266-453a-9e1a-6300f13b2c47", "2026-11-17T03:10:00.000Z")
+    try seed("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, ?, ?, ?, 'solana', ?, ?, 9, ?, ?, ?, 'reserved', ?, NULL)", award, name, member, network, priorPin.vault, SYSTEM_PROGRAM, gross.toString(), fee.toString(), source, at)
+    try seed("INSERT INTO payment_outbox (obligation_id, state, updated_at) VALUES (?, 'ready', ?)", award, at)
+    try seed("INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES (?, ?, ?, ?, NULL, 'prepared')", id, award, claimId, at)
+    fakeChain.status = null
+    fakeChain.blockHeight = 1200
+    fakeChain.lastValidBlockHeight = 1300
+    const originalHash = walletOf(0x47).address
+    fakeChain.blockhash = originalHash
+    const initial = sent.length
+    provide try signer([priorPin]) {
+      try createJournal()
+      const prepared = try prepareSolanaBinding(ORDINARY_SCOPE, original)
+      const bytes = prepared.transaction === undefined ? undefined : base64Decode(prepared.transaction)
+      const complete = bytes === undefined ? undefined : withSignature(bytes, destination.address, try Effect.try(() => ed25519.sign(bytes.slice(129), destination.seed)))
+      if (complete === undefined) return try die(new Error("Missing wallet request"))
+      try completeSolanaBinding(ORDINARY_SCOPE, original, base64Encode(complete))
+    }
+    const previous = try journalled(key)
+    const previousId = transactionOf(previous)
+    const before = sent.length
+    accounts.set(program, { owner: "BPFLoader2111111111111111111111111111111111", executable: true, data: executable })
+    const { rpc, db } = try Bench
+    let fault = "live"
+    const observed: RpcCall[] = []
+    const recovery = try acquireRelease(promise(() => serve(async (request) => {
+      const call = await request.json() as RpcCall
+      observed.push(call)
+      const result = fault === "live" && call.method === "isBlockhashValid" ? { context: { slot: 1500 }, value: true }
+        : fault === "network" && call.method === "getGenesisHash" ? originalHash
+        : fault === "stale-status" && call.method === "getSignatureStatuses" ? { context: { slot: 1499 }, value: [null] }
+        : fault === "stale-accounts" && call.method === "getMultipleAccounts" ? { context: { slot: 1499 }, value: (Array.isArray(call.params[0]) ? call.params[0] : []).map((key) => accountAnswer([key]).value) }
+        : fault === "partial" && call.method === "getFirstAvailableBlock" ? 1
+        : fault === "receipt" && call.method === "getTransaction" ? { slot: 20, blockTime: null, transaction: [sent[initial], "base64"], meta: { err: null, fee: 5000, preBalances: [], postBalances: [] } }
+        : fault === "malformed" && call.method === "getTransaction" ? { slot: 20 }
+        : fault === "failed" && call.method === "getSignatureStatuses" ? { context: { slot: 1500 }, value: [{ slot: 5, confirmations: null, err: { InstructionError: [0, { Custom: 6 }] }, confirmationStatus: "finalized" }] }
+        : fault === "success" && call.method === "getSignatureStatuses" ? { context: { slot: 1500 }, value: [{ slot: 5, confirmations: null, err: null, confirmationStatus: "finalized" }] }
+        : chainAnswer(call)
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: call.id, result }), { headers: { "content-type": "application/json" } })
+    })), (started) => promise(() => started.close()))
+    const run = (url?: string) => effect {
+      provide try signer([reviewed], url) {
+        return try bindSolanaDestinations(network)
+      }
+    }
+    fakeChain.blockhash = walletOf(0x48).address
+    fakeChain.blockHeight = 1300
+    fakeChain.lastValidBlockHeight = 1500
+    const atExpiry = try run(recovery.url)
+    fakeChain.blockHeight = 1301
+    const missing = try run()
+    const same = try run(rpc)
+    const failures: number[] = []
+    const refusals = ["live", "partial", "success", "failed", "receipt", "malformed", "network", "stale-status", "stale-accounts"]
+    for (const issue of refusals) {
+      fault = issue
+      failures.push((try run(recovery.url)).failed)
+    }
+    fault = "none"
+    if (typeof previous !== "object" || previous === null || !("raw" in previous) || typeof previous.raw !== "string") return try die(new Error("Missing completed request"))
+    const altered = base64Decode(previous.raw)
+    if (altered === undefined || altered.length <= 129) return try die(new Error("Missing signed bytes"))
+    const rewriteAttempt = (entry: unknown) => effect {
+      provide try signer([priorPin]) {
+        try within(ordinaryScope, (entries) => entries.put(key, entry))
+      }
+    }
+    altered[65] = altered[65] ^ 1
+    const invalid = [{ ...previous, raw: base64Encode(altered) }, { ...previous, cosigner: destination.address }, { ...previous, generation: 1299 }]
+    const invalidOutcomes: number[] = []
+    for (const entry of invalid) {
+      try rewriteAttempt(entry)
+      invalidOutcomes.push((try run(recovery.url)).failed)
+    }
+    try rewriteAttempt(previous)
+    try Effect.try(() => assert.deepStrictEqual(invalidOutcomes, [1, 1, 1]))
+    const retirement = `retired:${network}:${id}`
+    const held = try journalled(retirement)
+    const heldArchive = try journalled(`${key}:expired:1300`)
+    try Effect.try(() => assert.deepStrictEqual([before - initial, atExpiry.failed, missing.failed, same.failed, failures, held, heldArchive, sent.length - before], [1, 1, 1, 1, refusals.map(() => 1), undefined, undefined, 0]))
+    observed.length = 0
+    const bound = try run(recovery.url)
+    const replay = try run(recovery.url)
+    const retired = try journalled(retirement)
+    const archived = try journalled(`${key}:expired:1300`)
+    const ledger = (try promise(() => db.prepare("SELECT state, transaction_id FROM payment_attempts WHERE id = ?").bind(id).all())).results
+    try Effect.try(() => assert.deepStrictEqual({
+      result: [bound.failed, bound.submitted.length, replay.submitted, sent.length - before, sent[before] === sent[before + 1], sent[before] !== sent[initial]],
+      retained: [typeof previousId, transactionOf(retired), archived, ledger],
+      evidence: [observed.some((c) => c.method === "isBlockhashValid" && c.params[0] === originalHash),
+        observed.some((c) => c.method === "getTransaction" && c.params[0] === previousId), observed.some((c) => c.method === "sendTransaction"),
+        observed.every((c) => ["getGenesisHash", "getBlockHeight", "getSlot", "isBlockhashValid", "getFirstAvailableBlock", "getSignatureStatuses", "getTransaction", "getMultipleAccounts"].includes(c.method) && !JSON.stringify(c.params).includes(sent[initial]))],
+    }, {
+      result: [0, 1, bound.submitted, 2, true, true],
+      retained: ["string", previousId, previous, [{ state: "prepared", transaction_id: null }]],
+      evidence: [true, true, false, true],
+    }))
   }, 60000)
 })
