@@ -220,10 +220,14 @@ const isPackRemote = (value: unknown): value is PackRemote =>
   isRecord(value) && typeof value.apiUrl === "string" && typeof value.token === "string" && (value.mode === "rw" || value.mode === "r");
 
 function isRunRequest(run: unknown): run is RunRequest {
-  return isRecord(run) && isName(run.repoKey) && isName(run.key) && isSha(run.state) && isSha(run.tree)
+  return isRecord(run) && typeof run.agent === "string" && isName(run.repoKey) && isName(run.key) && isSha(run.state) && isSha(run.tree)
+    && typeof run.worktree === "string" && (run.origin === null || typeof run.origin === "string")
     && (run.upstream === null || isSha(run.upstream)) && typeof run.home === "string"
+    && (run.head === null || isSha(run.head)) && (run.delivered === null || isSha(run.delivered))
     && typeof run.cwd === "string" && (run.cwd === "" || safePath(run.cwd))
     && Array.isArray(run.argv) && run.argv.length > 0 && run.argv.every((arg) => typeof arg === "string")
+    && (run.script === null || typeof run.script === "string")
+    && isRecord(run.env) && Object.values(run.env).every((value) => typeof value === "string")
     && isJobKey(run.job) && (run.stayOn === null || isStayOn(run.stayOn)) && (run.packs === null || isPackRemote(run.packs))
     && isRecord(run.needs) && isLifetime(run.needs.lifetime);
 }
