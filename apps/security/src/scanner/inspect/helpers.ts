@@ -28,10 +28,12 @@ interface ParsedCommands {
   readonly commands: ReadonlyArray<Word[]>;
   readonly subshell: ReadonlySet<Word[]>;
   readonly conditional: ReadonlySet<Word[]>;
+  readonly pipedFrom: ReadonlyMap<Word[], Word[]>;
   readonly unresolved: boolean;
 }
 
 const BACKGROUND_OR_PIPE = /^(?:\|(?!\|)|&(?!&))/u;
+const PIPE = /^\)*\|(?!\|)/u;
 
 /** @throws {never} */
 function doubleQuoteEnd(text: string, start: number): number {
@@ -101,6 +103,7 @@ function commands(text: string): ParsedCommands {
   const result: Word[][] = [];
   const subshell = new Set<Word[]>();
   const conditional = new Set<Word[]>();
+  const pipedFrom = new Map<Word[], Word[]>();
   let command: Word[] = [];
   let run = "";
   let previous: Word[] | undefined;
@@ -119,6 +122,7 @@ function commands(text: string): ParsedCommands {
       if (depth > 0) subshell.add(command);
       if (/[&|]/u.test(run)) conditional.add(command);
       if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
+      if (previous && PIPE.test(run)) pipedFrom.set(command, previous);
       previous = command;
       run = "";
     }
@@ -130,6 +134,8 @@ function commands(text: string): ParsedCommands {
       result.push(words);
       subshell.add(words);
       if (inner.conditional.has(words)) conditional.add(words);
+      const producer = inner.pipedFrom.get(words);
+      if (producer !== undefined) pipedFrom.set(words, producer);
     }
     unresolved ||= inner.unresolved;
   };
@@ -236,7 +242,7 @@ function commands(text: string): ParsedCommands {
   if (depth !== 0) unresolved = true;
   endCommand();
   if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
-  return { commands: result, subshell, conditional, unresolved };
+  return { commands: result, subshell, conditional, pipedFrom, unresolved };
 }
 
 /** @throws {never} */
@@ -244,6 +250,31 @@ function localPath(directory: string | null, word: Word, allowRoot = false): str
   if (directory === null || word.dynamic || !word.value || /[:\\\0*?[\]]/u.test(word.value) || posix.isAbsolute(word.value)) return null;
   const path = posix.normalize(posix.join(directory, word.value));
   return path === ".." || path.startsWith("../") ? null : path === "." ? (allowRoot ? "" : null) : path;
+}
+
+/** @throws {never} */
+function catFiles(words: ReadonlyArray<Word>): Word[] | null {
+  let offset = 0;
+  while (words[offset] && /^(?:if|elif|while|until|then|do|else|!|\{|exec|command|[A-Za-z_][A-Za-z0-9_]*=.*)$/u.test(words[offset]?.value ?? "")) offset += 1;
+  const command = words[offset++];
+  if (command === undefined || command.dynamic || posix.basename(command.value) !== "cat") return null;
+  const files: Word[] = [];
+  let optionsEnded = false;
+  for (; offset < words.length; offset += 1) {
+    const word = words[offset];
+    if (word === undefined) return null;
+    if (!optionsEnded && word.value === "--") {
+      optionsEnded = true;
+      continue;
+    }
+    if (!optionsEnded && word.value === "-") return null;
+    if (!optionsEnded && /^-[beEnstTuvA]+$/u.test(word.value)) continue;
+    if (!optionsEnded && /^--(?:show-all|number-nonblank|show-ends|number|squeeze-blank|show-tabs|show-nonprinting)$/u.test(word.value)) continue;
+    if (!optionsEnded && word.value.startsWith("-")) return null;
+    if (!word.quoted && /[<>]/u.test(word.value)) return null;
+    files.push(word);
+  }
+  return files.length > 0 ? files : null;
 }
 
 /** @throws {never} */
@@ -453,6 +484,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
     if (parsed.unresolved) missing(source.path);
     for (let words of parsed.commands) {
       let offset = 0;
+      const producer = parsed.pipedFrom.get(words);
       inSubshell = parsed.subshell.has(words);
       const first = words[0];
       for (const word of words)
@@ -614,6 +646,10 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
               else missing(source.path);
             } else if (target) include(target, true);
             else if (stdinWords) missing(source.path);
+            else if (producer !== undefined) {
+              const files = catFiles(producer);
+              if (files !== null) for (const file of files) include(file, true);
+            }
           }
           continue;
         }
