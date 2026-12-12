@@ -277,7 +277,7 @@ export function resolveCargoWorkspaceRoot(cwd: string): string {
     if (fs.existsSync(manifestPath)) {
       nearestManifest ??= cur;
       try {
-        if (/^\s*\[workspace\]/m.test(fs.readFileSync(manifestPath, "utf8"))) return cur;
+        if (/^\s*\[\s*(?:workspace|"workspace"|'workspace')\s*\]/m.test(fs.readFileSync(manifestPath, "utf8"))) return cur;
       } catch { /* ignore */ }
     }
     const parent = path.dirname(cur);

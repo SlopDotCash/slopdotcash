@@ -21,6 +21,7 @@ import {
   parseCargoRunCommand,
   probeToolVersion,
   resolveCargoTargetExecutable,
+  resolveCargoWorkspaceRoot,
 } from "../shared.ts";
 import { createTempTracker, writeTestFiles } from "./_helpers.ts";
 
@@ -1009,5 +1010,17 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
     expect(typeof parsed.ok).toBe("boolean");
     expect(Array.isArray(parsed.checks)).toBe(true);
+  });
+});
+
+describe("resolveCargoWorkspaceRoot workspace table spelling", () => {
+  it("finds the root when the workspace table is spaced or quoted", () => {
+    for (const header of ["[ workspace ]", '["workspace"]']) {
+      const root = makeProject({
+        "Cargo.toml": `${header}\nmembers = ["crates/app"]\n`,
+        "crates/app/Cargo.toml": '[package]\nname = "app"\n',
+      });
+      expect(resolveCargoWorkspaceRoot(path.join(root, "crates/app"))).toBe(root);
+    }
   });
 });
