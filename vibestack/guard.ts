@@ -174,7 +174,14 @@ export function segments(command: string, cwd: string): Segment[] {
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
-      const target = words[1] === undefined ? os.homedir() : words[1].replace(/^~(?=$|\/)/, os.homedir());
+      let operand: string | undefined;
+      for (let at = 1; at < words.length; at++) {
+        if (words[at] === "--") { operand = words[at + 1]; break; }
+        if (/^-[LPe@]+$/.test(words[at]!)) continue;
+        operand = words[at];
+        break;
+      }
+      const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
     words = []; writes = [];
@@ -206,7 +213,18 @@ export function segments(command: string, cwd: string): Segment[] {
       if (/^\d+$/.test(word) || word === "&") word = "";
       endWord();
       if (command[i + 1] === ">") i++;
-      if (command[i + 1] === "&") { for (i++; /[\d-]/.test(command[i + 1] ?? ""); i++); continue; }
+      if (command[i + 1] === "&") {
+        let at = i + 2;
+        while (command[at] === " " || command[at] === "\t") at++;
+        let end = at;
+        if (command[end] === "-") end++;
+        else {
+          while (/\d/.test(command[end] ?? "")) end++;
+          if (end > at && command[end] === "-") end++;
+        }
+        if (end > at && /[\s;|&)]/.test(command[end] ?? " ")) { i = end - 1; continue; }
+        i++;
+      }
       redirect = true;
       continue;
     }
