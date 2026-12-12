@@ -73,6 +73,40 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets(scrubbed)).toEqual([]);
   });
 
+  it("redacts digit-suffixed and concatenated secret key names", () => {
+    const payload = {
+      password1: "hunter2",
+      userPassword123: "hunter3",
+      token2: "opaque-token-value",
+      clientsecret: "opaque-client-value",
+      accesstoken: "opaque-access-value",
+      userpassword: "hunter4",
+      apiKey2: "opaque-api-value",
+      token_count: 42,
+      keyboard: "qwerty",
+      author: "someone",
+      monkey: "banana",
+      secretary: "desk",
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.password1).toBe("[REDACTED]");
+    expect(scrubbed.userPassword123).toBe("[REDACTED]");
+    expect(scrubbed.token2).toBe("[REDACTED]");
+    expect(scrubbed.clientsecret).toBe("[REDACTED]");
+    expect(scrubbed.accesstoken).toBe("[REDACTED]");
+    expect(scrubbed.userpassword).toBe("[REDACTED]");
+    expect(scrubbed.apiKey2).toBe("[REDACTED]");
+    expect(scrubbed.token_count).toBe(42);
+    expect(scrubbed.keyboard).toBe("qwerty");
+    expect(scrubbed.author).toBe("someone");
+    expect(scrubbed.monkey).toBe("banana");
+    expect(scrubbed.secretary).toBe("desk");
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(7);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactUrl("https://example.test/cb?password1=hunter2&page=2")).not.toContain("hunter2");
+    expect(redactStringSecrets("callback?token2=opaque-token-value&page=2")).not.toContain("opaque-token-value");
+  });
+
   it("redacts relative URL_LIKE_KEY values without leading slash and mixed benign URLs with inline secret params", () => {
     const payload = {
       callback_url: "oauth/callback?access_token=tok_secret_12345&state=ok",
