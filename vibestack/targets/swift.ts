@@ -705,6 +705,24 @@ function swiftIdent(name: string): string {
   return SWIFT_KEYWORDS.has(safe) ? `\`${safe}\`` : safe;
 }
 
+/** A Swift string literal for `value`: JSON escaping is not Swift escaping (`\b`, `\f` and `\uXXXX` are not Swift escapes). */
+export function swiftStringLiteral(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (code === 0) out += "\\0";
+    else if (code < 0x20 || code === 0x7f) out += `\\u{${code.toString(16)}}`;
+    else if (code >= 0xd800 && code <= 0xdfff) out += "\\u{fffd}";
+    else out += ch;
+  }
+  return `${out}"`;
+}
+
 function swiftTypeStr(t: NativeType): string {
   switch (t.kind) {
     case "bool": return "Bool";
@@ -721,7 +739,7 @@ function swiftExprDialect(): NativeExprDialect {
   return {
     boolLit: (v) => (v ? "true" : "false"),
     intLit: (v) => `Int64(${v})`,
-    strLit: (v) => JSON.stringify(v),
+    strLit: swiftStringLiteral,
     ident: swiftIdent,
     enumRef: (enumName, variant) => `${enumName}.${swiftIdent(toNativeCamel(variant))}`,
     taggedCtor: (unionName, variant, fields) => {
@@ -777,10 +795,10 @@ function emitSwiftTaggedUnion(u: NativeTaggedUnionDef): string[] {
   );
   for (const v of u.variants) {
     const c = swiftIdent(toNativeCamel(v.name));
-    lines.push(`        case ${JSON.stringify(v.name)}:`);
+    lines.push(`        case ${swiftStringLiteral(v.name)}:`);
     if (v.fields.length) {
       for (const f of v.fields) {
-        lines.push(`            let ${swiftIdent(f.name)} = try container.decode(${swiftTypeStr(f.type)}.self, forKey: _WireKey(${JSON.stringify(f.name)}))`);
+        lines.push(`            let ${swiftIdent(f.name)} = try container.decode(${swiftTypeStr(f.type)}.self, forKey: _WireKey(${swiftStringLiteral(f.name)}))`);
       }
       lines.push(`            self = .${c}(${v.fields.map((f) => `${swiftIdent(f.name)}: ${swiftIdent(f.name)}`).join(", ")})`);
     } else {
@@ -800,13 +818,13 @@ function emitSwiftTaggedUnion(u: NativeTaggedUnionDef): string[] {
     const c = swiftIdent(toNativeCamel(v.name));
     if (v.fields.length) {
       lines.push(`        case let .${c}(${v.fields.map((f) => swiftIdent(f.name)).join(", ")}):`);
-      lines.push(`            try container.encode(${JSON.stringify(v.name)}, forKey: _WireKey("tag"))`);
+      lines.push(`            try container.encode(${swiftStringLiteral(v.name)}, forKey: _WireKey("tag"))`);
       for (const f of v.fields) {
-        lines.push(`            try container.encode(${swiftIdent(f.name)}, forKey: _WireKey(${JSON.stringify(f.name)}))`);
+        lines.push(`            try container.encode(${swiftIdent(f.name)}, forKey: _WireKey(${swiftStringLiteral(f.name)}))`);
       }
     } else {
       lines.push(`        case .${c}:`);
-      lines.push(`            try container.encode(${JSON.stringify(v.name)}, forKey: _WireKey("tag"))`);
+      lines.push(`            try container.encode(${swiftStringLiteral(v.name)}, forKey: _WireKey("tag"))`);
     }
   }
   lines.push("        }", "    }", "}", "");
@@ -837,10 +855,10 @@ function emitSwiftEventEnum(spec: NativeModuleSpec): string[] {
   );
   for (const t of spec.transitions) {
     const c = swiftIdent(t.camelName);
-    lines.push(`        case ${JSON.stringify(t.name)}:`);
+    lines.push(`        case ${swiftStringLiteral(t.name)}:`);
     if (t.params.length) {
       for (const p of t.params) {
-        lines.push(`            let ${swiftIdent(p.name)} = try container.decode(${swiftTypeStr(p.type)}.self, forKey: _WireKey(${JSON.stringify(p.name)}))`);
+        lines.push(`            let ${swiftIdent(p.name)} = try container.decode(${swiftTypeStr(p.type)}.self, forKey: _WireKey(${swiftStringLiteral(p.name)}))`);
       }
       lines.push(`            self = .${c}(${t.params.map((p) => `${swiftIdent(p.name)}: ${swiftIdent(p.name)}`).join(", ")})`);
     } else {
@@ -860,13 +878,13 @@ function emitSwiftEventEnum(spec: NativeModuleSpec): string[] {
     const c = swiftIdent(t.camelName);
     if (t.params.length) {
       lines.push(`        case let .${c}(${t.params.map((p) => swiftIdent(p.name)).join(", ")}):`);
-      lines.push(`            try container.encode(${JSON.stringify(t.name)}, forKey: _WireKey("type"))`);
+      lines.push(`            try container.encode(${swiftStringLiteral(t.name)}, forKey: _WireKey("type"))`);
       for (const p of t.params) {
-        lines.push(`            try container.encode(${swiftIdent(p.name)}, forKey: _WireKey(${JSON.stringify(p.name)}))`);
+        lines.push(`            try container.encode(${swiftIdent(p.name)}, forKey: _WireKey(${swiftStringLiteral(p.name)}))`);
       }
     } else {
       lines.push(`        case .${c}:`);
-      lines.push(`            try container.encode(${JSON.stringify(t.name)}, forKey: _WireKey("type"))`);
+      lines.push(`            try container.encode(${swiftStringLiteral(t.name)}, forKey: _WireKey("type"))`);
     }
   }
   lines.push("        }", "    }", "}", "");
@@ -958,7 +976,7 @@ export function emitSwiftModule(ir: ModuleIR): {
   for (const e of spec.enums) {
     lines.push(`public enum ${e.name}: String, Codable, Equatable, Hashable, Sendable {`);
     for (const v of e.variants) {
-      lines.push(`    case ${swiftIdent(toNativeCamel(v))} = ${JSON.stringify(v)}`);
+      lines.push(`    case ${swiftIdent(toNativeCamel(v))} = ${swiftStringLiteral(v)}`);
     }
     lines.push("}", "");
   }

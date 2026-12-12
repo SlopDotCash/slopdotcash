@@ -56,6 +56,24 @@ function ktIdent(name: string): string {
   return KOTLIN_KEYWORDS.has(safe) ? `\`${safe}\`` : safe;
 }
 
+/** A Kotlin string literal for `value`: JSON escaping is not Kotlin escaping (`$` starts a template, `\f` is not an escape). */
+export function kotlinStringLiteral(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "$") out += "\\$";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (code < 0x20 || code === 0x7f || (code >= 0xd800 && code <= 0xdfff)) out += `\\u${code.toString(16).padStart(4, "0")}`;
+    else out += ch;
+  }
+  return `${out}"`;
+}
+
 function ktTypeStr(t: NativeType): string {
   switch (t.kind) {
     case "bool": return "Boolean";
@@ -72,7 +90,7 @@ function kotlinExprDialect(): NativeExprDialect {
   return {
     boolLit: (v) => (v ? "true" : "false"),
     intLit: (v) => `${v}L`,
-    strLit: (v) => JSON.stringify(v),
+    strLit: kotlinStringLiteral,
     ident: ktIdent,
     enumRef: (enumName, variant) => `${enumName}.${toNativePascal(variant)}`,
     taggedCtor: (unionName, variant, fields) => {
@@ -143,8 +161,8 @@ function ktDecodeExpr(t: NativeType, expr: string): string {
 const KT_JOIN_PAIR = 'joinToString(",", "{", "}") { (_k, _v) -> "${_jsonStr(_k)}:$_v" }';
 
 function emitKtRecordJsonHelpers(r: NativeRecordDef): string[] {
-  const encFields = r.fields.map((f) => `${JSON.stringify(f.name)} to ${ktEncodeExpr(f.type, `v.${ktIdent(f.name)}`)}`);
-  const decFields = r.fields.map((f) => `            ${ktIdent(f.name)} = ${ktDecodeExpr(f.type, `obj[${JSON.stringify(f.name)}]`)}`);
+  const encFields = r.fields.map((f) => `${kotlinStringLiteral(f.name)} to ${ktEncodeExpr(f.type, `v.${ktIdent(f.name)}`)}`);
+  const decFields = r.fields.map((f) => `            ${ktIdent(f.name)} = ${ktDecodeExpr(f.type, `obj[${kotlinStringLiteral(f.name)}]`)}`);
   return [
     `    private fun _encode_${r.name}(v: ${r.name}): String = listOf(${encFields.join(", ")}).${KT_JOIN_PAIR}`,
     `    private fun _decode_${r.name}(raw: Any?): ${r.name}? {`,
@@ -271,12 +289,12 @@ function emitKtEventEncDec(spec: NativeModuleSpec, eventTy: string): string[] {
     const vName = t.pascalName;
     if (t.params.length) {
       const pairs = [
-        `"type" to _jsonStr(${JSON.stringify(t.name)})`,
-        ...t.params.map((p) => `${JSON.stringify(p.name)} to ${ktEncodeExpr(p.type, `event.${ktIdent(p.name)}`)}`),
+        `"type" to _jsonStr(${kotlinStringLiteral(t.name)})`,
+        ...t.params.map((p) => `${kotlinStringLiteral(p.name)} to ${ktEncodeExpr(p.type, `event.${ktIdent(p.name)}`)}`),
       ];
       lines.push(`        is ${eventTy}.${vName} -> listOf(${pairs.join(", ")}).${KT_JOIN_PAIR}`);
     } else {
-      lines.push(`        ${eventTy}.${vName} -> "{\\"type\\":\${_jsonStr(${JSON.stringify(t.name)})}}"`);
+      lines.push(`        ${eventTy}.${vName} -> "{\\"type\\":\${_jsonStr(${kotlinStringLiteral(t.name)})}}"`);
     }
   }
   if (!spec.transitions.length) {
@@ -293,10 +311,10 @@ function emitKtEventEncDec(spec: NativeModuleSpec, eventTy: string): string[] {
   for (const t of spec.transitions) {
     const vName = t.pascalName;
     if (t.params.length) {
-      const args = t.params.map((p: NativeField) => `${ktIdent(p.name)} = ${ktDecodeExpr(p.type, `obj[${JSON.stringify(p.name)}]`)}`).join(", ");
-      lines.push(`            ${JSON.stringify(t.name)} -> ${eventTy}.${vName}(${args})`);
+      const args = t.params.map((p: NativeField) => `${ktIdent(p.name)} = ${ktDecodeExpr(p.type, `obj[${kotlinStringLiteral(p.name)}]`)}`).join(", ");
+      lines.push(`            ${kotlinStringLiteral(t.name)} -> ${eventTy}.${vName}(${args})`);
     } else {
-      lines.push(`            ${JSON.stringify(t.name)} -> ${eventTy}.${vName}`);
+      lines.push(`            ${kotlinStringLiteral(t.name)} -> ${eventTy}.${vName}`);
     }
   }
   lines.push("            else -> null", "        }", "    }", "");
@@ -383,12 +401,12 @@ export function emitKotlinModule(ir: ModuleIR): {
       const vn = toNativePascal(v.name);
       if (v.fields.length) {
         const pairs = [
-          `"tag" to _jsonStr(${JSON.stringify(v.name)})`,
-          ...v.fields.map((f) => `${JSON.stringify(f.name)} to ${ktEncodeExpr(f.type, `v.${ktIdent(f.name)}`)}`),
+          `"tag" to _jsonStr(${kotlinStringLiteral(v.name)})`,
+          ...v.fields.map((f) => `${kotlinStringLiteral(f.name)} to ${ktEncodeExpr(f.type, `v.${ktIdent(f.name)}`)}`),
         ];
         lines.push(`        is ${u.name}.${vn} -> listOf(${pairs.join(", ")}).${KT_JOIN_PAIR}`);
       } else {
-        lines.push(`        ${u.name}.${vn} -> "{\\"tag\\":\${_jsonStr(${JSON.stringify(v.name)})}}"`);
+        lines.push(`        ${u.name}.${vn} -> "{\\"tag\\":\${_jsonStr(${kotlinStringLiteral(v.name)})}}"`);
       }
     }
     lines.push(
@@ -400,10 +418,10 @@ export function emitKotlinModule(ir: ModuleIR): {
     for (const v of u.variants) {
       const vn = toNativePascal(v.name);
       if (v.fields.length) {
-        const args = v.fields.map((f) => `${ktIdent(f.name)} = ${ktDecodeExpr(f.type, `obj[${JSON.stringify(f.name)}]`)}`).join(", ");
-        lines.push(`            ${JSON.stringify(v.name)} -> ${u.name}.${vn}(${args})`);
+        const args = v.fields.map((f) => `${ktIdent(f.name)} = ${ktDecodeExpr(f.type, `obj[${kotlinStringLiteral(f.name)}]`)}`).join(", ");
+        lines.push(`            ${kotlinStringLiteral(v.name)} -> ${u.name}.${vn}(${args})`);
       } else {
-        lines.push(`            ${JSON.stringify(v.name)} -> ${u.name}.${vn}`);
+        lines.push(`            ${kotlinStringLiteral(v.name)} -> ${u.name}.${vn}`);
       }
     }
     lines.push("            else -> null", "        }", "    }", "");

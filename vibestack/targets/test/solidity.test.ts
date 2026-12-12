@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import type { Model } from "../../gen.ts";
-import { emitSolidityModule } from "../../gen/solidity.ts";
+import { emitSolidityModule, solidityStringLiteral } from "../../gen/solidity.ts";
 import type { Spec } from "../../parse.ts";
 import {
   checkWagmiAbiSync,
@@ -383,6 +383,13 @@ function runFoundryVaultTests(
 }
 
 describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
+  it("escapes spec string literals for Solidity, not as JSON", () => {
+    expect(solidityStringLiteral("café ☕")).toBe('unicode"café ☕"');
+    expect(solidityStringLiteral("a\bb\fc")).toBe('"a\\u0008b\\u000cc"');
+    expect(solidityStringLiteral('say "hi"')).toBe('"say \\"hi\\""');
+    expect(solidityStringLiteral("plain")).toBe('"plain"');
+  });
+
   it("emits I<Name>.sol and <Name>ConformanceBase.t.sol with bounded types, events, errors, snapshot, and citations", async () => {
     const { specs, models, model } = await compileSpecMd("vault", VAULT_SPEC_MD);
     const emitted = emitSolidityModule(model.ir);
