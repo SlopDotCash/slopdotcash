@@ -110,7 +110,8 @@ tab that has no pointer, and only until the first slot write records the
 import (`…:imported`); the legacy bytes are never deleted, because an old tab
 may still own them. When storage or Web Locks are unavailable the draft lives
 in that tab's memory only, starting from the legacy draft, and every save
-reports that it was not stored.
+reports that it was not stored. If opening a draft fails, returning to the
+page tries to open it again instead of reusing the failed attempt.
 
 ```quint
 pure def canObserveLegacy(s: SetupStore, legacyDraft: int): bool = legacyDraft > 0

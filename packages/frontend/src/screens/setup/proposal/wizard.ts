@@ -77,12 +77,16 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
       if (opened.store !== undefined) opened.store.update(refer);
       else {
         opening ??= runtime.runPromise(openProposalDraft());
-        void opening.then(async (saver) => {
-          const { payload } = await Effect.runPromise(saver.view());
-          if (opened.store !== undefined) return opened.store.update(refer);
-          opened.store = wizardStore(payload, search, saver);
-          for (const listener of opened.listeners) listener();
-        });
+        void opening
+          .then(async (saver) => {
+            const { payload } = await Effect.runPromise(saver.view());
+            if (opened.store !== undefined) return opened.store.update(refer);
+            opened.store = wizardStore(payload, search, saver);
+            for (const listener of opened.listeners) listener();
+          })
+          .catch(() => {
+            opening = undefined;
+          });
       }
       return () => opened.listeners.delete(notify);
     },
