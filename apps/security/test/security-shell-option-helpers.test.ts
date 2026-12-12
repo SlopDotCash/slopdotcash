@@ -119,4 +119,36 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
     assert.isFalse(hasGap("sh --version"));
     assert.isFalse(hasGap("bash --help"));
   });
+
+  it("resolves interpreter module and config forms instead of reading them as inline code", () => {
+    const files = [
+      { path: "package.json", text: "{}" },
+      { path: "helper.py", text: "print(1)\n" },
+      { path: "pkg/__init__.py", text: "print('init')\n" },
+      { path: "pkg/__main__.py", text: "print('main')\n" },
+      { path: "pkg/sub.py", text: "print('sub')\n" },
+      { path: "script.php", text: "<?php echo 1;\n" },
+      { path: "php.ini", text: "[PHP]\n" },
+      { path: "filter.pl", text: "print;\n" },
+    ];
+    const run = (command: string) => {
+      const result = localInstallHelpers(files, [{ path: "package.json#scripts.postinstall", text: command, directory: "" }]);
+      return { included: [...result.included].sort(), gaps: result.unacquired.length };
+    };
+    assert.deepStrictEqual(run("python3 -m helper"), { included: ["helper.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python -m pkg"), { included: ["pkg/__main__.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python3 -m pkg.sub"), { included: ["pkg/__init__.py", "pkg/sub.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python3 -u -m helper"), { included: ["helper.py"], gaps: 0 });
+    assert.deepStrictEqual(run("python3 -mhelper"), { included: ["helper.py"], gaps: 0 });
+    assert.deepStrictEqual(run("php -c php.ini script.php"), { included: ["script.php"], gaps: 0 });
+    assert.deepStrictEqual(run("php -f script.php"), { included: ["script.php"], gaps: 0 });
+    assert.deepStrictEqual(run("perl -p filter.pl"), { included: ["filter.pl"], gaps: 0 });
+    assert.deepStrictEqual(run("perl -n filter.pl"), { included: ["filter.pl"], gaps: 0 });
+    for (const inline of ["python3 -c 'print(1)'", "php -r 'echo 1;'", "php -l script.php", "perl -p -e 's/x/y/'", "node -e 'console.log(1)'", "ruby -e 'puts 1'"]) {
+      assert.deepStrictEqual({ command: inline, ...run(inline) }, { command: inline, included: [], gaps: 0 });
+    }
+    for (const gap of ["python3 -m pip install x", "python3 -m $MOD", "python3 -m", "node -m helper", "python3 -e 'x'", "php -c"]) {
+      assert.strictEqual(run(gap).gaps, 1, `${gap} must fail closed with an unacquired gap`);
+    }
+  });
 });
