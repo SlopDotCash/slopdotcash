@@ -299,9 +299,12 @@ export function resolveStage(options: ResolveStageOptions = {}): StageTarget {
     return { kind: "test", stage: `test_${user}_${worktree}`, user, worktree };
   }
   if (env.GITHUB_EVENT_NAME === "pull_request") {
-    const prRaw = env.PR_NUMBER ?? env.GITHUB_REF?.match(/^refs\/pull\/(\d+)\//)?.[1];
-    const pr = prRaw ? Number(prRaw) : NaN;
-    if (Number.isSafeInteger(pr) && pr > 0) {
+    const prFrom = (raw: string | undefined) => {
+      const pr = raw ? Number(raw) : NaN;
+      return Number.isSafeInteger(pr) && pr > 0 ? pr : undefined;
+    };
+    const pr = prFrom(env.PR_NUMBER) ?? prFrom(env.GITHUB_REF?.match(/^refs\/pull\/(\d+)\//)?.[1]);
+    if (pr !== undefined) {
       return { kind: "preview", stage: `pr-${pr}`, pr };
     }
   }
