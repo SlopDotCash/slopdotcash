@@ -51,3 +51,12 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites noclobber redirects", () => {
+  it("counts >|file as a write, like >file", () => {
+    expect(shellWrites("echo x >| gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x >|gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x 2>| gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x > | cat", "/repo")).toEqual([]);
+  });
+});
