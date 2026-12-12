@@ -17,7 +17,8 @@ import type { Mode } from "../../gen/fees__runtime.effect.vibe"
 import { gasLimitFor, productionCeilings, withinNativeCeilings } from "../../gen/fees__submissionFeeSends.effect.vibe"
 import { wholeBig } from "../evm/abi.ts"
 import { transactionId } from "../submissionFee/abi.ts"
-import { type HumanCheckResolverKey, depositRecordOf, depositsCalldata, humanCheckResolverKey, resolveCalldata } from "./abi.ts"
+import { depositRecordOf, depositsCalldata, resolveCalldata } from "../humanChecks/abi.ts"
+import { type HumanCheckResolverKey, humanCheckResolverKey } from "./humanCheckResolverKey.ts"
 
 export interface HumanCheckResolverVars {
   readonly SLOP_ENVIRONMENT?: string

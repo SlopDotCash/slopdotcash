@@ -7,7 +7,7 @@ import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { type Anvil, anvil, artifact, deploy, forgeBuild } from "@repo/platform/testing/chains"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { type HumanCheckResolverVars, resolutionPass } from "../src/humanChecks/resolve.vibe"
+import { type HumanCheckResolverVars, resolutionPass } from "../src/signer/humanCheckResolver.vibe"
 
 const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pathname
 const fee = 20_000_000n
