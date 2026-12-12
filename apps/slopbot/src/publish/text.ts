@@ -16,13 +16,31 @@ export function wwwDotAt(text: string, i: number): boolean {
 
 /** @throws {never} */
 //@ pure
+export function hashAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return text.charCodeAt(i) === 35 && i + 1 < text.length &&
+    text.charCodeAt(i + 1) >= 48 && text.charCodeAt(i + 1) <= 57;
+}
+
+/** @throws {never} */
+//@ pure
+export function ghHyphenAt(text: string, i: number): boolean {
+  //@ requires 0 <= i && i < text.length
+  return text.charCodeAt(i) === 45 && i >= 2 &&
+    (text.charCodeAt(i - 2) === 71 || text.charCodeAt(i - 2) === 103) &&
+    (text.charCodeAt(i - 1) === 72 || text.charCodeAt(i - 1) === 104) &&
+    i + 1 < text.length && text.charCodeAt(i + 1) >= 48 && text.charCodeAt(i + 1) <= 57;
+}
+
+/** @throws {never} */
+//@ pure
 export function unsafeAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
   return text.charCodeAt(i) === 60 ||
     (text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58)) ||
     (text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47) ||
     (text.charCodeAt(i) === 64 && i + 1 < text.length && text.charCodeAt(i + 1) !== 8203) ||
-    wwwDotAt(text, i);
+    wwwDotAt(text, i) || hashAt(text, i) || ghHyphenAt(text, i);
 }
 
 /** @throws {never} */
@@ -48,6 +66,8 @@ export function piece(text: string, i: number): string {
     : text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58) ? "] "
     : text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47 ? ":" + zeroWidthSpace
     : wwwDotAt(text, i) ? zeroWidthSpace + "."
+    : hashAt(text, i) ? "#" + zeroWidthSpace
+    : ghHyphenAt(text, i) ? "-" + zeroWidthSpace
     : text.slice(i, i + 1);
 }
 

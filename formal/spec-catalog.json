@@ -41569,7 +41569,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "76ea68d18307562371b56555e8e2de53f4dfdaf31f65a916c1a144dd12f8c5f8",
+      "sha256": "d4683bcb3775413f842e45700ace7f58e6a12948023d5af986973a438df8dd85",
       "module": "slopbot__review",
       "stories": [
         {

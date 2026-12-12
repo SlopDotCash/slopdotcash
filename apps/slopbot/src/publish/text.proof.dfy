@@ -42,8 +42,9 @@ lemma PrefixUnsafe(s: string, m: int, k: int)
 
 lemma ShiftUnsafe(p: string, r: string, j: int)
   requires 0 <= j < |r|
-  ensures unsafeAt(p + r, |p| + j) ==> unsafeAt(r, j) || wwwDotAt(p + r, |p| + j)
+  ensures unsafeAt(p + r, |p| + j) ==> unsafeAt(r, j) || wwwDotAt(p + r, |p| + j) || ghHyphenAt(p + r, |p| + j)
   ensures 3 <= j ==> (wwwDotAt(p + r, |p| + j) <==> wwwDotAt(r, j))
+  ensures 2 <= j ==> (ghHyphenAt(p + r, |p| + j) <==> ghHyphenAt(r, j))
 {
   var s := p + r;
   assert |s| == |p| + |r|;
@@ -63,10 +64,12 @@ lemma PieceFacts(t: string, i: int)
   ensures (t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 93 && (piece(t, i)[1] as int) == 32
   ensures (t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47 ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 58 && (piece(t, i)[1] as int) == 8203
   ensures wwwDotAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 8203 && (piece(t, i)[1] as int) == 46
+  ensures hashAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 35 && (piece(t, i)[1] as int) == 8203
+  ensures ghHyphenAt(t, i) ==> |piece(t, i)| == 2 && (piece(t, i)[0] as int) == 45 && (piece(t, i)[1] as int) == 8203
   ensures (t[i] as int) != 64 && (t[i] as int) != 60
     && !((t[i] as int) == 93 && i + 1 < |t| && ((t[i + 1] as int) == 40 || (t[i + 1] as int) == 58))
     && !((t[i] as int) == 58 && i + 2 < |t| && (t[i + 1] as int) == 47 && (t[i + 2] as int) == 47)
-    && !wwwDotAt(t, i)
+    && !wwwDotAt(t, i) && !hashAt(t, i) && !ghHyphenAt(t, i)
     ==> |piece(t, i)| == 1 && (piece(t, i)[0] as int) == (t[i] as int)
 {
   ZeroWidthSpaceIs();
@@ -90,6 +93,12 @@ lemma PieceFacts(t: string, i: int)
   } else if wwwDotAt(t, i) {
     assert piece(t, i) == zeroWidthSpace + ".";
     assert ("."[0] as int) == 46;
+  } else if hashAt(t, i) {
+    assert piece(t, i) == "#" + zeroWidthSpace;
+    assert ("#"[0] as int) == 35;
+  } else if ghHyphenAt(t, i) {
+    assert piece(t, i) == "-" + zeroWidthSpace;
+    assert ("-"[0] as int) == 45;
   } else {
     assert piece(t, i) == t[i..(i + 1)];
   }
@@ -166,6 +175,82 @@ lemma JoinNoWwwDot(t: string, i: int, r: string)
   }
 }
 
+lemma RunFactsGh(t: string, i: int)
+  requires 0 <= i <= |t|
+  ensures |neutralizedFrom(t, i)| > 0 && (neutralizedFrom(t, i)[0] as int) >= 48 && (neutralizedFrom(t, i)[0] as int) <= 57
+    ==> i < |t| && (t[i] as int) >= 48 && (t[i] as int) <= 57
+  ensures |neutralizedFrom(t, i)| > 1 && (neutralizedFrom(t, i)[0] as int) == 45
+    && (neutralizedFrom(t, i)[1] as int) >= 48 && (neutralizedFrom(t, i)[1] as int) <= 57
+    ==> i + 1 < |t| && (t[i] as int) == 45 && (t[i + 1] as int) >= 48 && (t[i + 1] as int) <= 57 && !ghHyphenAt(t, i)
+  ensures |neutralizedFrom(t, i)| > 2
+    && ((neutralizedFrom(t, i)[0] as int) == 72 || (neutralizedFrom(t, i)[0] as int) == 104)
+    && (neutralizedFrom(t, i)[1] as int) == 45
+    && (neutralizedFrom(t, i)[2] as int) >= 48 && (neutralizedFrom(t, i)[2] as int) <= 57
+    ==> i + 2 < |t| && ((t[i] as int) == 72 || (t[i] as int) == 104) && (t[i + 1] as int) == 45 && (t[i + 2] as int) >= 48 && (t[i + 2] as int) <= 57 && !ghHyphenAt(t, i + 1)
+  ensures |neutralizedFrom(t, i)| > 3
+    && ((neutralizedFrom(t, i)[0] as int) == 71 || (neutralizedFrom(t, i)[0] as int) == 103)
+    && ((neutralizedFrom(t, i)[1] as int) == 72 || (neutralizedFrom(t, i)[1] as int) == 104)
+    && (neutralizedFrom(t, i)[2] as int) == 45
+    && (neutralizedFrom(t, i)[3] as int) >= 48 && (neutralizedFrom(t, i)[3] as int) <= 57
+    ==> i + 3 < |t| && ((t[i] as int) == 71 || (t[i] as int) == 103) && ((t[i + 1] as int) == 72 || (t[i + 1] as int) == 104) && (t[i + 2] as int) == 45 && (t[i + 3] as int) >= 48 && (t[i + 3] as int) <= 57 && !ghHyphenAt(t, i + 2)
+  ensures |neutralizedFrom(t, i)| > 3 ==> !ghHyphenAt(neutralizedFrom(t, i), 2)
+  decreases |t| - i
+{
+  if i < |t| {
+    RunFactsGh(t, i + 1);
+    PieceFacts(t, i);
+    ZeroWidthSpaceIs();
+    var p := piece(t, i);
+    var r := neutralizedFrom(t, i + 1);
+    var n := neutralizedFrom(t, i);
+    assert n == p + r;
+    assert |n| == |p| + |r|;
+    assert n[0] == p[0];
+    if |p| == 1 {
+      if |r| > 0 {
+        assert n[1] == r[0];
+      }
+      if |r| > 1 {
+        assert n[2] == r[1];
+      }
+      if |r| > 2 {
+        assert n[3] == r[2];
+      }
+      if |n| > 3 && ghHyphenAt(n, 2) {
+        assert (t[i] as int) == 71 || (t[i] as int) == 103;
+        assert ghHyphenAt(t, i + 2);
+      }
+    }
+  }
+}
+
+lemma JoinNoGhHyphen(t: string, i: int, r: string)
+  requires 0 <= i < |t|
+  requires r == neutralizedFrom(t, i + 1)
+  requires forall k: int :: 0 <= k < |r| ==> !unsafeAt(r, k)
+  ensures forall k: int :: 0 <= k < |neutralizedFrom(t, i)| ==> !ghHyphenAt(neutralizedFrom(t, i), k)
+{
+  PieceFacts(t, i);
+  ZeroWidthSpaceIs();
+  RunFactsGh(t, i);
+  var p := piece(t, i);
+  var n := neutralizedFrom(t, i);
+  assert n == p + r;
+  assert |n| == |p| + |r|;
+  forall k: int | 0 <= k < |n|
+    ensures !ghHyphenAt(n, k)
+  {
+    if ghHyphenAt(n, k) && k != 2 {
+      if k - 2 >= |p| {
+        ShiftUnsafe(p, r, k - |p|);
+        assert !unsafeAt(r, k - |p|);
+      } else {
+        assert n[k - 2] == p[k - 2];
+      }
+    }
+  }
+}
+
 lemma NeutralizedFromFacts(t: string, i: int)
   requires 0 <= i <= |t|
   ensures i == |t| ==> |neutralizedFrom(t, i)| == 0
@@ -186,6 +271,7 @@ lemma NeutralizedFromFacts(t: string, i: int)
     var p := piece(t, i);
     var r := neutralizedFrom(t, i + 1);
     JoinNoWwwDot(t, i, r);
+    JoinNoGhHyphen(t, i, r);
     var n := neutralizedFrom(t, i);
     assert n == p + r;
     assert |n| == |p| + |r|;
@@ -205,6 +291,11 @@ lemma NeutralizedFromFacts(t: string, i: int)
         }
         if |p| == 1 {
           assert k == 0;
+          if c == 35 && |n| > 1 {
+            assert i + 1 < |t|;
+            assert n[1] == r[0];
+            assert (t[i + 1] as int) < 48 || (t[i + 1] as int) > 57;
+          }
           if c == 93 && |n| > 1 {
             assert i + 1 < |t|;
             assert n[1] == r[0];
