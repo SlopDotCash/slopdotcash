@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { SOLANA_SUBMISSION_FEE_PROGRAM_ID, submissionSettlement } from "../src/submissionFee/solanaProgram.ts";
 
-const citation = 'spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract\'s finalized events"';
+const citation = `spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events"`;
 const programId = SOLANA_SUBMISSION_FEE_PROGRAM_ID ?? "";
 const deposit = "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY";
 const child = { programIdIndex: 0, accounts: [], data: "1", stackHeight: 2 };
