@@ -218,7 +218,10 @@ export function segments(command: string, cwd: string): Segment[] {
         while (command[at] === " " || command[at] === "\t") at++;
         let end = at;
         if (command[end] === "-") end++;
-        else while (/\d/.test(command[end] ?? "")) end++;
+        else {
+          while (/\d/.test(command[end] ?? "")) end++;
+          if (end > at && command[end] === "-") end++;
+        }
         if (end > at && /[\s;|&)]/.test(command[end] ?? " ")) { i = end - 1; continue; }
         i++;
       }

@@ -15,6 +15,10 @@ describe("shellWrites", () => {
     expect(shellWrites("echo x >&2", "/repo")).toEqual([]);
     expect(shellWrites("echo x >& 2", "/repo")).toEqual([]);
     expect(shellWrites("echo x >&-", "/repo")).toEqual([]);
+    expect(shellWrites("echo x >&2-", "/repo")).toEqual([]);
+    expect(shellWrites("echo x >& 2-", "/repo")).toEqual([]);
+    expect(shellWrites("echo x 1>&2-", "/repo")).toEqual([]);
+    expect(shellWrites("echo x >&2-foo", "/repo")).toEqual(["/repo/2-foo"]);
   });
 
   it("resolves writes after cd options in the directory cd names", () => {
