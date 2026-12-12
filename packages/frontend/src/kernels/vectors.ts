@@ -7,11 +7,11 @@ function tagged(value: unknown): unknown {
   if (value === undefined) return { $undefined: true };
   if (typeof value === "number" && !Number.isFinite(value)) return { $number: String(value) };
   if (Object.is(value, -0)) return { $number: "-0" };
-  if (value instanceof Date) return { $date: value.toISOString() };
+  if (value instanceof Date) return { $date: Number.isNaN(value.getTime()) ? "invalid" : value.toISOString() };
   if (value instanceof Map) return { $map: [...value].map(([key, entry]) => [tagged(key), tagged(entry)]) };
   if (value instanceof Set) return { $set: [...value].map(tagged) };
   if (Array.isArray(value)) return value.map(tagged);
-  if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry)]));
+  if (value !== null && typeof value === "object") return { $object: Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, tagged(entry)])) };
   return value;
 }
 
