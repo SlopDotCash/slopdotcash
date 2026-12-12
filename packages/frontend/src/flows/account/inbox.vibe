@@ -303,15 +303,16 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     }
     const { before, expected, token } = claimed
     const mine = try begin()
-    const queued = opened.filter((key) => !keys.includes(key))
-    const marked = [...keys, ...queued].slice(0, maxNotificationMark)
-    opened = queued.filter((key) => !marked.includes(key))
     const work = effect {
-      if (!(try written(mine, expected, before, marking(marked), inboxMessages.markFailed))) {
-        if (current(mine)) opened = [...new Set([...queued, ...opened])].slice(0, maxNotificationMark)
-        return false
+      let batch = [...new Set([...keys, ...opened])].slice(0, maxNotificationMark)
+      for (opened = opened.filter((key) => !batch.includes(key)); batch.length > 0; [batch, opened] = [opened, []]) {
+        if (!(try written(mine, expected, before, marking(batch), inboxMessages.markFailed))) {
+          if (current(mine)) opened = [...new Set([...batch.filter((key) => !keys.includes(key)), ...opened])].slice(0, maxNotificationMark)
+          return false
+        }
+        if (!(try stillMine(mine, expected))) return false
       }
-      return try stillMine(mine, expected)
+      return true
     }
     return try Effect.ensuring(work, settle(token))
   }
