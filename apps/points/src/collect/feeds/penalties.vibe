@@ -1,5 +1,5 @@
 // spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"
-import type { PenaltyHistoryRecord } from "../../client/snapshot/schema.vibe"
+import { type PenaltyHistoryRecord, publishedPenaltyDebitThirds } from "../../client/snapshot/schema.vibe"
 import { type Penalties, type PenaltyRow, type ReversalReason, decodeState } from "../../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../../gen/points__periods.effect.vibe"
 import { type Category, moderatorReview } from "../../../gen/slopbot__categories.effect.vibe"
@@ -89,9 +89,7 @@ function recordValid(row: PenaltyHistoryRecord, projectIds: ReadonlyArray<string
   return projectIds.includes(row.projectId)
     && /^[A-Za-z0-9_=-]{1,100}$/u.test(row.itemNodeId)
     && /^[1-9][0-9]*$/u.test(row.authorGithubId)
-    && Object.hasOwn(categories, row.category)
-    && /^slopbot-penalties-v[1-9][0-9]*$/u.test(row.tableVersion)
-    && Number.isSafeInteger(row.debitThirds) && row.debitThirds >= 1 && Number.isSafeInteger(row.debitThirds * 10)
+    && publishedPenaltyDebitThirds(row.category, row.tableVersion) === row.debitThirds
     && canonicalInstant(row.recordedAt) && row.period === row.recordedAt.slice(0, 7)
     && (through === undefined || row.recordedAt <= through)
     && reversed
@@ -100,6 +98,7 @@ function recordValid(row: PenaltyHistoryRecord, projectIds: ReadonlyArray<string
 export effect function assertPenaltyHistory(records: ReadonlyArray<PenaltyHistoryRecord>, projectIds: ReadonlyArray<string>, through?: string) {
   const seen = new Set<string>()
   for (const row of records) {
+    if (publishedPenaltyDebitThirds(row.category, row.tableVersion) !== row.debitThirds) try refuse("Penalty history breaks the published penalty table")
     if (!recordValid(row, projectIds, through)) try refuse(recordRefused)
     const key = `${row.projectId}\u0000${row.itemNodeId}`
     if (seen.has(key)) try refuse("Penalty history repeats a pull request")

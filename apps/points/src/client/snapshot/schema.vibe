@@ -1,4 +1,5 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/slopbot/categories.md, "Debits are whole Points fixed by the table version in force when the debit is recorded"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"
+import { type Category, debitFor, knownTableVersion } from "../../../gen/slopbot__categories.effect.vibe"
 
 export const schemaVersion = "6"
 export const ruleVersion = "slop-score-v2"
@@ -36,6 +37,29 @@ export const reviewExclusionReasons = [
 export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missing", "incomplete", "stale", "unresolved", "assessed", "reverted", "revert"] as const
 export const externalPlatforms = ["discord", "web", "x", "youtube"] as const
 export const pullRequestOutcomeStates = ["open", "merged", "closed"] as const
+
+const penaltyCategories: Readonly<Record<string, Category>> = {
+  none: "NoFinding",
+  spam: "Spam",
+  scam: "Scam",
+  empty: "EmptyItem",
+  duplicate: "Duplicate",
+  out_of_scope: "OutOfScope",
+  busywork: "Busywork",
+  missing_evidence: "MissingEvidence",
+  gaming: "Gaming",
+  low_quality: "LowQuality",
+}
+
+export function publishedPenaltyDebitThirds(category: string, tableVersion: string): number | undefined {
+  const version = /^slopbot-penalties-v([1-9][0-9]*)$/u.exec(tableVersion)
+  if (version === null || !Object.hasOwn(penaltyCategories, category)) return undefined
+  const parsed = Number(version[1])
+  const found = penaltyCategories[category]
+  if (!knownTableVersion(parsed) || found === undefined) return undefined
+  const debit = debitFor(parsed, found)
+  return debit > 0 ? debit / 10 : undefined
+}
 
 export schema GitHubActor { readonly id: string; readonly login: string; readonly avatarUrl: string; readonly url: string; readonly kind: string }
 

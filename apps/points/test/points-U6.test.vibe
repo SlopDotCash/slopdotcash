@@ -142,11 +142,11 @@ it.live('Published penalty history is read once per PR and only within the publi
       ],
       skipping: "FeedRefused: Penalty feed cursor skips records",
       drifted: "FeedRefused: Penalty history breaks the published penalty table",
-      driftedState: "FeedRefused: Invalid penalty history record",
+      driftedState: "FeedRefused: Penalty history breaks the published penalty table",
       legacy: [["PR_kwA"], null],
       legacyHistory: "FeedRefused: Penalty feed page has invalid identity or pagination",
-      proto: "FeedRefused: Invalid penalty history record",
-      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("legacy", ""), penaltiesUrl("proto", "")],
+      proto: "FeedRefused: Penalty history breaks the published penalty table",
+      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("proto", "")],
       unexpected: [],
     })
   }

@@ -512,7 +512,7 @@ it.live(`A verified empty legacy closure earns nothing in the merged replay and 
       withEmptyClosure(collection, pull, { ...decision, assessment: { ...decision.assessment, reviews: [review] } }),
       withEmptyClosure(collection, { ...pull, reviews: [review] }, decision),
       withEmptyClosure(collection, pull, decision, { joint: [{ sourceId: closedPull, decision: { status: "unresolved", sourceUnavailable: true, history: [], throughSequence: 1, latestDigest: "c".repeat(64) } }] }),
-      withEmptyClosure(collection, pull, decision, { penalties: [{ itemNodeId: closedPull, authorGithubId: String(githubUserIdFromNodeId(author.id)), category: "spam", tableVersion: "slopbot-penalties-v1", debitThirds: 1, period: binding.occurredAt.slice(0, 7), recordedAt: binding.occurredAt }] }),
+      withEmptyClosure(collection, pull, decision, { penalties: [{ itemNodeId: closedPull, authorGithubId: String(githubUserIdFromNodeId(author.id)), category: "spam", tableVersion: "slopbot-penalties-v1", debitThirds: 3, period: binding.occurredAt.slice(0, 7), recordedAt: binding.occurredAt }] }),
     ]
     const outcomes: Array<unknown> = []
     for (const input of changed) {
