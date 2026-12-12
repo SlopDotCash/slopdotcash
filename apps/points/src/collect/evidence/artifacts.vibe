@@ -544,7 +544,10 @@ function unavailableMessage(unavailable: ReadonlyArray<UnavailableEvidenceArtifa
 
 function artifactIdentity(url: string) {
   const parsed = URL.parse(url)
-  return parsed === null ? undefined : `${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}`
+  if (parsed === null) return undefined
+  const segments = parsed.pathname.toLowerCase().split("/")
+  if (segments.length === 6 && segments[3] === "assets") segments[4] = (segments[4] ?? "").replace(/^0+(?=\d)/u, "")
+  return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${segments.join("/")}`
 }
 
 function pullRequestRanks(pullRequests: ReadonlyArray<PullRequestRecord>) {

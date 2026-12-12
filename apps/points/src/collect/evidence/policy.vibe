@@ -85,13 +85,29 @@ function urlReferences(text: string): ReadonlyArray<Reference> {
   return references
 }
 
+function artifactIdentity(url: URL): string {
+  if (url.hostname.toLowerCase() !== "github.com") return `${url.origin}${url.pathname}`
+  const segments = url.pathname.split("/")
+  const [, owner, repo, section, ...rest] = segments
+  if (owner?.toLowerCase() === "user-attachments") return `${url.origin}${url.pathname.toLowerCase()}`
+  if (owner === undefined || repo === undefined || section === undefined) return `${url.origin}${url.pathname}`
+  const repository = `${owner.toLowerCase()}/${repo.toLowerCase()}`
+  if (section.toLowerCase() === "assets" && rest.length === 2) {
+    return `${url.origin}/${repository}/assets/${(rest[0] ?? "").replace(/^0+(?=\d)/u, "")}/${(rest[1] ?? "").toLowerCase()}`
+  }
+  if (section.toLowerCase() === "releases" && rest[0]?.toLowerCase() === "download") {
+    return `${url.origin}/${repository}/releases/download/${rest.slice(1).join("/")}`
+  }
+  return `${url.origin}${url.pathname}`
+}
+
 function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedArtifact | undefined {
   const url = URL.parse(reference.url)
   if (url === null || url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "" || url.hash !== "") return undefined
   const hostname = url.hostname.toLowerCase()
   const extension = extensionFromPath(url.pathname)
   if (extension === undefined || extension === ".zip") return undefined
-  const base = { url: url.href, presentation: reference.presentation, identity: `${url.origin}${url.pathname}`, extension }
+  const base = { url: url.href, presentation: reference.presentation, identity: artifactIdentity(url), extension }
   if (hostname === "github.com") {
     if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, kind: "opaque-upload" }
     if (paths.releaseAsset?.test(url.pathname) === true) return { ...base, kind: "release-upload" }
