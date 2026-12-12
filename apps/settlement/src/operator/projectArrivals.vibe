@@ -1,0 +1,23 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"
+import { rows, sql } from "@repo/platform/d1"
+import { answered, json } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { projectArrivalsRoute } from "../client/operator.vibe"
+import { ReservedAwardFeedAccess } from "./reservedAwards.vibe"
+
+schema ArrivalRow {
+  readonly project_id: string
+  readonly source: string
+  readonly recorded_at: string
+}
+
+effect function answer() {
+  const request = try HttpServerRequest.HttpServerRequest
+  if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404, { "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" })
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" })
+  const found = try rows(ArrivalRow, sql`SELECT project_id, source, recorded_at FROM project_arrivals ORDER BY recorded_at DESC LIMIT 500`)
+  const encoded = try orDie(Schema.encodeUnknownEffect(projectArrivalsRoute.answer)({ arrivals: found.map((row) => ({ projectId: row.project_id, source: row.source, recordedAt: row.recorded_at })) }))
+  return json(encoded, 200, { "cache-control": cacheControl(projectArrivalsRoute.cache) })
+}
+
+export const ProjectArrivalRoutes = HttpRouter.add("*", projectArrivalsRoute.path, answered(answer()))
