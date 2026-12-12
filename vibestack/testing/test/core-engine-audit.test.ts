@@ -575,3 +575,19 @@ describe("parse, prove, review, and units fixes", () => {
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
   });
 });
+
+describe("review defines generic sum types", () => {
+  it("counts the variants of a generic sum type as names its rule defines", () => {
+    const rule = {
+      key: "r2",
+      prose: "",
+      code: "type Option[a] =\n  | Some(a)\n  | None",
+      defs: ["Option"],
+      line: 1,
+    } as any;
+    const defined = defines(rule);
+    expect(defined).toContain("Option");
+    expect(defined).toContain("Some");
+    expect(defined).toContain("None");
+  });
+});
