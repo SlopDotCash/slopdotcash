@@ -71,6 +71,7 @@ const webp = 1464156752;
 const vp8x = 1448097880;
 const vp8l = 1448097868;
 const vp8 = 1448097824;
+const anmf = 1095650630;
 const ftyp = 1718909296;
 const moov = 1836019574;
 const mdat = 1835295092;
