@@ -16965,7 +16965,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "e653bd5ca32edca124e193eb6cc212c9da910df80cab760424dc23427c58d2ab",
+      "sha256": "ba18428ddf4e4a3a3cf213efe135c746b678944ccab9c1fb925fcf330a2ab01e",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -17136,7 +17136,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 404,
+          "line": 408,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"

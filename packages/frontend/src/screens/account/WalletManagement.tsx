@@ -159,7 +159,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
             <p className="flex items-start gap-2">
               <Eye aria-hidden className="mt-0.5 size-4 shrink-0" />
               <span>
-                <strong>Your GitHub identity and this address become public and permanent.</strong> The earlier address stays public.
+                <strong>Your GitHub identity and this address become public and permanent.</strong> The earlier address stays public. Your payout message and signature may become public on-chain.
               </span>
             </p>
             <div className="flex flex-wrap gap-2">
@@ -228,7 +228,7 @@ export function WalletManagement({ panel, offers, signInHref, onReload, onConnec
             <DialogTitle>
               Connect {picking.article} {familyLabels[picking.id]} wallet
             </DialogTitle>
-            <p className="text-sm text-muted-foreground">Each network you sign for can use this wallet for automatic payouts across projects. Your signed message may be published on-chain. Signing moves no funds.</p>
+            <p className="text-sm text-muted-foreground">On each network you approve, participating projects can pay this wallet automatically. Your payout message and signature may become public on-chain. Signing moves no funds.</p>
             <WalletChooser
               legend="Wallets in this browser"
               family={picking.id}

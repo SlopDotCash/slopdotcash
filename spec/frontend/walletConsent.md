@@ -372,8 +372,12 @@ pure def lawFirstWalletClaims(awardChain: W::WalletChain, wallets: List[Claimabl
 
 ### A claim signs the binding only for the address confirmed on the award's network
 
-The automatic protocol discloses that the signed payout message becomes
-public on chain. After registration the claim rechecks the signed-in
+Before asking for a new payout authorization, the account picker, address
+replacement and award claim explain that the signed message and signature
+can become public on chain. This includes claims on older vaults because
+they can register a wallet for use by other projects on each signed network.
+The older vault still needs its own separate signature.
+After registration the claim rechecks the signed-in
 actor, chain and confirmed address, then returns to Payouts without
 requesting a project signature. This does not mark an award paid. A
 changed account, replacement or network mismatch fails the same checks

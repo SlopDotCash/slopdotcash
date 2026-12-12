@@ -217,6 +217,7 @@ describe("Replace a payout wallet without losing the current", () => {
 
     await site.click(connect);
     await shown(named("button", "Connect Anvil Wallet", { within: picker })).toMatchObject({ visible: true });
+    await shown(picker).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     await site.press("Escape");
     await shown(picker).toMatchObject({ count: 0 });
     await expect.poll(() => site.focused()).toMatchObject({ name: "Connect EVM wallet" });
@@ -242,6 +243,7 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.click(change);
     await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
     await shown(question).toMatchObject({ focused: true });
+    await shown(evmCard).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     const signed = (await site.walletAsked()).filter((asked) => asked.method === "personal_sign").length;
     await site.click(named("button", "Keep saved"));
     await shown(question).toMatchObject({ count: 0 });
@@ -376,6 +378,8 @@ describe("Payout authorization", () => {
     const signClaim = named("button", "Sign with Anvil Wallet", { within: claimDialog });
     const claimer = (await site.walletAddresses()).evm ?? "";
     await site.click(claim);
+    await shown(claimDialog).toMatchObject({ text: expect.stringContaining("This vault also needs a separate signature. Your payout message and signature may become public on-chain.") as unknown });
+    expect(await possessions()).toBe(0);
     await site.walletFail("eth_signTypedData_v4");
     await site.click(signClaim);
     await shown(claimProblem).toMatchObject({ visible: true });
