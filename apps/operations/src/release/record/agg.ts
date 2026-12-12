@@ -269,15 +269,34 @@ export function aggregateLeaderboard(lbInput: unknown) {
     generatedAt: asString(lb.generatedAt),
     ruleVersion: asString(lb.ruleVersion),
     window: lb.window ?? null,
-    repositories: asArray(lb.repositories).map((entry) => {
-      const r = asRecord(entry) ?? {};
-      return {
-        id: asString(r.id),
-        displayName: asString(r.displayName),
-        url: asString(r.githubUrl),
-        projectId: asString(r.projectId),
-      };
-    }),
+    repositories: (() => {
+      const seen = new Set<string>();
+      const rows: Array<{ id: string; displayName: string; url: string; projectId: string }> = [];
+      for (const entry of asArray(lb.repositories)) {
+        const r = asRecord(entry);
+        if (r === null) continue;
+        const row = {
+          id: asString(r.id).trim(),
+          displayName: asString(r.displayName).trim(),
+          url: asString(r.githubUrl).trim(),
+          projectId: asString(r.projectId).trim(),
+        };
+        const key =
+          row.id !== ""
+            ? `id:${row.id.toLowerCase()}`
+            : row.url !== ""
+              ? `url:${row.url.toLowerCase().replace(/\/+$/u, "")}`
+              : row.projectId !== ""
+                ? `project:${row.projectId.toLowerCase()}`
+                : row.displayName !== ""
+                  ? `name:${row.displayName.toLowerCase()}`
+                  : null;
+        if (key === null || seen.has(key)) continue;
+        seen.add(key);
+        rows.push(row);
+      }
+      return rows;
+    })(),
     contributors: asArray(lb.leaders).length,
     outcomes: Object.values(cats).reduce((sum, x) => sum + x, 0),
     mergedPullRequests: cats["merged-pull-request"] ?? 0,
