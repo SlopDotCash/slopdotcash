@@ -1,22 +1,27 @@
 import { expect, it } from "vitest";
-import { backlogFigures } from "../src/projects/backlogRule.ts";
+import { backlogFigures, backlogState } from "../src/projects/backlogRule.ts";
 
 const nowMs = Date.parse("2026-12-12T00:00:00.000Z");
+const project = { status: "active", reward: { kind: "monthly-pool", monthlyCapMinor: "100000" } };
 
-it(`a future-dated or non-instant read decides nothing (spec/backend/backlogRule.md, "No recent read decides nothing, and nothing leaves rotation before 1 December 2026")`, () => {
-  expect(backlogFigures([{ observedAt: "2026-12-13T00:00:00.000Z", waitingOutside: 60, lastMergedAt: null }], nowMs)).toBeNull();
+it(`a read whose time is not an exact instant counts nothing (spec/backend/backlogRule.md, "Fifty or more waiting pull requests take a project out of rotation")`, () => {
   expect(backlogFigures([{ observedAt: "Dec 12 2026", waitingOutside: 60, lastMergedAt: null }], nowMs)).toBeNull();
+  const state = backlogState(project, [{ observedAt: "2026-12-12T00:00:00.000Z", waitingOutside: 60, lastMergedAt: null }], nowMs);
+  expect(state.reason).toBe("backlog");
 });
 
-it(`a current read counts and a future last-merge time is ignored (spec/backend/backlogRule.md, "No recent read decides nothing, and nothing leaves rotation before 1 December 2026")`, () => {
-  const figures = backlogFigures(
-    [{ observedAt: "2026-12-12T00:00:00.000Z", waitingOutside: 60, lastMergedAt: "2027-01-01T00:00:00.000Z" }],
+it(`a merge seconds ahead of the clock clears dormancy (spec/backend/backlogRule.md, "Work waiting with no merge in fourteen days is dormant")`, () => {
+  const state = backlogState(
+    project,
+    [{ observedAt: "2026-12-12T00:00:05.000Z", waitingOutside: 3, lastMergedAt: "2026-12-12T00:00:05.000Z" }],
     nowMs,
   );
-  expect(figures).toEqual({ waiting: 60, lastMergedAt: null });
-  const merged = backlogFigures(
-    [{ observedAt: "2026-12-11T00:00:00.000Z", waitingOutside: 3, lastMergedAt: "2026-12-10T00:00:00.000Z" }],
+  expect(state.figures).toEqual({ waiting: 3, lastMergedAt: "2026-12-12T00:00:05.000Z" });
+  expect(state.reason).toBeNull();
+  const stale = backlogState(
+    project,
+    [{ observedAt: "2026-12-11T00:00:00.000Z", waitingOutside: 3, lastMergedAt: "2026-11-01T00:00:00.000Z" }],
     nowMs,
   );
-  expect(merged).toEqual({ waiting: 3, lastMergedAt: "2026-12-10T00:00:00.000Z" });
+  expect(stale.reason).toBe("dormant");
 });
