@@ -1534,44 +1534,57 @@ function lintSolidityOwner(ownerDir: string): PolyglotLintResult {
       }
     }
 
-    for (let i = 0; i < codeLines.length; i += 1) {
-      const lineNo = i + 1;
-      const line = codeLines[i]!;
-      if (/\btx\s*\.\s*origin\b/.test(line)) {
-        issues.push({
-          rule: "solidity/tx-origin",
-          file: rel,
-          line: lineNo,
-          message: "tx.origin is forbidden in src/; authenticate via msg.sender",
-        });
+    const code = codeLines.join("\n");
+    const lineStarts = [0];
+    for (let i = 0; i < code.length; i += 1) {
+      if (code[i] === "\n") lineStarts.push(i + 1);
+    }
+    const lineOf = (index: number): number => {
+      let line = 1;
+      while (line < lineStarts.length && lineStarts[line]! <= index) line += 1;
+      return line;
+    };
+    const report = (rule: string, index: number, message: string) => {
+      issues.push({ rule, file: rel, line: lineOf(index), message });
+    };
+    for (const match of code.matchAll(/\btx\s*\.\s*origin\b/g)) {
+      report("solidity/tx-origin", match.index, "tx.origin is forbidden in src/; authenticate via msg.sender");
+    }
+    for (const match of code.matchAll(/\bselfdestruct\s*\(/g)) {
+      report("solidity/selfdestruct", match.index, "selfdestruct is forbidden in src/");
+    }
+    for (const match of code.matchAll(/\bsuicide\s*\(/g)) {
+      report("solidity/suicide", match.index, "suicide is forbidden in src/");
+    }
+    const delegateIndexes = new Set<number>();
+    for (const match of code.matchAll(/\.\s*(?:delegatecall|callcode)\s*\(/g)) {
+      delegateIndexes.add(match.index + match[0].search(/delegatecall|callcode/));
+    }
+    for (const assembly of code.matchAll(/\bassembly\b/g)) {
+      const open = code.indexOf("{", assembly.index);
+      if (open < 0) continue;
+      let depth = 0;
+      let close = code.length;
+      for (let i = open; i < code.length; i += 1) {
+        if (code[i] === "{") depth += 1;
+        else if (code[i] === "}" && --depth === 0) { close = i; break; }
       }
-      if (/\bselfdestruct\s*\(/.test(line)) {
-        issues.push({
-          rule: "solidity/selfdestruct",
-          file: rel,
-          line: lineNo,
-          message: "selfdestruct is forbidden in src/",
-        });
+      const body = code.slice(open, close);
+      for (const match of body.matchAll(/\b(?:delegatecall|callcode)\s*\(/g)) {
+        if (body[match.index - 1] !== ".") delegateIndexes.add(open + match.index);
       }
-      if (/\bsuicide\s*\(/.test(line)) {
-        issues.push({
-          rule: "solidity/suicide",
-          file: rel,
-          line: lineNo,
-          message: "suicide is forbidden in src/",
-        });
-      }
-      if (/\.\s*delegatecall\s*\(/.test(line)) {
-        const hasAudit = [lineNo, lineNo - 1].some((ln) =>
-          (commentLines.get(ln) ?? []).some((c) => /@audit\b/.test(c)));
-        if (!hasAudit) {
-          issues.push({
-            rule: "solidity/delegatecall",
-            file: rel,
-            line: lineNo,
-            message: "delegatecall requires an explicit @audit annotation comment",
-          });
+      for (const match of body.matchAll(/\borigin\s*\(\s*\)/g)) {
+        if (body[match.index - 1] !== ".") {
+          report("solidity/tx-origin", open + match.index, "tx.origin is forbidden in src/; authenticate via msg.sender");
         }
+      }
+    }
+    for (const index of delegateIndexes) {
+      const lineNo = lineOf(index);
+      const hasAudit = [lineNo, lineNo - 1].some((ln) =>
+        (commentLines.get(ln) ?? []).some((c) => /@audit\b/.test(c)));
+      if (!hasAudit) {
+        report("solidity/delegatecall", index, "delegatecall requires an explicit @audit annotation comment");
       }
     }
   }

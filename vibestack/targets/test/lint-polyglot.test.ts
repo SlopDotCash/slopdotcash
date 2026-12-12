@@ -413,6 +413,53 @@ describe("lintPolyglotOwner (Solidity linter)", () => {
       "solidity/tx-origin",
     ]);
   });
+
+  it("catches Yul delegatecall/callcode and origin() and line-split forms while allowing @audit and same-named helpers", async () => {
+    const dir = makeProject("vs-lint-sol-yul-", {
+      "src/Vault.sol": [
+        "// SPDX-License-Identifier: MIT",
+        "pragma solidity ^0.8.28;",
+        "contract Vault {",
+        "    function yul(address target, bytes memory data) external {",
+        "        assembly {",
+        "            let ok := delegatecall(gas(), target, add(data, 32), mload(data), 0, 0)",
+        "            let ok2 := callcode(gas(), target, 0, add(data, 32), mload(data), 0, 0)",
+        "            let o := origin()",
+        "        }",
+        "    }",
+        "    function split(address target, bytes memory data) external {",
+        "        require(tx",
+        "            .origin == msg.sender);",
+        "        (bool ok, ) = target.delegatecall",
+        "            (data);",
+        "        selfdestruct",
+        "            (payable(msg.sender));",
+        "    }",
+        "    function yulOk(address target, bytes memory data) external {",
+        "        assembly {",
+        "            // @audit trusted immutable implementation",
+        "            let ok := delegatecall(gas(), target, add(data, 32), mload(data), 0, 0)",
+        "        }",
+        "    }",
+        "    function origin() internal pure returns (uint256) { return 1; }",
+        "    function delegatecall(bytes memory data) internal pure returns (bool) { return data.length > 0; }",
+        "    function helpers(bytes memory data) external pure returns (uint256) {",
+        "        return origin() + (delegatecall(data) ? 1 : 0);",
+        "    }",
+        "}",
+      ].join("\n"),
+    });
+    const res = await lintPolyglotOwner(dir, "solidity");
+    expect(res.ok).toBe(false);
+    expect(res.issues.map((i) => [i.line, i.rule])).toEqual([
+      [6, "solidity/delegatecall"],
+      [7, "solidity/delegatecall"],
+      [8, "solidity/tx-origin"],
+      [12, "solidity/tx-origin"],
+      [14, "solidity/delegatecall"],
+      [16, "solidity/selfdestruct"],
+    ]);
+  });
 });
 
 describe("checkPolyglotTestFiles (static test rules across Rust and Python)", () => {
