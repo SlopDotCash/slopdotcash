@@ -84,6 +84,10 @@ export function reviewReminder(notice: Pick<InboxNotice, "kind" | "eventKey">): 
 }
 
 /** @throws {never} */
+export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): string | null {
+  return notice.kind === "security_case" ? (/^security-case:[^:]+:(\d+)$/u.exec(notice.eventKey)?.[1] ?? null) : null;
+}
+
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
   return deliveryLabels[delivery];
 }

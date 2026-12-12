@@ -600,8 +600,8 @@ async function seedNotices(user: User, count: number) {
 const heldAt = (i: number) => new Date(Date.UTC(2026, 10, 2, 0, i)).toISOString();
 const heldKey = (i: number) => `payout-held:browser-${i}:${heldAt(i)}`;
 
-async function seedHeldPayouts(user: User, count: number) {
-  for (let i = 1; i <= count; i += 1) {
+async function seedHeldPayouts(user: User, last: number, first = 1) {
+  for (let i = first; i <= last; i += 1) {
     await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'payout_held',?,'/earnings',?,?)", heldKey(i), String(user.id), vaultKit, heldAt(i), heldAt(i));
   }
 }
@@ -691,7 +691,15 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(heldLink(1)).toMatchObject({ visible: true });
     expect(new URL(await site.where()).pathname).toBe("/inbox");
     expect(await readOf(heldKey(1))).toEqual([{ read: 0 }]);
+    await site.fail("POST", marks, 401, { error: "unauthenticated" });
+    await site.click(heldLink(1));
+    await shown(named("link", "Sign in with GitHub")).toMatchObject({ visible: true });
+    expect(new URL(await site.where()).pathname).toBe("/inbox");
+    expect(await readOf(heldKey(1))).toEqual([{ read: 0 }]);
     await site.unfail("POST", marks);
+    await site.open("/inbox");
+    await site.click(named("radio", "Money"));
+    await site.click(held);
 
     await site.click(named("radio", "Projects"));
     await shown(named("button", "Mark page read")).toMatchObject({ count: 0 });
@@ -728,17 +736,26 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(noticeRow("Paging 002")).toMatchObject({ count: 0 });
     await site.unfail("POST", marks);
 
+    await seedHeldPayouts(users.rae, 3, 3);
     await site.open("/inbox?points");
+    await site.click(named("button", "Payout held, 3 notices", { exact: false }));
+    await site.hold("POST", marks);
+    await site.click(heldLink(3));
     await site.open("/account", "other");
     await signOut(users.rae.login);
     await signIn(users.out.login, "/account", "other");
     await site.tab("main");
     await site.refocus();
+    await site.release("POST", marks);
     await shown(named("button", users.out.login, { exact: false })).toMatchObject({ visible: true });
     await shown({ text: "No notices yet", exact: true }).toMatchObject({ visible: true });
     await expect.poll(async () => (await searchOf()).has("points"), { timeout: journeyMs }).toBe(false);
     expect(await site.leaks("Paging 0")).toBe(false);
     expect(await site.leaks(users.rae.login)).toBe(false);
+    expect(new URL(await site.where()).pathname).toBe("/inbox");
+    await expect.poll(() => readOf(heldKey(3)), { timeout: journeyMs }).toEqual([{ read: 1 }]);
+    expect(new URL(await site.where()).pathname).toBe("/inbox");
+    expect(await site.leaks(heldKey(3))).toBe(false);
     expect(await unreadOf(users.rae)).toEqual([{ unread: 3 }]);
   });
 
@@ -770,12 +787,12 @@ describe("Read, acknowledge and escalate private case notices", () => {
     const nowMs = Date.now();
     const now = new Date(nowMs).toISOString();
     const caseAt = (step: number) => new Date(nowMs + step * 1000).toISOString();
-    const caseKey = (step: number) => `security-case:${caseId}:browser-${String(step)}`;
+    const caseKey = (step: number) => `security-case:${caseId}:${String(step + 6)}`;
     for (const step of [1, 2]) {
       await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'security_case',?,'/security',?,?)", caseKey(step), String(users.rae.id), caseId, caseAt(step), caseAt(step));
-      await site.sql("UPDATE security_notification_outbox SET acknowledged_at = ? WHERE event_key = ?", caseAt(step), caseKey(step));
+      await site.sql("UPDATE security_notification_outbox SET acknowledged_at = ? WHERE event_key = ? AND recipient_github_id = ?", caseAt(step), caseKey(step), String(users.rae.id));
     }
-    await site.sql("UPDATE security_notification_outbox SET state = 'bounced' WHERE event_key = ?", caseKey(1));
+    await site.sql("UPDATE security_notification_outbox SET state = 'bounced' WHERE event_key = ? AND recipient_github_id = ?", caseKey(1), String(users.rae.id));
     await site.sql(
       "INSERT INTO notifications(event_key,recipient_github_id,kind,subject,detail,action_path,source_at,created_at) VALUES(?,?,'project_revision',?,?,'/inbox',?,?)",
       `security-queue:${vaultKit}:2026-W50`,
@@ -788,7 +805,7 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await site.open("/inbox");
     const waiting = named("button", `Unread, ${vaultKit}: Reports are waiting`, { exact: false });
     const caseNotices = named("button", `Case ${caseId.slice(-8)} updated, 2 notices, Email: failed, `, { exact: false });
-    const caseNotice = (step: number, marks: string) => named("link", `Case ${caseId.slice(-8)} updated: Open security cases, ${formatDateTime(caseAt(step))}, ${marks}, `, { exact: false });
+    const caseNotice = (step: number, marks: string) => named("link", `Case ${caseId.slice(-8)} updated: Open security cases, ${formatDateTime(caseAt(step))}, ${String(3 - step)} of 2, revision ${String(step + 6)}, ${marks}, `, { exact: false });
     await site.click(named("radio", "Reviews"));
     await shown(waiting).toMatchObject({ visible: true });
     await shown(caseNotices).toMatchObject({ visible: true });

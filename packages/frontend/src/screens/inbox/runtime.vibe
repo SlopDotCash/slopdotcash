@@ -119,8 +119,7 @@ export effect function dismissEmailLink() {
 
 effect function reconciled<A>(outcome: DisputeOutcome<A>, wrote: boolean) {
   const refused = outcome.kind === "accountChanged" || (outcome.kind === "failed" && outcome.accessRefused)
-  const inbox = try Inbox
-  if ((refused || (wrote && outcome.kind === "done")) && !(try inbox.view()).busy) try inbox.recheck()
+  if (refused || (wrote && outcome.kind === "done")) try (try Inbox).recheck()
   return outcome
 }
 

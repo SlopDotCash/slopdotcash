@@ -66,6 +66,7 @@ export function validInboxPage(page: NotificationsPage): boolean {
 interface Claimed {
   readonly before: InboxView
   readonly expected: string
+  readonly token: number
 }
 
 export function awaitsAcknowledgment(notice: InboxNotice): boolean {
@@ -116,6 +117,9 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   let cursor: string | null = null
   let previous: Array<string | null> = []
   let opened: Array<string> = []
+  let claims = 0
+  let holder = 0
+  let recheckDue = false
 
   effect function readPage(key: string) {
     const { actor, cursor: at } = partsOf(key)
@@ -228,13 +232,28 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   }
 
   effect function claim() {
-    return try SubscriptionRef.modify(shown, (view): readonly [Claimed | undefined, InboxView] =>
-      view.busy || view.recipient === null || view.status !== "ready" ? [undefined, view] : [{ before: view, expected: view.recipient }, { ...view, busy: true, done: undefined, actionError: undefined }])
+    return try SubscriptionRef.modify(shown, (view): readonly [Claimed | undefined, InboxView] => {
+      if (view.busy || view.recipient === null || view.status !== "ready") return [undefined, view]
+      claims += 1
+      holder = claims
+      return [{ before: view, expected: view.recipient, token: claims }, { ...view, busy: true, done: undefined, actionError: undefined }]
+    })
   }
 
-  effect function settle() {
+  effect function settle(token: number) {
+    if (holder !== token) return
+    holder = 0
     try update((view) => ({ ...view, busy: false }))
-    if (opened.length > 0) fork.in(scope) Effect.provideContext(open([]), services)
+    if (recheckDue) {
+      recheckDue = false
+      fork.in(scope) Effect.provideContext(reload(true), services)
+    } else if (opened.length > 0) fork.in(scope) Effect.provideContext(open([]), services)
+  }
+
+  effect function stillMine(mine: number, expected: string) {
+    if (!current(mine)) return false
+    const found = session.current() catch () => undefined
+    return current(mine) && found !== undefined && found !== null && found.githubId === expected
   }
 
   effect function written(mine: number, expected: string, before: InboxView, write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string) {
@@ -255,7 +274,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
   effect function act(write: (actor: string) => void!CallFailure!HttpClient.HttpClient, refused: string, done: string | undefined) {
     const claimed = try claim()
     if (claimed === undefined) return try SubscriptionRef.get(shown)
-    const { before, expected } = claimed
+    const { before, expected, token } = claimed
     const mine = try begin()
     const work = effect {
       if (!(try written(mine, expected, before, write, refused))) return
@@ -263,7 +282,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       const after = try read(mine, before)
       if (current(mine) && after.status === "ready" && after.recipient === expected) try update((view) => ({ ...view, done }))
     }
-    try Effect.ensuring(work, settle())
+    try Effect.ensuring(work, settle(token))
     return try SubscriptionRef.get(shown)
   }
 
@@ -282,9 +301,19 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       const now = try SubscriptionRef.get(shown)
       if (claimed === undefined && !now.busy && now.status !== "loading") return false
     }
-    const { before, expected } = claimed
+    const { before, expected, token } = claimed
     const mine = try begin()
-    return try Effect.ensuring(written(mine, expected, before, marking(keys), inboxMessages.markFailed), settle())
+    const queued = opened.filter((key) => !keys.includes(key))
+    const marked = [...keys, ...queued].slice(0, maxNotificationMark)
+    opened = queued.filter((key) => !marked.includes(key))
+    const work = effect {
+      if (!(try written(mine, expected, before, marking(marked), inboxMessages.markFailed))) {
+        if (current(mine)) opened = [...new Set([...queued, ...opened])].slice(0, maxNotificationMark)
+        return false
+      }
+      return try stillMine(mine, expected)
+    }
+    return try Effect.ensuring(work, settle(token))
   }
 
   effect function turn(next: string | null, back: Array<string | null>) {
@@ -311,6 +340,8 @@ export const inboxLayer = Layer.effect(Inbox, effect {
 
   try browser.onAccountChange((actorId) => effect {
     opened = []
+    holder = 0
+    recheckDue = false
     generation += 1
     try reads.cancel()
     try signedOut()
@@ -323,7 +354,12 @@ export const inboxLayer = Layer.effect(Inbox, effect {
     changes: SubscriptionRef.changes(shown),
     view: () => SubscriptionRef.get(shown),
     load,
-    recheck: () => reload(true),
+    effect recheck() {
+      const now = try SubscriptionRef.get(shown)
+      if (!now.busy) return try reload(true)
+      recheckDue = true
+      return now
+    },
     effect older() {
       const shownNow = try SubscriptionRef.get(shown)
       const next = shownNow.page?.nextCursor ?? null

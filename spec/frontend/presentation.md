@@ -318,8 +318,9 @@ notice and every unread mark. A closed bundle shows a failed or uncertain
 email mark when any notice in it has one. Inside an opened bundle each notice
 leads with its detail, or with its exact time when it has none, and does not
 repeat the sender and subject. Which rows are open is kept by event key, and an
-opened bundle stays open while any notice it held is still in it, so a newer
-notice or an acknowledgment never closes what the reader opened. A case notice that still awaits
+opened bundle stays open while any notice it held is still in it, and closing a
+notice inside it leaves the bundle open, so a newer notice, an acknowledgment
+or a closed row never closes what the reader opened. A case notice that still awaits
 acknowledgment keeps its own row, so a closed bundle never covers its
 Acknowledge button.
 
@@ -381,12 +382,16 @@ Opening is the email gesture for reading, so it marks the one notice read
 with the recipient's [read](../operations/notifications.md) write; opening a
 read row writes nothing. A notice with no detail has nothing to open: its row
 is its link, and following it marks the notice read first: the mark waits for
-any write in progress, and when it fails the reader stays on the page and sees
-why. Acknowledgment stays its own action, shown on the row itself while a case
+any write in progress and takes along the rows opened meanwhile, the link is
+followed only while the same account and lifetime still hold, and when the mark
+fails the reader stays on the page and sees why. Acknowledgment stays its own action, shown on the row itself while a case
 notice awaits it, and an acknowledged case notice keeps its acknowledgment mark
 on the row. A row's accessible name is its unread state, sender, subject, a
-failed or uncertain email mark, acknowledgment and age, and inside a bundle also
-the detail or exact time that leads it; its preview only describes it. A write, or the read after it, that fails in
+failed or uncertain email mark, acknowledgment and age; a case notice adds its
+revision, and inside a bundle a row adds the detail or exact time that leads it
+and its place in the bundle, so no two rows share a name. Its preview only
+describes it, and a bundle, whose name already counts its notices, has no
+description. A write, or the read after it, that fails in
 transport keeps the page shown and says what was not saved above the list;
 only a confirmed sign-out or account change clears the page.
 

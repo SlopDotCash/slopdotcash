@@ -6,7 +6,7 @@ import { type MouseEvent, type ReactNode, useId, useState } from "react";
 import { type DaySection, type InboxFilter, type InboxRow, type NoticeBundle, inboxSections, marksWholePage, noticeAge, readOnOpen, shownUnreadKeys } from "../../../gen/frontend__presentation.ts";
 import { formatDateTime, formatNoticeAge } from "../../app/format.ts";
 import { awaitsAcknowledgment } from "../../flows/account/inbox.vibe";
-import { type NoticePresentation, emailDeliveryLabel, noticePresentation, reviewReminder } from "../../projections/notices.ts";
+import { type NoticePresentation, caseRevision, emailDeliveryLabel, noticePresentation, reviewReminder } from "../../projections/notices.ts";
 
 const minuteMs = 60_000;
 
@@ -97,6 +97,7 @@ type RowAction = { kind: "toggle"; opened: boolean; controls: string; onToggle: 
 
 type SummaryProps = {
   action: RowAction;
+  described?: boolean;
   name: string;
   unread: boolean;
   sender: string | null;
@@ -105,7 +106,7 @@ type SummaryProps = {
   trailing: ReactNode;
 };
 
-function Summary({ action, name, unread, sender, subject, preview, trailing }: SummaryProps) {
+function Summary({ action, described = true, name, unread, sender, subject, preview, trailing }: SummaryProps) {
   const previewId = useId();
   const opened = action.kind === "toggle" && action.opened;
   const className = cn(
@@ -128,7 +129,7 @@ function Summary({ action, name, unread, sender, subject, preview, trailing }: S
       </span>
     </>
   );
-  const describedBy = preview ? previewId : undefined;
+  const describedBy = preview && described ? previewId : undefined;
   return action.kind === "toggle" ? (
     <button type="button" aria-describedby={describedBy} aria-expanded={action.opened} aria-controls={action.controls} onClick={action.onToggle} className={className}>
       {content}
@@ -147,6 +148,7 @@ export type InboxItemProps = {
   readAtMs: number;
   opened: boolean;
   inBundle?: boolean;
+  position?: string;
   busy?: boolean;
   onToggle: () => void;
   onOpen: (eventKeys: ReadonlyArray<string>) => void;
@@ -154,7 +156,7 @@ export type InboxItemProps = {
   onAcknowledge: (notice: InboxNotice) => void;
 };
 
-export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = false, onToggle, onOpen, onFollow, onAcknowledge }: InboxItemProps) {
+export function InboxItem({ notice, readAtMs, opened, inBundle = false, position, busy = false, onToggle, onOpen, onFollow, onAcknowledge }: InboxItemProps) {
   const id = useId();
   const look = noticePresentation(notice);
   const label = labelOf(look);
@@ -187,7 +189,9 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
         };
   const lead = detail ?? formatDateTime(notice.sourceAt);
   const acknowledged = notice.kind === "security_case" && notice.acknowledgedAt ? ", acknowledged" : "";
-  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}${inBundle ? `, ${lead}` : ""}${deliveryWords(delivery)}${acknowledged}, ${age}`;
+  const revision = caseRevision(notice);
+  const which = `${inBundle ? `, ${lead}` : ""}${position === undefined ? "" : `, ${position}`}${revision === null ? "" : `, revision ${revision}`}`;
+  const name = `${unread ? "Unread, " : ""}${label}${action.kind === "follow" ? `: ${look.action}` : ""}${which}${deliveryWords(delivery)}${acknowledged}, ${age}`;
   return (
     <li className="border-b border-border last:border-0">
       <div className="flex items-center gap-2">
@@ -208,7 +212,7 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
           }
         />
         {awaitsAcknowledgment(notice) ? (
-          <Button size="sm" variant="outline" className="shrink-0" disabled={busy} aria-label={`Acknowledge: ${label}`} onClick={() => onAcknowledge(notice)}>
+          <Button size="sm" variant="outline" className="shrink-0" disabled={busy} aria-label={`Acknowledge: ${label}${revision === null ? "" : `, revision ${revision}`}`} onClick={() => onAcknowledge(notice)}>
             Acknowledge
           </Button>
         ) : null}
@@ -235,7 +239,7 @@ export function InboxItem({ notice, readAtMs, opened, inBundle = false, busy = f
 
 type RowHandlers = Pick<InboxItemProps, "readAtMs" | "busy" | "onOpen" | "onFollow" | "onAcknowledge"> & {
   opened: ReadonlySet<string>;
-  onToggle: (keys: ReadonlyArray<string>, opening: boolean) => void;
+  onToggle: (opening: ReadonlyArray<string>, closing: ReadonlyArray<string>) => void;
 };
 
 type BundleProps = RowHandlers & { bundle: NoticeBundle; notices: ReadonlyArray<InboxNotice>; onMark: (eventKeys: ReadonlyArray<string>) => void };
@@ -255,7 +259,8 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
   return (
     <li className="border-b border-border last:border-0">
       <Summary
-        action={{ kind: "toggle", opened: shown, controls: id, onToggle: () => onToggle(shown ? [...openKeys, ...memberKeys] : openKeys, !shown) }}
+        action={{ kind: "toggle", opened: shown, controls: id, onToggle: () => (shown ? onToggle([], [...openKeys, ...memberKeys]) : onToggle(openKeys, [])) }}
+        described={false}
         name={name}
         unread={bundle.unread > 0}
         sender={look.sender}
@@ -276,20 +281,21 @@ function Bundle({ bundle, notices, opened, readAtMs, busy = false, onToggle, onO
       {shown ? (
         <div id={id} className="flex flex-col gap-1 pb-2 pl-5">
           {unread.length > 0 ? (
-            <Button size="sm" variant="ghost" className="self-end" disabled={busy} aria-label={`Mark read: ${label}`} onClick={() => onMark(unread)}>
+            <Button size="sm" variant="ghost" className="self-end" disabled={busy} aria-label={`Mark these read: ${label}`} onClick={() => onMark(unread)}>
               <CheckCheck aria-hidden /> Mark these read
             </Button>
           ) : null}
           <ol aria-label={label}>
-            {notices.map((notice) => (
+            {notices.map((notice, index) => (
               <InboxItem
                 key={notice.eventKey}
                 notice={notice}
                 readAtMs={readAtMs}
                 opened={opened.has(notice.eventKey)}
                 inBundle
+                position={`${String(index + 1)} of ${String(count)}`}
                 busy={busy}
-                onToggle={() => onToggle([notice.eventKey], !opened.has(notice.eventKey))}
+                onToggle={() => (opened.has(notice.eventKey) ? onToggle(openKeys, [notice.eventKey]) : onToggle([notice.eventKey], []))}
                 onOpen={onOpen}
                 onFollow={onFollow}
                 onAcknowledge={onAcknowledge}
@@ -330,12 +336,10 @@ export function Notices({ page, filter, readAtMs, busy = false, onFilter, onOpen
     read(keys);
     onFollow(keys, href);
   };
-  const toggle = (keys: ReadonlyArray<string>, opening: boolean) => {
+  const toggle = (opening: ReadonlyArray<string>, closing: ReadonlyArray<string>) => {
     const next = new Set(opened);
-    for (const key of keys) {
-      if (opening) next.add(key);
-      else next.delete(key);
-    }
+    for (const key of closing) next.delete(key);
+    for (const key of opening) next.add(key);
     setOpened(next);
   };
   const marking = shownUnreadKeys(rows, filter).slice(0, maxNotificationMark);
@@ -378,7 +382,7 @@ export function Notices({ page, filter, readAtMs, busy = false, onFilter, onOpen
                     readAtMs={readAtMs}
                     opened={opened.has(only.eventKey)}
                     busy={busy}
-                    onToggle={() => toggle([only.eventKey], !opened.has(only.eventKey))}
+                    onToggle={() => (opened.has(only.eventKey) ? toggle([], [only.eventKey]) : toggle([only.eventKey], []))}
                     onOpen={open}
                     onFollow={follow}
                     onAcknowledge={onAcknowledge}
