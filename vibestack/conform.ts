@@ -687,10 +687,11 @@ export function shelled(root: string): Set<string> {
         const norm = normalizeShellModuleName(m[1]!);
         if (norm) out.push(norm);
       }
-      for (const m of clean.matchAll(/^\s*from\s+gen\s+import\s+([^\n]+)/gm)) {
-        for (const part of m[1]!.replace(/[()]/g, "").split(",")) {
+      for (const m of clean.matchAll(/^\s*from\s+gen\s+import\s+(?:\(([^)]*)\)|((?:[^\n]*\\\r?\n)*[^\n]*))/gm)) {
+        const list = (m[1] ?? m[2]!).replace(/\\\r?\n/g, " ").split(";")[0]!;
+        for (const part of list.split(",")) {
           const item = part.trim().split(/\s+as\s+/i, 1)[0]?.trim();
-          const norm = item ? normalizeShellModuleName(item) : undefined;
+          const norm = item && /^[A-Za-z_][A-Za-z0-9_]*$/.test(item) ? normalizeShellModuleName(item) : undefined;
           if (norm) out.push(norm);
         }
       }
