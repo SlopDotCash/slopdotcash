@@ -1,4 +1,6 @@
 // spec/security/intake.md, "Only verified exact object bytes permit an atomic case and Inbox receipt"; spec/security/reportNotices.md, "A legacy direct report is received only from a checked GitHub receipt"
+import { isCvssVectorString } from "../intake/report.vibe"
+
 export type SeverityHint = "critical" | "high" | "medium" | "low" | "unknown"
 
 export interface AutoAnalysis {
@@ -20,6 +22,7 @@ const userInteraction: Readonly<Record<string, number>> = { N: 0.85, R: 0.62 }
 const impactWeights: Readonly<Record<string, number>> = { H: 0.56, L: 0.22, N: 0 }
 
 function cvss3BaseScore(vector: string) {
+  if (!isCvssVectorString(vector)) return null
   const match = /^CVSS:3\.[01]\/(.+)$/u.exec(vector)
   if (match === null) return null
   const metrics = new Map((match[1] ?? "").split("/").map((part) => {
