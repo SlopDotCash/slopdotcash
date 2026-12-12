@@ -1,8 +1,8 @@
 // spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"
-import { type PenaltyHistoryRecord, publishedPenaltyDebitThirds } from "../../client/snapshot/schema.vibe"
+import { type PenaltyHistoryRecord, penaltyCategories, publishedPenaltyDebitThirds } from "../../client/snapshot/schema.vibe"
 import { type Penalties, type PenaltyRow, type ReversalReason, decodeState } from "../../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../../gen/points__periods.effect.vibe"
-import { type Category, moderatorReview } from "../../../gen/slopbot__categories.effect.vibe"
+import { moderatorReview } from "../../../gen/slopbot__categories.effect.vibe"
 import { instantOf } from "../../kernels/records/instants.ts"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
 import { PenaltyPage, PenaltyRow as PublishedRow, historyOrigin, maximumPageRecords, penaltiesPath, penaltiesVersion, penaltyHistoryVersion } from "@repo/ports/slopbot"
@@ -20,19 +20,6 @@ export type PenaltyRead =
 export interface PenaltyState {
   readonly penalties: ReadonlyArray<PenaltyFeedRecord>
   readonly history: ReadonlyArray<PenaltyHistoryRecord> | null
-}
-
-export const categories: Readonly<Record<string, Category>> = {
-  none: "NoFinding",
-  spam: "Spam",
-  scam: "Scam",
-  empty: "EmptyItem",
-  duplicate: "Duplicate",
-  out_of_scope: "OutOfScope",
-  busywork: "Busywork",
-  missing_evidence: "MissingEvidence",
-  gaming: "Gaming",
-  low_quality: "LowQuality",
 }
 
 const reversals: Readonly<Record<string, ReversalReason>> = {
@@ -127,7 +114,7 @@ effect function instantFrom(iso: string) {
 }
 
 effect function ledgerRow(record: PenaltyHistoryRecord, project: number) {
-  const category = Object.hasOwn(categories, record.category) ? categories[record.category] : undefined
+  const category = Object.hasOwn(penaltyCategories, record.category) ? penaltyCategories[record.category] : undefined
   const version = /^slopbot-penalties-v([1-9][0-9]*)$/u.exec(record.tableVersion)
   const actor = Number(record.authorGithubId)
   if (category === undefined || version === null || !Number.isSafeInteger(actor) || actor <= 0) return try refuse(recordRefused)

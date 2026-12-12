@@ -38,7 +38,7 @@ export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missin
 export const externalPlatforms = ["discord", "web", "x", "youtube"] as const
 export const pullRequestOutcomeStates = ["open", "merged", "closed"] as const
 
-const penaltyCategories: Readonly<Record<string, Category>> = {
+export const penaltyCategories: Readonly<Record<string, Category>> = {
   none: "NoFinding",
   spam: "Spam",
   scam: "Scam",
