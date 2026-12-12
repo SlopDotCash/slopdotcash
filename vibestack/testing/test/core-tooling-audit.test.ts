@@ -658,3 +658,17 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("boundedJsonBody non-finite cap", () => {
+  it("falls back to the default cap when maxBytes is not finite", async () => {
+    const big = new Request("https://example.com", {
+      method: "POST",
+      body: JSON.stringify({ data: "x".repeat(70_000) }),
+    });
+    const result = await boundedJsonBody(big, Number.NaN);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.status).toBe(413);
+    const small = new Request("https://example.com", { method: "POST", body: JSON.stringify({ ok: true }) });
+    expect(await boundedJsonBody(small, Number.POSITIVE_INFINITY)).toEqual({ ok: true, value: { ok: true } });
+  });
+});
