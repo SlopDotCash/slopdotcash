@@ -171,7 +171,7 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
         created_at: Math.floor(Date.now() / 1000),
         status: incomplete ? "incomplete" : "completed",
         model,
-        output: [{ type: "message", id: `msg_fake_${sequence}`, status: "completed", role: "assistant", content: [{ type: "output_text", text: reply, annotations: [] }] }],
+        output: [{ type: "message", id: `msg_fake_${sequence}`, status: "completed", role: "assistant", content: answer.stopReason === "refusal" ? [{ type: "refusal", refusal: reply }] : [{ type: "output_text", text: reply, annotations: [] }] }],
         error: null,
         incomplete_details: incomplete ? { reason: answer.stopReason } : null,
         usage: {

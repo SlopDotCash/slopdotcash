@@ -49,6 +49,8 @@ export function responsesAnswer(body: unknown): Answer {
   }
   const items = Array.isArray(reply.output) ? reply.output.map(recordOf) : []
   const messages = items.filter((item) => item?.type === "message")
+  const refused = items.length > 0 && items.every((item) => outputItems.has(item?.type)) && messages.some((message) => message?.role === "assistant" && Array.isArray(message.content) && message.content.some((part) => recordOf(part)?.type === "refusal"))
+  if (refused) return { kind: "stopped", category: "Refused", reason: "refusal" }
   const [message] = messages
   const content = Array.isArray(message?.content) ? message.content.map(recordOf) : []
   const text = boundedText(content[0]?.text, Number.MAX_SAFE_INTEGER)
