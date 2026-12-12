@@ -20,7 +20,7 @@ import { DeploymentMismatch, verifyPrizeDeployment } from "../vault/evmTotals.vi
 import { DeploymentRefused, type PinnedDeployment, type SolanaPrizePin } from "../vault/pins.vibe"
 import { verifySolanaPrize } from "../vault/solanaPrize.vibe"
 import { PrizeChain, type PrizeChainTarget } from "./chainView.vibe"
-import { PrizeDeploymentFields, PrizeDraftBody, type PrizePick, PrizePicksBody, PrizePot, PrizeRegistration, PrizeRegistrationBody, createPrizePot, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "./client.vibe"
+import { PrizeDeploymentFields, PrizeDraftBody, type PrizePick, PrizePicksBody, PrizePot, PrizeRegistration, PrizeRegistrationBody, createPrizePot, prizeBatchOf, prizePicksList, prizePot, prizePots, registerPrizeVault, submitPrizePicks } from "./client.vibe"
 import { prizeEvent, prizeFounders } from "./events.vibe"
 import { PICKS_MAX, type PrizeNetwork, isGitHubLogin, listedRepositoryIn, payoutDeadlineOf, pickReasonOk, pickSourceDigest, prizeDraftProblem, prizeIdOf } from "./record.ts"
 
@@ -612,7 +612,7 @@ export const prizePotRoutes = Layer.mergeAll(
     const answer = try submitPrizePicksFor({ githubId: input.actor.githubId, login: input.actor.login }, input.params.id ?? "", decoded)
     return json({ listId: answer.listId, status: answer.status }, answer.created ? 201 : 200)
   }),
-  handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
+  handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", prizeBatchOf(input.params.batch ?? "") ?? 0)),
   handle(prizePots, (input) => {
     const project = input.query.get("project")
     return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)

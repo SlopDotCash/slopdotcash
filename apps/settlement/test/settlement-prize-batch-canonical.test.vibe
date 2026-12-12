@@ -1,0 +1,13 @@
+// spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import { assert, describe, it } from "@effect/vitest"
+import { prizeBatchOf } from "../src/prizes/client.vibe"
+
+describe('prize picks batch (spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal")', () => {
+  it("reads only the canonical decimal batch within the u32 bound", () => {
+    assert.strictEqual(prizeBatchOf("1"), 1)
+    assert.strictEqual(prizeBatchOf("4294967295"), 4294967295)
+    for (const text of ["", "0", "01", "+1", " 1", "1e2", "0x10", "1.0", "4294967296"]) {
+      assert.strictEqual(prizeBatchOf(text), undefined, text)
+    }
+  })
+})
