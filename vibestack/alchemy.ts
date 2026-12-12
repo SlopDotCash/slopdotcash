@@ -1078,6 +1078,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
       const keys: string[] = [];
       const children: string[] = [];
       let continuationToken: string | undefined;
+      const seenTokens = new Set<string>();
       for (;;) {
         const query: [string, string][] = [["list-type", "2"], ["prefix", prefix]];
         if (delimiter) query.push(["delimiter", delimiter]);
@@ -1092,6 +1093,10 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         const truncated = extractXmlTagValues(xml, "IsTruncated")[0] === "true";
         continuationToken = extractXmlTagValues(xml, "NextContinuationToken")[0];
         if (!truncated || !continuationToken) break;
+        if (seenTokens.has(continuationToken)) {
+          throw new R2RequestError("R2 S3 list continuation token did not advance", response.status);
+        }
+        seenTokens.add(continuationToken);
       }
       return { keys, children };
     },
@@ -1139,6 +1144,7 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
       const keys: string[] = [];
       const children: string[] = [];
       let cursor: string | undefined;
+      const seenCursors = new Set<string>();
       for (;;) {
         const url = new URL(objectsBase);
         if (prefix) url.searchParams.set("prefix", prefix);
@@ -1168,6 +1174,10 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
         for (const item of payload.result_info?.delimited ?? []) if (typeof item === "string") children.push(item);
         const nextCursor = payload.result_info?.cursor;
         if (!payload.result_info?.is_truncated || !nextCursor) break;
+        if (seenCursors.has(nextCursor)) {
+          throw new R2RequestError("Cloudflare R2 API list cursor did not advance", response.status);
+        }
+        seenCursors.add(nextCursor);
         cursor = nextCursor;
       }
       return { keys, children };
