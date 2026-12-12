@@ -186,9 +186,6 @@ function exactPath(value: string | undefined, path: string): boolean {
 const fileModes: ReadonlyArray<string> = ["100644", "100755", "120000", "160000"];
 const emptyBlob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
 
-// A binary change, a mode-only change, and an empty file added or deleted are
-// the sections git emits without ---/+++ headers or hunks; each counts zero
-// lines rather than refusing the whole resolution patch.
 function zeroLineSection(lines: ReadonlyArray<string>, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const path = resolution.paths.find(
     (candidate) =>
