@@ -69,7 +69,7 @@ export function signLabel(step: DepositStep, operation: Operation): string {
 
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
 const batchLive = new Set<Batch["phase"]>(["IntentSaved", "WalletReference", "Uncertain", "HashKnown"]);
-const marks = new Set<string>(["Base", "Base Sepolia", "Ethereum", "Ethereum Sepolia", "Robinhood Chain", "Robinhood Chain Testnet", "Solana"]);
+const marks = new Set<string>(["Base", "Base Sepolia", "Base Sepolia (test)", "Ethereum", "Ethereum Sepolia", "Ethereum Sepolia (test)", "Robinhood Chain", "Robinhood Chain Testnet", "Robinhood Chain Testnet (test)", "Solana", "Solana Devnet (test)", "Solana Testnet (test)"]);
 
 interface Following {
   shown: Settled<unknown>;
