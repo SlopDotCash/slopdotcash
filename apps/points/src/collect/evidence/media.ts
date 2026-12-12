@@ -399,7 +399,6 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let height = 0;
   let hasPayload = false;
   let hasCanvas = false;
-  let hasStill = false;
   let hasFrame = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
@@ -418,7 +417,6 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       height = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
       if (hasFrame) return none();
-      hasStill = true;
       hasFrame = true;
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;
@@ -426,7 +424,6 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
       if (hasFrame) return none();
-      hasStill = true;
       hasFrame = true;
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;

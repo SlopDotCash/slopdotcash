@@ -248,7 +248,6 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let hasStillPayload = false;
   let anmfPayloadBytes = 0;
   let hasCanvas = false;
-  let hasStill = false;
   let hasFrame = false;
   const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
   while (offset + 8 <= bytes.length) {
@@ -267,7 +266,6 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       if (hasFrame) return null;
-      hasStill = true;
       hasFrame = true;
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
@@ -275,7 +273,6 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       if (hasFrame) return null;
-      hasStill = true;
       hasFrame = true;
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
