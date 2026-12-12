@@ -1249,7 +1249,28 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    it("refuses a WebSocket close frame or text message RFC 6455 forbids", () => {
+    // Global RegExp in createCannedMatcher works repeatedly
+    const gMatcher = createCannedMatcher<{ model: string }, string>({
+      rules: [{ model: /^gpt-/g, respond: "ok" }],
+    });
+    expect(gMatcher.match({ model: "gpt-4o" })).toBe("ok");
+    expect(gMatcher.match({ model: "gpt-4o" })).toBe("ok");
+
+    // auditExternalServices: maps.googleapis.com -> google-maps, inline // comment ignored
+    const auditDir = makeTempDir("vs-emu-audit-inline-");
+    fs.mkdirSync(path.join(auditDir, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(auditDir, "src", "geo.ts"),
+      [
+        'export const maps = "https://maps.googleapis.com/maps/api/geocode/json"; // not "https://api.stripe.com/v1"',
+        "export const ok = 1; // process.env.SLACK_API_KEY",
+      ].join("\n"),
+    );
+    const auditRes = auditExternalServices(auditDir);
+    expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
+  });
+
+  it("refuses a WebSocket close frame or text message RFC 6455 forbids", () => {
     const run = (opcode: number, payload: Buffer) => {
       const handlers = new Map<string, (arg: Buffer) => void>();
       const writes: Buffer[] = [];
@@ -1280,27 +1301,6 @@ describe("emulate/verifier-regressions", () => {
     expect(badText.texts).toEqual([]);
     expect(badText.closed).toEqual([{ code: 1007, reason: "invalid_utf8" }]);
     expect(run(0x8, Buffer.from([0x03, 0xe8])).closed).toEqual([{ code: 1000, reason: "" }]);
-  });
-
-  // Global RegExp in createCannedMatcher works repeatedly
-    const gMatcher = createCannedMatcher<{ model: string }, string>({
-      rules: [{ model: /^gpt-/g, respond: "ok" }],
-    });
-    expect(gMatcher.match({ model: "gpt-4o" })).toBe("ok");
-    expect(gMatcher.match({ model: "gpt-4o" })).toBe("ok");
-
-    // auditExternalServices: maps.googleapis.com -> google-maps, inline // comment ignored
-    const auditDir = makeTempDir("vs-emu-audit-inline-");
-    fs.mkdirSync(path.join(auditDir, "src"), { recursive: true });
-    fs.writeFileSync(
-      path.join(auditDir, "src", "geo.ts"),
-      [
-        'export const maps = "https://maps.googleapis.com/maps/api/geocode/json"; // not "https://api.stripe.com/v1"',
-        "export const ok = 1; // process.env.SLACK_API_KEY",
-      ].join("\n"),
-    );
-    const auditRes = auditExternalServices(auditDir);
-    expect(auditRes.uncovered.map((s) => s.service)).toEqual(["google-maps"]);
   });
 
   it("keeps an unscoped fault armed when resetting a single namespace", async () => {
