@@ -94,6 +94,11 @@ export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, strin
   [["*-*-*-*-*-*-*.lock", "deps/a-b-c-d-e-f-g.lock"], true],
   [["*-*-*-*-*-*-*.lock", `${"-".repeat(400)}x`], false],
   [["secret", "secret/a\nb.ts"], true],
+  [["deploy/**", "Deploy/release.ts"], true],
+  [["deploy/**", "DEPLOY/release.ts"], true],
+  [["*.PEM", "keys/key.pem"], true],
+  [["Deploy/", "deploy/release.ts"], true],
+  [["deploy/**", "deployment/release.ts"], false],
 ], ([pattern, path]) => ownerPatternMatches(pattern, path));
 
 export const theFirstProtectedChangeNamesItsPath = exactly<ReadonlyArray<GitHubFile>, string | null>([
