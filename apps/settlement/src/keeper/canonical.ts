@@ -6,6 +6,36 @@ function encodeCanonical(value: unknown, seen: Set<object>): string | undefined 
   if (Object.is(value, -0)) return "-0";
   if (typeof value === "function" || typeof value === "symbol") return typeof value;
   if (value instanceof Date) return `Date(${Number.isNaN(value.getTime()) ? "invalid" : value.toISOString()})`;
+  if (typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Map) && !(value instanceof Set)) {
+    const prototype: unknown = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      if (seen.has(value)) return "Circular";
+      seen.add(value);
+      try {
+        const name = value.constructor?.name ?? "Object";
+        const payload =
+          value instanceof RegExp
+            ? JSON.stringify(`${value.source}/${value.flags}`)
+            : value instanceof Error
+              ? JSON.stringify(`${value.name}:${value.message}`)
+              : value instanceof Number || value instanceof String || value instanceof Boolean
+                ? (encodeCanonical(value.valueOf(), seen) ?? "undefined")
+                : ArrayBuffer.isView(value)
+                  ? `[${[...new Uint8Array(value.buffer, value.byteOffset, value.byteLength)].join(",")}]`
+                  : value instanceof ArrayBuffer
+                    ? `[${[...new Uint8Array(value)].join(",")}]`
+                    : "";
+        const entries: string[] = [];
+        for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+          const encoded = encodeCanonical(child, seen);
+          if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
+        }
+        return `${name}(${payload}${payload !== "" && entries.length > 0 ? "," : ""}{${entries.join(",")}})`;
+      } finally {
+        seen.delete(value);
+      }
+    }
+  }
   if (Array.isArray(value) || value instanceof Map || value instanceof Set || (typeof value === "object" && value !== null)) {
     if (seen.has(value)) return "Circular";
     seen.add(value);

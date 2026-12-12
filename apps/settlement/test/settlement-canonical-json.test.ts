@@ -36,6 +36,10 @@ describe("canonicalJson", () => {
         map: canonicalJson({ a: new Map([["k", 1]]) }) !== canonicalJson({ a: {} }),
         circular: canonicalJson(circular),
         sharedNotCircular: canonicalJson({ a: shared, b: shared }),
+        regexp: canonicalJson(/x/gi) !== canonicalJson({}) && canonicalJson(/x/gi) !== canonicalJson(/y/gi),
+        boxed: canonicalJson(new Number(1)) !== canonicalJson({}) && canonicalJson(new Number(1)) !== canonicalJson(new Number(2)),
+        error: canonicalJson(new Error("boom")) !== canonicalJson({}) && canonicalJson(new Error("boom")) !== canonicalJson(new Error("bam")),
+        bytes: canonicalJson(new Uint8Array([1, 2])) !== canonicalJson({ 0: 1, 1: 2 }) && canonicalJson(new Uint8Array([1, 2])) !== canonicalJson(new Uint8Array([1, 3])),
       },
       {
         bigint: true,
@@ -46,6 +50,10 @@ describe("canonicalJson", () => {
         map: true,
         circular: '{"a":1,"self":Circular}',
         sharedNotCircular: '{"a":{"x":1},"b":{"x":1}}',
+        regexp: true,
+        boxed: true,
+        error: true,
+        bytes: true,
       },
     );
   });
