@@ -81,10 +81,11 @@ const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
   "x-ai": "xai",
 };
 
-function modelKey(provider: unknown, model: unknown): string {
+function modelKey(provider: unknown, model: unknown): string | null {
   const p0 = asString(provider).trim().toLowerCase();
   const p = Object.hasOwn(PROVIDER_ALIASES, p0) ? PROVIDER_ALIASES[p0] : p0;
   let m = asString(model).trim().toLowerCase();
+  if (p === "" || m === "") return null;
   for (const pre of [
     p,
     ...Object.keys(PROVIDER_ALIASES).filter((alias) => PROVIDER_ALIASES[alias] === p),
@@ -94,6 +95,7 @@ function modelKey(provider: unknown, model: unknown): string {
       break;
     }
   }
+  if (m === "" || m === "unavailable") return null;
   m = m.replaceAll(/(^|[a-z]-)(\d)-(\d)(?!\d)/gu, "$1$2.$3");
   return `${p}/${m}`;
 }
@@ -129,12 +131,12 @@ export function aggregateModels(lbInput: unknown) {
     if (a === null) continue;
     const run = asRecord(a.run);
     if (run !== null) signedDeclarations += 1;
-    if (typeof a.model === "string" && a.model.toLowerCase() === "unavailable") {
+    const key = modelKey(a.provider, a.model);
+    if (key === null) {
       unavailable += 1;
       continue;
     }
     declarations += 1;
-    const key = modelKey(a.provider, a.model);
     keyOf.set(a, key);
     if (typeof a.sourceId === "string") push(bySource, a.sourceId, a);
     if (typeof a.artifactId === "string") push(byArtifact, a.artifactId, a);
