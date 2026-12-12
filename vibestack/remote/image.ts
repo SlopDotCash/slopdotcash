@@ -39,7 +39,7 @@ export interface ImageFacts extends BoxFacts {
   readonly savedAt: string;
 }
 
-export type Stale = "none" | "unknown" | "node" | "setup" | "provision" | "spec" | "age";
+export type Stale = "none" | "unknown" | "node" | "setup" | "provision" | "spec" | "age" | "future";
 export type ImageDebt = { readonly kind: "fresh" } | { readonly kind: "stale"; readonly why: Stale };
 
 interface SaveState {
@@ -62,8 +62,8 @@ const readSave = (key: string): SaveState => ({ ...IDLE, ...readState<Partial<Sa
 /**
  * Pure. Stale when there is no image, when it was saved before images had
  * facts, when Node, setup or provision differ, when the box holds 500 more
- * spec results than the image or a fifth more, or when the image is older
- * than three days.
+ * spec results than the image or a fifth more, when the image is older
+ * than three days, or when its recorded save time is in the future.
  */
 export function debt(image: ImageFacts | null, box: BoxFacts, now: number): ImageDebt {
   const stale = (why: Stale): ImageDebt => ({ kind: "stale", why });
@@ -74,6 +74,7 @@ export function debt(image: ImageFacts | null, box: BoxFacts, now: number): Imag
   if (image.setup !== box.setup) return stale("setup");
   if (image.provision !== box.provision) return stale("provision");
   if (box.specResults - image.specResults >= SPEC_BEHIND || box.specResults > image.specResults * (1 + SPEC_BEHIND_SHARE)) return stale("spec");
+  if (savedAt > now) return stale("future");
   return now - savedAt > MAX_AGE_MS ? stale("age") : { kind: "fresh" };
 }
 
@@ -88,7 +89,8 @@ export function saveDue(image: ImageFacts | null, box: BoxFacts, now: number, ho
   const due = debt(image, box, now);
   if (due.kind === "fresh") return null;
   const shared = (depot: string) => depot.startsWith(`${home}${path.sep}`);
-  if (image && now - (Date.parse(image.savedAt) || 0) < SAVE_EVERY_MS) return null;
+  const sinceSave = now - (Date.parse(image?.savedAt ?? "") || 0);
+  if (image && sinceSave >= 0 && sinceSave < SAVE_EVERY_MS) return null;
   return image && shared(image.depot) && !shared(box.depot) ? null : due.why;
 }
 
@@ -144,6 +146,7 @@ const BEHIND: Record<Exclude<Stale, "none">, (image: ImageFacts, box: BoxFacts) 
   provision: () => "this box was provisioned differently",
   spec: (image, box) => `this box holds ${box.specResults - image.specResults} more spec results`,
   age: () => "it is more than 3 days old",
+  future: () => "its recorded save time is in the future",
 };
 
 const reason = (why: Stale, image: ImageFacts | null, box: BoxFacts) => (why === "none" || !image ? "it has none yet" : BEHIND[why](image, box));
