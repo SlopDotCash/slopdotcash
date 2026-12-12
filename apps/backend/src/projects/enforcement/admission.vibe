@@ -39,10 +39,14 @@ export effect function positiveInteger(value: unknown, invalid: Row) {
   return value
 }
 
+export function hasVisibleText(text: string): boolean {
+  return text.replace(/[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu, "").trim().length >= 1
+}
+
 export effect function boundedText(value: unknown, invalid: Row, outOfRange: Row, max: number) {
   if (typeof value !== "string") throw refused(invalid)
   const trimmed = value.trim()
-  if (trimmed.length < 1 || trimmed.length > max) throw refused(outOfRange)
+  if (!hasVisibleText(trimmed) || trimmed.length > max) throw refused(outOfRange)
   return trimmed
 }
 

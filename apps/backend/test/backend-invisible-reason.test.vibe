@@ -1,0 +1,13 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { hasVisibleText } from "../src/projects/enforcement/admission.vibe"
+
+describe("enforcement reason text", () => {
+  it("an invisible reason is not a reason", () => {
+    assert.strictEqual(hasVisibleText("\u200b\u200b"), false)
+    assert.strictEqual(hasVisibleText("\u202e\u2800"), false)
+    assert.strictEqual(hasVisibleText("   "), false)
+    assert.strictEqual(hasVisibleText("spam"), true)
+    assert.strictEqual(hasVisibleText("\u200bspam"), true)
+  })
+})
