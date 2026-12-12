@@ -21,9 +21,12 @@ export function modelIdentityKey(provider: string, model: string): ModelIdentity
   const rawProvider = provider.trim().toLowerCase();
   const normalizedProvider = Object.hasOwn(providerAliases, rawProvider) ? providerAliases[rawProvider] : rawProvider;
   const prefixes = [normalizedProvider, ...Object.keys(providerAliases).filter((alias) => providerAliases[alias] === normalizedProvider)];
-  const lowered = model.trim().toLowerCase();
-  const prefix = prefixes.find((candidate) => lowered.startsWith(`${candidate}/`));
-  const unprefixed = prefix === undefined ? lowered : lowered.slice(prefix.length + 1);
+  let unprefixed = model.trim().toLowerCase();
+  for (;;) {
+    const prefix = prefixes.find((candidate) => candidate !== "" && unprefixed.startsWith(`${candidate}/`));
+    if (prefix === undefined) break;
+    unprefixed = unprefixed.slice(prefix.length + 1);
+  }
   const normalizedModel = unprefixed.replaceAll(/(^|[a-z]-)(\d)-(\d)(?!\d)/gu, "$1$2.$3");
   return { provider: normalizedProvider, model: normalizedModel, key: `${normalizedProvider}/${normalizedModel}` };
 }

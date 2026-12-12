@@ -3980,6 +3980,36 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           format: "visible-declaration",
           status: "self-reported",
         },
+        {
+          id: "PR_dec_1:body:visible-declaration:1",
+          sourceId: "PR_dec_1:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/1",
+          artifactId: "PR_dec_1",
+          actor: alice,
+          provider: "openai",
+          model: "openai/openai/unavailable",
+          identifier: "openai/openai/openai/unavailable",
+          client: "codex",
+          skillRevision: null,
+          run: null,
+          format: "visible-declaration",
+          status: "self-reported",
+        },
+        {
+          id: "PR_dec_1:body:visible-declaration:2",
+          sourceId: "PR_dec_1:body",
+          sourceUrl: "https://github.com/elizaOS/eliza/pull/1",
+          artifactId: "PR_dec_1",
+          actor: alice,
+          provider: "openai",
+          model: "openai/openai/gpt-5",
+          identifier: "openai/openai/openai/gpt-5",
+          client: "codex",
+          skillRevision: null,
+          run: null,
+          format: "visible-declaration",
+          status: "self-reported",
+        },
       ],
       ledger: [
         {
@@ -4029,6 +4059,11 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       novClients: nov.eligibleClients.map(({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate }) => ({ client, openedPullRequests, mergedPullRequests, closedPullRequests, decidedPullRequests, mergeRate })),
       monthlyCount: monthly.length,
       legacyClients: legacy.clients.map(({ client, mergedPullRequests, declarations }) => ({ client, mergedPullRequests, declarations })),
+      decRepeatedPrefix: {
+        declarationsWithoutExactModel: dec.totals.declarationsWithoutExactModel,
+        modelKeys: dec.models.map(({ key }) => key).sort(),
+        gptDeclarations: dec.models.find(({ key }) => key === "openai/gpt-5")?.declarations,
+      },
     }, {
       months: ["2026-12", "2026-11"],
       fallbackMonth: "2026-12",
@@ -4040,8 +4075,13 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       monthlyCount: 2,
       legacyClients: [
         { client: "claude-code", mergedPullRequests: 1, declarations: 1 },
-        { client: "codex", mergedPullRequests: 0, declarations: 1 },
+        { client: "codex", mergedPullRequests: 1, declarations: 3 },
       ],
+      decRepeatedPrefix: {
+        declarationsWithoutExactModel: 1,
+        modelKeys: ["anthropic/claude-opus-4.5", "openai/gpt-5"],
+        gptDeclarations: 1,
+      },
     })
   })
 }

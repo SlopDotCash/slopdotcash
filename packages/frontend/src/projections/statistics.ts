@@ -605,10 +605,11 @@ export function summarizeModelOutcomes(snapshot: ModelOutcomeSnapshot, options: 
     const client = clientOf(attribution);
     const run = attribution.run;
     let identity: ModelIdentityKey | undefined;
-    if (unavailableModel(attribution.model)) {
+    const normalized = modelIdentityKey(attribution.provider, attribution.model);
+    if (normalized.model === "" || unavailableModel(normalized.model)) {
       declarationsWithoutExactModel += 1;
     } else {
-      identity = modelIdentityKey(attribution.provider, attribution.model);
+      identity = normalized;
       const declared = `${attribution.provider}/${attribution.model}`;
       identities.set(attribution, identity);
       bucketOf(bySource, attribution.sourceId, () => []).push(attribution);
