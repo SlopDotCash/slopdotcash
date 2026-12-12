@@ -1548,6 +1548,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const extra = try area.request(path, { json: { ...add("Document the CLI flags"), why: "x" }, as: steward })
     const unknownAction = try area.request(path, { json: { action: "label", number: 1 }, as: steward })
     const shortTitle = try area.request(path, { json: add("Docs"), as: steward })
+    const blankTitle = try area.request(path, { json: add("\u2800".repeat(8)), as: steward })
+    const blankDescription = try area.request(path, { json: add("Document the CLI flags", "\u200d"), as: steward })
     const otherRepository = try area.request(path, { json: { ...add("Document the CLI flags"), repository: "someone/else" }, as: steward })
     const first = try area.request(path, { json: add("  Document the CLI flags  "), as: steward })
     const second = try area.request(path, { json: add("Cover the parser with tests", "The parser has no tests.\n\nDone when parse.ts has a test file."), as: steward })
@@ -1569,7 +1571,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const stored = try area.sql("SELECT number, state, created_by, finished_by FROM wanted_items WHERE project_id = ? ORDER BY number", id)
     try same({
       created: created.status,
-      refused: [outcome(signedOut), outcome(notOwner), outcome(crossOrigin), outcome(missing), outcome(extra), outcome(unknownAction), outcome(shortTitle), outcome(otherRepository), outcome(doneAgain), outcome(outsiderDone)],
+      refused: [outcome(signedOut), outcome(notOwner), outcome(crossOrigin), outcome(missing), outcome(extra), outcome(unknownAction), outcome(shortTitle), outcome(blankTitle), outcome(blankDescription), outcome(otherRepository), outcome(doneAgain), outcome(outsiderDone)],
       first: [first.status, field(first.body, "number"), field(first.body, "title"), field(first.body, "repository"), field(first.body, "link")],
       second: [second.status, field(second.body, "number"), field(second.body, "description")],
       third: [third.status, field(third.body, "number")],
@@ -1582,7 +1584,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       stored: stored.map((row) => [row.number, row.state, row.created_by, row.finished_by ?? null]),
     }, {
       created: 201,
-      refused: [[401, "unauthorized"], [403, "owner_required"], [403, "origin_forbidden"], [404, "not_found"], [400, "invalid_request"], [400, "invalid_request"], [400, "invalid_item"], [400, "invalid_item"], [404, "not_found"], [403, "owner_required"]],
+      refused: [[401, "unauthorized"], [403, "owner_required"], [403, "origin_forbidden"], [404, "not_found"], [400, "invalid_request"], [400, "invalid_request"], [400, "invalid_item"], [400, "invalid_item"], [400, "invalid_item"], [400, "invalid_item"], [404, "not_found"], [403, "owner_required"]],
       first: [201, 1, "Document the CLI flags", `member-${stewardId}/tool`, `${field(first.body, "link") === undefined ? "" : String(field(first.body, "link")).split("/projects/")[0]}/projects/${id}#wanted-1`],
       second: [201, 2, "The parser has no tests.\n\nDone when parse.ts has a test file."],
       third: [201, 3],
