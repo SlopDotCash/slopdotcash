@@ -701,7 +701,7 @@ lemma WithAwardUpdate(p: Prize, after: Prize, i: int, updated: Award)
 
 
 lemma BatchesView(p: Prize)
-  ensures alwaysBatchesWellFormed(p) == ((((!((|p.batches| > 0)) || p.rule.SponsorPicks?) && risingSources(allPicks(p))) && (p.lastPickSource == lastSource(allPicks(p)))) && !((exists b :: b in p.batches && !((((((((((|ProofLib.Filter((o: Batch) => (o.batch <= b.batch), p.batches)| == b.batch) && (|b.entries| > 0)) && (|b.entries| <= maxPicksEntries)) && (b.total == totalOf(b.entries))) && (b.committedAt >= p.windowEnd)) && (b.committedAt < p.payoutDeadline)) && (b.awarded >= 0)) && (b.awarded <= b.total)) && wellFormedList(b.entries))))))
+  ensures alwaysBatchesWellFormed(p) == ((((!((|p.batches| > 0)) || p.rule.SponsorPicks?) && risingSources(allPicks(p))) && (p.lastPickSource == lastSource(allPicks(p)))) && !((exists b :: b in p.batches && !((((((((((((|ProofLib.Filter((o: Batch) => (o.batch <= b.batch), p.batches)| == b.batch) && (|ProofLib.Filter((o: Batch) => (o.batch == b.batch), p.batches)| == 1)) && (|b.entries| > 0)) && (|b.entries| <= maxPicksEntries)) && (b.total == totalOf(b.entries))) && (b.committedAt >= p.windowEnd)) && (b.committedAt < p.payoutDeadline)) && (b.committedAt <= p.now)) && (b.awarded >= 0)) && (b.awarded <= b.total)) && wellFormedList(b.entries))))))
 {
 }
 
@@ -894,6 +894,98 @@ lemma BatchNumbers(p: Prize)
   }
 }
 
+lemma BatchUnique(p: Prize, i: int, j: int)
+  requires alwaysBatchesWellFormed(p)
+  requires 0 <= i < |p.batches| && 0 <= j < |p.batches| && p.batches[i].batch == p.batches[j].batch
+  ensures i == j
+{
+  BatchesView(p);
+  var b := p.batches[i];
+  assert b in p.batches;
+  FilterOneIndex((o: Batch) => (o.batch == b.batch), p.batches, i, j);
+}
+
+lemma BatchForAt(p: Prize, i: int)
+  requires alwaysBatchesWellFormed(p) && 0 <= i < |p.batches|
+  ensures batchFor(p.batches, p.batches[i].batch) == p.batches[i]
+{
+  var k := p.batches[i].batch;
+  forall j | i < j < |p.batches|
+    ensures p.batches[j].batch != k
+  {
+    if p.batches[j].batch == k {
+      BatchUnique(p, i, j);
+    }
+  }
+  LastMatch((found: Batch, b: Batch) => (if (b.batch == k) then b else found), (b: Batch) => b.batch == k, noBatch, p.batches, i);
+}
+
+lemma SameBatches(before: Prize, after: Prize)
+  requires alwaysBatchesWellFormed(before)
+  requires after.batches == before.batches
+  ensures forall b :: b in after.batches ==> batchFor(before.batches, b.batch) == b
+  ensures after.split.released == before.split.released ==> stepReleaseAfterAYear(before, after) && stepFrozenReleaseOnlyAtLongStop(before, after)
+{
+  forall b | b in after.batches
+    ensures batchFor(before.batches, b.batch) == b
+  {
+    var i :| 0 <= i < |before.batches| && before.batches[i] == b;
+    BatchForAt(before, i);
+  }
+}
+
+// The batch numbered `batch` is at one index k, and a map that changes only that batch leaves every other one as it was.
+lemma BatchIndex(p: Prize, batch: int) returns (k: int)
+  requires alwaysBatchesWellFormed(p)
+  requires batch > 0 && batchFor(p.batches, batch).batch == batch
+  ensures 0 <= k < |p.batches| && p.batches[k] == batchFor(p.batches, batch) && p.batches[k].batch == batch
+  ensures forall i :: 0 <= i < |p.batches| && i != k ==> p.batches[i].batch != batch
+{
+  BatchForIn(p.batches, batch);
+  assert batchFor(p.batches, batch) in p.batches;
+  k :| 0 <= k < |p.batches| && p.batches[k] == batchFor(p.batches, batch);
+  forall i | 0 <= i < |p.batches| && i != k
+    ensures p.batches[i].batch != batch
+  {
+    if p.batches[i].batch == batch {
+      BatchUnique(p, i, k);
+    }
+  }
+}
+
+lemma RemainderChangeOne(xs: seq<Batch>, ys: seq<Batch>, k: int)
+  requires |xs| == |ys| && 0 <= k < |xs|
+  requires forall j :: 0 <= j < |xs| && j != k ==> xs[j] == ys[j]
+  ensures batchRemainder(ys) == batchRemainder(xs) + (if ys[k].released then 0 else ys[k].total - ys[k].awarded) - (if xs[k].released then 0 else xs[k].total - xs[k].awarded)
+{
+  SumFoldChangeOne((t: int, b: Batch) => (if b.released then t else ((t + b.total) - b.awarded)), (b: Batch) => (if b.released then 0 else b.total - b.awarded), 0, xs, ys, k);
+}
+
+lemma RemainderNonneg(xs: seq<Batch>)
+  requires forall b :: b in xs ==> b.awarded <= b.total
+  ensures batchRemainder(xs) >= 0
+{
+  forall i | 0 <= i < |xs|
+    ensures (if xs[i].released then 0 else xs[i].total - xs[i].awarded) >= 0
+  {
+    assert xs[i] in xs;
+  }
+  SumFoldNonneg((t: int, b: Batch) => (if b.released then t else ((t + b.total) - b.awarded)), (b: Batch) => (if b.released then 0 else b.total - b.awarded), 0, xs);
+}
+
+lemma RemainderAtLeastOne(xs: seq<Batch>, k: int)
+  requires forall b :: b in xs ==> b.awarded <= b.total
+  requires 0 <= k < |xs|
+  ensures batchRemainder(xs) >= (if xs[k].released then 0 else xs[k].total - xs[k].awarded)
+{
+  forall i | 0 <= i < |xs|
+    ensures (if xs[i].released then 0 else xs[i].total - xs[i].awarded) >= 0
+  {
+    assert xs[i] in xs;
+  }
+  SumFoldAtLeastOne((t: int, b: Batch) => (if b.released then t else ((t + b.total) - b.awarded)), (b: Batch) => (if b.released then 0 else b.total - b.awarded), 0, xs, k);
+}
+
 lemma AwardListBound(p: Prize)
   requires alwaysBatchesWellFormed(p) && alwaysAwardsWellFormed(p)
   ensures forall a :: a in p.awards ==> 0 <= a.listNo <= |p.batches|
@@ -977,6 +1069,42 @@ lemma AppendAward(p: Prize, after: Prize, n: Award)
   }
 }
 
+lemma AppendAwardWellFormed(p: Prize, after: Prize, n: Award)
+  requires alwaysAwardsWellFormed(p)
+  requires after.awards == p.awards + [n]
+  requires awardFor(p.awards, n.source).actor == 0
+  requires after.now == p.now && after.windowEnd == p.windowEnd
+  requires after.split.committed == p.split.committed && after.split.committedAt == p.split.committedAt && after.split.entries == p.split.entries
+  requires forall k :: batchFor(after.batches, k).batch == batchFor(p.batches, k).batch && batchFor(after.batches, k).committedAt == batchFor(p.batches, k).committedAt && batchFor(after.batches, k).entries == batchFor(p.batches, k).entries
+  requires n.actor > 0 && n.gross > 0 && n.source > 0 && n.fee == settlement__money_ordinaryFee(n.gross)
+  requires n.committedAt >= p.windowEnd && n.committedAt <= p.now && !(n.paid && n.reclaimed)
+  requires if (n.listNo == 0) then ((p.split.committed && (n.committedAt == p.split.committedAt)) && (Entry(n.actor, n.gross, n.source) in p.split.entries)) else (((batchFor(p.batches, n.listNo).batch == n.listNo) && (n.committedAt == batchFor(p.batches, n.listNo).committedAt)) && (Entry(n.actor, n.gross, n.source) in batchFor(p.batches, n.listNo).entries))
+  ensures alwaysAwardsWellFormed(after)
+{
+  AwardsView(p);
+  AwardsView(after);
+  forall i | 0 <= i < |p.awards|
+    ensures p.awards[i].source != n.source
+  {
+    if p.awards[i].source == n.source {
+      AwardForAt(p, i);
+      assert p.awards[i] in p.awards;
+    }
+  }
+  forall a | a in after.awards
+    ensures |ProofLib.Filter((o: Award) => (o.source == a.source), after.awards)| == 1
+  {
+    ProofLib.FilterAppend((o: Award) => (o.source == a.source), p.awards, n);
+    if a in p.awards {
+      var i :| 0 <= i < |p.awards| && p.awards[i] == a;
+      assert a.source != n.source;
+    } else {
+      assert a == n;
+      ProofLib.FilterNone((o: Award) => (o.source == a.source), p.awards);
+    }
+  }
+}
+
 lemma CommitPicksFacts(p: Prize, batch: int, attested: bool, by_: string)
   requires inv(p) && canCommitPicks(p, batch, attested, by_)
   ensures alwaysNonnegative(commitPicks(p, batch, attested, by_))
@@ -984,6 +1112,8 @@ lemma CommitPicksFacts(p: Prize, batch: int, attested: bool, by_: string)
   ensures alwaysBatchesWellFormed(commitPicks(p, batch, attested, by_))
   ensures alwaysAwardedMatchesAwards(commitPicks(p, batch, attested, by_))
   ensures alwaysAwardsWellFormed(commitPicks(p, batch, attested, by_))
+  ensures stepReleaseAfterAYear(p, commitPicks(p, batch, attested, by_))
+  ensures stepFrozenReleaseOnlyAtLongStop(p, commitPicks(p, batch, attested, by_))
 {
   var after := commitPicks(p, batch, attested, by_);
   var i := StagedByAt(p, by_);
@@ -1007,12 +1137,23 @@ lemma CommitPicksFacts(p: Prize, batch: int, attested: bool, by_: string)
   BatchesView(after);
   forall b | b in after.batches
     ensures |ProofLib.Filter((o: Batch) => (o.batch <= b.batch), after.batches)| == b.batch
+    ensures |ProofLib.Filter((o: Batch) => (o.batch == b.batch), after.batches)| == 1
   {
     ProofLib.FilterAppend((o: Batch) => (o.batch <= b.batch), p.batches, nb);
+    ProofLib.FilterAppend((o: Batch) => (o.batch == b.batch), p.batches, nb);
     if b == nb {
       FilterAll((o: Batch) => (o.batch <= b.batch), p.batches);
+      ProofLib.FilterNone((o: Batch) => (o.batch == b.batch), p.batches);
     } else {
       assert b in p.batches;
+    }
+  }
+  forall b | b in after.batches
+    ensures b.released ==> batchFor(p.batches, b.batch).released
+  {
+    if b != nb {
+      var j :| 0 <= j < |p.batches| && p.batches[j] == b;
+      BatchForAt(p, j);
     }
   }
   AwardListBound(p);
@@ -1048,6 +1189,7 @@ lemma BatchForPointwise(xs: seq<Batch>, ys: seq<Batch>, k: int, ix: Batch, iy: B
 
 lemma CommitSplitAwardFacts(p: Prize, entry: Entry)
   requires inv(p) && canCommitSplitAward(p, entry)
+  ensures alwaysAwardsWellFormed(commitSplitAward(p, entry))
   ensures alwaysReservedMatchesAwards(commitSplitAward(p, entry))
   ensures alwaysAwardedMatchesAwards(commitSplitAward(p, entry))
   ensures stepReclaimAfterAYear(p, commitSplitAward(p, entry))
@@ -1059,47 +1201,29 @@ lemma CommitSplitAwardFacts(p: Prize, entry: Entry)
   assert after.awards == p.awards + [n];
   AppendAward(p, after, n);
   BatchNumbers(p);
-}
-
-lemma CommitPickAwardFacts(p: Prize, batch: int, entry: Entry)
-  requires inv(p) && canCommitPickAward(p, batch, entry)
-  ensures alwaysReservedMatchesAwards(commitPickAward(p, batch, entry))
-  ensures alwaysAwardedMatchesAwards(commitPickAward(p, batch, entry))
-  ensures stepReclaimAfterAYear(p, commitPickAward(p, batch, entry))
-  ensures stepReclaimedNeverPaid(p, commitPickAward(p, batch, entry))
-  ensures stepFrozenReclaimOnlyAtLongStop(p, commitPickAward(p, batch, entry))
-  ensures |commitPickAward(p, batch, entry).batches| == |p.batches|
-{
-  var after := commitPickAward(p, batch, entry);
-  var bf := batchFor(p.batches, batch);
-  var n := Award(entry.source, entry.actor, entry.gross, settlement__money_ordinaryFee(entry.gross), batch, bf.committedAt, false, false);
-  assert after.awards == p.awards + [n];
-  AppendAward(p, after, n);
-  var g := (x: Batch) => (if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x);
-  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x)]), g, [], p.batches);
-  assert |after.batches| == |p.batches|;
-  forall b | b in after.batches
-    ensures b.awarded == awardedFrom(after.awards, b.batch)
-  {
-    var k :| 0 <= k < |after.batches| && after.batches[k] == b;
-    assert p.batches[k] in p.batches;
+  if p.split.round == 0 {
+    assert p.split == noSplit;
   }
+  assert wellFormedList(p.split.entries);
+  var j :| 0 <= j < |p.split.entries| && p.split.entries[j] == entry;
+  RisingFirstPositive(p.split.entries);
+  FeeWithinGross(entry.gross);
+  AwardForFound(p.awards, entry.source);
+  AppendAwardWellFormed(p, after, n);
 }
 
-lemma ReleasePicksFacts(p: Prize, batch: int, by_: string)
-  requires inv(p) && canReleaseUncommittedPicks(p, batch, by_)
-  ensures alwaysAwardedMatchesAwards(releaseUncommittedPicks(p, batch, by_))
-  ensures alwaysAwardsWellFormed(releaseUncommittedPicks(p, batch, by_))
-  ensures alwaysBatchesWellFormed(releaseUncommittedPicks(p, batch, by_))
-  ensures |releaseUncommittedPicks(p, batch, by_).batches| == |p.batches|
+// A map over the batches that keeps each batch's number, entries, total and commit time, and keeps every award count
+// within its total, keeps the batches well formed and every batch found where it was.
+lemma MappedBatchesWellFormed(p: Prize, after: Prize)
+  requires alwaysBatchesWellFormed(p)
+  requires |after.batches| == |p.batches|
+  requires forall i :: 0 <= i < |p.batches| ==> after.batches[i].batch == p.batches[i].batch && after.batches[i].entries == p.batches[i].entries && after.batches[i].total == p.batches[i].total && after.batches[i].committedAt == p.batches[i].committedAt && 0 <= after.batches[i].awarded <= after.batches[i].total
+  requires after.rule == p.rule && after.lastPickSource == p.lastPickSource && after.now == p.now && after.windowEnd == p.windowEnd && after.payoutDeadline == p.payoutDeadline
+  ensures alwaysBatchesWellFormed(after)
+  ensures forall k :: batchFor(after.batches, k).batch == batchFor(p.batches, k).batch && batchFor(after.batches, k).committedAt == batchFor(p.batches, k).committedAt && batchFor(after.batches, k).entries == batchFor(p.batches, k).entries
 {
-  var after := releaseUncommittedPicks(p, batch, by_);
-  var g := (x: Batch) => (if (x.batch == batch) then x.(released := true) else x);
-  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(released := true) else x)]), g, [], p.batches);
   var xs := p.batches;
   var ys := after.batches;
-  assert |ys| == |xs|;
-  assert forall i :: 0 <= i < |xs| ==> ys[i].batch == xs[i].batch && ys[i].committedAt == xs[i].committedAt && ys[i].entries == xs[i].entries && ys[i].awarded == xs[i].awarded && ys[i].total == xs[i].total;
   forall k
     ensures batchFor(ys, k).batch == batchFor(xs, k).batch && batchFor(ys, k).committedAt == batchFor(xs, k).committedAt && batchFor(ys, k).entries == batchFor(xs, k).entries
   {
@@ -1111,14 +1235,124 @@ lemma ReleasePicksFacts(p: Prize, batch: int, by_: string)
   BatchesView(after);
   forall b | b in ys
     ensures |ProofLib.Filter((o: Batch) => (o.batch <= b.batch), ys)| == b.batch
-    ensures b.awarded == awardedFrom(after.awards, b.batch)
-    ensures |b.entries| > 0 && |b.entries| <= maxPicksEntries && b.total == totalOf(b.entries) && b.committedAt >= after.windowEnd && b.committedAt < after.payoutDeadline && b.awarded >= 0 && b.awarded <= b.total && wellFormedList(b.entries)
+    ensures |ProofLib.Filter((o: Batch) => (o.batch == b.batch), ys)| == 1
+    ensures |b.entries| > 0 && |b.entries| <= maxPicksEntries && b.total == totalOf(b.entries) && b.committedAt >= after.windowEnd && b.committedAt < after.payoutDeadline && b.committedAt <= after.now && b.awarded >= 0 && b.awarded <= b.total && wellFormedList(b.entries)
   {
     var k :| 0 <= k < |ys| && ys[k] == b;
     var x := xs[k];
     assert x in xs;
     ProofLib.FilterLengthPointwise((o: Batch) => (o.batch <= b.batch), (o: Batch) => (o.batch <= x.batch), ys, xs);
+    ProofLib.FilterLengthPointwise((o: Batch) => (o.batch == b.batch), (o: Batch) => (o.batch == x.batch), ys, xs);
   }
+}
+
+lemma SplitRemainderNonneg(p: Prize)
+  requires alwaysSplitWellFormed(p)
+  ensures splitRemainder(p.split) >= 0
+{
+  if p.split.round == 0 {
+    assert p.split == noSplit;
+  }
+}
+
+lemma CommitPickAwardFacts(p: Prize, batch: int, entry: Entry)
+  requires inv(p) && canCommitPickAward(p, batch, entry)
+  ensures alwaysReservedMatchesAwards(commitPickAward(p, batch, entry))
+  ensures alwaysAwardedMatchesAwards(commitPickAward(p, batch, entry))
+  ensures stepReclaimAfterAYear(p, commitPickAward(p, batch, entry))
+  ensures stepReclaimedNeverPaid(p, commitPickAward(p, batch, entry))
+  ensures stepFrozenReclaimOnlyAtLongStop(p, commitPickAward(p, batch, entry))
+  ensures |commitPickAward(p, batch, entry).batches| == |p.batches|
+  ensures alwaysBatchesWellFormed(commitPickAward(p, batch, entry))
+  ensures alwaysAwardsWellFormed(commitPickAward(p, batch, entry))
+  ensures alwaysListsReserved(commitPickAward(p, batch, entry))
+  ensures commitPickAward(p, batch, entry).reservedLists >= 0
+  ensures stepReleaseAfterAYear(p, commitPickAward(p, batch, entry))
+  ensures stepFrozenReleaseOnlyAtLongStop(p, commitPickAward(p, batch, entry))
+{
+  var after := commitPickAward(p, batch, entry);
+  var bf := batchFor(p.batches, batch);
+  var n := Award(entry.source, entry.actor, entry.gross, settlement__money_ordinaryFee(entry.gross), batch, bf.committedAt, false, false);
+  assert after.awards == p.awards + [n];
+  AppendAward(p, after, n);
+  var g := (x: Batch) => (if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x);
+  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(awarded := (x.awarded + entry.gross)) else x)]), g, [], p.batches);
+  var xs := p.batches;
+  var ys := after.batches;
+  assert |ys| == |xs|;
+  var k := BatchIndex(p, batch);
+  assert forall i :: 0 <= i < |xs| ==> ys[i] == g(xs[i]);
+  assert forall i :: 0 <= i < |xs| && i != k ==> ys[i] == xs[i];
+  assert ys[k] == xs[k].(awarded := xs[k].awarded + entry.gross);
+  BatchesView(p);
+  assert xs[k] in xs;
+  forall i | 0 <= i < |xs|
+    ensures 0 <= ys[i].awarded <= ys[i].total
+  {
+    assert xs[i] in xs;
+  }
+  MappedBatchesWellFormed(p, after);
+  forall b | b in ys
+    ensures b.awarded == awardedFrom(after.awards, b.batch)
+    ensures batchFor(xs, b.batch).released == b.released
+    ensures b.awarded <= b.total
+  {
+    var i :| 0 <= i < |ys| && ys[i] == b;
+    assert xs[i] in xs;
+    BatchForAt(p, i);
+  }
+  RemainderChangeOne(xs, ys, k);
+  RemainderNonneg(ys);
+  SplitRemainderNonneg(p);
+  assert wellFormedList(bf.entries);
+  var j :| 0 <= j < |bf.entries| && bf.entries[j] == entry;
+  RisingFirstPositive(bf.entries);
+  FeeWithinGross(entry.gross);
+  AwardForFound(p.awards, entry.source);
+  AppendAwardWellFormed(p, after, n);
+}
+
+lemma ReleasePicksFacts(p: Prize, batch: int, by_: string)
+  requires inv(p) && canReleaseUncommittedPicks(p, batch, by_)
+  ensures alwaysAwardedMatchesAwards(releaseUncommittedPicks(p, batch, by_))
+  ensures alwaysAwardsWellFormed(releaseUncommittedPicks(p, batch, by_))
+  ensures alwaysBatchesWellFormed(releaseUncommittedPicks(p, batch, by_))
+  ensures |releaseUncommittedPicks(p, batch, by_).batches| == |p.batches|
+  ensures alwaysListsReserved(releaseUncommittedPicks(p, batch, by_))
+  ensures releaseUncommittedPicks(p, batch, by_).reservedLists >= 0 && releaseUncommittedPicks(p, batch, by_).free >= 0
+  ensures stepReleaseAfterAYear(p, releaseUncommittedPicks(p, batch, by_))
+  ensures stepFrozenReleaseOnlyAtLongStop(p, releaseUncommittedPicks(p, batch, by_))
+{
+  var after := releaseUncommittedPicks(p, batch, by_);
+  var g := (x: Batch) => (if (x.batch == batch) then x.(released := true) else x);
+  MapFoldSpec((acc: seq<Batch>, x: Batch) => (acc + [(if (x.batch == batch) then x.(released := true) else x)]), g, [], p.batches);
+  var xs := p.batches;
+  var ys := after.batches;
+  assert |ys| == |xs|;
+  var k := BatchIndex(p, batch);
+  assert forall i :: 0 <= i < |xs| ==> ys[i] == g(xs[i]);
+  assert forall i :: 0 <= i < |xs| && i != k ==> ys[i] == xs[i];
+  assert ys[k] == xs[k].(released := true);
+  BatchesView(p);
+  assert xs[k] in xs;
+  forall i | 0 <= i < |xs|
+    ensures 0 <= ys[i].awarded <= ys[i].total
+  {
+    assert xs[i] in xs;
+  }
+  MappedBatchesWellFormed(p, after);
+  forall b | b in ys
+    ensures b.awarded == awardedFrom(after.awards, b.batch)
+    ensures b.awarded <= b.total
+    ensures (b.released && !batchFor(xs, b.batch).released) ==> b == ys[k]
+  {
+    var i :| 0 <= i < |ys| && ys[i] == b;
+    assert xs[i] in xs;
+    BatchForAt(p, i);
+  }
+  RemainderChangeOne(xs, ys, k);
+  RemainderNonneg(ys);
+  SplitRemainderNonneg(p);
   AwardsView(p);
   AwardsView(after);
 }
@@ -1203,6 +1437,7 @@ lemma tick_ensures(p: Prize, timestamp: int)
 {
   if inv(p) && canTick(p, timestamp) {
     var after := tick(p, timestamp);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1257,6 +1492,7 @@ lemma removeUpgradeAuthority_ensures(p: Prize, by_: string)
 {
   if inv(p) && canRemoveUpgradeAuthority(p, by_) {
     var after := removeUpgradeAuthority(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1311,6 +1547,12 @@ lemma setAllowedMint_ensures(p: Prize, mint: string, allowed: bool, admitted: bo
 {
   if inv(p) && canSetAllowedMint(p, mint, allowed, admitted, by_) {
     var after := setAllowedMint(p, mint, allowed, admitted, by_);
+    if allowed {
+      ProofLib.FilterMember((set_x: string) => !((set_x in p.allowedMints)), [mint], "");
+    } else {
+      ProofLib.FilterMember((set_x: string) => !((set_x in [mint])), p.allowedMints, "");
+    }
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1365,6 +1607,7 @@ lemma proposeIdentityAuthority_ensures(p: Prize, successor: string, by_: string)
 {
   if inv(p) && canProposeIdentityAuthority(p, successor, by_) {
     var after := proposeIdentityAuthority(p, successor, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1419,6 +1662,7 @@ lemma cancelIdentityRotation_ensures(p: Prize, by_: string)
 {
   if inv(p) && canCancelIdentityRotation(p, by_) {
     var after := cancelIdentityRotation(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1473,6 +1717,7 @@ lemma executeIdentityRotation_ensures(p: Prize)
 {
   if inv(p) && canExecuteIdentityRotation(p) {
     var after := executeIdentityRotation(p);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1527,6 +1772,7 @@ lemma proposeSplitSigner_ensures(p: Prize, successor: string, by_: string)
 {
   if inv(p) && canProposeSplitSigner(p, successor, by_) {
     var after := proposeSplitSigner(p, successor, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1581,6 +1827,7 @@ lemma cancelSplitSignerRotation_ensures(p: Prize, by_: string)
 {
   if inv(p) && canCancelSplitSignerRotation(p, by_) {
     var after := cancelSplitSignerRotation(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1635,6 +1882,7 @@ lemma executeSplitSignerRotation_ensures(p: Prize)
 {
   if inv(p) && canExecuteSplitSignerRotation(p) {
     var after := executeSplitSignerRotation(p);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1689,6 +1937,7 @@ lemma proposeRegistrar_ensures(p: Prize, successor: string, by_: string)
 {
   if inv(p) && canProposeRegistrar(p, successor, by_) {
     var after := proposeRegistrar(p, successor, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1743,6 +1992,7 @@ lemma cancelRegistrarTransfer_ensures(p: Prize, by_: string)
 {
   if inv(p) && canCancelRegistrarTransfer(p, by_) {
     var after := cancelRegistrarTransfer(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1797,6 +2047,7 @@ lemma acceptRegistrar_ensures(p: Prize, by_: string)
 {
   if inv(p) && canAcceptRegistrar(p, by_) {
     var after := acceptRegistrar(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1851,6 +2102,7 @@ lemma freeze_ensures(p: Prize, by_: string)
 {
   if inv(p) && canFreeze(p, by_) {
     var after := freeze(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1905,6 +2157,7 @@ lemma unfreeze_ensures(p: Prize, by_: string)
 {
   if inv(p) && canUnfreeze(p, by_) {
     var after := unfreeze(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -1959,6 +2212,7 @@ lemma deposit_ensures(p: Prize, amount: int, transferExact: bool)
 {
   if inv(p) && canDeposit(p, amount, transferExact) {
     var after := deposit(p, amount, transferExact);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -2013,6 +2267,7 @@ lemma transferIn_ensures(p: Prize, amount: int)
 {
   if inv(p) && canTransferIn(p, amount) {
     var after := transferIn(p, amount);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -2067,6 +2322,7 @@ lemma claimFees_ensures(p: Prize, recipient: string)
 {
   if inv(p) && canClaimFees(p, recipient) {
     var after := claimFees(p, recipient);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -2121,6 +2377,7 @@ lemma withdrawUnused_ensures(p: Prize, gross: int, by_: string)
 {
   if inv(p) && canWithdrawUnused(p, gross, by_) {
     var after := withdrawUnused(p, gross, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
   }
 }
@@ -2337,6 +2594,7 @@ lemma createOtherPrize_ensures(p: Prize, prizeId: int, by_: string)
 {
   if inv(p) && canCreateOtherPrize(p, prizeId, by_) {
     var after := createOtherPrize(p, prizeId, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
     AppendPrizeId(p, after, PrizeKey(by_, prizeId));
   }
@@ -2392,6 +2650,7 @@ lemma openStaging_ensures(p: Prize, by_: string)
 {
   if inv(p) && canOpenStaging(p, by_) {
     var after := openStaging(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
     OpenStagingWellFormed(p, by_, after);
   }
@@ -2447,6 +2706,7 @@ lemma closeStaging_ensures(p: Prize, by_: string)
 {
   if inv(p) && canCloseStaging(p, by_) {
     var after := closeStaging(p, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
     WithoutStagingWellFormed(p, by_, after);
   }
@@ -2502,6 +2762,7 @@ lemma stageEntries_ensures(p: Prize, entries: seq<Entry>, by_: string)
 {
   if inv(p) && canStageEntries(p, entries, by_) {
     var after := stageEntries(p, entries, by_);
+    SameBatches(p, after);
     SameAwardsAndBindings(p, after);
     StageEntriesWellFormed(p, entries, by_, after);
   }
@@ -2612,6 +2873,7 @@ lemma bindWallet_ensures(p: Prize, actor: int, expectedVersion: int, walletSigne
 {
   if inv(p) && canBindWallet(p, actor, expectedVersion, walletSigned, by_) {
     var after := bindWallet(p, actor, expectedVersion, walletSigned, by_);
+    SameBatches(p, after);
     SameAwards(p, after);
     var prev := bindingFor(p.bindings, actor);
     BindingForFound(p.bindings, actor);
@@ -2670,6 +2932,7 @@ lemma cancelBinding_ensures(p: Prize, actor: int, expectedVersion: int, source: 
 {
   if inv(p) && canCancelBinding(p, actor, expectedVersion, source, by_) {
     var after := cancelBinding(p, actor, expectedVersion, source, by_);
+    SameBatches(p, after);
     SameAwards(p, after);
     var prev := bindingFor(p.bindings, actor);
     BindingForFound(p.bindings, actor);
@@ -2734,6 +2997,7 @@ lemma voidBinding_ensures(p: Prize, actor: int, by_: string)
 {
   if inv(p) && canVoidBinding(p, actor, by_) {
     var after := voidBinding(p, actor, by_);
+    SameBatches(p, after);
     SameAwards(p, after);
     var prev := bindingFor(p.bindings, actor);
     BindingForFound(p.bindings, actor);
@@ -2794,6 +3058,7 @@ lemma pay_ensures(p: Prize, source: int, expectedVersion: int)
 {
   if inv(p) && canPay(p, source, expectedVersion) {
     var after := pay(p, source, expectedVersion);
+    SameBatches(p, after);
     var a := awardFor(p.awards, source);
     AwardForFound(p.awards, source);
     assert a in p.awards;
@@ -2858,6 +3123,7 @@ lemma reclaimAward_ensures(p: Prize, source: int, by_: string)
 {
   if inv(p) && canReclaimAward(p, source, by_) {
     var after := reclaimAward(p, source, by_);
+    SameBatches(p, after);
     SameBindings(p, after);
     var a := awardFor(p.awards, source);
     AwardForFound(p.awards, source);
@@ -3032,6 +3298,10 @@ lemma commitSplitAward_ensures(p: Prize, entry: Entry)
 {
   if inv(p) && canCommitSplitAward(p, entry) {
     var after := commitSplitAward(p, entry);
+    if p.split.round == 0 {
+      assert p.split == noSplit;
+    }
+    assert p.split.committedAt <= p.now;
     SameBindings(p, after);
     CommitSplitAwardFacts(p, entry);
   }
