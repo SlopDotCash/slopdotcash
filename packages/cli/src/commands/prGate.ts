@@ -78,7 +78,7 @@ function checkScript(dir: string): string | undefined {
 }
 
 function specRoots(tree: string): readonly string[] {
-  const nested = workspaceDirs(tree, workspaceGlobs(tree)).filter((dir) => /spec\.ts check$/.test(checkScript(path.join(tree, dir)) ?? ""));
+  const nested = workspaceDirs(tree, workspaceGlobs(tree) ?? []).filter((dir) => /spec\.ts check$/.test(checkScript(path.join(tree, dir)) ?? ""));
   return [".", ...nested];
 }
 
@@ -122,7 +122,7 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
 }
 
 function linkInstalls(head: string, tree: string): void {
-  for (const dir of [".", ...workspaceDirs(head, workspaceGlobs(head))]) {
+  for (const dir of [".", ...workspaceDirs(head, workspaceGlobs(head) ?? [])]) {
     const installed = path.join(head, dir, "node_modules");
     const link = path.join(tree, dir, "node_modules");
     if (fs.existsSync(installed) && fs.existsSync(path.dirname(link)) && !fs.existsSync(link)) fs.symlinkSync(installed, link);
