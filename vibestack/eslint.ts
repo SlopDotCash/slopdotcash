@@ -90,7 +90,7 @@ type SubpathVerdict =
   | { readonly kind: "barrel" }
   | { readonly kind: "blocked" }
   | { readonly kind: "asset" }
-  | { readonly kind: "forbidden"; readonly reason: "wildcard" | "code-subpath" | "non-asset-target"; readonly loc: SourceLoc }
+  | { readonly kind: "forbidden"; readonly reason: "wildcard" | "code-subpath" | "non-asset-target" | "invalid-target"; readonly loc: SourceLoc }
 
 interface WorkspaceGlobs {
   readonly include: readonly string[]
@@ -196,6 +196,24 @@ function hasExtension(target: string, extensions: readonly string[]): boolean {
   const slash = lower.lastIndexOf("/")
   const base = slash >= 0 ? lower.slice(slash + 1) : lower
   return extensions.some((ext) => base.length > ext.length && base.endsWith(ext))
+}
+
+/** Whether an exports key or target is a package-internal "./" path Node accepts: no "."/".."/"node_modules" segment, percent-decoded or not. */
+function isPackageInternalPath(value: string): boolean {
+  if (!value.startsWith("./") || value.length <= 2) return false
+  for (const segment of value.slice(2).split("/")) {
+    if (segment === "." || segment === ".." || segment === "node_modules") return false
+    if (segment.includes("%")) {
+      let decoded: string
+      try {
+        decoded = decodeURIComponent(segment)
+      } catch {
+        return false
+      }
+      if (decoded === "." || decoded === ".." || decoded === "node_modules" || /[/\\\0]/.test(decoded)) return false
+    }
+  }
+  return true
 }
 
 function parseJsonDocument(text: string): { readonly root: JsonNode; readonly end: SourcePos } {
@@ -522,6 +540,12 @@ function classifySubpathEntry(prop: JsonProperty): SubpathVerdict {
   if (!leaves.valid || leaves.runtimeTargets.length === 0) {
     return { kind: "forbidden", reason: "non-asset-target", loc: prop.value.loc }
   }
+  if (!isPackageInternalPath(prop.key)) {
+    return { kind: "forbidden", reason: "invalid-target", loc: prop.keyLoc }
+  }
+  if (![...leaves.runtimeTargets, ...leaves.typeTargets].every(isPackageInternalPath)) {
+    return { kind: "forbidden", reason: "invalid-target", loc: prop.value.loc }
+  }
   const runtimeOk = leaves.runtimeTargets.every((target) => hasExtension(target, ASSET_EXTENSIONS))
   const typesOk = leaves.typeTargets.every((target) => hasExtension(target, ASSET_EXTENSIONS) || hasExtension(target, TYPE_DECL_EXTENSIONS))
   if (!runtimeOk || !typesOk) {
@@ -700,11 +724,13 @@ function checkManifestExports(rootNode: JsonNode, allowed: ReadonlySet<Subpath> 
         if (allowed?.has(entry.key as Subpath)) {
           usedAllowed.add(entry.key as Subpath)
         } else {
-          const hint = verdict.reason === "non-asset-target"
-            ? `Non-barrel export "${entry.key}" points to a non-asset target; static asset exports must target an asset extension.`
-            : verdict.reason === "wildcard"
-              ? `Disallowed wildcard export "${entry.key}": export code only from the root barrel "." instead of wildcard subpaths.`
-              : `Disallowed non-barrel export "${entry.key}": export code only from the root barrel "." (only explicit static assets like .css/.json may use subpaths).`
+          const hint = verdict.reason === "invalid-target"
+            ? `Asset export "${entry.key}" must stay inside its package: Node refuses an exports key or target that is not a "./" path without "."/".."/"node_modules" segments.`
+            : verdict.reason === "non-asset-target"
+              ? `Non-barrel export "${entry.key}" points to a non-asset target; static asset exports must target an asset extension.`
+              : verdict.reason === "wildcard"
+                ? `Disallowed wildcard export "${entry.key}": export code only from the root barrel "." instead of wildcard subpaths.`
+                : `Disallowed non-barrel export "${entry.key}": export code only from the root barrel "." (only explicit static assets like .css/.json may use subpaths).`
           issues.push({ loc: verdict.loc, message: hint })
         }
       }
