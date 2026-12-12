@@ -27,7 +27,7 @@ import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
-import { worktreesCommand } from "../../worktrees.ts";
+import { cleanCommand, worktreesCommand } from "../../worktrees.ts";
 
 const tempDirs: string[] = [];
 
@@ -371,6 +371,13 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     execFileSync("git", ["add", "."], { cwd: root });
     execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: root });
     await expect(worktreesCommand(root, ["add", "demo", "--purpose", "test", "--base", "-f"])).rejects.toThrow(/cannot name a base revision/);
+  });
+
+  it("refuses a value attached to a boolean flag instead of treating --apply=false as --apply", async () => {
+    const root = makeTempDir("vibestack-clean-flag-");
+    await expect(cleanCommand(root, ["--apply=false"])).rejects.toThrow("--apply does not take a value");
+    await expect(cleanCommand(root, ["--idle=true"])).rejects.toThrow("--idle does not take a value");
+    await expect(worktreesCommand(root, ["--json=false"])).rejects.toThrow("--json does not take a value");
   });
 });
 
