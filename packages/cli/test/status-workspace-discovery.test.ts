@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +35,35 @@ function createRecorder(): { readonly io: CliIo; readonly out: () => string; rea
     out: () => stdout.join(""),
     err: () => stderr.join(""),
   };
+}
+
+function writePackage(scratch: string, dir: string, manifest: Record<string, unknown>): void {
+  fs.mkdirSync(path.join(scratch, dir), { recursive: true });
+  fs.writeFileSync(path.join(scratch, dir, "package.json"), JSON.stringify(manifest));
+}
+
+async function statusPaths(scratch: string): Promise<readonly string[]> {
+  const rec = createRecorder();
+  expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+  const payload = JSON.parse(rec.out()) as StatusPayload;
+  expect(payload.ok).toBe(true);
+  return (payload.data?.packages ?? []).map((pkg) => pkg.path);
+}
+
+async function prGateRoots(scratch: string, specDirs: readonly string[]): Promise<readonly string[] | undefined> {
+  for (const dir of specDirs) {
+    fs.mkdirSync(path.join(scratch, dir, "spec"), { recursive: true });
+    fs.writeFileSync(path.join(scratch, dir, "spec", "index.md"), "# Probe\n");
+  }
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: scratch, stdio: "ignore" });
+  git("-c", "init.defaultBranch=main", "init", "-q");
+  git("config", "user.email", "test@example.com");
+  git("config", "user.name", "Test");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const rec = createRecorder();
+  expect(await runCli({ argv: ["pr-gate", "--base", "HEAD", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+  return (JSON.parse(rec.out()) as { readonly data?: { readonly roots?: readonly string[] } }).data?.roots;
 }
 
 describe("status workspace discovery and --package path normalization", () => {
@@ -227,6 +257,48 @@ describe("status workspace discovery and --package path normalization", () => {
       } finally {
         fs.rmSync(scratch, { recursive: true, force: true });
       }
+    }
+  });
+  test("an explicitly empty pnpm-workspace.yaml packages list means no workspace packages or nested spec roots", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-ws-empty-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root", workspaces: ["tools/*"] }));
+      fs.writeFileSync(path.join(scratch, "pnpm-workspace.yaml"), "packages: []\n");
+      writePackage(scratch, "apps/app", { name: "@repo/app" });
+      writePackage(scratch, "tools/spec", { name: "@repo/tools-spec", scripts: { check: "node ../../vibestack/spec.ts check" } });
+      expect(await statusPaths(scratch)).toEqual([]);
+      expect(await prGateRoots(scratch, [".", "tools/spec"])).toEqual(["."]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  test("reads workspace globs and nested spec roots from the root package.json workspaces field", async () => {
+    for (const workspaces of [["tools/*"], { packages: ["tools/*"] }] as const) {
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-ws-pkg-"));
+      try {
+        fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root", workspaces }));
+        writePackage(scratch, "tools/cli", { name: "@repo/tools-cli" });
+        writePackage(scratch, "tools/spec", { name: "@repo/tools-spec", scripts: { check: "node ../../vibestack/spec.ts check" } });
+        writePackage(scratch, "apps/app", { name: "@repo/app" });
+        expect(await statusPaths(scratch)).toEqual(["tools/cli", "tools/spec"]);
+        expect(await prGateRoots(scratch, [".", "tools/spec"])).toEqual([".", "tools/spec"]);
+      } finally {
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+  });
+
+  test("a pnpm-workspace.yaml without a packages key does not hide package.json workspaces", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-ws-mixed-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root", workspaces: ["tools/*"] }));
+      fs.writeFileSync(path.join(scratch, "pnpm-workspace.yaml"), "onlyBuiltDependencies:\n  - esbuild\n");
+      writePackage(scratch, "tools/cli", { name: "@repo/tools-cli" });
+      writePackage(scratch, "apps/app", { name: "@repo/app" });
+      expect(await statusPaths(scratch)).toEqual(["tools/cli"]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
 });

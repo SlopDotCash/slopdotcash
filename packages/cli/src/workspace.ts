@@ -2,11 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { parsePnpmWorkspacePackages } from "vibestack/util";
 
-/**
- * The workspace globs the project declares, or undefined when it declares
- * none. An explicitly empty list is a declaration: it means no workspace
- * packages, which is different from declaring nothing at all.
- */
 export function workspaceGlobs(rootDir: string): readonly string[] | undefined {
   const file = path.join(rootDir, "pnpm-workspace.yaml");
   if (fs.existsSync(file)) {
