@@ -663,10 +663,17 @@ describe("generateTests discovers gen/*.store.ts without Effect imports", () => 
 describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () => {
   it("covers all 7 polyglot QA fixes", async () => {
     expect(isRunnableTestPath("tests/nested/deep/counter.rs")).toBe(true);
-    expect(buildSwiftTestFilter(["CounterTests.testInc"])).toBe("CounterTests.testInc");
+    expect(buildSwiftTestFilter(["CounterTests.testInc"])).toBe(
+      "(?:^|[./])(CounterTests[./]testInc)$",
+    );
     expect(buildSwiftTestFilter(["CounterTests.testInc", "CounterTests.testDec"])).toBe(
       "(?:^|[./])(CounterTests[./]testInc|CounterTests[./]testDec)$",
     );
+    const singleSwift = new RegExp(buildSwiftTestFilter(["CounterTests.testInc"])!);
+    expect(singleSwift.test("AppTests.CounterTests/testInc")).toBe(true);
+    expect(singleSwift.test("AppTests.CounterTests/testIncrement")).toBe(false);
+    expect(singleSwift.test("AppTests.MyCounterTests/testInc")).toBe(false);
+    expect(singleSwift.test("AppTests.CounterTestsXtestInc")).toBe(false);
 
     const pyDir = makeProject("vs-qa-pypath-", {
       "src/app.py": "",
