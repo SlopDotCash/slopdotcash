@@ -877,4 +877,65 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
       process.env.PATH = prevPath;
     }
   }, 120_000);
+
+  it("does not pass a Solidity verify stage on missing or stale tool evidence", async () => {
+    expect(parseHalmosOutput("Running 0 tests for test/Vault.t.sol:VaultTest").ok).toBe(false);
+    expect(parseHalmosOutput("[PASS] check_a(uint256) (paths: 2)").ok).toBe(true);
+    expect(parseSlitherJson("compilation finished").ok).toBe(false);
+    expect(parseSlitherJson("{}").ok).toBe(false);
+    expect(parseSlitherJson(JSON.stringify({ results: { detectors: [] } })).ok).toBe(true);
+    expect(parseAderynJson("{}").ok).toBe(false);
+    expect(parseAderynJson("not json").ok).toBe(false);
+    expect(parseAderynJson(JSON.stringify({ high_issues: { issues: [] } })).ok).toBe(true);
+
+    const root = makeTempDir("vs-sol-verify-evidence-");
+    const contractsDir = path.join(root, "contracts");
+    fs.mkdirSync(path.join(contractsDir, "src"), { recursive: true });
+    const vaultPath = path.join(contractsDir, "src", "Vault.sol");
+    fs.writeFileSync(vaultPath, "// SPDX-License-Identifier: MIT\ncontract Vault {}\n", "utf8");
+    const fakeBin = path.join(root, "fake-bin");
+    fs.mkdirSync(fakeBin, { recursive: true });
+    const failMarker = path.join(root, "aderyn-fails");
+    fs.writeFileSync(
+      path.join(fakeBin, "aderyn"),
+      [
+        "#!/bin/sh",
+        'if [ "$1" = "--version" ]; then echo "aderyn 0.6.0"; exit 0; fi',
+        `if [ -f "${failMarker}" ]; then echo "aderyn crashed" >&2; exit 1; fi`,
+        'out=""',
+        'while [ $# -gt 0 ]; do',
+        '  if [ "$1" = "-o" ]; then out="$2"; shift 2; else shift; fi',
+        "done",
+        'printf \'{"high_issues":{"issues":[]}}\' > "$out"',
+        "exit 0",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const runAderyn = () =>
+      solidityTarget.verify?.({
+        root,
+        ownerDir: contractsDir,
+        dirPrefix: "contracts",
+        owner: makeSolidityOwnerConfig({
+          stages: { types: "forge", tests: "forge", explore: "skip", verify: "aderyn" },
+        }),
+        specs: [],
+        models: new Map(),
+        memory: makeMemory(root),
+      });
+    const prevPath = process.env.PATH ?? "";
+    try {
+      process.env.PATH = `${fakeBin}${path.delimiter}${prevPath}`;
+      const clean = await runAderyn();
+      expect(clean?.ok, clean?.detail).toBe(true);
+
+      fs.writeFileSync(failMarker, "", "utf8");
+      fs.writeFileSync(vaultPath, "// SPDX-License-Identifier: MIT\ncontract Vault { uint256 public total; }\n", "utf8");
+      const stale = await runAderyn();
+      expect(stale?.ok).toBe(false);
+    } finally {
+      process.env.PATH = prevPath;
+    }
+  });
 });
