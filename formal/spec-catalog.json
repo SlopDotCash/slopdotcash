@@ -12106,8 +12106,61 @@
       ]
     },
     {
+      "path": "spec/fees/humanCheckResolutions.md",
+      "sha256": "6f8d7555b30fa5d2090818ead4a3c7fadda48626e583a885a72e2e3e67d8a7a3",
+      "module": "fees__humanCheckResolutions",
+      "stories": [
+        {
+          "heading": "Story: Sign only the recorded outcome of a disputed deposit",
+          "line": 16
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Sign only the recorded outcome of a disputed deposit / The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed",
+          "line": 21,
+          "definitions": [
+            "DepositRecord",
+            "RecordedDecision",
+            "ResolutionIntent",
+            "PublishedDeposits",
+            "botConfidenceHundredths",
+            "publishedOf",
+            "productionDeposits",
+            "stagingDeposits",
+            "decisionRecorded",
+            "resolverSigns",
+            "resolutionMaySign",
+            "lawSignsOnlyTheRecordedOutcome",
+            "lawNoUndecidedOrUndisputedResolution",
+            "lawOnlyLiveWithTheKeySigns",
+            "modeValues",
+            "keyValues",
+            "recordValues",
+            "publishedValues",
+            "intentValues",
+            "decisionValues"
+          ]
+        }
+      ],
+      "imports": [
+        "fees__runtime",
+        "slopbot__humanChecks"
+      ],
+      "references": [
+        {
+          "target": "../slopbot/humanChecks.md",
+          "line": 11
+        },
+        {
+          "target": "./submissionFeeSends.md",
+          "line": 34
+        }
+      ]
+    },
+    {
       "path": "spec/fees/index.md",
-      "sha256": "3c290a30b612840b693bc1f1566238a189d2ca53f783f9373c67cdd757beea83",
+      "sha256": "485f22ef033aed2b25b9cffc844a29259b2f161bcc1cf3c0ba6d54b3da5054d4",
       "module": "fees",
       "stories": [],
       "rules": [],
@@ -12182,8 +12235,12 @@
           "line": 21
         },
         {
-          "target": "../settlement/",
+          "target": "./humanCheckResolutions.md",
           "line": 22
+        },
+        {
+          "target": "../settlement/",
+          "line": 23
         }
       ]
     },
@@ -19277,7 +19334,7 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "97ccdb8273f96c5982c701725caeabfce8420a365d4a5ac2ae5c18026a8cb069",
+      "sha256": "b44e052f8b2e3a35cbb8a0f62f70073047665440ec21399c457d1ff5ed1bd2dc",
       "module": "operations__notifications",
       "stories": [
         {
@@ -19286,15 +19343,15 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure",
-          "line": 131
+          "line": 133
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one",
-          "line": 199
+          "line": 201
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices",
-          "line": 472
+          "line": 474
         }
       ],
       "rules": [
@@ -19339,7 +19396,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / A committed enrollment change suppresses waiting mail that lost its consent",
-          "line": 133,
+          "line": 135,
           "definitions": [
             "waiting",
             "boundConsent",
@@ -19355,7 +19412,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / Account closure suppresses every waiting notice of the account in the same write",
-          "line": 171,
+          "line": 173,
           "definitions": [
             "canCloseAccount",
             "closeAccount",
@@ -19369,7 +19426,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / A claimed attempt has one owner; a stale claim becomes ambiguous",
-          "line": 201,
+          "line": 203,
           "definitions": [
             "claimMs",
             "maxAttempts",
@@ -19389,7 +19446,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Preparation rechecks authority, consent and destination before any provider call",
-          "line": 238,
+          "line": 240,
           "definitions": [
             "AccessCheck",
             "ProviderResult",
@@ -19415,7 +19472,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Each notice kind names the role its recipient must still hold when the attempt is prepared",
-          "line": 293,
+          "line": 295,
           "definitions": [
             "AppealSource",
             "NoticeAudience",
@@ -19433,7 +19490,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Only independent provider evidence for the exact attempt and destination settles a send",
-          "line": 388,
+          "line": 390,
           "definitions": [
             "Finding",
             "ProviderEvidence",
@@ -19450,7 +19507,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / The Inbox shows one delivery word and never the address, digest, provider reference or attempt count",
-          "line": 428,
+          "line": 430,
           "definitions": [
             "EmailWord",
             "InboxItem",
@@ -19462,7 +19519,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment",
-          "line": 474,
+          "line": 476,
           "definitions": [
             "canRead",
             "read",
@@ -19473,7 +19530,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / A failed or overdue case notice escalates once to a backup with current access",
-          "line": 493,
+          "line": 495,
           "definitions": [
             "failedDelivery",
             "overdue",
@@ -19488,7 +19545,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Simulation samples exercise replays, consent changes and conflicting evidence",
-          "line": 547,
+          "line": 549,
           "definitions": [
             "keyValues",
             "kindValues",
@@ -19538,15 +19595,15 @@
         },
         {
           "target": "./payoutAudience.md",
-          "line": 301
+          "line": 303
         },
         {
           "target": "./moderation.md",
-          "line": 317
+          "line": 319
         },
         {
           "target": "./moderation.md",
-          "line": 447
+          "line": 449
         }
       ]
     },
@@ -19882,7 +19939,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "fe7050e89831be89aa7dcdac398d1c523f84fb0465b25f033fd92ef7680669c6",
+      "sha256": "d89aec62ceda3791cd03fd3ec78b7a1e4a9f8ac8bc7596087374e3d5a062519b",
       "module": "operations__release",
       "stories": [
         {
@@ -20098,8 +20155,23 @@
           ]
         },
         {
-          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
+          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
           "line": 591,
+          "definitions": [
+            "ChecksMode",
+            "HumanChecksRelease",
+            "checksContractPublished",
+            "humanChecksPublishable",
+            "lawHumanChecksModesAgree",
+            "lawUnpublishedContractKeepsChecksOff",
+            "lawLiveResolverNeedsItsKey",
+            "reviewedHumanChecks",
+            "hValues"
+          ]
+        },
+        {
+          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
+          "line": 638,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -20114,7 +20186,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 633,
+          "line": 680,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -20134,7 +20206,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 668,
+          "line": 715,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -20149,7 +20221,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 698,
+          "line": 745,
           "definitions": [
             "goodRef",
             "refValues",
@@ -20217,7 +20289,8 @@
       "imports": [
         "operations__releaseCoverage",
         "fees__runtime",
-        "operations__dailyCollection"
+        "operations__dailyCollection",
+        "slopbot__humanChecks"
       ],
       "references": [
         {
@@ -20246,7 +20319,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 676
+          "line": 723
         }
       ]
     },

@@ -1256,6 +1256,13 @@
             "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner",
             "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet"
           ]
+        },
+        {
+          "spec": "spec/fees/humanCheckResolutions.md",
+          "rules": [
+            "Story: Sign only the recorded outcome of a disputed deposit",
+            "Story: Sign only the recorded outcome of a disputed deposit / The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
