@@ -340,6 +340,35 @@ describe("initProject and upgradeProject on non-Node / polyglot repos", () => {
     }
   });
 
+  it("initProject keeps marker mentions in prose, comments, and fenced examples instead of treating them as the block", () => {
+    const dir = makeTempDir("vs-init-marker-mention-");
+    fs.writeFileSync(path.join(dir, "Cargo.toml"), '[package]\nname = "demo"\nversion = "0.1.0"\n', "utf8");
+    const agents = [
+      "# Mine",
+      "The block opens with <!-- vibestack:start --> and closes with <!-- vibestack:end --> in the docs.",
+      "```md",
+      "<!-- vibestack:start -->",
+      "example",
+      "<!-- vibestack:end -->",
+      "```",
+      "Keep this line.",
+      "",
+    ].join("\n");
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), agents, "utf8");
+    fs.writeFileSync(path.join(dir, ".gitignore"), "# see # vibestack:start for the generated entries\n", "utf8");
+
+    initProject(dir, { yes: true, warn: () => {} });
+    const after = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8");
+    expect(after.startsWith(agents)).toBe(true);
+    expect(after).toContain("\n<!-- vibestack:start -->\n");
+    expect(after).toContain("vibestack check");
+    const ignore = fs.readFileSync(path.join(dir, ".gitignore"), "utf8");
+    expect(ignore.startsWith("# see # vibestack:start for the generated entries\n")).toBe(true);
+    expect(ignore).toContain("\n# vibestack:start\n");
+    expect(ignore).toContain("\n# vibestack:end\n");
+    expect(initProject(dir, { yes: true, warn: () => {} })).toEqual([]);
+  });
+
   it("does not force module type, pnpm@10.24.0, or vibelang deps when default target is non-JS even if package.json exists", () => {
     const dir = makeTempDir("vs-init-sol-with-pkg-");
     writeJson(path.join(dir, "vibestack.json"), { defaults: { lang: "solidity" } });

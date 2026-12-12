@@ -305,14 +305,31 @@ function updateMarkedBlock(
   const eol = previous.includes("\r\n") ? "\r\n" : "\n";
   const normalizedBody = body.trim().replace(/\r?\n/g, eol);
   const block = `${startMarker}${eol}${normalizedBody}${eol}${endMarker}`;
-  const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const starts = [...previous.matchAll(new RegExp(escapeRegex(startMarker), "g"))];
-  const ends = [...previous.matchAll(new RegExp(escapeRegex(endMarker), "g"))];
-  if (starts.length !== ends.length || starts.length > 1 || (starts.length === 1 && starts[0].index! > ends[0].index!)) {
+  // A marker is a whole line of its own, as written here: naming one in prose, a comment, or a fenced
+  // example is not a block, so it neither counts as one nor makes the file look half-marked.
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const markdown = startMarker.startsWith("<!--");
+  let fence: { char: string; length: number } | undefined;
+  let offset = 0;
+  for (const line of previous.split("\n")) {
+    const text = line.replace(/\r$/, "");
+    const fenceLine = markdown ? /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(text) : null;
+    if (fenceLine && (!fence ? !(fenceLine[1]!.startsWith("`") && fenceLine[2]!.includes("`")) : fenceLine[1]![0] === fence.char && fenceLine[1]!.length >= fence.length && !fenceLine[2]!.trim())) {
+      fence = fence ? undefined : { char: fenceLine[1]![0]!, length: fenceLine[1]!.length };
+    } else if (!fence) {
+      const bare = offset === 0 ? text.replace(/^\uFEFF/, "") : text;
+      const at = offset + (text.length - bare.length);
+      if (bare === startMarker || (bare.startsWith(startMarker) && /^[ \t]+$/.test(bare.slice(startMarker.length)))) starts.push(at);
+      if (bare === endMarker || (bare.startsWith(endMarker) && /^[ \t]+$/.test(bare.slice(endMarker.length)))) ends.push(at);
+    }
+    offset += line.length + 1;
+  }
+  if (starts.length !== ends.length || starts.length > 1 || (starts.length === 1 && starts[0]! > ends[0]!)) {
     throw new Error(`${path.basename(filePath)}: repair the duplicated or incomplete Vibestack markers first`);
   }
   const updated = starts.length
-    ? previous.slice(0, starts[0].index) + block + previous.slice(ends[0].index! + ends[0][0].length)
+    ? previous.slice(0, starts[0]) + block + previous.slice(ends[0]! + endMarker.length)
     : previous.trim() === normalizedBody
       ? `${block}${eol}`
       : `${previous.trimEnd()}${previous.trim() ? eol + eol : ""}${block}${eol}`;
@@ -410,7 +427,7 @@ function updateGitignore(root: string, dryRun = false, explicitLang?: TargetLang
   const entries = gitignoreEntriesFor(root, explicitLang, explicitMode);
   const previous = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const existingLines = new Set(previous.split(/\r?\n/));
-  if (!previous.includes("# vibestack:start") && entries.every((entry) => existingLines.has(entry))) {
+  if (![...existingLines].some((line) => line.trimEnd() === "# vibestack:start") && entries.every((entry) => existingLines.has(entry))) {
     return false;
   }
   return updateMarkedBlock(file, "# vibestack:start", "# vibestack:end", entries.join("\n"), dryRun);
