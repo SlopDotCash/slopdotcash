@@ -11,7 +11,7 @@ import type { Model } from "../../gen.ts";
 import type { Held } from "../../kinds.ts";
 import { mutateSpec } from "../../mutate.ts";
 import type { Spec } from "../../parse.ts";
-import { check, nextStep, parseCheckArgs, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
+import { check, nextStep, parseCheckArgs, precomputeSimulations, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
 import { emitTargetOwners, mirrorGen, publishGen } from "../../units.ts";
 import { codeDirs, owner, packageCode, servedAt } from "../../util.ts";
 import { getTarget, loadTarget, registerTarget, unregisterTarget, type EmitContext, type TargetBackend, type VerifyRequest } from "../index.ts";
@@ -1009,5 +1009,15 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
     expect(typeof parsed.ok).toBe("boolean");
     expect(Array.isArray(parsed.checks)).toBe(true);
+  });
+});
+
+describe("precomputeSimulations import selection", () => {
+  it("names a cycle in spec imports instead of recursing until the stack runs out", async () => {
+    const specs = [
+      { name: "alpha", imports: ["beta"], kinds: [] },
+      { name: "beta", imports: ["alpha"], kinds: [] },
+    ] as unknown as Spec[];
+    await expect(precomputeSimulations("/nonexistent", specs, ["alpha"])).rejects.toThrow(/spec imports form a cycle: alpha -> beta -> alpha/);
   });
 });
