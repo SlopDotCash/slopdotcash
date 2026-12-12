@@ -272,19 +272,26 @@ const listLimits: Partial<Record<TextField, { readonly minEntries: number; reado
   excludedFindings: { minEntries: 0, maxEntries: 20, minLength: 3, maxLength: 300 },
 };
 
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u2800\u3164\uffa0\u115f\u1160]|(?![\u200c\u200d])\p{Cf}/gu;
+
+function visibleLength(value: string): number {
+  return value.replace(invisibleText, "").trim().length;
+}
+
 function textProblem(form: EditorForm): string | undefined {
   for (const [field, label] of textFields) {
     const value = form.text[field];
     const list = listLimits[field];
     if (list !== undefined) {
       const entries = lines(value);
-      const duplicated = field === "excludedFindings" && new Set(entries.map((entry) => entry.toLowerCase())).size !== entries.length;
-      if (entries.length < list.minEntries || entries.length > list.maxEntries || entries.some((entry) => entry.length < list.minLength || entry.length > list.maxLength) || duplicated)
+      const duplicated =
+        field === "excludedFindings" && new Set(entries.map((entry) => entry.replace(invisibleText, "").toLowerCase())).size !== entries.length;
+      if (entries.length < list.minEntries || entries.length > list.maxEntries || entries.some((entry) => visibleLength(entry) < list.minLength || entry.length > list.maxLength) || duplicated)
         return `Check the ${label.toLowerCase()} list.`;
     } else {
       const limits = textLimits(field);
       const trimmed = value.trim();
-      if (trimmed.length < (limits.minLength ?? 0) || trimmed.length > limits.maxLength) return `Check the ${label.toLowerCase()} text.`;
+      if (visibleLength(value) < (limits.minLength ?? 0) || trimmed.length > limits.maxLength) return `Check the ${label.toLowerCase()} text.`;
     }
   }
   return undefined;
