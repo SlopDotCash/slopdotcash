@@ -29,4 +29,20 @@ describe("readLocalFile byte limit", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("refuses bytes that are not UTF-8 and reads a BOM the way the remote reader does", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-local-utf8-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "seasons.json"), Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]));
+      expect(readLocalFile(scratch, "--seasons", "seasons.json", 100)).toEqual({
+        ok: false,
+        message: '--seasons path "seasons.json" is not valid UTF-8.',
+        exitCode: 2,
+      });
+      fs.writeFileSync(path.join(scratch, "seasons.json"), "\uFEFF{\"a\":1}");
+      expect(readLocalFile(scratch, "--seasons", "seasons.json", 100)).toEqual({ ok: true, text: "{\"a\":1}" });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
