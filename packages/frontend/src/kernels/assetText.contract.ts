@@ -63,6 +63,7 @@ export const monthlyPoolLabelsNameTheirFunding = vectors<readonly [PoolCommitmen
 
 export const paymentAmountsNameOnlyReviewedAssets = vectors<readonly [bigint, PaymentAsset], string>([
   [[1_500_000n, { network: "base-mainnet", assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", assetDecimals: 6 }], "1.5 USDC"],
+  [[1_500_000n, { network: "base-mainnet", assetAddress: " 0x833589fcd6edb6e08f4c7c32d4f71b54bda02913 ", assetDecimals: 6 }], "1.5 USDC"],
   [[5n, { network: "solana-mainnet", assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", assetDecimals: 6 }], "0.000005 USDC"],
   [[1_500_000n, { network: "base-mainnet", assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", assetDecimals: 18 }], "0.0000000000015 token 0x8335…2913"],
   [[1n, { network: "anvil", assetAddress: "0x1234567890abcdef1234567890abcdef12345678", assetDecimals: 18 }], "0.000000000000000001 token 0x1234…5678"],
@@ -83,6 +84,7 @@ export const knownAssetsKeepTheirKind = vectors<PaymentAsset, AssetTicker | unde
   [{ network: "robinhood-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, { kind: "token", symbol: "SLOP" }],
   [{ network: "base-mainnet", assetAddress: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", assetDecimals: 18 }, undefined],
   [{ network: "robinhood-mainnet", assetAddress: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", assetDecimals: 18 }, { kind: "native", symbol: "ETH" }],
+  [{ network: "solana-mainnet", assetAddress: " EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v ", assetDecimals: 6 }, { kind: "stablecoin", symbol: "USDC" }],
 ], knownAsset);
 
 export const networksShowTheirRecordedLabel = vectors<string, string>([
