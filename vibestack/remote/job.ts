@@ -138,7 +138,10 @@ export function openJournal(dir: string, limit = JOURNAL_BYTES): Journal {
       kept += slot.bytes;
       keep.add(slot);
     }
-    for (let i = outputs.length - 1; i >= 0 && !keep.has(outputs[i]!) && kept + outputs[i]!.bytes <= limit * 0.75; i--) {
+    // The newest output frame is always kept, even when it alone exceeds
+    // the budget: dropping it loses the latest output a replay would show.
+    for (let i = outputs.length - 1; i >= 0 && !keep.has(outputs[i]!); i--) {
+      if (i < outputs.length - 1 && kept + outputs[i]!.bytes > limit * 0.75) break;
       kept += outputs[i]!.bytes;
       keep.add(outputs[i]!);
     }

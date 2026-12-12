@@ -96,6 +96,16 @@ describe("jobs", () => {
     read.close();
   });
 
+  it("never trims away the newest output frame, even when it alone exceeds the journal limit", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-journal-newest-"));
+    dirs.push(dir);
+    const journal = openJournal(dir, 1000);
+    journal.append({ t: "out", data: "a".repeat(100) });
+    journal.append({ t: "out", data: "b".repeat(900) });
+    expect([...journal.read(0)].map(({ n }) => n)).toContain(2);
+    journal.close();
+  });
+
   it("replaces a job by the start of the same check on other files, or of the same dev server script, in one worktree and directory", () => {
     const check: Replacing = { key: "k", cwd: "", script: "check", argv: ["pnpm", "check"], tree: "a".repeat(40), kind: "result" };
     const dev: Replacing = { ...check, script: "dev", argv: ["pnpm", "dev"], kind: "service" };
