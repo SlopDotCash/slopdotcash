@@ -10,6 +10,10 @@ import { AppealJob, type Job, type ReadyLabelJob, type SubmissionFeeJob, appealC
 
 export const qualityMarker = "<!-- slopbot:quality-evidence:v1 -->"
 
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined
+}
+
 const reviewActions: Readonly<Record<string, ReadonlySet<string>>> = {
   issues: new Set(["opened", "edited"]),
   pull_request: new Set(["opened", "edited", "synchronize", "ready_for_review"]),
@@ -32,7 +36,7 @@ const events: Readonly<Record<string, GithubEvent>> = {
 }
 
 export function githubEvent(name: string): GithubEvent {
-  return events[name] ?? "Other"
+  return own(events, name) ?? "Other"
 }
 
 const installActions: Readonly<Record<string, InstallEventKind>> = {
@@ -227,7 +231,7 @@ function candidateJob(event: string, deliveryId: string, shape: Shape, qualityRe
   if (item === undefined) return undefined
   if (event === "issue_comment") return commentJob(base, item, shape, sender, qualityReceipt)
   if (action === "reopened") return { kind: "human_reopen", ...base, itemKind: item.itemKind, number: item.number, senderId: sender }
-  if (reviewActions[event]?.has(action) === true) return { kind: "review", ...base, itemKind: item.itemKind, number: item.number }
+  if (own(reviewActions, event)?.has(action) === true) return { kind: "review", ...base, itemKind: item.itemKind, number: item.number }
   return undefined
 }
 
@@ -235,7 +239,7 @@ function valueRequestOf(event: string, deliveryId: string, shape: Shape): ValueR
   const valueNumber = event === "issue_comment"
     ? shape.issue?.pull_request ? part(Numbered, shape.issue)?.number : undefined
     : shape.pull === undefined ? undefined : part(Numbered, shape.pull)?.number
-  if (shape.action === undefined || valueActions[event]?.has(shape.action) !== true || shape.installation === undefined || shape.repository === undefined || valueNumber === undefined) return undefined
+  if (shape.action === undefined || own(valueActions, event)?.has(shape.action) !== true || shape.installation === undefined || shape.repository === undefined || valueNumber === undefined) return undefined
   return { deliveryId, installationId: shape.installation, repositoryId: shape.repository.id, owner: shape.repository.owner.login, repo: shape.repository.name, number: valueNumber }
 }
 
@@ -244,8 +248,8 @@ function readyOf(event: string, deliveryId: string, shape: Shape, appUserId: str
   const { installation, repository } = shape
   return {
     trigger: {
-      hook: triggerEvents[event] ?? "OtherGithubEvent",
-      hookAction: triggerActions[shape.action ?? ""] ?? "ActionOther",
+      hook: own(triggerEvents, event) ?? "OtherGithubEvent",
+      hookAction: own(triggerActions, shape.action ?? "") ?? "ActionOther",
       publicRepository: repository?.private === false,
       hasPull: number !== undefined,
       fromSlopbot: shape.sender !== undefined && String(shape.sender) === appUserId,
@@ -300,7 +304,7 @@ function installationOf(payload: Readonly<Record<string, unknown>>, action: stri
   const raw = objectAt(payload, "installation")
   const sourceTime = sourceTimeOf(raw?.updated_at)
   const hasAccount = raw?.account !== undefined
-  const change: InstallEvent = { delivery: 1, kind: installActions[action ?? ""] ?? "OtherInstallAction", sourceTime: sourceTime ?? 0, hasAccount, validTime: sourceTime !== undefined }
+  const change: InstallEvent = { delivery: 1, kind: own(installActions, action ?? "") ?? "OtherInstallAction", sourceTime: sourceTime ?? 0, hasAccount, validTime: sourceTime !== undefined }
   return {
     change,
     installation: {

@@ -1,0 +1,26 @@
+// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"
+import { assert, it } from "@effect/vitest"
+import { githubEvent, parse } from "../src/ingress/payload.vibe"
+
+it("An unknown GitHub event reads as Other, never as a prototype member", () => {
+  assert.equal(githubEvent("pull_request"), "PullRequest")
+  assert.equal(githubEvent("some_new_event"), "Other")
+  for (const name of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+    assert.equal(githubEvent(name), "Other")
+  }
+})
+
+it.effect("A delivery whose event and action name prototype members parses as other", () => effect {
+  const parsed = try parse("constructor", "delivery-1", { action: "constructor" }, "1")
+  const installed = try parse("installation", "delivery-2", {
+    action: "toString",
+    installation: { id: 1, updated_at: 0, account: { login: "ada", type: "User" } },
+  }, "1")
+  try Effect.try(() => {
+    assert.equal(parsed.body.event, "Other")
+    assert.equal(parsed.ready.trigger.hook, "OtherGithubEvent")
+    assert.equal(parsed.ready.trigger.hookAction, "ActionOther")
+    assert.isUndefined(parsed.job)
+    assert.equal(installed.body.change.kind, "OtherInstallAction")
+  })
+})
