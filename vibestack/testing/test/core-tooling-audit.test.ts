@@ -435,6 +435,13 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
     const keys = await client.listKeys("");
     expect(seenUrls[0]).toContain("https://storage.example.com/custom-prefix/s3/demo");
     expect(keys[0]).toBe("a&lt;b&#99999999;.txt");
+
+    const requestsBefore = seenUrls.length;
+    await expect(client.read("")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.write("", "{}")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.delete("")).rejects.toThrow("R2 object key must not be empty");
+    await expect(client.deleteMany(["ok.txt", ""])).rejects.toThrow("R2 object key must not be empty");
+    expect(seenUrls.length).toBe(requestsBefore);
   });
 
   it("provides boundedJsonBody, securityHeaders, and constantTimeTokenEqual", async () => {
