@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
-import { closeSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
+import { closeSimWorker, holdSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
 import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
 import { ensurePreview } from "../src/preview.ts";
 import {
@@ -407,5 +407,34 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
     });
     expect(simStep.available).toBe(true);
     expect(simStep.state).toEqual({ balance: "115792089237316195423570985008687907853269984665640564039457584007913129639935" });
+  });
+
+  it("a studio that closes leaves the simulation another studio is waiting on to answer, and the last one to close ends the worker", async () => {
+    const root = makeTempDir("studio-shared-sim-");
+    writeFiles(root, {
+      "package.json": JSON.stringify({ name: "shared-sim", type: "module" }),
+      "gen/door.ts": [
+        `export const initial = { open: false };`,
+        `export function enabled(s, e) { return e.type === "open" && !s.open; }`,
+        `export function step(s, e) { return enabled(s, e) ? { open: true } : s; }`,
+        `export function inv() { return true; }`,
+        ``,
+      ].join("\n"),
+    });
+    const staying = holdSimWorker();
+    const leaving = holdSimWorker();
+    // The holds end even when a step fails, so no later test in this file inherits them.
+    try {
+      const waiting = simulateModule(root, "door", {});
+      await leaving();
+      await leaving();
+      const answered = await waiting;
+      const pending = simulateModule(root, "door", { state: answered.state, event: { type: "open" } });
+      await staying();
+      expect([answered.available, answered.state, await pending]).toEqual([true, { open: false }, { available: false, module: "door", error: "simulation worker closed" }]);
+    } finally {
+      await leaving();
+      await staying();
+    }
   });
 });
