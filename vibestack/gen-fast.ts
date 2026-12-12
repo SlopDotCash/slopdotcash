@@ -161,7 +161,8 @@ export function snapshotGenDir(dir: string, skipRootExtras: boolean, clock?: { m
   if (!info?.isDir) return null;
   if (clock && info.ctimeMs > clock.maxCtimeMs) clock.maxCtimeMs = info.ctimeMs;
   const names = fs.readdirSync(dir).filter((name) => !skipRootExtras || (name !== "traces" && name !== "proof")).sort();
-  return names.map((name): [string, string] => [name, stampOf(path.join(dir, name), false, clock)]);
+  const entries = names.map((name): [string, string | undefined] => [name, stampEntrySafe(path.join(dir, name), clock)]);
+  return entries.some(([, stamp]) => stamp === undefined) ? null : entries as [string, string][];
 }
 
 export function sameManifestOutputs(a: GenManifestOutput[], b: GenManifestOutput[]): boolean {

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectGarbage } from "../../cache.ts";
-import { dafnyFastStamps } from "../../gen-fast.ts";
+import { dafnyFastStamps, snapshotGenDir } from "../../gen-fast.ts";
 import { plain } from "../../gen/kinds.ts";
 import { printer } from "../../gen/print.ts";
 import { checkSecrets } from "../../gen/secrecy.ts";
@@ -573,5 +573,20 @@ describe("parse, prove, review, and units fixes", () => {
     expect(() => checkVerifiedSource("src/bad2.ts", [
       'export function load() { return require("fs"); }',
     ].join("\n"))).toThrow(/import\(\) or require\(\)/);
+  });
+});
+
+describe("run264 gen dir symlink snapshot", () => {
+  it("notices when a symlinked gen output's target changes", () => {
+    withTempDir("vibestack-gen-link-", (root) => {
+      const gen = path.join(root, "gen");
+      fs.mkdirSync(gen);
+      const target = path.join(root, "target.ts");
+      fs.writeFileSync(target, "one");
+      fs.symlinkSync(target, path.join(gen, "link.ts"));
+      const before = snapshotGenDir(gen, false);
+      fs.writeFileSync(target, "one-two-three");
+      expect(snapshotGenDir(gen, false)).not.toEqual(before);
+    });
   });
 });
