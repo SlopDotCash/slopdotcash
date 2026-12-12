@@ -296,8 +296,14 @@ effect function transactionOf(method: string, wire: WireTransaction) {
   } satisfies Transaction
 }
 
-function blockParam(block: BlockRef) {
-  return typeof block === "bigint" ? toQuantity(block) : block
+function quantityParam(method: string, value: bigint) {
+  const quantity = toQuantity(value)
+  if (quantity === undefined) throw new RpcMalformed({ method, issue: "quantity is negative" })
+  return quantity
+}
+
+function blockParam(method: string, block: BlockRef) {
+  return typeof block === "bigint" ? quantityParam(method, block) : block
 }
 
 function ordered(left: Log, right: Log) {
@@ -326,7 +332,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return found
   }
   effect function blockByNumber(number: bigint) {
-    const found = try blockAt(toQuantity(number))
+    const found = try blockAt(quantityParam("eth_getBlockByNumber", number))
     if (found !== undefined && found.number !== number) throw new RpcMalformed({ method: "eth_getBlockByNumber", issue: "block number differs from the one asked for" })
     return found
   }
@@ -340,7 +346,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return canonicalAtIndex && found.logs.every((log) => log.blockHash === found.blockHash && log.transactionHash === found.transactionHash) ? found : undefined
   }
   effect function logs(filter: LogFilter) {
-    const wire = try rpc.call("eth_getLogs", [{ address: filter.address, topics: filter.topics, fromBlock: toQuantity(filter.fromBlock), toBlock: toQuantity(filter.toBlock) }], Schema.Array(WireLog))
+    const wire = try rpc.call("eth_getLogs", [{ address: filter.address, topics: filter.topics, fromBlock: quantityParam("eth_getLogs", filter.fromBlock), toBlock: quantityParam("eth_getLogs", filter.toBlock) }], Schema.Array(WireLog))
     const found: Log[] = []
     for (const log of wire) found.push(try logOf("eth_getLogs", log))
     return found.sort(ordered)
@@ -356,13 +362,13 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return try dataOf(method, "result", try rpc.call(method, params, Schema.String))
   }
   effect function storageAt(address: Address, slot: Hex, block: BlockRef) {
-    const word = try hexAt("eth_getStorageAt", [address, slot, blockParam(block)])
+    const word = try hexAt("eth_getStorageAt", [address, slot, blockParam("eth_getStorageAt", block)])
     if (word.length !== 66) throw new RpcMalformed({ method: "eth_getStorageAt", issue: "storage word is not 32 bytes" })
     return word
   }
   effect function feeHistory(blocks: number, percentiles: ReadonlyArray<number>) {
     const method = "eth_feeHistory"
-    const wire = try rpc.call(method, [`0x${blocks.toString(16)}`, "latest", percentiles], WireFeeHistory)
+    const wire = try rpc.call(method, [quantityParam(method, BigInt(blocks)), "latest", percentiles], WireFeeHistory)
     const baseFeePerGas: bigint[] = []
     for (const fee of wire.baseFeePerGas) baseFeePerGas.push(try big(method, "baseFeePerGas", fee))
     const reward: bigint[][] = []
@@ -384,12 +390,12 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     finalizedReceipt,
     transaction,
     logs,
-    call: (request) => hexAt("eth_call", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from } }, blockParam(request.block)]),
-    balance: (address, block) => quantityAt("eth_getBalance", [address, blockParam(block)]),
-    nonce: (address, block) => quantityAt("eth_getTransactionCount", [address, blockParam(block)]),
-    code: (address, block) => hexAt("eth_getCode", [address, blockParam(block)]),
+    call: (request) => hexAt("eth_call", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from } }, blockParam("eth_call", request.block)]),
+    balance: (address, block) => quantityAt("eth_getBalance", [address, blockParam("eth_getBalance", block)]),
+    nonce: (address, block) => quantityAt("eth_getTransactionCount", [address, blockParam("eth_getTransactionCount", block)]),
+    code: (address, block) => hexAt("eth_getCode", [address, blockParam("eth_getCode", block)]),
     storageAt,
-    estimateGas: (request) => quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...request.value === undefined ? {} : { value: toQuantity(request.value) } }]),
+    estimateGas: (request) => quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...request.value === undefined ? {} : { value: quantityParam("eth_estimateGas", request.value) } }]),
     gasPrice: () => quantityAt("eth_gasPrice", []),
     feeHistory,
     maxPriorityFee: () => quantityAt("eth_maxPriorityFeePerGas", []),
