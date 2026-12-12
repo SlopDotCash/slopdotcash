@@ -121,3 +121,17 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('rejects the reserved project id new (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const project = projectWithAlias(undefined);
+  const reserved = {
+    ...project,
+    id: "new",
+    slug: "new",
+    skill: { ...project.skill, id: "contribute-to-new", publicPath: "/projects/new/skill.md" },
+    reviewSkill: { ...project.reviewSkill, id: "review-new-contributions" },
+    funding: { ...project.funding, recordsPath: "funding/new" },
+  };
+  expect(definitionProblem(reserved, {})).toMatch(/reserved/);
+  expect(definitionProblem(project, {})).toBeUndefined();
+});
