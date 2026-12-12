@@ -32,7 +32,8 @@ export effect function evidence(args: ReadonlyArray<string>) {
   if (command === "agent-clients" && first !== undefined && third === undefined) {
     provide systemGit {
       const gate = try agentClientGate(first, second ?? ".")
-      const scope = gate.workflows.length === 0 ? "no agent-client workflow changed" : `${gate.records} records pass ${gate.workflows.join(", ")}`
+      const scope = gate.exception !== undefined ? `${gate.exception} for ${gate.workflows.join(", ")} (no client records claimed)`
+        : gate.workflows.length === 0 ? "no agent-client workflow changed" : `${gate.records} records pass ${gate.workflows.join(", ")}`
       try Console.log(`[Slop] agent-client gate since ${gate.base ?? "no released ancestor"}: ${scope}`)
     }
     return
