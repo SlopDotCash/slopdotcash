@@ -32,6 +32,10 @@ export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
     decorative?: boolean;
   };
 
+export function isMarkedNetwork(label: string): label is NetworkMarkProps["network"] {
+  return Object.hasOwn(families, label);
+}
+
 const brand = {
   // eslint-disable-next-line design-system/no-literal-colors -- Base "The Square" blue
   base: "#0000ff",
