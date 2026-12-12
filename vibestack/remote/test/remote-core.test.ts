@@ -170,8 +170,16 @@ describe("applyDelta", () => {
 
 describe("safePath", () => {
   it("never lets a sync write outside the worktree or into a .git directory", () => {
-    expect([".gitignore", "a/.github/x.yml", "gen/out.ts"].every(safePath)).toBe(true);
+    expect([".gitignore", "a/.github/x.yml", "gen/out.ts", "docs/.gitkeep", "a/git~notes.md", "x/.gitx/y.txt"].every(safePath)).toBe(true);
     expect(["../x", "/etc/passwd", ".git/hooks/pre-commit", "sub/.git/config", "a//b"].some(safePath)).toBe(false);
+    // The same directory under the names a case-folding or NTFS/HFS+ filesystem gives it, and
+    // backslash-separated forms a Windows laptop would read as traversal into it.
+    expect([
+      ".GIT/hooks/pre-commit", ".Git/config", "sub/.GIT/config", ".git./hooks/pre-commit",
+      ".git /hooks/pre-commit", ".g\u200cit/hooks/pre-commit", "git~1/hooks/pre-commit",
+      "..\\outside.txt", ".git\\hooks\\pre-commit", "sub\\..\\..\\outside.txt",
+      "C:\\outside.txt", "\\\\server\\share\\x",
+    ].some(safePath)).toBe(false);
   });
 });
 
