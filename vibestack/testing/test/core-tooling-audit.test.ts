@@ -318,6 +318,23 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     expect(files).toEqual([expectedShell]);
   });
 
+  it("resolves the linux-arm64 headless shell Playwright installs", () => {
+    const cacheDir = makeTempDir("vibestack-pw-");
+    const linuxExe = path.join(cacheDir, "chromium-1255", "chrome-linux-arm64", "chrome");
+    const expectedShell = path.join(
+      cacheDir,
+      "chromium_headless_shell-1255",
+      "chrome-headless-shell-linux-arm64",
+      "chrome-headless-shell",
+    );
+    writeTree(cacheDir, {
+      [path.relative(cacheDir, linuxExe)]: "#!/bin/sh\n",
+      [path.relative(cacheDir, expectedShell)]: "#!/bin/sh\n",
+    });
+    const files = chromiumVerificationFiles("shell", linuxExe);
+    expect(files).toEqual([expectedShell]);
+  });
+
   it("enforces SHA-256 verification, rejects tar-slip, and restores previous binary on failure in installQuintEvaluator", async () => {
     const home = makeTempDir("vibestack-quint-");
     const prevHome = process.env.QUINT_HOME;

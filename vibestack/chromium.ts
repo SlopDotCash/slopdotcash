@@ -128,6 +128,7 @@ export function chromiumVerificationFiles(mode: BrowserInstall, fullExecutable?:
           path.join(shellRoot, "chrome-linux", "headless_shell"),
           path.join(shellRoot, "chrome-linux64", "headless_shell"),
           path.join(shellRoot, "chrome-headless-shell-linux64", "chrome-headless-shell"),
+          path.join(shellRoot, "chrome-headless-shell-linux-arm64", "chrome-headless-shell"),
           path.join(shellRoot, "chrome-headless-shell-mac-arm64", "chrome-headless-shell"),
           path.join(shellRoot, "chrome-headless-shell-mac-x64", "chrome-headless-shell"),
           path.join(shellRoot, "chrome-mac", "headless_shell"),
