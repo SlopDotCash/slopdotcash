@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
-import { loadConfig } from "../config.ts";
+import { cargoWorkspaceMemberDirs, loadConfig } from "../config.ts";
 import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
@@ -1033,18 +1033,9 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     }
   } catch { /* ignore invalid vibestack.json during audit */ }
 
-  const cargoPath = path.join(root, "Cargo.toml");
-  if (fs.existsSync(cargoPath)) {
-    try {
-      const cargoText = fs.readFileSync(cargoPath, "utf8");
-      const members = parseTomlStringArray(cargoText, /^\[workspace\]$/i, "members");
-      for (const pat of members) {
-        for (const memberDir of expandWorkspacePattern(root, pat)) {
-          if (isIgnoredDir(memberDir, ignoreDirs)) continue;
-          candidate(`${memberDir}/src`);
-        }
-      }
-    } catch { /* ignore */ }
+  for (const memberDir of cargoWorkspaceMemberDirs(root)) {
+    if (isIgnoredDir(memberDir, ignoreDirs)) continue;
+    candidate(`${memberDir}/src`);
   }
 
   for (const gradleMod of parseGradleIncludedModules(root)) {
