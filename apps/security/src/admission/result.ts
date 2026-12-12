@@ -190,7 +190,7 @@ function object(value: unknown, name: string, keys: ReadonlyArray<string>): Shap
 }
 
 function text(value: unknown, name: string, max: number): string {
-  if (typeof value !== "string" || value.length < 1 || value.length > max || value.trim() !== value || /\p{Cc}/u.test(value)) reject(`${name} must be 1 to ${max} printable characters`);
+  if (typeof value !== "string" || value.length < 1 || value.length > max || value.trim() !== value || /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/u.test(value)) reject(`${name} must be 1 to ${max} printable characters`);
   return value;
 }
 
