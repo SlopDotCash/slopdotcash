@@ -183,8 +183,78 @@ function exactPath(value: string | undefined, path: string): boolean {
   return decoded === path && gitQuotedPath(decoded) === value;
 }
 
+const fileModes: ReadonlyArray<string> = ["100644", "100755", "120000", "160000"];
+const emptyBlob = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
+
+function zeroLineSection(lines: ReadonlyArray<string>, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
+  const path = resolution.paths.find(
+    (candidate) =>
+      !counted.some((file) => file.path === candidate) &&
+      lines[0] === `${gitQuotedPath(`a/${candidate}`)} ${gitQuotedPath(`b/${candidate}`)}`,
+  );
+  if (path === undefined) return null;
+  let cursor = 1;
+  let modeChange = false;
+  let added = false;
+  let deleted = false;
+  const modeLine = (prefix: string): string | null => {
+    const line = lines[cursor] ?? "";
+    if (!line.startsWith(`${prefix} `)) return null;
+    const mode = line.slice(prefix.length + 1);
+    if (!fileModes.includes(mode)) return null;
+    cursor++;
+    return mode;
+  };
+  if ((lines[cursor] ?? "").startsWith("old mode ")) {
+    const oldMode = modeLine("old mode");
+    const newMode = oldMode === null ? null : modeLine("new mode");
+    if (oldMode === null || newMode === null || oldMode === newMode) return null;
+    modeChange = true;
+  } else if ((lines[cursor] ?? "").startsWith("new file mode ")) {
+    if (modeLine("new file mode") === null) return null;
+    added = true;
+  } else if ((lines[cursor] ?? "").startsWith("deleted file mode ")) {
+    if (modeLine("deleted file mode") === null) return null;
+    deleted = true;
+  }
+  let index: RegExpExecArray | null = null;
+  if ((lines[cursor] ?? "").startsWith("index ")) {
+    index = /^index ([a-f0-9]{7,40})\.\.([a-f0-9]{7,40})(?: (100644|100755|120000|160000))?$/u.exec(lines[cursor] ?? "");
+    if (index === null) return null;
+    cursor++;
+  }
+  const rest = lines.slice(cursor);
+  while (rest.length > 0 && rest[rest.length - 1] === "") rest.pop();
+  if (rest.length === 0) {
+    if (modeChange && index === null) return { path, additions: 0, deletions: 0 };
+    if ((added || deleted) && index !== null) {
+      const [before, after] = [index[1] ?? "", index[2] ?? ""];
+      const emptySide = added ? after : before;
+      const absentSide = added ? before : after;
+      if (/^0+$/u.test(absentSide) && emptyBlob.startsWith(emptySide)) return { path, additions: 0, deletions: 0 };
+    }
+    return null;
+  }
+  if (index === null) return null;
+  if (rest.length === 1 && rest[0] === `Binary files ${gitQuotedPath(`a/${path}`)} and ${gitQuotedPath(`b/${path}`)} differ`)
+    return { path, additions: 0, deletions: 0 };
+  if (rest[0] !== "GIT binary patch") return null;
+  let blocks = 0;
+  for (const line of rest.slice(1)) {
+    if (line === "") continue;
+    if (/^(?:literal|delta) \d+$/u.test(line)) {
+      blocks++;
+      continue;
+    }
+    if (blocks === 0 || !/^[!-~]+$/u.test(line)) return null;
+  }
+  return blocks > 0 ? { path, additions: 0, deletions: 0 } : null;
+}
+
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
+  if (!lines.some((line) => line.startsWith("--- ")) && !lines.some((line) => line.startsWith("+++ ")))
+    return zeroLineSection(lines, resolution, counted);
   const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
   const newPath = headerPath(lines.find((line) => line.startsWith("+++ ")), "+++", "b", true);
   const path = newPath === "/dev/null" ? oldPath : newPath;
