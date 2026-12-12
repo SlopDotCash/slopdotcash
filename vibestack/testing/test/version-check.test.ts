@@ -170,6 +170,21 @@ describe("version-check semver, cache, and project detection", () => {
     expect(fs.readFileSync(path.join(bumpedNamed, "pnpm-workspace.yaml"), "utf8")).toContain("vibestack: ^2.0.0");
     expect(JSON.parse(fs.readFileSync(path.join(bumpedNamed, "package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:tools");
 
+    const mixed = makeTempDir("vs-ver-catalog-bump-mixed-");
+    writeJson(path.join(mixed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:tools" } });
+    writeJson(path.join(mixed, "packages/app/package.json"), { name: "app", devDependencies: { vibestack: "catalog:" } });
+    writeFile(path.join(mixed, "pnpm-workspace.yaml"), "catalog:\n  vibestack: ^1.0.0\ncatalogs:\n  default:\n    vibestack: ^1.0.1\n  tools:\n    vibestack: ^1.0.0\n  other:\n    vibestack: 9.9.9\n");
+    expect(bumpVibestackSpec(mixed, "^2.0.0", false)).toEqual([
+      "pnpm-workspace.yaml catalogs.tools.vibestack -> ^2.0.0",
+      "pnpm-workspace.yaml catalog.vibestack -> ^2.0.0",
+      "pnpm-workspace.yaml catalogs.default.vibestack -> ^2.0.0",
+    ]);
+    const mixedWorkspace = fs.readFileSync(path.join(mixed, "pnpm-workspace.yaml"), "utf8");
+    expect(mixedWorkspace).not.toContain("^1.0.");
+    expect(mixedWorkspace.match(/vibestack: \^2\.0\.0/g)).toHaveLength(3);
+    expect(mixedWorkspace).toContain("vibestack: 9.9.9");
+    expect(JSON.parse(fs.readFileSync(path.join(mixed, "packages/app/package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:");
+
     const removed = makeTempDir("vs-ver-catalog-remove-");
     writeJson(path.join(removed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:" } });
     writeFile(path.join(removed, "pnpm-workspace.yaml"), "catalogs:\n  default:\n    vibestack: ^1.0.0\n  tools:\n    effect: 3.0.0\n");
@@ -180,6 +195,16 @@ describe("version-check semver, cache, and project detection", () => {
     expect(workspaceAfter).not.toContain("default:");
     expect(workspaceAfter).toContain("tools:");
     expect(JSON.parse(fs.readFileSync(path.join(removed, "package.json"), "utf8")).devDependencies.vibestack).toBe(tarball);
+
+    const removedMixed = makeTempDir("vs-ver-catalog-remove-mixed-");
+    writeJson(path.join(removedMixed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:tools" } });
+    writeJson(path.join(removedMixed, "packages/app/package.json"), { name: "app", devDependencies: { vibestack: "catalog:" } });
+    writeFile(path.join(removedMixed, "pnpm-workspace.yaml"), "catalog:\n  vibestack: ^1.0.0\ncatalogs:\n  tools:\n    vibestack: ^1.0.0\n  other:\n    vibestack: 9.9.9\n");
+    bumpVibestackSpec(removedMixed, tarball, false);
+    const removedMixedWorkspace = fs.readFileSync(path.join(removedMixed, "pnpm-workspace.yaml"), "utf8");
+    expect(removedMixedWorkspace).not.toContain("^1.0.0");
+    expect(removedMixedWorkspace).toContain("vibestack: 9.9.9");
+    expect(JSON.parse(fs.readFileSync(path.join(removedMixed, "packages/app/package.json"), "utf8")).devDependencies.vibestack).toBe(tarball);
   });
 
   it("honors cache TTL, negative cache, offline fail-open, CI skip, and env overrides", () => {
