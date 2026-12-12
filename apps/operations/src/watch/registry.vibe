@@ -33,7 +33,8 @@ export function registeredVaults(registry: unknown): Registered {
   for (const project of projects) {
     const projectId = fieldOf(project, "id")
     if (!filled(projectId)) return { error: "Registry project has no id" }
-    const deployments = fieldOf(fieldOf(project, "escrow"), "deployments") ?? []
+    const escrow = fieldOf(project, "escrow")
+    const deployments = escrow === undefined ? [] : fieldOf(escrow, "deployments")
     if (!Array.isArray(deployments)) return { error: `Registry project ${projectId} has invalid deployments` }
     for (const deployment of deployments) {
       if (fieldOf(deployment, "kind") === "prize") continue
