@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,20 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("dash-leading operands after --", () => {
+  it("counts a dash-leading file after -- as a delete, like any other operand", () => {
+    expect(shellDeletes("rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("git rm -- -x.test.ts", "/repo")).toEqual(["/repo/-x.test.ts"]);
+    expect(shellDeletes("rm -rf -- -x.test.ts plain.ts", "/repo")).toEqual(["/repo/-x.test.ts", "/repo/plain.ts"]);
+    expect(shellDeletes("rm -rf plain.ts", "/repo")).toEqual(["/repo/plain.ts"]);
+  });
+
+  it("counts a dash-leading file after -- as a write", () => {
+    expect(shellWrites("echo x | tee -- -gen/f", "/repo")).toEqual(["/repo/-gen/f"]);
+    expect(shellWrites("echo x | tee -a -- -gen/f", "/repo")).toEqual(["/repo/-gen/f"]);
   });
 });
 
