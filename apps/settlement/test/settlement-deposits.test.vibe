@@ -166,6 +166,7 @@ interface Listed {
   readonly slot: number
   readonly err: boolean
   readonly wire: Uint8Array
+  readonly accounts: number
   readonly inner: ReadonlyArray<unknown>
 }
 
@@ -177,7 +178,7 @@ effect function solanaTransaction(serial: number, instructions: ReadonlyArray<In
   const wire = withSignature(unsignedTransaction(compiled.message) ?? new Uint8Array(), DEPOSITOR, Uint8Array.from({ length: 64 }, (_, at) => (at === 0 ? 1 + serial : at === 1 ? 77 : at)))
   const signature = wire === undefined ? undefined : transactionId(wire)
   if (wire === undefined || signature === undefined) throw new FixtureRefused({ reason: "the test transaction did not sign" })
-  return { signature, slot: 1000 + serial, err, wire, inner: inner(compiled.message.accountKeys) } satisfies Listed
+  return { signature, slot: 1000 + serial, err, wire, accounts: compiled.message.accountKeys.length, inner: inner(compiled.message.accountKeys) } satisfies Listed
 }
 
 const depositCall = (project: Address, amount: bigint, trailing: ReadonlyArray<number> = []): Instruction =>
@@ -219,7 +220,7 @@ function solanaAnswer(history: Listed[], unavailable: Set<string>, genesis: stri
     if (method === "getTransaction") {
       const found = history.find((entry) => entry.signature === params[0])
       if (found === undefined || unavailable.has(found.signature)) return null
-      return { slot: found.slot, blockTime: START + found.slot, transaction: [base64Encode(found.wire), "base64"], meta: { err: null, fee: 5000, preBalances: [], postBalances: [], innerInstructions: found.inner } }
+      return { slot: found.slot, blockTime: START + found.slot, transaction: [base64Encode(found.wire), "base64"], meta: { err: null, fee: 5000, preBalances: Array.from({ length: found.accounts }, () => 0), postBalances: Array.from({ length: found.accounts }, () => 0), innerInstructions: found.inner } }
     }
     return null
   }

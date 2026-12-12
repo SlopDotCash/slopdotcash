@@ -800,15 +800,24 @@ export function statusesFromRpc(reply: typeof RpcStatusesReply.Type, expected: n
   });
 }
 
-function tokenBalances(balances: ReadonlyArray<typeof RpcTokenBalance.Type> | null | undefined): ReadonlyArray<TokenBalance> {
-  return (balances ?? []).map((balance) => ({
-    accountIndex: count(balance.accountIndex, "token balance index is not an exact integer"),
+function tokenBalances(balances: ReadonlyArray<typeof RpcTokenBalance.Type> | null | undefined, total: number): ReadonlyArray<TokenBalance> {
+  const seen = new Set<number>();
+  return (balances ?? []).map((balance) => {
+    const accountIndex = count(balance.accountIndex, "token balance index is not an exact integer");
+    if (accountIndex >= total) throw new Unreadable("token balance index is outside the transaction accounts");
+    if (seen.has(accountIndex)) throw new Unreadable("token balance index is duplicated");
+    seen.add(accountIndex);
+    const decimals = count(balance.uiTokenAmount.decimals, "token decimals are not an exact integer");
+    if (decimals > 255) throw new Unreadable("token decimals exceed a u8");
+    return {
+    accountIndex,
     mint: must(address(balance.mint), "token balance mint is not an address"),
     owner: balance.owner === undefined ? undefined : must(address(balance.owner), "token balance owner is not an address"),
     programId: balance.programId === undefined ? undefined : must(address(balance.programId), "token balance program is not an address"),
     amount: u64Text(balance.uiTokenAmount.amount, "token amount is not an exact u64"),
-    decimals: count(balance.uiTokenAmount.decimals, "token decimals are not an exact integer"),
-  }));
+    decimals,
+    };
+  });
 }
 
 function addresses(list: ReadonlyArray<string>): ReadonlyArray<Address> {
@@ -828,6 +837,14 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
     if (first === undefined || signatureOf(first) !== signature) throw new Unreadable("transaction's first signature differs from the request");
     const meta = must(present(reply.meta), "transaction metadata is missing");
     const loaded = present(meta.loadedAddresses);
+    const message = decoded.value.message;
+    const lookups = message.version === 0 ? message.lookups : [];
+    const loadedWritable = addresses(loaded?.writable ?? []);
+    const loadedReadonly = addresses(loaded?.readonly ?? []);
+    if (loadedWritable.length !== lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length, 0)) throw new Unreadable("loaded writable count differs from the lookup tables");
+    if (loadedReadonly.length !== lookups.reduce((sum, lookup) => sum + lookup.readonlyIndexes.length, 0)) throw new Unreadable("loaded readonly count differs from the lookup tables");
+    const total = message.accountKeys.length + loadedWritable.length + loadedReadonly.length;
+    if (meta.preBalances.length !== total || meta.postBalances.length !== total) throw new Unreadable("balance count differs from the transaction accounts");
     return {
       slot: count(reply.slot, "slot is not an exact integer"),
       blockTime: optionalCount(reply.blockTime, "block time is not an exact integer"),
@@ -838,19 +855,23 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
         fee: lamports(meta.fee, "fee is not an exact integer"),
         preBalances: meta.preBalances.map((value) => lamports(value, "balance is not an exact integer")),
         postBalances: meta.postBalances.map((value) => lamports(value, "balance is not an exact integer")),
-        preTokenBalances: tokenBalances(meta.preTokenBalances),
-        postTokenBalances: tokenBalances(meta.postTokenBalances),
-        loadedWritable: addresses(loaded?.writable ?? []),
-        loadedReadonly: addresses(loaded?.readonly ?? []),
-        innerInstructions: (meta.innerInstructions ?? []).map((inner) => ({
-          index: count(inner.index, "inner instruction index is not an exact integer"),
-          instructions: inner.instructions.map((instruction) => ({
-            programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
-            accounts: instruction.accounts.map((index) => count(index, "inner account index is not an exact integer")),
-            data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
-            stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
-          })),
-        })),
+        preTokenBalances: tokenBalances(meta.preTokenBalances, total),
+        postTokenBalances: tokenBalances(meta.postTokenBalances, total),
+        loadedWritable,
+        loadedReadonly,
+        innerInstructions: (meta.innerInstructions ?? []).map((inner) => {
+          const index = count(inner.index, "inner instruction index is not an exact integer");
+          if (index >= message.instructions.length) throw new Unreadable("inner instruction index is outside the transaction instructions");
+          return {
+            index,
+            instructions: inner.instructions.map((instruction) => ({
+              programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
+              accounts: instruction.accounts.map((account) => count(account, "inner account index is not an exact integer")),
+              data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
+              stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
+            })),
+          };
+        }),
       },
     };
   });
