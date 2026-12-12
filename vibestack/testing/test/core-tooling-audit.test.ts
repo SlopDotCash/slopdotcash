@@ -658,3 +658,37 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard custom-query loads (run265)", () => {
+  it("does not let a custom-query load overwrite the plain compiled output", async () => {
+    const dir = makeTempDir("vibestack-vite-custom-query-");
+    const entry = path.join(dir, "entry.vibe");
+    const helper = path.join(dir, "helper.ts");
+    fs.writeFileSync(entry, 'import { h } from "./helper.ts";\nexport const e = h;\n');
+    fs.writeFileSync(helper, "export const h = 1;\n");
+    const entryMod = { file: entry, id: entry, importers: [] as unknown[] };
+    const helperMod = { file: helper, id: helper, importers: [entryMod] };
+    const graph = { idToModuleMap: new Map([[entry, entryMod]]) };
+    const vibePlugin = {
+      name: "vibelang",
+      load: (id: string) => (id.includes("?custom") ? "export const e = 2;\n" : "export const e = 1;\n"),
+      hotUpdate: () => [entryMod],
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({ environments: { client: { moduleGraph: graph } } });
+    const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
+    await load.call({}, entry);
+    await load.call({}, `${entry}?custom=1`);
+    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    const result = await hotUpdate.call(
+      { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } },
+      { file: helper, modules: [helperMod], server: { ws: { send: () => undefined } } },
+    );
+    // The plain output is unchanged, so the guard falls through to normal HMR.
+    expect(result).toBeUndefined();
+  });
+});
