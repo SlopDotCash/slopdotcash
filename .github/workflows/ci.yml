@@ -532,62 +532,6 @@ jobs:
           if-no-files-found: ignore
           include-hidden-files: true
 
-  probe-check-memory:
-    name: probe check memory (temporary)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - name: Runner memory, swap and cgroups
-        run: |
-          grep -E '^(MemTotal|MemFree|MemAvailable|Cached|SwapTotal|SwapFree):' /proc/meminfo
-          cat /proc/swaps
-          echo "used=$(( $(awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END {print t-a}' /proc/meminfo) / 1024 )) MiB"
-          echo "root controllers: $(cat /sys/fs/cgroup/cgroup.controllers)"
-          echo "root subtree_control: $(cat /sys/fs/cgroup/cgroup.subtree_control)"
-          echo "this shell: $(cat /proc/self/cgroup)"
-          ps -eo rss=,user=,comm= --sort=-rss | head -20
-          systemd-cgls --no-pager 2>/dev/null | head -60 || true
-      - name: Hog in a 2 GiB cgroup with swap
-        run: |
-          set +e
-          check=/sys/fs/cgroup/probe-swap
-          sudo mkdir -p "$check" && echo "$check"/*
-          echo $(( 2 * 1024 * 1024 * 1024 )) | sudo tee "$check/memory.max"
-          echo "swap.max=$(cat "$check/memory.swap.max")"
-          echo $$ | sudo tee "$check/cgroup.procs"
-          cat /proc/self/cgroup
-          start=$(date +%s)
-          python3 -c 'import sys,time
-          held=[]
-          t=time.time()
-          while time.time()-t<300:
-              held.append(bytearray(b"\x01")*(64<<20))
-              if len(held)%8==0: print(len(held)*64, "MiB", round(time.time()-t,1), "s", flush=True)'
-          echo "hog exit $? after $(( $(date +%s) - start )) s"
-          cat "$check/memory.events" "$check/memory.swap.events" "$check/memory.peak" 2>&1
-      - name: Hog in a 2 GiB cgroup without swap
-        run: |
-          set +e
-          check=/sys/fs/cgroup/probe-noswap
-          sudo mkdir -p "$check"
-          echo $(( 2 * 1024 * 1024 * 1024 )) | sudo tee "$check/memory.max"
-          echo 0 | sudo tee "$check/memory.swap.max"
-          echo $$ | sudo tee "$check/cgroup.procs"
-          start=$(date +%s)
-          python3 -c 'import sys,time
-          held=[]
-          t=time.time()
-          while time.time()-t<300:
-              held.append(bytearray(b"\x01")*(64<<20))
-              if len(held)%8==0: print(len(held)*64, "MiB", round(time.time()-t,1), "s", flush=True)'
-          echo "hog exit $? after $(( $(date +%s) - start )) s"
-          cat "$check/memory.events" "$check/memory.peak" 2>&1
-      - name: The runner kept going
-        run: grep -E '^(MemAvailable|SwapFree):' /proc/meminfo
-
   ci:
     name: ci passed
     if: ${{ always() }}
