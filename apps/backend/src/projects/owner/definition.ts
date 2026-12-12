@@ -90,12 +90,54 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
+const ipv4Pattern = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
+
+const nonPublicIpv4Ranges: ReadonlyArray<readonly [number, number, number, number, number, number]> = [
+  [0, 0, 0, 255, 0, 255],
+  [10, 10, 0, 255, 0, 255],
+  [100, 100, 64, 127, 0, 255],
+  [127, 127, 0, 255, 0, 255],
+  [169, 169, 254, 254, 0, 255],
+  [172, 172, 16, 31, 0, 255],
+  [192, 192, 0, 0, 0, 0],
+  [192, 192, 0, 0, 2, 2],
+  [192, 192, 88, 88, 99, 99],
+  [192, 192, 168, 168, 0, 255],
+  [198, 198, 18, 19, 0, 255],
+  [198, 198, 51, 51, 100, 100],
+  [203, 203, 0, 0, 113, 113],
+  [224, 255, 0, 255, 0, 255],
+];
+
+function nonPublicIpv4(hostname: string): boolean {
+  const match = ipv4Pattern.exec(hostname);
+  if (match === null) return false;
+  const [first = 0, second = 0, third = 0] = match.slice(1).map(Number);
+  return nonPublicIpv4Ranges.some(([firstLow, firstHigh, secondLow, secondHigh, thirdLow, thirdHigh]) => first >= firstLow && first <= firstHigh && second >= secondLow && second <= secondHigh && third >= thirdLow && third <= thirdHigh);
+}
+
+function nonPublicIpv6(hostname: string): boolean {
+  if (!hostname.startsWith("[") || !hostname.endsWith("]")) return false;
+  const [head = "", tail] = hostname.slice(1, -1).split("::");
+  const groups = (part: string) => (part === "" ? [] : part.split(":").map((group) => Number.parseInt(group, 16)));
+  const left = groups(head);
+  const right = tail === undefined ? [] : groups(tail);
+  const parts = tail === undefined ? left : [...left, ...Array.from({ length: 8 - left.length - right.length }, () => 0), ...right];
+  const [first = 0, second = 0] = parts;
+  if (parts.slice(0, 5).every((part) => part === 0) && parts[5] === 0xffff) return nonPublicIpv4(`${(parts[6] ?? 0) >> 8}.${(parts[6] ?? 0) & 0xff}.${(parts[7] ?? 0) >> 8}.${(parts[7] ?? 0) & 0xff}`);
+  return parts.every((part) => part === 0) || (parts.slice(0, 7).every((part) => part === 0) && parts[7] === 1) || (first & 0xffc0) === 0xfe80 || (first & 0xfe00) === 0xfc00 || (first & 0xff00) === 0xff00 || (first === 0x2001 && second === 0x0db8);
+}
+
+function nonPublicHost(hostname: string): boolean {
+  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || (!hostname.includes(".") && !hostname.startsWith("[")) || nonPublicIpv4(hostname) || nonPublicIpv6(hostname);
+}
+
 function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && (hostname.split(".").some((label) => label === "") || nonPublicHost(hostname)))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 

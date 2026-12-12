@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,18 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('refuses a project link or steward website on a host only the owner can reach (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const links = { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" };
+  const local = ["https://localhost/docs", "https://foo.localhost/docs", "https://foo.localhost./docs", "https://sub.foo.local/docs", "https://127.0.0.1/admin", "https://127.1/admin", "https://10.0.0.5/", "https://192.168.1.1/", "https://172.16.0.1/", "https://169.254.1.1/", "https://100.64.0.1/", "https://0.0.0.0/", "https://224.0.0.1/", "https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/", "https://[::ffff:127.0.0.1]/", "https://intranet/docs"];
+  for (const website of local) {
+    expect(definitionProblem({ ...base, links: { ...links, website } }, {})).toMatch(/project\.links\.website is not an allowed HTTPS URL/);
+    expect(definitionProblem({ ...base, steward: { ...base.steward, website } }, {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+  }
+  for (const website of ["https://example.org/docs", "https://localhost.example.org/", "https://example.localhost.evil.com/", "https://1.1.1.1/", "https://[2606:4700:4700::1111]/", "https://example.com./"]) {
+    expect(definitionProblem({ ...base, links: { ...links, website } }, {})).toBeUndefined();
+  }
+  expect(historicalDefinitionProblem({ ...base, links: { ...links, website: "https://127.0.0.1/admin" } }, {})).toBeUndefined();
 });
