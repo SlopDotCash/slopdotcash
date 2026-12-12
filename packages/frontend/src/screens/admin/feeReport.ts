@@ -26,12 +26,12 @@ const canonicalUint = /^(0|[1-9][0-9]*)$/u;
 
 /** @throws {never} */
 function routeHolds(route: FeeConversionRoute): boolean {
-  return route.network !== "" && ((route.status === "usdc" && route.targetToken !== null && route.targetToken !== "") || (route.status === "not_converted" && route.targetToken === null));
+  return route.network.trim() !== "" && ((route.status === "usdc" && route.targetToken !== null && route.targetToken.trim() !== "") || (route.status === "not_converted" && route.targetToken === null));
 }
 
 /** @throws {never} */
 function totalHolds(total: FeeConversionTotal): boolean {
-  return total.network !== "" && total.token !== "" && total.targetToken !== "" && Number.isSafeInteger(total.conversions) && total.conversions > 0 && canonicalUint.test(total.amountIn) && canonicalUint.test(total.amountOut);
+  return total.network.trim() !== "" && total.token.trim() !== "" && total.targetToken.trim() !== "" && Number.isSafeInteger(total.conversions) && total.conversions > 0 && canonicalUint.test(total.amountIn) && canonicalUint.test(total.amountOut);
 }
 
 /** @throws {never} */
@@ -54,7 +54,8 @@ export function convertedAmount(network: string, targetToken: string, amount: st
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return address.length > 13 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
+  const trimmed = address.trim();
+  return trimmed.length > 13 ? `${trimmed.slice(0, 6)}…${trimmed.slice(-4)}` : trimmed;
 }
 
 /** @throws {never} */
