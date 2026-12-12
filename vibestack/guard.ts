@@ -269,22 +269,81 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A `git` command's subcommand and its arguments, past git's global options, and the directory `-C` makes it run in. */
+function gitCommand(rest: string[], dir: string): { sub?: string; args: string[]; base: string } {
+  let base = dir, args = rest;
+  for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
+  return { sub: args[0], args: args.slice(1), base };
+}
+
+const isDirectory = (file: string) => { try { return fs.statSync(file).isDirectory(); } catch { return false; } };
+
+/**
+ * A `cp`, `mv` or `git mv` command's sources and the files it writes: the destination, the last operand or the
+ * `-t`/`--target-directory` value, and when that is a directory (named by `-t`, ending in a slash, given several
+ * sources, or one already) the file each source lands on inside it, each resolved in `dir`.
+ */
+function placement(rest: string[], dir: string): { sources: string[]; writes: string[] } {
+  const operands: string[] = [];
+  let destination: string | undefined, noTarget = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word === "--target-directory" || word === "--suffix") {
+      if (word === "--target-directory") destination = rest[at + 1];
+      at++;
+    } else if (word.startsWith("--target-directory=")) destination = word.slice("--target-directory=".length);
+    else if (word === "--no-target-directory") noTarget = true;
+    else if (word.startsWith("-") && word.length > 1 && !word.startsWith("--")) {
+      const cluster = word.slice(1);
+      const valued = [...cluster].findIndex((letter) => letter === "t" || letter === "S");
+      if (cluster.slice(0, valued === -1 ? undefined : valued).includes("T")) noTarget = true;
+      if (valued !== -1) {
+        const inline = cluster.slice(valued + 1);
+        if (cluster[valued] === "t") destination = inline === "" ? rest[at + 1] : inline;
+        if (inline === "") at++;
+      }
+    } else if (!word.startsWith("-")) operands.push(word);
+  }
+  const named = destination !== undefined;
+  if (!named) {
+    if (operands.length < 2) return { sources: [], writes: [] };
+    destination = operands.pop()!;
+  }
+  const target = path.resolve(dir, destination!);
+  const into = !noTarget && (named || operands.length > 1 || /[\\/]$/.test(destination!) || isDirectory(target));
+  return {
+    sources: operands.map((source) => path.resolve(dir, source)),
+    writes: [target, ...(into ? operands.map((source) => path.join(target, path.basename(source))) : [])],
+  };
+}
+
+/** A segment's `cp`, `mv` or `git mv` placement, if it is one. */
+function placed(verb: string | undefined, rest: string[], dir: string): { sources: string[]; writes: string[]; move: boolean } | undefined {
+  if (verb === "cp" || verb === "mv") return { ...placement(rest, dir), move: verb === "mv" };
+  if (verb !== "git") return undefined;
+  const { sub, args, base } = gitCommand(rest, dir);
+  return sub === "mv" ? { ...placement(args, base), move: true } : undefined;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what a `cp`, `mv` or `git mv` places, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...[...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)), ...(placed(verb, rest, dir)?.writes ?? [])];
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the sources of `mv` and `git mv`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    const moved = placed(verb, rest, dir);
+    if (moved) return moved.move ? moved.sources : [];
     let base = dir, args = rest;
     if (verb === "git") {
-      for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
-      if (args[0] !== "rm") return [];
-      args = args.slice(1);
+      const git = gitCommand(rest, dir);
+      if (git.sub !== "rm") return [];
+      ({ base, args } = git);
     } else if (verb !== "rm" && verb !== "unlink") return [];
     return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
   });
