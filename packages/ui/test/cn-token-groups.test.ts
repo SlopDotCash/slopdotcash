@@ -20,4 +20,5 @@ test("cn merges every token-named utility group", () => {
   expect(cn("text-ui", "text-primary")).toBe("text-ui text-primary");
   expect(cn("shadow-panel", "shadow-glow")).toBe("shadow-glow");
   expect(cn("rounded-chip", "rounded-card")).toBe("rounded-card");
+  expect(cn("drop-shadow-sm", "drop-shadow-lg")).toBe("drop-shadow-lg");
 });
