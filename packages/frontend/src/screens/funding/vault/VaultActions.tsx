@@ -1,6 +1,6 @@
 // spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"; spec/settlement/vault.md, "Only the fixed refund destination receives free funds"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"; spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, NetworkMark, type NetworkMarkProps, RadioGroup, Status, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, NetworkMark, isMarkedNetwork, RadioGroup, Status, WalletChooser } from "@repo/ui";
 import { Effect, type ManagedRuntime } from "effect";
 import { useState, useSyncExternalStore } from "react";
 import type { Batch } from "../../../../gen/frontend__batchedDeposit.ts";
@@ -69,7 +69,6 @@ export function signLabel(step: DepositStep, operation: Operation): string {
 
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
 const batchLive = new Set<Batch["phase"]>(["IntentSaved", "WalletReference", "Uncertain", "HashKnown"]);
-const marks = new Set<string>(["Base", "Base Sepolia", "Ethereum", "Ethereum Sepolia", "Robinhood Chain", "Robinhood Chain Testnet", "Solana"]);
 
 interface Following {
   shown: Settled<unknown>;
@@ -106,7 +105,7 @@ export function useFollowed<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, u
 
 export function NetworkName({ network }: { network: string }) {
   const label = networkLabel(network);
-  return marks.has(label) ? <NetworkMark network={label as NetworkMarkProps["network"]} size="sm" /> : <span>{label}</span>;
+  return isMarkedNetwork(label) ? <NetworkMark network={label} size="sm" /> : <span>{label}</span>;
 }
 
 export function VaultActions({ project, deployment, period, account, loginHref, payoutPolicy = "ordinary", canDeposit = true, pool, pledgeSupport = false, depositOnly = false, onWallet, onFinalized }: VaultActionsProps) {
