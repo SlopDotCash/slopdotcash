@@ -668,6 +668,12 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
               const path = directory === null ? null : localPath(directory, { value: parent, dynamic: false });
               if (path !== null && byPath.get(path)?.text != null) include({ value: parent, dynamic: false }, false);
             }
+            if (found.includes(`${base}/__main__.py`)) {
+              // CPython runs the package's own __init__.py before __main__.py.
+              const init = `${base}/__init__.py`;
+              const path = directory === null ? null : localPath(directory, { value: init, dynamic: false });
+              if (path !== null && byPath.get(path)?.text != null) include({ value: init, dynamic: false }, false);
+            }
             for (const candidate of found) include({ value: candidate, dynamic: false }, false);
             break;
           }
