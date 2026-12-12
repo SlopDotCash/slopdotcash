@@ -27,7 +27,13 @@ type Signed =
   | { readonly kind: "actor"; readonly actor: Actor; readonly hash: string }
   | { readonly kind: "refused"; readonly response: HttpServerResponse.HttpServerResponse }
 
-const emailAddress = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u
+const emailAddress = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\.[A-Za-z]{2,63}$/u
+
+export function validEmailAddress(address: string): boolean {
+  const trimmed = address.trim()
+  const at = trimmed.lastIndexOf("@")
+  return at > 0 && at <= 64 && emailAddress.test(trimmed)
+}
 const requestKeyShape = /^[A-Za-z0-9_-]{16,128}$/u
 const emailToken = /^[a-f0-9]{64}$/u
 const unsubscribeToken = /^[a-f0-9]{64}\.[a-f0-9]{64}$/u
@@ -217,7 +223,7 @@ effect function requestVerification() {
   const value = try boundedObject(bodyBytes)
   if (value === undefined) return privateBare(rows.invalidRequestS400)
   const { email: address, enabled: activity, idempotencyKey: requestKey, securityEnabled: security } = value
-  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !emailAddress.test(address.trim())
+  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !validEmailAddress(address)
     || typeof requestKey !== "string" || !requestKeyShape.test(requestKey) || typeof activity !== "boolean" || typeof security !== "boolean") return privateBare(rows.invalidRequestS400)
   const trimmed = address.trim()
   const atIndex = trimmed.lastIndexOf("@")

@@ -1,0 +1,12 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { validEmailAddress } from "../src/email/routes.vibe"
+
+describe("email verification address", () => {
+  it('refuses a local part that is not dot-atom text and a non-alphabetic final label (spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key")', () => {
+    for (const address of [".a@example.com", "a..b@example.com", "a.@example.com", "a@example.123", "a@example.c", `${"a".repeat(65)}@example.com`])
+      assert.strictEqual(validEmailAddress(address), false, address)
+    for (const address of ["first.last+tag@example.co.uk", "nora@example.test", "a@sub.example.com"])
+      assert.strictEqual(validEmailAddress(address), true, address)
+  })
+})
