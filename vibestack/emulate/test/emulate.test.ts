@@ -1249,7 +1249,20 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    // Global RegExp in createCannedMatcher works repeatedly
+    it("counts a strict unmatched canned invocation in callCount", () => {
+    const matcher = createCannedMatcher<{ text: string }, string>({
+      rules: [
+        { id: "second-call", callCount: 2, respond: "two" },
+        { id: "never", textContains: "zzz", respond: "never" },
+      ],
+    });
+    expect(() => matcher.match({ text: "first" })).toThrow(/callCount=1/);
+    expect(matcher.callCount).toBe(1);
+    expect(matcher.match({ text: "second" })).toBe("two");
+    expect(matcher.callCount).toBe(2);
+  });
+
+  // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });

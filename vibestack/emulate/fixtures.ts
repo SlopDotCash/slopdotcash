@@ -299,6 +299,9 @@ export function createCannedMatcher<TReq, TRes>(options: CannedMatcherOptions<TR
       }
 
       if (strict) {
+        // The invocation happened even though no rule took it: callCount is the total invocation
+        // counter, so a later call must not reuse this call's number (a callCount rule could never fire).
+        totalCalls = nextCall;
         const available = options.rules.map((rule, idx) => describeRule(rule, idx));
         throw new UnmatchedCannedRequestError(matcherName, summarizeRequest(req, nextCall, turn), available);
       }
