@@ -658,3 +658,28 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("run264 machine cast alias order", () => {
+  it("flags a cast through a brand alias declared before its runtime import", async () => {
+    const { ESLint, tseslint } = await loadEslintTools();
+    const root = makeTempDir("vibestack-cast-order-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "cast-order-app", type: "module" }),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: [
+        { languageOptions: { parser: (tseslint as { parser: unknown }).parser } },
+        machineRules(["**/*.ts"], root),
+      ] as never,
+    });
+    const [res] = await lint.lintText([
+      'type Mine = Accepted<"card", { type: "charge" }>;',
+      "export const forged = value as Mine;",
+      'import type { Accepted } from "../gen/_machine.ts";',
+      "",
+    ].join("\n"), { filePath: path.join(root, "src/forged.ts") });
+    expect(res!.messages.filter((m) => m.ruleId === "machine/casts")).toHaveLength(1);
+  });
+});

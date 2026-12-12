@@ -1654,6 +1654,15 @@ function createMachinePlugin(root?: string) {
         else if (secretType(node.typeAnnotation) || holds(node.expression) || holdsType(node.typeAnnotation)) context.report({ node, message: secretMessage })
       }
       const spoken = (node: any) => context.report({ node, message: secretMessage })
+      const refusePredicate = (node: any) => {
+        const target = node.typeAnnotation?.typeAnnotation ?? node.typeAnnotation
+        if (target && brandedTo(target)) context.report({ node, message: brandMessage })
+        else if (secretType(node.typeAnnotation) || (target && holdsType(target))) spoken(node)
+        else if (target && checkedTo(target)) context.report({ node, message: checkMessage })
+      }
+      const aliases: any[] = []
+      const pending: any[] = []
+      const predicates: any[] = []
       return {
         ImportDeclaration(node: any) {
           for (const specifier of node.specifiers ?? []) if (specifier.type === "ImportSpecifier" && SECRET_TYPE.test(specifier.imported?.name ?? specifier.imported?.value ?? "")) secretNames.add(specifier.local.name)
@@ -1667,17 +1676,29 @@ function createMachinePlugin(root?: string) {
           for (const name of runtimeImportNamespaces(node)) spaces.add(name)
         },
         TSTypeAliasDeclaration(node: any) {
-          if (branded(node.typeAnnotation)) brands.add(node.id.name)
-          if (secretType(node.typeAnnotation)) secretNames.add(node.id.name)
-          if (checkType(node.typeAnnotation)) checkNames.add(node.id.name)
+          aliases.push(node)
         },
-        TSAsExpression: refuse,
-        TSTypeAssertion: refuse,
+        TSAsExpression(node: any) {
+          pending.push(node)
+        },
+        TSTypeAssertion(node: any) {
+          pending.push(node)
+        },
         TSTypePredicate(node: any) {
-          const target = node.typeAnnotation?.typeAnnotation ?? node.typeAnnotation
-          if (target && brandedTo(target)) context.report({ node, message: brandMessage })
-          else if (secretType(node.typeAnnotation) || (target && holdsType(target))) spoken(node)
-          else if (target && checkedTo(target)) context.report({ node, message: checkMessage })
+          predicates.push(node)
+        },
+        "Program:exit"() {
+          let changed = true
+          while (changed) {
+            changed = false
+            for (const node of aliases) {
+              if (!brands.has(node.id.name) && branded(node.typeAnnotation)) { brands.add(node.id.name); changed = true }
+              if (!secretNames.has(node.id.name) && secretType(node.typeAnnotation)) { secretNames.add(node.id.name); changed = true }
+              if (!checkNames.has(node.id.name) && checkType(node.typeAnnotation)) { checkNames.add(node.id.name); changed = true }
+            }
+          }
+          for (const node of pending) refuse(node)
+          for (const node of predicates) refusePredicate(node)
         },
         CallExpression(node: any) {
           if (checker && SPOKEN.test(context.sourceCode.getText(node.callee))) for (const argument of node.arguments) if (holds(argument)) spoken(argument)
