@@ -189,10 +189,10 @@ export function mergeFigures(rows: unknown, nowIso: string): MergeFigures | null
   for (const entry of rows) {
     const r = asRecord(entry);
     if (r === null || typeof r.repository !== "string" || Boolean(r.lastAttemptFailed)) continue;
-    const mergedOutside = typeof r.mergedOutsideLast30Days === "number" && Number.isInteger(r.mergedOutsideLast30Days)
+    const mergedOutside = typeof r.mergedOutsideLast30Days === "number" && Number.isSafeInteger(r.mergedOutsideLast30Days) && r.mergedOutsideLast30Days > 0
       ? r.mergedOutsideLast30Days
       : 0;
-    const medianHours = typeof r.medianHoursToMerge === "number" && mergedOutside > 0
+    const medianHours = typeof r.medianHoursToMerge === "number" && Number.isFinite(r.medianHoursToMerge) && r.medianHoursToMerge >= 0 && mergedOutside > 0
       ? Math.round(r.medianHoursToMerge * 10) / 10
       : null;
     repos.push({
