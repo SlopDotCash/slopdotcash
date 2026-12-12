@@ -57,7 +57,7 @@ export function usdMicro(value: unknown, direction: "up" | "down" = "up"): bigin
   const digits = (match[1] ?? "") + fraction;
   const exponent = match[3] === undefined ? 0 : -Number(match[3]);
   if (!/[1-9]/u.test(digits)) return 0n;
-  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 1_000) return undefined;
+  if (exponent < -1_000) return undefined;
   const discarded = fraction.length + exponent - 6;
   if (discarded >= digits.length) return direction === "up" && /[1-9]/u.test(digits) ? 1n : 0n;
   if (discarded <= 0) return BigInt(digits) * 10n ** BigInt(-discarded);
