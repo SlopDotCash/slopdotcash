@@ -97,7 +97,7 @@ function version(names: Names, text: string | null | undefined) {
 const deliveries: Readonly<Record<string, VerificationDelivery>> = { queued: "Queued", sending: "Sending", sent: "Sent", unknown: "DeliveryUnknown" }
 
 effect function delivery(row: VerificationRow) {
-  const state = deliveries[row.state]
+  const state = Object.hasOwn(deliveries, row.state) ? deliveries[row.state] : undefined
   if (state === undefined) throw new RowMismatch({ text: "notification_email_verifications.state", issue: row.state })
   return state
 }
