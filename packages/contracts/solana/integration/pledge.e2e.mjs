@@ -514,6 +514,7 @@ test("migrate_project grows a 332-byte Project, which then pledges through the a
     ).projects.find((p) => p.address === project.toBase58());
   assert.equal((await row()).size, 332);
   assert.equal((await row()).migrationRequired, true);
+  assert.equal((await row()).pinned, false);
   // The adapter reads its totals and no pledges; the program reads nothing until migrated.
   assert.equal(await reader(), null);
   const totals = await readVaultTotals({
