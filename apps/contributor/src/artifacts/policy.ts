@@ -205,7 +205,9 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
   if (extension === null || extension === ".zip") return null;
   const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
   if (hostname === githubAuthorityHost) {
-    if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) return { ...normalized, kind: "opaque-upload" };
+    if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) {
+      return { ...normalized, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" };
+    }
     if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
     return null;
   }
