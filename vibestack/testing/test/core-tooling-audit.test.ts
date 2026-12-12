@@ -26,6 +26,7 @@ import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactU
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
+import { linkAgentHooks } from "../../skill-links.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
 
@@ -656,5 +657,17 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("linkAgentHooks unreadable hook file (run266)", () => {
+  it("preserves a hook path that is not a readable file and still sets the other hosts", () => {
+    const root = makeTempDir("vibestack-hook-dir-");
+    fs.mkdirSync(path.join(root, ".codex", "hooks.json"), { recursive: true });
+    const warnings: string[] = [];
+    expect(() => linkAgentHooks(root, (message) => warnings.push(message))).not.toThrow();
+    expect(warnings.some((message) => message.includes(".codex/hooks.json"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".cursor", "hooks.json"))).toBe(true);
+    expect(fs.statSync(path.join(root, ".codex", "hooks.json")).isDirectory()).toBe(true);
   });
 });
