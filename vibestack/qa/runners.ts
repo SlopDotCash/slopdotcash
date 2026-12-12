@@ -372,6 +372,36 @@ function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: n
   return found;
 }
 
+/**
+ * Test functions of a Swift test file: XCTest `test…` methods and Swift Testing `@Test` functions,
+ * which need no `test` prefix and live in a `@Suite` struct, class, actor or extension (or at the
+ * top level) as readily as in an `XCTestCase` class.
+ */
+function scanSwiftTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
+  const found: { name: string; lineIdx: number }[] = [];
+  const types: { name: string; depth: number }[] = [];
+  let depth = 0;
+  let pendingTest = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]!;
+    while (types.length && types[types.length - 1]!.depth >= depth) types.pop();
+    const type = /^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|open|final)\s+)*(?:class|struct|actor|enum|extension)\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(line);
+    if (type) types.push({ name: type[1]!, depth });
+    if (/(?:^|\s)@Test\b/.test(line)) pendingTest = true;
+    const fn = /^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|internal|private|fileprivate|open|final|override|static|class|mutating)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\(/.exec(line);
+    if (fn && (pendingTest || fn[1]!.startsWith("test"))) {
+      const owner = types[types.length - 1]?.name;
+      found.push({ name: owner ? `${owner}.${fn[1]!}` : fn[1]!, lineIdx: i });
+    }
+    if (fn || type) pendingTest = false;
+    for (const ch of line) {
+      if (ch === "{") depth += 1;
+      else if (ch === "}") depth -= 1;
+    }
+  }
+  return found;
+}
+
 function readExistingLines(absFile: string): { text: string; lines: string[] } | undefined {
   if (!fs.existsSync(absFile)) return undefined;
   try {
@@ -413,18 +443,8 @@ function parsePolyglotTestSpans(lines: readonly string[], runnerId: QaRunnerId):
     return { spans, isSkippable: (t) => !t || t.startsWith("//") || t.startsWith("/*") || t.startsWith("*") };
   }
   if (runnerId === "swift") {
-    let currentClass = "";
-    for (let i = 0; i < lines.length; i += 1) {
-      const clsMatch = /^\s*(?:public\s+|internal\s+|final\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(lines[i]!);
-      if (clsMatch) currentClass = clsMatch[1]!;
-      const fnMatch = /^\s*(?:override\s+)?func\s+(test[A-Za-z0-9_]*)\s*\(/.exec(lines[i]!);
-      if (fnMatch) {
-        spans.push({
-          name: currentClass ? `${currentClass}.${fnMatch[1]!}` : fnMatch[1]!,
-          startLine: i + 1,
-          endLine: findSpanBraceEnd(lines, i),
-        });
-      }
+    for (const fn of scanSwiftTestFns(lines)) {
+      spans.push({ name: fn.name, startLine: fn.lineIdx + 1, endLine: findSpanBraceEnd(lines, fn.lineIdx) });
     }
     return { spans, isSkippable: isCStyleAnnotationSkippable };
   }
@@ -1646,19 +1666,7 @@ const isCStyleAnnotationSkippable = (t: string): boolean =>
 
 function resolveSwiftSurgicalFilters(absFile: string, stories: readonly QaStory[], specDir: string): string[] | undefined {
   return extractCitedTestNames(absFile, stories, specDir, {
-    allTests: (lines) => {
-      const map = new Map<number, string>();
-      let currentClass = "";
-      for (let i = 0; i < lines.length; i++) {
-        const clsMatch = /^\s*(?:public\s+|internal\s+|final\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(lines[i]!);
-        if (clsMatch) currentClass = clsMatch[1]!;
-        const fnMatch = /^\s*(?:override\s+)?func\s+(test[A-Za-z0-9_]*)\s*\(/.exec(lines[i]!);
-        if (fnMatch) {
-          map.set(i + 1, currentClass ? `${currentClass}.${fnMatch[1]!}` : fnMatch[1]!);
-        }
-      }
-      return map;
-    },
+    allTests: (lines) => new Map(scanSwiftTestFns(lines).map((fn) => [fn.lineIdx + 1, fn.name])),
     isSkippableBetween: isCStyleAnnotationSkippable,
     validateName: (n) => SAFE_SWIFT_FILTER_RE.test(n),
   });
