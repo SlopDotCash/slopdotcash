@@ -158,6 +158,20 @@ describe('review-fund response identity binding (spec/settlement/reviewFund.md, 
         expect(parsed.data.ok).toBe(false);
         expect(parsed.data.checks.reportHash).toBe(false);
         expect(parsed.data.violations).toContain(expectedViolation);
+        const textRec = createRecorder();
+        expect(
+          await runCli({
+            argv: ["review-fund", "report", ...args, "--url", originUrl],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: textRec.io,
+          }),
+        ).toBe(1);
+        expect(textRec.out()).toBe("");
+        expect(textRec.err()).toContain("FAILED");
+        expect(textRec.err()).toContain(`VIOLATION: ${expectedViolation}`);
+        expect(textRec.err()).toContain("error: Giving report verification failed");
       }
 
       await expect(
@@ -235,6 +249,20 @@ describe('review-fund response identity binding (spec/settlement/reviewFund.md, 
         expect(parsed.ok).toBe(false);
         expect(parsed.data.ok).toBe(false);
         expect(parsed.data.violations).toContain(expectedViolation);
+        const textRec = createRecorder();
+        expect(
+          await runCli({
+            argv: ["review-fund", "receipt", ...args, "--url", originUrl],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: textRec.io,
+          }),
+        ).toBe(1);
+        expect(textRec.out()).toBe("");
+        expect(textRec.err()).toContain("FAILED");
+        expect(textRec.err()).toContain(`VIOLATION: ${expectedViolation}`);
+        expect(textRec.err()).toContain("error: Receipt verification failed");
       }
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
