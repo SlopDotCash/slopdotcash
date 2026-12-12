@@ -27,4 +27,15 @@ describe("awardSplit", () => {
     );
     assert.strictEqual(awardSplit("0", "FeeOnTop").kind, "indivisible");
   });
+
+  it('returns canonical shares for a leading-zero gross amount (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
+    assert.deepStrictEqual(awardSplit("000100", "StandardSplit"), {
+      kind: "split",
+      shares: { grossMinor: "100", researcherMinor: "75", slopMinor: "25" },
+    });
+    assert.deepStrictEqual(awardSplit("000100", "FeeOnTop"), {
+      kind: "split",
+      shares: { grossMinor: "100", researcherMinor: "100", slopMinor: "15" },
+    });
+  });
 });
