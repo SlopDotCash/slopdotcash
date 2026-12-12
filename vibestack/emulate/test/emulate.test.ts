@@ -49,6 +49,7 @@ import {
   wrapEmulateService,
   type RunningEmulator,
 } from "../index.ts";
+import { parseSseStream } from "../verify.ts";
 
 const cleanupDirs: string[] = [];
 const runningServers: RunningEmulator<any>[] = [];
@@ -60,6 +61,7 @@ function makeTempDir(prefix: string): string {
 }
 
 async function runCliAt(root: string, args: string[]) {
+
   const outChunks: string[] = [];
   const errChunks: string[] = [];
   const code = await runEmulateCommand(args, root, {
@@ -2173,5 +2175,15 @@ describe("emulate/hardening", () => {
     expect(verJson.warning).toContain("no tracked files");
     expect(verJson.manifestEntry).toBeUndefined();
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
+  });
+});
+
+describe("parseSseStream wire forms", () => {
+  it("skips retry and event-only blocks, reads CR line endings, and keeps the last event id", () => {
+    expect(parseSseStream("retry: 3000\n\ndata: {\"a\":1}\n\n")).toEqual([{ data: { a: 1 } }]);
+    expect(parseSseStream("event: ping\n\ndata: x\n\n")).toEqual([{ data: "x" }]);
+    expect(parseSseStream("data: one\r\rdata: two\r\r")).toEqual([{ data: "one" }, { data: "two" }]);
+    expect(parseSseStream("\uFEFFid: 7\r\ndata: x\r\n\r\ndata: y\r\n\r\n")).toEqual([{ id: "7", data: "x" }, { id: "7", data: "y" }]);
+    expect(parseSseStream("data:\n\n")).toEqual([{ data: "" }]);
   });
 });
