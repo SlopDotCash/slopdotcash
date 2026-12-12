@@ -935,7 +935,7 @@ function assertR2Key(key: string): void {
 }
 
 function buildR2BucketClient(transport: R2Transport): R2BucketClient {
-  return {
+  const client: R2BucketClient = {
     async listKeys(prefix) {
       return (await transport.list(prefix)).keys;
     },
@@ -998,20 +998,21 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
         for (let i = 0; i < keys.length; i += 1000) chunks.push(keys.slice(i, i + 1000));
         const firstHandled = await transport.deleteBatch(chunks[0]!);
         if (!firstHandled) {
-          await runWithConcurrency(keys, 10, (key) => this.delete(key));
+          await runWithConcurrency(keys, 10, (key) => client.delete(key));
           return;
         }
         if (chunks.length > 1) {
           await runWithConcurrency(chunks.slice(1), 4, async (chunk) => {
             const handled = await transport.deleteBatch!(chunk);
-            if (!handled) await runWithConcurrency(chunk, 10, (key) => this.delete(key));
+            if (!handled) await runWithConcurrency(chunk, 10, (key) => client.delete(key));
           });
         }
       } else {
-        await runWithConcurrency(keys, 10, (key) => this.delete(key));
+        await runWithConcurrency(keys, 10, (key) => client.delete(key));
       }
     },
   };
+  return client;
 }
 
 async function fetchWithR2Retry(
