@@ -14,8 +14,7 @@ describe("mime angle delimiters", () => {
       text: "Hi",
       unsubscribeUrl: "https://slop.cash/unsub> <https://evil.example/unsub",
     });
-    expect(raw).toContain("Message-ID: <slop-notice-delevil@x.example-1@slop.cash>
-");
+    expect(raw).toContain("Message-ID: <slop-notice-delevil@x.example-1@slop.cash>\r\n");
     expect(raw).not.toContain("<evil@x.example-1@slop.cash>");
     expect(raw).toContain("List-Unsubscribe: <https://slop.cash/unsubhttps://evil.example/unsub>\r\n");
     expect(raw).not.toContain("<https://evil.example/unsub>");
