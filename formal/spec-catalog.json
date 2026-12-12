@@ -20790,7 +20790,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "95dc404b925b10681568381d3390b506d6ddae37dcf530d08815853b7325d3cb",
+      "sha256": "29aab4aab8f82e531dfcc4bfe463f8ac7457ccdae05afba0676fcb124bc69a3e",
       "module": "points__census",
       "stories": [
         {
@@ -20800,6 +20800,10 @@
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
           "line": 539
+        },
+        {
+          "heading": "Story: Delta collection",
+          "line": 575
         }
       ],
       "rules": [
@@ -21032,6 +21036,19 @@
             "workSample",
             "wValues",
             "currentBandPointsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
+          "line": 577,
+          "definitions": [
+            "baseMaxAgeMs",
+            "BaseVerdict",
+            "baseVerdict",
+            "lawBaseUsableOnlyWhenEverythingMatches",
+            "lawMatchingFreshBaseIsUsable",
+            "lawOldBaseIsNeverUsable",
+            "ageMsValues"
           ]
         }
       ],

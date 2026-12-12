@@ -571,3 +571,37 @@ pure val wValues = Set(workSample, { ...workSample, stage: PaidAward }, { ...wor
   { ...workSample, occurredAt: 2431999 }, { ...workSample, occurredAt: 2432200 })
 pure val currentBandPointsValues = Set(10, 20)
 ```
+
+## Story: Delta collection
+
+### A base is used only when its digests match and its last full read is under 8 days old
+
+Operator decision, 12 December 2026. A successful collection may save what it
+read as a base file (`slop-collection-base-v1`) so that the next collection
+re-reads only what changed since it. The base records the time of its last
+full read, the collection mode that produced it (`strict`, `full` or `delta`),
+and the digests of the collector code, the attribution rules and the project
+registry it was read under. A later run uses the base only when all three
+digests equal the run's own and the base's last full read is not more than
+eight days before the run; otherwise it reads everything again. A base the
+run cannot decode is not used either, and assembly, scoring, attribution and
+value rules are unchanged by it.
+
+```quint
+pure val baseMaxAgeMs = 691200000
+type BaseVerdict = BaseUsable | BaseTooOld | BaseCodeChanged | BaseRulesChanged | BaseRegistryChanged
+pure def baseVerdict(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): BaseVerdict =
+  if (ageMs > baseMaxAgeMs) BaseTooOld
+  else if (not(codeSame)) BaseCodeChanged
+  else if (not(rulesSame)) BaseRulesChanged
+  else if (not(registrySame)) BaseRegistryChanged
+  else BaseUsable
+pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
+  baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseUsable implies
+    (ageMs <= baseMaxAgeMs and codeSame and rulesSame and registrySame)
+pure def lawMatchingFreshBaseIsUsable(ageMs: int): bool =
+  ageMs <= baseMaxAgeMs implies baseVerdict(ageMs, true, true, true) == BaseUsable
+pure def lawOldBaseIsNeverUsable(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
+  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseTooOld
+pure val ageMsValues = Set(0, 691199000, 691200000, 691201000)
+```
