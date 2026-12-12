@@ -21,4 +21,44 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it('never throws and does not collide non-JSON values with JSON ones (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")', () => {
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    const shared = { x: 1 };
+    assert.deepStrictEqual(
+      {
+        bigint: canonicalJson({ a: 1n }) !== canonicalJson({ a: "1n" }),
+        nan: canonicalJson({ a: Number.NaN }) !== canonicalJson({ a: null }),
+        infinity: canonicalJson({ a: Number.POSITIVE_INFINITY }) !== canonicalJson({ a: null }),
+        negativeZero: canonicalJson({ a: -0 }) !== canonicalJson({ a: 0 }),
+        date: canonicalJson({ a: new Date(0) }) !== canonicalJson({ a: {} }),
+        map: canonicalJson({ a: new Map([["k", 1]]) }) !== canonicalJson({ a: {} }),
+        circular: canonicalJson(circular),
+        sharedNotCircular: canonicalJson({ a: shared, b: shared }),
+        regexp: canonicalJson(/x/gi) !== canonicalJson({}) && canonicalJson(/x/gi) !== canonicalJson(/y/gi),
+        boxed: canonicalJson(new Number(1)) !== canonicalJson({}) && canonicalJson(new Number(1)) !== canonicalJson(new Number(2)),
+        error: canonicalJson(new Error("boom")) !== canonicalJson({}) && canonicalJson(new Error("boom")) !== canonicalJson(new Error("bam")),
+        bytes: canonicalJson(new Uint8Array([1, 2])) !== canonicalJson({ 0: 1, 1: 2 }) && canonicalJson(new Uint8Array([1, 2])) !== canonicalJson(new Uint8Array([1, 3])),
+        boxedSymbol: canonicalJson(Object(Symbol("a"))) !== canonicalJson(Object(Symbol("b"))),
+        boxedBigInt: canonicalJson(Object(1n)) !== canonicalJson(Object(2n)),
+      },
+      {
+        bigint: true,
+        nan: true,
+        infinity: true,
+        negativeZero: true,
+        date: true,
+        map: true,
+        circular: '{"a":1,"self":Circular}',
+        sharedNotCircular: '{"a":{"x":1},"b":{"x":1}}',
+        regexp: true,
+        boxed: true,
+        error: true,
+        bytes: true,
+        boxedSymbol: true,
+        boxedBigInt: true,
+      },
+    );
+  });
 });
