@@ -6,7 +6,7 @@ on:
       operation:
         description: Operation to run
         type: choice
-        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout, scanner-backup-restore, renew-optional-intake]
+        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout, scanner-backup-restore, renew-optional-intake, slop-distribution-correct, slop-distribution-pause, slop-distribution-acknowledge-void]
         default: sandbox-qualification
       mode:
         description: "Sandbox qualification or scanner restore: plan is read-only; execute runs the reviewed operation"
@@ -23,11 +23,19 @@ on:
         options: [inspect, preview, apply]
         default: inspect
       reviewed_packet_sha256:
-        description: Exact SHA-256 of the private reviewed ASI packet for preview and apply
+        description: "Exact SHA-256 of the private reviewed packet: the ASI packet for preview and apply, or the SLOP distribution correction packet for slop-distribution-correct"
         type: string
       preview_sha256:
         description: Exact SHA-256 returned by the reviewed ASI preview for apply
         type: string
+      distribution_value:
+        description: "SLOP distribution: the corrected month (YYYY-MM), true or false to pause posting, or the voided root id to acknowledge"
+        type: string
+        default: ""
+      distribution_text:
+        description: "SLOP distribution: the 20 to 500 character correction reason, or the void acknowledgement note"
+        type: string
+        default: ""
       restore_selection:
         description: "Scanner restore selection: UTC day, page, object ordinal; execute also needs both receipt hashes and the Worker version from plan"
         type: string
@@ -247,6 +255,48 @@ jobs:
           ASI_CLOSEOUT_PREVIEW_SHA256: ${{ inputs.preview_sha256 }}
           ASI_CLOSEOUT_MODE: ${{ inputs.asi_mode }}
         run: node apps/settlement/dist/programs/main.js asi-november-closeout "$RUNNER_TEMP/asi-closeout/registry/snapshot.json"
+
+  slop-distribution-owner:
+    name: Run an owner SLOP distribution operation
+    if: >-
+      github.repository == 'SlopDotCash/slopdotcash' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '18633264' &&
+      github.triggering_actor == 'lalalune' &&
+      (inputs.operation == 'slop-distribution-correct' || inputs.operation == 'slop-distribution-pause' || inputs.operation == 'slop-distribution-acknowledge-void')
+    environment: slop-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: slop-distribution-owner
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/settlement
+      - name: Record the owner's decision
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SLOP_DISTRIBUTION_CORRECTION_PACKET: ${{ inputs.operation == 'slop-distribution-correct' && secrets.SLOP_DISTRIBUTION_CORRECTION_PACKET || '' }}
+          SLOP_DISTRIBUTION_CORRECTION_REASON: ${{ inputs.operation == 'slop-distribution-correct' && inputs.distribution_text || '' }}
+          SLOP_DISTRIBUTION_VOID_NOTE: ${{ inputs.operation == 'slop-distribution-acknowledge-void' && inputs.distribution_text || '' }}
+          GITHUB_ACTOR_ID: ${{ github.actor_id }}
+          OPERATION: ${{ inputs.operation }}
+          DISTRIBUTION_VALUE: ${{ inputs.distribution_value }}
+          PACKET_SHA256: ${{ inputs.reviewed_packet_sha256 }}
+        run: |
+          set -euo pipefail
+          if [[ "$OPERATION" == slop-distribution-correct ]]; then
+            node apps/settlement/dist/programs/main.js "$OPERATION" "$DISTRIBUTION_VALUE" "$PACKET_SHA256"
+          else
+            node apps/settlement/dist/programs/main.js "$OPERATION" "$DISTRIBUTION_VALUE"
+          fi
 
   scanner-backup-restore:
     name: Verify an isolated production scanner backup restore

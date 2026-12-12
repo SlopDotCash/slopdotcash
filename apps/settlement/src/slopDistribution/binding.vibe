@@ -35,6 +35,7 @@ export interface Bound {
   readonly codeHash: Hex
   readonly deployBlock: bigint
   readonly tokenUnit: bigint
+  readonly tokenDecimals: number
 }
 
 export const bindingVar = "SLOP_DISTRIBUTION_BINDING"
@@ -88,7 +89,23 @@ export effect function decodeBinding(text: string | undefined) {
     codeHash: record.codeHash as Hex,
     deployBlock: try wide(record.deployBlock),
     tokenUnit: unit,
+    tokenDecimals: record.tokenDecimals,
   } satisfies Bound
+}
+
+export const unboundNetwork: NetworkKey = "robinhood-mainnet"
+
+export function chainOf(bound: Bound | undefined, rpcUrl: string | undefined) {
+  const networkKey = bound?.networkKey ?? unboundNetwork
+  const url = (rpcUrl ?? "").trim() || rpcDefaults[networkKey]
+  return { networkKey, chainId: bound?.chainId ?? ROBINHOOD_MAINNET_CHAIN_ID, urls: Redacted.make([url]) }
+}
+
+const noAddress: Hex = "0x0000000000000000000000000000000000000000"
+
+export function unboundDeployment(): Deployment {
+  const chain = chainOf(undefined, undefined)
+  return { networkKey: chain.networkKey, network: chain.networkKey === "robinhood-mainnet" ? "RobinhoodMainnet" : "RobinhoodTestnet", chainId: chain.chainId, distributor: noAddress, token: noAddress, poster: noAddress, deploymentBlock: 0n, codeHash: `0x${"0".repeat(64)}`, urls: chain.urls }
 }
 
 export function deploymentOf(bound: Bound, rpcUrl: string | undefined): Deployment {
@@ -108,8 +125,12 @@ export function deploymentOf(bound: Bound, rpcUrl: string | undefined): Deployme
 
 schema WatcherRecord {
   readonly operator: string
+  readonly host: "ScheduledWorkflow" | "SettlementWorker" | "FeeWorker"
+  readonly holdsSigningKey: boolean
   readonly heartbeatBlock: number
 }
+
+export type DistributionWatcher = Watcher
 
 export const watcherVar = "SLOP_DISTRIBUTION_WATCHER_EVIDENCE"
 
@@ -118,5 +139,6 @@ export effect function decodeWatcher(text: string | undefined) {
   const parsed = try Effect.try({ try: () => JSON.parse(text ?? "") as unknown, catch: () => new ConfigInvalid({ name: watcherVar, issue: "is not a JSON watcher record" }) })
   const record = Schema.decodeUnknownEffect(WatcherRecord)(parsed) catch effect () => { throw new ConfigInvalid({ name: watcherVar, issue: "is not a watcher record" }) }
   if (!address.test(record.operator) || !Number.isSafeInteger(record.heartbeatBlock) || record.heartbeatBlock <= 0) throw new ConfigInvalid({ name: watcherVar, issue: "must name the watcher's operator address and a finalized heartbeat block" })
-  return { operator: record.operator, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: record.heartbeatBlock } satisfies Watcher
+  if (record.host !== "ScheduledWorkflow" || record.holdsSigningKey) throw new ConfigInvalid({ name: watcherVar, issue: "must run as its own scheduled repository workflow, outside both Workers, and hold no signing key" })
+  return { operator: record.operator, host: record.host, holdsSigningKey: record.holdsSigningKey, heartbeatBlock: record.heartbeatBlock } satisfies Watcher
 }

@@ -12,7 +12,7 @@ import { initial as poolStart } from "../gen/fees__buybackPool.effect.vibe"
 import { admitDistribution, decodeDistribution } from "../src/buybackDistribution/config.vibe"
 import { fileDistributionMonths, recordCloses } from "../src/buybackDistribution/job.vibe"
 import { DistributionMonthLive } from "../src/buybackDistribution/month.vibe"
-import { storedFilings } from "../src/buybackDistribution/store.vibe"
+import { storedFilings } from "@repo/settlement/slopDistribution/filings"
 
 error SetupFailed { message: string }
 
@@ -78,6 +78,7 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
     provide layers {
       try seedMonth()
       assert.deepStrictEqual(try fileDistributionMonths("Off"), [])
+      assert.strictEqual((try admitDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Production")).changes, 1)
       try recordCloses(pool)
       assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [])
       bench.clock.set(closedAt)
@@ -107,6 +108,7 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       const closes = try rows(CloseRow, sql`SELECT period FROM slop_distribution_closes ORDER BY period`)
       assert.deepStrictEqual(closes.map((row) => row.period), ["2026-12"])
       assert.deepStrictEqual(try fileDistributionMonths("DryRun"), [{ period: "2027-01", status: "awaiting_close" }])
+      assert.strictEqual((try admitDistribution({ SLOP_DISTRIBUTION_MODE: "off" }, "Production")).changes, 1)
     }
   })
 
@@ -128,11 +130,11 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run", SLOP_DISTRIBUTION_BINDING: binding.replace("0x00000000000000000000000000000000000000d1", "0x6a24e993e59cba950c6f91a964bef2a5f91227cc") }, "Production"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "sometimes" }, "Production"))
       const activation = JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: try sha256Hex(binding) })
-      const watcher = JSON.stringify({ operator: "0x00000000000000000000000000000000000000e1", heartbeatBlock: 6 })
+      const watcher = JSON.stringify({ operator: "0x00000000000000000000000000000000000000e1", host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 6 })
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: "{\"by\":\"owner\"}", SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }, "Production"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: "f".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production"))
-      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: "0x00000000000000000000000000000000000000b1", heartbeatBlock: 6 }) }, "Production"))
+      assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: "0x00000000000000000000000000000000000000b1", host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 6 }) }, "Production"))
       const live = try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watcher }, "Production")
       assert.strictEqual(live.mode, "Live")
       assert.isTrue(live.funding.activated && live.funding.watched)

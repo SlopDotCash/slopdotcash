@@ -123,7 +123,7 @@ async function changed(event: Event): Promise<{ readonly owner: Party; readonly 
     case "recordBinding":
       return { owner: "Owner", vars: { ...vars, SLOP_DISTRIBUTION_BINDING: bindingText(event.binding) } };
     case "recordWatcher":
-      return { owner: "Owner", vars: { ...vars, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: named(event.operator, 40), heartbeatBlock: 1 }) } };
+      return { owner: "Owner", vars: { ...vars, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: named(event.operator, 40), host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 1 }) } };
     case "recordActivation":
       return { owner: "Owner", vars: { ...vars, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "https://github.com/SlopDotCash/slopdotcash/pull/4825", bindingSha256: await run(sha256Hex(vars.SLOP_DISTRIBUTION_BINDING ?? "")) }) } };
     case "setMode":

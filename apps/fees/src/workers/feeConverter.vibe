@@ -21,8 +21,7 @@ import { admitDistribution, distributionSigning } from "../buybackDistribution/c
 import { fileDistributionMonths, recordCloses } from "../buybackDistribution/job.vibe"
 import { DistributionMonthLive } from "../buybackDistribution/month.vibe"
 import { type FundingSending, fundDistribution } from "../buybackDistribution/funding.vibe"
-import { storedFilings } from "../buybackDistribution/store.vibe"
-import { buildDistributionTree } from "@repo/settlement/slopDistribution/trees"
+import { buildDistributionTree, observeDistributionHead } from "@repo/settlement/slopDistribution/trees"
 import { treasuryHeld } from "../../gen/fees__buybackPool.effect.vibe"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import type { Pool } from "../../gen/fees__buybackPool.ts"
@@ -269,7 +268,8 @@ effect function distributed(run: Run, pool: Pool, rpcUrl: string, sending: Fundi
     const outcomes = try fileDistributionMonths(distribution.mode)
     if (outcomes.length > 0) try Effect.logInfo("slop_distribution_filing_run", { outcomes })
   }
-  const tree = try Effect.provide(buildDistributionTree(distribution.setup, try storedFilings(), rpcUrl), WalletsLive)
+  try observeDistributionHead(rpcUrl)
+  const tree = try Effect.provide(buildDistributionTree("worker"), WalletsLive)
   if (tree.kind === "built") try Effect.logInfo("slop_distribution_tree", tree)
   const funding = try fundDistribution(distribution, fromAmount(treasuryHeld(pool)), rpcUrl, sending)
   if (funding !== undefined) try Effect.logInfo("slop_distribution_funding", funding.kind === "decided" ? { kind: funding.kind, root: funding.decision.root, state: funding.decision.state, reason: funding.decision.reason, live: funding.decision.live } : funding)

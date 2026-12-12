@@ -5,6 +5,9 @@ import { type Hex, keccak } from "@repo/platform/chain/evm"
 import type { Publication } from "../../gen/settlement__referralPublication.ts"
 import type { Referral } from "../../gen/settlement__referrals.ts"
 import { alwaysActivationReady, mayPostOn } from "../../gen/settlement__referrals.effect.vibe"
+import type { Program } from "../../gen/settlement__slopDistribution.ts"
+import { asReferral } from "../../gen/settlement__slopDistribution.effect.vibe"
+import { DistributionRootPoster } from "../slopDistribution/poster.vibe"
 import { permittedOperation } from "../../gen/settlement__signer.effect.vibe"
 import { bytes32, evmAddress } from "../chain/evm/abi.ts"
 import { type Type2Request, readSignedType2, signedType2, signingHash } from "../chain/evm/transactions.ts"
@@ -33,6 +36,24 @@ export function rootPosterKey(secret: string | undefined) {
   )
 }
 
+export service DistributionPosterKey {
+  readonly key: Redacted.Redacted<string> | undefined
+}
+
+export function distributionPosterKey(secret: string | undefined) {
+  const value = { key: secret === undefined || secret.trim() === "" ? undefined : Redacted.make(secret.trim()) }
+  return Layer.merge(
+    Layer.succeed(DistributionPosterKey, value),
+    Layer.succeed(DistributionRootPoster, {
+      sign: (program, deployment, intent) => effect {
+        provide DistributionPosterKey = value {
+          return try signDistributionRoot(program, deployment, intent)
+        }
+      },
+    }),
+  )
+}
+
 function refused(reason: string) {
   return new PosterRefused({ reason })
 }
@@ -40,6 +61,18 @@ function refused(reason: string) {
 export effect function signPostRoot(control: Referral, journaled: Publication, deployment: Deployment, intent: PostRoot) {
   if (!permittedOperation("ReferralPoster", "ReferralRoot")) throw refused("the referral poster may not post roots")
   if (!mayPostOn(control, deployment.network) || !alwaysActivationReady(control)) throw refused("posting is not activated for this network")
+  return try signedRoot(journaled, deployment, intent, (try RootPosterKey).key)
+}
+
+export effect function signDistributionRoot(program: Program, deployment: Deployment, intent: PostRoot) {
+  if (!permittedOperation("DistributionPoster", "DistributionRoot")) throw refused("the distribution poster may not post roots")
+  const control = asReferral(program)
+  if (program.mode !== "Live" || !mayPostOn(control, deployment.network) || !alwaysActivationReady(control)) throw refused("distribution posting is not activated for this network")
+  if (deployment.poster !== program.binding.poster || deployment.distributor !== program.binding.distributor || deployment.token !== program.binding.token) throw refused("the deployment differs from the recorded distribution binding")
+  return try signedRoot(program.publication, deployment, intent, (try DistributionPosterKey).key)
+}
+
+effect function signedRoot(journaled: Publication, deployment: Deployment, intent: PostRoot, configured: Redacted.Redacted<string> | undefined) {
   if (!chainAllowed(deployment.chainId, deployment.network === "RobinhoodMainnet")) throw refused("the chain is not a referral posting network")
   if (journaled.phase !== "Journaled" || journaled.network !== deployment.network || journaled.token !== deployment.token) throw refused("the root has no journaled attempt")
   const { prepared } = journaled
@@ -51,7 +84,6 @@ export effect function signPostRoot(control: Referral, journaled: Publication, d
   const data = postRootCalldata(prepared.epoch, prepared.merkleRoot as Hex, total) catch effect () => { throw refused("the distributor calldata is malformed") }
   const request = { chainId: Number(deployment.chainId), nonce: intent.nonce, gas: intent.gas, maxFeePerGas: intent.maxFeePerGas, maxPriorityFeePerGas: intent.maxPriorityFeePerGas, to, value: 0n, data } satisfies Type2Request
   const hash = try Effect.try({ try: () => signingHash(request), catch: () => refused("the transaction cannot be signed") })
-  const configured = (try RootPosterKey).key
   if (configured === undefined) throw refused("no poster key is loaded")
   const text = Redacted.value(configured)
   if (!/^0x[0-9a-fA-F]{64}$/u.test(text)) throw refused("the poster key is malformed")

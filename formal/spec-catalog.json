@@ -12064,7 +12064,7 @@
     },
     {
       "path": "spec/fees/distributionFunding.md",
-      "sha256": "979040b9eaeb3226fcd9611218cb3692cf30886562e92ce71f18864635f4489f",
+      "sha256": "542a0128075f2b669009a4c756031da0dc9d1a7a751c5976a42f88bff40d963b",
       "module": "fees__distributionFunding",
       "stories": [
         {
@@ -12150,7 +12150,7 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it / Simulation samples",
-          "line": 220,
+          "line": 223,
           "definitions": [
             "bindingSample",
             "viewSample",
@@ -12184,6 +12184,10 @@
         {
           "target": "./conversion.md",
           "line": 20
+        },
+        {
+          "target": "../settlement/slopDistribution.md",
+          "line": 184
         }
       ]
     },
@@ -38096,7 +38100,7 @@
     },
     {
       "path": "spec/settlement/slopDistribution.md",
-      "sha256": "1a27c7a3f92b635e61dd6b9852fe3c85788ae4cb4e9b7483f08509c65ea4fd6b",
+      "sha256": "b1ba238440b352c2b198a552312362053715bf20c0a9a43f36cec71b59e6954a",
       "module": "settlement__slopDistribution",
       "stories": [
         {
@@ -38109,7 +38113,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it",
-          "line": 227
+          "line": 234
         }
       ],
       "rules": [
@@ -38179,6 +38183,7 @@
             "treeEntries",
             "amountIn",
             "entryPinned",
+            "sameAsLatest",
             "canObserveFinalized",
             "observeFinalized",
             "canBuildTree",
@@ -38195,7 +38200,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open",
-          "line": 232,
+          "line": 239,
           "definitions": [
             "emptyTree",
             "lastRootId",
@@ -38227,7 +38232,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree",
-          "line": 320,
+          "line": 327,
           "definitions": [
             "canClaim",
             "claim",
@@ -38243,7 +38248,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member's row says computed, claimable or claimed, and never claimable before live",
-          "line": 347,
+          "line": 354,
           "definitions": [
             "MemberState",
             "MemberRow",
@@ -38253,7 +38258,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / Simulation samples",
-          "line": 373,
+          "line": 380,
           "definitions": [
             "bindingSample",
             "watcherSample",
@@ -38347,11 +38352,11 @@
         },
         {
           "target": "./referralFiles.md",
-          "line": 181
+          "line": 184
         },
         {
           "target": "../fees/distributionFunding.md",
-          "line": 249
+          "line": 256
         }
       ]
     },

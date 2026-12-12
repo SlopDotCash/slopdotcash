@@ -232,6 +232,8 @@ schema DistributionActivationRecord {
 
 schema DistributionWatcherRecord {
   readonly operator: string
+  readonly host: string
+  readonly holdsSigningKey: boolean
   readonly heartbeatBlock: number
 }
 
@@ -251,6 +253,7 @@ function liveEvidenceHolds(vars: Readonly<Record<string, string>>) {
   return roles.every((role) => lowerAddress.test(role)) && binding.poster !== binding.attester && /^0x[0-9a-f]{64}$/u.test(binding.codeHash)
     && activationChange.test(activation.change) && /^[0-9a-f]{64}$/u.test(activation.bindingSha256)
     && lowerAddress.test(watcher.operator) && Number.isSafeInteger(watcher.heartbeatBlock) && watcher.heartbeatBlock > 0
+    && watcher.host === "ScheduledWorkflow" && !watcher.holdsSigningKey
     && ![binding.owner, binding.poster, binding.feeWallet, binding.attester].includes(watcher.operator)
 }
 
@@ -264,7 +267,23 @@ function distributionIssue(reviewed: Reviewed) {
   return undefined
 }
 
+const distributionPosterKey = "SLOP_DISTRIBUTION_POSTER_KEY"
+const distributionPosterHome = "apps/settlement/wrangler/referralAccrual.production.jsonc"
+
+function posterKeyIssue(entry: Reviewed) {
+  const vars = entry.file.vars ?? {}
+  if (Object.keys(vars).includes(distributionPosterKey) || Object.values(vars).some((value) => value.includes(distributionPosterKey)) || (entry.file.expectedSecrets ?? []).includes(distributionPosterKey)) {
+    return `${entry.path} names ${distributionPosterKey} outside the referral Worker's optional production secrets`
+  }
+  if (entry.path !== distributionPosterHome && (entry.file.optionalSecrets ?? []).includes(distributionPosterKey)) {
+    return `${entry.path} names ${distributionPosterKey} outside the referral Worker's optional production secrets`
+  }
+  return undefined
+}
+
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {
+  const misplaced = reviewed.map(posterKeyIssue).find((issue) => issue !== undefined)
+  if (misplaced !== undefined) return misplaced
   const deployable = reviewed.filter((entry) => !entry.template)
   const homeless = deployable.find((entry) => entry.environment === undefined)
   if (homeless !== undefined) return `${homeless.path} names no environment`

@@ -177,7 +177,10 @@ whole life, including after a void. A tree lists each pinned account once
 with its cumulative amount over every effective filing; an account without
 a pin keeps its filed amount, unrooted, and enters a later tree once it has
 one. A tree's total never exceeds what the filings place, and a live tree
-never gives an account less than it already claimed. Trees are immutable
+never gives an account less than it already claimed. The Worker builds a
+tree only after it has observed a finalized block, never an empty tree, and
+only when its period, mode or entries differ from the latest tree's, so a
+repeated run over the same inputs adds nothing. Trees are immutable
 and published like the [referral files](./referralFiles.md), as raw files
 of this program; a dry-run tree is marked as such.
 
@@ -196,6 +199,9 @@ pure def treeEntries(f: DF::Filings, pins: List[Pin]): List[A::RootEntry] =
 pure def amountIn(entries: List[A::RootEntry], actor: int): M::Amount =
   entries.foldl(M::zero, (found, e) => if (e.actor == actor) e.amount else found)
 pure def entryPinned(pins: List[Pin], e: A::RootEntry): bool = pins.some(pin => pin.actor == e.actor and pin.wallet == e.wallet)
+pure def sameAsLatest(p: Program, entries: List[A::RootEntry]): bool = p.trees.length() > 0
+  and p.trees[p.trees.length() - 1].period == p.filings.latestPeriod and p.trees[p.trees.length() - 1].live == (p.mode == FR::Live)
+  and RP::sameEntries(p.trees[p.trees.length() - 1].entries, entries)
 pure def canObserveFinalized(p: Program, block: int, by: str): bool = by == "worker" and block > p.finalizedBlock
 pure def observeFinalized(p: Program, block: int, by: str): Program = { ...p, finalizedBlock: block }
 pure def canBuildTree(p: Program, id: int, wallets: List[WalletEvidence], digest: str, by: str): bool =
@@ -204,6 +210,7 @@ pure def canBuildTree(p: Program, id: int, wallets: List[WalletEvidence], digest
   by == "worker" and p.mode != FR::Off and (p.mode == FR::Live implies p.activations > 0)
     and p.filings.effective.length() > 0 and id > 0 and p.trees.every(t => t.id < id)
     and digest != "" and wallets.every(w => wallets.select(o => o.actor == w.actor).length() == 1)
+    and p.finalizedBlock > 0 and entries.length() > 0 and not(sameAsLatest(p, entries))
     and pinsUnique(pins) and entries.every(e => entryPinned(pins, e) and e.wallet != "")
     and M::compareAmounts(A::entriesTotal(entries), p.filings.placedTotal) <= 0
     and (p.mode == FR::Live implies p.publication.claims.every(c => M::compareAmounts(amountIn(entries, c.actor), c.cumulative) >= 0))

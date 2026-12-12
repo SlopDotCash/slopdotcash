@@ -1,128 +1,14 @@
-// spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month"
-import { isoAt, millisOf } from "@repo/platform/clock"
-import { sha256Hex } from "@repo/platform/crypto"
-import { D1, RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
-import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
+// spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
-import { type Period, formatPeriod, parsePeriod } from "@repo/settlement/kernels/calendar"
+import type { Period } from "@repo/settlement/kernels/calendar"
+import { DistributionRefused, fileDistributionMonth } from "@repo/settlement/slopDistribution/program"
 import type { Entry } from "../../gen/fees__buybackDistribution.ts"
-import { type Filed, type FilingRequest, type Filings, canFileMonth, effectiveFor, fileMonth as filedNext, noFilings } from "../../gen/fees__distributionFilings.effect.vibe"
-import { addAmounts, subtractAmounts } from "../../gen/settlement__money.ts"
-import { decimalAmount } from "./amounts.ts"
+import type { Filed, FilingRequest } from "../../gen/fees__distributionFilings.ts"
 import type { Filing } from "./filing.vibe"
 
 export type FilingMode = "dry_run" | "live"
 
-schema CloseRow {
-  readonly period: string
-  readonly share_base: string
-  readonly treasury_base: string
-  readonly observed_at: string
-}
-
-schema FilingRow {
-  readonly seq: number
-  readonly period: string
-  readonly kind: "original" | "correction"
-  readonly share_base: string
-  readonly placed_before_base: string
-  readonly total_base: string
-  readonly placed_base: string
-  readonly carry_base: string
-  readonly input_digest: string
-  readonly reason: string | null
-  readonly filed_at: string
-}
-
-schema EntryRow {
-  readonly seq: number
-  readonly github_id: string
-  readonly role: "contributor" | "maintainer"
-  readonly project_id: string
-  readonly amount_base: string
-}
-
-export interface Close {
-  readonly period: string
-  readonly share: bigint
-  readonly treasury: bigint
-}
-
 export type Stored = { readonly kind: "filed"; readonly filed: Filed } | { readonly kind: "refused" }
-
-function mismatch(issue: string) {
-  return new RowMismatch({ text: "slop_distribution_filings", issue })
-}
-
-effect function amountOf(text: string) {
-  const amount = decimalAmount(text)
-  if (amount === undefined) throw mismatch(`${text} is not a base-unit amount`)
-  return amount
-}
-
-function seconds(iso: string) {
-  return Math.floor(millisOf(iso) / 1000)
-}
-
-effect function filingsOf([filingRows, entryRows]: ReadonlyArray<Rows>) {
-  const filings = try decoded(FilingRow, filingRows ?? [], "slop_distribution_filings")
-  const entries = try decoded(EntryRow, entryRows ?? [], "slop_distribution_filing_entries")
-  let state: Filings = noFilings
-  for (const row of filings) {
-    const period = parsePeriod(row.period)
-    if (period === undefined) throw mismatch(`${row.period} is not a month`)
-    const own: Entry[] = []
-    for (const entry of entries) if (entry.seq === row.seq) own.push({ actor: Number(entry.github_id), role: entry.role === "maintainer" ? "Maintainer" : "Contributor", project: entry.project_id, amount: try amountOf(entry.amount_base) })
-    const filed: Filed = {
-      period,
-      kind: row.kind === "original" ? "OriginalFiling" : "CorrectionFiling",
-      share: try amountOf(row.share_base),
-      placedBefore: try amountOf(row.placed_before_base),
-      total: try amountOf(row.total_base),
-      entries: own,
-      placed: try amountOf(row.placed_base),
-      carry: try amountOf(row.carry_base),
-      inputDigest: row.input_digest,
-      filedAt: seconds(row.filed_at),
-      reasonLength: row.reason?.length ?? 0,
-    }
-    if (row.kind === "original") {
-      state = { filed: [...state.filed, filed], effective: [...state.effective, filed], placedTotal: addAmounts(state.placedTotal, filed.placed), latestShare: filed.share, latestPeriod: period }
-      continue
-    }
-    const superseded = effectiveFor(state, period)
-    state = { ...state, filed: [...state.filed, filed], effective: state.effective.map((x) => x.period === period ? filed : x), placedTotal: addAmounts(subtractAmounts(state.placedTotal, superseded.placed), filed.placed) }
-  }
-  return state
-}
-
-const filingsAggregate: Aggregate<Filings, RowMismatch, never> = {
-  name: "slop distribution filings",
-  version: sql`SELECT coalesce((SELECT max(seq) FROM slop_distribution_filings), 0) || ':' || (SELECT count(*) FROM slop_distribution_filing_entries) AS version`,
-  reads: [
-    sql`SELECT seq, period, kind, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, filed_at FROM slop_distribution_filings ORDER BY seq`,
-    sql`SELECT seq, github_id, role, project_id, amount_base FROM slop_distribution_filing_entries ORDER BY seq, rowid`,
-  ],
-  decode: filingsOf,
-}
-
-export effect function storedFilings() {
-  return (try load(filingsAggregate)).state
-}
-
-export effect function recordClose(period: Period, share: bigint, treasury: bigint) {
-  const now = try isoAt(try Clock.currentTimeMillis)
-  const db = try D1
-  try db.batch([sql`INSERT INTO slop_distribution_closes (period, share_base, treasury_base, observed_at) VALUES (${formatPeriod(period)}, ${share.toString()}, ${treasury.toString()}, ${now}) ON CONFLICT (period) DO NOTHING`])
-}
-
-export effect function closeOf(period: Period) {
-  const row = try first(CloseRow, sql`SELECT period, share_base, treasury_base, observed_at FROM slop_distribution_closes WHERE period = ${formatPeriod(period)}`)
-  if (row === undefined) return undefined
-  const share = try orDie(Effect.try(() => BigInt(row.share_base)))
-  const treasury = try orDie(Effect.try(() => BigInt(row.treasury_base)))
-  return { period: row.period, share, treasury } satisfies Close
-}
 
 function sameEntries(stored: ReadonlyArray<Entry>, filing: Filing) {
   return stored.length === filing.entries.length && stored.every((entry, index) => {
@@ -132,24 +18,14 @@ function sameEntries(stored: ReadonlyArray<Entry>, filing: Filing) {
   })
 }
 
-function writesOf(month: Period, filed: Filed, filing: Filing, mode: FilingMode, body: string, bodyDigest: string, now: string): ReadonlyArray<Statement> {
-  const period = formatPeriod(month)
-  const row = sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES (${period}, 'original', ${mode}, ${fromAmount(filed.share).toString()}, ${fromAmount(filed.placedBefore).toString()}, ${fromAmount(filed.total).toString()}, ${fromAmount(filed.placed).toString()}, ${fromAmount(filed.carry).toString()}, ${filed.inputDigest}, NULL, NULL, ${body}, ${bodyDigest}, ${now})`
-  const seq = sql`(SELECT seq FROM slop_distribution_filings WHERE period = ${period} AND input_digest = ${filed.inputDigest})`
-  return [row, ...filing.entries.map((entry) => sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES (${seq}, ${entry.githubId}, ${entry.role}, ${entry.projectId}, ${entry.amount})`)]
-}
-
 export effect function storeFiling(month: Period, request: FilingRequest, filing: Filing, mode: FilingMode) {
-  const now = try isoAt(request.filedAt * 1000)
+  if (month !== request.period) return { kind: "refused" } satisfies Stored
   const body = JSON.stringify({ schema: "slop-distribution-filing-v1", mode, ...filing })
-  const bodyDigest = try sha256Hex(body)
-  const refused: Decision<Stored> = { value: { kind: "refused" }, writes: [] }
-  return try update(filingsAggregate, (state) => effect {
-    if (month !== request.period || !canFileMonth(state, request)) return refused
-    const next = filedNext(state, request)
-    const filed = next.filed[next.filed.length - 1]
-    if (filed === undefined || !sameEntries(filed.entries, filing) || fromAmount(filed.carry).toString() !== filing.carry) return refused
-    const decided: Decision<Stored> = { value: { kind: "filed", filed }, writes: writesOf(month, filed, filing, mode, body, bodyDigest, now) }
-    return decided
-  })
+  const expected = (filed: Filed) => sameEntries(filed.entries, filing) && fromAmount(filed.carry).toString() === filing.carry
+  const filed = fileDistributionMonth(request, "worker", body, expected) catch effect (error) => match (error) {
+    when DistributionRefused: undefined;
+    default: throw error;
+  }
+  if (filed === undefined) return { kind: "refused" } satisfies Stored
+  return { kind: "filed", filed } satisfies Stored
 }

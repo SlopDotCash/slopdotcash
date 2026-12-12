@@ -1,0 +1,442 @@
+// spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/settlement/slopDistribution.md, "The independent watcher runs apart from every key holder"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"
+import { ConfigInvalid } from "@repo/platform/config"
+import { isoAt } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { type Aggregate, type Rows, load, update } from "@repo/platform/stored"
+import type { CorrectionRequest, Filed, FilingRequest } from "../../gen/fees__distributionFilings.ts"
+import { type Funding, initial as fundingStart } from "../../gen/fees__distributionFunding.effect.vibe"
+import type { Mode } from "../../gen/fees__runtime.ts"
+import { type NotAState, emptyRoot } from "../../gen/settlement__referralPublication.effect.vibe"
+import { type Event, type Pin, type Program, type Tree, type Watcher, Rejected, apply, initial } from "../../gen/settlement__slopDistribution.effect.vibe"
+import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
+import { formatPeriod, isPeriod, parsePeriod } from "../kernels/calendar.ts"
+import type { Deployment } from "../referrals/distributor.vibe"
+import { type CachedClaims, type Evidence, type PostRow, type PostTables, type PublicationSource, decodePublication, postReads, postsVersion, publicationWrites, utcDay } from "../referrals/publication.vibe"
+import { signedIn } from "../sender.auth.vibe"
+import { type Bound, decodeBinding, decodeWatcher, deploymentOf, unboundDeployment } from "./binding.vibe"
+import { type FilingMode, filingReads, filingWrites, filingsOf, filingsVersion } from "./filings.vibe"
+
+export error DistributionRefused { issue: string }
+
+export type ControlEvent = Extract<Event, { readonly type: "selectStaging" | "setMode" | "recordBinding" | "startWatcher" | "recordActivation" }>
+
+export interface ControlStep {
+  readonly event: ControlEvent
+  readonly by: string
+  readonly text?: string
+}
+
+export interface TreeEvidence {
+  readonly merkleRoot: string
+  readonly network: string
+  readonly entries: string
+  readonly body: string
+  readonly bodySha256: string
+  readonly fences: ReadonlyMap<number, { readonly claimId: string; readonly digest: string; readonly fence: Statement }>
+}
+
+export interface FilingEvidence {
+  readonly body?: string
+  readonly expected?: (filed: Filed) => boolean
+  readonly reason?: string
+  readonly actorId?: string
+}
+
+export interface ProgramEvidence extends Evidence {
+  readonly text?: string
+  readonly tree?: TreeEvidence
+  readonly filing?: FilingEvidence
+}
+
+export interface ProgramStep {
+  readonly event: Event
+  readonly by: string
+  readonly evidence?: ProgramEvidence
+}
+
+export interface StoredProgram {
+  readonly program: Program
+  readonly bound: Bound | undefined
+  readonly deployment: Deployment
+  readonly posts: ReadonlyArray<PostRow>
+  readonly snapshot: CachedClaims | undefined
+  readonly roots: ReadonlyMap<number, string>
+  readonly funding: Funding
+  readonly controls: number
+}
+
+schema ConfigRow {
+  readonly seq: number
+  readonly event: "record_binding" | "record_watcher" | "record_activation" | "set_mode" | "select_staging"
+  readonly value: string
+}
+
+schema ObservationRow {
+  readonly kind: "finalized" | "posting_paused"
+  readonly block: number | null
+  readonly paused: number | null
+}
+
+schema TreeRow {
+  readonly id: number
+  readonly period: string
+  readonly live: number
+  readonly merkle_root: string
+  readonly total_base: string
+  readonly entries: string
+  readonly digest: string
+  readonly finalized_block: number
+}
+
+schema PinRow {
+  readonly seq: number
+  readonly github_id: string
+  readonly wallet: string
+  readonly block: number
+}
+
+schema ThroughRow {
+  readonly through: number
+}
+
+schema SendRow {
+  readonly tx: number
+  readonly tree_id: number
+  readonly amount_base: string
+  readonly phase: "submitted" | "unknown" | "finalized" | "failed"
+}
+
+schema ProvisionalRow {
+  readonly github_id: string
+  readonly wallet: string
+  readonly block: number
+}
+
+schema StoredEntry {
+  readonly actor: number
+  readonly wallet: string
+  readonly amount: string
+}
+
+const StoredEntries = Schema.Array(StoredEntry)
+const maxUint256 = (1n << 256n) - 1n
+const sendPhases = { submitted: "Submitted", unknown: "Unknown", finalized: "Finalized", failed: "Failed" } as const
+const modeText: Readonly<Record<Mode, string>> = { Off: "off", DryRun: "dry_run", Live: "live" }
+const modes = new Map<string, Mode>([["off", "Off"], ["dry_run", "DryRun"], ["live", "Live"]])
+
+export const distributionTables: PostTables = { posts: sql`slop_distribution_root_posts`, gas: sql`slop_distribution_post_gas`, cache: sql`slop_distribution_claim_cache`, key: sql`tree_id`, text: "slop_distribution_root_posts", cacheText: "slop_distribution_claim_cache" }
+
+function mismatch(text: string, issue: string) {
+  return new RowMismatch({ text, issue })
+}
+
+function refused(issue: string) {
+  return new DistributionRefused({ issue })
+}
+
+effect function amountOf(text: string, table: string) {
+  const value = parseBaseUnits(text, maxUint256)
+  if (value === undefined) throw mismatch(table, `${text} is not a base-unit amount`)
+  return try orDie(Effect.try(() => toAmount(value)))
+}
+
+effect function controlOf(row: ConfigRow) {
+  if (row.event === "select_staging") return { event: { type: "selectStaging" }, by: "release" } satisfies ControlStep
+  if (row.event === "record_activation") return { event: { type: "recordActivation" }, by: "owner" } satisfies ControlStep
+  if (row.event === "set_mode") {
+    const mode = modes.get(row.value)
+    if (mode === undefined) throw mismatch("slop_distribution_config", `${row.value} is not a mode`)
+    return { event: { type: "setMode", mode }, by: "owner" } satisfies ControlStep
+  }
+  if (row.event === "record_binding") {
+    const bound = decodeBinding(row.value) catch effect () => undefined
+    if (bound === undefined) throw mismatch("slop_distribution_config", `record ${row.seq} is not a distributor binding`)
+    return { event: { type: "recordBinding", binding: bound.binding }, by: "owner" } satisfies ControlStep
+  }
+  const watcher = decodeWatcher(row.value) catch effect () => undefined
+  if (watcher === undefined) throw mismatch("slop_distribution_config", `record ${row.seq} is not watcher evidence`)
+  return { event: { type: "startWatcher", watcher }, by: "owner" } satisfies ControlStep
+}
+
+effect function attempted(program: Program, step: ControlStep) {
+  return apply(program, step.event, signedIn(step.by)) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    default: throw error;
+  }
+}
+
+effect function replayed(rows: ReadonlyArray<ConfigRow>) {
+  let program: Program = initial
+  let bound: Bound | undefined
+  for (const row of rows) {
+    const step = try controlOf(row)
+    const next = try attempted(program, step)
+    if (next === undefined) throw mismatch("slop_distribution_config", `record ${row.seq} (${row.event}) is refused by the distribution program`)
+    program = next
+    if (step.event.type === "recordBinding") bound = try decodeBinding(row.value)
+  }
+  return { program, bound }
+}
+
+effect function treesOf(found: ReadonlyArray<TreeRow>) {
+  const trees: Tree[] = []
+  const roots = new Map<number, string>()
+  for (const row of found) {
+    const period = parsePeriod(row.period)
+    if (period === undefined) throw mismatch("slop_distribution_trees", `${row.period} is not a month`)
+    const parsed = try Effect.try({ try: () => JSON.parse(row.entries) as unknown, catch: () => mismatch("slop_distribution_trees", `tree ${row.id} entries are not JSON`) })
+    const entries = Schema.decodeUnknownEffect(StoredEntries)(parsed) catch effect () => { throw mismatch("slop_distribution_trees", `tree ${row.id} entries are malformed`) }
+    const modelled = []
+    for (const entry of entries) modelled.push({ actor: entry.actor, wallet: entry.wallet, amount: try amountOf(entry.amount, "slop_distribution_trees") })
+    trees.push({ id: row.id, period, live: row.live === 1, entries: modelled, total: try amountOf(row.total_base, "slop_distribution_trees"), digest: row.digest, finalizedBlock: row.finalized_block })
+    roots.set(row.id, row.merkle_root)
+  }
+  return { trees, roots }
+}
+
+function pinOf(row: { readonly github_id: string; readonly wallet: string; readonly block: number }): Pin {
+  return { actor: Number(row.github_id), wallet: row.wallet, block: row.block }
+}
+
+effect function fundingOf(program: Program, bound: Bound | undefined, sends: ReadonlyArray<SendRow>) {
+  let funding: Funding = bound === undefined ? fundingStart : { ...fundingStart, mode: "Live", binding: bound.binding, bound: true, watched: program.watcherOperating, activated: program.activated }
+  for (const row of sends) {
+    const send = { tx: row.tx, root: row.tree_id, amount: try amountOf(row.amount_base, "slop_distribution_funding_sends"), phase: sendPhases[row.phase] }
+    const settled = send.phase === "Finalized" || send.phase === "Failed"
+    funding = { ...funding, current: send, sends: settled ? [...funding.sends, send] : funding.sends, txs: [...funding.txs, row.tx] }
+  }
+  return funding
+}
+
+function aggregate(day: number): Aggregate<StoredProgram, RowMismatch | ConfigInvalid | NotAState, never> {
+  return {
+    name: "slop distribution program",
+    version: sql`SELECT coalesce((SELECT max(seq) FROM slop_distribution_config), 0) || ':' || coalesce((SELECT max(seq) FROM slop_distribution_observations), 0) || ':' || ${filingsVersion} || ':' || coalesce((SELECT max(id) FROM slop_distribution_trees), 0) || ':' || (SELECT count(*) FROM slop_distribution_pins) || ':' || (SELECT count(*) FROM slop_distribution_provisional_pins) || ':' || coalesce((SELECT group_concat(tx || '.' || tree_id || '.' || phase, ',') FROM (SELECT tx, tree_id, phase FROM slop_distribution_funding_sends ORDER BY tx)), '') || '|' || ${postsVersion(distributionTables, null)} AS version`,
+    reads: [
+      sql`SELECT seq, event, value FROM slop_distribution_config ORDER BY seq`,
+      sql`SELECT kind, block, paused FROM slop_distribution_observations ORDER BY seq`,
+      ...filingReads,
+      sql`SELECT id, period, live, merkle_root, total_base, entries, digest, finalized_block FROM slop_distribution_trees ORDER BY id`,
+      sql`SELECT rowid AS seq, github_id, wallet, block FROM slop_distribution_pins ORDER BY rowid`,
+      sql`SELECT github_id, wallet, block FROM slop_distribution_provisional_pins WHERE tree_id = (SELECT max(id) FROM slop_distribution_trees) ORDER BY rowid`,
+      sql`SELECT coalesce(max(pins_through), 0) AS through FROM slop_distribution_root_posts`,
+      sql`SELECT tx, tree_id, amount_base, phase FROM slop_distribution_funding_sends ORDER BY tx`,
+      ...postReads(distributionTables, null),
+    ],
+    decode: (found) => programOf(day, found),
+  }
+}
+
+effect function programOf(day: number, found: ReadonlyArray<Rows>) {
+  const [configRows, observationRows, filingRows, entryRows, treeRows, pinRows, provisionalRows, throughRows, sendRows, postRows, cacheRows] = found
+  const controls = try decoded(ConfigRow, configRows ?? [], "slop_distribution_config")
+  const observations = try decoded(ObservationRow, observationRows ?? [], "slop_distribution_observations")
+  const { program: controlled, bound } = try replayed(controls)
+  const filings = try filingsOf([filingRows ?? [], entryRows ?? []])
+  const { trees, roots } = try treesOf(try decoded(TreeRow, treeRows ?? [], "slop_distribution_trees"))
+  const pinned = try decoded(PinRow, pinRows ?? [], "slop_distribution_pins")
+  const pins = pinned.map(pinOf)
+  const latest = trees[trees.length - 1]
+  const provisional = latest !== undefined && !latest.live ? (try decoded(ProvisionalRow, provisionalRows ?? [], "slop_distribution_provisional_pins")).map(pinOf) : []
+  let finalizedBlock = 0
+  let postingPaused = false
+  for (const row of observations) {
+    if (row.kind === "finalized") finalizedBlock = row.block ?? finalizedBlock
+    else postingPaused = row.paused === 1
+  }
+  if ((postRows ?? []).length > 0 && bound === undefined) throw mismatch("slop_distribution_root_posts", "a root was posted without a recorded binding")
+  const deployment = bound === undefined ? unboundDeployment() : deploymentOf(bound, undefined)
+  const through = (try decoded(ThroughRow, throughRows ?? [], "slop_distribution_root_posts"))[0]?.through ?? 0
+  const rootOf = (row: PostRow) => {
+    const tree = trees.find((candidate) => String(candidate.id) === row.period)
+    if (tree === undefined || roots.get(tree.id) !== row.merkle_root || fromAmount(tree.total).toString() !== row.total_base || !tree.live) return undefined
+    return { ...emptyRoot, id: tree.id, period: tree.period, sourceDigest: tree.digest, entries: tree.entries, total: tree.total }
+  }
+  const source: PublicationSource = {
+    rootOf,
+    pins: pinned.filter((row) => row.seq <= through).map((row) => ({ actor: Number(row.github_id), wallet: row.wallet, authorized: true })),
+    tokenUnit: bound?.binding.tokenUnit ?? [0],
+    activated: (posted) => posted,
+  }
+  const published = try decodePublication(distributionTables, deployment, source, day, postingPaused, [postRows ?? [], cacheRows ?? []])
+  const program: Program = { ...controlled, filings, finalizedBlock, trees, pins, provisional, publication: published.state }
+  const funding = try fundingOf(program, bound, try decoded(SendRow, sendRows ?? [], "slop_distribution_funding_sends"))
+  return { program, bound, deployment, posts: published.posts, snapshot: published.snapshot, roots, funding, controls: controls.length } satisfies StoredProgram
+}
+
+export effect function openProgram() {
+  const day = utcDay(try Clock.currentTimeMillis)
+  return (try load(aggregate(day))).state
+}
+
+export effect function applyProgram(program: Program, event: Event, by: string) {
+  return apply(program, event, signedIn(by)) catch effect (error) => match (error) {
+    when Rejected: throw refused(`the distribution refuses ${error.event.type}`);
+    default: throw error;
+  }
+}
+
+function sameWatcher(left: Watcher, right: Watcher) {
+  return left.operator === right.operator && left.host === right.host && left.holdsSigningKey === right.holdsSigningKey && left.heartbeatBlock === right.heartbeatBlock
+}
+
+effect function controlRow(step: ControlStep) {
+  const event = step.event
+  if (event.type === "selectStaging") return { event: "select_staging", value: "" } satisfies ControlRecord
+  if (event.type === "setMode") return { event: "set_mode", value: modeText[event.mode] } satisfies ControlRecord
+  const text = (step.text ?? "").trim()
+  if (text === "") throw refused(`${event.type} needs its recorded evidence`)
+  if (event.type === "recordBinding") {
+    const bound = try decodeBinding(text)
+    if (bound === undefined || JSON.stringify(bound.binding) !== JSON.stringify(event.binding)) throw refused("the recorded binding differs from the binding the program applied")
+    return { event: "record_binding", value: text } satisfies ControlRecord
+  }
+  if (event.type === "startWatcher") {
+    const watcher = try decodeWatcher(text)
+    if (watcher === undefined || !sameWatcher(watcher, event.watcher)) throw refused("the recorded watcher evidence differs from the watcher the program applied")
+    return { event: "record_watcher", value: text } satisfies ControlRecord
+  }
+  return { event: "record_activation", value: text } satisfies ControlRecord
+}
+
+function entriesText(tree: Tree) {
+  return JSON.stringify(tree.entries.map((entry) => ({ actor: entry.actor, wallet: entry.wallet, amount: fromAmount(entry.amount).toString() })))
+}
+
+effect function treeWrites(before: Program, next: Program, evidence: TreeEvidence | undefined, now: string) {
+  const tree = next.trees[next.trees.length - 1]
+  if (tree === undefined || evidence === undefined || entriesText(tree) !== evidence.entries || !isPeriod(tree.period)) throw refused("the tree evidence differs from the stepped tree")
+  const writes: Statement[] = [sql`INSERT INTO slop_distribution_trees (id, period, live, network, merkle_root, total_base, entries, digest, finalized_block, body, body_sha256, built_at) VALUES (${tree.id}, ${formatPeriod(tree.period)}, ${tree.live ? 1 : 0}, ${evidence.network}, ${evidence.merkleRoot}, ${fromAmount(tree.total).toString()}, ${evidence.entries}, ${tree.digest}, ${tree.finalizedBlock}, ${evidence.body}, ${evidence.bodySha256}, ${now})`]
+  if (!tree.live) {
+    for (const pin of next.provisional) writes.push(sql`INSERT INTO slop_distribution_provisional_pins (tree_id, github_id, wallet, block) VALUES (${tree.id}, ${String(pin.actor)}, ${pin.wallet}, ${pin.block})`)
+    return writes
+  }
+  const fresh = next.pins.filter((pin) => !before.pins.some((held) => held.actor === pin.actor))
+  for (const pin of fresh) {
+    const record = evidence.fences.get(pin.actor)
+    if (record === undefined) throw refused(`account ${pin.actor} has no wallet registry record for its pin`)
+    writes.push(sql`INSERT INTO slop_distribution_pins (github_id, wallet, block, claim_id, record_sha256, tree_id, pinned_at) SELECT ${String(pin.actor)}, ${pin.wallet}, ${pin.block}, ${record.claimId}, ${record.digest}, ${tree.id}, ${now} WHERE ${record.fence}`)
+  }
+  if (fresh.length > 0) writes.push(sql`SELECT CASE WHEN (SELECT count(*) FROM slop_distribution_pins WHERE tree_id = ${tree.id}) = ${fresh.length} THEN 1 ELSE json('a wallet registry record changed while pinning') END AS pinned`)
+  return writes
+}
+
+effect function filedWrites(before: Program, next: Program, evidence: FilingEvidence | undefined, correction: boolean) {
+  const filed = next.filings.filed[next.filings.filed.length - 1]
+  if (filed === undefined) throw refused("the filing was not recorded")
+  if (evidence?.expected !== undefined && !evidence.expected(filed)) throw refused("the computed filing differs from the stored filing rules")
+  const mode: FilingMode = before.mode === "Live" ? "live" : "dry_run"
+  const body = evidence?.body ?? JSON.stringify({ schema: correction ? "slop-distribution-correction-v1" : "slop-distribution-filing-v1", mode, period: filed.period, inputDigest: filed.inputDigest, entries: filed.entries.map((entry) => ({ githubId: String(entry.actor), role: entry.role, projectId: entry.project, amount: fromAmount(entry.amount).toString() })), carry: fromAmount(filed.carry).toString() })
+  const reason = evidence?.reason
+  const actorId = evidence?.actorId
+  if (correction && (reason === undefined || actorId === undefined || reason.length !== filed.reasonLength)) throw refused("a correction needs the owner's public reason")
+  return try filingWrites(filed, mode, body, try sha256Hex(body), correction && reason !== undefined && actorId !== undefined ? { reason, actorId } : undefined)
+}
+
+function publicationKeys(stored: StoredProgram) {
+  return {
+    journalKey: (prepared: { readonly id: number }) => prepared.id > 0 ? prepared.id : undefined,
+    rowOf: (rootId: number, state: "finalized" | "voided") => stored.posts.find((row) => row.state === state && row.period === String(rootId)),
+  }
+}
+
+effect function writesFor(stored: StoredProgram, before: Program, next: Program, step: ProgramStep) {
+  const { event, by } = step
+  const evidence = step.evidence ?? {}
+  const now = try isoAt(try Clock.currentTimeMillis)
+  switch (event.type) {
+    case "selectStaging":
+    case "setMode":
+    case "recordBinding":
+    case "startWatcher":
+    case "recordActivation": {
+      const row = try controlRow({ event, by, text: evidence.text })
+      return [sql`INSERT INTO slop_distribution_config (event, value, recorded_at) VALUES (${row.event}, ${row.value}, ${now})`]
+    }
+    case "observeFinalized":
+      return [sql`INSERT INTO slop_distribution_observations (kind, block, recorded_at) VALUES ('finalized', ${event.block}, ${now})`]
+    case "setPostingPaused":
+      return [sql`INSERT INTO slop_distribution_observations (kind, paused, actor, recorded_at) VALUES ('posting_paused', ${event.paused ? 1 : 0}, ${by}, ${now})`]
+    case "journal": {
+      const ledger = { deployment: stored.deployment, state: next.publication, posts: stored.posts, snapshot: stored.snapshot }
+      const writes = try publicationWrites(distributionTables, ledger, next.publication, event, evidence, publicationKeys(stored))
+      return [...writes, sql`UPDATE slop_distribution_root_posts SET pins_through = (SELECT coalesce(max(rowid), 0) FROM slop_distribution_pins) WHERE rowid = ${event.attempt}`]
+    }
+    case "fileMonth":
+      return try filedWrites(before, next, evidence.filing, false)
+    case "correctMonth":
+      return try filedWrites(before, next, evidence.filing, true)
+    case "buildTree":
+      return try treeWrites(before, next, evidence.tree, now)
+    default: {
+      const ledger = { deployment: stored.deployment, state: next.publication, posts: stored.posts, snapshot: stored.snapshot }
+      return try publicationWrites(distributionTables, ledger, next.publication, event, evidence, publicationKeys(stored))
+    }
+  }
+}
+
+export effect function stepProgram(steps: ReadonlyArray<ProgramStep>) {
+  const day = utcDay(try Clock.currentTimeMillis)
+  return try update(aggregate(day), (fresh) => effect {
+    let state = fresh.program
+    const writes: Statement[] = []
+    for (const given of steps) {
+      const step = given.event.type === "prepare" || given.event.type === "journal" ? { ...given, event: { ...given.event, funding: fresh.funding } } : given
+      const next = try applyProgram(state, step.event, step.by)
+      writes.push(...(try writesFor(fresh, state, next, step)))
+      state = next
+    }
+    return { value: state, writes }
+  })
+}
+
+export effect function recordControl(step: ControlStep) {
+  return try stepProgram([{ event: step.event, by: step.by, evidence: { text: step.text } }])
+}
+
+export interface ControlRecord {
+  readonly event: "record_binding" | "record_watcher" | "record_activation" | "set_mode" | "select_staging"
+  readonly value: string
+}
+
+const controlVars: Readonly<Record<ControlRecord["event"], string>> = {
+  record_binding: "SLOP_DISTRIBUTION_BINDING",
+  record_watcher: "SLOP_DISTRIBUTION_WATCHER_EVIDENCE",
+  record_activation: "SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE",
+  set_mode: "SLOP_DISTRIBUTION_MODE",
+  select_staging: "SLOP_DISTRIBUTION_MODE",
+}
+
+export effect function appendControlRecords(records: ReadonlyArray<ControlRecord>, seen: number) {
+  if (records.length === 0) return
+  const day = utcDay(try Clock.currentTimeMillis)
+  try update(aggregate(day), (fresh) => effect {
+    if (fresh.controls !== seen) throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "the distribution configuration changed during this run" })
+    let state = fresh.program
+    const writes: Statement[] = []
+    for (const [index, record] of records.entries()) {
+      const step = { ...(try controlOf({ seq: seen + index + 1, ...record })), text: record.value }
+      const next = try attempted(state, step)
+      if (next === undefined) throw new ConfigInvalid({ name: controlVars[record.event], issue: `${step.event.type} is refused by the distribution program` })
+      writes.push(...(try writesFor(fresh, state, next, { event: step.event, by: step.by, evidence: { text: step.text } })))
+      state = next
+    }
+    return { value: state, writes }
+  })
+}
+
+export effect function fileDistributionMonth(request: FilingRequest, by: string, body?: string, expected?: (filed: Filed) => boolean) {
+  const next = try stepProgram([{ event: { type: "fileMonth", request }, by, evidence: { filing: { body, expected } } }])
+  const filed = next.filings.filed[next.filings.filed.length - 1]
+  if (filed === undefined) throw refused("the filing was not recorded")
+  return filed
+}
+
+export effect function correctDistributionMonth(correction: Omit<CorrectionRequest, "reasonLength">, by: string, reason: string, actorId: string, body?: string) {
+  const request: CorrectionRequest = { ...correction, reasonLength: reason.length }
+  const next = try stepProgram([{ event: { type: "correctMonth", correction: request }, by, evidence: { filing: { body, reason, actorId } } }])
+  const filed = next.filings.filed[next.filings.filed.length - 1]
+  if (filed === undefined) throw refused("the correction was not recorded")
+  return filed
+}

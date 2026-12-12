@@ -1,4 +1,4 @@
-// spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"
+// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
@@ -12,11 +12,15 @@ import { EnforcementRowsLive } from "@repo/security/live"
 import { type ReferralVars, referralProgram } from "../referrals/config.vibe"
 import { type PosterVars, referralDeployment } from "../referrals/distributor.vibe"
 import { referralCrons } from "../referrals/jobs.vibe"
-import { rootPosterKey } from "../signer/rootPoster.vibe"
+import { distributionPosterKey, rootPosterKey } from "../signer/rootPoster.vibe"
+import { distributionRpc } from "../slopDistribution/posting.vibe"
 
 export interface Env extends ReferralVars, PosterVars, RoleVars {
   readonly REFERRAL_DB: D1Database
   readonly REFERRAL_POSTER_KEY?: string
+  readonly SLOP_DISTRIBUTION_MODE?: string
+  readonly SLOP_DISTRIBUTION_POSTER_KEY?: string
+  readonly RPC_URL_SLOP_DISTRIBUTION?: string
 }
 
 function services(env: Env) {
@@ -24,7 +28,9 @@ function services(env: Env) {
   const enforcement = Layer.provideMerge(EnforcementRowsLive, Layer.mergeAll(noticePorts, contributorAudience, base))
   const ports = Layer.provide(Layer.mergeAll(ReferralAttributionsLive, RestrictionsLive, WalletsLive), enforcement)
   const poster = env.REFERRAL_ACCRUAL_MODE?.trim() === "Posting" ? rootPosterKey(env.REFERRAL_POSTER_KEY) : rootPosterKey(undefined)
-  return Layer.mergeAll(base, ports, referralProgram(env), referralDeployment(env), poster)
+  const distribution = env.SLOP_DISTRIBUTION_MODE?.trim() ?? "off"
+  const distributionPoster = distribution === "live" ? distributionPosterKey(env.SLOP_DISTRIBUTION_POSTER_KEY) : distributionPosterKey(undefined)
+  return Layer.mergeAll(base, ports, referralProgram(env), referralDeployment(env), poster, distributionPoster, distributionRpc(env.RPC_URL_SLOP_DISTRIBUTION, distribution !== "off"))
 }
 
 export default worker({

@@ -6,7 +6,7 @@ import { type Period, cutoffAt, formatPeriod, parsePeriod, periodEndSeconds } fr
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { exclusionsOf, manifestOf } from "@repo/settlement/monthly/store"
 import { type DistributionProject, DistributionMonth } from "./filing.vibe"
-import { closeOf, storedFilings } from "./store.vibe"
+import { closeOf, storedFilings } from "@repo/settlement/slopDistribution/filings"
 
 schema ProjectRow {
   readonly project_id: string

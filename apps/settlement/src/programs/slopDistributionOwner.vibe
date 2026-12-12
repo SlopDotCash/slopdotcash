@@ -1,0 +1,134 @@
+// spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed"; spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"
+import { ConfigInvalid } from "@repo/platform/config"
+import { sha256Hex } from "@repo/platform/crypto"
+import { d1Http, registryDatabases } from "@repo/platform/d1Http"
+import { outbound } from "@repo/platform/http"
+import type { ProjectMonth } from "../../gen/fees__buybackDistribution.ts"
+import { parseBaseUnits, toAmount } from "../kernels/amounts.ts"
+import { parsePeriod } from "../kernels/calendar.ts"
+import { correctDistributionMonth, stepProgram } from "../slopDistribution/program.vibe"
+
+export error DistributionOwnerUsage { message: string }
+
+const usage = "usage: slop-distribution-correct <YYYY-MM> <packet sha256> | slop-distribution-pause <true|false> | slop-distribution-acknowledge-void <root id>"
+const packetVar = "SLOP_DISTRIBUTION_CORRECTION_PACKET"
+const reasonVar = "SLOP_DISTRIBUTION_CORRECTION_REASON"
+const noteVar = "SLOP_DISTRIBUTION_VOID_NOTE"
+const actorVar = "GITHUB_ACTOR_ID"
+
+schema PacketWeight {
+  readonly actor: number
+  readonly weight: string
+}
+
+schema PacketExclusion {
+  readonly actor: number
+  readonly relationship: "ProjectOwner" | "FundedEmployee" | "RelatedParty"
+  readonly fromPeriod: number
+  readonly untilPeriod: number
+}
+
+schema PacketProject {
+  readonly project: string
+  readonly reservedUsdMicro: string
+  readonly usdMicro: boolean
+  readonly obligationsCreated: boolean
+  readonly exclusions: ReadonlyArray<PacketExclusion>
+  readonly contributors: ReadonlyArray<PacketWeight>
+  readonly maintainers: ReadonlyArray<PacketWeight>
+}
+
+schema CorrectionPacket {
+  readonly schema: "slop-distribution-correction-v1"
+  readonly period: string
+  readonly projects: ReadonlyArray<PacketProject>
+}
+
+function wrong(message: string) {
+  return new DistributionOwnerUsage({ message: `${message}; ${usage}` })
+}
+
+effect function production() {
+  const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
+  const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
+  return Layer.provide(d1Http({ accountId, databaseId: registryDatabases.production, token }), outbound)
+}
+
+effect function variable(name: string) {
+  return (try Config.withDefault(Config.String(name), "")).trim()
+}
+
+effect function amountOf(text: string, name: string) {
+  const value = parseBaseUnits(text)
+  if (value === undefined) throw new ConfigInvalid({ name: packetVar, issue: `${name} is not a base-unit amount` })
+  return try orDie(Effect.try(() => toAmount(value)))
+}
+
+effect function weightsOf(list: ReadonlyArray<typeof PacketWeight.Type>, name: string) {
+  const weights: Array<ProjectMonth["contributors"][number]> = []
+  for (const row of list) weights.push({ actor: row.actor, weight: try amountOf(row.weight, name) })
+  return weights
+}
+
+effect function projectOf(project: typeof PacketProject.Type) {
+  return {
+    project: project.project,
+    reserved: try amountOf(project.reservedUsdMicro, `${project.project} reservedUsdMicro`),
+    usdMicro: project.usdMicro,
+    obligationsCreated: project.obligationsCreated,
+    exclusions: project.exclusions.map((row) => ({ actor: row.actor, relationship: row.relationship, fromPeriod: row.fromPeriod, untilPeriod: row.untilPeriod })),
+    contributors: try weightsOf(project.contributors, `${project.project} contributor weight`),
+    maintainers: try weightsOf(project.maintainers, `${project.project} maintainer weight`),
+  } satisfies ProjectMonth
+}
+
+effect function correct(args: ReadonlyArray<string>) {
+  const [month, digest] = args
+  const period = month === undefined ? undefined : parsePeriod(month)
+  if (period === undefined || digest === undefined || args.length !== 2 || !/^[0-9a-f]{64}$/u.test(digest)) throw wrong("name the corrected month and the reviewed packet's SHA-256")
+  const text = try variable(packetVar)
+  const reason = try variable(reasonVar)
+  const actor = try variable(actorVar)
+  if (text === "") throw new ConfigInvalid({ name: packetVar, issue: "the reviewed corrected-inputs packet is missing" })
+  if ((try sha256Hex(text)) !== digest) throw new ConfigInvalid({ name: packetVar, issue: "the packet differs from the reviewed SHA-256" })
+  if (reason.length < 20 || reason.length > 500) throw new ConfigInvalid({ name: reasonVar, issue: "the reason must be 20 to 500 characters" })
+  if (!/^[1-9][0-9]{0,19}$/u.test(actor)) throw new ConfigInvalid({ name: actorVar, issue: "the owner's GitHub id is missing" })
+  const packet = Schema.decodeUnknownEffect(Schema.fromJsonString(CorrectionPacket))(text) catch effect () => {
+    throw new ConfigInvalid({ name: packetVar, issue: "is not a slop-distribution-correction-v1 packet" })
+  }
+  if (packet.period !== month) throw new ConfigInvalid({ name: packetVar, issue: "names a different month" })
+  const projects: ProjectMonth[] = []
+  for (const project of packet.projects) projects.push(try projectOf(project))
+  const filedAt = Math.floor((try Clock.currentTimeMillis) / 1000)
+  const database = try production()
+  provide database {
+    const filed = try correctDistributionMonth({ period, projects, inputDigest: digest, filedAt }, "owner", reason, actor, text)
+    try Effect.logInfo("slop_distribution_correction_filed", { period: month, inputDigest: filed.inputDigest, entries: filed.entries.length })
+  }
+}
+
+effect function pause(args: ReadonlyArray<string>) {
+  const [value] = args
+  if (args.length !== 1 || (value !== "true" && value !== "false")) throw wrong("say true or false")
+  const database = try production()
+  provide database {
+    try stepProgram([{ event: { type: "setPostingPaused", paused: value === "true" }, by: "owner" }])
+    try Effect.logInfo("slop_distribution_posting_paused", { paused: value === "true" })
+  }
+}
+
+effect function acknowledgeVoid(args: ReadonlyArray<string>) {
+  const [id] = args
+  if (args.length !== 1 || id === undefined || !/^[1-9][0-9]{0,9}$/u.test(id)) throw wrong("name the voided root id")
+  const note = try variable(noteVar)
+  if (note.length < 1 || note.length > 1000) throw new ConfigInvalid({ name: noteVar, issue: "the acknowledgement note must be 1 to 1000 characters" })
+  const database = try production()
+  provide database {
+    try stepProgram([{ event: { type: "acknowledgeVoid", rootId: Number(id) }, by: "operator", evidence: { note } }])
+    try Effect.logInfo("slop_distribution_void_acknowledged", { rootId: Number(id) })
+  }
+}
+
+export const slopDistributionCorrect = correct
+export const slopDistributionPause = pause
+export const slopDistributionAcknowledgeVoid = acknowledgeVoid

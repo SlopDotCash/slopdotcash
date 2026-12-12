@@ -1,0 +1,221 @@
+// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
+import type { Job } from "@repo/platform/worker"
+import { randomId } from "@repo/platform/crypto"
+import { first, sql } from "@repo/platform/d1"
+import type { Hex } from "@repo/platform/chain/evm"
+import { WrongChain } from "@repo/platform/chain/rpc"
+import type { Program } from "../../gen/settlement__slopDistribution.ts"
+import { CachedClaims, type Evidence } from "../referrals/publication.vibe"
+import { activeRoot, claimedFor, priorFinalizedTotal } from "../../gen/settlement__referralPublication.effect.vibe"
+import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
+import { type JournalJoin, encodeClaims, refreshFailed, refreshed } from "../referrals/claimCache.vibe"
+import { DistributorMismatch, type Deployment, onDistributor, postRootCalldata, readDistributor } from "../referrals/distributor.vibe"
+import { type PostResult, type PostStatus, quoteRootGas } from "../referrals/posting.vibe"
+import { PosterRefused } from "../referrals/poster.vibe"
+import { type ReconcileStep, reconcileWith } from "../referrals/reconcile.vibe"
+import { deploymentOf } from "./binding.vibe"
+import { DistributionRootPoster, PostingRefused, journalEvent, prepareEvent } from "./poster.vibe"
+import { DistributionRefused, type ProgramStep, type StoredProgram, applyProgram, openProgram, stepProgram } from "./program.vibe"
+
+schema HighestRow {
+  readonly highest: number
+}
+
+schema PriorRow {
+  readonly body: string | null
+}
+
+export const distributionJournal: JournalJoin = { posts: sql`slop_distribution_root_posts`, key: sql`p.tree_id`, join: sql`slop_distribution_trees t ON t.id = p.tree_id`, root: sql`t.merkle_root`, total: sql`t.total_base` }
+
+const maxUint256 = (1n << 256n) - 1n
+const cachedClaims = Schema.decodeUnknownEffect(Schema.fromJsonString(CachedClaims))
+
+function result(status: PostStatus, reason?: string) {
+  return (reason === undefined ? { status } : { status, reason }) satisfies PostResult
+}
+
+effect function committed(steps: ReadonlyArray<ProgramStep>) {
+  try stepProgram(steps)
+  return try openProgram()
+}
+
+function distributionLedger(deployment: Deployment, broadcasts: boolean) {
+  return {
+    publication: (stored: StoredProgram) => stored.program.publication,
+    posts: (stored: StoredProgram) => stored.posts,
+    deployment,
+    broadcasts,
+    commit: (_stored: StoredProgram, steps: ReadonlyArray<ReconcileStep>) => committed(steps.map((step) => ({ event: step.event, by: step.event.type === "voidRoot" ? "owner" : "worker", evidence: step.evidence }))),
+  }
+}
+
+effect function reconciled(stored: StoredProgram, deployment: Deployment) {
+  return try reconcileWith(distributionLedger(deployment, stored.program.mode === "Live"), stored)
+}
+
+effect function nextAttempt() {
+  const found = try first(HighestRow, sql`SELECT coalesce(max(rowid), 0) AS highest FROM slop_distribution_root_posts`)
+  return (found?.highest ?? 0) + 1
+}
+
+effect function signAndSend(stored: StoredProgram, deployment: Deployment) {
+  const chain = try readDistributor(deployment)
+  if (chain.paused) return result("paused")
+  const prepared = prepareEvent(stored, chain.model, deployment.poster) catch effect (error) => match (error) {
+    when PostingRefused: error.issue;
+    default: throw error;
+  }
+  if (typeof prepared === "string") {
+    try Effect.logWarning("slop_distribution_post_precheck_failed", { reason: prepared })
+    return result("precheck_failed", prepared)
+  }
+  if (prepared === undefined) return result("nothing_to_post")
+  const { event: prepare, tree } = prepared
+  const total = fromAmount(tree.total)
+  const data = try postRootCalldata(chain.epochs.length, prepare.merkleRoot as Hex, total)
+  const quote = try quoteRootGas(deployment, data, "distribution")
+  if ("status" in quote) return quote
+  const { nonce, gas, maxFeePerGas, priority, reserved } = quote
+  const journal = journalEvent(stored, try nextAttempt(), Number(reserved), chain.model, deployment.poster)
+  const program = stored.program
+  const journaled = applyProgram(try applyProgram(program, prepare, "worker"), journal, "worker") catch effect (error) => match (error) {
+    when DistributionRefused: undefined;
+    default: throw error;
+  }
+  if (journaled === undefined) return result("gas_budget", "the distribution native fee budget is reached or the funding interlock refuses the root; unknown sends stay reserved")
+  const signed = (try DistributionRootPoster).sign(journaled, deployment, { kind: "PostRoot", nonce: Number(nonce), gas, maxFeePerGas, maxPriorityFeePerGas: priority, previousTotal: fromAmount(priorFinalizedTotal(program.publication)), tokenUnit: chain.tokenUnit }) catch effect (error) => match (error) {
+    when PosterRefused: error.reason;
+    default: throw error;
+  }
+  if (typeof signed === "string") {
+    try Effect.logWarning("slop_distribution_post_refused", { reason: signed })
+    return result("refused", signed)
+  }
+  const evidence = { signed: { id: `dpost_${try randomId()}`, runId: `drun_${try randomId()}`, raw: signed.raw, txId: signed.txId, nonce: Number(nonce), poster: signed.poster } }
+  const recorded = try committed([{ event: prepare, by: "worker" }, { event: journal, by: "worker", evidence }])
+  const after = try reconciled(recorded, deployment)
+  const sent = { tree: tree.id, epoch: chain.epochs.length, merkleRoot: prepare.merkleRoot, totalBase: total.toString(), txId: signed.txId }
+  if (after.program.publication.phase === "Uncertain") {
+    try Effect.logWarning("slop_distribution_post_unknown", sent)
+    return result("in_flight")
+  }
+  try Effect.logInfo("slop_distribution_post_submitted", sent)
+  return result("posted")
+}
+
+export effect function postDistributionRoot(rpcUrl: string | undefined) {
+  const opened = try openProgram()
+  const { program, bound } = opened
+  if (program.mode !== "Live") return result("off")
+  if (bound === undefined || !program.activated) return result("unconfigured")
+  const deployment = deploymentOf(bound, rpcUrl)
+  const posted = onDistributor(deployment, effect {
+    const stored = try reconciled(opened, deployment)
+    const publication = stored.program.publication
+    if (publication.phase === "Journaled" || publication.phase === "Submitted" || publication.phase === "Uncertain") return result("in_flight")
+    const voided = publication.roots.find((root) => root.voided && !root.voidAcknowledged)
+    if (voided !== undefined) {
+      try Effect.logWarning("slop_distribution_post_halted_after_void", { epoch: voided.epoch })
+      return result("halted_after_void", `epoch ${voided.epoch} was voided and is not acknowledged`)
+    }
+    if (publication.postingPaused) return result("paused")
+    return try signAndSend(stored, deployment)
+  }) catch effect (error) => match (error) {
+    when DistributorMismatch: result("chain_mismatch", error.reason);
+    when WrongChain: result("chain_mismatch", `chain id ${error.actual} is not ${error.expected}`);
+    default: throw error;
+  }
+  if (posted.status === "chain_mismatch") try Effect.logWarning("slop_distribution_post_chain_mismatch", { reason: posted.reason ?? "" })
+  return posted
+}
+
+export effect function reconcileDistribution(rpcUrl: string | undefined) {
+  const opened = try openProgram()
+  const { program, bound } = opened
+  if (program.mode === "Off") return result("off")
+  if (bound === undefined) return result("unconfigured")
+  const deployment = deploymentOf(bound, rpcUrl)
+  const stored = try onDistributor(deployment, reconciled(opened, deployment))
+  const phase = stored.program.publication.phase
+  return result(phase === "Idle" || phase === "Prepared" ? "nothing_to_post" : "in_flight")
+}
+
+effect function claimSteps(program: Program, claimed: Readonly<Record<string, string>>, height: number, by: string) {
+  const publication = program.publication
+  const active = activeRoot(publication)
+  const actorOf = new Map(publication.pins.map((pin) => [pin.wallet, pin.actor]))
+  const steps: ProgramStep[] = []
+  for (const [wallet, text] of Object.entries(claimed)) {
+    const actor = actorOf.get(wallet)
+    const cumulative = parseBaseUnits(text, maxUint256)
+    if (actor === undefined || cumulative === undefined) throw new DistributorMismatch({ reason: `the claim of ${wallet} names no pinned account` })
+    const prior = fromAmount(claimedFor(publication, actor))
+    if (cumulative <= prior) continue
+    const claimReceipt = { actor, wallet, cumulative: try orDie(Effect.try(() => toAmount(cumulative))), rootId: active.id, transferred: try orDie(Effect.try(() => toAmount(cumulative - prior))), receipt: 4 * (steps.length + 1), height, finalized: true }
+    steps.push({ event: { type: "claim", claimReceipt }, by })
+  }
+  return steps
+}
+
+export effect function recordDistributionClaims(claimed: Readonly<Record<string, string>>, height: number, by: string) {
+  const steps = try claimSteps((try openProgram()).program, claimed, height, by)
+  if (steps.length > 0) try stepProgram(steps)
+  return steps.length
+}
+
+export effect function recordClaimSnapshot(body: string, height: number, by: string) {
+  const snapshot: CachedClaims = cachedClaims(body) catch effect () => { throw new DistributorMismatch({ reason: "the claim snapshot is malformed" }) }
+  const claims = try claimSteps((try openProgram()).program, snapshot.claimed, height, by)
+  const evidence: Evidence = { cache: body }
+  return try stepProgram([...claims, { event: { type: "refreshCache", paused: snapshot.paused || snapshot.latestPaused, finalized: true }, by, evidence }])
+}
+
+export effect function refreshDistributionClaims(rpcUrl: string | undefined) {
+  const { program, bound } = try openProgram()
+  if (program.mode === "Off") return { status: "off" } as const
+  if (bound === undefined || program.publication.roots.length === 0) return { status: "unconfigured" } as const
+  const deployment = deploymentOf(bound, rpcUrl)
+  const prior = try first(PriorRow, sql`SELECT body FROM slop_distribution_claim_cache WHERE id = 'program'`)
+  const snapshot = onDistributor(deployment, refreshed(distributionJournal, deployment, bound.tokenDecimals, prior?.body ?? null)) catch effect (error) => {
+    try refreshFailed(sql`slop_distribution_claim_cache`, "slop_distribution_claim_refresh_failed", error)
+    throw error
+  }
+  try recordClaimSnapshot(try encodeClaims(snapshot), Number(snapshot.block.number), "worker")
+  return { status: "refreshed", block: snapshot.block.number, epochs: snapshot.epochs.length } as const
+}
+
+export service DistributionRpc {
+  readonly url: string | undefined
+  readonly enabled: boolean
+}
+
+export function distributionRpc(url: string | undefined, enabled: boolean) {
+  return Layer.succeed(DistributionRpc, { url: url === undefined || url.trim() === "" ? undefined : url.trim(), enabled })
+}
+
+export const distributionPostingJob = {
+  name: "slop-distribution-root-posting",
+  run: () => effect {
+    const { url, enabled } = try DistributionRpc
+    const posted = enabled ? try postDistributionRoot(url) : result("off")
+    try Effect.logInfo("slop_distribution_post_run", posted)
+  },
+} satisfies Job
+
+export const distributionReconcileJob = {
+  name: "slop-distribution-root-reconciliation",
+  run: () => effect {
+    const { url, enabled } = try DistributionRpc
+    const reconciled = enabled ? try reconcileDistribution(url) : result("off")
+    try Effect.logInfo("slop_distribution_reconcile_run", reconciled)
+  },
+} satisfies Job
+
+export const distributionClaimsJob = {
+  name: "slop-distribution-claim-cache",
+  run: () => effect {
+    const { url, enabled } = try DistributionRpc
+    const refreshed = enabled ? try refreshDistributionClaims(url) : { status: "off" } as const
+    try Effect.logInfo("slop_distribution_claim_cache_run", refreshed)
+  },
+} satisfies Job

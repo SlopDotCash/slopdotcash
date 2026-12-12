@@ -112,7 +112,7 @@ function Delivery({ check }: { check: CheckView }) {
 function Decision({ check }: { check: CheckView }) {
   if (check.phase !== "Disputed") return null;
   const decision = check.decision;
-  if (decision === null) return <p>{check.escalated ? "A moderator decides this dispute." : "Slopbot is reading this dispute."}</p>;
+  if (decision === null) return check.escalated ? null : <p>Slopbot is reading this dispute.</p>;
   const outcome = decision.uphold ? "refund the requester" : "pay the checker";
   return (
     <p>

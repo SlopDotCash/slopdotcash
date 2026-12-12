@@ -180,7 +180,9 @@ pure def sometimesFundingUnknown(f: Funding): bool = f.current.phase == B::Unkno
 Only the owner changes the mode, records the binding once (never while
 live), records the independent watcher's evidence (its operator is none of
 the poster, the fee wallet and the distributor owner) and records the
-activation evidence, which needs the binding and a dry run. Off is always reachable and keeps every record. A dry run starts
+activation evidence, which needs the binding, the recorded watcher and a dry
+run, as the [distribution program](../settlement/slopDistribution.md)
+requires of the same shared configuration record. Off is always reachable and keeps every record. A dry run starts
 only in production; staging stays off. Live comes only from a dry run with
 the binding, the watcher and the activation recorded. The release that publishes the
 Worker may select staging only before anything was decided.
@@ -196,7 +198,8 @@ pure def canRecordWatcher(f: Funding, operator: str, by: R::Sender): bool = by =
   and f.mode != R::Live and operator != "" and operator != f.binding.poster and operator != f.binding.feeWallet
   and operator != f.binding.owner
 pure def recordWatcher(f: Funding, operator: str, by: R::Sender): Funding = { ...f, watched: true }
-pure def canRecordActivation(f: Funding, by: R::Sender): bool = by == R::Owner and f.bound and f.mode == R::DryRun and not(f.activated)
+pure def canRecordActivation(f: Funding, by: R::Sender): bool = by == R::Owner and f.bound and f.watched and f.mode == R::DryRun
+  and not(f.activated)
 pure def recordActivation(f: Funding, by: R::Sender): Funding = { ...f, activated: true }
 pure def canSetMode(f: Funding, mode: R::Mode, by: R::Sender): bool = by == R::Owner and mode != f.mode
   and (if (mode == R::DryRun) f.mode == R::Off and f.environment == R::Production

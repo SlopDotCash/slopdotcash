@@ -34,6 +34,18 @@
       "types": "./.vibe/declarations/src/slopDistribution/poster.d.vibe.ts",
       "default": "./src/slopDistribution/poster.vibe"
     },
+    "./slopDistribution/program": {
+      "types": "./.vibe/declarations/src/slopDistribution/program.d.vibe.ts",
+      "default": "./src/slopDistribution/program.vibe"
+    },
+    "./slopDistribution/filings": {
+      "types": "./.vibe/declarations/src/slopDistribution/filings.d.vibe.ts",
+      "default": "./src/slopDistribution/filings.vibe"
+    },
+    "./slopDistribution/posting": {
+      "types": "./.vibe/declarations/src/slopDistribution/posting.d.vibe.ts",
+      "default": "./src/slopDistribution/posting.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"

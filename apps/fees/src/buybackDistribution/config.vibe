@@ -1,13 +1,12 @@
 // spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet"
 import { ConfigInvalid } from "@repo/platform/config"
 import type { Address } from "@repo/platform/chain/evm"
-import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { D1, rows, sql } from "@repo/platform/d1"
-import { type Bound, decodeBinding, decodeWatcher } from "@repo/settlement/slopDistribution/binding"
+import { rows, sql } from "@repo/platform/d1"
+import { type Bound, type DistributionWatcher as Watcher, decodeBinding, decodeWatcher } from "@repo/settlement/slopDistribution/binding"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
+import { appendControlRecords } from "@repo/settlement/slopDistribution/program"
 import { growthCap } from "../../gen/fees__distributionFilings.effect.vibe"
-import type { DistributionSetup } from "@repo/settlement/slopDistribution/trees"
 import { type Event, type Funding, Rejected, apply, initial } from "../../gen/fees__distributionFunding.effect.vibe"
 import type { Environment, Mode } from "../../gen/fees__runtime.ts"
 import type { DistributionSigning } from "../kyber/route.vibe"
@@ -21,7 +20,7 @@ export interface Distribution {
   readonly mode: Mode
   readonly bound: Bound | undefined
   readonly funding: Funding
-  readonly setup: DistributionSetup
+  readonly watcher: Watcher | undefined
 }
 
 const modes = new Map<string, Mode>([["off", "Off"], ["dry_run", "DryRun"], ["live", "Live"]])
@@ -41,7 +40,7 @@ schema ActivationRecord {
 function refusal(event: Event) {
   return match (event.type) {
     when "recordBinding": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_BINDING", issue: "is not a valid distributor binding" });
-    when "recordActivation": new ConfigInvalid({ name: activationVar, issue: "needs the recorded binding in dry run" });
+    when "recordActivation": new ConfigInvalid({ name: activationVar, issue: "needs the recorded binding and the independent watcher in dry run" });
     when "recordWatcher": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_WATCHER_EVIDENCE", issue: "must name an operator other than the poster, the fee wallet and the distributor owner, after the binding" });
     when "selectStaging": new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "staging stays off" });
     default: new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "live needs production, the recorded binding and the owner's recorded activation" });
@@ -75,15 +74,21 @@ export effect function decodeDistribution(vars: FeeVars, environment: Environmen
     funding = try step(funding, { type: "selectStaging" })
   }
   if (mode !== funding.mode) funding = try step(funding, { type: "setMode", mode })
-  return { mode, bound, funding, setup: { mode, environment, bound, activated: funding.activated, watcher } } satisfies Distribution
+  return { mode, bound, funding, watcher } satisfies Distribution
 }
 
 effect function storedEvent(row: ConfigRow) {
   if (row.event === "record_binding") return { type: "recordBinding", binding: try storedBinding(row.value) } satisfies Event
-  if (row.event === "record_watcher") return { type: "recordWatcher", operator: row.value } satisfies Event
+  if (row.event === "record_watcher") return { type: "recordWatcher", operator: try storedOperator(row.value) } satisfies Event
   if (row.event === "record_activation") return { type: "recordActivation" } satisfies Event
   if (row.event === "select_staging") return { type: "selectStaging" } satisfies Event
   return { type: "setMode", mode: try storedMode(row.value) } satisfies Event
+}
+
+effect function storedOperator(text: string) {
+  const watcher = try decodeWatcher(text)
+  if (watcher === undefined) throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_WATCHER_EVIDENCE", issue: "the recorded watcher evidence is empty" })
+  return watcher.operator
 }
 
 effect function storedBinding(text: string) {
@@ -110,7 +115,7 @@ export effect function admitDistribution(vars: FeeVars, environment: Environment
   let state = initial
   let operator = ""
   for (const row of history) {
-    if (row.event === "record_watcher") operator = row.value
+    if (row.event === "record_watcher") operator = try storedOperator(row.value)
     state = try step(state, try storedEvent(row))
   }
   state = try fundingRecord(state)
@@ -121,11 +126,11 @@ export effect function admitDistribution(vars: FeeVars, environment: Environment
     state = try step(state, { type: "recordBinding", binding: bound.binding })
     changes.push({ event: "record_binding", value: (vars.SLOP_DISTRIBUTION_BINDING ?? "").trim() })
   }
-  const watcher = candidate.setup.watcher
+  const watcher = candidate.watcher
   if (state.watched && watcher === undefined) throw kept("SLOP_DISTRIBUTION_WATCHER_EVIDENCE", "watcher evidence")
   if (watcher !== undefined && (!state.watched || watcher.operator !== operator)) {
     state = try step(state, { type: "recordWatcher", operator: watcher.operator })
-    changes.push({ event: "record_watcher", value: watcher.operator })
+    changes.push({ event: "record_watcher", value: (vars.SLOP_DISTRIBUTION_WATCHER_EVIDENCE ?? "").trim() })
   }
   if (candidate.mode === "Off" && state.mode !== "Off") {
     state = try step(state, { type: "setMode", mode: "Off" })
@@ -150,15 +155,8 @@ export effect function admitDistribution(vars: FeeVars, environment: Environment
     state = try step(state, { type: "setMode", mode: candidate.mode })
     changes.push({ event: "set_mode", value: modeText[candidate.mode] })
   }
-  if (changes.length > 0) {
-    const now = try isoAt(try Clock.currentTimeMillis)
-    const total = history.length + changes.length
-    try (try D1).batch([
-      ...changes.map((change, index) => sql`INSERT INTO slop_distribution_config (event, value, recorded_at) SELECT ${change.event}, ${change.value}, ${now} WHERE (SELECT count(*) FROM slop_distribution_config) = ${history.length + index}`),
-      sql`SELECT CASE WHEN (SELECT count(*) FROM slop_distribution_config) = ${total} THEN 1 ELSE json('the distribution configuration changed during this run') END AS recorded`,
-    ])
-  }
-  const distribution: Distribution = { mode: state.mode, bound, funding: state, setup: { ...candidate.setup, activated: state.activated } }
+  try appendControlRecords(changes, history.length)
+  const distribution: Distribution = { mode: state.mode, bound, funding: state, watcher }
   return { distribution, changes: changes.length }
 }
 

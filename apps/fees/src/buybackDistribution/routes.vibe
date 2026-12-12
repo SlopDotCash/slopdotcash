@@ -4,7 +4,6 @@ import { handle, handleRaw } from "@repo/platform/http"
 import { memberView } from "@repo/settlement/slopDistribution/member"
 import { publishedTree, publishedTrees, treeIndexSchema } from "@repo/settlement/slopDistribution/trees"
 import { distributionAccount, distributionTreeFile, distributionTrees, distributionTreesPath } from "../client/distribution.vibe"
-import { storedFilings } from "./store.vibe"
 
 const publicHeaders = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8" }
 
@@ -31,7 +30,7 @@ effect function treesAnswer() {
 
 export const DistributionRoutes = Layer.mergeAll(
   handle(distributionAccount, (input) => effect {
-    const view = try memberView(try storedFilings(), input.actor.githubId)
+    const view = try memberView(input.actor.githubId)
     return { schema: "slop-distribution-account-v1", decimals: slopDecimals, ...view } as const
   }),
   handleRaw(distributionTrees, () => treesAnswer()),

@@ -11,7 +11,7 @@ import { fromAmount } from "../kernels/amounts.ts"
 import { PosterRefused, RootPoster, posterMarker } from "./poster.vibe"
 import { ReferralProgram } from "./config.vibe"
 import { openBook, programSetup } from "./accrual.vibe"
-import { DistributorMismatch, ReferralDeployment, onDistributor, postRootCalldata, readDistributor } from "./distributor.vibe"
+import { type Deployment, DistributorMismatch, ReferralDeployment, onDistributor, postRootCalldata, readDistributor } from "./distributor.vibe"
 import { gasLimitWithMargin, maxFeePerGasFor, reservedWei, withinTransactionCeiling } from "./gas.ts"
 import { buildTree } from "./merkle.ts"
 import { type Session, applyInSession, commit, openLedger, rootIdOf, sessionOf } from "./publication.vibe"
@@ -30,6 +30,27 @@ schema HighestRow {
 
 function result(status: PostStatus, reason?: string) {
   return (reason === undefined ? { status } : { status, reason }) satisfies PostResult
+}
+
+export effect function quoteRootGas(deployment: Deployment, data: Hex, program: "referral" | "distribution") {
+  const rpc = try EvmRpc
+  const simulated = rpc.call({ to: deployment.distributor, data, from: deployment.poster, block: "latest" }) catch effect (error) => match (error) {
+    when RpcRefused: error.message;
+    default: throw error;
+  }
+  if (!simulated.startsWith("0x")) return result("precheck_failed", simulated)
+  const nonce = try rpc.nonce(deployment.poster, "pending")
+  const gas = gasLimitWithMargin(try rpc.estimateGas({ from: deployment.poster, to: deployment.distributor, data, value: 0n }))
+  const latest = try rpc.head("latest")
+  if (latest.baseFeePerGas === undefined) return result("precheck_failed", `the ${program} network reports no EIP-1559 base fee`)
+  const priority = try rpc.maxPriorityFee()
+  const maxFeePerGas = maxFeePerGasFor(latest.baseFeePerGas, priority)
+  const reserved = reservedWei(gas, maxFeePerGas)
+  if (!withinTransactionCeiling(reserved)) {
+    try Effect.logWarning(`${program}_post_gas_budget`, { reservedWei: reserved.toString() })
+    return result("gas_budget", "the transaction exceeds the 0.0002 ETH native fee limit")
+  }
+  return { nonce, gas, maxFeePerGas, priority, reserved }
 }
 
 effect function nextAttempt() {
@@ -56,25 +77,11 @@ effect function signAndSend(session: Session, control: Referral) {
     try Effect.logWarning("referral_post_precheck_failed", { period: filing.period, epoch: chain.epochs.length })
     return result("precheck_failed", "the next filed root does not meet the publication rules against the finalized distributor")
   }
-  const rpc = try EvmRpc
   const total = fromAmount(filing.total)
   const data = try postRootCalldata(chain.epochs.length, merkleRoot as Hex, total)
-  const simulated = rpc.call({ to: deployment.distributor, data, from: deployment.poster, block: "latest" }) catch effect (error) => match (error) {
-    when RpcRefused: error.message;
-    default: throw error;
-  }
-  if (!simulated.startsWith("0x")) return result("precheck_failed", simulated)
-  const nonce = try rpc.nonce(deployment.poster, "pending")
-  const gas = gasLimitWithMargin(try rpc.estimateGas({ from: deployment.poster, to: deployment.distributor, data, value: 0n }))
-  const latest = try rpc.head("latest")
-  if (latest.baseFeePerGas === undefined) return result("precheck_failed", "the referral network reports no EIP-1559 base fee")
-  const priority = try rpc.maxPriorityFee()
-  const maxFeePerGas = maxFeePerGasFor(latest.baseFeePerGas, priority)
-  const reserved = reservedWei(gas, maxFeePerGas)
-  if (!withinTransactionCeiling(reserved)) {
-    try Effect.logWarning("referral_post_gas_budget", { reservedWei: reserved.toString() })
-    return result("gas_budget", "the transaction exceeds the 0.0002 ETH native fee limit")
-  }
+  const quote = try quoteRootGas(deployment, data, "referral")
+  if ("status" in quote) return quote
+  const { nonce, gas, maxFeePerGas, priority, reserved } = quote
   const attempt = try nextAttempt()
   const journal = { type: "journal", control, attempt, gas: Number(reserved), chain: chain.model, signer: deployment.poster } satisfies Event
   const journaled = applyInSession(prepared, journal, "poster") catch effect (error) => match (error) {

@@ -18,7 +18,7 @@ import type { NativeLimits } from "../runtime/config.vibe"
 import { signedIn } from "../sender.auth.vibe"
 import { FeeWallet, type Prepared, SignRefused } from "../wallet/service.vibe"
 import type { Distribution, Party } from "./config.vibe"
-import { storedFilings } from "./store.vibe"
+import { storedFilings } from "@repo/settlement/slopDistribution/filings"
 
 schema DecisionRow {
   readonly root: number
@@ -203,7 +203,7 @@ effect function assess(distribution: Distribution, treasury: bigint, rpcUrl: str
       default: throw error;
     }
     if (chain === undefined) return { tree: undefined, view: undefined, walletBalance, paused, head: head.number, gas: 0 }
-    const tree = try treeToFund(distribution.setup, filings, chain)
+    const tree = try treeToFund(chain)
     const total = tree === undefined ? 0n : fromAmount(tree.total)
     const view: DistributorView = { address: deployment.distributor, codeHash: deployment.codeHash, token: chain.model.token, owner: chain.owner, poster: chain.poster, paused: chain.paused, balance: try amount(chain.balance), claimed: try amount(chain.totalClaimed), finalizedBlock: try small(chain.head.number) }
     return { tree, view, walletBalance, paused, head: chain.head.number, gas: try transferGas(deployment, bound.feeWallet, total - chain.balance - chain.totalClaimed) }

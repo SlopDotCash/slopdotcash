@@ -1,12 +1,12 @@
 // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"
 import { first, sql } from "@repo/platform/d1"
 import type { Filings } from "../../gen/fees__distributionFilings.ts"
-import { type MemberState, initial, memberRow } from "../../gen/settlement__slopDistribution.effect.vibe"
+import { type MemberState, memberRow } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod, isPeriod } from "../kernels/calendar.ts"
+import { openProgram } from "./program.vibe"
 
 schema LatestTree {
-  readonly live: number
   readonly network: "robinhood-mainnet" | "robinhood-testnet"
 }
 
@@ -56,12 +56,14 @@ function rowsFor(filings: Filings, actor: number): ReadonlyArray<MemberFiledRow>
   return found
 }
 
-export effect function memberView(filings: Filings, githubId: string) {
+export effect function memberView(githubId: string) {
   const actor = Number(githubId)
-  const latest = try first(LatestTree, sql`SELECT live, network FROM slop_distribution_trees ORDER BY id DESC LIMIT 1`)
+  const { program } = try openProgram()
+  const filings = program.filings
+  const latest = try first(LatestTree, sql`SELECT network FROM slop_distribution_trees ORDER BY id DESC LIMIT 1`)
   const pinned = try first(PinnedWallet, sql`SELECT wallet FROM slop_distribution_pins WHERE github_id = ${githubId}`)
-  const live = latest?.live === 1
-  const row = memberRow({ ...initial, mode: live ? "Live" : "DryRun", filings }, actor, false)
+  const live = program.mode === "Live"
+  const row = memberRow(program, actor, !program.publication.cacheFresh)
   return {
     state: stateNames[row.state],
     live,

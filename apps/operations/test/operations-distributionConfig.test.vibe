@@ -37,12 +37,29 @@ layer(NodeServices.layer)("SLOP distribution release configuration", (it) => {
     const live = { SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: activation }
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("2"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE: JSON.stringify({ change: "approved", bindingSha256: "e".repeat(64) }), SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
-    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), undefined)
-    const watched = JSON.stringify({ operator: address("5"), heartbeatBlock: 11 })
+    const independent = { operator: address("5"), host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 11 }
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify(independent) })), undefined)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ operator: address("5"), heartbeatBlock: 11 }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ ...independent, host: "SettlementWorker" }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: JSON.stringify({ ...independent, holdsSigningKey: true }) })), `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`)
+    const watched = JSON.stringify(independent)
     const refused = `${production} sets a live SLOP distribution without the recorded binding, the owner's activation evidence and the independent watcher's evidence`
     const withoutAttester = JSON.stringify({ ...bindingFields, attester: undefined })
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_BINDING: withoutAttester, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watched })), refused)
     const posterIsAttester = JSON.stringify({ ...bindingFields, attester: address("2") })
     assert.strictEqual(isolationIssue(withVars(reviewed, production, { ...live, SLOP_DISTRIBUTION_BINDING: posterIsAttester, SLOP_DISTRIBUTION_WATCHER_EVIDENCE: watched })), refused)
+  })
+
+  it.effect(`Only the production referral Worker may hold the distribution poster key, as an optional secret, and no configuration names it in a variable or as an expected secret (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const home = "apps/settlement/wrangler/referralAccrual.production.jsonc"
+    const secrets = (path: string, field: "optionalSecrets" | "expectedSecrets", names: ReadonlyArray<string>) => reviewed.map((entry) => entry.path === path ? { ...entry, file: { ...entry.file, [field]: [...entry.file[field] ?? [], ...names] } } : entry)
+    assert.include(reviewed.find((entry) => entry.path === home)?.file.optionalSecrets ?? [], "SLOP_DISTRIBUTION_POSTER_KEY")
+    assert.strictEqual(isolationIssue(reviewed), undefined)
+    const refusedAt = (path: string) => `${path} names SLOP_DISTRIBUTION_POSTER_KEY outside the referral Worker's optional production secrets`
+    assert.strictEqual(isolationIssue(secrets(production, "optionalSecrets", ["SLOP_DISTRIBUTION_POSTER_KEY"])), refusedAt(production))
+    assert.strictEqual(isolationIssue(secrets(home, "expectedSecrets", ["SLOP_DISTRIBUTION_POSTER_KEY"])), refusedAt(home))
+    assert.strictEqual(isolationIssue(withVars(reviewed, home, { SLOP_DISTRIBUTION_POSTER_KEY: "0x01" })), refusedAt(home))
+    assert.strictEqual(isolationIssue(withVars(reviewed, production, { SLOP_DISTRIBUTION_NOTE: "SLOP_DISTRIBUTION_POSTER_KEY" })), refusedAt(production))
   })
 })
