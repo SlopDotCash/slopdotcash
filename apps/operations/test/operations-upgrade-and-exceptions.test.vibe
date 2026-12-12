@@ -8,7 +8,7 @@ import { passingEvidence } from "../gen/operations__upgradeVerification.effect.v
 import { createLedger, loadLedger, recordEntry } from "../src/qualification/escrow/ledger.vibe"
 import type { Registry } from "../src/qualification/escrow/registry.ts"
 import { exclusiveReportWriter, openUpgradeVerifier, writeExclusiveReport } from "../src/qualification/escrow/upgradeVerification.vibe"
-import { migrationLedger, monotonicPrefixAfter } from "../src/release/publish/migrations.vibe"
+import { grandfatheredPrefixCounts, migrationLedger } from "../src/release/publish/migrations.vibe"
 
 const Services = Layer.mergeAll(NodeServices.layer, webCrypto)
 
@@ -191,17 +191,23 @@ layer(Services, { excludeTestServices: true })((it) => {
     })
   })
 
-  it.effect('Migration ledger accepts the repository ledger and refuses newly appended duplicate numeric prefixes past the shipped baseline (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
+  it.effect('Migration ledger accepts the repository ledger and refuses any appended numeric prefix used more often than its grandfathered count (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', () => effect {
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
     const live = try migrationLedger(repoRoot)
     const tempRoot = try fs.makeTempDirectoryScoped({ prefix: "slop-migration-ledger-" })
     const tempMigrations = files.join(tempRoot, "migrations")
     try fs.copy(files.join(repoRoot, "migrations"), tempMigrations)
-    const dupShippedPrefix = String(monotonicPrefixAfter + 1).padStart(4, "0")
+    const dupShippedPrefix = "0223"
     try fs.writeFileString(files.join(tempMigrations, `${dupShippedPrefix}_duplicate_shipped.sql`), "SELECT 0;\n")
     const shippedDuplicateRejected = try exit(migrationLedger(tempRoot))
     try fs.remove(files.join(tempMigrations, `${dupShippedPrefix}_duplicate_shipped.sql`))
+    try fs.writeFileString(files.join(tempMigrations, "0208_backdated.sql"), "SELECT 0;\n")
+    const grandfatheredThirdRejected = try exit(migrationLedger(tempRoot))
+    try fs.remove(files.join(tempMigrations, "0208_backdated.sql"))
+    try fs.writeFileString(files.join(tempMigrations, "0200_aaa.sql"), "SELECT 0;\n")
+    const backdatedSecondRejected = try exit(migrationLedger(tempRoot))
+    try fs.remove(files.join(tempMigrations, "0200_aaa.sql"))
 
     const nextPrefix = String(Number(live.at(-1)?.slice(0, 4)) + 1).padStart(4, "0")
     try fs.writeFileString(files.join(tempMigrations, `${nextPrefix}_unique_append.sql`), "SELECT 1;\n")
@@ -210,19 +216,25 @@ layer(Services, { excludeTestServices: true })((it) => {
     const duplicateRejected = try exit(migrationLedger(tempRoot))
 
     assert.deepStrictEqual({
-      monotonicPrefixAfter,
+      grandfatheredPrefixCounts: [...grandfatheredPrefixCounts],
       liveCountAtLeast187: live.length >= 187,
       shippedDuplicateRejected: Exit.isFailure(shippedDuplicateRejected),
+      grandfatheredThirdRejected: Exit.isFailure(grandfatheredThirdRejected),
+      backdatedSecondRejected: Exit.isFailure(backdatedSecondRejected),
       oneAppendCount: withOneAppend.length - live.length,
       duplicateRejected: Exit.isFailure(duplicateRejected),
     }, {
-      monotonicPrefixAfter: 222,
+      grandfatheredPrefixCounts: [[208, 2], [210, 2], [222, 2]],
       liveCountAtLeast187: true,
       shippedDuplicateRejected: true,
+      grandfatheredThirdRejected: true,
+      backdatedSecondRejected: true,
       oneAppendCount: 1,
       duplicateRejected: true,
     })
     assert.ok(Exit.isFailure(shippedDuplicateRejected) && String(Cause.squash(shippedDuplicateRejected.cause)).includes(`duplicates numeric prefix ${dupShippedPrefix}`))
+    assert.ok(Exit.isFailure(grandfatheredThirdRejected) && String(Cause.squash(grandfatheredThirdRejected.cause)).includes("duplicates numeric prefix 0208"))
+    assert.ok(Exit.isFailure(backdatedSecondRejected) && String(Cause.squash(backdatedSecondRejected.cause)).includes("duplicates numeric prefix 0200"))
     assert.ok(Exit.isFailure(duplicateRejected) && String(Cause.squash(duplicateRejected.cause)).includes(`duplicates numeric prefix ${nextPrefix}`))
   })
 })

@@ -559,8 +559,8 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
   }
   const lines: string[] = [];
   const appended: string[] = [];
-  const monotonicPrefixAfter = 222;
-  const seenAppendedPrefixes = new Set<number>();
+  const grandfatheredPrefixCounts = new Map([[208, 2], [210, 2], [222, 2]]);
+  const seenAppendedPrefixes = new Map<number, number>();
   for (const [index, name] of names.entries()) {
     const filePath = path.join(migrationsDir, name);
     const stat = fs.statSync(filePath);
@@ -572,10 +572,11 @@ export function verifyPinnedMigrationLedger(rootDir: string): MigrationLedgerRes
         throw new Error(`migrations/${name} is not a valid 0200_* appended migration`);
       }
       const prefix = Number.parseInt(name.slice(0, 4), 10);
-      if (prefix > monotonicPrefixAfter && seenAppendedPrefixes.has(prefix)) {
+      const seen = (seenAppendedPrefixes.get(prefix) ?? 0) + 1;
+      if (seen > (grandfatheredPrefixCounts.get(prefix) ?? 1)) {
         throw new Error(`migrations/${name} reuses appended migration prefix ${String(prefix)}`);
       }
-      seenAppendedPrefixes.add(prefix);
+      seenAppendedPrefixes.set(prefix, seen);
       appended.push(name);
       continue;
     }
