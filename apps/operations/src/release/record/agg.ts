@@ -420,9 +420,9 @@ export function aggregateProject(pInput: unknown) {
   const authority = asRecord(p.authority);
   const links = asRecord(p.links);
   return {
-    id: asString(p.id),
-    name: asString(p.name),
-    status: asString(p.status),
+    id: asString(p.id).trim(),
+    name: asString(p.name).trim(),
+    status: asString(p.status).trim(),
     kind: asNullableString(r.kind),
     capDisplay: asNullableString(r.monthlyCapDisplay),
     chain: asNullableString(r.chain),
