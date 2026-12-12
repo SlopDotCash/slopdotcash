@@ -21,7 +21,7 @@ const posterAbi = parseAbi(["function postRoot(uint256 index, bytes32 root, uint
 const unit = 10n ** 18n
 
 effect function deployment(chain: ReferralChain, codeHash: Hex) {
-  const bound = try decodeBinding(JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster: chain.poster.address.toLowerCase(), feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef" }))
+  const bound = try decodeBinding(JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster: chain.poster.address.toLowerCase(), feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef", attester: "0x000000000000000000000000000000000000a77e" }))
   if (bound === undefined) return try Effect.die(new Error("the binding did not decode"))
   return deploymentOf(bound, chain.chain.url)
 }

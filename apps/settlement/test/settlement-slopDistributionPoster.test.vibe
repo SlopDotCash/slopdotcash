@@ -62,7 +62,7 @@ layer(Started, { timeout: 300_000 })("SLOP distribution root poster", (it) => {
     const bench = try Bench
     const { chain } = bench
     const poster = chain.poster.address.toLowerCase()
-    const bound = try decodeBinding(JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash: chain.codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster, feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef" }))
+    const bound = try decodeBinding(JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash: chain.codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster, feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef", attester: "0x000000000000000000000000000000000000a77e" }))
     const live = { mode: "Live" as const, environment: "Production" as const, bound, activated: true, watcher: { operator: watcher, host: "ScheduledWorkflow" as const, holdsSigningKey: false, heartbeatBlock: 1 } }
     const clock = settableClock(Date.UTC(2027, 0, 5))
     provide d1(bench.db), webCrypto, clock.layer, walletPort, FetchHttpClient.layer {

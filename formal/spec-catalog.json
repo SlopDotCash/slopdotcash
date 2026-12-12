@@ -11964,7 +11964,7 @@
     },
     {
       "path": "spec/fees/distributionFilings.md",
-      "sha256": "5ec3fc21b77c2ad92a25135fb6f040a9caadab2b484d2f5be16770a8b6da2e41",
+      "sha256": "43932e2b1d7164f66939fc543b0b579fc1aa43ac61c59e97a6bdbbadb0ebe72a",
       "module": "fees__distributionFilings",
       "stories": [
         {
@@ -11973,7 +11973,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing",
-          "line": 74
+          "line": 103
         }
       ],
       "rules": [
@@ -11983,17 +11983,22 @@
           "definitions": [
             "Binding",
             "slopToken",
+            "mainnetAttester",
+            "disputeResolverFor",
             "referralDistributorAddress",
             "firstDistributedPeriod",
             "growthCapTokens",
             "postSpacingSeconds",
             "growthCap",
-            "validBinding"
+            "validBinding",
+            "lawPosterApartFromAttesterAndResolver",
+            "separationSample",
+            "candidateValues"
           ]
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / A month is filed once, in period order, only after it closed and its allocations froze, from December 2026",
-          "line": 79,
+          "line": 108,
           "definitions": [
             "FilingKind",
             "Filed",
@@ -12009,7 +12014,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / An erroneous filing is corrected only by an owner's superseding filing with a public reason, never by rewriting it",
-          "line": 128,
+          "line": 157,
           "definitions": [
             "CorrectionRequest",
             "emptyFiled",
@@ -12024,7 +12029,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / Laws of stored filings",
-          "line": 176,
+          "line": 205,
           "definitions": [
             "lawNoFilingBeforeFirstMonth",
             "lawFiledWithinShare",
@@ -12041,7 +12046,8 @@
         "settlement__money",
         "settlement__referrals",
         "fees__buyback",
-        "fees__buybackDistribution"
+        "fees__buybackDistribution",
+        "slopbot__humanChecks"
       ],
       "references": [
         {
@@ -12056,7 +12062,7 @@
     },
     {
       "path": "spec/fees/distributionFunding.md",
-      "sha256": "9dca34ba2e4493cad8f38ed43f27a5168997b4a0709cdd41429dd32147229d26",
+      "sha256": "360dd7ddd641ef12b6a4f3393473e7fb0bdd522510d35a5ddd667b6608c28c2b",
       "module": "fees__distributionFunding",
       "stories": [
         {
@@ -12332,7 +12338,7 @@
     },
     {
       "path": "spec/fees/humanCheckResolutions.md",
-      "sha256": "61d00cdb0c393bc432810c57ccd40af234a388a0f1695c52c38be24c80f57fe3",
+      "sha256": "82d04743b3902758f993a0a7ad7384af4e1aef083af9e33956a1a601399a82f7",
       "module": "fees__humanCheckResolutions",
       "stories": [
         {
@@ -12373,18 +12379,20 @@
         },
         {
           "heading": "Story: Sign only the recorded outcome of a disputed deposit / The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold",
-          "line": 107,
+          "line": 108,
           "definitions": [
             "KeyAddresses",
             "keyApart",
             "lawResolverKeyNeverDoublesAsAnotherKey",
+            "keyedSample",
             "kValues"
           ]
         }
       ],
       "imports": [
         "fees__runtime",
-        "slopbot__humanChecks"
+        "slopbot__humanChecks",
+        "fees__distributionFilings"
       ],
       "references": [
         {
@@ -12396,8 +12404,12 @@
           "line": 36
         },
         {
+          "target": "./distributionFilings.md",
+          "line": 114
+        },
+        {
           "target": "../operations/release.md",
-          "line": 113
+          "line": 124
         }
       ]
     },

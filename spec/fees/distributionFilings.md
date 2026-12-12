@@ -42,7 +42,18 @@ hash taken from the referral instance.
 On Robinhood Chain mainnet the token is SLOP
 (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae`); a Robinhood Chain Testnet
 binding names its test token. The owner and the poster differ, and neither
-is the fee wallet; the poster is not the referral poster. Whether the
+is the fee wallet; the poster is not the referral poster. The poster is
+neither the identity attester nor the published human-check dispute
+resolver, and the owner is not that resolver, because one stolen key must
+never both post distributor roots and attest bindings or settle disputed
+deposits. The binding names the attester; on Robinhood Chain mainnet it is
+the reviewed escrow factories' identity authority
+(`0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70`, the same address on Base,
+Ethereum and Robinhood Chain), and a binding that names no attester is
+refused. The resolver is the one the [human-check
+terms](../slopbot/humanChecks.md) publish, Base mainnet's for a mainnet
+binding and Base Sepolia's for a testnet one; terms that name no resolver
+yet have no resolver key in use. Whether the
 distributor owner is the same owner key as the referral distributor's is
 the owner's custody decision, so the binding does not forbid it. Each post
 grows the root by at most 2,000,000 SLOP over the highest live total, the
@@ -54,9 +65,14 @@ import money as M from "../settlement/money"
 import referrals as RF from "../settlement/referrals"
 import buyback as B from "./buyback"
 import buybackDistribution as BD from "./buybackDistribution"
+import humanChecks as H from "../slopbot/humanChecks"
 type Binding = { distributor: str, network: RF::PostingNetwork, deployBlock: int, codeHash: str, codeHashBlock: int,
-  token: str, tokenUnit: M::Amount, owner: str, poster: str, feeWallet: str, referralPoster: str }
+  token: str, tokenUnit: M::Amount, owner: str, poster: str, feeWallet: str, referralPoster: str, attester: str,
+  disputeResolver: str }
 pure val slopToken = "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae"
+pure val mainnetAttester = "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70"
+pure def disputeResolverFor(network: RF::PostingNetwork): str =
+  if (network == RF::RobinhoodMainnet) H::baseMainnetTerms.resolver else H::baseSepoliaTerms.resolver
 pure val referralDistributorAddress = "0x6A24E993E59cbA950C6F91A964BEF2A5F91227CC"
 pure val firstDistributedPeriod = 202612
 pure val growthCapTokens = RF::referralPoolTokens
@@ -69,6 +85,19 @@ pure def validBinding(b: Binding): bool = b.distributor != "" and b.distributor 
   and M::validAmount(b.tokenUnit) and M::positiveAmount(b.tokenUnit)
   and b.owner != "" and b.poster != "" and b.feeWallet != "" and b.owner != b.poster
   and b.poster != b.feeWallet and b.owner != b.feeWallet and b.poster != b.referralPoster
+  and b.attester != "" and (b.network == RF::RobinhoodMainnet implies b.attester == mainnetAttester)
+  and b.poster != b.attester and b.disputeResolver == disputeResolverFor(b.network)
+  and b.poster != b.disputeResolver and b.owner != b.disputeResolver
+pure def lawPosterApartFromAttesterAndResolver(candidate: Binding): bool =
+  validBinding(candidate) implies (candidate.poster != candidate.attester and candidate.poster != candidate.disputeResolver
+    and candidate.owner != candidate.disputeResolver)
+pure val separationSample: Binding = { distributor: "distributor", network: RF::RobinhoodTestnet, deployBlock: 5,
+  codeHash: "code", codeHashBlock: 5, token: "test-token", tokenUnit: List(10), owner: "owner", poster: "poster",
+  feeWallet: "fees", referralPoster: "referral-poster", attester: "attester", disputeResolver: disputeResolverFor(RF::RobinhoodTestnet) }
+pure val candidateValues = Set(separationSample, { ...separationSample, poster: "attester" }, { ...separationSample, attester: "" },
+  { ...separationSample, disputeResolver: "resolver", poster: "resolver" },
+  { ...separationSample, network: RF::RobinhoodMainnet, token: slopToken, attester: "attester" },
+  { ...separationSample, network: RF::RobinhoodMainnet, token: slopToken, attester: mainnetAttester, poster: mainnetAttester })
 ```
 
 ## Story: File each closed month once and correct it only by a superseding filing

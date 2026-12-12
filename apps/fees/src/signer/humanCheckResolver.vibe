@@ -3,8 +3,10 @@ import { type Address, EvmRpc, type Hex, evmRpc } from "@repo/platform/chain/evm
 import { isoAt } from "@repo/platform/clock"
 import { ConfigInvalid, tierOf } from "@repo/platform/config"
 import { D1, first, rows, sql } from "@repo/platform/d1"
+import { decodeBinding } from "@repo/settlement/slopDistribution/binding"
 import {
   type DepositRecord,
+  type KeyAddresses,
   type PublishedDeposits,
   keyApart,
   type RecordedDecision,
@@ -30,6 +32,8 @@ export interface HumanCheckResolverVars {
   readonly HUMAN_CHECKS_RPC_URL?: string
   readonly HUMAN_CHECK_RESOLVER_KEY?: string
   readonly SUBMISSION_FEE_RESOLVER_KEY?: string
+  readonly SLOP_DISTRIBUTION_BINDING?: string
+  readonly REFERRAL_POSTER_ADDRESS?: string
 }
 
 export error HumanCheckResolverRefused { issue: string }
@@ -48,6 +52,7 @@ schema LocalDeposits {
   readonly contract: string
   readonly resolver: string
   readonly feeWallet: string
+  readonly attester: string
 }
 
 schema DecidedRow {
@@ -94,12 +99,12 @@ export effect function resolverMode(text: string | undefined): Mode!ConfigInvali
 }
 
 effect function localDeposits(text: string | undefined) {
-  if (text === undefined || text.trim() === "") return { chainId: 0, contract: "", resolver: "", feeWallet: "" } satisfies PublishedDeposits
+  if (text === undefined || text.trim() === "") return { chainId: 0, contract: "", resolver: "", feeWallet: "", attester: "" } satisfies PublishedDeposits
   const parsed: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "not JSON" }) })
   const terms = Schema.decodeUnknownEffect(LocalDeposits)(parsed) catch effect () => { throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "does not match its schema" }) }
-  if (![terms.contract, terms.resolver, terms.feeWallet].every((value) => address.test(value)) || !Number.isSafeInteger(terms.chainId) || terms.chainId <= 0)
-    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "needs a positive chain id and lowercase contract, resolver and fee wallet addresses" })
-  return { chainId: terms.chainId, contract: terms.contract, resolver: terms.resolver, feeWallet: terms.feeWallet } satisfies PublishedDeposits
+  if (![terms.contract, terms.resolver, terms.feeWallet, terms.attester].every((value) => address.test(value)) || !Number.isSafeInteger(terms.chainId) || terms.chainId <= 0)
+    throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "needs a positive chain id and lowercase contract, resolver, fee wallet and attester addresses" })
+  return { chainId: terms.chainId, contract: terms.contract, resolver: terms.resolver, feeWallet: terms.feeWallet, attester: terms.attester } satisfies PublishedDeposits
 }
 
 export effect function publishedDeposits(vars: HumanCheckResolverVars) {
@@ -107,17 +112,23 @@ export effect function publishedDeposits(vars: HumanCheckResolverVars) {
   if (tier !== "local" && (vars.HUMAN_CHECKS_TERMS ?? "").trim() !== "")
     throw new ConfigInvalid({ name: "HUMAN_CHECKS_TERMS", issue: "only a local environment names its own terms" })
   const published = tier === "production" ? productionDeposits : tier === "staging" ? stagingDeposits : try localDeposits(vars.HUMAN_CHECKS_TERMS)
-  return { ...published, contract: published.contract.toLowerCase(), resolver: published.resolver.toLowerCase(), feeWallet: published.feeWallet.toLowerCase() } satisfies PublishedDeposits
+  return { ...published, contract: published.contract.toLowerCase(), resolver: published.resolver.toLowerCase(), feeWallet: published.feeWallet.toLowerCase(), attester: published.attester.toLowerCase() } satisfies PublishedDeposits
 }
 
-export function keyAddresses(key: HumanCheckResolverKey, published: PublishedDeposits, submissionSecret: string | undefined) {
+effect function keyAddresses(key: HumanCheckResolverKey, published: PublishedDeposits, vars: HumanCheckResolverVars) {
+  const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
+  const referralPoster = (vars.REFERRAL_POSTER_ADDRESS ?? "").trim().toLowerCase()
+  if (referralPoster !== "" && !address.test(referralPoster)) throw new ConfigInvalid({ name: "REFERRAL_POSTER_ADDRESS", issue: "is not an address" })
   return {
     resolver: key.address.toLowerCase(),
     published: published.resolver,
-    submissionResolver: evmKey(submissionSecret ?? "")?.address.toLowerCase() ?? "",
+    submissionResolver: evmKey(vars.SUBMISSION_FEE_RESOLVER_KEY ?? "")?.address.toLowerCase() ?? "",
     feeWallet: published.feeWallet,
     sharedFeeWallet: sharedFeeWallet.toLowerCase(),
-  }
+    attester: published.attester,
+    distributionPoster: bound?.poster ?? "",
+    referralPoster,
+  } satisfies KeyAddresses
 }
 
 function decisionOf(row: DecidedRow): RecordedDecision {
@@ -255,8 +266,8 @@ export effect function resolutionPass(vars: HumanCheckResolverVars) {
   const secret = (vars.HUMAN_CHECK_RESOLVER_KEY ?? "").trim()
   const key = mode === "Live" && secret !== "" ? humanCheckResolverKey(secret) : undefined
   if (mode === "Live" && key === undefined) throw refused("Live resolution needs a well-formed HUMAN_CHECK_RESOLVER_KEY")
-  if (key !== undefined && !keyApart(keyAddresses(key, published, vars.SUBMISSION_FEE_RESOLVER_KEY)))
-    throw refused("HUMAN_CHECK_RESOLVER_KEY must be the published resolver and apart from the submission-fee resolver and the fee wallets")
+  if (key !== undefined && !keyApart(try keyAddresses(key, published, vars)))
+    throw refused("HUMAN_CHECK_RESOLVER_KEY must be the published resolver and apart from the submission-fee resolver, the fee wallets, the identity attester and the distribution and referral root posters")
   const signs = resolverSigns(mode, published, key !== undefined)
   const chainId = wholeBig(published.chainId)
   if (chainId === undefined) throw refused("The published chain id is out of range")

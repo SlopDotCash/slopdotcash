@@ -43,16 +43,17 @@ the check waits for a person, who may rotate the resolver on the contract.
 ```quint
 import runtime as R from "./runtime"
 import humanChecks as H from "../slopbot/humanChecks"
+import distributionFilings as DF from "./distributionFilings"
 type DepositRecord = NotHeld | HeldOpen | HeldDisputed | HeldSettled
 type RecordedDecision = { depositId: str, chainId: int, contract: str, uphold: bool, byBot: bool, byRule: bool,
   model: str, provider: str, evidenceDigest: str, confidenceHundredths: int, moderator: int }
 type ResolutionIntent = { chainId: int, contract: str, depositId: str, refund: bool }
-type PublishedDeposits = { chainId: int, contract: str, resolver: str, feeWallet: str }
+type PublishedDeposits = { chainId: int, contract: str, resolver: str, feeWallet: str, attester: str }
 pure val botConfidenceHundredths = H::botConfidenceHundredths
-pure def publishedOf(t: H::CheckTerms): PublishedDeposits =
-  { chainId: t.chainId, contract: t.contract, resolver: t.resolver, feeWallet: t.feeWallet }
-pure val productionDeposits: PublishedDeposits = publishedOf(H::baseMainnetTerms)
-pure val stagingDeposits: PublishedDeposits = publishedOf(H::baseSepoliaTerms)
+pure def publishedOf(t: H::CheckTerms, attester: str): PublishedDeposits =
+  { chainId: t.chainId, contract: t.contract, resolver: t.resolver, feeWallet: t.feeWallet, attester: attester }
+pure val productionDeposits: PublishedDeposits = publishedOf(H::baseMainnetTerms, DF::mainnetAttester)
+pure val stagingDeposits: PublishedDeposits = publishedOf(H::baseSepoliaTerms, "")
 type SendHistory = NoSend | SendOpen | SendFinalized | SendFailed
 pure def decisionRecorded(d: RecordedDecision): bool = d.depositId != "" and d.chainId > 0 and d.contract != ""
   and (if (d.byRule) d.byBot and d.uphold and d.model == "" and d.provider == "" and d.evidenceDigest != ""
@@ -85,7 +86,7 @@ pure val modeValues = Set(R::Off, R::DryRun, R::Live)
 pure val keyValues = Set(true, false)
 pure val recordValues = Set(NotHeld, HeldOpen, HeldDisputed, HeldSettled)
 pure val publishedValues = Set({ chainId: 84532, contract: "0x00000000000000000000000000000000000000c1",
-  resolver: "0xr", feeWallet: "0xf" }, { chainId: 8453, contract: "", resolver: "", feeWallet: "" })
+  resolver: "0xr", feeWallet: "0xf", attester: "0xa" }, { chainId: 8453, contract: "", resolver: "", feeWallet: "", attester: "" })
 pure val intentValues = Set(
   { chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", depositId: "0x01", refund: true },
   { chainId: 84532, contract: "0x00000000000000000000000000000000000000c1", depositId: "0x01", refund: false },
@@ -108,22 +109,43 @@ pure val decisionValues = Set(
 
 Before it signs, the Worker derives the key's address and refuses unless it
 equals the resolver the published terms name, and differs from the
-submission-fee resolver key's address in the same Worker and from both the
-published fee wallet and the shared Base fee wallet, compared in lowercase. A release in `live`
+submission-fee resolver key's address in the same Worker, from both the
+published fee wallet and the shared Base fee wallet, from the identity
+attester, from the [distribution root poster](./distributionFilings.md) and
+from the referral root poster, compared in lowercase. The attester is always
+in use: production takes the reviewed escrow factories' identity authority,
+a local environment's terms name it, and staging, whose Base Sepolia
+attester's address is not recorded, refuses to sign until it is. The
+distribution poster comes from the recorded distributor binding and the
+referral poster from the referral program's recorded poster address; a
+Worker given neither has that key not in use, and the distributor binding
+itself refuses a poster equal to the published resolver, so the pair is
+checked wherever the binding is recorded. A release in `live`
 checks the same against the contract (see the [release](../operations/release.md)).
 
 ```quint
-type KeyAddresses = { resolver: str, published: str, submissionResolver: str, feeWallet: str, sharedFeeWallet: str }
+type KeyAddresses = { resolver: str, published: str, submissionResolver: str, feeWallet: str, sharedFeeWallet: str,
+  attester: str, distributionPoster: str, referralPoster: str }
 pure def keyApart(k: KeyAddresses): bool =
   k.resolver != "" and k.resolver == k.published and k.resolver != k.submissionResolver
     and k.resolver != k.feeWallet and k.resolver != k.sharedFeeWallet
+    and k.attester != "" and k.resolver != k.attester and k.resolver != k.distributionPoster
+    and k.resolver != k.referralPoster
 pure def lawResolverKeyNeverDoublesAsAnotherKey(k: KeyAddresses): bool =
   keyApart(k) implies (k.resolver != k.submissionResolver and k.resolver != k.feeWallet
-    and k.resolver != k.sharedFeeWallet and k.resolver == k.published)
+    and k.resolver != k.sharedFeeWallet and k.resolver == k.published and k.resolver != k.attester
+    and k.resolver != k.distributionPoster and k.resolver != k.referralPoster)
+pure val keyedSample: KeyAddresses = { resolver: "0xr", published: "0xr", submissionResolver: "0xs", feeWallet: "0xf",
+  sharedFeeWallet: "0xg", attester: "0xa", distributionPoster: "0xd", referralPoster: "0xp" }
 pure val kValues = Set(
-  { resolver: "0xr", published: "0xr", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
-  { resolver: "0xs", published: "0xs", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
-  { resolver: "0xr", published: "0xp", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
-  { resolver: "0xg", published: "0xg", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" },
-  { resolver: "0xf", published: "0xf", submissionResolver: "0xs", feeWallet: "0xf", sharedFeeWallet: "0xg" })
+  keyedSample,
+  { ...keyedSample, resolver: "0xs", published: "0xs" },
+  { ...keyedSample, published: "0xp" },
+  { ...keyedSample, resolver: "0xg", published: "0xg" },
+  { ...keyedSample, resolver: "0xf", published: "0xf" },
+  { ...keyedSample, resolver: "0xa", published: "0xa" },
+  { ...keyedSample, resolver: "0xd", published: "0xd" },
+  { ...keyedSample, resolver: "0xp", published: "0xp", referralPoster: "0xp" },
+  { ...keyedSample, attester: "" },
+  { ...keyedSample, distributionPoster: "", referralPoster: "" })
 ```

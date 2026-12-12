@@ -1,4 +1,4 @@
-// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/fees/humanCheckResolutions.md, "The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold"
+// spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"; spec/fees/humanCheckResolutions.md, "The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold"; spec/fees/distributionFilings.md, "The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet"
 import { assert, layer } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
 import { type Abi, encodeCall, keccak } from "@repo/platform/chain/evm"
@@ -101,15 +101,22 @@ effect function recorded(bench: Bench, ids: { readonly checkId: string; readonly
   ])
 }
 
+const attester = "0x000000000000000000000000000000000000a77e"
+
 function vars(bench: Bench, mode: string, key?: string, submissionKey?: string): HumanCheckResolverVars {
   return {
     SLOP_ENVIRONMENT: "local",
     HUMAN_CHECKS_MODE: mode,
-    HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver: bench.resolver.toLowerCase(), feeWallet: bench.feeWallet.toLowerCase() }),
+    HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver: bench.resolver.toLowerCase(), feeWallet: bench.feeWallet.toLowerCase(), attester }),
     HUMAN_CHECKS_RPC_URL: bench.chain.url,
     ...(key === undefined ? {} : { HUMAN_CHECK_RESOLVER_KEY: key }),
     ...(submissionKey === undefined ? {} : { SUBMISSION_FEE_RESOLVER_KEY: submissionKey }),
   }
+}
+
+effect function outcomeOf(given: HumanCheckResolverVars) {
+  const outcome = Effect.as(resolutionPass(given), "ran") catch effect (error) => { return error._tag }
+  return outcome
 }
 
 schema SendRow { readonly refund: number; readonly status: string }
@@ -183,6 +190,20 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const doubled = Effect.as(resolutionPass(vars(bench, "live", bench.resolverKey, bench.resolverKey)), "ran") catch effect (error) => { return error._tag }
     const apart = Effect.as(resolutionPass(vars(bench, "dry_run", bench.resolverKey, bench.otherKey)), "ran") catch effect (error) => { return error._tag }
     assert.deepStrictEqual({ notPublished, doubled, apart }, { notPublished: "HumanCheckResolverRefused", doubled: "HumanCheckResolverRefused", apart: "ran" })
+  })
+
+  it.effect("The resolver key is refused when a distributor binding names it as poster, or it is the referral root poster or the identity attester", () => effect {
+    const bench = try Chain
+    const resolver = bench.resolver.toLowerCase()
+    const binding = (poster: string) => JSON.stringify({ distributor: "0x00000000000000000000000000000000000000d1", network: "robinhood-testnet", deployBlock: 5, codeHash: `0x${"e".repeat(64)}`, codeHashBlock: 5, token: "0x00000000000000000000000000000000000000c1", tokenDecimals: 18, owner: "0x00000000000000000000000000000000000000a1", poster, feeWallet: "0x00000000000000000000000000000000000000f1", referralPoster: "0x000000000000000000000000000000000000beef", attester })
+    const live = vars(bench, "live", bench.resolverKey)
+    const distributionPoster = try outcomeOf({ ...live, SLOP_DISTRIBUTION_BINDING: binding(resolver) })
+    const referralPoster = try outcomeOf({ ...live, REFERRAL_POSTER_ADDRESS: resolver })
+    const asAttester = try outcomeOf({ ...live, HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase(), attester: resolver }) })
+    const noAttester = try outcomeOf({ ...live, HUMAN_CHECKS_TERMS: JSON.stringify({ chainId: 31337, contract: bench.deposits.toLowerCase(), resolver, feeWallet: bench.feeWallet.toLowerCase() }) })
+    const apart = try outcomeOf({ ...vars(bench, "dry_run", bench.resolverKey), SLOP_DISTRIBUTION_BINDING: binding("0x00000000000000000000000000000000000000b1"), REFERRAL_POSTER_ADDRESS: "0x000000000000000000000000000000000000beef" })
+    assert.deepStrictEqual({ distributionPoster, referralPoster, asAttester, noAttester, apart },
+      { distributionPoster: "HumanCheckResolverRefused", referralPoster: "HumanCheckResolverRefused", asAttester: "HumanCheckResolverRefused", noAttester: "ConfigInvalid", apart: "ran" })
   })
 
   it.effect("A check the contract no longer holds as disputed is refused and recorded without blocking the next one, and a failed send is never signed again", () => effect {
