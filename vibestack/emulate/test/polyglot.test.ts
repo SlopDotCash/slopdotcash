@@ -224,6 +224,32 @@ describe("emulate/polyglot audit & comment stripping", () => {
     expect(audit.warnings).toHaveLength(4);
   });
 
+  it("audits a Gradle module at its projectDir remap and skips composite builds and commented includes", () => {
+    const root = makeTempDir("vs-emu-gradle-remap-");
+    writeFiles(root, {
+      "settings.gradle.kts": [
+        'pluginManagement { includeBuild("build-logic") }',
+        '// include(":old")',
+        'include(":app", ":core:net")',
+        'project(":app").projectDir = file("apps/android")',
+        'project(":core").projectDir = file("libs/core")',
+        "",
+      ].join("\n"),
+      "apps/android/src/main/kotlin/Net.kt": "import retrofit2.Retrofit\n",
+      "libs/core/net/src/main/kotlin/Http.kt": "import retrofit2.Retrofit\n",
+      "build-logic/src/main/kotlin/Logic.kt": "import retrofit2.Retrofit\n",
+      "old/src/main/kotlin/Old.kt": "import retrofit2.Retrofit\n",
+    });
+
+    const audit = auditExternalServices(root);
+    expect(audit.scannedFiles).toBe(2);
+    expect(audit.httpClients.map((h) => h.service)).toEqual(["retrofit2", "retrofit2"]);
+    expect(audit.warnings.some((w) => w.includes("apps/android/src/main/kotlin/Net.kt"))).toBe(true);
+    expect(audit.warnings.some((w) => w.includes("libs/core/net/src/main/kotlin/Http.kt"))).toBe(true);
+    expect(audit.warnings.some((w) => w.includes("build-logic"))).toBe(false);
+    expect(audit.warnings.some((w) => w.includes("old/src"))).toBe(false);
+  });
+
   it("rejects symlinks escaping project root in computeContractHash", () => {
     const outside = makeTempDir("vs-emu-outside-");
     const secretFile = path.join(outside, "secret.txt");

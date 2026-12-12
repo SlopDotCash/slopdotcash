@@ -287,6 +287,34 @@ describe("qa/stories & qa/cache polyglot discovery and import closures", () => {
     expect(isRunnableTestPath("android/app/src/test/kotlin/AppTest.kt", dirs)).toBe(true);
   });
 
+  it("discovers Gradle modules through projectDir remaps and comma-continued Groovy includes, not composite builds or comments", () => {
+    const root = makeProject({
+      "settings.gradle": [
+        "pluginManagement { includeBuild('build-logic') }",
+        "// include ':old'",
+        "include ':app',",
+        "        ':lib',",
+        "        ':feature'",
+        "project(':app').projectDir = new File(rootDir, 'apps/android')",
+        "",
+      ].join("\n"),
+      "apps/android/src/main/kotlin/App.kt": "class App\n",
+      "app/placeholder.txt": "",
+      "lib/placeholder.txt": "",
+      "feature/placeholder.txt": "",
+      "build-logic/placeholder.txt": "",
+      "old/placeholder.txt": "",
+    });
+
+    const dirs = discoverCodeDirs(root);
+    expect(dirs).toContain("apps/android/");
+    expect(dirs).toContain("lib/");
+    expect(dirs).toContain("feature/");
+    expect(dirs).not.toContain("app/");
+    expect(dirs).not.toContain("build-logic/");
+    expect(dirs).not.toContain("old/");
+  });
+
   it("extracts direct imports across Rust, Python, Solidity (with remappings), Swift, and Kotlin and hashes polyglot locks", () => {
     const root = makeProject({
       "Cargo.toml": '[package]\nname = "my-crate"\nversion = "0.1.0"\n',

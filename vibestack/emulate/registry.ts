@@ -941,20 +941,91 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
-function parseGradleIncludedModules(root: string): string[] {
+/** Blank out `//` and block comments in a Gradle settings script, leaving string literals intact. */
+function stripGradleComments(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i]!;
+    const next = text[i + 1];
+    if (c === '"' || c === "'") {
+      if (text.startsWith(c.repeat(3), i)) {
+        const end = text.indexOf(c.repeat(3), i + 3);
+        const stop = end < 0 ? text.length : end + 3;
+        out += text.slice(i, stop);
+        i = stop;
+        continue;
+      }
+      let j = i + 1;
+      while (j < text.length && text[j] !== c && text[j] !== "\n") {
+        if (text[j] === "\\") j += 1;
+        j += 1;
+      }
+      const stop = Math.min(j + 1, text.length);
+      out += text.slice(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      const end = text.indexOf("\n", i);
+      const stop = end < 0 ? text.length : end;
+      out += " ".repeat(stop - i);
+      i = stop;
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Module directories a Gradle settings script includes, relative to `root`.
+ * Reads Kotlin `include(":app")` and Groovy `include ':app', ':lib'` (including a
+ * comma-continued Groovy list), applies `project(":app").projectDir = file(...)`
+ * remaps (a parent remap moves its nested modules), and ignores `includeBuild`
+ * composite builds, `includeFlat` siblings outside the root, and commented-out
+ * includes. Shared by QA code-dir discovery and the emulator audit.
+ */
+export function readGradleModuleDirs(root: string): string[] {
   const modules: string[] = [];
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const filePath = path.join(root, name);
     if (!fs.existsSync(filePath)) continue;
     try {
-      const text = fs.readFileSync(filePath, "utf8");
-      for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
+      const text = stripGradleComments(fs.readFileSync(filePath, "utf8"));
+      const remaps = new Map<string, string>();
+      const remapRe =
+        /\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*(?:\.\s*projectDir\s*=|\.\s*apply\s*\{[^}]*?\bprojectDir\s*=)\s*(?:file\s*\(\s*["']([^"']+)["']\s*\)|new\s+File\s*\(\s*(?:(?:rootDir|settingsDir)\s*,\s*)?["']([^"']+)["']\s*\))/g;
+      for (const match of text.matchAll(remapRe)) {
+        const mod = match[1]!.trim().replace(/^:+/, "").replaceAll(":", "/");
+        const dir = normalizeRelPosix((match[2] ?? match[3] ?? "").trim());
+        if (mod && dir && !dir.startsWith("/") && !dir.split("/").includes("..")) remaps.set(mod, dir);
+      }
+      const includeRe = /\binclude(?![A-Za-z0-9_])\s*(?:\(([^)]*)\)|((?:[^\r\n]*,[ \t]*\r?\n)*[^\r\n]*))/g;
+      for (const callMatch of text.matchAll(includeRe)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
           const raw = strMatch[1]!.trim().replace(/^:+/, "");
           if (!raw) continue;
-          const rel = normalizeRelPosix(raw.replaceAll(":", "/"));
-          if (rel && !rel.startsWith("..")) modules.push(rel);
+          const mod = raw.replaceAll(":", "/");
+          let dir = remaps.get(mod);
+          if (!dir) {
+            const parts = mod.split("/");
+            for (let k = parts.length - 1; k >= 1 && !dir; k -= 1) {
+              const parent = remaps.get(parts.slice(0, k).join("/"));
+              if (parent) dir = `${parent}/${parts.slice(k).join("/")}`;
+            }
+          }
+          const rel = normalizeRelPosix(dir ?? mod);
+          if (rel && !rel.startsWith("/") && !rel.split("/").includes("..")) modules.push(rel);
         }
       }
     } catch { /* ignore unreadable settings.gradle */ }
@@ -1047,7 +1118,7 @@ function discoverSrcDirs(root: string, ignoreDirs: readonly string[]): string[] 
     } catch { /* ignore */ }
   }
 
-  for (const gradleMod of parseGradleIncludedModules(root)) {
+  for (const gradleMod of readGradleModuleDirs(root)) {
     candidate(`${gradleMod}/src/main`);
   }
 

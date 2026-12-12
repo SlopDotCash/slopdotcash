@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfig } from "../config.ts";
-import { readPnpmWorkspaceDirs } from "../emulate/registry.ts";
+import { readGradleModuleDirs, readPnpmWorkspaceDirs } from "../emulate/registry.ts";
 import { heading, isKind, isStd, readSpecs, specFiles, type Rule, type Spec } from "../parse.ts";
 import { citations, codeDirOf, codeDirs, isTestFile, owner, parseTomlStringArray, UNREAD, workspacePackages, type Citation } from "../util.ts";
 
@@ -139,25 +139,6 @@ function expandDirGlob(root: string, pattern: string): string[] {
   return out;
 }
 
-function parseGradleModules(root: string): string[] {
-  const modules: string[] = [];
-  for (const name of ["settings.gradle.kts", "settings.gradle"]) {
-    const file = path.join(root, name);
-    if (!fs.existsSync(file)) continue;
-    try {
-      const text = fs.readFileSync(file, "utf8");
-      for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
-        const argList = callMatch[1] ?? callMatch[2] ?? "";
-        for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
-          const raw = strMatch[1]!.trim().replace(/^:+/, "").replaceAll(":", "/");
-          if (raw && !raw.startsWith("..")) modules.push(raw);
-        }
-      }
-    } catch { /* ignore */ }
-  }
-  return modules;
-}
-
 /** Collect root + spec-owner directories + workspace & polyglot project dirs inside `root` without their own spec tree. */
 export function discoverCodeDirs(root: string): string[] {
   const resolvedRoot = fs.realpathSync(path.resolve(root));
@@ -218,7 +199,7 @@ export function discoverCodeDirs(root: string): string[] {
     } catch { /* ignore */ }
   }
 
-  for (const mod of parseGradleModules(resolvedRoot)) {
+  for (const mod of readGradleModuleDirs(resolvedRoot)) {
     tryAdd(mod);
   }
 
