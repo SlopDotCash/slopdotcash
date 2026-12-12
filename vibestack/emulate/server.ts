@@ -541,6 +541,29 @@ function buildWsClosePayload(code?: number, reason?: string): Buffer {
   return out;
 }
 
+
+function decodeWsText(payload: Buffer): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(payload);
+  } catch {
+    return undefined;
+  }
+}
+
+// RFC 6455: a close body is empty or a two-byte code plus a UTF-8 reason, and the code is
+// one that may appear on the wire (not 999, 1005, 1006, 1015, or a reserved range).
+// Echoing an invalid code back would put the same protocol error on our side of the wire.
+function parseWsClose(payload: Buffer): { code: number; reason: string } {
+  if (payload.byteLength === 1) return { code: 1002, reason: "invalid_close_payload" };
+  const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
+  const wireCode = (closeCode >= 1000 && closeCode <= 1014 && closeCode !== 1004 && closeCode !== 1005 && closeCode !== 1006)
+    || (closeCode >= 3000 && closeCode <= 4999);
+  if (payload.byteLength >= 2 && !wireCode) return { code: 1002, reason: "invalid_close_code" };
+  const closeReason = payload.byteLength > 2 ? decodeWsText(payload.subarray(2)) : "";
+  if (closeReason === undefined) return { code: 1007, reason: "invalid_close_reason" };
+  return { code: closeCode === 1005 ? 1000 : closeCode, reason: closeReason };
+}
+
 /** Complete an RFC 6455 WebSocket server handshake and attach a zero-dep frame codec (FIN, continuation, ping/pong, close, caps). */
 export function acceptWebSocket(
   req: IncomingMessage,
@@ -660,15 +683,6 @@ export function acceptWebSocket(
     }
   };
 
-  const decodeWsText = (payload: Buffer): string | undefined => {
-    try {
-      return new TextDecoder("utf-8", { fatal: true }).decode(payload);
-    } catch {
-      failClose(1007, "invalid_utf8");
-      return undefined;
-    }
-  };
-
   const processData = (chunk: Buffer): void => {
     if (!open || chunk.byteLength === 0) return;
     if (pending.byteLength + chunk.byteLength > maxBufferBytes) {
@@ -739,30 +753,8 @@ export function acceptWebSocket(
       pending = frameEnd === pending.byteLength ? Buffer.alloc(0) : pending.subarray(frameEnd);
 
       if (opcode === 0x8) {
-        // RFC 6455: a close body is empty or a two-byte code plus a UTF-8 reason, and the code is
-        // one that may appear on the wire (not 999, 1005, 1006, 1015, or a reserved range).
-        // Echoing an invalid code back would put the same protocol error on our side of the wire.
-        if (payload.byteLength === 1) {
-          failClose(1002, "invalid_close_payload");
-          return;
-        }
-        const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
-        const wireCode = (closeCode >= 1000 && closeCode <= 1014 && closeCode !== 1004 && closeCode !== 1005 && closeCode !== 1006)
-          || (closeCode >= 3000 && closeCode <= 4999);
-        if (payload.byteLength >= 2 && !wireCode) {
-          failClose(1002, "invalid_close_code");
-          return;
-        }
-        let closeReason = "";
-        if (payload.byteLength > 2) {
-          try {
-            closeReason = new TextDecoder("utf-8", { fatal: true }).decode(payload.subarray(2));
-          } catch {
-            failClose(1007, "invalid_close_reason");
-            return;
-          }
-        }
-        failClose(closeCode === 1005 ? 1000 : closeCode, closeReason);
+        const close = parseWsClose(payload);
+        failClose(close.code, close.reason);
         return;
       }
       if (opcode === 0x9) {
@@ -780,7 +772,7 @@ export function acceptWebSocket(
         if (fin) {
           if (opcode === 0x1) {
             const text = decodeWsText(payload);
-            if (text === undefined) return;
+            if (text === undefined) { failClose(1007, "invalid_utf8"); return; }
             dispatchCallback(options?.onText?.(text, handle));
           } else dispatchCallback(options?.onBinary?.(payload, handle));
         } else {
@@ -813,7 +805,7 @@ export function acceptWebSocket(
           fragmentBytes = 0;
           if (resolvedOpcode === 0x1) {
             const text = decodeWsText(full);
-            if (text === undefined) return;
+            if (text === undefined) { failClose(1007, "invalid_utf8"); return; }
             dispatchCallback(options?.onText?.(text, handle));
           } else dispatchCallback(options?.onBinary?.(full, handle));
         }
