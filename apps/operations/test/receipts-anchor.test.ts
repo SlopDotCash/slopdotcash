@@ -83,6 +83,11 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
 }
 
 describe("receipt anchors", () => {
+  it(`drops payments whose network is only an Object.prototype key (${citation})`, () => {
+    const items = build([{ ...payment("a", assets.stable, 1), network: "constructor" }], [], assets.reward);
+    expect(items).toEqual([]);
+  });
+
   it(`keeps every receipt anchor unique when the project, network and symbol fallbacks are all taken (${citation})`, () => {
     const payments = [
       payment("a", assets.stable, 1),
