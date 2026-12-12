@@ -658,3 +658,40 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard failure flag (run265)", () => {
+  it("clears the failure flag after a clean empty hot update", async () => {
+    const dir = makeTempDir("vibestack-vite-failed-flag-");
+    const entry = path.join(dir, "entry.vibe");
+    const helper = path.join(dir, "helper.ts");
+    fs.writeFileSync(entry, "export const e = 1;\n");
+    fs.writeFileSync(helper, "export const h = 1;\n");
+    fs.writeFileSync(path.join(dir, "unrelated.ts"), "export const u = 1;\n");
+    const entryMod = { file: entry, id: entry, importers: [] as unknown[] };
+    const helperMod = { file: helper, id: helper, importers: [entryMod] };
+    const graph = { idToModuleMap: new Map([[entry, entryMod]]) };
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => { throw new Error("compile failed"); },
+      hotUpdate: () => [],
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({ environments: { client: { moduleGraph: graph } } });
+    const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
+    await expect(load.call({}, entry)).rejects.toThrow("compile failed");
+    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    await hotUpdate.call(
+      { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } },
+      { file: helper, modules: [helperMod], server: { ws: { send: () => undefined } } },
+    );
+    const watch = vibePlugin.watchChange as (id: string, change: { event: string }) => void;
+    watch(path.join(dir, "unrelated.ts"), { event: "update" });
+    expect(seen).toEqual([]);
+  });
+});
