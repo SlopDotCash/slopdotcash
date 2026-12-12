@@ -5,7 +5,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, initialOf, Meter, Pagination, ProjectCard, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +126,22 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("keeps Meter segments finite when a count is not", () => {
+  const host = show(
+    <Meter
+      label="Parts"
+      segments={[
+        { label: "a", value: Number.POSITIVE_INFINITY, tone: "Emphasis" },
+        { label: "b", value: 2, tone: "Notice" },
+        { label: "c", value: Number.NaN, tone: "Positive" },
+        { label: "d", value: -1, tone: "Caution" },
+      ]}
+    />,
+  );
+  const bars = [...host.querySelectorAll("figure > div > div")];
+  expect(bars).toHaveLength(1);
+  expect((bars[0] as HTMLElement).style.flexGrow).toBe("2");
+  expect([...host.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["a0", "b2", "c0", "d0"]);
 });
