@@ -277,6 +277,45 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
   return found;
 }
 
+/** The package an override key pins: the last `>` segment, without its version selector (`tailwindcss@^4`, `@scope/parent>tailwindcss`). */
+function overrideTarget(key: string): string {
+  const segment = key.split(">").pop()!.trim();
+  return segment.startsWith("@") ? /^@[^/]+\/[^@]+/.exec(segment)?.[0] ?? segment : segment.split("@")[0]!;
+}
+
+/** The overrides pnpm-workspace.yaml declares, in block or flow form: each key pins a package wherever it is depended on. */
+function workspaceOverrides(workspace: string): Array<[string, string]> {
+  const found: Array<[string, string]> = [];
+  let inBlock = false, flow: string | undefined;
+  const entry = (text: string) => {
+    const match = /^\s*(?:"([^"]+)"|'([^']+)'|([^:\s][^:]*?))\s*:\s*(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/.exec(text);
+    if (match) found.push([match[1] ?? match[2] ?? match[3]!, match[4] ?? match[5] ?? match[6]!]);
+  };
+  for (const raw of workspace.split(/\r?\n/)) {
+    const line = raw.replace(/\s+#.*$/, "");
+    if (flow !== undefined) {
+      flow += line;
+      if (!line.includes("}")) continue;
+      for (const part of flow.slice(0, flow.indexOf("}")).split(",")) if (part.trim()) entry(part);
+      flow = undefined;
+      continue;
+    }
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    if (indent === 0) {
+      inBlock = line.startsWith("overrides:");
+      const rest = inBlock ? line.slice("overrides:".length).trim() : "";
+      if (rest.startsWith("{")) {
+        if (rest.includes("}")) { for (const part of rest.slice(1, rest.indexOf("}")).split(",")) if (part.trim()) entry(part); }
+        else flow = rest.slice(1);
+      }
+      continue;
+    }
+    if (inBlock) entry(line);
+  }
+  return found;
+}
+
 /** The highest major version a dependency range allows; undefined when it is not a plain semver range or has no upper bound. */
 export function highestMajor(range: string): number | undefined {
   const spec = range.replace(/^npm:(?:@[^/]+\/)?[^@]+@/, "");
@@ -299,22 +338,34 @@ export function highestMajor(range: string): number | undefined {
 export function stackProblems(root: string): string[] {
   const workspace = fs.existsSync(path.join(root, "pnpm-workspace.yaml")) ? fs.readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8") : "";
   const catalog = catalogs(workspace);
+  const overrideProblem = (where: string, key: string, range: string): string[] => {
+    const name = overrideTarget(key);
+    if (!(name in MAJORS)) return [];
+    const named = /^catalog:(.*)$/.exec(range)?.[1];
+    const version = named === undefined ? range : catalog.get(named === "default" ? "" : named)?.get(name);
+    const major = version === undefined ? undefined : highestMajor(version);
+    return major !== undefined && major < MAJORS[name]! ? [`${where} overrides ${name} ${version}: the stack uses version ${MAJORS[name]}`] : [];
+  };
   const manifests = ["package.json", ...workspaceMemberDirs(root).map((dir) => path.join(dir, "package.json"))];
-  return [...new Set(manifests.filter((file) => fs.existsSync(path.join(root, file))).flatMap((file) => {
-    let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; scripts?: Record<string, string> };
-    try { manifest = JSON.parse(fs.readFileSync(path.join(root, file), "utf8")) as typeof manifest; } catch { return []; }
-    const dependencies = [...Object.entries(manifest.dependencies ?? {}), ...Object.entries(manifest.devDependencies ?? {})];
-    return [
-      ...[...new Set(dependencies.map(([name]) => name))].flatMap((name) => REPLACED.filter((part) => part.name.test(name)).map(({ by }) => `${file} depends on ${name}: ${by}`)),
-      ...dependencies.flatMap(([name, range]) => {
-        const named = /^catalog:(.*)$/.exec(range)?.[1];
-        const version = named === undefined ? range : catalog.get(named === "default" ? "" : named)?.get(name);
-        const major = version === undefined ? undefined : highestMajor(version);
-        return name in MAJORS && major !== undefined && major < MAJORS[name]! ? [`${file} depends on ${name} ${version}: the stack uses version ${MAJORS[name]}`] : [];
-      }),
-      ...Object.entries(manifest.scripts ?? {}).filter(([, script]) => /\bwrangler\s+(?:deploy|publish)\b|\bterraform\s/.test(script)).map(([name]) => `${file} script ${name} deploys without Alchemy`),
-    ];
-  }))];
+  return [...new Set([
+    ...workspaceOverrides(workspace).flatMap(([key, range]) => overrideProblem("pnpm-workspace.yaml", key, range)),
+    ...manifests.filter((file) => fs.existsSync(path.join(root, file))).flatMap((file) => {
+      let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; pnpm?: { overrides?: Record<string, string> }; scripts?: Record<string, string> };
+      try { manifest = JSON.parse(fs.readFileSync(path.join(root, file), "utf8")) as typeof manifest; } catch { return []; }
+      const dependencies = [...Object.entries(manifest.dependencies ?? {}), ...Object.entries(manifest.devDependencies ?? {}), ...Object.entries(manifest.optionalDependencies ?? {})];
+      return [
+        ...[...new Set(dependencies.map(([name]) => name))].flatMap((name) => REPLACED.filter((part) => part.name.test(name)).map(({ by }) => `${file} depends on ${name}: ${by}`)),
+        ...dependencies.flatMap(([name, range]) => {
+          const named = /^catalog:(.*)$/.exec(range)?.[1];
+          const version = named === undefined ? range : catalog.get(named === "default" ? "" : named)?.get(name);
+          const major = version === undefined ? undefined : highestMajor(version);
+          return name in MAJORS && major !== undefined && major < MAJORS[name]! ? [`${file} depends on ${name} ${version}: the stack uses version ${MAJORS[name]}`] : [];
+        }),
+        ...(file === "package.json" ? Object.entries(manifest.pnpm?.overrides ?? {}).flatMap(([key, range]) => overrideProblem(file, key, range)) : []),
+        ...Object.entries(manifest.scripts ?? {}).filter(([, script]) => /\bwrangler\s+(?:deploy|publish)\b|\bterraform\s/.test(script)).map(([name]) => `${file} script ${name} deploys without Alchemy`),
+      ];
+    }),
+  ])];
 }
 
 /** Whether the project builds on the whole stack: `vibelang` mode, where a `typescript` or `specs-only` project brings its own runner and tools. */
