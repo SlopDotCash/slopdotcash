@@ -20,7 +20,15 @@ export function referencedPath(reference: string): string {
     .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
     .replace(/#L\d+(?:-L?\d+)?$/u, "")
     .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
-  return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
+  const rooted = path.startsWith("/slop-scan/");
+  const relative = rooted ? path : path.replace(/^(?:\.\/|\/)+/u, "");
+  const segments: string[] = [];
+  for (const segment of relative.replaceAll("\\", "/").split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === ".." && segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `${rooted ? "/" : ""}${segments.join("/")}`;
 }
 
 function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
