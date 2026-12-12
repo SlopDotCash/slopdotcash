@@ -29,7 +29,7 @@ import { refreshDeployment } from "../vault/refresh.vibe"
 import { type RegistryPart, type SaveDetails, type VaultSession, identityOf, modelNetwork, openSession, registrationOf } from "../vault/store.vibe"
 import { PaymentNetworks } from "./networks.vibe"
 import { registryProjectDigest } from "./ownerInstructions.ts"
-import { reviewedDeployment, verifiedDeployment } from "./solanaDeployment.vibe"
+import { reviewedDeployment, verifiedDeployment, verifiedProgram } from "./solanaDeployment.vibe"
 import { WalletActionRefused, checkWalletTransaction, prepareWalletTransaction, walletMessage } from "./solanaWallet.vibe"
 
 export service CreationSources {
@@ -215,8 +215,14 @@ effect function templates(scope: PolicyScope, chain: string | undefined) {
   return (inventory?.deployments ?? []).filter((deployment) => deployment.chain === chain)
 }
 
-function factoryRecord(factory: ReviewedFactory): Fields {
+// spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault"
+function automaticFirst(candidates: Candidate[]) {
+  return candidates.sort((left, right) => Number(right.record.walletAuthorization === "automatic-v1") - Number(left.record.walletAuthorization === "automatic-v1"))
+}
+
+function factoryRecord(factory: ReviewedFactory, scope: PolicyScope): Fields {
   return {
+    ...(scope === "ordinary" && factory.walletAuthorization === "automatic-v1" ? { walletAuthorization: factory.walletAuthorization, bindingConsentNonceLimit: 1 } : {}),
     network: factory.network, sourceCommit: factory.sourceCommit, codeSha256: factory.codeSha256, bindingDelaySeconds: factory.bindingDelaySeconds.toString(),
     identityAuthority: factory.identityAuthority, feeRecipient: factory.feeRecipient, factory: factory.factory, factoryCodeSha256: factory.factoryCodeSha256,
     registrar: factory.registrar, evmUpgrade: { ...factory.upgrade },
@@ -224,28 +230,22 @@ function factoryRecord(factory: ReviewedFactory): Fields {
 }
 
 function templateFactory(deployment: EvmDeployment): Fields | undefined {
-  if (deployment.evmUpgrade === undefined) return undefined
+  if (deployment.kind === "prize" || deployment.evmUpgrade === undefined) return undefined
   const { history: _history, ...review } = deployment.evmUpgrade
   return {
+    ...(deployment.scope === "ordinary" && deployment.walletAuthorization === "automatic-v1" ? { walletAuthorization: deployment.walletAuthorization, bindingConsentNonceLimit: 1 } : {}),
     network: deployment.network, sourceCommit: deployment.sourceCommit, codeSha256: deployment.codeSha256, bindingDelaySeconds: deployment.bindingDelaySeconds,
     identityAuthority: deployment.identityAuthority, feeRecipient: deployment.feeRecipient, factory: deployment.factory, factoryCodeSha256: deployment.factoryCodeSha256,
     registrar: deployment.registrar, evmUpgrade: review,
   }
 }
 
-function programRecord(program: ReviewedSolanaProgram): Fields {
+export function programRecord(program: ReviewedSolanaProgram | SolanaDeployment, scope: PolicyScope): Fields {
   return {
+    ...(scope === "ordinary" && program.walletAuthorization === "automatic-v1" ? { walletAuthorization: program.walletAuthorization } : {}),
     network: program.network, sourceCommit: program.sourceCommit, programId: program.programId, networkDomain: program.networkDomain, codeSha256: program.codeSha256,
     upgradeAuthority: program.upgradeAuthority, identityAuthority: program.identityAuthority, feeRecipient: program.feeRecipient, rotationAuthority: program.rotationAuthority,
     bindingDelaySeconds: program.bindingDelaySeconds.toString(), rotationDelaySeconds: program.rotationDelaySeconds.toString(),
-  }
-}
-
-function templateProgram(deployment: SolanaDeployment): Fields {
-  return {
-    network: deployment.network, sourceCommit: deployment.sourceCommit, programId: deployment.programId, networkDomain: deployment.networkDomain, codeSha256: deployment.codeSha256,
-    upgradeAuthority: deployment.upgradeAuthority, identityAuthority: deployment.identityAuthority, feeRecipient: deployment.feeRecipient, rotationAuthority: deployment.rotationAuthority,
-    bindingDelaySeconds: deployment.bindingDelaySeconds, rotationDelaySeconds: deployment.rotationDelaySeconds,
   }
 }
 
@@ -254,12 +254,12 @@ effect function factoryCandidates(terms: Terms, scope: PolicyScope) {
   const chain = chainOf(terms, scope)
   const reviewed: Candidate[] = (try CreationSources).factories
     .filter((factory) => served.includes(factory.network) && NETWORKS[factory.network].chain === chain)
-    .map((factory) => ({ record: factoryRecord(factory), network: factory.network }))
+    .map((factory) => ({ record: factoryRecord(factory, scope), network: factory.network }))
   for (const deployment of try templates(scope, chain)) {
     const record = deployment.family === "evm" ? templateFactory(deployment) : undefined
     if (record !== undefined) reviewed.push({ record, network: deployment.network })
   }
-  return reviewed
+  return automaticFirst(reviewed)
 }
 
 effect function programCandidates(terms: Terms, scope: PolicyScope) {
@@ -267,9 +267,9 @@ effect function programCandidates(terms: Terms, scope: PolicyScope) {
   const chain = chainOf(terms, scope)
   const reviewed: Candidate[] = (try CreationSources).programs
     .filter((program) => served.includes(program.network) && NETWORKS[program.network].chain === chain)
-    .map((program) => ({ record: programRecord(program), network: program.network }))
-  for (const deployment of try templates(scope, chain)) if (deployment.family === "solana") reviewed.push({ record: templateProgram(deployment), network: deployment.network })
-  return reviewed
+    .map((program) => ({ record: programRecord(program, scope), network: program.network }))
+  for (const deployment of try templates(scope, chain)) if (deployment.family === "solana") reviewed.push({ record: programRecord(deployment, scope), network: deployment.network })
+  return automaticFirst(reviewed)
 }
 
 export effect function setupNetworks(project: VaultProject, scope: PolicyScope) {
@@ -610,9 +610,10 @@ function solanaGenesis(network: NetworkKey): string {
   return facts.family === "solana" ? facts.genesisHash : ""
 }
 
-effect function solanaReviewed(projectId: string, input: VaultSetupInput, creator: Creator, record: Fields) {
+export effect function solanaReviewed(projectId: string, input: VaultSetupInput, creator: Creator, record: Fields) {
   const resolved = try solanaPrepared(projectId, input, creator, record)
   const existing = try (try SolanaRpc).account(resolved.plan.project, "finalized")
+  if (existing === undefined) try verifiedProgram(resolved.candidate)
   const verifiedExisting = existing === undefined ? undefined : verifiedDeployment(resolved.candidate) catch effect (error) => {
     if (error._tag === "DeploymentUnverified") throw new WalletActionRefused({ message: "An account already exists at this project address and does not match this creation request." })
     throw error

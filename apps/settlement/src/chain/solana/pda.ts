@@ -85,6 +85,12 @@ export function bindingAddress(program: Address, project: Address, actor: U64): 
   return derive([utf8("wallet"), keyBytes(project), u64le(actor)], program);
 }
 
+// spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
+/** @throws {never} */
+export function walletProofAddress(program: Address, project: Address, actor: U64, claim: Digest): Address {
+  return derive([utf8("wallet-proof"), keyBytes(project), u64le(actor), digestBytes(claim)], program);
+}
+
 /** @throws {never} */
 export function vetoAddress(program: Address, project: Address, actor: U64, version: U64): Address {
   return derive([utf8("veto"), keyBytes(project), u64le(actor), u64le(version)], program);

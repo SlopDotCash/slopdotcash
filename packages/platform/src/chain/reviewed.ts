@@ -18,6 +18,7 @@ export interface ImplementationReview {
 
 export interface ReviewedFactory {
   readonly network: ReviewedEvmNetwork;
+  readonly walletAuthorization?: "automatic-v1";
   readonly sourceCommit: string;
   readonly codeSha256: string;
   readonly bindingDelaySeconds: bigint;
@@ -46,6 +47,7 @@ export interface ReviewedPrizeFactory {
 
 export interface ReviewedSolanaProgram {
   readonly network: ReviewedSolanaNetwork;
+  readonly walletAuthorization?: "automatic-v1";
   readonly sourceCommit: string;
   readonly programId: string;
   readonly codeSha256: string;

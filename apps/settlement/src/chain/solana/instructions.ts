@@ -4,7 +4,7 @@ import { type Address, type Decoded, type FetchedTransaction, ASSOCIATED_TOKEN_P
 import { type Period, isPeriod } from "../../kernels/calendar.ts";
 import { type AllocationNode, encodeProof } from "./allocationRoot.ts";
 import { type Digest, type I64, type U64, concat, digestBytes, digestOf, hex, i64le, isZeroDigest, readI64, readU32, readU64, sameBytes, u32le, u64, u64le, utf8 } from "./bytes.ts";
-import { type TokenProgram, awardAddress, awardId, bindingAddress, keyBytes, monthAddress, monthPledgeAddress, monthlySourceAddress, originAddress, settledAddress, tokenAccountAddress, vaultAddress, vetoAddress } from "./pda.ts";
+import { type TokenProgram, awardAddress, awardId, bindingAddress, keyBytes, monthAddress, monthPledgeAddress, monthlySourceAddress, originAddress, settledAddress, tokenAccountAddress, vaultAddress, vetoAddress, walletProofAddress } from "./pda.ts";
 import { type AccountMeta, type Instruction, type ResolvedInstruction, resolveInstruction, resolvedKeys } from "./transactions.ts";
 
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
@@ -218,6 +218,15 @@ export function expirePledgeInstruction(input: { readonly program: Address; read
   });
 }
 
+// spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
+export interface WalletAuthorization {
+  readonly claimId: string;
+  readonly nonce: string;
+  readonly challengeExpiresAt: string;
+  readonly message: Uint8Array;
+  readonly signature: Uint8Array;
+}
+
 export interface WalletBindingTerms {
   readonly program: Address;
   readonly project: Address;
@@ -229,24 +238,40 @@ export interface WalletBindingTerms {
   readonly expectedVersion: U64;
   readonly claimDigest: Digest;
   readonly expiresAt: I64;
+  readonly authorization?: WalletAuthorization;
+}
+
+const walletUuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
+const challengeTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
+
+function borshString(value: string): Uint8Array {
+  const bytes = utf8(value);
+  return concat(u32le(bytes.length), bytes);
 }
 
 /** @throws {never} */
 export function bindWallet(terms: WalletBindingTerms): Built<Instruction> {
-  const { program, project, destination } = terms;
+  const { program, project, destination, authorization } = terms;
   if (terms.actor === 0n || isZeroDigest(terms.claimDigest) || destination === terms.identityAuthority || destination === project || destination === vaultAddress(program, project))
+    return refused("invalidIdentity");
+  if (authorization && (!walletUuid.test(authorization.claimId) || !walletUuid.test(authorization.nonce) || !challengeTimestamp.test(authorization.challengeExpiresAt)))
     return refused("invalidIdentity");
   return built({
     program,
     accounts: [
       meta(terms.payer, true, true),
       meta(terms.identityAuthority, false, true),
-      meta(destination, false, true),
+      meta(destination, false, authorization === undefined),
       meta(project, false),
       meta(bindingAddress(program, project, terms.actor), true),
+      ...(authorization ? [meta(walletProofAddress(program, project, terms.actor, terms.claimDigest), true), meta(INSTRUCTIONS_SYSVAR, false)] : []),
       meta(SYSTEM_PROGRAM, false),
     ],
-    data: anchorData("bind_wallet", u64le(terms.actor), digestBytes(terms.network), u64le(terms.expectedVersion), digestBytes(terms.claimDigest), i64le(terms.expiresAt)),
+    data: anchorData(
+      authorization ? "bind_authorized_wallet" : "bind_wallet",
+      u64le(terms.actor), digestBytes(terms.network), u64le(terms.expectedVersion), digestBytes(terms.claimDigest), i64le(terms.expiresAt),
+      ...(authorization ? [authorization.claimId, authorization.nonce, authorization.challengeExpiresAt].map(borshString) : []),
+    ),
   });
 }
 
@@ -269,8 +294,8 @@ export function withComputeBudget(instructions: ReadonlyArray<Instruction>): Rea
 }
 
 /** @throws {never} */
-export function bindingInstructions(bind: Instruction): ReadonlyArray<Instruction> {
-  return withComputeBudget([bind]);
+export function bindingInstructions(bind: Instruction, proof?: Instruction): ReadonlyArray<Instruction> {
+  return withComputeBudget(proof ? [proof, bind] : [bind]);
 }
 
 /** @throws {never} */
@@ -318,7 +343,7 @@ export type EscrowCall =
   | ({ readonly name: "commit_monthly_award"; readonly awardId: Digest } & DecodedLeaf)
   | ({ readonly name: "release_monthly_award" } & DecodedLeaf)
   | { readonly name: "release_monthly_reserve"; readonly period: number; readonly unsettled: U64; readonly released: U64 }
-  | { readonly name: "bind_wallet"; readonly actor: U64; readonly network: Digest; readonly expectedVersion: U64; readonly claimDigest: Digest; readonly expiresAt: I64 };
+  | { readonly name: "bind_wallet" | "bind_authorized_wallet"; readonly actor: U64; readonly network: Digest; readonly expectedVersion: U64; readonly claimDigest: Digest; readonly expiresAt: I64 };
 
 export interface DecodedLeaf {
   readonly period: number;
@@ -330,7 +355,7 @@ export interface DecodedLeaf {
   readonly proof: ReadonlyArray<AllocationNode>;
 }
 
-const callNames = ["pay", "pay_native", "commit", "commit_bounty", "commit_sponsored_bounty", "set_monthly_commitment", "commit_monthly", "commit_monthly_award", "release_monthly_award", "release_monthly_reserve", "bind_wallet"] as const;
+const callNames = ["pay", "pay_native", "commit", "commit_bounty", "commit_sponsored_bounty", "set_monthly_commitment", "commit_monthly", "commit_monthly_award", "release_monthly_award", "release_monthly_reserve", "bind_wallet", "bind_authorized_wallet"] as const;
 
 type CallName = (typeof callNames)[number];
 
@@ -382,7 +407,10 @@ export function decodeEscrowCall(data: Uint8Array): EscrowCall | undefined {
     case "release_monthly_reserve":
       return sized(20) ? { name, period: readU32(data, 8), unsettled: readU64(data, 12), released: readU64(data, 20) } : undefined;
     case "bind_wallet":
-      return sized(88) ? { name, actor: readU64(data, 8), network: digestAt(data, 16), expectedVersion: readU64(data, 48), claimDigest: digestAt(data, 56), expiresAt: readI64(data, 88) } : undefined;
+    case "bind_authorized_wallet": {
+      const valid = name === "bind_wallet" ? sized(88) : sized(196) && readU32(data, 96) === 36 && readU32(data, 136) === 36 && readU32(data, 176) === 24;
+      return valid ? { name, actor: readU64(data, 8), network: digestAt(data, 16), expectedVersion: readU64(data, 48), claimDigest: digestAt(data, 56), expiresAt: readI64(data, 88) } : undefined;
+    }
     default: {
       const _exhaustive: never = name;
       return _exhaustive;

@@ -68,7 +68,28 @@ contributor session cookie authenticates the caller when no `Authorization`
 header is present. An unauthenticated `check_earnings` call is refused with
 HTTP 401 and `private, no-store` without reading private earnings data.
 
+For a reserved award awaiting a delivery queue entry, `check_earnings`
+reports `claimed: true` and `claimStatus: "wallet_authorized"` when the
+reviewed ordinary vault supports automatic payouts and the contributor
+has authorized a wallet on the award's chain. The settlement account
+checks the project, network, chain and vault before marking that support.
+Other awards awaiting a wallet remain unclaimed. The report preserves the
+underlying delivery state, transaction evidence and payment status.
+
 ```quint
+pure def mcpClaimStatus(paid: bool, delivery: str, automaticVault: bool, authorizedChain: bool): str =
+  if (paid) "paid"
+  else if (delivery != "needs_wallet") delivery
+  else if (automaticVault and authorizedChain) "wallet_authorized"
+  else "unclaimed"
+pure def lawMcpAutomaticWalletClaim(paid: bool, delivery: str, automaticVault: bool, authorizedChain: bool): bool =
+  val status = mcpClaimStatus(paid, delivery, automaticVault, authorizedChain)
+  if (paid) status == "paid"
+  else if (delivery == "needs_wallet")
+    (status == "wallet_authorized" iff (automaticVault and authorizedChain))
+      and (status == "unclaimed" iff not(automaticVault and authorizedChain))
+  else status == delivery
+pure val deliveryValues = Set("needs_wallet", "ready", "held", "submitted", "paid")
 type McpTool = FindFundedWork | GetProjectSkill | CheckEarnings | UnknownTool
 type McpAuthHeader = NoAuthHeader | ValidBearer | InvalidBearer
 type McpCookieSession = NoCookieSession | ValidCookieSession

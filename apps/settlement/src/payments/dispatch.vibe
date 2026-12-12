@@ -1,4 +1,5 @@
 // spec/settlement/paymentDispatch.md, "Acquire an exclusive token and retain the captured request identity"; spec/settlement/paymentDispatch.md, "New wallet authority keeps an uncertain former wallet attempt held"; spec/settlement/composition.md, "Current and historical consent belong to the shared outbox"; spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"; spec/settlement/privateAward.md, "Award and payment progress notify the reporter, current maintainers and financial approvers"
+// spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault"
 import type { Fetcher } from "@repo/platform/bindings"
 import { serviceClient } from "@repo/platform/binding"
 import { isoAt, isoNow } from "@repo/platform/clock"
@@ -301,6 +302,7 @@ export effect function releaseAuthorized(deployment: PaymentDeployment, asset: V
 export interface ServedVault {
   readonly deployment: PaymentDeployment
   readonly asset: VaultAsset
+  readonly walletAuthorization?: "automatic-v1"
 }
 
 export effect function runPaymentDispatch(vaults: ReadonlyArray<ServedVault>) {
@@ -308,6 +310,7 @@ export effect function runPaymentDispatch(vaults: ReadonlyArray<ServedVault>) {
   const now = try isoNow()
   for (const served of vaults) {
     const { deployment, asset } = served
+    if (deployment.scope === "Ordinary" && served.walletAuthorization === "automatic-v1") continue
     const due = try rows(DueRow, sql`SELECT b.obligation_id FROM payment_outbox b JOIN payment_obligations o ON o.id = b.obligation_id WHERE o.project_id = ${deployment.projectId} AND o.network = ${deployment.network} AND o.vault = ${deployment.vault} AND (b.state = 'ready' OR (b.state = 'processing' AND b.lease_until < ${now})) ORDER BY b.updated_at LIMIT 50`)
     for (const row of due) {
       const outcome = dispatchPayment(deployment, asset, row.obligation_id) catch (error) => `${networkOf(deployment.chain)} ${row.obligation_id}: ${failureTag(error)}`

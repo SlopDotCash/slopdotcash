@@ -143,6 +143,11 @@ pure def lawOfferedConsentIsAccepted(b: Binding, by: str, signature: EvmConsentS
 
 ### Execution may use only the latest unexpired consent for the current claim and version
 
+This section covers a vault-specific EIP-712 consent. For the reviewed
+automatic protocol the [attester](../settlement/signer.md) instead verifies
+the signed account authorization on the award's chain. It never treats a
+vault-specific consent as authorization for another project.
+
 The executor selects, for the vault's current binding version, the consent
 with the latest expiry that still leaves the submission window, and only
 for the claim that is authorized now. A consent for a replaced claim, an
@@ -331,8 +336,11 @@ settlement service reports the attempt its prepareBinding opened for the
 requester's request, and only then does the prepare above proceed. Before
 the prepare above, the request is admitted for the requester's currently
 authorized Solana registry claim only when the obligation is the
-requester's, on a Solana network, still reserved, its outbox is ready and
-it has no open attempt; the prepare is then refused as `binding_not_ready` unless the open
+requester's, still reserved, its outbox is ready, it has no open attempt and
+its exact Solana network and vault are registered for this handoff. Ordinary
+vaults reviewed for automatic wallet authorization are excluded from that
+list, even when a legacy vault on the same network still accepts handoffs.
+The prepare is refused as `binding_not_ready` unless the open
 attempt is of that claim. Completion never opens an attempt. A security
 settlement's reporter is held to the same admission, and the request is
 logged once, by its prepare or its refusal. Whether the outbox is ready is
@@ -343,7 +351,7 @@ pure def canSolanaAdmitAttempt(b: Binding, by: str, obligation: int): bool =
   val p = paymentFor(b, obligation)
   by == settlementService and obligation > 0 and p.obligation == obligation and p.owner == b.solanaWallet.actor and p.reserved
     and p.outboxReady and not(p.attemptOpen) and solanaClaim(b) > 0
-    and b.deployments.some(d => d.family == Svm and d.chain == W::Solana and d.network == p.network)
+    and b.deployments.some(d => d.registered and d.family == Svm and d.chain == W::Solana and d.network == p.network and d.vault == p.vault)
 pure def solanaAdmitAttempt(b: Binding, by: str, obligation: int): Binding =
   { ...b, payments: b.payments.select(p => p.obligation != obligation)
     .append({ ...paymentFor(b, obligation), attemptOpen: true, attemptClaim: solanaClaim(b) }) }

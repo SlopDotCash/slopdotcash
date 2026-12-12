@@ -131,13 +131,15 @@ export function bindingDigest(domain: EscrowDomain, input: BindingInput): Bytes3
 const SIGNATURE = /^0x[0-9a-fA-F]{130}$/u;
 
 /** @throws {RangeError} */
-export function bindCalldata(input: BindingInput & { readonly walletSignature: Hex }): Hex {
+export function bindCalldata(input: BindingInput & { readonly walletSignature: Hex; readonly authorizationMessage?: string }): Hex {
   bindingStruct(input);
   if (!SIGNATURE.test(input.walletSignature)) throw new RangeError("Invalid wallet signature encoding");
+  const signature = input.walletSignature.toLowerCase() as Hex;
+  const proof: Hex = input.authorizationMessage === undefined ? signature : `0x01${signature.slice(2)}${stringToHex(input.authorizationMessage).slice(2)}`;
   return encodeFunctionData({
     abi: escrowAbi,
     functionName: "bindDestination",
-    args: [input.actor, input.destination, input.expectedVersion, input.claimDigest, input.expiresAt, input.walletSignature.toLowerCase() as Hex],
+    args: [input.actor, input.destination, input.expectedVersion, input.claimDigest, input.expiresAt, proof],
   });
 }
 

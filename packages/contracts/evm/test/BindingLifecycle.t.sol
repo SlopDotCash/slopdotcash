@@ -8,6 +8,137 @@ import "./OpusBase.sol";
 /// owner cancellation, and permanent reservations.
 contract BindingLifecycleTest is OpusBase {
     uint64 constant ALICE = 4242;
+    bytes32 constant CLAIM = 0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef;
+    address constant WALLET = 0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf;
+    string constant LOWER_WALLET = "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf";
+
+    function message(string memory chain, string memory wallet) private pure returns (bytes memory) {
+        return abi.encodePacked(
+            "Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: 4242\nChain: ",
+            chain,
+            "\nWallet: ",
+            wallet,
+            "\nClaim: 2a8c8a69-2d31-4982-8056-36e247664498",
+            "\nDigest: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "\nNonce: 6a91af8f-9a17-496c-a40c-3dd4083c9441\nExpires: 2026-11-16T00:00:00.000Z"
+        );
+    }
+
+    function proof(bytes memory signedMessage) private pure returns (bytes memory) {
+        bytes32 digest = keccak256(
+            abi.encodePacked("\x19Ethereum Signed Message:\n", vm.toString(signedMessage.length), signedMessage)
+        );
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(1, digest);
+        return abi.encodePacked(hex"01", r, s, v, signedMessage);
+    }
+
+    function authorize(ProjectEscrow vault, uint64 version, bytes memory authorization) private {
+        vm.prank(AUTHORITY);
+        vault.bindDestination(ALICE, WALLET, version, CLAIM, uint64(block.timestamp + 1 hours), authorization);
+    }
+
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
+    function test_oneAuthorizationPaysTwoProjectsAndLaterReservations() public {
+        vm.chainId(84532);
+        bytes32 first = commit(keccak256("november"), ALICE, 100e6);
+        vm.prank(OWNER);
+        ProjectEscrow other = ProjectEscrow(factory.create(keccak256("another"), usdc, Purpose.Ordinary));
+        vm.startPrank(OWNER);
+        usdc.approve(address(other), 200e6);
+        other.deposit(200e6);
+        bytes32 source = keccak256("november");
+        bytes32 second = other.awardId(source);
+        other.commitAward(second, ALICE, 200e6, source);
+        vm.stopPrank();
+        bytes memory authorization = proof(message("base", LOWER_WALLET));
+        authorize(escrow, 0, authorization);
+        authorize(other, 0, authorization);
+        vm.expectRevert(ProjectEscrow.InvalidBinding.selector);
+        authorize(escrow, 0, authorization);
+        vm.warp(block.timestamp + DELAY);
+        payAs(first, 1);
+        other.pay(second, 1);
+        vm.expectRevert(ProjectEscrow.InvalidInput.selector);
+        other.pay(second, 1);
+        bytes32 later = commit(keccak256("december"), ALICE, 50e6);
+        vm.warp(block.timestamp + DELAY);
+        payAs(later, 1);
+        check(usdc.balanceOf(WALLET) == 343e6 && escrow.accruedFees() + other.accruedFees() == 7e6, "exact payouts");
+    }
+
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
+    function test_reusableProofCannotUndoCancellationOrRotation() public {
+        vm.chainId(46630);
+        bytes memory authorization = proof(message("robinhood", "0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf"));
+        authorize(escrow, 0, authorization);
+        cancelAs(ALICE, 1);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 1, authorization);
+        uint64 next = bindAs(ALICE, ALICE_WALLET);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, next, authorization);
+        (address current, uint64 version) = escrow.payableBinding(ALICE);
+        check(current == ALICE_WALLET && version == 2, "fresh binding survives");
+    }
+
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
+    function test_cancelledTypedBindingCannotBeReopenedByItsAutomaticAuthorization() public {
+        vm.chainId(11155111);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes memory typed = OpusWallets.sign(vm, escrow, 1, ALICE, WALLET, 0, CLAIM, deadline);
+        authorize(escrow, 0, typed);
+        cancelAs(ALICE, 1);
+        bytes memory authorization = proof(message("ethereum", LOWER_WALLET));
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 1, authorization);
+        (address current, uint64 version) = escrow.payableBinding(ALICE);
+        check(current == address(0) && version == 0, "cancelled binding stays cancelled");
+    }
+
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
+    function test_automaticPayoutNeedsCurrentAuthorityExactActorChainWalletClaimAndMessage() public {
+        vm.chainId(84532);
+        uint64 deadline = uint64(block.timestamp + 1 hours);
+        bytes memory authorization = proof(message("base", LOWER_WALLET));
+        vm.expectRevert(ProjectEscrow.Unauthorized.selector);
+        escrow.bindDestination(ALICE, WALLET, 0, CLAIM, deadline, authorization);
+        vm.startPrank(AUTHORITY);
+        vm.expectRevert(ProjectEscrow.InvalidBinding.selector);
+        escrow.bindDestination(ALICE, WALLET, 0, CLAIM, uint64(block.timestamp - 1), authorization);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        escrow.bindDestination(ALICE + 1, WALLET, 0, CLAIM, deadline, authorization);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        escrow.bindDestination(ALICE, ALICE_WALLET, 0, CLAIM, deadline, authorization);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        escrow.bindDestination(ALICE, WALLET, 0, keccak256("another"), deadline, authorization);
+        vm.stopPrank();
+        vm.chainId(46630);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, authorization);
+        vm.chainId(84532);
+        vm.prank(OWNER);
+        ProjectEscrow bounty = ProjectEscrow(factory.create(keccak256("project"), usdc, Purpose.Bounty));
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(bounty, 0, authorization);
+        authorization[0] = 0x02;
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, authorization);
+        authorization[0] = 0x01;
+        authorization[1] ^= 0x01;
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, authorization);
+        bytes memory wrongWallet = proof(message("base", "0x7e5f4552091a69125d5dfcb7b8c2659029395bde"));
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, wrongWallet);
+        bytes memory altered = message("base", LOWER_WALLET);
+        altered[55] = "x";
+        bytes memory wrongAudience = proof(altered);
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, wrongAudience);
+        bytes memory extra = proof(abi.encodePacked(message("base", LOWER_WALLET), "\nAnother field"));
+        vm.expectRevert(ProjectEscrow.InvalidWalletSignature.selector);
+        authorize(escrow, 0, extra);
+    }
 
     function setUp() public {
         deployWithDelay(DELAY);

@@ -2197,46 +2197,57 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const gotRetired = try call("/mcp", { json: { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "mcp-retired" } } } })
     const gotTraversal = try call("/mcp", { json: { jsonrpc: "2.0", id: 10, method: "tools/call", params: { name: "get_project_skill", arguments: { projectId: "../mcp-project" } } } })
 
+    const reserved = {
+      id: "pay_legacy",
+      vault: "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      projectId: "relay",
+      network: "base-mainnet",
+      chain: "base",
+      contributionMonth: "2026-12",
+      assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      assetDecimals: 6,
+      grossBase: "100000000",
+      feeBase: "2000000",
+      netBase: "98000000",
+      state: "reserved",
+      transactionId: null,
+      submittedTransactionId: null,
+      deliveryState: "needs_wallet",
+    }
+    const automatic = { ...reserved, id: "pay_auto", vault: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", walletAuthorization: "automatic-v1" }
     const authorAccount = {
       githubUserId: author.githubId,
       wallets: [
         { chain: "base", claimId: "claim_base_1", address: "0x1111111111111111111111111111111111111111", authorized: true, firstAuthorizedAt: "2026-11-10T00:00:00.000Z" },
+        { chain: "ethereum", claimId: "claim_eth_1", address: "0x1111111111111111111111111111111111111111", authorized: false, firstAuthorizedAt: null },
       ],
       payments: [
         {
+          ...automatic,
           id: "pay_paid_1",
-          vault: "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          projectId: "relay",
-          network: "base-mainnet",
-          chain: "base",
           contributionMonth: "2026-11",
-          assetAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-          assetDecimals: 6,
-          grossBase: "100000000",
-          feeBase: "2000000",
-          netBase: "98000000",
           state: "paid",
           transactionId: "0xpaidtx0001",
           submittedTransactionId: "0xpaidtx0001",
           deliveryState: "paid",
         },
         {
+          ...automatic,
           id: "pay_unclaimed_2",
           vault: "SolanaVault111111111111111111111111111111111",
-          projectId: "relay",
           network: "solana-mainnet",
           chain: "solana",
-          contributionMonth: "2026-12",
           assetAddress: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-          assetDecimals: 6,
           grossBase: "50000000",
           feeBase: "1000000",
           netBase: "49000000",
-          state: "reserved",
-          transactionId: null,
-          submittedTransactionId: null,
-          deliveryState: "needs_wallet",
         },
+        reserved,
+        automatic,
+        { ...automatic, id: "pay_unsigned", chain: "ethereum", network: "ethereum", assetAddress: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48" },
+        { ...automatic, id: "pay_held", deliveryState: "held" },
+        { ...automatic, id: "pay_ready", deliveryState: "ready" },
+        { ...automatic, id: "pay_submitted", deliveryState: "submitted", submittedTransactionId: "0xpending" },
       ],
       monthlyAwards: [
         {
@@ -2312,6 +2323,17 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       readonly error?: { readonly code?: number; readonly message?: string }
     }
     const rpc = (answer: Answer) => answer.body as RpcBody
+    const expectedAwards = [
+      { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
+      { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+      { id: "pay_legacy", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+      { id: "pay_auto", state: "reserved", claimed: true, claimStatus: "wallet_authorized" },
+      { id: "pay_unsigned", state: "reserved", claimed: false, claimStatus: "unclaimed" },
+      { id: "pay_held", state: "reserved", claimed: true, claimStatus: "held" },
+      { id: "pay_ready", state: "reserved", claimed: true, claimStatus: "ready" },
+      { id: "pay_submitted", state: "reserved", claimed: true, claimStatus: "submitted" },
+      { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
+    ]
     const cookieEarnings = rpc(earningsByCookie).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
     const bearerEarnings = rpc(earningsByBearer).result?.structuredContent as { readonly githubUserId?: string; readonly awards?: ReadonlyArray<{ readonly id: string | null; readonly state: string; readonly claimed: boolean; readonly claimStatus: string }> }
     const skillPayload = rpc(gotSkill).result?.structuredContent as { readonly projectId?: string; readonly role?: string; readonly installClient?: string; readonly skillMarkdown?: string; readonly installGuide?: string }
@@ -2442,19 +2464,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         200,
         "private, no-store",
         author.githubId,
-        [
-          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
-          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
-          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
-        ],
+        expectedAwards,
         200,
         "private, no-store",
         author.githubId,
-        [
-          { id: "pay_paid_1", state: "paid", claimed: true, claimStatus: "paid" },
-          { id: "pay_unclaimed_2", state: "reserved", claimed: false, claimStatus: "unclaimed" },
-          { id: null, state: "awaiting-reservation", claimed: true, claimStatus: "awaiting-reservation" },
-        ],
+        expectedAwards,
         200,
         author.githubId,
         [author.githubId, author.githubId, author.githubId],

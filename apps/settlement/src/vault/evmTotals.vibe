@@ -119,6 +119,8 @@ export effect function verifyEvmFactory(deployment: EvmDeployment, block: BlockR
     if (!reviews.some((review) => authority === word(review.authority)))
       throw new DeploymentMismatch({ message: "Escrow upgrade authority does not match reviewed deployment" })
   }
+  if (deployment.walletAuthorization === "automatic-v1" && eventBlock === undefined && !sameUint(try getter(factory, factoryGetter("automaticPayoutVersion"), block), 1n))
+    throw new DeploymentMismatch({ message: "The reviewed factory cannot verify automatic wallet authorization" })
   const registrar = try getter(factory, factoryGetter("registrar"), block)
   const feeRecipient = try getter(factory, factoryGetter("feeRecipient"), block)
   if (registrar !== word(deployment.registrar) || feeRecipient !== word(deployment.feeRecipient))
@@ -198,6 +200,8 @@ export effect function verifyEvmDeployment(deployment: EvmDeployment, block: Blo
     if (!reviews.some((review) => slot === word(review.vaultImplementation) && digest === review.vaultImplementationCodeSha256))
       throw new DeploymentMismatch({ message: "Escrow implementation does not match reviewed deployment" })
   }
+  if (deployment.walletAuthorization === "automatic-v1" && eventBlock === undefined && !sameUint(try getter(vault, escrowGetter("automaticPayoutVersion"), block), 1n))
+    throw new DeploymentMismatch({ message: "The reviewed vault cannot verify automatic wallet authorization" })
   for (const [name, expected] of [["token", deployment.asset], ["owner", deployment.owner], ["feeRecipient", deployment.feeRecipient], ["factory", deployment.factory]] as const) {
     if ((try getter(vault, escrowGetter(name), block)) !== word(expected))
       throw new DeploymentMismatch({ message: "Escrow asset, factory or registrar does not match reviewed deployment" })

@@ -218,6 +218,7 @@ describe("Replace a payout wallet without losing the current", () => {
 
     await site.click(connect);
     await shown(named("button", "Connect Anvil Wallet", { within: picker })).toMatchObject({ visible: true });
+    await shown(picker).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     await site.press("Escape");
     await shown(picker).toMatchObject({ count: 0 });
     await expect.poll(() => site.focused()).toMatchObject({ name: "Connect EVM wallet" });
@@ -243,6 +244,7 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.click(change);
     await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
     await shown(question).toMatchObject({ focused: true });
+    await shown(evmCard).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     const signed = (await site.walletAsked()).filter((asked) => asked.method === "personal_sign").length;
     await site.click(named("button", "Keep saved"));
     await shown(question).toMatchObject({ count: 0 });
@@ -377,6 +379,8 @@ describe("Payout authorization", () => {
     const signClaim = named("button", "Sign with Anvil Wallet", { within: claimDialog });
     const claimer = (await site.walletAddresses()).evm ?? "";
     await site.click(claim);
+    await shown(claimDialog).toMatchObject({ text: expect.stringContaining("This vault also needs a separate signature. Your payout message and signature may become public on-chain.") as unknown });
+    expect(await possessions()).toBe(0);
     await site.walletFail("eth_signTypedData_v4");
     await site.click(signClaim);
     await shown(claimProblem).toMatchObject({ visible: true });
@@ -470,6 +474,22 @@ describe("Payout authorization", () => {
       expect.objectContaining({ id: "payout-consent-award", contributionMonth: "2026-10", state: "reserved" }),
       expect.objectContaining({ id: "unlinked-paid", contributionMonth: null, state: "paid" }),
     ]));
+
+    const nextProject = "automatic-payouts";
+    const nextManifest = JSON.stringify({ id: nextProject, status: "active" });
+    const nextDigest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nextManifest))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await site.sql("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,?,?,?)", nextProject, nextManifest, nextDigest, "Register second project", actor, users.kai.login, now);
+    await site.sql("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", nextProject, nextManifest, nextDigest, now, now);
+    const automatic = await site.vault({ projectId: nextProject, walletAuthorization: "automatic-v1" });
+    await site.finalize();
+    await site.sql("INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at) VALUES('automatic-award',?,?,'base-mainnet','base',?,?,6,'1000000','20000',?,'reserved',?)", nextProject, actor, automatic.vault, automatic.asset, "a".repeat(64), now);
+    await site.open("/earnings");
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ visible: true, count: 1 });
+    await shown({ text: "Needs wallet", exact: true }).toMatchObject({ count: 0 });
+    await shown(named("link", "Wallet authorized")).toMatchObject({ count: 0 });
+    await shown(authorize).toMatchObject({ count: 1 });
+    await shown(claim).toMatchObject({ count: 0 });
+    expect(await signs()).toBe(2);
     await accessible();
   });
 });

@@ -310,9 +310,11 @@ Owner decision, 4 December 2026 (#4069): a member claims an award without
 setting up a payout wallet first. The link is Payouts, `/earnings`, and
 signing in returns to it. The claim runs there, in one dialog: the award's
 own network chooses the wallet family, the connected wallet registers and
-confirms itself on each network of that family through the
-[wallet registry](../backend/wallets.md), and the same wallet then signs
-this award's binding through the payout dialog above. Slop still runs no
+confirms itself through the [wallet registry](../backend/wallets.md).
+On reviewed automatic vaults only the award's chain needs confirmation.
+One confirmed wallet covers every ordinary project on that chain.
+On earlier vaults the family registration and the project signature
+through the payout dialog above still apply. Slop still runs no
 payment key and creates no wallet: the registry needs the wallet's
 possession signature and the binding the wallet's own signature. When the
 browser offers no wallet of the family, the dialog names wallets to
@@ -325,9 +327,10 @@ needs a payment key.
 ### Payouts offers Claim on a reserved vault award while its network has no confirmed wallet
 
 A reserved award held in a vault on a known network shows Claim in its row
-while the account has no confirmed wallet on that network; with one, the row
-offers the payout consent instead. A paid award, or one without a vault,
-shows neither.
+while the account has no confirmed wallet on that network. After confirmation
+an automatic vault shows the wallet status. A legacy vault offers its
+separate consent until the binding is submitted. Paid awards and rows
+without vaults have no claim action.
 
 ```quint
 type ClaimableWallet = { chain: W::WalletChain, address: str, confirmed: bool }
@@ -369,7 +372,18 @@ pure def lawFirstWalletClaims(awardChain: W::WalletChain, wallets: List[Claimabl
 
 ### A claim signs the binding only for the address confirmed on the award's network
 
-Once registration answers, the claim reads the registry again and opens the
+Before asking for a new payout authorization, the account picker, address
+replacement and award claim explain that the signed message and signature
+can become public on chain. This includes claims on older vaults because
+they can register a wallet for use by other projects on each signed network.
+The older vault still needs its own separate signature.
+After registration the claim rechecks the signed-in
+actor, chain and confirmed address, then returns to Payouts without
+requesting a project signature. This does not mark an award paid. A
+changed account, replacement or network mismatch fails the same checks
+as the legacy dialog.
+
+For legacy vaults, once registration answers, the claim reads the registry again and opens the
 payout dialog for this award with the connected address as its claim only
 when the registry reports that address confirmed on the award's network and
 the authorization read still agrees across the family. Every rule of the
@@ -382,6 +396,12 @@ pure def claimReview(confirmedOnAward: str, walletAddress: str): str =
 pure def lawClaimReviewsOnlyTheConfirmedAddress(confirmedOnAward: str, walletAddress: str): bool =
   claimReview(confirmedOnAward, walletAddress) != "" implies
     (claimReview(confirmedOnAward, walletAddress) == walletAddress and confirmedOnAward == walletAddress)
+pure def walletRegistrationComplete(automatic: bool, confirmedOnAward: str, walletAddress: str): bool =
+  automatic and claimReview(confirmedOnAward, walletAddress) != ""
+pure def lawRegisteredOncePerChain(automatic: bool, confirmedOnAward: str, walletAddress: str): bool =
+  walletRegistrationComplete(automatic, confirmedOnAward, walletAddress) implies
+    (automatic and walletAddress != "" and confirmedOnAward == walletAddress)
+pure val automaticValues = Set(true, false)
 pure val confirmedOnAwardValues = Set("", "w1", "w2")
 ```
 

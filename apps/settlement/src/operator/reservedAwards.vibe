@@ -9,6 +9,7 @@ import { Notices } from "@repo/ports/operations"
 import { type ReservedAward, reservedAwardsRoute } from "../client/operator.vibe"
 import { type ReservedAward as FeedAward, type WaitingAward, feedRows, listedAward, reminderDue, remindersPerRun, unnotifiedCount } from "../../gen/settlement__reservedAwardsFeed.effect.vibe"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
+import { automaticAwards } from "../public/account.vibe"
 import { includeTestnets } from "../public/records.vibe"
 
 const awardReminderPrefix = "award-unclaimed:"
@@ -30,6 +31,7 @@ schema ReservedAwardRow {
   readonly project_id: string
   readonly network: string
   readonly chain: string
+  readonly vault: string
   readonly created_at: string
   readonly confirmed: number
   readonly bound: number
@@ -66,7 +68,7 @@ export function reservedAwardFeedAccess(token: string | undefined) {
 
 effect function listedAwards(nowMs: number) {
   const shown = try includeTestnets()
-  const found = try rows(ReservedAwardRow, sql`SELECT o.id, o.github_user_id, o.project_id, o.network, o.chain, o.created_at,
+  const found = try rows(ReservedAwardRow, sql`SELECT o.id, o.github_user_id, o.project_id, o.network, o.chain, o.vault, o.created_at,
     (w.id IS NOT NULL) AS confirmed,
     (w.id IS NOT NULL AND (
       EXISTS (SELECT 1 FROM payment_binding_authorizations b
@@ -93,6 +95,8 @@ effect function listedAwards(nowMs: number) {
   ) w ON w.github_user_id = o.github_user_id AND w.chain = o.chain
   WHERE o.state = 'reserved'
   ORDER BY o.project_id, length(o.github_user_id), o.github_user_id, o.created_at, o.id`)
+  const automatic = try automaticAwards(found.filter((row) => row.confirmed === 1 && row.bound === 0)
+    .map((row) => ({ id: row.id, projectId: row.project_id, network: row.network, chain: row.chain, vault: row.vault })))
   const roles = try Roles
   const team: number[] = []
   const closed: number[] = []
@@ -106,6 +110,7 @@ effect function listedAwards(nowMs: number) {
       testnet: isNetworkKey(row.network) && NETWORKS[row.network].testnet,
       confirmed: row.confirmed === 1,
       bound: row.bound === 1,
+      automatic: automatic.has(row.id),
     } satisfies FeedAward
     if (try roles.isTeam(row.github_user_id)) team.push(actor)
     if (row.closed === 1) closed.push(actor)

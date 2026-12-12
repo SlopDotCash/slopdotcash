@@ -6,6 +6,7 @@ import {ERC1967Utils} from "../vendor/openzeppelin/contracts/proxy/ERC1967/ERC19
 import {UUPSUpgradeable} from "../vendor/openzeppelin/contracts/proxy/utils/UUPSUpgradeable.sol";
 import {Initializable} from "../vendor/openzeppelin/contracts/proxy/utils/Initializable.sol";
 import {EscrowMath} from "./EscrowMath.sol";
+import {AutomaticPayout, AutomaticPayoutVersion} from "./AutomaticPayout.sol";
 import {MONTHLY_CUTOFF_DELAY, MonthlyCalendar} from "./MonthlyCalendar.sol";
 
 interface IERC20 {
@@ -30,7 +31,7 @@ enum Purpose {
 
 /// @notice Upgradeable single-project, single-asset, single-purpose escrow for native ETH or a standard ERC-20. Its
 /// EIP-712 signatures use domain version 5.
-/// @dev A binding needs the identity authority's transaction and the destination wallet's EIP-712 signature.
+/// @dev A binding needs the identity authority's transaction and the destination wallet's signature.
 /// The latest verified binding activates immediately; earlier versions never pay. An award still waits
 /// bindingDelay after commitment. The owner may cancel an unpaid binding during its review window or an
 /// award's commit window, subject to MAX_CANCELS_BETWEEN_PAYMENTS. Payment and cancellation may race:
@@ -45,7 +46,7 @@ enum Purpose {
 /// free funds to oneself costs the same as withdrawing them (#907); each fee rounds up once per award or
 /// withdrawal, so splitting an amount never lowers the fee. Tokens must have exact transfers: a fee-on-transfer deposit or payout reverts. Decimals are stored for display only; amounts are
 /// token base units. The factory upgrade authority may replace vault logic without a timelock.
-contract ProjectEscrow is Initializable, UUPSUpgradeable {
+contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion {
     struct Award {
         uint64 actorId;
         uint128 gross;
@@ -168,6 +169,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     mapping(uint32 => MonthPledge) public monthPledges;
     /// @notice The sum of every open pledge. freeBalance never falls below it.
     uint128 public openPledgedGross;
+    mapping(uint64 => mapping(bytes32 => bool)) private retiredClaims;
 
     error Unauthorized();
     error InvalidInput();
@@ -235,6 +237,10 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
 
     function requireOwner() private view {
         if (msg.sender != owner) revert Unauthorized();
+    }
+
+    function requireOrdinary() private view {
+        if (purpose != Purpose.Ordinary) revert WrongPurpose();
     }
 
     modifier nonReentrant() {
@@ -513,7 +519,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     /// While the period whose commit window is open has an open pledge, the owner cannot commit by hand:
     /// each new award moves ordinarySourceSequence, which would make the pledged reservation stale.
     function commitAward(bytes32 id, uint64 actorId, uint128 gross, bytes32 sourceDigest) external onlyOwner {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         if (pendingMonthlyGross != 0) revert MonthlyLeavesPending();
         // The open window belongs to the month before the one containing now - MONTHLY_CUTOFF_DELAY.
         if (openPledgedGross != 0) {
@@ -552,7 +558,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
 
     /// @dev Ordinary vaults only; turning commitments on needs a positive cap.
     function _setMonthlyCommitment(uint128 cap, bool enabled) private {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         if (enabled && cap == 0) revert InvalidInput();
         monthlyCap = cap;
         monthlyEnabled = enabled;
@@ -565,7 +571,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     /// PledgeTooLow: a pledge is never lowered or cancelled. Every open pledge must stay within freeBalance.
     /// A pledged period reserves even while monthly commitments are off, up to max(monthlyCap, pledge).
     function pledgeMonths(uint32 fromPeriod, uint8 count, uint128 amount) external onlyOwner {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         uint32 current = currentPeriod();
         // YYYYMM orders like time, and the same month next year is current + 100.
         if (count == 0 || count > 12 || amount == 0 || fromPeriod < current || (fromPeriod - 1) % 100 >= 12) {
@@ -596,7 +602,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     /// @notice Anyone closes an open pledge whose period was never reserved, once the period's commit window
     /// has closed. The pledged funds return to the owner's unpledged free funds.
     function expirePledge(uint32 period) external {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         if (!monthPledges[period].open) revert InvalidInput();
         (, uint64 closesAt) = monthlyWindow(period);
         if (block.timestamp < closesAt) revert PledgeNotLapsed();
@@ -638,13 +644,13 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     /// max(monthlyCap, the period's open pledge). The free balance covers new awards only; matching existing
     /// awards retain their payment state and are never reserved twice. Other periods' pledges stay untouched.
     function commitMonthly(uint32 period, MonthlyAward[] calldata entries, bytes calldata attestation) external {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         uint128 cap = monthlyCapFor(period);
         (uint64 opensAt, uint64 closesAt) = monthlyWindow(period);
         if (block.timestamp < opensAt || block.timestamp >= closesAt) revert MonthlyWindowClosed();
         if (monthlyRoots[period] != bytes32(0)) revert MonthlyAlreadyCommitted();
         bytes32 root = allocationRoot(entries);
-        if (!signedBy(monthlyDigest(period, root), factory.identityAuthority(), attestation)) {
+        if (!signedBy(monthlyDigest(period, root), identityAuthority(), attestation)) {
             revert InvalidAttestation();
         }
         uint256 total;
@@ -686,7 +692,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     function reserveMonthly(uint32 period, MonthlyReservation calldata reservation, bytes calldata attestation)
         external
     {
-        if (purpose != Purpose.Ordinary) revert WrongPurpose();
+        requireOrdinary();
         uint128 cap = monthlyCapFor(period);
         (uint64 opensAt, uint64 closesAt) = monthlyWindow(period);
         if (block.timestamp < opensAt || block.timestamp >= closesAt) revert MonthlyWindowClosed();
@@ -698,7 +704,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
                 || (reservation.count == 0) != (reservation.remainingGross == 0)
         ) revert InvalidInput();
         if (reservation.wholeGross > cap) revert MonthlyCapExceeded();
-        if (!signedBy(monthlyReserveDigest(period, reservation), factory.identityAuthority(), attestation)) {
+        if (!signedBy(monthlyReserveDigest(period, reservation), identityAuthority(), attestation)) {
             revert InvalidAttestation();
         }
         // The period's own pledge pays this reserve; any pledge above the reserved gross returns to free funds.
@@ -774,9 +780,8 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
         if (month.allocationDigest == bytes32(0) || releasedGross == 0) revert InvalidInput();
         if (month.remaining != expectedRemaining || month.remaining != month.total) revert MonthlyReserveChanged();
         if (releasedGross != expectedRemaining) revert InvalidInput();
-        if (!signedBy(
-                monthlyReleaseDigest(period, expectedRemaining, releasedGross), factory.identityAuthority(), attestation
-            )) {
+        if (!signedBy(monthlyReleaseDigest(period, expectedRemaining, releasedGross), identityAuthority(), attestation))
+        {
             revert InvalidAttestation();
         }
         month.remaining = 0;
@@ -830,10 +835,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
         emit AwardCommitted(id, actorId, gross, fee, sourceDigest);
     }
 
-    /// @notice Direct authority transaction plus the destination wallet's EIP-712 signature over the same
-    /// fields; chain ID and target contract bind both. The service must verify the GitHub actor before
-    /// signing; the wallet signature proves the destination accepts the binding. Expiry limits submission
-    /// of both signatures, not claim lifetime. expectedVersion prevents stale or reordered wallet updates.
+    // spec/contracts/evmEscrow.md, "Story: Bind each actor's destination with the attester and the wallet"
     function bindDestination(
         uint64 actorId,
         address destination,
@@ -842,18 +844,22 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
         uint64 expiresAt,
         bytes calldata walletSignature
     ) external {
-        if (msg.sender != factory.identityAuthority()) revert Unauthorized();
+        if (msg.sender != identityAuthority()) revert Unauthorized();
+        Binding storage current = bindings[actorId];
         if (
             actorId == 0 || destination == address(0) || destination == address(this) || claimDigest == bytes32(0)
-                || expiresAt < block.timestamp || bindings[actorId].version != expectedVersion
+                || expiresAt < block.timestamp || current.version != expectedVersion
         ) revert InvalidBinding();
-        if (!signedBy(
-                bindingDigest(actorId, destination, expectedVersion, claimDigest, expiresAt),
-                destination,
-                walletSignature
-            )) {
-            revert InvalidWalletSignature();
+        if (expectedVersion != 0 && purpose == Purpose.Ordinary) retiredClaims[actorId][current.claimDigest] = true;
+        bytes32 digest;
+        if (walletSignature.length == 65) {
+            digest = bindingDigest(actorId, destination, expectedVersion, claimDigest, expiresAt);
+        } else {
+            if (purpose != Purpose.Ordinary || retiredClaims[actorId][claimDigest]) revert InvalidWalletSignature();
+            digest = factory.automaticPayoutDigest(actorId, destination, claimDigest, walletSignature);
+            walletSignature = walletSignature[1:66];
         }
+        if (!signedBy(digest, destination, walletSignature)) revert InvalidWalletSignature();
         uint64 version = expectedVersion + 1;
         uint64 activatesAt = uint64(block.timestamp);
         bindings[actorId] = Binding(destination, version, claimDigest, activatesAt, false);
@@ -981,7 +987,7 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
 /// which owner's vault a project uses.
 /// The registrar rotates the identity authority without a mandatory waiting period. The separate
 /// upgrade authority controls factory and vault upgrades and may change logic governing deposited funds.
-contract EscrowFactory is Initializable, UUPSUpgradeable {
+contract EscrowFactory is Initializable, UUPSUpgradeable, AutomaticPayout {
     uint64 public constant AUTHORITY_ROTATION_DELAY = 0;
     address public upgradeAuthority;
     address public pendingUpgradeAuthority;

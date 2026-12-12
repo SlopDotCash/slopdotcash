@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import { RegistryManifestsLive } from "@repo/backend/ports"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { EdgeCache, noEdgeCache } from "@repo/platform/cache"
 import { noticePorts } from "@repo/operations/live"
@@ -22,6 +23,7 @@ import { ContributorEarningsLive } from "../src/public/account.vibe"
 import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
 import { ContributorEarnings, PoolMonthFunding } from "@repo/ports/settlement"
+import { solanaAddressFromSeed, solanaSignatureFromSeed } from "./support/payments/rpc.ts"
 
 const now = Date.parse("2026-11-17T12:00:00.000Z")
 const vault = `0x${"a".repeat(40)}`
@@ -66,7 +68,7 @@ const operatorArea = area({ name: "reservedAwards", api: [reservedAwardsRoute], 
 const operatorSite = pages({
   areas: [operatorArea, unmatchedApi],
   services: (env: OperatorEnv) => Layer.mergeAll(
-    d1(env.SLOP_DB),
+    Layer.provideMerge(RegistryManifestsLive, d1(env.SLOP_DB)),
     rolesFrom(env),
     deploymentTier(env.SLOP_ENVIRONMENT),
     reservedAwardFeedAccess(env.OPERATOR_FEED_TOKEN),
@@ -376,9 +378,32 @@ function recentFeedObligation(id: string, actor: string, gross: string, fee: str
     VALUES (${id}, 'feed', ${actor}, 'base-mainnet', 'base', ${`0x${"f".repeat(40)}`}, ${usdc}, 6, ${gross}, ${fee}, ${digest(id.slice(-1))}, 'reserved', ${reservedAt}, NULL)`
 }
 
-function solanaFeedObligation(id: string, gross: string, fee: string, seed: string): Statement {
+const solanaFeedVault = "7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"
+const solanaFeedAsset = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+const signedFeedWallet = solanaAddressFromSeed("signed")
+const unsignedFeedWallet = solanaAddressFromSeed("unsigned")
+const solanaFeedDeployment = {
+  network: "solana-mainnet", vault: solanaFeedVault, asset: solanaFeedAsset, walletAuthorization: "automatic-v1",
+  programId: solanaAddressFromSeed("program"), projectPda: solanaAddressFromSeed("project"), networkDomain: digest("a"),
+  owner: solanaAddressFromSeed("owner"), identityAuthority: solanaAddressFromSeed("authority"), feeRecipient: solanaAddressFromSeed("fees"),
+  rotationAuthority: solanaAddressFromSeed("rotation"), upgradeAuthority: null, factory: null, factoryCodeSha256: null, registrar: null,
+  deploymentTransaction: solanaSignatureFromSeed("deployment"), sourceCommit: "a".repeat(40), codeSha256: digest("b"),
+  bindingDelaySeconds: "86400", rotationDelaySeconds: "172800",
+}
+
+function solanaFeedObligation(id: string, gross: string, fee: string, seed: string, actor = "109"): Statement {
   return sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
-    VALUES (${id}, 'solana-feed', '109', 'solana-mainnet', 'solana', ${"V".repeat(44)}, 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, ${gross}, ${fee}, ${digest(seed)}, 'reserved', '2026-11-02T00:00:00.000Z', NULL)`
+    VALUES (${id}, 'solana-feed', ${actor}, 'solana-mainnet', 'solana', ${solanaFeedVault}, ${solanaFeedAsset}, 6, ${gross}, ${fee}, ${digest(seed)}, 'reserved', '2026-11-02T00:00:00.000Z', NULL)`
+}
+
+effect function feedRevision(id: string, name: string, revision: number, policy: object) {
+  const manifest = JSON.stringify({ id, name, ...policy })
+  const hash = try sha256Hex(manifest)
+  try (try D1).batch([
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at)
+      VALUES (${id}, ${revision}, ${manifest}, ${hash}, 'reviewed payout policy', '2026-11-17T12:00:00.000Z')`,
+    sql`UPDATE projects SET revision = ${revision}, manifest = ${manifest}, manifest_sha256 = ${hash} WHERE id = ${id}`,
+  ])
 }
 
 function feedWallet(actor: string, suffix: string, confirmed: boolean): ReadonlyArray<Statement> {
@@ -770,7 +795,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([head.status, head.body], [200, null])
     const post = try operatorAsk(site.imports, path, { ...options, method: "POST" })
     try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
-    const reminders = Layer.mergeAll(d1(site.imports), rolesFrom({ ADMIN_GITHUB_IDS: "107", PROJECT_MODERATOR_GITHUB_IDS: "107" }), deploymentTier("production"), settableClock(now).layer, noticePorts)
+    const reminders = Layer.mergeAll(Layer.provideMerge(RegistryManifestsLive, d1(site.imports)), rolesFrom({ ADMIN_GITHUB_IDS: "107", PROJECT_MODERATOR_GITHUB_IDS: "107" }), deploymentTier("production"), settableClock(now).layer, noticePorts)
     const waitingFor = (key: string, recipient: string, detail: string) => ({ event_key: `award-unclaimed:${key}`, recipient_github_id: recipient, kind: "award_reserved", subject: key.startsWith("feed-obligation-j") || key.startsWith("feed-obligation-k") ? "solana-feed" : "feed", detail, action_path: "/earnings", created_at: "2026-11-17T12:00:00.000Z" })
     const baseWallet = "Your award is waiting for a Base payout wallet. Claim it on your payouts page."
     const solanaWallet = "Your award is waiting for a Solana payout wallet. Claim it on your payouts page."
@@ -804,6 +829,44 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     }
     const signedIn = (try operatorAsk(site.imports, path, options)).body as Listing
     try same({ ...signedIn, awards: signedIn.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 5, awards: expectedAwards(reminded, true) })
+    provide reminders {
+      const db = try D1
+      try db.batch([
+        ...registration("110", "signed", "solana", signedFeedWallet, true),
+        ...registration("111", "unsigned", "solana", unsignedFeedWallet, false),
+        solanaFeedObligation("feed-obligation-n", "100", "2", "n", "110"),
+        solanaFeedObligation("feed-obligation-o", "200", "4", "o", "110"),
+        solanaFeedObligation("feed-obligation-p", "300", "6", "p", "111"),
+      ])
+      const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "solana", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [solanaFeedDeployment] }
+      const waiting = () => effect {
+        const reply = (try operatorAsk(site.imports, path, options)).body as Listing
+        return [reply.unnotified, reply.awards.filter((award) => award.githubId >= 109).map((award) => [award.githubId, award.needs])]
+      }
+      const needsAuthorization = [8, [[109, "wallet"], [110, "authorize"], [111, "wallet"]]]
+      try same(try waiting(), needsAuthorization)
+      try feedRevision("solana-feed", "Solana Feed", 2, { securityBounty: { settlement: escrow } })
+      try same(try waiting(), needsAuthorization)
+      try feedRevision("solana-feed", "Solana Feed", 3, { escrow: { ...escrow, deployments: [{ ...solanaFeedDeployment, codeSha256: "" }] } })
+      try same(try waiting(), needsAuthorization)
+      try feedRevision("solana-feed", "Solana Feed", 4, { escrow: { ...escrow, deployments: [{ ...solanaFeedDeployment, vault: solanaFeedVault.replace("YEp", "YEP") }] } })
+      try same(try waiting(), needsAuthorization)
+      try feedRevision("solana-feed", "Solana Feed", 5, { escrow })
+      try same(try waiting(), [6, [[109, "wallet"], [111, "wallet"]]])
+      try same([try remindReservedAwards(), try remindReservedAwards()], [{ due: 1 }, { due: 0 }])
+      try same(try db.all(sql`SELECT event_key FROM notifications WHERE recipient_github_id IN ('110', '111')`), [{ event_key: "award-unclaimed:feed-obligation-p" }])
+      const baseDeployment = {
+        network: "base-mainnet", vault: funder("f"), asset: usdc, walletAuthorization: "automatic-v1", bindingConsentNonceLimit: 1,
+        programId: null, projectPda: null, networkDomain: null, upgradeAuthority: null, rotationDelaySeconds: null, bindingDelaySeconds: "86400",
+        owner: funder("1"), identityAuthority: funder("2"), feeRecipient: funder("3"), registrar: funder("4"), factory: funder("5"),
+        deploymentTransaction: fundedTransaction(1), sourceCommit: "c".repeat(40), codeSha256: digest("d"), factoryCodeSha256: digest("e"),
+        evmUpgrade: { authority: funder("6"), vaultImplementation: funder("7"), vaultImplementationCodeSha256: digest("f"),
+          factoryImplementation: funder("8"), factoryImplementationCodeSha256: digest("a") },
+      }
+      try feedRevision("feed", "Feed", 2, { escrow: { ...escrow, chain: "base", deployments: [baseDeployment] } })
+      const reviewed = (try operatorAsk(site.imports, path, options)).body as Listing
+      try same(reviewed.awards.map((award) => award.githubId), [101, 102, 109, 111])
+    }
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {

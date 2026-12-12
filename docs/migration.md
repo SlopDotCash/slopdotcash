@@ -35,6 +35,14 @@ now on Home"; `spec/frontend/projections.md`, "Story: Read public standings
 without the owners' own accounts"). Points, shares, payouts, frozen months and
 prize pot standings are unchanged.
 
+The owner's 11 December 2026 decision extends ordinary contributor payouts.
+An effective signed Slop automatic payout authorization applies to all
+reviewed ordinary projects on the signed chain. The attester brings that
+proof to each upgraded vault. Legacy deployments still require their
+original proof. A saved address or a prior transfer confers no authority.
+See [the signer rules](../spec/settlement/signer.md) and
+[the payout flow](../spec/frontend/walletConsent.md).
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred

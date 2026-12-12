@@ -8,7 +8,7 @@ import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
 export type ConsentFamily = "evm" | "solana";
 
 export type ConsentReviewProps = {
-  payout: { readonly chain: Chain; readonly network: string; readonly vault: string };
+  payout: { readonly chain: Chain; readonly network: string; readonly vault: string; readonly walletAuthorization?: "automatic-v1" };
   family: ConsentFamily;
   claimAddress?: string;
   claiming?: boolean;
@@ -27,6 +27,9 @@ function testNetwork(network: string): boolean {
 
 export function ConsentReview({ payout, family, claimAddress, claiming = false, wallets, empty, problem, busy, onSign, onCancel }: ConsentReviewProps) {
   const name = networkLabel(payout.network);
+  const registration = payout.walletAuthorization === "automatic-v1"
+    ? `Sign once to receive payouts from participating projects on ${name}.`
+    : "Participating projects can pay you automatically on each network you approve. This vault also needs a separate signature.";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -55,7 +58,9 @@ export function ConsentReview({ payout, family, claimAddress, claiming = false, 
       </dl>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <ShieldCheck aria-hidden className="size-4 shrink-0" />
-        {family === "evm" ? "No funds move" : "No funds move · no gas"}
+        {claiming
+          ? `${registration} Your payout message and signature may become public on-chain. Signing moves no funds.`
+          : family === "evm" ? "No funds move" : "No funds move · no gas"}
       </p>
       <div className="flex flex-col gap-2">
         {wallets.length === 0 ? empty : null}

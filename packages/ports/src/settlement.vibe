@@ -390,6 +390,7 @@ export schema AccountPayment {
   readonly submittedTransactionId: string | null
   readonly deliveryState: DeliveryState
   readonly bindingStatus?: EvmPayoutBindingStatus
+  readonly walletAuthorization?: "automatic-v1"
   readonly netBase: string
 }
 

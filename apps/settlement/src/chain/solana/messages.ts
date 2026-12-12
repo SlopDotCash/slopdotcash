@@ -80,9 +80,13 @@ export function releaseMonthlyReserve(input: { readonly owner: Address; readonly
   return { kind: "built", value: [ed25519Verification(input.authority, input.signature, message), releaseReserve({ program, project, owner: input.owner, period, unsettled, released })] };
 }
 
+// spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
 /** @throws {never} */
 export function bindingMessage(terms: WalletBindingTerms & { readonly blockhash: Blockhash }): Built<Compiled> {
   const instruction = bindWallet(terms);
   if (instruction.kind === "refused") return instruction;
-  return { kind: "built", value: compileLegacy({ payer: terms.payer, blockhash: terms.blockhash, instructions: bindingInstructions(instruction.value) }) };
+  const proof = terms.authorization;
+  if (proof && !signedBy(proof.message, proof.signature, terms.destination)) return { kind: "refused", issue: "invalidIdentity" };
+  const verification = proof && ed25519Verification(terms.destination, proof.signature, proof.message);
+  return { kind: "built", value: compileLegacy({ payer: terms.payer, blockhash: terms.blockhash, instructions: bindingInstructions(instruction.value, verification) }) };
 }

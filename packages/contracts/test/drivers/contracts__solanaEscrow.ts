@@ -74,6 +74,7 @@ import {
   uint,
   vaultAddress,
   vetoAddress,
+  walletProofAddress,
   word,
 } from "../support/solanaAccounts.ts";
 import { type Observed, type Walk, decodeProject, freshWalk, namer, observe, startOfWalk, view } from "../support/solanaState.ts";
@@ -357,15 +358,33 @@ async function releaseMonthlyReserve(event: Extract<Event, { type: "releaseMonth
   ], [by]);
 }
 
+// spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
 async function bindWallet({ bindingRequest: event }: Extract<Event, { type: "bindWallet" }>, by: Keypair): Promise<boolean> {
   const project = projectKey();
   walk.actors.add(event.actor);
   const destination = party(event.destination);
+  const digest = numberWord(event.claim);
+  const args = [u64le(uint(event.actor, 64)), word(event.network), u64le(uint(event.expectedVersion, 64)), digest, i64le(int64(event.expiresAt))];
+  const accounts = [
+    meta(deployer().address, true, true), meta(by.address, false, true), meta(destination, false, !event.automatic && event.walletSigned),
+    meta(project, false), meta(bindingAddress(project, event.actor), true),
+  ];
+  if (event.automatic) {
+    const proof = walletProofAddress(project, event.actor, event.claim);
+    walk.walletProofs.set(proof, { actor: event.actor, claim: event.claim });
+    const claim = "a78246fa-4791-43e6-8479-39ee75d74ab6";
+    const nonce = "cfc8e61f-47ec-462b-b743-3b5c87adc17d";
+    const expiry = "2026-11-21T00:42:01.723Z";
+    const message = utf8(`Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${event.actor}\nChain: solana\nWallet: ${destination}\nClaim: ${claim}\nDigest: ${Buffer.from(digest).toString("hex")}\nNonce: ${nonce}\nExpires: ${expiry}`);
+    const wallet = event.walletSigned ? keyFor(destination) : keypair("forger");
+    const strings = [claim, nonce, expiry].flatMap((value) => [u32le(value.length), utf8(value)]);
+    return send([
+      ed25519Check(wallet.publicKey, signed(wallet, message), message),
+      escrow("bind_authorized_wallet", [...accounts, meta(proof, true), meta(INSTRUCTIONS_SYSVAR, false), meta(SYSTEM_PROGRAM, false)], ...args, ...strings),
+    ], [by]);
+  }
   const signers = [by, ...(event.walletSigned ? [keyFor(destination)] : [])];
-  return send([escrow("bind_wallet", [
-    meta(deployer().address, true, true), meta(by.address, false, true), meta(destination, false, event.walletSigned), meta(project, false),
-    meta(bindingAddress(project, event.actor), true), meta(SYSTEM_PROGRAM, false),
-  ], u64le(uint(event.actor, 64)), word(event.network), u64le(uint(event.expectedVersion, 64)), numberWord(event.claim), i64le(int64(event.expiresAt)))], signers);
+  return send([escrow("bind_wallet", [...accounts, meta(SYSTEM_PROGRAM, false)], ...args)], signers);
 }
 
 async function vetoBinding(event: Extract<Event, { type: "vetoBinding" }>, by: Keypair): Promise<boolean> {

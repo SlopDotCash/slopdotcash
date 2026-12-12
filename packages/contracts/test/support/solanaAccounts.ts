@@ -82,6 +82,7 @@ export const monthAddress = (project: Address, period: number) => pda([utf8("mon
 export const pledgeAddress = (project: Address, period: number) => pda([utf8("pledge"), keyBytes(project), u32le(Number(uint(period, 32)))]);
 export const settledAddress = (month: Address, source: number) => pda([utf8("settled"), keyBytes(month), numberWord(source)]);
 export const bindingAddress = (project: Address, actor: number) => pda([utf8("wallet"), keyBytes(project), u64le(uint(actor, 64))]);
+export const walletProofAddress = (project: Address, actor: number, claim: number) => pda([utf8("wallet-proof"), keyBytes(project), u64le(uint(actor, 64)), numberWord(claim)]);
 export const vetoAddress = (project: Address, actor: number, version: number) => pda([utf8("veto"), keyBytes(project), u64le(uint(actor, 64)), u64le(uint(version, 64))]);
 
 export const instructionData = (name: string, ...args: ReadonlyArray<Uint8Array>) => concat(sha256(utf8(`global:${name}`)).slice(0, 8), ...args);
