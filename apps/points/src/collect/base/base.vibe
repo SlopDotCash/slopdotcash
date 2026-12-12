@@ -1,0 +1,160 @@
+// spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old"
+import { baseVerdict } from "../../../gen/points__census.effect.vibe"
+import { randomId, utf8 } from "@repo/platform/crypto"
+import { millisOf } from "@repo/platform/clock"
+import type { Collection } from "../run/pipeline.vibe"
+
+export const collectionBaseFormat = "slop-collection-base-v1"
+
+export type CollectionMode = "strict" | "full" | "delta"
+
+export interface CollectionBaseFile {
+  readonly format: string
+  readonly producedAt: string
+  readonly cutoffAt: string
+  readonly lastFullAt: string
+  readonly mode: CollectionMode
+  readonly codeDigest: string
+  readonly rulesDigest: string
+  readonly registryDigest: string
+  readonly eventLogSeq: number
+  readonly dirty: ReadonlyArray<string>
+  readonly collection: unknown
+}
+
+export type DecodedBase = Omit<CollectionBaseFile, "collection"> & { readonly collection: Collection }
+
+export interface BaseRun {
+  readonly now: number
+  readonly codeDigest: string
+  readonly rulesDigest: string
+  readonly registryDigest: string
+}
+
+export type BaseUse = { readonly usable: true } | { readonly usable: false; readonly reason: string }
+
+export error BaseRefused { message: string }
+
+const mapTag = "$map"
+const setTag = "$set"
+const modes: ReadonlyArray<string> = ["strict", "full", "delta"]
+const reasons = { BaseTooOld: "older than 8 days", BaseCodeChanged: "code changed", BaseRulesChanged: "rules changed", BaseRegistryChanged: "registry changed" } as const
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function written(value: unknown): unknown {
+  if (value instanceof Map) return { [mapTag]: [...value.entries()].map(([key, item]) => [written(key), written(item)] as const).sort(byText) }
+  if (value instanceof Set) return { [setTag]: [...value.values()].map(written).sort(byText) }
+  if (Array.isArray(value)) return value.map(written)
+  if (isRecord(value)) {
+    const copy: Record<string, unknown> = {}
+    for (const key of Object.keys(value).sort()) {
+      const item = value[key]
+      if (item !== undefined) copy[key] = written(item)
+    }
+    return copy
+  }
+  return value
+}
+
+function byText(left: unknown, right: unknown) {
+  const a = JSON.stringify(left)
+  const b = JSON.stringify(right)
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function revived(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(revived)
+  if (!isRecord(value)) return value
+  const keys = Object.keys(value)
+  const entries = value[mapTag]
+  if (keys.length === 1 && Array.isArray(entries)) return new Map(entries.map((entry) => {
+    const pair = entry as ReadonlyArray<unknown>
+    return [revived(pair[0]), revived(pair[1])] as const
+  }))
+  const members = value[setTag]
+  if (keys.length === 1 && Array.isArray(members)) return new Set(members.map(revived))
+  const copy: Record<string, unknown> = {}
+  for (const key of keys) copy[key] = revived(value[key])
+  return copy
+}
+
+export function encodeBase(collection: Collection, meta: Omit<CollectionBaseFile, "format" | "collection">): string {
+  return JSON.stringify(written({ ...meta, format: collectionBaseFormat, collection }))
+}
+
+function refused(reason: string) {
+  return new BaseRefused({ message: `Invalid collection base: ${reason}` })
+}
+
+effect function text(source: Readonly<Record<string, unknown>>, key: string) {
+  const value = source[key]
+  if (typeof value !== "string" || value === "") throw refused(`${key} must be text`)
+  return value
+}
+
+effect function instant(source: Readonly<Record<string, unknown>>, key: string) {
+  const value = try text(source, key)
+  if (!Number.isFinite(millisOf(value))) throw refused(`${key} must be a time`)
+  return value
+}
+
+export effect function decodeBase(source: string) {
+  const parsed = Effect.try(() => JSON.parse(source) as unknown) catch effect () => {
+    throw refused("not JSON")
+  }
+  if (!isRecord(parsed) || parsed.format !== collectionBaseFormat) throw refused("another format")
+  const mode = try text(parsed, "mode")
+  if (!modes.includes(mode)) throw refused("mode must be strict, full or delta")
+  const sequence = parsed.eventLogSeq
+  if (typeof sequence !== "number" || !Number.isSafeInteger(sequence) || sequence < 0) throw refused("eventLogSeq must be a whole number")
+  const dirty = parsed.dirty
+  if (!Array.isArray(dirty) || dirty.some((item) => typeof item !== "string")) throw refused("dirty must be a list of text")
+  if (!isRecord(parsed.collection)) throw refused("collection must be an object")
+  return {
+    format: collectionBaseFormat,
+    producedAt: try instant(parsed, "producedAt"),
+    cutoffAt: try instant(parsed, "cutoffAt"),
+    lastFullAt: try instant(parsed, "lastFullAt"),
+    mode: mode as CollectionMode,
+    codeDigest: try text(parsed, "codeDigest"),
+    rulesDigest: try text(parsed, "rulesDigest"),
+    registryDigest: try text(parsed, "registryDigest"),
+    eventLogSeq: sequence,
+    dirty: dirty as ReadonlyArray<string>,
+    collection: revived(parsed.collection) as Collection,
+  } satisfies DecodedBase
+}
+
+export function baseUsable(base: CollectionBaseFile, run: BaseRun): BaseUse {
+  const verdict = baseVerdict(run.now - millisOf(base.lastFullAt), base.codeDigest === run.codeDigest, base.rulesDigest === run.rulesDigest, base.registryDigest === run.registryDigest)
+  return verdict === "BaseUsable" ? { usable: true } : { usable: false, reason: reasons[verdict] }
+}
+
+effect function environment(name: string) {
+  return try Config.withDefault(Config.String(name), "")
+}
+
+export effect function readBaseFromEnv() {
+  const path = try environment("SLOP_COLLECTION_BASE")
+  if (path === "") return undefined
+  const fs = try FileSystem.FileSystem
+  return try decodeBase(try fs.readFileString(path))
+}
+
+export effect function writeBaseToEnv(file: DecodedBase) {
+  const output = try environment("SLOP_COLLECTION_BASE_OUT")
+  if (output === "") return
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  const target = files.resolve(output)
+  try fs.makeDirectory(files.dirname(target), { recursive: true })
+  const temporary = `${target}.${try randomId()}.tmp`
+  const saved = effect {
+    try fs.writeFile(temporary, utf8(encodeBase(file.collection, file)), { flag: "wx" })
+    try fs.rename(temporary, target)
+  }
+  try ensuring(saved, Effect.ignore(fs.remove(temporary, { force: true })))
+}
