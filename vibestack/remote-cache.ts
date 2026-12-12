@@ -68,7 +68,8 @@ export function resolvePrefix(configured?: string): string {
   const trimmed = configured?.trim();
   if (!trimmed) return DEFAULT_PREFIX;
   const normalized = trimmed.replace(/^\/+/, "");
-  if (!normalized || /[?#\s\\]/.test(normalized) || normalized.split("/").includes("..")) {
+  const segments = normalized.split("/");
+  if (!normalized || /[?#\s\\]/.test(normalized) || segments.some((segment, i) => segment === ".." || segment === "." || (segment === "" && i !== segments.length - 1))) {
     throw new RequestError(503, "Invalid CACHE_PREFIX configuration");
   }
   return normalized.endsWith("/") ? normalized : `${normalized}/`;

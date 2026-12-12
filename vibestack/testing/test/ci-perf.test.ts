@@ -352,3 +352,12 @@ describe("bounded package concurrency for the tests stage", () => {
     expect(finished).toEqual([1, 2, 3]);
   });
 });
+
+describe("remote-cache prefix segments", () => {
+  it("rejects empty and dot segments instead of minting a distinct cache namespace", () => {
+    expect(() => resolvePrefix("a//b")).toThrow();
+    expect(() => resolvePrefix("a/./b")).toThrow();
+    expect(() => resolvePrefix(".")).toThrow();
+    expect(resolvePrefix("a/b/")).toBe("a/b/");
+  });
+});
