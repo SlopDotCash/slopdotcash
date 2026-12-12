@@ -98,7 +98,7 @@ function isLoopbackOrigin(origin: string): boolean {
   const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
   if (host === "localhost" || host === "localhost.") return true;
   if (net.isIPv4(host)) return host.startsWith("127.");
-  return host === "::1" || host.startsWith("::ffff:7f");
+  return host === "::1" || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host);
 }
 
 function hasInvalidHeaderByte(value: string): boolean {
