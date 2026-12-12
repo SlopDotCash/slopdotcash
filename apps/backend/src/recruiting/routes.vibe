@@ -36,6 +36,11 @@ const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
 const languagePattern = /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
 const dailyIntroLimit = 10
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu
+
+function visibleLength(text: string): number {
+  return [...text.replace(invisibleText, "")].length
+}
 
 function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
   return new Refused({ status, code, message, headers })
@@ -127,11 +132,11 @@ effect function introductionHandler(actor: Actor) {
   const targetLogin = input.targetLogin.trim()
   if (!loginPattern.test(targetLogin)) throw badRequest("targetLogin is invalid.")
   const company = input.company.trim()
-  if ([...company].length < 2 || [...company].length > 100) throw badRequest("company must be 2 to 100 characters.")
+  if (visibleLength(company) < 2 || [...company].length > 100) throw badRequest("company must be 2 to 100 characters.")
   const roleTitle = input.roleTitle.trim()
-  if ([...roleTitle].length < 2 || [...roleTitle].length > 100) throw badRequest("roleTitle must be 2 to 100 characters.")
+  if (visibleLength(roleTitle) < 2 || [...roleTitle].length > 100) throw badRequest("roleTitle must be 2 to 100 characters.")
   const message = input.message.trim()
-  if ([...message].length < minMessageLength || [...message].length > maxMessageLength) {
+  if (visibleLength(message) < minMessageLength || [...message].length > maxMessageLength) {
     throw badRequest(`message must be ${minMessageLength} to ${maxMessageLength} characters.`)
   }
   const projectId = input.projectId === undefined || input.projectId === null || input.projectId.trim() === ""
