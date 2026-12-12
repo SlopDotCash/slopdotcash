@@ -18,8 +18,12 @@ function createRecorder(): { readonly io: CliIo; readonly out: () => string } {
   };
 }
 
-describe("review-fund flags that do not apply to the subcommand", () => {
+describe("review-fund usage errors", () => {
   for (const [argv, error] of [
+    [["review-fund", "list", "--project", "Bad Slug", "--json"], 'Invalid project id "Bad Slug".'],
+    [["review-fund", "report", "--project", "demo", "--fund", "Bad Fund", "--month", "2026-12", "--json"], 'Invalid review fund id "Bad Fund".'],
+    [["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2026-13", "--json"], 'Invalid month "2026-13". Pass --month as a month written YYYY-MM.'],
+    [["review-fund", "receipt", "--project", "demo", "--fund", "pilot-fund", "--month", "2026-2", "--sequence", "1", "--json"], 'Invalid month "2026-2". Pass --month as a month written YYYY-MM.'],
     [["review-fund", "list", "--project", "demo", "--fund", "pilot-fund", "--json"], "--fund only takes effect with report or receipt."],
     [["review-fund", "list", "--project", "demo", "--month", "2026-13", "--json"], "--month only takes effect with report or receipt."],
     [["review-fund", "list", "--project", "demo", "--sequence", "2", "--json"], "--sequence only takes effect with receipt."],
