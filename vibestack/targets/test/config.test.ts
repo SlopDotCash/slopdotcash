@@ -297,6 +297,29 @@ describe("vibestack.json v2 schema and ownerConfigFor", () => {
     expect(engine.stages.tests).toBe("cargo");
   });
 
+  it("rejects unknown configuration keys instead of ignoring them", () => {
+    for (const [config, key] of [
+      [{ signoff: true }, "signoff"],
+      [{ defaults: { face: { effect: false } } }, "face"],
+      [{ stages: { test: "skip" } }, "test"],
+      [{ defaults: { stages: { test: "skip" } } }, "test"],
+      [{ explore: { ready: "/health" } }, "ready"],
+      [{ studio: { preview: "vite preview" } }, "preview"],
+      [{ spec: { owner: { api: "crates/api" } } }, "owner"],
+      [{ drivers: { x: { command: "echo hi", timoutMs: 5_000 } } }, "timoutMs"],
+      [{ spec: { owners: { api: { dir: "crates/api", language: "rust" } } } }, "language"],
+      [{ defaults: { faces: { effetc: false } } }, "effetc"],
+    ] as const) {
+      const root = makeProject({ "vibestack.json": JSON.stringify(config) });
+      expect(() => loadConfig(root)).toThrow(new RegExp(`unknown key "${key}"`));
+    }
+    const known = makeProject({
+      "vibestack.json": JSON.stringify({ signOff: true, stages: { tests: "skip" }, studio: { components: false }, remote: { memoryGb: 8 } }),
+    });
+    expect(loadConfig(known).signOff).toBe(true);
+    expect(loadConfig(known).studio.components).toBe(false);
+  });
+
   it("rejects invalid driver timeouts and unsafe driver cwd", () => {
     const badTimeout = makeProject({
       "vibestack.json": JSON.stringify({
