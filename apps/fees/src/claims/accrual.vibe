@@ -17,6 +17,7 @@ schema ClaimRow { token: string; amount_in: string; amount_out: string | null; s
 schema AttemptRow { tx_id: string }
 
 export interface OwnClaims {
+  readonly network: string
   readonly amounts: ReadonlyMap<string, bigint>
   readonly transactions: ReadonlySet<string>
 }
@@ -25,8 +26,12 @@ export interface FinalizedAccrual { readonly accrued: bigint; readonly height: b
 
 const open = new Set(["submitted", "unknown"])
 
+function identityKey(networkName: string, identity: string) {
+  return networkName === "Solana" ? identity : identity.toLowerCase()
+}
+
 function vaultKey(network: EnabledNetwork, vault: string) {
-  return network.network === "Solana" ? vault : vault.toLowerCase()
+  return identityKey(network.network, vault)
 }
 
 effect function counted(row: ClaimRow) {
@@ -41,20 +46,20 @@ export effect function ownClaims(network: EnabledNetwork, scope: string) {
   const claims = try rows(ClaimRow, sql`SELECT token, amount_in, amount_out, state, json_extract(quote, '$.vault') AS vault, tx_id FROM fee_conversions WHERE ${inScope(name, scope)} AND kind = 'claim' AND mode = 'live' ORDER BY rowid`)
   const replaced = try rows(AttemptRow, sql`SELECT tx_id FROM fee_send_replacements WHERE conversion_id IN (SELECT id FROM fee_conversions WHERE ${inScope(name, scope)} AND kind = 'claim') ORDER BY rowid`)
   const amounts = new Map<string, bigint>()
-  const transactions = new Set<string>(replaced.map((row) => row.tx_id.toLowerCase()))
+  const transactions = new Set<string>(replaced.map((row) => identityKey(network.network, row.tx_id)))
   for (const row of claims) {
-    if (row.tx_id !== null) transactions.add(row.tx_id.toLowerCase())
+    if (row.tx_id !== null) transactions.add(identityKey(network.network, row.tx_id))
     const amount = try counted(row)
     if (amount === 0n) continue
     if (row.vault === null) throw new RowMismatch({ text: `fee claim of ${row.token}`, issue: "the claim records no vault" })
     const key = vaultKey(network, row.vault)
     amounts.set(key, (amounts.get(key) ?? 0n) + amount)
   }
-  return { amounts, transactions } satisfies OwnClaims
+  return { network: network.network, amounts, transactions } satisfies OwnClaims
 }
 
 export function withoutOwnClaims(transfers: ReadonlyArray<Transfer>, own: OwnClaims): ReadonlyArray<Transfer> {
-  return transfers.filter((transfer) => !own.transactions.has((transfer.receipt.split(":")[0] ?? "").toLowerCase()))
+  return transfers.filter((transfer) => !own.transactions.has(identityKey(own.network, transfer.receipt.split(":")[0] ?? "")))
 }
 
 export function vaultCounters(network: EnabledNetwork, vaults: ReadonlyArray<VaultFact>, own: OwnClaims): ReadonlyArray<VaultCounter> {
