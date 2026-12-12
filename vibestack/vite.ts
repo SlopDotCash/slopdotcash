@@ -446,7 +446,9 @@ export function vibelangHmrGuard(options: VibelangHmrGuardOptions = {}): Plugin 
     if (NON_VIBE_FILE.test(normalized) || IGNORED_JSON.test(normalized)) return false;
     if (failed) return true;
     if (isVibeFile(normalized) || CONFIG_JSON.test(normalized)) return true;
-    if (!WATCHED_SCRIPT.test(normalized) && !normalized.endsWith(".json")) return false;
+    // Any other file (a .vue/.svelte component, .yaml/.toml data, ...) is relevant exactly
+    // when a loaded vibe module imports it; the graph and dependency scan decide, not the
+    // extension. Non-vibe assets above stay excluded.
     if (modules.length > 0 && hasVibeImporter(modules)) return true;
     const vibes = loadedVibeFiles(graph);
     if (vibes.length === 0) return false;
