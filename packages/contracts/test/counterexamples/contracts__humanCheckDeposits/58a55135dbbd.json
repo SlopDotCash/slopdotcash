@@ -1,0 +1,51 @@
+{
+  "origin": "walk 1 of seed 1",
+  "seed": 1,
+  "trace": [
+    [
+      "deposit",
+      {
+        "type": "deploy",
+        "token": "usdc",
+        "feeWallet": "feeWallet",
+        "owner": "owner",
+        "resolver": "resolver",
+        "by": "resolver"
+      }
+    ],
+    [
+      "deposit",
+      {
+        "type": "setDepositsPaused",
+        "paused": false,
+        "by": "owner"
+      }
+    ],
+    [
+      "deposit",
+      {
+        "type": "depositWithPermit",
+        "checkId": "check-1",
+        "amount": 10000000,
+        "shareBps": 8000,
+        "permitApplied": true,
+        "allowance": 0,
+        "received": 10000000,
+        "by": "owner"
+      }
+    ],
+    [
+      "deposit",
+      {
+        "type": "depositWithPermit",
+        "checkId": "check-1",
+        "amount": 10000000,
+        "shareBps": 8500,
+        "permitApplied": false,
+        "allowance": 500000000,
+        "received": 10000000,
+        "by": "token"
+      }
+    ]
+  ]
+}
