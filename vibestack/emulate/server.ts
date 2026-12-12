@@ -187,6 +187,12 @@ export class PayloadTooLargeError extends Error {
   }
 }
 
+/** The origin a client fetches for a server bound to `host`: an IPv6 literal needs brackets in a URL, though `listen` takes it bare. */
+export function emulatorOrigin(host: string, port: number): string {
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  return `http://${bare.includes(":") ? `[${bare}]` : bare}:${port}`;
+}
+
 /** Safe own-property lookup on plain object dictionaries, preventing prototype chain reads. */
 export function ownGet<T>(record: Readonly<Record<string, T>> | undefined, key: string | undefined): T | undefined {
   if (record === undefined || key === undefined) return undefined;
@@ -1714,7 +1720,7 @@ export async function createEmulatorServer<S>(config: EmulatorServerConfig<S>): 
     });
   });
   const port = (server.address() as AddressInfo).port;
-  const origin = `http://${host}:${port}`;
+  const origin = emulatorOrigin(host, port);
   return {
     origin,
     port,

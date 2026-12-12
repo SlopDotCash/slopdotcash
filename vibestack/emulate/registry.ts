@@ -7,6 +7,7 @@ import { parseTomlStringArray } from "../util.ts";
 import {
   CORS_HEADERS,
   createEmulatorServer,
+  emulatorOrigin,
   type EmulatorOptions,
   type ParsedRequest,
   type RunningEmulator,
@@ -1920,7 +1921,7 @@ function toWebRequest(parsed: ParsedRequest, origin: string): Request {
 export async function wrapEmulateService(config: WrapEmulateServiceOptions): Promise<WrappedEmulateService> {
   const handler = toFetchHandler(config.target);
   const serviceName = config.service || handler.name || "emulate-service";
-  let boundOrigin = `http://${config.options?.host ?? "127.0.0.1"}:${config.options?.port ?? 0}`;
+  let boundOrigin = emulatorOrigin(config.options?.host ?? "127.0.0.1", config.options?.port ?? 0);
 
   const running = await createEmulatorServer<{ readonly service: string; readonly requests: number }>({
     options: config.options,
