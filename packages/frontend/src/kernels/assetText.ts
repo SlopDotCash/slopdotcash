@@ -126,7 +126,8 @@ function listedAssets(network: NetworkKey, assetAddress: string): readonly Liste
       : [EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET].map((address) => ({ kind: "native", address, symbol: "ETH", decimals: 18 }));
   const reviewed = policy.assets.map((asset): ListedAsset => ({ kind: "stablecoin", address: asset.address, symbol: asset.symbol, decimals: asset.decimals }));
   const project: readonly ListedAsset[] = network === MAINNETS.robinhood ? [{ kind: "token", address: SLOP_TOKEN, symbol: "SLOP", decimals: 18 }] : [];
-  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === assetAddress.toLowerCase() : address === assetAddress);
+  const recorded = assetAddress.trim();
+  const same = (address: string) => (policy.family === "evm" ? address.toLowerCase() === recorded.toLowerCase() : address === recorded);
   return [...natives, ...reviewed, ...project].filter((asset) => same(asset.address));
 }
 
@@ -140,7 +141,7 @@ export function knownAsset({ network, assetAddress, assetDecimals }: PaymentAsse
 /** @throws {never} */
 export function listedAsset(network: NetworkKey, assetAddress: string): PaymentAsset | undefined {
   const [listed] = listedAssets(network, assetAddress);
-  return listed === undefined ? undefined : { network, assetAddress, assetDecimals: listed.decimals };
+  return listed === undefined ? undefined : { network, assetAddress: assetAddress.trim(), assetDecimals: listed.decimals };
 }
 
 /** @throws {never} */
@@ -149,7 +150,7 @@ export function knownAssetSymbol(payment: PaymentAsset): string | undefined {
 }
 
 function sameAssetAddress(network: string, left: string, right: string): boolean {
-  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
+  return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.trim().toLowerCase() === right.trim().toLowerCase() : left.trim() === right.trim();
 }
 
 /** @throws {RangeError} */
