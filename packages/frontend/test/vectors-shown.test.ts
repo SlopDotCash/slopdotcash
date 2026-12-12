@@ -27,6 +27,8 @@ describe("shown", () => {
     expect(shown(new Uint8Array([1, 2]))).not.toBe(shown({ 0: 1, 1: 2 }));
     expect(shown(new Uint8Array([1, 2]))).not.toBe(shown(new Uint8Array([1, 3])));
     expect(shown(new Number(1))).not.toBe(shown(1));
+    expect(shown(Object(Symbol("a")))).not.toBe(shown(Object(Symbol("b"))));
+    expect(shown(Object(1n))).not.toBe(shown(Object(2n)));
     expect(shown(() => 1)).not.toBe(shown(Symbol("a")));
     expect(shown(Symbol("a"))).not.toBe(shown(Symbol("b")));
     expect(shown("plain")).toBe(shown("plain"));
