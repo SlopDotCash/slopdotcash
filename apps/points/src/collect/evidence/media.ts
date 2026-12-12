@@ -730,6 +730,25 @@ export function firstElement(list: Elements, id: number): Element {
   return missingElement();
 }
 
+export function onlyElement(list: Elements, id: number): Element {
+  //@ requires forall(k, 0 <= k && k < list.elements.length ==> list.elements[k].ok && list.elements[k].payloadStart >= 0)
+  //@ ensures \result.ok ==> \result.id == id && \result.payloadStart >= 0
+  let found = missingElement();
+  let i = 0;
+  while (i < list.elements.length) {
+    //@ invariant 0 <= i && i <= list.elements.length
+    //@ invariant found.ok ==> found.id == id && found.payloadStart >= 0
+    //@ decreases list.elements.length - i
+    const element = list.elements[i];
+    if (element.id === id) {
+      if (found.ok) return missingElement();
+      found = element;
+    }
+    i = i + 1;
+  }
+  return found;
+}
+
 export function ebmlUnsigned(bytes: Uint8Array, element: Element): number {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -762,12 +781,12 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
     const entry = entries.elements[i];
     if (entry.id === trackEntryId && !entry.truncated) {
       const children = ebmlChildren(bytes, entry.payloadStart, entry.end, true);
-      const kind = firstElement(children, trackTypeId);
-      const picture = firstElement(children, videoId);
+      const kind = onlyElement(children, trackTypeId);
+      const picture = onlyElement(children, videoId);
       if (ebmlUnsigned(bytes, kind) === 1 && picture.ok && !picture.truncated) {
         const pictureChildren = ebmlChildren(bytes, picture.payloadStart, picture.end, true);
-        const width = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelWidthId));
-        const height = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelHeightId));
+        const width = ebmlUnsigned(bytes, onlyElement(pictureChildren, pixelWidthId));
+        const height = ebmlUnsigned(bytes, onlyElement(pictureChildren, pixelHeightId));
         if (useful(width, height)) return video(width, height);
       }
     }
@@ -805,7 +824,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ ensures \result.kind == 0 || \result.kind == 2
   const header = ebmlElement(bytes, 0, bytes.length);
   if (!header.ok || header.id !== ebmlHeader || header.truncated) return none();
-  const docType = firstElement(ebmlChildren(bytes, header.payloadStart, header.end, true), docTypeId);
+  const docType = onlyElement(ebmlChildren(bytes, header.payloadStart, header.end, true), docTypeId);
   if (!docType.ok || docType.truncated || docType.end - docType.payloadStart !== 4 || be32(bytes, docType.payloadStart) !== webmDocType) return none();
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
@@ -813,14 +832,18 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
   let i = 0;
-  while (i < children.elements.length && !tracks.ok) {
+  while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
     //@ invariant tracks.ok ==> tracks.payloadStart >= 0
     //@ decreases children.elements.length - i
     const element = children.elements[i];
-    if (element.id === tracksId && !element.truncated) tracks = element;
+    if (element.id === tracksId) {
+      if (tracks.ok) return none();
+      tracks = element;
+    }
     i = i + 1;
   }
+  if (tracks.truncated) return none();
   const cluster = firstElement(children, clusterId);
   if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
   return webmTrack(bytes, tracks);
