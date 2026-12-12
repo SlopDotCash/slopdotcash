@@ -265,7 +265,7 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
       hasStillPayload ||= available >= 256;
-    } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
+    } else if (type === "VP8 " && available >= 10 && (at(0) & 0x11) === 0x10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
       hasStillPayload ||= available >= 256;
