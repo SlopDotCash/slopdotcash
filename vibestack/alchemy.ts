@@ -571,7 +571,7 @@ async function probeOnce(
   defaultCommitSha: string | undefined,
 ): Promise<{ readonly ok: boolean; readonly status: number; readonly retryable: boolean; readonly error?: string }> {
   const redirectMode = check.redirect ?? "follow";
-  const effectiveTimeoutMs = Math.max(100, check.timeoutMs ?? timeoutMs);
+  const effectiveTimeoutMs = check.timeoutMs !== undefined && Number.isFinite(check.timeoutMs) ? Math.max(100, check.timeoutMs) : timeoutMs;
   const signal = AbortSignal.timeout(effectiveTimeoutMs);
   let currentUrl = initialUrl;
   let currentMethod: "GET" | "HEAD" | "POST" = check.method ?? "GET";
@@ -686,10 +686,11 @@ export async function verifyDeploymentEndpoints(
   const base = parseProbeBaseUrl(baseUrl);
   const fetchFn = options.fetch ?? globalThis.fetch;
   const sleepFn = options.sleep ?? defaultSleep;
-  const maxAttempts = Math.max(1, options.maxAttempts ?? 6);
-  const initialDelayMs = Math.max(0, options.initialDelayMs ?? 500);
-  const maxDelayMs = Math.max(initialDelayMs, options.maxDelayMs ?? 8_000);
-  const timeoutMs = Math.max(100, options.timeoutMs ?? 10_000);
+  const finiteOr = (value: number | undefined, fallback: number) => (value !== undefined && Number.isFinite(value) ? value : fallback);
+  const maxAttempts = Math.max(1, Math.floor(finiteOr(options.maxAttempts, 6)));
+  const initialDelayMs = Math.max(0, finiteOr(options.initialDelayMs, 500));
+  const maxDelayMs = Math.max(initialDelayMs, finiteOr(options.maxDelayMs, 8_000));
+  const timeoutMs = Math.max(100, finiteOr(options.timeoutMs, 10_000));
 
   const probes = await Promise.all(endpoints.map(async (check): Promise<EndpointProbeResult> => {
     const method = check.method ?? "GET";
