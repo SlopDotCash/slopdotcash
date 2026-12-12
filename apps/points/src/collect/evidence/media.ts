@@ -249,6 +249,24 @@ function pastFill(bytes: Uint8Array, start: number): number {
   return offset;
 }
 
+function validQuantization(bytes: Uint8Array, start: number, end: number): boolean {
+  //@ type bytes number[]
+  //@ requires 0 <= start && start <= end && end <= bytes.length
+  //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
+  if (start >= end) return false;
+  let cursor = start;
+  while (cursor < end) {
+    //@ invariant start <= cursor && cursor <= end
+    //@ decreases end - cursor
+    const precisionAndDestination = byteAt(bytes, cursor);
+    const precision = Math.floor(precisionAndDestination / 16);
+    if (precision > 1 || precisionAndDestination % 16 > 3) return false;
+    cursor = cursor + 1 + 64 * (precision + 1);
+    if (cursor > end) return false;
+  }
+  return cursor === end;
+}
+
 export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -281,6 +299,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         width = frameWidth;
         height = frameHeight;
       }
+      if (marker === 219 && !validQuantization(bytes, segmentAt + 2, segmentAt + segmentLength)) return none();
       if (marker === 218) {
         const scanStart = segmentAt + segmentLength;
         const hasEoi = byteAt(bytes, bytes.length - 2) === 255 && byteAt(bytes, bytes.length - 1) === 217;
