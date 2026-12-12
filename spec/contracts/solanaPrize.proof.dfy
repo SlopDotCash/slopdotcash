@@ -417,6 +417,122 @@ lemma StageEntriesWellFormed(p: Prize, entries: seq<Entry>, by_: string, after: 
   StagingFromDistinct(after);
 }
 
+lemma ReplaceBindingUnique(bs: seq<Binding>, ys: seq<Binding>, nb: Binding)
+  requires |ys| == |bs|
+  requires forall k :: 0 <= k < |ys| ==> ys[k].actor == bs[k].actor
+  requires forall b :: b in bs ==> |ProofLib.Filter((o: Binding) => (o.actor == b.actor), bs)| == 1
+  ensures forall b :: b in ys ==> |ProofLib.Filter((o: Binding) => (o.actor == b.actor), ys)| == 1
+{
+  forall b | b in ys
+    ensures |ProofLib.Filter((o: Binding) => (o.actor == b.actor), ys)| == 1
+  {
+    var k :| 0 <= k < |ys| && ys[k] == b;
+    var old_ := bs[k];
+    assert old_ in bs;
+    ProofLib.FilterLengthPointwise((o: Binding) => (o.actor == b.actor), (o: Binding) => (o.actor == old_.actor), ys, bs);
+  }
+}
+
+lemma ReplaceBindingExisting(p: Prize, after: Prize, nb: Binding)
+  requires alwaysBindingsWellFormed(p)
+  requires exists x :: x in p.bindings && x.actor == nb.actor
+  requires after.bindings == withBinding(p.bindings, nb)
+  requires after.now >= p.now
+  requires nb.actor > 0 && nb.version > 0 && nb.paidVersion >= 0 && nb.paidVersion <= nb.version
+    && nb.cancels >= 0 && nb.cancels <= maxCancels && nb.prior >= 0 && nb.prior < nb.version
+    && (nb.version == 1 ==> nb.prior == 0) && nb.activatesAt > 0
+    && (nb.activatesAt <= after.now + rebindDelay || (nb.cancelled && nb.activatesAt == never))
+  ensures alwaysBindingsWellFormed(after)
+  ensures nb in after.bindings
+  ensures forall b :: b in after.bindings ==> b == nb || (b in p.bindings && b.actor != nb.actor && bindingFor(p.bindings, b.actor) == b)
+{
+  var bs := p.bindings;
+  var ys := after.bindings;
+  var f := (acc: seq<Binding>, x: Binding) => (acc + [(if (x.actor == nb.actor) then nb else x)]);
+  var g := (x: Binding) => (if (x.actor == nb.actor) then nb else x);
+  MapFoldSpec(f, g, [], bs);
+  var x0 :| x0 in bs && x0.actor == nb.actor;
+  var i0 :| 0 <= i0 < |bs| && bs[i0] == x0;
+  assert ys[i0] == nb;
+  forall k | 0 <= k < |ys|
+    ensures ys[k].actor == bs[k].actor
+    ensures k != i0 ==> ys[k] == bs[k] && bs[k].actor != nb.actor
+  {
+    if k != i0 && bs[k].actor == nb.actor {
+      BindingActorUnique(p, k, i0);
+    }
+  }
+  BindingsView(p);
+  BindingsView(after);
+  ReplaceBindingUnique(bs, ys, nb);
+  forall b | b in ys
+    ensures b == nb || (b in bs && b.actor != nb.actor && bindingFor(bs, b.actor) == b)
+  {
+    var k :| 0 <= k < |ys| && ys[k] == b;
+    if k != i0 {
+      BindingForAt(p, k);
+    }
+  }
+}
+
+lemma ReplaceBindingNew(p: Prize, after: Prize, nb: Binding)
+  requires alwaysBindingsWellFormed(p)
+  requires !(exists x :: x in p.bindings && x.actor == nb.actor)
+  requires after.bindings == withBinding(p.bindings, nb)
+  requires after.now >= p.now
+  requires nb.actor > 0 && nb.version > 0 && nb.paidVersion >= 0 && nb.paidVersion <= nb.version
+    && nb.cancels >= 0 && nb.cancels <= maxCancels && nb.prior >= 0 && nb.prior < nb.version
+    && (nb.version == 1 ==> nb.prior == 0) && nb.activatesAt > 0
+    && (nb.activatesAt <= after.now + rebindDelay || (nb.cancelled && nb.activatesAt == never))
+  ensures alwaysBindingsWellFormed(after)
+  ensures nb in after.bindings
+  ensures forall b :: b in after.bindings ==> b == nb || (b in p.bindings && b.actor != nb.actor && bindingFor(p.bindings, b.actor) == b)
+{
+  var bs := p.bindings;
+  var ys := after.bindings;
+  BindingsView(p);
+  BindingsView(after);
+  assert ys == bs + [nb];
+  forall b | b in ys
+    ensures |ProofLib.Filter((o: Binding) => (o.actor == b.actor), ys)| == 1
+    ensures b == nb || (b in bs && b.actor != nb.actor && bindingFor(bs, b.actor) == b)
+  {
+    ProofLib.FilterAppend((o: Binding) => (o.actor == b.actor), bs, nb);
+    if b in bs {
+      var k :| 0 <= k < |bs| && bs[k] == b;
+      assert nb.actor != b.actor;
+      BindingForAt(p, k);
+    } else {
+      assert b == nb;
+      forall i | 0 <= i < |bs|
+        ensures !(bs[i].actor == nb.actor)
+      {
+        assert bs[i] in bs;
+      }
+      ProofLib.FilterNone((o: Binding) => (o.actor == b.actor), bs);
+    }
+  }
+}
+
+lemma ReplaceBinding(p: Prize, after: Prize, nb: Binding)
+  requires alwaysBindingsWellFormed(p)
+  requires after.bindings == withBinding(p.bindings, nb)
+  requires after.now >= p.now
+  requires nb.actor > 0 && nb.version > 0 && nb.paidVersion >= 0 && nb.paidVersion <= nb.version
+    && nb.cancels >= 0 && nb.cancels <= maxCancels && nb.prior >= 0 && nb.prior < nb.version
+    && (nb.version == 1 ==> nb.prior == 0) && nb.activatesAt > 0
+    && (nb.activatesAt <= after.now + rebindDelay || (nb.cancelled && nb.activatesAt == never))
+  ensures alwaysBindingsWellFormed(after)
+  ensures nb in after.bindings
+  ensures forall b :: b in after.bindings ==> b == nb || (b in p.bindings && b.actor != nb.actor && bindingFor(p.bindings, b.actor) == b)
+{
+  if exists x :: x in p.bindings && x.actor == nb.actor {
+    ReplaceBindingExisting(p, after, nb);
+  } else {
+    ReplaceBindingNew(p, after, nb);
+  }
+}
+
 lemma initialHolds_ensures()
   ensures inv(initialHolds())
 {
@@ -1853,5 +1969,187 @@ lemma createPrize_ensures(p: Prize, prizeId: int, mint: string, windowStart: int
     var after := createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_);
     SameAwardsAndBindings(p, after);
     AppendPrizeId(p, after, PrizeKey(by_, prizeId));
+  }
+}
+
+lemma bindWallet_ensures(p: Prize, actor: int, expectedVersion: int, walletSigned: bool, by_: string)
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysConfigWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysClockStarted(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysKeysSeparate(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysRotationNoticed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysPrizeIdsPerOwner(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysPrizeWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysUncreatedEmpty(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysConserved(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysBalanceCovers(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysFeesAccounted(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysReservedMatchesAwards(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysListsReserved(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysNonnegative(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysStagingWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysSplitWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysProposalCommittableBeforeBackstop(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysPendingSplitFits(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysOneObjection(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysBatchesWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysAwardsWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysAwardedMatchesAwards(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> alwaysBindingsWellFormed(bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepConfigOnlyByUpgradeAuthority(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepUpgradeAuthorityNeverReturns(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepTermsFixed(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepIdentityChangesOnlyAfterNotice(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepDepositsCloseAtWindowEnd(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepVoidOnlyByFrozenRegistrar(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepSplitCommitsAfterReview(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepPicksBeforePayoutDeadline(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepAwardsOnlyFromCommittedLists(p, "bindWallet", bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepReleaseAfterAYear(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepNoCancelWhileLocked(p, "bindWallet", bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepReplacementWaits(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepEveryCancelCounts(p, "bindWallet", bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepVoidedBindingPaysNothing(p, "bindWallet", bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepPaidToPayableBinding(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepNoWithdrawalWhileLocked(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepReclaimAfterAYear(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+  ensures (inv(p) ==> canBindWallet(p, actor, expectedVersion, walletSigned, by_) ==> stepReclaimedNeverPaid(p, bindWallet(p, actor, expectedVersion, walletSigned, by_)))
+{
+  if inv(p) && canBindWallet(p, actor, expectedVersion, walletSigned, by_) {
+    var after := bindWallet(p, actor, expectedVersion, walletSigned, by_);
+    SameAwards(p, after);
+    var prev := bindingFor(p.bindings, actor);
+    BindingForFound(p.bindings, actor);
+    var nb := (if (prev.version == 0) then prev.(actor := actor, version := 1, activatesAt := p.now, cancelled := false, prior := 0) else prev.(version := (prev.version + 1), activatesAt := (p.now + rebindDelay), cancelled := false, prior := (if (p.now < prev.activatesAt) then prev.prior else (if prev.cancelled then 0 else prev.version))));
+    ReplaceBinding(p, after, nb);
+  }
+}
+
+lemma cancelBinding_ensures(p: Prize, actor: int, expectedVersion: int, source: int, by_: string)
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysConfigWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysClockStarted(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysKeysSeparate(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysRotationNoticed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysPrizeIdsPerOwner(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysPrizeWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysUncreatedEmpty(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysConserved(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysBalanceCovers(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysFeesAccounted(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysReservedMatchesAwards(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysListsReserved(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysNonnegative(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysStagingWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysSplitWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysProposalCommittableBeforeBackstop(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysPendingSplitFits(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysOneObjection(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysBatchesWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysAwardsWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysAwardedMatchesAwards(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> alwaysBindingsWellFormed(cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepConfigOnlyByUpgradeAuthority(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepUpgradeAuthorityNeverReturns(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepTermsFixed(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepIdentityChangesOnlyAfterNotice(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepDepositsCloseAtWindowEnd(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepVoidOnlyByFrozenRegistrar(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepSplitCommitsAfterReview(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepPicksBeforePayoutDeadline(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepAwardsOnlyFromCommittedLists(p, "cancelBinding", cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepReleaseAfterAYear(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepNoCancelWhileLocked(p, "cancelBinding", cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepReplacementWaits(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepEveryCancelCounts(p, "cancelBinding", cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepVoidedBindingPaysNothing(p, "cancelBinding", cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepPaidToPayableBinding(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepNoWithdrawalWhileLocked(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepReclaimAfterAYear(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+  ensures (inv(p) ==> canCancelBinding(p, actor, expectedVersion, source, by_) ==> stepReclaimedNeverPaid(p, cancelBinding(p, actor, expectedVersion, source, by_)))
+{
+  if inv(p) && canCancelBinding(p, actor, expectedVersion, source, by_) {
+    var after := cancelBinding(p, actor, expectedVersion, source, by_);
+    SameAwards(p, after);
+    var prev := bindingFor(p.bindings, actor);
+    BindingForFound(p.bindings, actor);
+    assert prev in p.bindings;
+    var cancels := (if (p.pendingIdentity != "") then prev.cancels else (prev.cancels + 1));
+    var nb := (if pendingReplacement(p, prev) then prev.(cancelled := true, activatesAt := never, cancels := cancels) else prev.(cancelled := true, cancels := cancels));
+    ReplaceBinding(p, after, nb);
+    if p.now < p.payoutDeadline && prev.activatesAt != never {
+      assert pendingReplacement(p, prev);
+      assert nb in after.bindings && nb.activatesAt == never && bindingFor(p.bindings, nb.actor).activatesAt != never;
+    }
+  }
+}
+
+lemma voidBinding_ensures(p: Prize, actor: int, by_: string)
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysConfigWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysClockStarted(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysKeysSeparate(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysRotationNoticed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysPrizeIdsPerOwner(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysPrizeWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysUncreatedEmpty(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysConserved(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysBalanceCovers(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysFeesAccounted(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysReservedMatchesAwards(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysListsReserved(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysNonnegative(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysStagingWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysSplitWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysProposalCommittableBeforeBackstop(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysPendingSplitFits(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysOneObjection(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysBatchesWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysAwardsWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysAwardedMatchesAwards(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> alwaysBindingsWellFormed(voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepConfigOnlyByUpgradeAuthority(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepUpgradeAuthorityNeverReturns(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepTermsFixed(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepIdentityChangesOnlyAfterNotice(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepDepositsCloseAtWindowEnd(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepVoidOnlyByFrozenRegistrar(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepSplitCommitsAfterReview(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepPicksBeforePayoutDeadline(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepAwardsOnlyFromCommittedLists(p, "voidBinding", voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepReleaseAfterAYear(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepNoCancelWhileLocked(p, "voidBinding", voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepReplacementWaits(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepEveryCancelCounts(p, "voidBinding", voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepVoidedBindingPaysNothing(p, "voidBinding", voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepPaidToPayableBinding(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepNoWithdrawalWhileLocked(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepReclaimAfterAYear(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, voidBinding(p, actor, by_)))
+  ensures (inv(p) ==> canVoidBinding(p, actor, by_) ==> stepReclaimedNeverPaid(p, voidBinding(p, actor, by_)))
+{
+  if inv(p) && canVoidBinding(p, actor, by_) {
+    var after := voidBinding(p, actor, by_);
+    SameAwards(p, after);
+    var prev := bindingFor(p.bindings, actor);
+    BindingForFound(p.bindings, actor);
+    assert prev in p.bindings;
+    var nb := prev.(cancelled := true, activatesAt := p.now, prior := 0);
+    ReplaceBinding(p, after, nb);
+    assert payableVersion(after, nb) == 0;
   }
 }
