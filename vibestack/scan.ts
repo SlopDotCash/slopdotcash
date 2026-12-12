@@ -11,8 +11,9 @@ export type LineKind = "story" | "rule" | "open" | "open quint" | "close" | "qui
  */
 export function scanSpec(text: string): { text: string; kind: LineKind }[] {
   let fence: { mark: string; quint: boolean } | undefined;
-  return text.split("\n").map((text) => {
-    const marker = text.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+  return text.split("\n").map((text, index) => {
+    const line = index === 0 && text.startsWith("\uFEFF") ? text.slice(1) : text;
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence && marker && marker[1][0] === fence.mark[0] && marker[1].length >= fence.mark.length && !marker[2].trim()) {
       fence = undefined;
       return { text, kind: "close" };
@@ -22,12 +23,12 @@ export function scanSpec(text: string): { text: string; kind: LineKind }[] {
       fence = { mark: marker[1], quint: marker[2].trim().split(/\s+/)[0] === "quint" };
       return { text, kind: fence.quint ? "open quint" : "open" };
     }
-    return { text, kind: text.startsWith("## ") ? "story" : text.startsWith("### ") ? "rule" : "prose" };
+    return { text, kind: line.startsWith("## ") ? "story" : line.startsWith("### ") ? "rule" : "prose" };
   });
 }
 
 /**
- * `text` with `\r\n` read as `\n`, or a refusal naming the file and line if it holds NUL or a line break other than
+ * `text` with one leading U+FEFF dropped and `\r\n` read as `\n`, or a refusal naming the file and line if it holds NUL or a line break other than
  * `\n`. Quint, TypeScript, Dafny and these tools do not all agree on where a line ends at `\r`, `\v`, `\f`, U+0085,
  * U+2028 or U+2029, so a reviewer could see lines that differ from what a compiler reads, and prose could end a
  * comment early. No source needs NUL.
