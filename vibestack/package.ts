@@ -82,7 +82,7 @@ function cargoIsWorkspace(cwd: string): boolean {
   const manifest = path.join(cwd, "Cargo.toml");
   if (!isFile(manifest)) return false;
   try {
-    return /^\s*\[workspace\]/m.test(fs.readFileSync(manifest, "utf8"));
+    return /^\s*\[\s*workspace\s*\]/m.test(fs.readFileSync(manifest, "utf8"));
   } catch {
     return false;
   }

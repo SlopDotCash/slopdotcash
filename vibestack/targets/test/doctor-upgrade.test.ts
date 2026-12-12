@@ -812,3 +812,12 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("package cargo workspace table spacing", () => {
+  it("plans a --workspace build for a TOML workspace table written with spaces", () => {
+    const dir = makeTempDir("vs-pkg-ws-space-");
+    fs.writeFileSync(path.join(dir, "Cargo.toml"), "[ workspace ]\nmembers = []\n", "utf8");
+    const step = planPackage(dir).find((s) => s.target === "rust");
+    expect(step?.args).toContain("--workspace");
+  });
+});
