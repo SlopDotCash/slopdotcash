@@ -451,8 +451,10 @@ and, after it, the submission-fee Worker, which has no release variable.
 Staging always publishes the vetting sandbox, the staging
 repository-access Worker, the identity Worker, its test attesters and its
 dry-run fee converter, never Slopbot, the referral service or the
-submission-fee Worker. An enabled
-service uploads a version tagged with the tested source, deploys it to all
+submission-fee Worker. Before it publishes, the run creates its
+environment's [blog media](../backend/blog.md) bucket (`slop-blog-media`, or
+`slop-staging-blog-media` on staging) if the provider has none by that name.
+An enabled service uploads a version tagged with the tested source, deploys it to all
 traffic and reads back that exact tag; `publishService` records the
 read-back of the tested source's tag on the version serving all traffic.
 The fee converter is published through the runtime's own guard: its

@@ -1,5 +1,6 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "A blog address names the index, a post, the manage list or the editor, and nothing else"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
 import { SITE_ORIGIN } from "../platform/site.ts";
+import { type BlogTarget, blogTargetOf } from "../screens/blog/target.ts";
 
 export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo"] as const;
 
@@ -14,11 +15,15 @@ export type ExtraRoute =
   | { readonly kind: "ProvingGround" }
   | { readonly kind: "SponsorProgrammes"; readonly programmeId?: string }
   | { readonly kind: "Recruiting" }
-  | { readonly kind: "Terms"; readonly name: TermsPageName };
+  | { readonly kind: "Terms"; readonly name: TermsPageName }
+  | { readonly kind: "Blog"; readonly target: BlogTarget };
 
 export interface ExtraHead {
   readonly title: string;
   readonly canonical: string | undefined;
+  readonly description?: string;
+  readonly feed?: string;
+  readonly titledByPage?: boolean;
 }
 
 const termsTitles: Readonly<Record<TermsPageName, string>> = {
@@ -34,6 +39,8 @@ const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
   const normalized = pathname.replace(/\/+$/u, "") || "/";
+  const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
+  if (blog !== undefined) return { kind: "Blog", target: blog };
   if (normalized.startsWith("/sponsor-programmes/")) {
     const id = normalized.slice("/sponsor-programmes/".length);
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
@@ -95,8 +102,27 @@ export function extraRouteHead(route: ExtraRoute): ExtraHead {
       return { title: "Recruiting directory · Slop", canonical: `${SITE_ORIGIN}/recruiting` };
     case "Terms":
       return { title: `${termsTitles[route.name]} · Slop`, canonical: `${SITE_ORIGIN}/${route.name}` };
+    case "Blog":
+      return blogHead(route.target);
     default: {
       const _exhaustive: never = route;
+      return _exhaustive;
+    }
+  }
+}
+
+function blogHead(target: BlogTarget): ExtraHead {
+  switch (target.view) {
+    case "BlogIndex":
+      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog`, description: "Guides, explainers and news from Slop.", feed: `${SITE_ORIGIN}/blog/feed.xml` };
+    case "BlogPost":
+      return { title: "Blog · Slop", canonical: `${SITE_ORIGIN}/blog/${encodeURIComponent(target.slug)}`, titledByPage: true };
+    case "BlogManage":
+      return { title: "Manage blog · Slop", canonical: undefined };
+    case "BlogEditor":
+      return { title: "Edit post · Slop", canonical: undefined };
+    default: {
+      const _exhaustive: never = target;
       return _exhaustive;
     }
   }
