@@ -41,10 +41,13 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu
+
 function bounded(value: unknown, min: number, max: number) {
   if (typeof value !== "string") return { kind: "type" as const }
   const trimmed = value.trim()
-  return trimmed.length < min || trimmed.length > max ? { kind: "length" as const } : { kind: "text" as const, text: trimmed }
+  const visible = [...trimmed.replace(invisibleText, "")].length
+  return visible < min || trimmed.length > max ? { kind: "length" as const } : { kind: "text" as const, text: trimmed }
 }
 
 function optionalText(item: Readonly<Record<string, unknown>>, key: string) {
