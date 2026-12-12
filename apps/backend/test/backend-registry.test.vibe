@@ -188,7 +188,7 @@ effect function quarantine(moderator: Session, projectId: string) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect('Public reads before and after a publish and a quarantine: the next request reflects each write (spec/backend/listing.md, "Story: Find Featured and Community projects independently of funding"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision")', () => effect {
+  it.effect('Public reads before and after a publish and a quarantine: the next request reflects each write (spec/backend/listing.md, "Story: Find Featured and Community projects independently of funding"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"; spec/backend/projectRegistry.md, "Story: One repository belongs to one project and a restriction follows the repository"; spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"; spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path")', () => effect {
     const area = try Area
     const world = try World
     const steward = try area.signIn(String(stewardId), `member-${stewardId}`)
@@ -203,6 +203,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     const zetaNext = { ...manifestOf(zeta), headline: "Unrelated tooling, revised." }
     const published = try area.request("/api/v1/projects/zeta", { method: "PUT", json: { manifest: zetaNext, expectedRevision: 1, reason: "Clearer headline" }, as: steward })
+    const legacyOwner = try area.request("/api/v1/projects/beta", { method: "PUT", json: { manifest: { ...manifestOf(beta), headline: "Listed under the old path, revised." }, expectedRevision: 1, reason: "Clearer headline" }, as: steward })
+    const legacyAdmin = try area.request("/api/v1/admin/projects/renamed/manifest", { method: "PUT", json: { manifest: { ...manifestOf(renamed), headline: "Same repository, revised." }, expectedRevision: 1, reason: "Clearer headline" }, as: moderator })
+    const borrowed = { id: "member-41/borrowed", displayName: "member-41/borrowed", githubUrl: "https://github.com/member-41/borrowed", description: "Research tooling repository.", integrationBranch: "main", githubId: String(alpha.repositoryId), nodeId: `R_${alpha.repositoryId}`, countsFrom: "2027-01-01T00:00:00.000Z" }
+    const zetaBorrowing = { ...zetaNext, repositories: [...manifestOf(zeta).repositories, borrowed] }
+    const borrowedOwner = try area.request("/api/v1/projects/zeta", { method: "PUT", json: { manifest: zetaBorrowing, expectedRevision: 2, reason: "Append a repository" }, as: steward })
+    const borrowedAdmin = try area.request("/api/v1/admin/projects/zeta/manifest", { method: "PUT", json: { manifest: zetaBorrowing, expectedRevision: 2, reason: "Append a repository" }, as: moderator })
     const afterPublish = try area.get("/api/v1/projects")
     const revisions = try area.get("/api/v1/project-revisions")
     const republished = try stored()
@@ -224,6 +230,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       detail: [seen(detail), field(detail.body, "project"), field(detail.body, "revision"), field(detail.body, "skillsPublished"), field(detail.body, "vetting")],
       missing: missing.map((answer) => [answer.status, answer.body, answer.headers["x-slop-project-api-contract"] ?? null]),
       published: [published.status, field(republished[4], "headline")],
+      legacy: [[legacyOwner.status, field(republished[1], "headline")], [legacyAdmin.status, field(republished[3], "headline")]],
+      borrowed: [[borrowedOwner.status, borrowedOwner.body], [borrowedAdmin.status, borrowedAdmin.body], field(republished[4], "repositories", "length")],
       revisions: [seen(revisions), zetaRevisions],
       quarantined: quarantined.status,
       closed: closed.map((answer) => [seen(answer), answer.body]),
@@ -255,6 +263,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         [404, { error: "not_found", message: "Project not found" }, contract],
       ],
       published: [200, "Unrelated tooling, revised."],
+      legacy: [[200, "Listed under the old path, revised."], [200, "Same repository, revised."]],
+      borrowed: [
+        [409, { error: "registry_conflict", message: "GitHub repository 9101 (member-41/borrowed) is already listed by project alpha" }],
+        [409, { error: "registry_conflict", message: "project registry contains duplicate repository github ids" }],
+        1,
+      ],
       revisions: [
         { status: 200, cache: "miss", control: listCache, cors: "*", contract, keys: ["schemaVersion", "revisions"] },
         [[1, "Unrelated tooling.", "Revision 1"], [2, "Unrelated tooling, revised.", `Owner update by @member-${stewardId}: presentation (headline) published. Clearer headline`]],

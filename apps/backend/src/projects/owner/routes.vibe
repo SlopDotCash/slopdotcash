@@ -196,9 +196,9 @@ effect function notAlreadyListed(manifest: Json) {
   if (listed.some((project) => project.id === manifest.id)) throw refusal(postProjects.registryConflictTheProjectIdIsAlreadyUsed, `The project id ${String(manifest.id)} is already used by another project. Choose a different project id.`)
 }
 
-effect function registryFits(manifest: Json, replaces: boolean) {
-  const others = (try listedManifests()).filter((listed) => !replaces || listed.id !== manifest.id).map((listed) => listed.manifest)
-  const problem = registryProblem([...others, manifest], true)
+effect function registryFits(manifest: Json, previous: Json | undefined) {
+  const others = (try listedManifests()).filter((listed) => previous === undefined || listed.id !== manifest.id).map((listed) => listed.manifest)
+  const problem = registryProblem([...others, manifest], { previous })
   if (problem !== undefined) throw refusal(putProjectsById.registryConflict, problem)
 }
 
@@ -288,7 +288,7 @@ effect function create(actor: Actor) {
   const manifest = staged.securityBounty === undefined ? staged : try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: staged, status: undefined, canManageContacts: false })
   const referrer = try resolveReferrer(request.referrer, manifest, actor)
   try notAlreadyListed(manifest)
-  try registryFits(manifest, false)
+  try registryFits(manifest, undefined)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
   const creation = try creationOf(manifest, checked, by, referrer === undefined ? 0 : idOf(referrer.githubId), referrer !== undefined)
@@ -479,7 +479,7 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   const step = try ownerStep({ current: current.manifest, prospective, added, consent, consentChanged, changes: counts, stored: stored !== undefined, actor: accessActor(actor), projectId, now, by, expectedRevision, authority, fieldsComplete: try fieldsComplete(prospective), clearance })
   try decodedManifest(step.manifest, trusted)
   try transitionFits(current.manifest, step.manifest, now, trusted)
-  try registryFits(step.manifest, true)
+  try registryFits(step.manifest, current.manifest)
   const manifest = applyCatchUpChange(current.manifest, step.manifest, now)
   const stale = refusal(putProjectsById.staleRevisionNoStore, "The project changed since you loaded it")
   send({ projectId, event: step.event, by, revision: { manifestText: JSON.stringify(manifest), reason: summary, actor: revisionActor(actor) } }) catch effect (error) => {
@@ -519,7 +519,7 @@ effect function moveIntegrationBranch(projectId: string, actor: Actor, request: 
   if (!declarationMatches(proof, current.manifest, repository.full_name, selection.name)) throw refusal(putProjectsById.branchProofRequired)
   const now = try isoNow()
   try transitionFits(withBranch(current.manifest, selection.name, undefined), manifest, now)
-  try registryFits(manifest, true)
+  try registryFits(manifest, current.manifest)
   const complete = try fieldsComplete(manifest)
   if (state.project.status === "Active" && !complete) throw refusal(putProjectsById.skillContentIncomplete)
   const clearance = clearanceOf(state.security)
@@ -608,7 +608,7 @@ effect function publishStored(application: StoredApplication, actor: Actor) {
   try decodedManifest(manifest, {})
   const refused = try newProjectRefusal(manifest, { githubId: actor.githubId, githubLogin: actor.login }, true, try isoNow())
   if (refused !== undefined) throw refused
-  try registryFits(manifest, false)
+  try registryFits(manifest, undefined)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
   const creation = try creationOf(manifest, checked, by, idOf(application.referrer_github_id ?? ""), false)
