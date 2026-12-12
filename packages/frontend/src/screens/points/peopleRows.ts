@@ -24,7 +24,8 @@ export function stewardsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyMa
     const verified = objectOf(project.authority)?.state === "verified";
     const nodeId = objectOf(objectOf(objectOf(project.steward)?.github))?.nodeId;
     if (!verified || typeof nodeId !== "string" || typeof project.name !== "string") continue;
-    stewards.set(nodeId, [...(stewards.get(nodeId) ?? []), project.name]);
+    const names = stewards.get(nodeId) ?? [];
+    if (!names.includes(project.name)) stewards.set(nodeId, [...names, project.name]);
   }
   return stewards;
 }
