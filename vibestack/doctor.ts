@@ -42,6 +42,8 @@ export interface TargetToolchainCheckOptions {
   includeOptionalNextest?: boolean;
 }
 
+const parseJsonText = (text: string): unknown => JSON.parse(text.replace(/^\uFEFF/, ""));
+
 const cmdHint = (hasNode: boolean, args: string): string => (hasNode ? vibestackCommand(args) : `vibestack ${args}`);
 
 export interface DoctorReport {
@@ -242,7 +244,7 @@ export function otherPackageManager(root: string): string | undefined {
   const lock = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"].find((file) => fs.existsSync(path.join(root, file)));
   if (lock) return `${lock} is another package manager's lock file: the stack uses pnpm alone; delete it and run pnpm install`;
   let manager: unknown;
-  try { manager = (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { packageManager?: unknown }).packageManager; } catch { return undefined; }
+  try { manager = (parseJsonText(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { packageManager?: unknown }).packageManager; } catch { return undefined; }
   return typeof manager === "string" && !manager.startsWith("pnpm@") ? `package.json names ${manager} as its packageManager: the stack uses pnpm alone` : undefined;
 }
 
@@ -302,7 +304,7 @@ export function stackProblems(root: string): string[] {
   const manifests = ["package.json", ...workspaceMemberDirs(root).map((dir) => path.join(dir, "package.json"))];
   return [...new Set(manifests.filter((file) => fs.existsSync(path.join(root, file))).flatMap((file) => {
     let manifest: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; scripts?: Record<string, string> };
-    try { manifest = JSON.parse(fs.readFileSync(path.join(root, file), "utf8")) as typeof manifest; } catch { return []; }
+    try { manifest = parseJsonText(fs.readFileSync(path.join(root, file), "utf8")) as typeof manifest; } catch { return []; }
     const dependencies = [...Object.entries(manifest.dependencies ?? {}), ...Object.entries(manifest.devDependencies ?? {})];
     return [
       ...[...new Set(dependencies.map(([name]) => name))].flatMap((name) => REPLACED.filter((part) => part.name.test(name)).map(({ by }) => `${file} depends on ${name}: ${by}`)),
@@ -471,7 +473,7 @@ function checkManifest(root: string, hasNode: boolean): DoctorCheck {
     return { name: "manifest", status: "warn", detail: `.agents/.vibestack-manifest.json not present (run \`${cmdHint(hasNode, "init")}\` to track managed assets)` };
   }
   try {
-    const parsed = JSON.parse(fs.readFileSync(manifestFile, "utf8")) as { version?: string; files?: Record<string, string> };
+    const parsed = parseJsonText(fs.readFileSync(manifestFile, "utf8")) as { version?: string; files?: Record<string, string> };
     if (!parsed || typeof parsed !== "object" || !parsed.files || typeof parsed.files !== "object") {
       return { name: "manifest", status: "fail", detail: ".agents/.vibestack-manifest.json is malformed" };
     }
@@ -514,7 +516,7 @@ function hasAlchemyProject(root: string): boolean {
   const pkgPath = path.join(root, "package.json");
   if (!fs.existsSync(pkgPath)) return false;
   try {
-    const parsed = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
+    const parsed = parseJsonText(fs.readFileSync(pkgPath, "utf8")) as {
       dependencies?: Record<string, unknown>;
       devDependencies?: Record<string, unknown>;
     };
@@ -529,7 +531,7 @@ function hasCloudflareAlchemyProfile(profilePath: string): boolean {
   if (!fs.existsSync(profilePath)) return false;
   try {
     const raw = fs.readFileSync(profilePath, "utf8");
-    const parsed: unknown = JSON.parse(raw);
+    const parsed: unknown = parseJsonText(raw);
     if (!parsed || typeof parsed !== "object") return false;
     return /"cloudflare"/i.test(raw);
   } catch {
@@ -596,7 +598,7 @@ function dirHasWebOrExploreEvidence(dir: string): boolean {
   const pkgFile = path.join(dir, "package.json");
   if (!fs.existsSync(pkgFile)) return false;
   try {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as {
+    const pkg = parseJsonText(fs.readFileSync(pkgFile, "utf8")) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
     };
@@ -659,7 +661,7 @@ function readRawDefaultLang(root: string): TargetLang | undefined {
   const configFile = path.join(root, "vibestack.json");
   if (!fs.existsSync(configFile)) return undefined;
   try {
-    const parsed = JSON.parse(fs.readFileSync(configFile, "utf8")) as { defaults?: { lang?: TargetLang } };
+    const parsed = parseJsonText(fs.readFileSync(configFile, "utf8")) as { defaults?: { lang?: TargetLang } };
     return parsed?.defaults?.lang;
   } catch {
     return undefined;
@@ -671,7 +673,7 @@ function readRawVerifyModes(root: string): ReadonlySet<string> {
   const configFile = path.join(root, "vibestack.json");
   if (!fs.existsSync(configFile)) return modes;
   try {
-    const parsed = JSON.parse(fs.readFileSync(configFile, "utf8")) as {
+    const parsed = parseJsonText(fs.readFileSync(configFile, "utf8")) as {
       stages?: { verify?: string };
       defaults?: { stages?: { verify?: string } };
       spec?: { owners?: Record<string, string | { verify?: string; stages?: { verify?: string } }> };
