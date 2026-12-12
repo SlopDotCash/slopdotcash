@@ -35,7 +35,7 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-effect function manifest(projectId: string, id: string, contentSha256: string) {
+effect function manifest(projectId: string, id: string, contentSha256: string, url: string = postUrl, platform: string = "x") {
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
@@ -46,20 +46,20 @@ effect function manifest(projectId: string, id: string, contentSha256: string) {
     occurredAt: "2026-10-10T00:00:00.000Z",
     points: 2,
     source: {
-      id: try externalSourceId(postUrl),
+      id: try externalSourceId(url),
       kind: "external",
-      platform: "x",
+      platform,
       title: "Ada external post",
-      url: postUrl,
-      evidence: { archiveUrl: `https://web.archive.org/web/20261011000000/${postUrl}`, contentSha256, capturedAt: "2026-10-11T00:00:00.000Z" },
+      url,
+      evidence: { archiveUrl: `https://web.archive.org/web/20261011000000/${url}`, contentSha256, capturedAt: "2026-10-11T00:00:00.000Z" },
     },
     reason: "Reviewed external contribution with verified evidence and a bounded award.",
     review: { decisionUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1", reviewedAt: "2026-10-12T00:00:00.000Z", reviewer: "maintainer1" },
   }
 }
 
-effect function input(projectId: string, name: string, id: string, contentSha256: string) {
-  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256)) }
+effect function input(projectId: string, name: string, id: string, contentSha256: string, url?: string, platform?: string) {
+  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256, url, platform)) }
 }
 
 effect function outcome(inputs: ReadonlyArray<ManifestInput>) {
@@ -82,7 +82,24 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     const baseline = try outcome([alpha])
     const sameProject = try outcome([alpha, alphaCopy])
     const crossProject = try outcome([alpha, beta])
-    try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+    const webUrl = "https://example.com/~ada/work%2Fnotes?x=%C3%A9"
+    const web = try input("alpha", "award-web.json", "award_web", "d".repeat(64), webUrl, "web")
+    const webBaseline = try outcome([web])
+    const notCanonical = "evaluator award.source.url is not a canonical public web URL; use https://<host>/<path> on a host that is not GitHub, X, Discord, YouTube or a mirror of them"
+    const respelled = [
+      "https://example.com/~ada/work%2fnotes?x=%C3%A9",
+      "https://example.com/~ada/work%2Fnotes?x=%c3%a9",
+      "https://example.com/%7Eada/work%2Fnotes?x=%C3%A9",
+      "https://example.com/~ada/%77ork%2Fnotes?x=%C3%A9",
+      "https://example.com/~ada/work%2Fnotes?x=%zz",
+      "https://example.com/~ada/work%2Fnotes?x=%2",
+    ]
+    const respelledOutcomes: Array<string> = []
+    for (const [index, url] of respelled.entries()) {
+      const variant = try input("beta", `award-web-${index}.json`, `award_web_${index}`, "e".repeat(64), url, "web")
+      respelledOutcomes.push(try outcome([web, variant]))
+    }
+    try same({ baseline, sameProject, crossProject, webBaseline, respelledOutcomes }, { baseline: "admitted", sameProject: repeated, crossProject: repeated, webBaseline: "admitted", respelledOutcomes: respelled.map(() => notCanonical) })
   }
   }
 })

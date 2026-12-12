@@ -58,10 +58,23 @@ function workKey(parsed: URL, platform: string): string | undefined {
   return undefined
 }
 
+function canonicalPercent(value: string): boolean {
+  for (let index = 0; index < value.length; index++) {
+    if (value[index] !== "%") continue
+    const triplet = value.slice(index + 1, index + 3)
+    if (!/^[0-9A-F]{2}$/u.test(triplet)) return false
+    const byte = Number.parseInt(triplet, 16)
+    const unreserved = (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a) || (byte >= 0x30 && byte <= 0x39) || byte === 0x2d || byte === 0x2e || byte === 0x5f || byte === 0x7e
+    if (unreserved) return false
+    index += 2
+  }
+  return true
+}
+
 export function externalUrlProblem(value: string, platform: string, field: string): Problem {
   const parsed = plainHttpsUrl(value, field)
   if (typeof parsed === "string") return parsed
-  return workKey(parsed, platform) === undefined || parsed.toString() !== value ? `${field} is not a canonical public ${platform} URL; use ${canonicalForms[platform] ?? ""}` : undefined
+  return workKey(parsed, platform) === undefined || parsed.toString() !== value || !canonicalPercent(value) ? `${field} is not a canonical public ${platform} URL; use ${canonicalForms[platform] ?? ""}` : undefined
 }
 
 function archiveProblem(value: string, sourceUrl: string, field: string): Problem {
