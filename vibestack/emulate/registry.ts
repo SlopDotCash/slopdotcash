@@ -1102,11 +1102,11 @@ function stripPythonCommentsPreservingLines(content: string): string[] {
   let tripleQuote: '"""' | "'''" | undefined;
   let tripleIsDocstring = false;
   let tripleIsRaw = false;
+  let singleQuote: '"' | "'" | undefined;
+  let singleIsRaw = false;
 
   for (const rawLine of rawLines) {
     let out = "";
-    let singleQuote: '"' | "'" | undefined;
-    let singleIsRaw = false;
     let escaped = false;
 
     for (let i = 0; i < rawLine.length; i += 1) {
@@ -1182,6 +1182,16 @@ function stripPythonCommentsPreservingLines(content: string): string[] {
 
       out += ch;
     }
+    if (singleQuote && !escaped) {
+      // A single-quoted string continues past the newline only through a
+      // backslash continuation: an odd run of trailing backslashes (in a raw
+      // string the backslash is literal, so `escaped` never records it).
+      const trailing = /\\+$/.exec(rawLine)?.[0].length ?? 0;
+      if (!singleIsRaw || trailing % 2 === 0) {
+        singleQuote = undefined;
+        singleIsRaw = false;
+      }
+    }
     result.push(out);
   }
   return result;
@@ -1226,19 +1236,29 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
   const rawLines = content.split(/\r?\n/);
   const result: string[] = [];
   let blockDepth = 0;
-  let rustRawHashes: number | undefined;
-  let tripleDoubleQuote = false;
   const isRust = ext === ".rs";
-  const isSwiftOrKotlin = ext === ".swift" || ext === ".kt";
+  const isSwift = ext === ".swift";
+  const isKotlin = ext === ".kt";
+  const isSwiftOrKotlin = isSwift || isKotlin;
+  // A stack, not single flags: a Kotlin template (`${...}`) or Swift
+  // interpolation (`\(...)`, `\#(...)` in a raw string) is code inside a
+  // string, and a string literal nested in that code must not toggle the
+  // outer string state — its `//` or `/*` is literal text, not a comment.
+  type Frame =
+    | { kind: "double" | "triple" }
+    | { kind: "rustRaw"; hashes: number }
+    | { kind: "swiftRaw"; hashes: number; triple: boolean }
+    | { kind: "interp"; open: "{" | "("; close: "}" | ")"; depth: number };
+  const stack: Frame[] = [];
 
   for (const rawLine of rawLines) {
     let out = "";
-    let inDoubleQuote = false;
     let escaped = false;
 
     for (let i = 0; i < rawLine.length; i += 1) {
       const ch = rawLine[i]!;
       const next = rawLine[i + 1];
+      const top = stack[stack.length - 1];
 
       if (blockDepth > 0) {
         if (ch === "/" && next === "*") {
@@ -1252,54 +1272,98 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         continue;
       }
 
-      if (rustRawHashes !== undefined) {
+      if (top?.kind === "rustRaw") {
         out += ch;
         if (ch === '"') {
           let matched = true;
-          for (let h = 0; h < rustRawHashes; h += 1) {
+          for (let h = 0; h < top.hashes; h += 1) {
             if (rawLine[i + 1 + h] !== "#") {
               matched = false;
               break;
             }
           }
           if (matched) {
-            out += "#".repeat(rustRawHashes);
-            i += rustRawHashes;
-            rustRawHashes = undefined;
+            out += "#".repeat(top.hashes);
+            i += top.hashes;
+            stack.pop();
           }
         }
         continue;
       }
 
-      if (tripleDoubleQuote) {
-        out += ch;
-        if (rawLine.startsWith('"""', i)) {
-          out += '""';
-          i += 2;
-          tripleDoubleQuote = false;
+      if (top?.kind === "swiftRaw") {
+        const closing = (top.triple ? '"""' : '"') + "#".repeat(top.hashes);
+        const interpStart = "\\" + "#".repeat(top.hashes) + "(";
+        if (rawLine.startsWith(closing, i)) {
+          out += closing;
+          i += closing.length - 1;
+          stack.pop();
+        } else if (rawLine.startsWith(interpStart, i)) {
+          out += interpStart;
+          i += interpStart.length - 1;
+          stack.push({ kind: "interp", open: "(", close: ")", depth: 0 });
+        } else {
+          out += ch;
         }
         continue;
       }
 
-      if (inDoubleQuote) {
+      if (top?.kind === "triple") {
+        if (rawLine.startsWith('"""', i)) {
+          out += '"""';
+          i += 2;
+          stack.pop();
+          continue;
+        }
+        if (isKotlin && ch === "$" && next === "{") {
+          out += "${";
+          i += 1;
+          stack.push({ kind: "interp", open: "{", close: "}", depth: 0 });
+          continue;
+        }
+        if (isSwift && ch === "\\" && next === "(") {
+          out += "\\(";
+          i += 1;
+          stack.push({ kind: "interp", open: "(", close: ")", depth: 0 });
+          continue;
+        }
+        if (isSwift && ch === "\\" && next !== undefined) {
+          out += ch + next;
+          i += 1;
+          continue;
+        }
+        out += ch;
+        continue;
+      }
+
+      if (top?.kind === "double") {
         out += ch;
         if (escaped) {
           escaped = false;
           continue;
         }
-        if (ch === "\\") {
-          escaped = true;
+        if (isKotlin && ch === "$" && next === "{") {
+          out += next;
+          i += 1;
+          stack.push({ kind: "interp", open: "{", close: "}", depth: 0 });
           continue;
         }
-        if (ch === '"') {
-          inDoubleQuote = false;
+        if (ch === "\\") {
+          if (isSwift && next === "(") {
+            out += next;
+            i += 1;
+            stack.push({ kind: "interp", open: "(", close: ")", depth: 0 });
+          } else {
+            escaped = true;
+          }
+          continue;
         }
+        if (ch === '"') stack.pop();
         continue;
       }
 
-      if (ch === "/" && next === "/") {
-        break;
-      }
+      // Code: either top-level or inside a template/interpolation.
+      if (ch === "/" && next === "/") break;
       if (ch === "/" && next === "*") {
         blockDepth += 1;
         i += 1;
@@ -1307,12 +1371,34 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         continue;
       }
 
+      if (top?.kind === "interp") {
+        if (ch === top.open) top.depth += 1;
+        else if (ch === top.close) {
+          if (top.depth === 0) stack.pop();
+          else top.depth -= 1;
+        }
+      }
+
       if (isRust && ch === "r") {
         const rawStart = matchRustRawStringStart(rawLine, i);
         if (rawStart) {
           out += rawLine.slice(i, rawStart.quoteIdx + 1);
           i = rawStart.quoteIdx;
-          rustRawHashes = rawStart.hashes;
+          stack.push({ kind: "rustRaw", hashes: rawStart.hashes });
+          continue;
+        }
+      }
+
+      if (isSwift && ch === "#") {
+        const rawStart = /^(#+)("""|")/.exec(rawLine.slice(i));
+        if (rawStart) {
+          out += rawStart[0];
+          i += rawStart[0].length - 1;
+          stack.push({
+            kind: "swiftRaw",
+            hashes: rawStart[1]!.length,
+            triple: rawStart[2] === '"""',
+          });
           continue;
         }
       }
@@ -1320,17 +1406,17 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
       if (isSwiftOrKotlin && rawLine.startsWith('"""', i)) {
         out += '"""';
         i += 2;
-        tripleDoubleQuote = true;
+        stack.push({ kind: "triple" });
         continue;
       }
 
       if (ch === '"') {
-        inDoubleQuote = true;
+        stack.push({ kind: "double" });
         out += ch;
         continue;
       }
 
-      if (ch === "'" && (isRust || ext === ".kt")) {
+      if (ch === "'" && (isRust || isKotlin)) {
         const end = matchCharLiteralEnd(rawLine, i);
         if (end !== undefined) {
           out += rawLine.slice(i, end + 1);
@@ -1341,11 +1427,16 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
 
       out += ch;
     }
+    // A plain Rust string may span lines; a Swift or Kotlin one may not, so
+    // only Rust carries an open plain quote into the next line. An open
+    // interpolation on top keeps its enclosing string alive across lines.
+    const top = stack[stack.length - 1];
+    if (!isRust && top?.kind === "double") stack.pop();
+    if (top?.kind === "swiftRaw" && !top.triple) stack.pop();
     result.push(out);
   }
   return result;
 }
-
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",
   "throw",

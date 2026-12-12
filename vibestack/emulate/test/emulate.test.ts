@@ -43,6 +43,7 @@ import {
   sendJson,
   sendRedirect,
   sendSseStream,
+  stripCommentsPreservingLines,
   UnmatchedCannedRequestError,
   verifyEmulatorParity,
   verifyPkceS256,
@@ -2173,5 +2174,100 @@ describe("emulate/hardening", () => {
     expect(verJson.warning).toContain("no tracked files");
     expect(verJson.manifestEntry).toBeUndefined();
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
+  });
+
+  it("audits URLs after multiline Rust, continued Python, and raw Swift strings, not comments after them", () => {
+    const root = makeTempDir("vs-emu-audit-multiline-");
+    const srcDir = path.join(root, "src");
+    fs.mkdirSync(srcDir, { recursive: true });
+    // A plain Rust string may span lines, so a `/*` inside one is template
+    // text, not a comment opener that swallows the live URLs after it.
+    fs.writeFileSync(
+      path.join(srcDir, "main.rs"),
+      [
+        'const NOTE: &str = "template',
+        "/* not a comment",
+        '";',
+        'const LIVE: &str = "https://api.stripe.com/v1";',
+        'const BYTES: &[u8] = b"template',
+        "/* not a comment",
+        '";',
+        'const LIVE2: &str = "https://api.openai.com/v1";',
+        'const CSTR: &std::ffi::CStr = c"template',
+        "/* not a comment",
+        '";',
+        'const LIVE3: &str = "https://api.cartesia.ai/tts"; // not "https://api.twilio.com"',
+      ].join("\n"),
+    );
+    // A Python string continued with a backslash (raw or not) is still a
+    // string on the next line, so a leading `#` there is not a comment.
+    fs.writeFileSync(
+      path.join(srcDir, "client.py"),
+      [
+        'maps = "abc\\',
+        '#frag \\"https://maps.googleapis.com/maps/api/geocode/json\\""',
+        'cerebras = r"abc\\',
+        '#frag \\"https://api.cerebras.ai/v1\\""  # not "https://api.twilio.com"',
+      ].join("\n"),
+    );
+    // A Swift raw string ends at its `#` delimiter, not at a quote inside
+    // it, and `\"""` inside a multiline string does not close it early.
+    fs.writeFileSync(
+      path.join(srcDir, "App.swift"),
+      [
+        'let slack = #"say "hi" then "https://api.slack.com/api" "#',
+        'let note = """',
+        'say \\""" hi',
+        '"https://api.anthropic.com/v1/messages"',
+        '""" // not "https://api.twilio.com"',
+        // A string nested in an interpolation is literal text: its `//`
+        // is not a comment, in plain, raw (`\\#(...)`), and multiline
+        // strings alike.
+        'let deepgram = "\\(f("https://api.deepgram.com/v1/listen"))"',
+        'let telegram = #"\\#(f("https://api.telegram.org/bot"))"#',
+        'let linear = """',
+        '\\(f("https://api.linear.app/graphql"))',
+        '""" // not "https://api.twilio.com"',
+      ].join("\n"),
+    );
+    // Same for a Kotlin template: the nested string's `//` must not cut
+    // the line, and a nested `/*` in a triple-quoted template must not
+    // swallow the live URL on the next line.
+    fs.writeFileSync(
+      path.join(srcDir, "Main.kt"),
+      [
+        'val resend = "${f("https://api.resend.com/emails")}" // not "https://api.twilio.com"',
+        'val note = """',
+        '${f("/*")}',
+        '"https://api.elevenlabs.io/v1"',
+        '""" // not "https://api.twilio.com"',
+      ].join("\n"),
+    );
+
+    const audit = auditExternalServices(root);
+    expect(audit.uncovered.map((s) => s.service).sort()).toEqual([
+      "anthropic",
+      "cartesia",
+      "cerebras",
+      "deepgram",
+      "elevenlabs",
+      "google-maps",
+      "linear",
+      "openai",
+      "resend",
+      "slack",
+      "stripe",
+      "telegram",
+    ]);
+
+    // Controls: ordinary comments still strip and char literals still read.
+    expect(stripCommentsPreservingLines("let c = '/'; // https://api.twilio.com\n", ".rs")).toEqual([
+      "let c = '/'; ",
+      "",
+    ]);
+    expect(stripCommentsPreservingLines("x = 1  # https://api.twilio.com\n", ".py")).toEqual(["x = 1  ", ""]);
+    expect(
+      stripCommentsPreservingLines('val u = "${f("}")}" // https://api.twilio.com\n', ".kt"),
+    ).toEqual(['val u = "${f("}")}" ', ""]);
   });
 });
