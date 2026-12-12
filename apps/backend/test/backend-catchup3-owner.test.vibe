@@ -223,8 +223,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const republished = try revise(steward, id, { manifest: { ...unpromised.manifest, reward: { ...rewardOf(unpromised.manifest), honorSystem: true } }, expectedRevision: 3 })
     const current = try stored(id)
     const stale = try revise(steward, id, { manifest: unpromised.manifest, expectedRevision: 3 })
-    const historical = try revise(steward, id, { manifest: { ...current.manifest, reward: { ...rewardOf(current.manifest), cycleCaps: keptCaps.map((cap) => ({ ...cap, monthlyCapMinor: "500000000" })) } }, expectedRevision: 4 })
-    const restarted = try revise(steward, id, { manifest: { ...current.manifest, reward: { ...withoutHonor(rewardOf(current.manifest)), rewardStartAt: "2026-12-01T00:00:00.000Z" } }, expectedRevision: 4 })
+    const reversed = (value: unknown) => Object.fromEntries(Object.entries(value as Record<string, unknown>).reverse())
+    const raisedAgain = try revise(steward, id, { manifest: { ...current.manifest, rewardAsset: reversed(field(current.manifest, "rewardAsset")), funding: reversed(field(current.manifest, "funding")), reward: { ...rewardOf(current.manifest), monthlyCapMinor: "3000000000", monthlyCapDisplay: "$3,000" } }, expectedRevision: 4 })
+    const raisedAgainStored = try stored(id)
+    const raisedAgainCaps = (rewardOf(raisedAgainStored.manifest).cycleCaps ?? []) as ReadonlyArray<Record<string, unknown>>
+    const historical = try revise(steward, id, { manifest: { ...raisedAgainStored.manifest, reward: { ...rewardOf(raisedAgainStored.manifest), cycleCaps: keptCaps.map((cap) => ({ ...cap, monthlyCapMinor: "500000000" })) } }, expectedRevision: 5 })
+    const restarted = try revise(steward, id, { manifest: { ...raisedAgainStored.manifest, reward: { ...withoutHonor(rewardOf(raisedAgainStored.manifest)), rewardStartAt: "2026-12-01T00:00:00.000Z" } }, expectedRevision: 5 })
     const unchanged = try stored(id)
     const first = try revisionManifest(id, 1)
     const second = try revisionManifest(id, 2)
@@ -238,9 +242,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       denied: outcome(denied),
       republished: [republished.status, current.revision, rewardOf(current.manifest).honorSystem],
       stale: outcome(stale),
+      raisedAgain: [raisedAgain.status, raisedAgainStored.revision, rewardOf(raisedAgainStored.manifest).monthlyCapMinor, raisedAgainCaps.length >= keptCaps.length, raisedAgainCaps[0]?.monthlyCapMinor],
       historical: outcome(historical),
       restarted: outcome(restarted),
-      unchanged: [unchanged.revision, unchanged.sha256 === current.sha256],
+      unchanged: [unchanged.revision, unchanged.sha256 === raisedAgainStored.sha256],
       history: [rewardOf(first).honorSystem, rewardOf(second).honorSystem, rewardOf(second).monthlyCapMinor],
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
@@ -254,9 +259,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       denied: [403, "authority_required"],
       republished: [200, 4, true],
       stale: [409, "stale_revision"],
+      raisedAgain: [200, 5, "3000000000", true, "1000000000"],
       historical: [422, "financial_change_restricted"],
       restarted: [422, "financial_change_restricted"],
-      unchanged: [4, true],
+      unchanged: [5, true],
       history: [true, true, "2000000000"],
       unexpected: [],
       outboundErrors: [],

@@ -30,7 +30,11 @@ const reviewerTemplate = "skills/project-reviewer-template"
 const maxMonthlyCapMinor = 1_000_000_000_000_000n
 
 function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+  // Canonical (sorted-key) comparison, as in revisionChanges.same and prizePledgeChange above:
+  // plain JSON.stringify made a key-reordered funding/rewardAsset object look like a financial
+  // change, spuriously refusing an owner's monthly-amount revision — or, for rewardAsset,
+  // reading as an asset change that zeroes the cycle caps of an unfunded project.
+  return canonical(left ?? null) === canonical(right ?? null)
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
