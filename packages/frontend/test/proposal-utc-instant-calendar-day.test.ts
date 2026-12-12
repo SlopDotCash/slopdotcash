@@ -21,3 +21,22 @@ describe("parseUtcInstant calendar day", () => {
     expect(parseUtcInstant(value)).toBe(expected);
   });
 });
+
+describe("parseUtcInstant accepted formats", () => {
+  it.each([
+    "2026-12-01 10:00",
+    "12/01/2026 10:00",
+    "December 1, 2026 10:00",
+  ])("rejects the timezone-ambiguous format %j instead of reading it as browser-local time", (value) => {
+    expect(parseUtcInstant(value)).toBeUndefined();
+  });
+
+  it.each([
+    ["2026-12-01", "2026-12-01T00:00:00.000Z"],
+    ["2026-12-01T10:00:00.123", "2026-12-01T10:00:00.123Z"],
+    ["2026-12-01T10:00+07:00", "2026-12-01T03:00:00.000Z"],
+    ["2026-12-01T10:00:00+0700", "2026-12-01T03:00:00.000Z"],
+  ])("keeps the unambiguous instant %j", (value, expected) => {
+    expect(parseUtcInstant(value)).toBe(expected);
+  });
+});
