@@ -48,6 +48,15 @@ describe("version-check semver, cache, and project detection", () => {
     expect(compareSemver(parseSemver("0.3.5")!, parseSemver("0.3.8")!)).toBe(-1);
     expect(compareSemver(parseSemver("0.3.8-alpha.1")!, parseSemver("0.3.8")!)).toBe(-1);
     expect(compareSemver(parseSemver("0.3.8")!, parseSemver("0.3.8")!)).toBe(0);
+    expect(parseSemver("01.02.03")).toBeUndefined();
+    expect(parseSemver("1.0.0-alpha..1")).toBeUndefined();
+    expect(parseSemver("1.0.0-alpha.01")).toBeUndefined();
+    expect(parseSemver("1.0.0+build..1")).toBeUndefined();
+    expect(parseSemver("v1.0.0-alpha.1+build.01")?.raw).toBe("1.0.0-alpha.1");
+    const huge = (prerelease: string) => ({ major: 1, minor: 0, patch: 0, prerelease, raw: `1.0.0-${prerelease}` });
+    expect(compareSemver(huge("alpha.9007199254740993"), huge("alpha.9007199254740992"))).toBe(1);
+    expect(compareSemver(huge("alpha.9007199254740992"), huge("alpha.9007199254740993"))).toBe(-1);
+    expect(compareSemver(huge("alpha.01"), huge("alpha.1"))).toBe(0);
 
     expect(classifyVersionDrift("0.3.5", "0.3.8")).toBe("minor-or-patch");
     expect(classifyVersionDrift("0.3.8", "0.4.0")).toBe("minor-or-patch");
@@ -146,6 +155,10 @@ describe("version-check semver, cache, and project detection", () => {
 
     writeVersionCache(cacheFile, { failedAt: now - 1000 });
     expect(resolveLatestVersionSync({ cacheFile, env: {}, now, allowNetwork: false })).toBeUndefined();
+
+    const future = Date.now() + 10 * 365 * 24 * 60 * 60 * 1000;
+    writeVersionCache(cacheFile, { latest: "0.3.8", checkedAt: future, failedAt: future });
+    expect(readVersionCache(cacheFile)).toEqual({ latest: "0.3.8" });
   });
 });
 
