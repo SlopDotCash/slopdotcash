@@ -1249,7 +1249,23 @@ describe("emulate/verifier-regressions", () => {
     await fetch(`${wrapped.origin}/__control/reset`, { method: "POST" });
     expect(asyncResetDone).toBe(true);
 
-    // Global RegExp in createCannedMatcher works repeatedly
+    it("classifies only a real date and a time-named field as volatile timestamps", () => {
+    expect(extractShape({ at: "2026-02-29T00:00:00Z" })).toEqual({
+      kind: "object", fields: { at: { kind: "string" } },
+    });
+    expect(extractShape({ at: "2024-02-29T23:59:60+05:30" })).toEqual({
+      kind: "object", fields: { at: { kind: "string", volatile: "iso-date" } },
+    });
+    expect(extractShape({ status: 1700000000, createdAt: 1700000000 })).toEqual({
+      kind: "object",
+      fields: {
+        createdAt: { kind: "number", volatile: "unix-timestamp" },
+        status: { kind: "number" },
+      },
+    });
+  });
+
+  // Global RegExp in createCannedMatcher works repeatedly
     const gMatcher = createCannedMatcher<{ model: string }, string>({
       rules: [{ model: /^gpt-/g, respond: "ok" }],
     });
