@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
 import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
-import { appendJsonlRotated, withLock, withLockBy } from "../lock.ts";
+import { withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
@@ -286,7 +286,6 @@ describe("lock", () => {
     expect(code).toBe(0);
     expect(fs.readFileSync(file, "utf8")).toBe("{\"run\":3}\n{\"run\":4}\n");
   }, 60_000);
-
 });
 
 describe("providers", () => {
