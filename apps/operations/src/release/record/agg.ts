@@ -246,7 +246,7 @@ export function aggregateModels(lbInput: unknown) {
 
 export function aggregateLeaderboard(lbInput: unknown) {
   const lb = asRecord(lbInput) ?? {};
-  const cats: Record<string, number> = {};
+  const cats = new Map<string, number>();
   const merged = new Set<string>();
   for (const entry of asArray(lb.ledger)) {
     const e = asRecord(entry);
@@ -257,9 +257,9 @@ export function aggregateLeaderboard(lbInput: unknown) {
       merged.add(asString(asRecord(e.source)?.id));
       continue;
     }
-    cats[category] = (cats[category] ?? 0) + 1;
+    cats.set(category, (cats.get(category) ?? 0) + 1);
   }
-  cats["merged-pull-request"] = merged.size;
+  cats.set("merged-pull-request", merged.size);
   const cov = asRecord(lb.attributionCoverage) ?? {};
   const eligibleSourceCount = asNumber(cov.eligibleSourceCount);
   const validSourceCount = asNumber(cov.validSourceCount);
@@ -279,10 +279,10 @@ export function aggregateLeaderboard(lbInput: unknown) {
       };
     }),
     contributors: asArray(lb.leaders).length,
-    outcomes: Object.values(cats).reduce((sum, x) => sum + x, 0),
-    mergedPullRequests: cats["merged-pull-request"] ?? 0,
-    substantiveReviews: cats["substantive-review"] ?? 0,
-    evaluatedContributions: cats["evaluated-contribution"] ?? 0,
+    outcomes: [...cats.values()].reduce((sum, x) => sum + x, 0),
+    mergedPullRequests: cats.get("merged-pull-request") ?? 0,
+    substantiveReviews: cats.get("substantive-review") ?? 0,
+    evaluatedContributions: cats.get("evaluated-contribution") ?? 0,
     invalidMarkers: asArray(lb.invalidAttributionMarkers).length,
     receiptCoverage: eligibleSourceCount > 0 ? { valid: validSourceCount, eligible: eligibleSourceCount } : null,
     openPullRequests,
@@ -661,7 +661,7 @@ export async function loadAll(
   const order: Readonly<Record<string, number>> = { active: 0, paused: 1 };
   const projects = projectDocs
     .map(aggregateProject)
-    .sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.name.localeCompare(b.name));
+    .sort((a, b) => (Object.hasOwn(order, a.status) ? order[a.status] ?? 2 : 2) - (Object.hasOwn(order, b.status) ? order[b.status] ?? 2 : 2) || a.name.localeCompare(b.name));
 
   const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
   if (options.fetchCycleSnapshots === true) {
