@@ -290,10 +290,6 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   }
 
   if (first === "help") {
-    if (tail.length > 1) {
-      emitFailure(options.io, json, "help", `Unexpected argument "${tail[1]}". Usage: pnpm cli help [command].`);
-      return 2;
-    }
     const targetName = tail[0] ?? "";
     if (targetName === "help") {
       if (json) {
