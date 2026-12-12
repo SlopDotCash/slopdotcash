@@ -59,17 +59,18 @@ export function outlineOf(file: string, text: string): Outline {
   const lines = scanSpec(text);
   lines.forEach(({ text: line, kind }, i) => {
     const end = i < lines.length - 1 ? "\n" : "";
+    const heading = i === 0 && line.startsWith("\uFEFF") ? line.slice(1) : line;
     if (kind === "story" || (kind === "rule" && !story)) {
-      const title = kind === "story" ? line.slice(3) : "";
+      const title = kind === "story" ? heading.slice(3) : "";
       story = { id: o.counter++, title, body: "", origin: kind === "story" ? nodeId(file, storyKey(title)) : "", rules: [] };
       o.stories.push(story);
       rule = undefined;
       if (kind === "story") return;
     }
     if (kind === "rule") {
-      rule = { id: o.counter++, title: line.slice(4), body: "", origin: nodeId(file, ruleKey(story!.title, line.slice(4))) };
+      rule = { id: o.counter++, title: heading.slice(4), body: "", origin: nodeId(file, ruleKey(story!.title, heading.slice(4))) };
       story!.rules.push(rule);
-    } else if (i === 0 && line.startsWith("# ")) o.title = line.slice(2);
+    } else if (i === 0 && heading.startsWith("# ")) o.title = heading.slice(2);
     else if (rule) rule.body += line + end;
     else if (story) story.body += line + end;
     else o.body += line + end;
