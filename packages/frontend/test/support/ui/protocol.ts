@@ -159,11 +159,13 @@ export interface Published {
   readonly registry: RepositoryRegistry;
   readonly leaders: ReadonlyArray<PublishedActor>;
   readonly parts: ReadonlyArray<string>;
+  readonly summary: string;
 }
 
 export interface Box {
   readonly top: number;
   readonly bottom: number;
+  readonly right: number;
 }
 
 export type Op =
@@ -209,6 +211,7 @@ export type Op =
   | { readonly kind: "outbound"; readonly host: string; readonly path: string; readonly status: number; readonly body: unknown }
   | { readonly kind: "asked"; readonly host: string }
   | { readonly kind: "sent" }
+  | { readonly kind: "answered" }
   | { readonly kind: "verifications" }
   | { readonly kind: "sql"; readonly text: string; readonly params: ReadonlyArray<string | number | null> }
   | { readonly kind: "popups" }
@@ -277,6 +280,7 @@ export interface Results {
   readonly outbound: null;
   readonly asked: ReadonlyArray<string>;
   readonly sent: ReadonlyArray<Sent>;
+  readonly answered: ReadonlyArray<Sent>;
   readonly verifications: ReadonlyArray<Verification>;
   readonly sql: ReadonlyArray<Row>;
   readonly popups: number;

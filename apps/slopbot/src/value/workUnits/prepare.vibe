@@ -102,6 +102,10 @@ export function lockedMergedEvidence(evidence: Evidence): Evidence {
   }
 }
 
+export function lockedWorkUnitEvidence(group: WorkUnitEvidence): WorkUnitEvidence {
+  return { ...group, sources: group.sources.map((source) => ({ ...source, evidence: lockedMergedEvidence(source.evidence) })) }
+}
+
 export effect function sourceDigestOf(evidence: Evidence, policy: Policy) {
   const { collectedAt: _collectedAt, ...sourceEvidence } = lockedMergedEvidence(evidence)
   return try orDie(Effect.try(() => jsonDigest({ policy: { sha: policy.sha, text: policy.pinnedText ?? policy.text }, evidence: sourceEvidence })))

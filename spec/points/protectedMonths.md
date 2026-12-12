@@ -45,15 +45,18 @@ protected scope. A held revision also holds every candidate revision that
 shares one of its merge pools, and holding spreads through successors and
 pools until nothing more is held, so a frozen retirement also holds its
 replacement in a later month (development 00beb0097, `holdProtectedPointAwards`
-`protectedMergePoolKeys`). Only a merged-work revision that is not
-published, not payout recognition and changes its economic identity has
-pools: those of its own award and of its predecessor's, both read against
-the revision's own snapshot digest. A merged-work award's pools are its pull
-source, its work unit, the reviewed membership groups the snapshot's
-`reviewedImplementationUnits` give its source (every group for an award
-keyed by its own source record, otherwise the group of its own work unit and
-value decision), and, only when that snapshot has no membership for the
-source, its `value:<digest>` decision record in that snapshot. An
+`protectedMergePoolKeys`). The hold reads the candidates in passes and stops
+at the first pass that holds nothing more: every later pass would return the
+same revisions, so the result is that of one pass for each candidate. Only
+a merged-work revision that is not published, not payout recognition and
+changes its economic identity has pools: those of its own award and of its
+predecessor's, both read against the revision's own snapshot digest. A
+merged-work award's pools are its pull source, its work unit, the reviewed
+membership groups the snapshot's `reviewedImplementationUnits` give its
+source (every group for an award keyed by its own source record, otherwise
+the group of its own work unit and value decision), and, only when that
+snapshot has no membership for the source, its `value:<digest>` decision
+record in that snapshot. An
 independent reviewed unit of the same assessment, in another group, still
 publishes. Everything not held publishes.
 
@@ -66,6 +69,7 @@ type PoolKind = PullPool | WorkUnitPool | DecisionPool | GroupPool
 type PoolKey = { project: str, kind: PoolKind, id: str, snapshot: str }
 type CandidateRevision = { id: int, previous: int, payoutReceived: bool, economic: str, project: str, occurredAt: int,
   pools: List[PoolKey] }
+type HoldProgress = { held: List[int], settled: bool }
 type ReviewedMembership = { groupId: str, valueSource: str, workUnit: str }
 type MergePoolAward = { merged: bool, project: str, source: str, workUnit: str, valueDecision: str, ownRecord: bool,
   snapshot: str, membershipKnown: bool, memberships: List[ReviewedMembership] }
@@ -111,8 +115,15 @@ pure def holdPass(known: List[CandidateRevision], scopes: Protection, candidates
   candidates.foldl(held, (acc, r) =>
     if (not(acc.includes(r.id)) and (holdsRevision(known, scopes, acc, r) or joinsHeldPool(known, candidates, acc, r)))
       acc.append(r.id) else acc)
+pure def heldAfterEveryPass(known: List[CandidateRevision], scopes: Protection, candidates: List[CandidateRevision],
+  held: List[int]): List[int] =
+  candidates.foldl(held, (acc, r) => holdPass(known, scopes, candidates, acc))
+pure def progressAfter(before: List[int], held: List[int]): HoldProgress = { held: held, settled: held == before }
+pure def holdUntilSettled(known: List[CandidateRevision], scopes: Protection, candidates: List[CandidateRevision],
+  progress: HoldProgress): HoldProgress =
+  if (progress.settled) progress else progressAfter(progress.held, holdPass(known, scopes, candidates, progress.held))
 pure def heldRevisions(known: List[CandidateRevision], scopes: Protection, candidates: List[CandidateRevision]): List[int] =
-  candidates.foldl(List(), (acc, r) => holdPass(known, scopes, candidates, acc))
+  candidates.foldl({ held: List(), settled: false }, (acc, r) => holdUntilSettled(known, scopes, candidates, acc)).held
 pure def publishedCandidates(known: List[CandidateRevision], scopes: Protection,
   candidates: List[CandidateRevision]): List[CandidateRevision] =
   val held = heldRevisions(known, scopes, candidates)
@@ -143,6 +154,12 @@ pure def lawPublishedCandidatesPassTheImportGuard(known: List[CandidateRevision]
 pure def lawSharedPoolHeld(known: List[CandidateRevision], scopes: Protection, candidates: List[CandidateRevision]): bool =
   val held = heldRevisions(known, scopes, candidates)
   candidates.every(r => joinsHeldPool(known, candidates, held, r) implies held.includes(r.id))
+pure def lawASettledPassStaysSettled(known: List[CandidateRevision], scopes: Protection, candidates: List[CandidateRevision],
+  held: List[int]): bool =
+  holdPass(known, scopes, candidates, held) == held implies heldAfterEveryPass(known, scopes, candidates, held) == held
+pure def lawStoppingHoldsWhatEveryPassHolds(known: List[CandidateRevision], scopes: Protection,
+  candidates: List[CandidateRevision]): bool =
+  heldRevisions(known, scopes, candidates) == heldAfterEveryPass(known, scopes, candidates, List())
 pure def lawNothingHeldWithoutProtection(known: List[CandidateRevision], candidates: List[CandidateRevision]): bool =
   heldRevisions(known, { months: List(), everyMonthProjects: List() }, candidates) == List()
 pure def lawOnlyAMergeHasPools(m: MergePoolAward): bool = not(m.merged) implies mergePoolKeys(m) == List()

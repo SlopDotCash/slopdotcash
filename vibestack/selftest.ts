@@ -1126,6 +1126,51 @@ assert.equal((await other).status, 0);
     }
   });
 
+  test("a proof tool whose processes use no processor for a minute is stopped at once, a busy one or another tool is not, and a reading after a suspended machine starts the minute again", { skip: process.platform === "win32" }, async () => {
+    const here = import.meta.dirname;
+    const tool = (command: string) => `#!/bin/sh\ntouch "$0.started"\nexec ${command}\n`;
+    const root = scratch({
+      "short-watchdog.ts": read("run.ts", here).replace(/^const WATCH = .*;$/m, "const WATCH = 1000;").replace(/^const SLOTS = .*;$/m, "const SLOTS = 4;"),
+      // Memory admits every program at once, as where nothing limits it, so that all three run from the start.
+      "memory.ts": read("memory.ts", here).replace(/^function domain\(\): Domain \| null \{$/m, "$&\n  return null;"),
+      "remote/project.ts": read("remote/project.ts", here),
+      "idle/dafny": tool("sleep 600"),
+      "idle/quint": tool("sleep 600"),
+      "busy/dafny": tool(`${JSON.stringify(process.execPath)} -e "for (;;);"`),
+      "check.mjs": `import assert from "node:assert/strict";
+import fs from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { exec } from "./short-watchdog.ts";
+const tools = ["idle/dafny", "busy/dafny", "idle/quint"];
+const cancel = new AbortController();
+const [waiting, busy, other] = tools.map((exe) => exec(new URL(exe, import.meta.url).pathname, [], import.meta.dirname, undefined, undefined, cancel.signal));
+const running = async (outcome, ms) => await Promise.race([outcome, delay(ms, "running")]) === "running";
+try {
+  for (const deadline = performance.now() + 30_000; !tools.every((exe) => fs.existsSync(exe + ".started")) && performance.now() < deadline;) await delay(50);
+  assert.ok(tools.every((exe) => fs.existsSync(exe + ".started")), "all three tools started");
+  const real = performance.now.bind(performance);
+  let from = real(), at = Date.now(), rate = 100;
+  // Every reading seems minutes after the one before, as after a suspended machine.
+  Date.now = () => Math.floor(at + (real() - from) * rate);
+  assert.ok(await running(waiting, 4_000), "a reading after a suspended machine starts the minute again");
+  at = Date.now(); from = real(); rate = 1;
+  const stopped = await Promise.race([waiting, delay(30_000, undefined)]);
+  assert.match(stopped?.stopped ?? "", /^dafny used no processor for a minute, its solvers included, and was stopped$/);
+  assert.ok(await running(busy, 1), "a proof tool that uses the processor runs on");
+  assert.ok(await running(other, 1), "another tool that waits is stopped only after the timeout");
+} finally {
+  cancel.abort();
+}
+assert.match((await busy).stopped ?? "", /canceled/);
+assert.match((await other).stopped ?? "", /canceled/);
+process.exit(0);
+`,
+    });
+    for (const exe of ["idle/dafny", "idle/quint", "busy/dafny"]) fs.chmodSync(path.join(root, exe), 0o755);
+    const checked = await exec(process.execPath, ["check.mjs"], root);
+    assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  });
+
   test("event weights, fairness and bounds name real events and rules and stay outside generated code; a weight repeats its event in the simulator's choice", async () => {
     const base = "type S = { n: int }\npure val initial: S = { n: 0 }\npure def add(s: S, k: int): S = { n: s.n + k }\npure def leadsToSome(s: S, later: S): bool = later.n >= s.n\n";
     const model = (quint: string) => { const root = oneRule("w", "Weights", base + quint); return gen(root, parseSpec(root, "spec/w.md")); };
@@ -1370,7 +1415,7 @@ pure def sometimesSubmitted(j: Job): bool = j.stage == Pending`);
   });
 
   test("a run of a tool is remembered under the version of what it holds, recorded with the digest of the code that decides it", () => {
-    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "5edd3ecfd782d094e39fbfbe371da1cc41da7fdccec3758d8b9104816f3c4edb" },
+    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "0bcbe961916f978bdd877eb748980339274da636da032a769a49bdb58c817321" },
       "the code that decides what a kept run of a tool holds changed (cache.ts, `answeringCode`): raise ANSWERS in action.ts if what a kept run holds changed, and either way record its digest here");
   });
 }
@@ -6579,6 +6624,11 @@ export function signedIn<const By extends Who>(by: By): Sender<By> { return auth
     assert.equal(hashed1.directory, hashed1.path);
     fs.writeFileSync(path.join(assetRoot, "b.txt"), "gamma");
     assert.notEqual(hashAssetDirectory(assetRoot).hash, hashed1.hash);
+    const beforeLink = hashAssetDirectory(assetRoot);
+    fs.symlinkSync(path.join(assetRoot, "b.txt"), path.join(assetRoot, "linked.txt"));
+    const withLink = hashAssetDirectory(assetRoot);
+    assert.equal(withLink.fileCount, 3);
+    assert.notEqual(withLink.hash, beforeLink.hash);
 
     let verifyAttempts = 0;
     let seenRedirect: RequestRedirect | undefined;
@@ -7995,6 +8045,15 @@ await win.close();
       wrapperPath: verdict({ tool: "Bash", command: "/usr/bin/env -- pnpm accept unproved" }),
       subshellCd: verdict({ tool: "Bash", command: "( cd /tmp && ls ); rm apps/app/test/app.test.vibe" }),
       cdInSubshell: verdict({ tool: "Bash", command: "(cd apps/app/test && rm app.test.vibe)" }),
+      bothStreamsToGen: verdict({ tool: "Bash", command: "echo x >&apps/app/gen/app.ts" }),
+      bothStreamsToSpacedGen: verdict({ tool: "Bash", command: "echo x >& apps/app/gen/app.ts" }),
+      cdPhysical: verdict({ tool: "Bash", command: "cd -P apps/app/test && rm app.test.vibe" }),
+      cdEndOfOptions: verdict({ tool: "Bash", command: "cd -- apps/app/test && rm app.test.vibe" }),
+      duplicateStderr: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x 2>&1" }),
+      duplicateStdout: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&2" }),
+      closeStdout: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&-" }),
+      duplicateHighDescriptor: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&10 && echo y 2>&10" }),
+      moveAndCloseDescriptor: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&2- && echo y >& 2-" }),
     }, {
       gen: "deny", rootGen: "deny", sourceNamedGen: "allow", lock: "deny", cache: "deny", studio: "deny", lemmascript: "deny",
       newDocument: "deny", newSpec: "allow", newSkillReference: "allow", existingDocument: "allow", outsideTheProject: "allow",
@@ -8006,6 +8065,8 @@ await win.close();
       mktempWorktree: "deny", configWorktree: "deny", branchNamedTmp: "allow", stdSpec: "allow",
       fixtureGen: "allow", acceptScript: "ask", acceptFiltered: "ask", wrappedDelete: "ask", keywordDelete: "ask", commitHeredoc: "allow", escapedQuote: "deny",
       wrapperFlags: "ask", timeP: "ask", commandP: "ask", attachedValue: "ask", wrapperPath: "ask", subshellCd: "ask", cdInSubshell: "ask",
+      bothStreamsToGen: "deny", bothStreamsToSpacedGen: "deny", cdPhysical: "ask", cdEndOfOptions: "ask",
+      duplicateStderr: "allow", duplicateStdout: "allow", closeStdout: "allow", duplicateHighDescriptor: "allow", moveAndCloseDescriptor: "allow",
     });
     const hook = (payload: string) => spawnSync(process.execPath, [path.join(project, "vibestack/spec.ts"), "worktrees", "hook", "pre-tool"], { cwd: root, input: payload, encoding: "utf8" });
     const refused = hook(JSON.stringify({ tool_name: "Edit", tool_input: { file_path: path.join(root, "apps/app/gen/app.ts") }, cwd: root }));

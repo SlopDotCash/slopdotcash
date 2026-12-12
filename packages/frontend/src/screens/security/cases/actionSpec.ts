@@ -99,6 +99,11 @@ function awardSpec(record: SecurityCase): ActionSpec | null {
   };
 }
 
+/** @throws {never} */
+function currentFirst(options: ReadonlyArray<readonly [string, string]>, current: string | undefined): ReadonlyArray<readonly [string, string]> {
+  return [...options.filter(([value]) => value === current), ...options.filter(([value]) => value !== current)];
+}
+
 function paymentSpec(action: "consent-payment" | "prepare-payment", record: SecurityCase): ActionSpec | null {
   if (record.paymentNetworks.length === 0) return null;
   const consent = action === "consent-payment";
@@ -106,7 +111,15 @@ function paymentSpec(action: "consent-payment" | "prepare-payment", record: Secu
     title: consent ? "Visibility" : record.settlement ? "Refresh payment" : "Prepare payment",
     submit: consent ? "Accept" : record.settlement ? "Refresh" : "Prepare",
     fields: [
-      { name: "network", label: "Network", kind: "select", options: record.paymentNetworks.map((network) => [network, network] as const) },
+      {
+        name: "network",
+        label: "Network",
+        kind: "select",
+        options: currentFirst(
+          record.paymentNetworks.map((network) => [network, network] as const),
+          record.settlement?.network,
+        ),
+      },
       {
         name: "confirmation",
         label: consent
@@ -178,11 +191,6 @@ function decideSpec(record: SecurityCase): ActionSpec {
       reason,
     ],
   };
-}
-
-/** @throws {never} */
-function currentFirst(options: ReadonlyArray<readonly [string, string]>, current: string | undefined): ReadonlyArray<readonly [string, string]> {
-  return [...options.filter(([value]) => value === current), ...options.filter(([value]) => value !== current)];
 }
 
 /** @throws {never} */
