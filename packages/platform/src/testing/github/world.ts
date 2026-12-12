@@ -1363,14 +1363,15 @@ export class GitHubWorld {
 
   /** @throws {Error} */
   search(query: string, visible: (repo: Repository) => boolean): Item[] {
-    const terms = query.match(/(?:[^\s"]+|"[^"]*")+/gu) ?? [];
+    const terms = query.match(/(?:-?"[^"]*"|[^\s"]+)+/gu) ?? [];
     const tests: Array<(item: Item) => boolean> = [];
     let order: [string, "asc" | "desc"] = ["created", "desc"];
     for (const term of terms) {
-      const colon = term.indexOf(":");
-      const negate = term.startsWith("-");
-      const key = colon === -1 ? "" : term.slice(negate ? 1 : 0, colon).toLowerCase();
-      const value = colon === -1 ? term.replaceAll('"', "").toLowerCase() : term.slice(colon + 1).replaceAll('"', "");
+      const negate = term.startsWith("-") && term.length > 1;
+      const bare = negate ? term.slice(1) : term;
+      const colon = bare.startsWith('"') ? -1 : bare.indexOf(":");
+      const key = colon === -1 ? "" : bare.slice(0, colon).toLowerCase();
+      const value = colon === -1 ? bare.replaceAll('"', "").toLowerCase() : bare.slice(colon + 1).replaceAll('"', "");
       const test = qualifier(key, value, this);
       if (key === "sort") {
         const [field = "created", direction = "desc"] = value.split("-");
