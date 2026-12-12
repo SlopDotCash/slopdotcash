@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { canonicalSignature, quantity, toQuantity } from "../src/chain/evmCodec.ts";
+import { canonicalSignature, countQuantity, quantity, toQuantity } from "../src/chain/evmCodec.ts";
 
 const curveOrderHex = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141";
 const halfOrderHex = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0";
@@ -42,5 +42,9 @@ describe("toQuantity", () => {
     assert.strictEqual(toQuantity(-1n), undefined);
     assert.strictEqual(toQuantity(0n), "0x0");
     assert.strictEqual(quantity(toQuantity(255n)), 255n);
+    assert.strictEqual(countQuantity(255), "0xff");
+    assert.strictEqual(countQuantity(-1), undefined);
+    assert.strictEqual(countQuantity(1.5), undefined);
+    assert.strictEqual(countQuantity(9007199254740992), undefined);
   });
 });
