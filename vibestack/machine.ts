@@ -92,14 +92,28 @@ export interface Bound<Instance, Input, Event extends Sent, Spec extends string 
 const proofs = new WeakMap<object, { readonly spec: string; readonly event: Sent }>();
 
 function cloneProven(state: object): object {
-  if (Array.isArray(state)) return [...state];
-  if (state instanceof Map) return new Map(state);
-  if (state instanceof Set) return new Set(state);
-  if (state instanceof Date) return new Date(state.getTime());
-  if (ArrayBuffer.isView(state)) return structuredClone(state);
   const proto: unknown = Object.getPrototypeOf(state);
-  if (proto === Object.prototype || proto === null) return { ...state };
-  return Object.assign(Object.create(proto as object), state) as object;
+  let clone: object;
+  if (Array.isArray(state)) clone = [...state];
+  else if (state instanceof Map) clone = new Map(state);
+  else if (state instanceof Set) clone = new Set(state);
+  else if (state instanceof Date) clone = new Date(state.getTime());
+  else if (state instanceof RegExp) {
+    clone = new RegExp(state.source, state.flags);
+    (clone as RegExp).lastIndex = state.lastIndex;
+  } else if (ArrayBuffer.isView(state)) clone = structuredClone(state);
+  else if (proto === Object.prototype || proto === null) clone = { ...state };
+  else clone = Object.assign(Object.create(proto as object), state) as object;
+  // The copy is the same state proved again, so it keeps the state's kind (a Map subclass, a Date
+  // subclass) and every own property the container copy above does not carry (a label on a Map, an
+  // Error's message): only the proof differs.
+  if (proto !== null && Object.getPrototypeOf(clone) !== proto) Object.setPrototypeOf(clone, proto as object);
+  for (const key of Reflect.ownKeys(state)) {
+    if (Object.hasOwn(clone, key)) continue;
+    const descriptor = Object.getOwnPropertyDescriptor(state, key);
+    if (descriptor) Object.defineProperty(clone, key, descriptor);
+  }
+  return clone;
 }
 
 /**
