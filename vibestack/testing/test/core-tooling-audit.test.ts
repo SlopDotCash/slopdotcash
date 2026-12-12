@@ -658,3 +658,14 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("securityHeaders case-insensitive overrides", () => {
+  it("replaces a default header when the override is spelled in another case", () => {
+    const headers = securityHeaders({ "x-frame-options": "SAMEORIGIN" });
+    expect(Object.keys(headers).filter((key) => key.toLowerCase() === "x-frame-options")).toEqual(["x-frame-options"]);
+    expect(new Headers(headers).get("x-frame-options")).toBe("SAMEORIGIN");
+    const repeated = securityHeaders({ "X-Frame-Options": "SAMEORIGIN", "x-frame-options": "DENY" });
+    expect(Object.keys(repeated).filter((key) => key.toLowerCase() === "x-frame-options")).toEqual(["x-frame-options"]);
+    expect(new Headers(repeated).get("x-frame-options")).toBe("DENY");
+  });
+});
