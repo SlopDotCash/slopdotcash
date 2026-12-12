@@ -141,8 +141,36 @@ export function distinctNodeIds(ids: string[], limit: number): boolean {
 
 /** @throws {never} */
 //@ pure
+export function isInvisibleCode(code: number): boolean {
+  return (code < 32 && !(code >= 9 && code <= 13)) || (code >= 127 && code <= 159)
+    || code === 173 || (code >= 1536 && code <= 1541) || code === 1564 || code === 1757
+    || code === 1807 || code === 2192 || code === 2193 || code === 2274 || code === 6158
+    || (code >= 8203 && code <= 8207) || (code >= 8234 && code <= 8238)
+    || (code >= 8288 && code <= 8292) || (code >= 8294 && code <= 8303)
+    || code === 65279 || (code >= 65529 && code <= 65531)
+    || code === 10240 || code === 12644 || code === 65440 || code === 4447 || code === 4448
+    || (code >= 65024 && code <= 65039) || (code >= 57344 && code <= 63743)
+    || code === 8232 || code === 8233;
+}
+
+/** @throws {never} */
+export function visibleReasonLength(reason: string): number {
+  //@ ensures \result >= 0 && \result <= reason.length
+  let count = 0;
+  let i = 0;
+  while (i < reason.length) {
+    //@ invariant 0 <= i && i <= reason.length
+    //@ invariant 0 <= count && count <= i
+    const code = reason.charCodeAt(i);
+    if (code !== 32 && !(code >= 9 && code <= 13) && !isInvisibleCode(code)) count = count + 1;
+    i = i + 1;
+  }
+  return count;
+}
+
+/** @throws {never} */
 export function validReason(reason: string): boolean {
-  return reason.length >= 12 && reason.length <= 4096;
+  return reason.length <= 4096 && visibleReasonLength(reason) >= 12;
 }
 
 /** @throws {never} */
