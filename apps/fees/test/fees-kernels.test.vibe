@@ -220,6 +220,8 @@ it.effect('Compact lengths are canonical compact-u16 values (spec/fees/conversio
     assert.deepStrictEqual(readCompact(Uint8Array.from([0x80, 0x80, 0x04]), 0), { error: 2, value: 0, next: 0 })
     const tail = [...globalThis.Array.from({ length: 64 }, () => 7), 1, 0, 0, 1, ...globalThis.Array.from({ length: 32 }, () => 9), ...globalThis.Array.from({ length: 32 }, () => 5), 0]
     assert.strictEqual(parseSolanaWire(Uint8Array.from([1, ...tail])).kind, "transaction")
+    assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([0, 0, 0, 0, 0, ...globalThis.Array.from({ length: 32 }, () => 5), 0])), { kind: "failure", error: 5 })
+    assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([1, ...globalThis.Array.from({ length: 64 }, () => 7), 1, 1, 0, 1, ...globalThis.Array.from({ length: 32 }, () => 9), ...globalThis.Array.from({ length: 32 }, () => 5), 0])), { kind: "failure", error: 5 })
     assert.deepStrictEqual(parseSolanaWire(Uint8Array.from([0x81, 0, ...tail])), { kind: "failure", error: 2 })
   })
 })

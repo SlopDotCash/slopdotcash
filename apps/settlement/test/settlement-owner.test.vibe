@@ -2,16 +2,16 @@ import { assert, layer } from "@effect/vitest"
 import { ed25519 } from "@noble/curves/ed25519.js"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import * as KeyValueStore from "effect/persistence/KeyValueStore"
-import { Request as WebRequest } from "miniflare"
+import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { privateKeyToAccount } from "viem/accounts"
 import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
 import { type Hex, evmRpc } from "@repo/platform/chain/evm"
-import { type Address, type Blockhash, SYSTEM_PROGRAM, TOKEN_PROGRAM, SolanaRpc, base64Decode, solanaRpc } from "@repo/platform/chain/solana"
+import { type Address, type Blockhash, type CompiledInstruction, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, SolanaRpc, address, base58Encode, base64Decode, base64Encode, encodeMessage, isBlockhash, solanaRpc } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
 import { Caller, Unauthenticated, outbound } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
-import { anvil } from "@repo/platform/testing/chains"
+import { anvil, serve } from "@repo/platform/testing/chains"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { Authority, type Permission, type ProjectView, Registry, type RegistryManifest, RegistryManifests, Restrictions } from "@repo/ports/backend"
@@ -23,7 +23,7 @@ import { type MonthlyEntry, type MonthlyReservation, type SumTree, SOURCE_SEQUEN
 import { walletTypedData } from "../src/chain/evm/typedData.ts"
 import { type U64, concat, digestBytes, i64, i64le, u64, u64le } from "../src/chain/solana/bytes.ts"
 import { anchorData, meta } from "../src/chain/solana/instructions.ts"
-import { type Purpose, PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { type Purpose, PURPOSE_BYTE, configAddress, keyBytes, programDataAddress, projectAddress, tokenAccountAddress, vaultAddress } from "../src/chain/solana/pda.ts"
 import { type Instruction, compileLegacy, unsignedTransaction, withSignature } from "../src/chain/solana/transactions.ts"
 import type { NetworkKey } from "../src/kernels/networks.ts"
 import { checkMonthLock, lockedFunds, reviewLock, reviewRelease } from "../src/owner/monthLock.vibe"
@@ -32,6 +32,7 @@ import { type FundingOperation, fundingInstructions, registryProjectDigest } fro
 import { ownerRoutes } from "../src/owner/routes.vibe"
 import { type VerifiedDeployment, finalizedFunds, verifiedDeployment } from "../src/owner/solanaDeployment.vibe"
 import { type FundingIntent, checkFunding, reviewFunding } from "../src/owner/solanaFunding.vibe"
+import { checkWalletTransaction, walletMessage } from "../src/owner/solanaWallet.vibe"
 import { type ApprovalRequest, type OwnerReleaseRequest, ReleaseApprover, checkRelease, prepareRelease } from "../src/reserveRelease/release.vibe"
 import { registryDeployments } from "../src/vault/deployments.vibe"
 import type { SolanaDeployment } from "../src/vault/policy.vibe"
@@ -267,6 +268,124 @@ layer(Layer.mergeAll(Started, outbound, webCrypto), { excludeTestServices: true,
       malformedId: "WalletActionRefused: Enter a Solana transaction signature from your wallet.",
     })
   }), 300_000)
+})
+
+layer(outbound, { excludeTestServices: true })((it) => {
+  it.effect('Recover a finalized Token-2022 deposit and a delegated SPL deposit with payer and source balance assertions without resubmission (spec/settlement/ownerTransactions.md, "Story: Review, sign elsewhere, and check exactly once"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request")', () => effect {
+    for (const tokenProgram of [TOKEN_2022_PROGRAM, TOKEN_PROGRAM] as const) {
+      const [signer, program, mint] = try Effect.try(() => [keypair(), keypair().address, keypair().address] as const)
+      const wallet = signer.address
+      const project = projectAddress(program, wallet, registryProjectDigest("guarded-funding"), "Ordinary")
+      const vault = vaultAddress(program, project)
+      const tokens = tokenAccountAddress(wallet, mint, tokenProgram)
+      const lighthouse = address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95")
+      const blockhash = "11111111111111111111111111111111"
+      if (!lighthouse || !isBlockhash(blockhash)) return try die(new Error("invalid deposit fixture"))
+      const verified: VerifiedDeployment = { program, project, vault, owner: wallet, asset: { kind: "Token", mint, tokenProgram }, decimals: 6, scope: "ordinary" }
+      const intent: FundingIntent = { operation: "deposit", wallet, gross: try amount(50_000_000_000_000n) }
+      const instructions = [
+        { programIndex: 4, accounts: [], data: Uint8Array.of(2, 64, 13, 3, 0) },
+        { programIndex: 4, accounts: [], data: Uint8Array.of(3, 216, 184, 5, 0, 0, 0, 0, 0) },
+        { programIndex: 7, accounts: [0, 2, 8, 3, 1, 6], data: anchorData("deposit", u64le(intent.gross)) },
+      ]
+      const payerGuard = { programIndex: 5, accounts: [0], data: try Effect.try(() => hexToBytes("06040300552d6f8d040000000403000001000000000000000000")) }
+      const unassigned = try Effect.try(() => hexToBytes("0a0404020ddbb03842730000040300000600000000000000000508"))
+      const delegate = try Effect.try(() => keypair().address)
+      const delegated = concat(unassigned.slice(0, 14), Uint8Array.of(1), keyBytes(delegate), Uint8Array.of(0, 6), u64le(try amount(200_000_000_000_000n)), Uint8Array.of(5, 8))
+      const tokenGuard = { programIndex: 5, accounts: [3], data: tokenProgram === TOKEN_PROGRAM ? delegated : unassigned }
+      let wire = ""
+      const sign = effect (guards: ReadonlyArray<CompiledInstruction>) => {
+        const bytes = encodeMessage({
+          version: "legacy", header: { requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: 5 },
+          accountKeys: [wallet, vault, project, tokens, COMPUTE_BUDGET, lighthouse, tokenProgram, program, mint],
+          recentBlockhash: blockhash, instructions: [...instructions, ...guards],
+        })
+        if (bytes === undefined) return try die(new Error("invalid deposit message"))
+        const signature = try Effect.try(() => ed25519.sign(bytes, signer.seed))
+        wire = base64Encode(concat(Uint8Array.of(1), signature, bytes))
+        return base58Encode(signature)
+      }
+      const signature = try sign([payerGuard, tokenGuard])
+      const slot = 480399364
+      const genesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
+      const balance = (accountIndex: number, owner: Address, units: string) => ({ accountIndex, mint, owner, programId: tokenProgram, uiTokenAmount: { amount: units, decimals: 6 } })
+      const transferChecked = { programIdIndex: 6, accounts: [3, 8, 1, 0], data: "g73MJCyS6Nmcq", stackHeight: 2 }
+      const transfer = { index: 2, instructions: [transferChecked] }
+      const before = balance(1, project, "19196778259159")
+      const after = balance(1, project, "69196778259159")
+      const source = balance(3, wallet, "131728256150285")
+      const receipt = {
+        err: null, fee: 80000, innerInstructions: [transfer],
+        preBalances: [19557822741, 1488440, 2336800, 1513840, 1, 2665447, 75027702, 833120, 2611120],
+        postBalances: [19557742741, 1488440, 2336800, 1513840, 1, 2665447, 75027702, 833120, 2611120],
+        preTokenBalances: [before, balance(3, wallet, "181728256150285")],
+        postTokenBalances: [after, source],
+      }
+      let evidence = receipt
+      const failure = { InstructionError: [2, { Custom: 1 }] }
+      let statusFailed = false
+      let receiptFailed = false
+      const rpc = try acquireRelease(promise(() => serve(async (request) => {
+        const { method, id } = await request.json() as { method: string; id: number }
+        const replies = new Map<string, unknown>([
+          ["getGenesisHash", genesis],
+          ["getSignatureStatuses", { context: { slot }, value: [{ slot, confirmations: null, confirmationStatus: "finalized", err: statusFailed ? failure : null }] }],
+          ["getTransaction", { slot, blockTime: 1797034410, transaction: [wire, "base64"], meta: { ...evidence, err: receiptFailed ? failure : null } }],
+          ["getAccountInfo", { context: { slot }, value: { owner: SYSTEM_PROGRAM, executable: false, lamports: 19557742741, data: ["", "base64"] } }],
+        ])
+        return WebResponse.json({ id, jsonrpc: "2.0", result: replies.get(method) })
+      })), (server) => promise(() => server.close()))
+      provide solanaRpc({ urls: Redacted.make([rpc.url]), genesis }) {
+        const check = effect (change: Partial<typeof receipt> = {}) => {
+          evidence = { ...receipt, ...change }
+          return try refusalOf(checkFunding(verified, intent, blockhash, signature, capture, depositFacts))
+        }
+        try same([try check(), try check()], ["finalized", "finalized"])
+        const generic = try walletMessage(wallet, blockhash, instructionsOf(verified, intent))
+        try same(try refusalOf(checkWalletTransaction(wallet, generic, signature)), mismatch)
+        try same(try refusalOf(checkFunding(verified, { ...intent, operation: "withdraw" }, blockhash, signature, capture, ownerFacts)), mismatch)
+        for (const index of [3, 4]) try same(try check({ innerInstructions: [transfer, { ...transfer, index }] }), mismatch)
+        try same(try check({ innerInstructions: [] }), mismatch)
+        const disagreement = "WalletActionRefused: Finalized transaction status disagrees with its receipt."
+        statusFailed = true
+        try same(try check(), disagreement)
+        receiptFailed = true
+        try same(try check({ innerInstructions: [], postTokenBalances: receipt.preTokenBalances }), "failed")
+        try same(try check({ innerInstructions: [{ ...transfer, index: 4 }] }), mismatch)
+        statusFailed = false
+        try same(try check(), disagreement)
+        receiptFailed = false
+        try same(try check({ innerInstructions: [{ index: 2, instructions: [{ ...transferChecked, accounts: [3, 8, 2, 0] }] }] }), mismatch)
+        try same(try check({ postBalances: [19552742740, ...receipt.postBalances.slice(1)] }), mismatch)
+        try same(try check({ preTokenBalances: [before, balance(3, wallet, "176728256150284")], postTokenBalances: [after, balance(3, wallet, "126728256150284")] }), mismatch)
+        try same(try check({ preTokenBalances: [before] }), mismatch)
+        try same(try check({ postTokenBalances: [after, { ...source, uiTokenAmount: { ...source.uiTokenAmount, decimals: 9 } }] }), mismatch)
+        for (const entries of [[after], [after, source, source], [after, { ...source, owner: project }], [after, { ...source, programId: tokenProgram === TOKEN_PROGRAM ? TOKEN_2022_PROGRAM : TOKEN_PROGRAM }], [after, { ...source, mint: vault }]])
+          try same(try check({ postTokenBalances: entries }), mismatch)
+        try same(try check({ postTokenBalances: [before, source] }), "WalletActionRefused: Finalized token movements do not match this action.")
+        evidence = receipt
+        if (tokenProgram === TOKEN_PROGRAM) {
+          for (const index of [0, 1, 2, 3, 12, 13, 14, 47, 48, 57, 58]) {
+            const invalid = delegated.slice()
+            invalid[index] = 255
+            const malformed = try sign([payerGuard, { ...tokenGuard, data: invalid }])
+            try same(try refusalOf(checkFunding(verified, intent, blockhash, malformed, capture, depositFacts)), mismatch)
+          }
+        } else {
+          const unsupported = try sign([payerGuard, { ...tokenGuard, data: delegated }])
+          try same(try refusalOf(checkFunding(verified, intent, blockhash, unsupported, capture, depositFacts)), mismatch)
+        }
+        for (const guards of [
+          [payerGuard, { ...tokenGuard, accounts: [1] }], [payerGuard, { ...tokenGuard, programIndex: 6 }],
+          [payerGuard, { ...tokenGuard, data: tokenGuard.data.slice(0, -1) }], [tokenGuard, payerGuard],
+          [payerGuard, { ...tokenGuard, data: concat(tokenGuard.data.slice(0, -1), Uint8Array.of(9)) }],
+          [payerGuard, { ...tokenGuard, data: concat(tokenGuard.data, Uint8Array.of(0)) }],
+          [payerGuard, tokenGuard, tokenGuard],
+        ]) try same(try refusalOf(checkFunding(verified, intent, blockhash, try sign(guards), capture, depositFacts)), mismatch)
+        try same(try checkFunding(verified, intent, blockhash, try sign([payerGuard]), capture, depositFacts), "finalized")
+      }
+    }
+  })
 })
 
 const context: ExecutionContext = { waitUntil: () => undefined }

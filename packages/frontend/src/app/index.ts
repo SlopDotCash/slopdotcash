@@ -1,4 +1,5 @@
 // spec/app/index.md, "Story: Open a page by its address"
+export { noteArrivalSource } from "../platform/arrivalSource.ts";
 export { ErrorBoundary } from "./ErrorBoundary.tsx";
 export { type ExtraHead, type ExtraRoute, extraRouteHead, extraRouteOf, ExtraRoutePage } from "./extraRoutes.tsx";
 export { PageAccount, RegistryBootOf, RoutePage } from "./mounted.tsx";
