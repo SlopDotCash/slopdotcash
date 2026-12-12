@@ -221,11 +221,11 @@ function decodeXmlEntities(text: string): string {
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
       const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : "";
     })
     .replace(/&#([0-9]+);/g, (_, dec: string) => {
       const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+      return Number.isFinite(code) && code <= 0x10ffff ? String.fromCodePoint(code) : "";
     })
     .replaceAll("&lt;", "<")
     .replaceAll("&gt;", ">")
@@ -245,14 +245,70 @@ function parseXmlAttributes(rawAttrs: string): Record<string, string> {
   return attrs;
 }
 
+/** Index of the `>` closing the tag that starts at `start`, ignoring `>` inside quoted attribute values (legal XML, e.g. name="test_cmp[2>1]"). */
+function scanTagEnd(xml: string, start: number): number {
+  let quote: string | undefined;
+  for (let i = start; i < xml.length; i++) {
+    const ch = xml[i]!;
+    if (quote) {
+      if (ch === quote) quote = undefined;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** The next `</tag>` at or after `from`, skipping CDATA sections and XML comments whose text may name the close tag. */
+function findCloseTag(xml: string, from: number, tag: string): { index: number; end: number } | undefined {
+  const close = `</${tag}>`;
+  let at = from;
+  for (;;) {
+    const closeAt = xml.indexOf(close, at);
+    if (closeAt === -1) return undefined;
+    const cdataAt = xml.indexOf("<![CDATA[", at);
+    const commentAt = xml.indexOf("<!--", at);
+    const skipAt = cdataAt === -1 ? commentAt : commentAt === -1 ? cdataAt : Math.min(cdataAt, commentAt);
+    if (skipAt === -1 || closeAt < skipAt) return { index: closeAt, end: closeAt + close.length };
+    const endMarker = skipAt === cdataAt ? "]]>" : "-->";
+    const skipEnd = xml.indexOf(endMarker, skipAt);
+    if (skipEnd === -1) return undefined;
+    at = skipEnd + endMarker.length;
+  }
+}
+
+/** The same text with CDATA sections and XML comments blanked to spaces, so tag searches skip their contents at unchanged offsets. */
+function blankCdataAndComments(xml: string): string {
+  return xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (section) => " ".repeat(section.length));
+}
+
 /** Zero-dependency JUnit / xUnit XML parser shared by pytest, Swift, and Gradle QA runners. */
 export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
   const cases: ParsedJunitTestCase[] = [];
-  const testcaseRe = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
-
-  for (const match of xml.matchAll(testcaseRe)) {
-    const attrs = parseXmlAttributes(match[1] ?? "");
-    const body = match[2] ?? "";
+  const searchable = blankCdataAndComments(xml);
+  let pos = 0;
+  for (;;) {
+    const start = searchable.indexOf("<testcase", pos);
+    if (start === -1) break;
+    const boundary = xml[start + "<testcase".length];
+    if (boundary !== undefined && !/[\s/>]/.test(boundary)) {
+      pos = start + "<testcase".length;
+      continue;
+    }
+    const tagEnd = scanTagEnd(xml, start);
+    if (tagEnd === -1) break;
+    const rawAttrs = xml.slice(start + "<testcase".length, tagEnd);
+    let body = "";
+    pos = tagEnd + 1;
+    if (!/\/\s*$/.test(rawAttrs)) {
+      const close = findCloseTag(xml, tagEnd + 1, "testcase");
+      if (!close) break;
+      body = xml.slice(tagEnd + 1, close.index);
+      pos = close.end;
+    }
+    const attrs = parseXmlAttributes(rawAttrs);
     const classname = attrs.classname ?? "";
     const name = attrs.name ?? "test";
     const file = attrs.file;
@@ -262,18 +318,40 @@ export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
     const failureMessages: string[] = [];
     let status: "passed" | "failed" | "skipped" = "passed";
 
-    const failRe = /<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
-    for (const fMatch of body.matchAll(failRe)) {
+    const searchableBody = blankCdataAndComments(body);
+    let failPos = 0;
+    for (;;) {
+      const failAt = searchableBody.indexOf("<failure", failPos);
+      const errorAt = searchableBody.indexOf("<error", failPos);
+      const at = failAt === -1 ? errorAt : errorAt === -1 ? failAt : Math.min(failAt, errorAt);
+      if (at === -1) break;
+      const tag = at === failAt ? "failure" : "error";
+      const failBoundary = body[at + tag.length + 1];
+      if (failBoundary !== undefined && !/[\s/>]/.test(failBoundary)) {
+        failPos = at + tag.length + 1;
+        continue;
+      }
+      const failTagEnd = scanTagEnd(body, at);
+      if (failTagEnd === -1) break;
+      const failAttrs = body.slice(at + tag.length + 1, failTagEnd);
+      let inner = "";
+      failPos = failTagEnd + 1;
+      if (!/\/\s*$/.test(failAttrs)) {
+        const close = findCloseTag(body, failTagEnd + 1, tag);
+        if (!close) break;
+        inner = body.slice(failTagEnd + 1, close.index);
+        failPos = close.end;
+      }
       status = "failed";
-      const fAttrs = parseXmlAttributes(fMatch[2] ?? "");
+      const fAttrs = parseXmlAttributes(failAttrs);
       const msg = (fAttrs.message ?? "").trim();
-      const inner = decodeXmlEntities((fMatch[3] ?? "").trim()).trim();
-      const combined = [msg, inner].filter(Boolean).join("\n");
+      const text = decodeXmlEntities(inner.trim()).trim();
+      const combined = [msg, text].filter(Boolean).join("\n");
       if (combined) failureMessages.push(combined);
       else failureMessages.push(`${classname ? `${classname}.` : ""}${name} failed`);
     }
 
-    if (status !== "failed" && /<skipped\b/.test(body)) {
+    if (status !== "failed" && /<skipped\b/.test(searchableBody)) {
       status = "skipped";
     }
 
