@@ -58,6 +58,9 @@ export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, 
 ], normalizeWebsiteInput);
 
 export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors<string, boolean>([
+  ["https://exa_mple.com", false],
+  ["https://-example.com", false],
+  ["https://example-.com", false],
   ["javascript:alert(1)", false],
   ["https:example.org", false],
   ["https:/example.org", false],
