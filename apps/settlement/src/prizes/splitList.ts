@@ -1,10 +1,14 @@
 // spec/settlement/prizePots.md, "At most the 500 highest weights share the free balance"; spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"
+import type { Address } from "@repo/platform/chain/solanaWire";
 import type { EvmAddress } from "../chain/evm/abi.ts";
 import { prizeChunks } from "../chain/evm/prizeTypedData.ts";
 import { allocateAmounts } from "../../gen/settlement__allocation.ts";
 import { kept } from "../../gen/settlement__prizePots.ts";
 import { fromAmount, toAmount } from "../kernels/amounts.ts";
+import { splitSourceDigestSolana } from "../chain/solana/prize/tree.ts";
 import { splitSourceDigest } from "./record.ts";
+
+export type SplitVault = { readonly network: "base-mainnet" | "robinhood-mainnet"; readonly vault: EvmAddress } | { readonly network: "solana-mainnet"; readonly vault: Address };
 
 export interface SplitWeight {
   readonly githubId: string;
@@ -33,7 +37,7 @@ export function rankedWeights(weights: ReadonlyArray<SplitWeight>, excluded: Rea
 }
 
 /** @throws {RangeError} */
-export function splitList(vault: EvmAddress, freeBalance: bigint, weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): SplitList | undefined {
+export function splitList(at: SplitVault, freeBalance: bigint, weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): SplitList | undefined {
   const ranked = rankedWeights(weights, excluded);
   const keep = ranked.slice(0, kept(ranked.length));
   if (keep.length === 0 || freeBalance <= 0n) return undefined;
@@ -42,9 +46,9 @@ export function splitList(vault: EvmAddress, freeBalance: bigint, weights: Reado
   const awards = shares
     .map((share) => ({ actorId: BigInt(share.actor), gross: fromAmount(share.amount), login: logins.get(share.actor) ?? "" }))
     .filter((award) => award.gross > 0n)
-    .map((award) => ({ ...award, sourceDigest: splitSourceDigest(vault, award.actorId).toLowerCase() as `0x${string}` }));
+    .map((award) => ({ ...award, sourceDigest: (at.network === "solana-mainnet" ? splitSourceDigestSolana(at.vault, award.actorId) : splitSourceDigest(at.vault, award.actorId)).toLowerCase() as `0x${string}` }));
   if (awards.length === 0) return undefined;
-  const ordered = prizeChunks(awards).flat();
+  const ordered = at.network === "solana-mainnet" ? [...awards].sort((left, right) => (left.sourceDigest < right.sourceDigest ? -1 : left.sourceDigest > right.sourceDigest ? 1 : 0)) : prizeChunks(awards).flat();
   const byDigest = new Map(awards.map((award) => [award.sourceDigest, award.login]));
   const entries = ordered.map((award) => ({ actorId: award.actorId.toString(), login: byDigest.get(award.sourceDigest.toLowerCase() as `0x${string}`) ?? "", gross: award.gross.toString(), sourceDigest: award.sourceDigest.toLowerCase() }));
   return { entries, total: ordered.reduce((sum, award) => sum + award.gross, 0n), cut: ranked.length - keep.length };

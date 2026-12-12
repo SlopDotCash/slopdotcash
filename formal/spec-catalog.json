@@ -942,7 +942,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "ba13f8890c07a32c8937997eb984f57d093bc898f2b072fcf4aa715ba45b9842",
+      "sha256": "3f1df4101d8dec1c93ceaf3056fb8addbd148aff94dabe66de4f4918fd1e00dc",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1040,7 +1040,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 313,
+          "line": 321,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1055,7 +1055,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 362,
+          "line": 370,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1088,7 +1088,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 420,
+          "line": 428,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1151,7 +1151,7 @@
         },
         {
           "target": "../settlement/paymentDispatch.md",
-          "line": 319
+          "line": 327
         }
       ]
     },
@@ -19327,7 +19327,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "fe7050e89831be89aa7dcdac398d1c523f84fb0465b25f033fd92ef7680669c6",
+      "sha256": "f9abe6733cbdafa18f280d91f1728f207134cc21074cae6a36da7f4eba6d9e02",
       "module": "operations__release",
       "stories": [
         {
@@ -19530,7 +19530,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 537,
+          "line": 542,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -19544,7 +19544,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 591,
+          "line": 596,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -19559,7 +19559,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 633,
+          "line": 638,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -19579,7 +19579,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 668,
+          "line": 673,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -19594,7 +19594,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 698,
+          "line": 703,
           "definitions": [
             "goodRef",
             "refValues",
@@ -19691,7 +19691,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 676
+          "line": 681
         }
       ]
     },
@@ -31707,7 +31707,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "8d992dd61d74167ec7696322c037ad95e53d4dae1d38b7f06c48f0d508087a7f",
+      "sha256": "7154009df09b7d5e9ac692b2670ea11463d655980e08abb765e1a3c95469b635",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -31780,7 +31780,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / A prize split is proposed only from the next signed round and committed only after its review",
-          "line": 139,
+          "line": 142,
           "definitions": [
             "prizeSplitReviewSeconds",
             "prizeChunksPerRun",
@@ -31790,7 +31790,7 @@
         },
         {
           "heading": "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run",
-          "line": 165,
+          "line": 177,
           "definitions": [
             "SplitFault",
             "splitFaultFails"
@@ -34987,7 +34987,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "2c9338a8d6a584807940860abf740c97bd830ff6111a0c423d1024fe1dff6dd6",
+      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -34996,23 +34996,23 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot",
-          "line": 136
+          "line": 139
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 222
+          "line": 242
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 250
+          "line": 270
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 333
+          "line": 353
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 448
+          "line": 468
         }
       ],
       "rules": [
@@ -35031,14 +35031,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot pays in the network's stablecoin or a reviewed project token",
-          "line": 48,
+          "line": 49,
           "definitions": [
             "tokenOk"
           ]
         },
         {
           "heading": "Story: Create a prize pot / A pot's repositories are all listed projects when it is created",
-          "line": 65,
+          "line": 68,
           "definitions": [
             "teamLogins",
             "repositoriesOk",
@@ -35048,7 +35048,7 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot is an external prize's contributor pool when it splits that project's work over its event",
-          "line": 90,
+          "line": 93,
           "definitions": [
             "eventPool",
             "poolStartable",
@@ -35058,14 +35058,14 @@
         },
         {
           "heading": "Story: Create a prize pot / A pot's identifier is derived from its record",
-          "line": 126,
+          "line": 129,
           "definitions": [
             "ruleCode"
           ]
         },
         {
           "heading": "Story: Register the vault of a prize pot / A record moves from draft to sent to registered, and only while prizes are open",
-          "line": 141,
+          "line": 144,
           "definitions": [
             "PotStatus",
             "nextStatus",
@@ -35076,7 +35076,7 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft",
-          "line": 170,
+          "line": 176,
           "definitions": [
             "Registration",
             "forgetSeconds",
@@ -35086,14 +35086,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 207,
+          "line": 223,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 227,
+          "line": 247,
           "definitions": [
             "listLimit",
             "funded",
@@ -35102,14 +35102,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 255,
+          "line": 275,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 268,
+          "line": 288,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -35120,7 +35120,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 317,
+          "line": 337,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -35128,7 +35128,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 345,
+          "line": 365,
           "definitions": [
             "counted",
             "windowWeight",
@@ -35137,7 +35137,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 366,
+          "line": 386,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -35148,7 +35148,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 384,
+          "line": 404,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -35164,14 +35164,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 435,
+          "line": 455,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 454,
+          "line": 474,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -35190,21 +35190,21 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 74
+          "line": 77
         },
         {
           "target": "../backend/projects.md",
-          "line": 93
+          "line": 96
         },
         {
           "target": "../points/window.md",
-          "line": 103
+          "line": 106
         }
       ]
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "b9900712ed262e37ace5330bc26a3352d4aeac460ad53b38ae77edef968ab332",
+      "sha256": "471926d571b6844be716586d1afbfa89d6a2581404bb99c6ea158be25ec17cb2",
       "module": "settlement__prizeSigner",
       "stories": [
         {
@@ -35223,14 +35223,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 40,
+          "line": 45,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 49,
+          "line": 55,
           "definitions": [
             "Timing",
             "splitReview",
@@ -35242,7 +35242,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 88,
+          "line": 97,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -35250,7 +35250,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 107,
+          "line": 121,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -35258,28 +35258,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 120,
+          "line": 136,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 135,
+          "line": 151,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 146,
+          "line": 162,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 157,
+          "line": 178,
           "definitions": [
             "escrowReader"
           ]
