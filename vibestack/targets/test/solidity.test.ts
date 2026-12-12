@@ -520,6 +520,47 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
     );
     expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(true);
 
+    // Mutability, event indexing/anonymity, and parameter names are part of an entry's
+    // identity: a generated file that only differs there is still out of sync.
+    fs.writeFileSync(
+      path.join(contractsDir, "out", "Vault.sol", "Vault.abi.json"),
+      JSON.stringify([
+        { type: "constructor", stateMutability: "payable", inputs: [] },
+        { type: "function", name: "deposit", stateMutability: "payable", inputs: [{ name: "amount", type: "uint256", internalType: "uint256" }], outputs: [] },
+        { type: "function", name: "balance", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256", internalType: "uint256" }] },
+        { type: "event", name: "Deposited", anonymous: true, inputs: [{ name: "from", type: "address", indexed: true, internalType: "address" }] },
+      ]),
+      "utf8",
+    );
+    const generated = (abi: unknown) => fs.writeFileSync(
+      path.join(webDir, "src", "gen", "wagmi.ts"),
+      `export const vaultAbi = ${JSON.stringify(abi)} as const;\n`,
+      "utf8",
+    );
+    const semantic: { type: string; name?: string; [key: string]: unknown }[] = [
+      { type: "constructor", stateMutability: "payable", inputs: [] },
+      { type: "function", name: "deposit", stateMutability: "payable", inputs: [{ name: "amount", type: "uint256" }], outputs: [] },
+      { type: "function", name: "balance", stateMutability: "view", inputs: [], outputs: [{ name: "", type: "uint256" }] },
+      { type: "event", name: "Deposited", anonymous: true, inputs: [{ name: "from", type: "address", indexed: true }] },
+    ];
+    generated(semantic.map((entry) => entry.type === "function" && entry.name === "deposit"
+      ? { ...entry, stateMutability: "nonpayable" } : entry));
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(false);
+    generated(semantic.map((entry) => entry.type === "event"
+      ? { ...entry, anonymous: false, inputs: [{ name: "from", type: "address", indexed: false }] } : entry));
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(false);
+    generated(semantic.map((entry) => entry.type === "function" && entry.name === "deposit"
+      ? { ...entry, inputs: [{ name: "value", type: "uint256" }] } : entry));
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(false);
+    // The legacy constant/payable booleans spell the same mutability, and internalType
+    // is source-dependent, so neither is drift.
+    generated(semantic.map((entry) => entry.type === "function" && entry.name === "balance"
+      ? { type: "function", name: "balance", constant: true, payable: false, inputs: [], outputs: [{ name: "", type: "uint256" }] }
+      : entry.type === "function" && entry.name === "deposit"
+        ? { type: "function", name: "deposit", constant: false, payable: true, inputs: [{ name: "amount", type: "uint256" }], outputs: [] }
+        : entry));
+    expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(true);
+
     fs.mkdirSync(path.join(contractsDir, "src"), { recursive: true });
     fs.writeFileSync(path.join(contractsDir, "foundry.toml"), '[profile.default]\nsrc = "src"\n', "utf8");
     fs.writeFileSync(
