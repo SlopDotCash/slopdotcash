@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +35,7 @@ import {
   resolveCargoFileTarget,
   resolveSafeGradlewPath,
   selectQaRunner,
+  spawnSafe,
   swiftRunner,
   vitestRunner,
 } from "../runners.ts";
@@ -578,4 +580,113 @@ describe("qa/runners live execution (pytest, cargo, forge) & injection safety", 
     expect(payload.ranTestFiles).toEqual(["test/Counter.t.sol"]);
     expect(payload.recorded[0]!.status).toBe("pass");
   }, 60_000);
+});
+
+describe("qa runner timeout", () => {
+  const grandchildScript = "setTimeout(() => {}, 8000)";
+  const childScript = (prelude: string, tail: string, detachedGrandchild = false): string =>
+    `${prelude} const { spawn } = require("node:child_process");`
+    + ` const g = spawn(process.execPath, ["-e", ${JSON.stringify(grandchildScript)}], { stdio: "inherit"${detachedGrandchild ? ", detached: true" : ""} });`
+    + ` console.log(g.pid); ${tail}`;
+  const alive = (pid: number): boolean => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const waitDead = async (pid: number): Promise<boolean> => {
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r) => setTimeout(r, 20));
+    return !alive(pid);
+  };
+  const runForm = async (script: string, timeoutMs: number) => {
+    const started = Date.now();
+    const result = await spawnSafe(process.execPath, ["-e", script], os.tmpdir(), undefined, {
+      timeoutMs,
+      maxOutputChars: 64 * 1024,
+      killGraceMs: 300,
+    });
+    return { result, elapsedMs: Date.now() - started, grandchildPid: Number(result.stdout.trim().split("\n")[0]) };
+  };
+
+  it("ends the whole process group when the child exits on SIGTERM but a descendant holds the pipes", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "setTimeout(() => {}, 8000);"), 300);
+    expect(result.timedOut).toBe(true);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("ends the whole process group when the child ignores SIGTERM", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(
+      childScript('process.on("SIGTERM", () => {});', "setTimeout(() => {}, 8000);"),
+      300,
+    );
+    expect(result.timedOut).toBe(true);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("still settles at the timeout when a descendant escaped the group and holds the pipes", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "setTimeout(() => {}, 8000);", true), 300);
+    try {
+      expect(result.timedOut).toBe(true);
+      expect(elapsedMs).toBeLessThan(4000);
+    } finally {
+      try { process.kill(grandchildPid, "SIGKILL"); } catch { /* already gone */ }
+    }
+  }, 20_000);
+
+  it("settles after the child exits even when a descendant keeps the pipes open", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "process.exit(0);"), 10_000);
+    expect(result.timedOut).toBe(false);
+    expect(result.exitCode).toBe(0);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("ends a SIGTERM-ignoring descendant when the parent is interrupted", async () => {
+    if (process.platform === "win32") return;
+    const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "qa-parent-signal-")), "grandchild.pid");
+    const grandchild = `process.on("SIGTERM", () => {});`
+      + ` require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`
+      + " setTimeout(() => {}, 8000);";
+    const child = `const { spawn } = require("node:child_process");`
+      + ` spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "inherit" });`
+      + " setTimeout(() => {}, 8000);";
+    const runnersUrl = new URL("../runners.ts", import.meta.url).href;
+    const parent = `import { spawnSafe } from ${JSON.stringify(runnersUrl)};`
+      + ` await spawnSafe(process.execPath, ["-e", ${JSON.stringify(child)}], ${JSON.stringify(os.tmpdir())}, undefined,`
+      + " { timeoutMs: 30_000, maxOutputChars: 64 * 1024, killGraceMs: 300 });";
+    const helper = spawn(process.execPath, ["--input-type=module", "-e", parent], { stdio: ["ignore", "pipe", "pipe"] });
+    let helperStderr = "";
+    helper.stderr.on("data", (chunk: Buffer) => { helperStderr += chunk.toString("utf8"); });
+    const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+      helper.once("exit", (code, signal) => resolve({ code, signal }));
+    });
+    let grandchildPid = 0;
+    try {
+      for (let i = 0; i < 250 && !grandchildPid; i++) {
+        if (fs.existsSync(pidFile)) grandchildPid = Number(fs.readFileSync(pidFile, "utf8"));
+        else await new Promise((r) => setTimeout(r, 20));
+      }
+      expect(grandchildPid, helperStderr).toBeGreaterThan(0);
+      expect(alive(grandchildPid)).toBe(true);
+      helper.kill("SIGINT");
+      const { signal } = await exited;
+      expect(signal).toBe("SIGINT");
+      expect(await waitDead(grandchildPid)).toBe(true);
+    } finally {
+      try { helper.kill("SIGKILL"); } catch { /* already gone */ }
+      if (grandchildPid) {
+        try { process.kill(grandchildPid, "SIGKILL"); } catch { /* already gone */ }
+      }
+    }
+  }, 20_000);
+
+  it("returns a quick command's output and exit code unchanged", async () => {
+    const limited = await spawnSafe(process.execPath, ["-e", 'console.log("ok")'], os.tmpdir(), undefined, {
+      timeoutMs: 10_000,
+      maxOutputChars: 64 * 1024,
+      killGraceMs: 300,
+    });
+    expect(limited).toMatchObject({ exitCode: 0, timedOut: false, stdout: "ok\n" });
+    const unlimited = await spawnSafe(process.execPath, ["-e", 'console.log("ok")'], os.tmpdir());
+    expect(unlimited).toMatchObject({ exitCode: 0, timedOut: false, stdout: "ok\n" });
+  }, 20_000);
 });

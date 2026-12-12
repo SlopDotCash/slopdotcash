@@ -155,6 +155,8 @@ export function detectMissingPrebuildRemediation(messages: readonly string[]): s
 const MAX_VITEST_OUTPUT_CHARS = 64 * 1024;
 const DEFAULT_VITEST_TIMEOUT_MS = 300_000;
 const SIGKILL_GRACE_MS = 5_000;
+const PIPE_DRAIN_MS = 1_000;
+const WINDOWS = process.platform === "win32";
 
 interface SpawnResult {
   readonly exitCode: number;
@@ -163,36 +165,116 @@ interface SpawnResult {
   readonly stderr: string;
 }
 
-async function spawnSafe(
+/**
+ * Run a QA tool and return what it wrote. With `limits` the tool runs in its own
+ * process group (POSIX) so the timeout ends everything it started, the way
+ * `startGroup` and the remote `git` helper end their trees: signalling only the
+ * direct child leaves a descendant (a test worker, a server a test started)
+ * holding the output pipes, and `close` then waits for that descendant, so the
+ * timeout never settles the run. The grace expiry and a child exit whose pipes
+ * stay open both settle the run instead of waiting on a descendant.
+ */
+export async function spawnSafe(
   bin: string,
   args: readonly string[],
   cwd: string,
   extraEnv?: Readonly<Record<string, string>>,
-  limits?: { readonly timeoutMs: number; readonly maxOutputChars: number },
+  limits?: { readonly timeoutMs: number; readonly maxOutputChars: number; readonly killGraceMs?: number },
 ): Promise<SpawnResult> {
   return await new Promise<SpawnResult>((resolve, reject) => {
+    const grouped = Boolean(limits) && !WINDOWS;
     const child = spawn(bin, [...args], {
       cwd,
       shell: false,
+      detached: grouped,
       env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0", ...(extraEnv ?? {}) },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
+    let settled = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let drainTimer: ReturnType<typeof setTimeout> | undefined;
+    const graceMs = limits?.killGraceMs ?? SIGKILL_GRACE_MS;
+    const signalTree = (name: NodeJS.Signals) => {
+      if (grouped && child.pid) {
+        try { process.kill(-child.pid, name); return; } catch { /* group already gone */ }
+      }
+      try { child.kill(name); } catch { /* already exited */ }
+    };
+    let parentSignal: NodeJS.Signals | undefined;
+    let signalTimer: ReturnType<typeof setInterval> | undefined;
+    const groupAlive = (): boolean => {
+      if (!child.pid) return false;
+      try { process.kill(-child.pid, 0); return true; } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EPERM";
+      }
+    };
+    const endOnParentSignal = () => {
+      clearInterval(signalTimer);
+      process.removeListener("SIGINT", onParentSignal);
+      process.removeListener("SIGTERM", onParentSignal);
+      if (parentSignal) process.kill(process.pid, parentSignal);
+    };
+    const onParentSignal = (name: NodeJS.Signals) => {
+      // A grouped child no longer shares the terminal's signal, so an interrupted
+      // QA run ends the tree itself before ending the way it was asked to. A
+      // descendant that ignores SIGTERM gets the same grace and SIGKILL
+      // escalation as the timeout path instead of surviving as an orphan; a
+      // second interrupt forces the kill at once.
+      if (parentSignal) {
+        signalTree("SIGKILL");
+        endOnParentSignal();
+        return;
+      }
+      parentSignal = name;
+      signalTree("SIGTERM");
+      const startedAt = Date.now();
+      let escalated = false;
+      signalTimer = setInterval(() => {
+        if (!groupAlive()) {
+          endOnParentSignal();
+        } else if (!escalated && Date.now() - startedAt >= graceMs) {
+          escalated = true;
+          signalTree("SIGKILL");
+        } else if (escalated && Date.now() - startedAt >= graceMs * 2) {
+          endOnParentSignal();
+        }
+      }, 10);
+    };
+    const cleanup = () => {
+      clearTimeout(timeoutTimer);
+      clearTimeout(killTimer);
+      clearTimeout(drainTimer);
+      if (grouped && !parentSignal) {
+        process.removeListener("SIGINT", onParentSignal);
+        process.removeListener("SIGTERM", onParentSignal);
+      }
+    };
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ exitCode: timedOut ? code || 124 : code ?? 1, timedOut, stdout, stderr });
+    };
+    const abandonPipes = (code: number | null) => {
+      signalTree("SIGKILL");
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      finish(code);
+    };
     const timeoutTimer = limits && setTimeout(() => {
       timedOut = true;
-      child.kill("SIGTERM");
-      killTimer = setTimeout(() => child.kill("SIGKILL"), SIGKILL_GRACE_MS);
+      signalTree("SIGTERM");
+      killTimer = setTimeout(() => abandonPipes(null), graceMs);
       killTimer.unref();
     }, limits.timeoutMs);
     timeoutTimer?.unref();
-
-    const clearTimers = () => {
-      clearTimeout(timeoutTimer);
-      clearTimeout(killTimer);
-    };
+    if (grouped) {
+      process.on("SIGINT", onParentSignal);
+      process.on("SIGTERM", onParentSignal);
+    }
     const append = (current: string, chunk: Buffer) => {
       const combined = current + chunk.toString("utf8");
       return limits ? combined.slice(-limits.maxOutputChars) : combined;
@@ -201,13 +283,18 @@ async function spawnSafe(
     child.stdout?.on("data", (chunk: Buffer) => { stdout = append(stdout, chunk); });
     child.stderr?.on("data", (chunk: Buffer) => { stderr = append(stderr, chunk); });
     child.once("error", (error) => {
-      clearTimers();
+      if (settled) return;
+      settled = true;
+      cleanup();
       reject(error);
     });
-    child.once("close", (code) => {
-      clearTimers();
-      resolve({ exitCode: timedOut ? code || 124 : code ?? 1, timedOut, stdout, stderr });
+    child.once("exit", (code) => {
+      // `close` also waits for the pipes, which a descendant can hold open long
+      // after the tool itself ended; give output a short drain, then settle.
+      drainTimer = setTimeout(() => abandonPipes(code), timedOut ? graceMs : PIPE_DRAIN_MS);
+      drainTimer.unref();
     });
+    child.once("close", (code) => finish(code));
   });
 }
 
