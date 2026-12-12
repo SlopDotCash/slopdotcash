@@ -208,6 +208,215 @@ lemma Initial_alwaysAwardsWellFormed() ensures alwaysAwardsWellFormed(initial) {
 lemma Initial_alwaysAwardedMatchesAwards() ensures alwaysAwardedMatchesAwards(initial) { }
 lemma Initial_alwaysBindingsWellFormed() ensures alwaysBindingsWellFormed(initial) { }
 
+lemma PrizeIdsView(p: Prize)
+  ensures alwaysPrizeIdsPerOwner(p) == (!((exists k :: k in p.prizeIds && !(((|ProofLib.Filter((o: PrizeKey) => ((o.owner == k.owner) && (o.id == k.id)), p.prizeIds)| == 1) && (k.id > 0))))) && (!(p.created) || idTaken(p, p.prizeId, p.owner)))
+{
+}
+
+lemma AppendPrizeId(before: Prize, after: Prize, k: PrizeKey)
+  requires alwaysPrizeIdsPerOwner(before)
+  requires k.id > 0 && !idTaken(before, k.id, k.owner)
+  requires after.prizeIds == before.prizeIds + [k]
+  requires after.created ==> (after.owner == before.owner && after.prizeId == before.prizeId && before.created) || (after.owner == k.owner && after.prizeId == k.id)
+  ensures alwaysPrizeIdsPerOwner(after)
+{
+  PrizeIdsView(before);
+  PrizeIdsView(after);
+  forall x | x in after.prizeIds
+    ensures |ProofLib.Filter((o: PrizeKey) => ((o.owner == x.owner) && (o.id == x.id)), after.prizeIds)| == 1 && x.id > 0
+  {
+    ProofLib.FilterAppend((o: PrizeKey) => ((o.owner == x.owner) && (o.id == x.id)), before.prizeIds, k);
+    if x in before.prizeIds {
+      assert !(k.owner == x.owner && k.id == x.id);
+    } else {
+      assert x == k;
+      forall i | 0 <= i < |before.prizeIds|
+        ensures !(before.prizeIds[i].owner == k.owner && before.prizeIds[i].id == k.id)
+      {
+        assert before.prizeIds[i] in before.prizeIds;
+      }
+      ProofLib.FilterNone((o: PrizeKey) => ((o.owner == x.owner) && (o.id == x.id)), before.prizeIds);
+    }
+  }
+  if after.created {
+    if after.owner == k.owner && after.prizeId == k.id {
+      assert k in after.prizeIds;
+    } else {
+      var prev :| prev in before.prizeIds && prev.owner == before.owner && prev.id == before.prizeId;
+      assert prev in after.prizeIds;
+    }
+  }
+}
+
+lemma StagingView(p: Prize)
+  ensures alwaysStagingWellFormed(p) == !((exists s :: s in p.staging && !((((s.stager != "") && (|ProofLib.Filter((o: Staged) => (o.stager == s.stager), p.staging)| == 1)) && wellFormedList(s.entries)))))
+{
+}
+
+lemma WithoutStagingView(p: Prize, by_: string)
+  ensures withoutStaging(p, by_) == ProofLib.Filter((s: Staged) => (s.stager != by_), p.staging)
+{
+}
+
+lemma StagersDistinct(p: Prize)
+  requires alwaysStagingWellFormed(p)
+  ensures ProofLib.DistinctBy(p.staging, (o: Staged) => o.stager)
+  ensures forall s :: s in p.staging ==> s.stager != "" && wellFormedList(s.entries)
+{
+  StagingView(p);
+  forall i, j | 0 <= i < |p.staging| && 0 <= j < |p.staging| && i != j
+    ensures p.staging[i].stager != p.staging[j].stager
+  {
+    var s := p.staging[i];
+    assert s in p.staging;
+    if p.staging[j].stager == s.stager {
+      FilterOneIndex((o: Staged) => (o.stager == s.stager), p.staging, i, j);
+    }
+  }
+}
+
+lemma StagingFromDistinct(after: Prize)
+  requires ProofLib.DistinctBy(after.staging, (o: Staged) => o.stager)
+  requires forall s :: s in after.staging ==> s.stager != "" && wellFormedList(s.entries)
+  ensures alwaysStagingWellFormed(after)
+{
+  StagingView(after);
+  forall s | s in after.staging
+    ensures |ProofLib.Filter((o: Staged) => (o.stager == s.stager), after.staging)| == 1
+  {
+    var i :| 0 <= i < |after.staging| && after.staging[i] == s;
+    ProofLib.FilterCountOneIffUnique((o: Staged) => (o.stager == s.stager), after.staging, (o: Staged) => o.stager, i);
+  }
+}
+
+lemma WellFormedEmpty()
+  ensures wellFormedList([])
+{
+}
+
+lemma WithoutStagingWellFormed(p: Prize, by_: string, after: Prize)
+  requires alwaysStagingWellFormed(p)
+  requires after.staging == withoutStaging(p, by_)
+  ensures alwaysStagingWellFormed(after)
+{
+  StagersDistinct(p);
+  WithoutStagingView(p, by_);
+  ProofLib.FilterKeepsDistinctBy((s: Staged) => (s.stager != by_), p.staging, (o: Staged) => o.stager);
+  forall s | s in after.staging
+    ensures s.stager != "" && wellFormedList(s.entries)
+  {
+    ProofLib.FilterMember((s: Staged) => (s.stager != by_), p.staging, s);
+  }
+  StagingFromDistinct(after);
+}
+
+lemma OpenStagingWellFormed(p: Prize, by_: string, after: Prize)
+  requires alwaysStagingWellFormed(p) && canOpenStaging(p, by_)
+  requires after.staging == p.staging + [Staged(by_, [])]
+  ensures alwaysStagingWellFormed(after)
+{
+  StagersDistinct(p);
+  WellFormedEmpty();
+  forall i, j | 0 <= i < |after.staging| && 0 <= j < |after.staging| && i != j
+    ensures after.staging[i].stager != after.staging[j].stager
+  {
+    if i < |p.staging| && j < |p.staging| {
+    } else if i < |p.staging| {
+      assert p.staging[i] in p.staging;
+    } else {
+      assert p.staging[j] in p.staging;
+    }
+  }
+  StagingFromDistinct(after);
+}
+
+lemma MapFoldSpec<T>(f: (seq<T>, T) -> seq<T>, g: T -> T, init: seq<T>, xs: seq<T>)
+  requires forall acc, x :: f(acc, x) == acc + [g(x)]
+  ensures var r := Std.Collections.Seq.FoldLeft(f, init, xs);
+    |r| == |init| + |xs|
+    && (forall k :: 0 <= k < |init| ==> r[k] == init[k])
+    && (forall k :: 0 <= k < |xs| ==> r[|init| + k] == g(xs[k]))
+  decreases |xs|
+{
+  if |xs| > 0 {
+    MapFoldSpec(f, g, init + [g(xs[0])], xs[1..]);
+    var r := Std.Collections.Seq.FoldLeft(f, init, xs);
+    forall k | 0 <= k < |xs|
+      ensures r[|init| + k] == g(xs[k])
+    {
+      if k == 0 {
+        assert r[|init|] == (init + [g(xs[0])])[|init|];
+      } else {
+        assert xs[1..][k - 1] == xs[k];
+      }
+    }
+  }
+}
+
+lemma LastMapNone<A, T>(f: (A, T) -> A, p: T -> bool, g: T -> A, init: A, xs: seq<T>)
+  requires forall acc, a :: f(acc, a) == (if p(a) then g(a) else acc)
+  requires forall j :: 0 <= j < |xs| ==> !p(xs[j])
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) == init
+  decreases |xs|
+{
+  if |xs| > 0 {
+    LastMapNone(f, p, g, init, xs[1..]);
+  }
+}
+
+lemma LastMap<A, T>(f: (A, T) -> A, p: T -> bool, g: T -> A, init: A, xs: seq<T>, i: int)
+  requires forall acc, a :: f(acc, a) == (if p(a) then g(a) else acc)
+  requires 0 <= i < |xs| && p(xs[i])
+  requires forall j :: i < j < |xs| ==> !p(xs[j])
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) == g(xs[i])
+  decreases |xs|
+{
+  if i == 0 {
+    LastMapNone(f, p, g, g(xs[0]), xs[1..]);
+  } else {
+    LastMap(f, p, g, f(init, xs[0]), xs[1..], i - 1);
+  }
+}
+
+lemma StagedByAt(p: Prize, by_: string) returns (i: int)
+  requires alwaysStagingWellFormed(p) && hasStaging(p, by_)
+  ensures 0 <= i < |p.staging| && p.staging[i].stager == by_
+  ensures stagedBy(p, by_) == p.staging[i].entries
+  ensures forall j :: 0 <= j < |p.staging| && j != i ==> p.staging[j].stager != by_
+  ensures wellFormedList(p.staging[i].entries)
+{
+  StagersDistinct(p);
+  var s :| s in p.staging && s.stager == by_;
+  i :| 0 <= i < |p.staging| && p.staging[i] == s;
+  LastMap((acc: seq<Entry>, s: Staged) => (if (s.stager == by_) then s.entries else acc), (s: Staged) => s.stager == by_, (s: Staged) => s.entries, [], p.staging, i);
+}
+
+lemma StageEntriesWellFormed(p: Prize, entries: seq<Entry>, by_: string, after: Prize)
+  requires alwaysStagingWellFormed(p) && canStageEntries(p, entries, by_)
+  requires after.staging == Std.Collections.Seq.FoldLeft((acc: seq<Staged>, s: Staged) => (acc + [(if (s.stager == by_) then s.(entries := (s.entries + entries)) else s)]), [], p.staging)
+  ensures alwaysStagingWellFormed(after)
+{
+  var i := StagedByAt(p, by_);
+  StagersDistinct(p);
+  MapFoldSpec((acc: seq<Staged>, s: Staged) => (acc + [(if (s.stager == by_) then s.(entries := (s.entries + entries)) else s)]), (s: Staged) => (if (s.stager == by_) then s.(entries := (s.entries + entries)) else s), [], p.staging);
+  assert |after.staging| == |p.staging|;
+  forall k | 0 <= k < |after.staging|
+    ensures after.staging[k].stager == p.staging[k].stager
+    ensures after.staging[k].stager != "" && wellFormedList(after.staging[k].entries)
+  {
+    assert p.staging[k] in p.staging;
+    if k == i {
+      assert after.staging[k].entries == stagedBy(p, by_) + entries;
+    }
+  }
+  forall s | s in after.staging
+    ensures s.stager != "" && wellFormedList(s.entries)
+  {
+    var k :| 0 <= k < |after.staging| && after.staging[k] == s;
+  }
+  StagingFromDistinct(after);
+}
+
 lemma initialHolds_ensures()
   ensures inv(initialHolds())
 {
@@ -236,4 +445,1413 @@ lemma initialHolds_ensures()
   Initial_alwaysAwardsWellFormed();
   Initial_alwaysAwardedMatchesAwards();
   Initial_alwaysBindingsWellFormed();
+}
+
+lemma tick_ensures(p: Prize, timestamp: int)
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysConfigWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysClockStarted(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysKeysSeparate(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysRotationNoticed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysPrizeIdsPerOwner(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysPrizeWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysUncreatedEmpty(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysConserved(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysBalanceCovers(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysFeesAccounted(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysReservedMatchesAwards(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysListsReserved(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysNonnegative(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysStagingWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysSplitWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysProposalCommittableBeforeBackstop(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysPendingSplitFits(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysOneObjection(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysBatchesWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysAwardsWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysAwardedMatchesAwards(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> alwaysBindingsWellFormed(tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepConfigOnlyByUpgradeAuthority(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepUpgradeAuthorityNeverReturns(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepTermsFixed(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepIdentityChangesOnlyAfterNotice(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepSplitSignerChangesOnlyAfterNotice(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepRegistrarChangesOnlyAfterNotice(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepUnfrozenOnlyWithNoRotationPending(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepDepositsCloseAtWindowEnd(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepVoidOnlyByFrozenRegistrar(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepSplitCommitsAfterReview(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepPicksBeforePayoutDeadline(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepAwardsOnlyFromCommittedLists(p, "tick", tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepReleaseAfterAYear(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepFrozenReleaseOnlyAtLongStop(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepNoCancelWhileLocked(p, "tick", tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepReplacementWaits(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepEveryCancelCounts(p, "tick", tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepVoidedBindingPaysNothing(p, "tick", tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepPaidToPayableBinding(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepFrozenStopsAwardsBindingsAndPayments(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepNoWithdrawalWhileLocked(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepReclaimAfterAYear(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepFrozenReclaimOnlyAtLongStop(p, tick(p, timestamp)))
+  ensures (inv(p) ==> canTick(p, timestamp) ==> stepReclaimedNeverPaid(p, tick(p, timestamp)))
+{
+  if inv(p) && canTick(p, timestamp) {
+    var after := tick(p, timestamp);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma removeUpgradeAuthority_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysConfigWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysClockStarted(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysKeysSeparate(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysRotationNoticed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysPrizeIdsPerOwner(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysPrizeWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysUncreatedEmpty(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysConserved(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysBalanceCovers(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysFeesAccounted(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysReservedMatchesAwards(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysListsReserved(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysNonnegative(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysStagingWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysSplitWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysProposalCommittableBeforeBackstop(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysPendingSplitFits(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysOneObjection(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysBatchesWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysAwardsWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysAwardedMatchesAwards(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> alwaysBindingsWellFormed(removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepTermsFixed(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepDepositsCloseAtWindowEnd(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepSplitCommitsAfterReview(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepPicksBeforePayoutDeadline(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "removeUpgradeAuthority", removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepReleaseAfterAYear(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepNoCancelWhileLocked(p, "removeUpgradeAuthority", removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepReplacementWaits(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepEveryCancelCounts(p, "removeUpgradeAuthority", removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepVoidedBindingPaysNothing(p, "removeUpgradeAuthority", removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepPaidToPayableBinding(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepNoWithdrawalWhileLocked(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepReclaimAfterAYear(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, removeUpgradeAuthority(p, by_)))
+  ensures (inv(p) ==> canRemoveUpgradeAuthority(p, by_) ==> stepReclaimedNeverPaid(p, removeUpgradeAuthority(p, by_)))
+{
+  if inv(p) && canRemoveUpgradeAuthority(p, by_) {
+    var after := removeUpgradeAuthority(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma setAllowedMint_ensures(p: Prize, mint: string, allowed: bool, admitted: bool, by_: string)
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysConfigWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysClockStarted(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysKeysSeparate(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysRotationNoticed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysPrizeIdsPerOwner(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysPrizeWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysUncreatedEmpty(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysConserved(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysBalanceCovers(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysFeesAccounted(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysReservedMatchesAwards(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysListsReserved(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysNonnegative(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysStagingWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysSplitWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysProposalCommittableBeforeBackstop(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysPendingSplitFits(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysOneObjection(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysBatchesWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysAwardsWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysAwardedMatchesAwards(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> alwaysBindingsWellFormed(setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepConfigOnlyByUpgradeAuthority(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepUpgradeAuthorityNeverReturns(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepTermsFixed(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepIdentityChangesOnlyAfterNotice(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepDepositsCloseAtWindowEnd(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepVoidOnlyByFrozenRegistrar(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepSplitCommitsAfterReview(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepPicksBeforePayoutDeadline(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepAwardsOnlyFromCommittedLists(p, "setAllowedMint", setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepReleaseAfterAYear(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepNoCancelWhileLocked(p, "setAllowedMint", setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepReplacementWaits(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepEveryCancelCounts(p, "setAllowedMint", setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepVoidedBindingPaysNothing(p, "setAllowedMint", setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepPaidToPayableBinding(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepNoWithdrawalWhileLocked(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepReclaimAfterAYear(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+  ensures (inv(p) ==> canSetAllowedMint(p, mint, allowed, admitted, by_) ==> stepReclaimedNeverPaid(p, setAllowedMint(p, mint, allowed, admitted, by_)))
+{
+  if inv(p) && canSetAllowedMint(p, mint, allowed, admitted, by_) {
+    var after := setAllowedMint(p, mint, allowed, admitted, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma proposeIdentityAuthority_ensures(p: Prize, successor: string, by_: string)
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysConfigWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysClockStarted(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysKeysSeparate(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysRotationNoticed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysPrizeIdsPerOwner(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysPrizeWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysUncreatedEmpty(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysConserved(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysBalanceCovers(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysFeesAccounted(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysReservedMatchesAwards(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysListsReserved(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysNonnegative(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysStagingWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysSplitWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysProposalCommittableBeforeBackstop(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysPendingSplitFits(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysOneObjection(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysBatchesWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysAwardsWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysAwardedMatchesAwards(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> alwaysBindingsWellFormed(proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepConfigOnlyByUpgradeAuthority(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepUpgradeAuthorityNeverReturns(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepTermsFixed(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepIdentityChangesOnlyAfterNotice(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepDepositsCloseAtWindowEnd(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepVoidOnlyByFrozenRegistrar(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepSplitCommitsAfterReview(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepPicksBeforePayoutDeadline(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepAwardsOnlyFromCommittedLists(p, "proposeIdentityAuthority", proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepReleaseAfterAYear(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepNoCancelWhileLocked(p, "proposeIdentityAuthority", proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepReplacementWaits(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepEveryCancelCounts(p, "proposeIdentityAuthority", proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepVoidedBindingPaysNothing(p, "proposeIdentityAuthority", proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepPaidToPayableBinding(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepNoWithdrawalWhileLocked(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepReclaimAfterAYear(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, proposeIdentityAuthority(p, successor, by_)))
+  ensures (inv(p) ==> canProposeIdentityAuthority(p, successor, by_) ==> stepReclaimedNeverPaid(p, proposeIdentityAuthority(p, successor, by_)))
+{
+  if inv(p) && canProposeIdentityAuthority(p, successor, by_) {
+    var after := proposeIdentityAuthority(p, successor, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma cancelIdentityRotation_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysConfigWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysClockStarted(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysKeysSeparate(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysRotationNoticed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysPrizeIdsPerOwner(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysPrizeWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysUncreatedEmpty(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysConserved(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysBalanceCovers(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysFeesAccounted(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysReservedMatchesAwards(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysListsReserved(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysNonnegative(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysStagingWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysSplitWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysProposalCommittableBeforeBackstop(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysPendingSplitFits(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysOneObjection(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysBatchesWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysAwardsWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysAwardedMatchesAwards(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> alwaysBindingsWellFormed(cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepTermsFixed(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepDepositsCloseAtWindowEnd(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepSplitCommitsAfterReview(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepPicksBeforePayoutDeadline(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "cancelIdentityRotation", cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepReleaseAfterAYear(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepNoCancelWhileLocked(p, "cancelIdentityRotation", cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepReplacementWaits(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepEveryCancelCounts(p, "cancelIdentityRotation", cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepVoidedBindingPaysNothing(p, "cancelIdentityRotation", cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepPaidToPayableBinding(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepNoWithdrawalWhileLocked(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepReclaimAfterAYear(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, cancelIdentityRotation(p, by_)))
+  ensures (inv(p) ==> canCancelIdentityRotation(p, by_) ==> stepReclaimedNeverPaid(p, cancelIdentityRotation(p, by_)))
+{
+  if inv(p) && canCancelIdentityRotation(p, by_) {
+    var after := cancelIdentityRotation(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma executeIdentityRotation_ensures(p: Prize)
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysConfigWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysClockStarted(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysKeysSeparate(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysRotationNoticed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysPrizeIdsPerOwner(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysPrizeWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysUncreatedEmpty(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysConserved(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysBalanceCovers(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysFeesAccounted(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysReservedMatchesAwards(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysListsReserved(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysNonnegative(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysStagingWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysSplitWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysProposalCommittableBeforeBackstop(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysPendingSplitFits(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysOneObjection(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysBatchesWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysAwardsWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysAwardedMatchesAwards(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> alwaysBindingsWellFormed(executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepConfigOnlyByUpgradeAuthority(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepUpgradeAuthorityNeverReturns(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepTermsFixed(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepIdentityChangesOnlyAfterNotice(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepSplitSignerChangesOnlyAfterNotice(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepRegistrarChangesOnlyAfterNotice(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepUnfrozenOnlyWithNoRotationPending(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepDepositsCloseAtWindowEnd(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepVoidOnlyByFrozenRegistrar(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepSplitCommitsAfterReview(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepPicksBeforePayoutDeadline(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepAwardsOnlyFromCommittedLists(p, "executeIdentityRotation", executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepReleaseAfterAYear(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepFrozenReleaseOnlyAtLongStop(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepNoCancelWhileLocked(p, "executeIdentityRotation", executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepReplacementWaits(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepEveryCancelCounts(p, "executeIdentityRotation", executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepVoidedBindingPaysNothing(p, "executeIdentityRotation", executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepPaidToPayableBinding(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepFrozenStopsAwardsBindingsAndPayments(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepNoWithdrawalWhileLocked(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepReclaimAfterAYear(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepFrozenReclaimOnlyAtLongStop(p, executeIdentityRotation(p)))
+  ensures (inv(p) ==> canExecuteIdentityRotation(p) ==> stepReclaimedNeverPaid(p, executeIdentityRotation(p)))
+{
+  if inv(p) && canExecuteIdentityRotation(p) {
+    var after := executeIdentityRotation(p);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma proposeSplitSigner_ensures(p: Prize, successor: string, by_: string)
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysConfigWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysClockStarted(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysKeysSeparate(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysRotationNoticed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysPrizeIdsPerOwner(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysPrizeWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysUncreatedEmpty(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysConserved(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysBalanceCovers(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysFeesAccounted(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysReservedMatchesAwards(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysListsReserved(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysNonnegative(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysStagingWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysSplitWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysProposalCommittableBeforeBackstop(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysPendingSplitFits(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysOneObjection(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysBatchesWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysAwardsWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysAwardedMatchesAwards(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> alwaysBindingsWellFormed(proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepConfigOnlyByUpgradeAuthority(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepUpgradeAuthorityNeverReturns(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepTermsFixed(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepIdentityChangesOnlyAfterNotice(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepDepositsCloseAtWindowEnd(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepVoidOnlyByFrozenRegistrar(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepSplitCommitsAfterReview(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepPicksBeforePayoutDeadline(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepAwardsOnlyFromCommittedLists(p, "proposeSplitSigner", proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepReleaseAfterAYear(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepNoCancelWhileLocked(p, "proposeSplitSigner", proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepReplacementWaits(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepEveryCancelCounts(p, "proposeSplitSigner", proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepVoidedBindingPaysNothing(p, "proposeSplitSigner", proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepPaidToPayableBinding(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepNoWithdrawalWhileLocked(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepReclaimAfterAYear(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, proposeSplitSigner(p, successor, by_)))
+  ensures (inv(p) ==> canProposeSplitSigner(p, successor, by_) ==> stepReclaimedNeverPaid(p, proposeSplitSigner(p, successor, by_)))
+{
+  if inv(p) && canProposeSplitSigner(p, successor, by_) {
+    var after := proposeSplitSigner(p, successor, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma cancelSplitSignerRotation_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysConfigWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysClockStarted(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysKeysSeparate(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysRotationNoticed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysPrizeIdsPerOwner(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysPrizeWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysUncreatedEmpty(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysConserved(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysBalanceCovers(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysFeesAccounted(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysReservedMatchesAwards(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysListsReserved(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysNonnegative(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysStagingWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysSplitWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysProposalCommittableBeforeBackstop(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysPendingSplitFits(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysOneObjection(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysBatchesWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysAwardsWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysAwardedMatchesAwards(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> alwaysBindingsWellFormed(cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepTermsFixed(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepDepositsCloseAtWindowEnd(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepSplitCommitsAfterReview(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepPicksBeforePayoutDeadline(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "cancelSplitSignerRotation", cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepReleaseAfterAYear(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepNoCancelWhileLocked(p, "cancelSplitSignerRotation", cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepReplacementWaits(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepEveryCancelCounts(p, "cancelSplitSignerRotation", cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepVoidedBindingPaysNothing(p, "cancelSplitSignerRotation", cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepPaidToPayableBinding(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepNoWithdrawalWhileLocked(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepReclaimAfterAYear(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, cancelSplitSignerRotation(p, by_)))
+  ensures (inv(p) ==> canCancelSplitSignerRotation(p, by_) ==> stepReclaimedNeverPaid(p, cancelSplitSignerRotation(p, by_)))
+{
+  if inv(p) && canCancelSplitSignerRotation(p, by_) {
+    var after := cancelSplitSignerRotation(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma executeSplitSignerRotation_ensures(p: Prize)
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysConfigWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysClockStarted(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysKeysSeparate(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysRotationNoticed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysPrizeIdsPerOwner(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysPrizeWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysUncreatedEmpty(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysConserved(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysBalanceCovers(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysFeesAccounted(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysReservedMatchesAwards(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysListsReserved(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysNonnegative(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysStagingWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysSplitWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysProposalCommittableBeforeBackstop(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysPendingSplitFits(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysOneObjection(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysBatchesWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysAwardsWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysAwardedMatchesAwards(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> alwaysBindingsWellFormed(executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepConfigOnlyByUpgradeAuthority(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepUpgradeAuthorityNeverReturns(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepTermsFixed(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepIdentityChangesOnlyAfterNotice(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepSplitSignerChangesOnlyAfterNotice(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepRegistrarChangesOnlyAfterNotice(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepUnfrozenOnlyWithNoRotationPending(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepDepositsCloseAtWindowEnd(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepVoidOnlyByFrozenRegistrar(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepSplitCommitsAfterReview(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepPicksBeforePayoutDeadline(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepAwardsOnlyFromCommittedLists(p, "executeSplitSignerRotation", executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepReleaseAfterAYear(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepFrozenReleaseOnlyAtLongStop(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepNoCancelWhileLocked(p, "executeSplitSignerRotation", executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepReplacementWaits(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepEveryCancelCounts(p, "executeSplitSignerRotation", executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepVoidedBindingPaysNothing(p, "executeSplitSignerRotation", executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepPaidToPayableBinding(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepFrozenStopsAwardsBindingsAndPayments(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepNoWithdrawalWhileLocked(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepReclaimAfterAYear(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepFrozenReclaimOnlyAtLongStop(p, executeSplitSignerRotation(p)))
+  ensures (inv(p) ==> canExecuteSplitSignerRotation(p) ==> stepReclaimedNeverPaid(p, executeSplitSignerRotation(p)))
+{
+  if inv(p) && canExecuteSplitSignerRotation(p) {
+    var after := executeSplitSignerRotation(p);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma proposeRegistrar_ensures(p: Prize, successor: string, by_: string)
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysConfigWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysClockStarted(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysKeysSeparate(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysRotationNoticed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysPrizeIdsPerOwner(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysPrizeWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysUncreatedEmpty(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysConserved(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysBalanceCovers(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysFeesAccounted(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysReservedMatchesAwards(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysListsReserved(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysNonnegative(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysStagingWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysSplitWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysProposalCommittableBeforeBackstop(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysPendingSplitFits(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysOneObjection(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysBatchesWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysAwardsWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysAwardedMatchesAwards(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> alwaysBindingsWellFormed(proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepConfigOnlyByUpgradeAuthority(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepUpgradeAuthorityNeverReturns(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepTermsFixed(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepIdentityChangesOnlyAfterNotice(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepDepositsCloseAtWindowEnd(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepVoidOnlyByFrozenRegistrar(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepSplitCommitsAfterReview(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepPicksBeforePayoutDeadline(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepAwardsOnlyFromCommittedLists(p, "proposeRegistrar", proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepReleaseAfterAYear(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepNoCancelWhileLocked(p, "proposeRegistrar", proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepReplacementWaits(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepEveryCancelCounts(p, "proposeRegistrar", proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepVoidedBindingPaysNothing(p, "proposeRegistrar", proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepPaidToPayableBinding(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepNoWithdrawalWhileLocked(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepReclaimAfterAYear(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, proposeRegistrar(p, successor, by_)))
+  ensures (inv(p) ==> canProposeRegistrar(p, successor, by_) ==> stepReclaimedNeverPaid(p, proposeRegistrar(p, successor, by_)))
+{
+  if inv(p) && canProposeRegistrar(p, successor, by_) {
+    var after := proposeRegistrar(p, successor, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma cancelRegistrarTransfer_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysConfigWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysClockStarted(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysKeysSeparate(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysRotationNoticed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysPrizeIdsPerOwner(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysPrizeWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysUncreatedEmpty(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysConserved(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysBalanceCovers(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysFeesAccounted(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysReservedMatchesAwards(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysListsReserved(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysNonnegative(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysStagingWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysSplitWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysProposalCommittableBeforeBackstop(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysPendingSplitFits(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysOneObjection(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysBatchesWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysAwardsWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysAwardedMatchesAwards(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> alwaysBindingsWellFormed(cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepTermsFixed(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepDepositsCloseAtWindowEnd(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepSplitCommitsAfterReview(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepPicksBeforePayoutDeadline(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "cancelRegistrarTransfer", cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepReleaseAfterAYear(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepNoCancelWhileLocked(p, "cancelRegistrarTransfer", cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepReplacementWaits(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepEveryCancelCounts(p, "cancelRegistrarTransfer", cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepVoidedBindingPaysNothing(p, "cancelRegistrarTransfer", cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepPaidToPayableBinding(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepNoWithdrawalWhileLocked(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepReclaimAfterAYear(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, cancelRegistrarTransfer(p, by_)))
+  ensures (inv(p) ==> canCancelRegistrarTransfer(p, by_) ==> stepReclaimedNeverPaid(p, cancelRegistrarTransfer(p, by_)))
+{
+  if inv(p) && canCancelRegistrarTransfer(p, by_) {
+    var after := cancelRegistrarTransfer(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma acceptRegistrar_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysConfigWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysClockStarted(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysKeysSeparate(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysRotationNoticed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysPrizeIdsPerOwner(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysPrizeWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysUncreatedEmpty(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysConserved(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysBalanceCovers(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysFeesAccounted(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysReservedMatchesAwards(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysListsReserved(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysNonnegative(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysStagingWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysSplitWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysProposalCommittableBeforeBackstop(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysPendingSplitFits(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysOneObjection(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysBatchesWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysAwardsWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysAwardedMatchesAwards(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> alwaysBindingsWellFormed(acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepTermsFixed(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepDepositsCloseAtWindowEnd(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepSplitCommitsAfterReview(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepPicksBeforePayoutDeadline(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "acceptRegistrar", acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepReleaseAfterAYear(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepNoCancelWhileLocked(p, "acceptRegistrar", acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepReplacementWaits(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepEveryCancelCounts(p, "acceptRegistrar", acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepVoidedBindingPaysNothing(p, "acceptRegistrar", acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepPaidToPayableBinding(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepNoWithdrawalWhileLocked(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepReclaimAfterAYear(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, acceptRegistrar(p, by_)))
+  ensures (inv(p) ==> canAcceptRegistrar(p, by_) ==> stepReclaimedNeverPaid(p, acceptRegistrar(p, by_)))
+{
+  if inv(p) && canAcceptRegistrar(p, by_) {
+    var after := acceptRegistrar(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma freeze_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysConfigWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysClockStarted(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysKeysSeparate(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysRotationNoticed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysPrizeIdsPerOwner(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysPrizeWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysUncreatedEmpty(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysConserved(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysBalanceCovers(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysFeesAccounted(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysReservedMatchesAwards(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysListsReserved(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysNonnegative(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysStagingWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysSplitWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysProposalCommittableBeforeBackstop(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysPendingSplitFits(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysOneObjection(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysBatchesWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysAwardsWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysAwardedMatchesAwards(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> alwaysBindingsWellFormed(freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepTermsFixed(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepDepositsCloseAtWindowEnd(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepSplitCommitsAfterReview(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepPicksBeforePayoutDeadline(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "freeze", freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepReleaseAfterAYear(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepNoCancelWhileLocked(p, "freeze", freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepReplacementWaits(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepEveryCancelCounts(p, "freeze", freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepVoidedBindingPaysNothing(p, "freeze", freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepPaidToPayableBinding(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepNoWithdrawalWhileLocked(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepReclaimAfterAYear(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, freeze(p, by_)))
+  ensures (inv(p) ==> canFreeze(p, by_) ==> stepReclaimedNeverPaid(p, freeze(p, by_)))
+{
+  if inv(p) && canFreeze(p, by_) {
+    var after := freeze(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma unfreeze_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysConfigWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysClockStarted(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysKeysSeparate(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysRotationNoticed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysPrizeIdsPerOwner(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysPrizeWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysUncreatedEmpty(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysConserved(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysBalanceCovers(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysFeesAccounted(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysReservedMatchesAwards(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysListsReserved(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysNonnegative(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysStagingWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysSplitWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysProposalCommittableBeforeBackstop(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysPendingSplitFits(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysOneObjection(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysBatchesWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysAwardsWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysAwardedMatchesAwards(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> alwaysBindingsWellFormed(unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepTermsFixed(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepDepositsCloseAtWindowEnd(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepSplitCommitsAfterReview(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepPicksBeforePayoutDeadline(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "unfreeze", unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepReleaseAfterAYear(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepNoCancelWhileLocked(p, "unfreeze", unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepReplacementWaits(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepEveryCancelCounts(p, "unfreeze", unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepVoidedBindingPaysNothing(p, "unfreeze", unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepPaidToPayableBinding(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepNoWithdrawalWhileLocked(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepReclaimAfterAYear(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, unfreeze(p, by_)))
+  ensures (inv(p) ==> canUnfreeze(p, by_) ==> stepReclaimedNeverPaid(p, unfreeze(p, by_)))
+{
+  if inv(p) && canUnfreeze(p, by_) {
+    var after := unfreeze(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma deposit_ensures(p: Prize, amount: int, transferExact: bool)
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysConfigWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysClockStarted(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysKeysSeparate(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysRotationNoticed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysPrizeIdsPerOwner(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysPrizeWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysUncreatedEmpty(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysConserved(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysBalanceCovers(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysFeesAccounted(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysReservedMatchesAwards(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysListsReserved(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysNonnegative(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysStagingWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysSplitWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysProposalCommittableBeforeBackstop(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysPendingSplitFits(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysOneObjection(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysBatchesWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysAwardsWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysAwardedMatchesAwards(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> alwaysBindingsWellFormed(deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepConfigOnlyByUpgradeAuthority(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepUpgradeAuthorityNeverReturns(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepTermsFixed(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepIdentityChangesOnlyAfterNotice(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepSplitSignerChangesOnlyAfterNotice(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepRegistrarChangesOnlyAfterNotice(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepUnfrozenOnlyWithNoRotationPending(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepDepositsCloseAtWindowEnd(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepVoidOnlyByFrozenRegistrar(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepSplitCommitsAfterReview(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepPicksBeforePayoutDeadline(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepAwardsOnlyFromCommittedLists(p, "deposit", deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepReleaseAfterAYear(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepFrozenReleaseOnlyAtLongStop(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepNoCancelWhileLocked(p, "deposit", deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepReplacementWaits(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepEveryCancelCounts(p, "deposit", deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepVoidedBindingPaysNothing(p, "deposit", deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepPaidToPayableBinding(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepFrozenStopsAwardsBindingsAndPayments(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepNoWithdrawalWhileLocked(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepReclaimAfterAYear(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepFrozenReclaimOnlyAtLongStop(p, deposit(p, amount, transferExact)))
+  ensures (inv(p) ==> canDeposit(p, amount, transferExact) ==> stepReclaimedNeverPaid(p, deposit(p, amount, transferExact)))
+{
+  if inv(p) && canDeposit(p, amount, transferExact) {
+    var after := deposit(p, amount, transferExact);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma transferIn_ensures(p: Prize, amount: int)
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysConfigWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysClockStarted(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysKeysSeparate(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysRotationNoticed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysPrizeIdsPerOwner(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysPrizeWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysUncreatedEmpty(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysConserved(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysBalanceCovers(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysFeesAccounted(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysReservedMatchesAwards(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysListsReserved(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysNonnegative(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysStagingWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysSplitWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysProposalCommittableBeforeBackstop(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysPendingSplitFits(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysOneObjection(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysBatchesWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysAwardsWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysAwardedMatchesAwards(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> alwaysBindingsWellFormed(transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepConfigOnlyByUpgradeAuthority(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepUpgradeAuthorityNeverReturns(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepTermsFixed(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepIdentityChangesOnlyAfterNotice(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepSplitSignerChangesOnlyAfterNotice(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepRegistrarChangesOnlyAfterNotice(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepUnfrozenOnlyWithNoRotationPending(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepDepositsCloseAtWindowEnd(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepVoidOnlyByFrozenRegistrar(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepSplitCommitsAfterReview(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepPicksBeforePayoutDeadline(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepAwardsOnlyFromCommittedLists(p, "transferIn", transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepReleaseAfterAYear(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepFrozenReleaseOnlyAtLongStop(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepNoCancelWhileLocked(p, "transferIn", transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepReplacementWaits(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepEveryCancelCounts(p, "transferIn", transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepVoidedBindingPaysNothing(p, "transferIn", transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepPaidToPayableBinding(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepFrozenStopsAwardsBindingsAndPayments(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepNoWithdrawalWhileLocked(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepReclaimAfterAYear(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepFrozenReclaimOnlyAtLongStop(p, transferIn(p, amount)))
+  ensures (inv(p) ==> canTransferIn(p, amount) ==> stepReclaimedNeverPaid(p, transferIn(p, amount)))
+{
+  if inv(p) && canTransferIn(p, amount) {
+    var after := transferIn(p, amount);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma claimFees_ensures(p: Prize, recipient: string)
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysConfigWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysClockStarted(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysKeysSeparate(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysRotationNoticed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysPrizeIdsPerOwner(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysPrizeWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysUncreatedEmpty(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysConserved(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysBalanceCovers(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysFeesAccounted(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysReservedMatchesAwards(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysListsReserved(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysNonnegative(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysStagingWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysSplitWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysProposalCommittableBeforeBackstop(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysPendingSplitFits(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysOneObjection(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysBatchesWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysAwardsWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysAwardedMatchesAwards(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> alwaysBindingsWellFormed(claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepConfigOnlyByUpgradeAuthority(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepUpgradeAuthorityNeverReturns(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepTermsFixed(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepIdentityChangesOnlyAfterNotice(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepSplitSignerChangesOnlyAfterNotice(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepRegistrarChangesOnlyAfterNotice(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepUnfrozenOnlyWithNoRotationPending(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepDepositsCloseAtWindowEnd(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepVoidOnlyByFrozenRegistrar(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepSplitCommitsAfterReview(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepPicksBeforePayoutDeadline(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepAwardsOnlyFromCommittedLists(p, "claimFees", claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepReleaseAfterAYear(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepFrozenReleaseOnlyAtLongStop(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepNoCancelWhileLocked(p, "claimFees", claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepReplacementWaits(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepEveryCancelCounts(p, "claimFees", claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepVoidedBindingPaysNothing(p, "claimFees", claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepPaidToPayableBinding(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepFrozenStopsAwardsBindingsAndPayments(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepNoWithdrawalWhileLocked(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepReclaimAfterAYear(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepFrozenReclaimOnlyAtLongStop(p, claimFees(p, recipient)))
+  ensures (inv(p) ==> canClaimFees(p, recipient) ==> stepReclaimedNeverPaid(p, claimFees(p, recipient)))
+{
+  if inv(p) && canClaimFees(p, recipient) {
+    var after := claimFees(p, recipient);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma withdrawUnused_ensures(p: Prize, gross: int, by_: string)
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysConfigWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysClockStarted(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysKeysSeparate(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysRotationNoticed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysPrizeIdsPerOwner(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysPrizeWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysUncreatedEmpty(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysConserved(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysBalanceCovers(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysFeesAccounted(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysReservedMatchesAwards(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysListsReserved(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysNonnegative(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysStagingWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysSplitWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysProposalCommittableBeforeBackstop(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysPendingSplitFits(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysOneObjection(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysBatchesWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysAwardsWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysAwardedMatchesAwards(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> alwaysBindingsWellFormed(withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepConfigOnlyByUpgradeAuthority(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepUpgradeAuthorityNeverReturns(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepTermsFixed(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepIdentityChangesOnlyAfterNotice(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepDepositsCloseAtWindowEnd(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepVoidOnlyByFrozenRegistrar(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepSplitCommitsAfterReview(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepPicksBeforePayoutDeadline(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepAwardsOnlyFromCommittedLists(p, "withdrawUnused", withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepReleaseAfterAYear(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepNoCancelWhileLocked(p, "withdrawUnused", withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepReplacementWaits(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepEveryCancelCounts(p, "withdrawUnused", withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepVoidedBindingPaysNothing(p, "withdrawUnused", withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepPaidToPayableBinding(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepNoWithdrawalWhileLocked(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepReclaimAfterAYear(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, withdrawUnused(p, gross, by_)))
+  ensures (inv(p) ==> canWithdrawUnused(p, gross, by_) ==> stepReclaimedNeverPaid(p, withdrawUnused(p, gross, by_)))
+{
+  if inv(p) && canWithdrawUnused(p, gross, by_) {
+    var after := withdrawUnused(p, gross, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma objectSplit_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysConfigWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysClockStarted(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysKeysSeparate(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysRotationNoticed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysPrizeIdsPerOwner(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysPrizeWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysUncreatedEmpty(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysConserved(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysBalanceCovers(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysFeesAccounted(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysReservedMatchesAwards(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysListsReserved(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysNonnegative(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysStagingWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysSplitWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysProposalCommittableBeforeBackstop(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysPendingSplitFits(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysOneObjection(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysBatchesWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysAwardsWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysAwardedMatchesAwards(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> alwaysBindingsWellFormed(objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepTermsFixed(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepDepositsCloseAtWindowEnd(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepSplitCommitsAfterReview(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepPicksBeforePayoutDeadline(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "objectSplit", objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepReleaseAfterAYear(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepNoCancelWhileLocked(p, "objectSplit", objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepReplacementWaits(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepEveryCancelCounts(p, "objectSplit", objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepVoidedBindingPaysNothing(p, "objectSplit", objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepPaidToPayableBinding(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepNoWithdrawalWhileLocked(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepReclaimAfterAYear(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, objectSplit(p, by_)))
+  ensures (inv(p) ==> canObjectSplit(p, by_) ==> stepReclaimedNeverPaid(p, objectSplit(p, by_)))
+{
+  if inv(p) && canObjectSplit(p, by_) {
+    var after := objectSplit(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma voidSplit_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysConfigWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysClockStarted(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysKeysSeparate(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysRotationNoticed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysPrizeIdsPerOwner(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysPrizeWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysUncreatedEmpty(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysConserved(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysBalanceCovers(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysFeesAccounted(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysReservedMatchesAwards(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysListsReserved(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysNonnegative(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysStagingWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysSplitWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysProposalCommittableBeforeBackstop(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysPendingSplitFits(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysOneObjection(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysBatchesWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysAwardsWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysAwardedMatchesAwards(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> alwaysBindingsWellFormed(voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepTermsFixed(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepDepositsCloseAtWindowEnd(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepSplitCommitsAfterReview(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepPicksBeforePayoutDeadline(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "voidSplit", voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepReleaseAfterAYear(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepNoCancelWhileLocked(p, "voidSplit", voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepReplacementWaits(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepEveryCancelCounts(p, "voidSplit", voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepVoidedBindingPaysNothing(p, "voidSplit", voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepPaidToPayableBinding(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepNoWithdrawalWhileLocked(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepReclaimAfterAYear(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, voidSplit(p, by_)))
+  ensures (inv(p) ==> canVoidSplit(p, by_) ==> stepReclaimedNeverPaid(p, voidSplit(p, by_)))
+{
+  if inv(p) && canVoidSplit(p, by_) {
+    var after := voidSplit(p, by_);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma commitSplit_ensures(p: Prize)
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysConfigWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysClockStarted(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysKeysSeparate(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysRotationNoticed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysPrizeIdsPerOwner(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysPrizeWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysUncreatedEmpty(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysConserved(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysBalanceCovers(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysFeesAccounted(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysReservedMatchesAwards(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysListsReserved(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysNonnegative(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysStagingWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysSplitWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysProposalCommittableBeforeBackstop(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysPendingSplitFits(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysOneObjection(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysBatchesWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysAwardsWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysAwardedMatchesAwards(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> alwaysBindingsWellFormed(commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepConfigOnlyByUpgradeAuthority(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepUpgradeAuthorityNeverReturns(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepTermsFixed(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepIdentityChangesOnlyAfterNotice(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepSplitSignerChangesOnlyAfterNotice(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepRegistrarChangesOnlyAfterNotice(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepUnfrozenOnlyWithNoRotationPending(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepDepositsCloseAtWindowEnd(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepVoidOnlyByFrozenRegistrar(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepSplitCommitsAfterReview(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepPicksBeforePayoutDeadline(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepAwardsOnlyFromCommittedLists(p, "commitSplit", commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepReleaseAfterAYear(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepFrozenReleaseOnlyAtLongStop(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepNoCancelWhileLocked(p, "commitSplit", commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepReplacementWaits(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepEveryCancelCounts(p, "commitSplit", commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepVoidedBindingPaysNothing(p, "commitSplit", commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepPaidToPayableBinding(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepFrozenStopsAwardsBindingsAndPayments(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepNoWithdrawalWhileLocked(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepReclaimAfterAYear(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepFrozenReclaimOnlyAtLongStop(p, commitSplit(p)))
+  ensures (inv(p) ==> canCommitSplit(p) ==> stepReclaimedNeverPaid(p, commitSplit(p)))
+{
+  if inv(p) && canCommitSplit(p) {
+    var after := commitSplit(p);
+    SameAwardsAndBindings(p, after);
+  }
+}
+
+lemma createOtherPrize_ensures(p: Prize, prizeId: int, by_: string)
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysConfigWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysClockStarted(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysKeysSeparate(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysRotationNoticed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysPrizeIdsPerOwner(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysPrizeWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysUncreatedEmpty(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysConserved(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysBalanceCovers(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysFeesAccounted(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysReservedMatchesAwards(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysListsReserved(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysNonnegative(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysStagingWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysSplitWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysProposalCommittableBeforeBackstop(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysPendingSplitFits(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysOneObjection(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysBatchesWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysAwardsWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysAwardedMatchesAwards(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> alwaysBindingsWellFormed(createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepConfigOnlyByUpgradeAuthority(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepUpgradeAuthorityNeverReturns(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepTermsFixed(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepIdentityChangesOnlyAfterNotice(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepDepositsCloseAtWindowEnd(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepVoidOnlyByFrozenRegistrar(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepSplitCommitsAfterReview(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepPicksBeforePayoutDeadline(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepAwardsOnlyFromCommittedLists(p, "createOtherPrize", createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepReleaseAfterAYear(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepNoCancelWhileLocked(p, "createOtherPrize", createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepReplacementWaits(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepEveryCancelCounts(p, "createOtherPrize", createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepVoidedBindingPaysNothing(p, "createOtherPrize", createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepPaidToPayableBinding(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepNoWithdrawalWhileLocked(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepReclaimAfterAYear(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, createOtherPrize(p, prizeId, by_)))
+  ensures (inv(p) ==> canCreateOtherPrize(p, prizeId, by_) ==> stepReclaimedNeverPaid(p, createOtherPrize(p, prizeId, by_)))
+{
+  if inv(p) && canCreateOtherPrize(p, prizeId, by_) {
+    var after := createOtherPrize(p, prizeId, by_);
+    SameAwardsAndBindings(p, after);
+    AppendPrizeId(p, after, PrizeKey(by_, prizeId));
+  }
+}
+
+lemma openStaging_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysConfigWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysClockStarted(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysKeysSeparate(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysRotationNoticed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysPrizeIdsPerOwner(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysPrizeWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysUncreatedEmpty(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysConserved(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysBalanceCovers(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysFeesAccounted(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysReservedMatchesAwards(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysListsReserved(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysNonnegative(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysStagingWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysSplitWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysProposalCommittableBeforeBackstop(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysPendingSplitFits(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysOneObjection(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysBatchesWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysAwardsWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysAwardedMatchesAwards(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> alwaysBindingsWellFormed(openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepTermsFixed(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepDepositsCloseAtWindowEnd(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepSplitCommitsAfterReview(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepPicksBeforePayoutDeadline(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "openStaging", openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepReleaseAfterAYear(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepNoCancelWhileLocked(p, "openStaging", openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepReplacementWaits(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepEveryCancelCounts(p, "openStaging", openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepVoidedBindingPaysNothing(p, "openStaging", openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepPaidToPayableBinding(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepNoWithdrawalWhileLocked(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepReclaimAfterAYear(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, openStaging(p, by_)))
+  ensures (inv(p) ==> canOpenStaging(p, by_) ==> stepReclaimedNeverPaid(p, openStaging(p, by_)))
+{
+  if inv(p) && canOpenStaging(p, by_) {
+    var after := openStaging(p, by_);
+    SameAwardsAndBindings(p, after);
+    OpenStagingWellFormed(p, by_, after);
+  }
+}
+
+lemma closeStaging_ensures(p: Prize, by_: string)
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysConfigWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysClockStarted(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysKeysSeparate(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysRotationNoticed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysPrizeIdsPerOwner(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysPrizeWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysUncreatedEmpty(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysConserved(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysBalanceCovers(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysFeesAccounted(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysReservedMatchesAwards(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysListsReserved(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysNonnegative(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysStagingWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysSplitWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysProposalCommittableBeforeBackstop(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysPendingSplitFits(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysOneObjection(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysBatchesWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysAwardsWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysAwardedMatchesAwards(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> alwaysBindingsWellFormed(closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepConfigOnlyByUpgradeAuthority(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepUpgradeAuthorityNeverReturns(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepTermsFixed(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepIdentityChangesOnlyAfterNotice(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepDepositsCloseAtWindowEnd(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepVoidOnlyByFrozenRegistrar(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepSplitCommitsAfterReview(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepPicksBeforePayoutDeadline(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepAwardsOnlyFromCommittedLists(p, "closeStaging", closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepReleaseAfterAYear(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepNoCancelWhileLocked(p, "closeStaging", closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepReplacementWaits(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepEveryCancelCounts(p, "closeStaging", closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepVoidedBindingPaysNothing(p, "closeStaging", closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepPaidToPayableBinding(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepNoWithdrawalWhileLocked(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepReclaimAfterAYear(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, closeStaging(p, by_)))
+  ensures (inv(p) ==> canCloseStaging(p, by_) ==> stepReclaimedNeverPaid(p, closeStaging(p, by_)))
+{
+  if inv(p) && canCloseStaging(p, by_) {
+    var after := closeStaging(p, by_);
+    SameAwardsAndBindings(p, after);
+    WithoutStagingWellFormed(p, by_, after);
+  }
+}
+
+lemma stageEntries_ensures(p: Prize, entries: seq<Entry>, by_: string)
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysConfigWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysClockStarted(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysKeysSeparate(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysRotationNoticed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysPrizeIdsPerOwner(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysPrizeWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysUncreatedEmpty(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysConserved(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysBalanceCovers(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysFeesAccounted(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysReservedMatchesAwards(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysListsReserved(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysNonnegative(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysStagingWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysSplitWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysProposalCommittableBeforeBackstop(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysPendingSplitFits(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysOneObjection(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysBatchesWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysAwardsWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysAwardedMatchesAwards(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> alwaysBindingsWellFormed(stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepConfigOnlyByUpgradeAuthority(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepUpgradeAuthorityNeverReturns(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepTermsFixed(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepIdentityChangesOnlyAfterNotice(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepDepositsCloseAtWindowEnd(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepVoidOnlyByFrozenRegistrar(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepSplitCommitsAfterReview(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepPicksBeforePayoutDeadline(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepAwardsOnlyFromCommittedLists(p, "stageEntries", stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepReleaseAfterAYear(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepNoCancelWhileLocked(p, "stageEntries", stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepReplacementWaits(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepEveryCancelCounts(p, "stageEntries", stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepVoidedBindingPaysNothing(p, "stageEntries", stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepPaidToPayableBinding(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepNoWithdrawalWhileLocked(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepReclaimAfterAYear(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, stageEntries(p, entries, by_)))
+  ensures (inv(p) ==> canStageEntries(p, entries, by_) ==> stepReclaimedNeverPaid(p, stageEntries(p, entries, by_)))
+{
+  if inv(p) && canStageEntries(p, entries, by_) {
+    var after := stageEntries(p, entries, by_);
+    SameAwardsAndBindings(p, after);
+    StageEntriesWellFormed(p, entries, by_, after);
+  }
+}
+
+lemma createPrize_ensures(p: Prize, prizeId: int, mint: string, windowStart: int, windowEnd: int, payoutDeadline: int, rule: AwardRule, stated: int, by_: string)
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysConfigWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysClockStarted(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysKeysSeparate(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysRotationNoticed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysPrizeIdsPerOwner(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysPrizeWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysUncreatedEmpty(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysConserved(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysBalanceCovers(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysFeesAccounted(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysReservedMatchesAwards(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysListsReserved(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysNonnegative(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysStagingWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysSplitWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysProposalCommittableBeforeBackstop(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysPendingSplitFits(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysOneObjection(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysBatchesWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysAwardsWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysAwardedMatchesAwards(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> alwaysBindingsWellFormed(createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepConfigOnlyByUpgradeAuthority(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepUpgradeAuthorityNeverReturns(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepTermsFixed(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepIdentityChangesOnlyAfterNotice(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepSplitSignerChangesOnlyAfterNotice(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepRegistrarChangesOnlyAfterNotice(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepUnfrozenOnlyWithNoRotationPending(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepDepositsCloseAtWindowEnd(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepVoidOnlyByFrozenRegistrar(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepSplitCommitsAfterReview(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepPicksBeforePayoutDeadline(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepAwardsOnlyFromCommittedLists(p, "createPrize", createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepReleaseAfterAYear(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepFrozenReleaseOnlyAtLongStop(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepNoCancelWhileLocked(p, "createPrize", createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepReplacementWaits(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepEveryCancelCounts(p, "createPrize", createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepVoidedBindingPaysNothing(p, "createPrize", createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepPaidToPayableBinding(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepFrozenStopsAwardsBindingsAndPayments(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepNoWithdrawalWhileLocked(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepReclaimAfterAYear(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepFrozenReclaimOnlyAtLongStop(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+  ensures (inv(p) ==> canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) ==> stepReclaimedNeverPaid(p, createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_)))
+{
+  if inv(p) && canCreatePrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_) {
+    var after := createPrize(p, prizeId, mint, windowStart, windowEnd, payoutDeadline, rule, stated, by_);
+    SameAwardsAndBindings(p, after);
+    AppendPrizeId(p, after, PrizeKey(by_, prizeId));
+  }
 }
