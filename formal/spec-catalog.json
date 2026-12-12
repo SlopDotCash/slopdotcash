@@ -22991,7 +22991,7 @@
     },
     {
       "path": "spec/points/payoutRecognition.md",
-      "sha256": "4c9f46fc9f7963b38d90579f95f9363a6189cf9899ff980532da6a65d208773c",
+      "sha256": "a0a2aa18a5861b8b180a6eff58a54bfc49371776234a05f2d2a0af4cef86d927",
       "module": "points__payoutRecognition",
       "stories": [
         {
