@@ -334,7 +334,7 @@ def check_file(owner_dir, rel, own_machines, local_pkgs):
             source = fh.read()
     except OSError:
         return issues
-    except (SyntaxError, LookupError) as exc:
+    except (SyntaxError, LookupError, UnicodeDecodeError) as exc:
         issues.append({
             "rule": "python/syntax",
             "file": rel,
