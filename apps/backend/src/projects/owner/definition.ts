@@ -129,7 +129,7 @@ function nonPublicIpv6(hostname: string): boolean {
 }
 
 function nonPublicHost(hostname: string): boolean {
-  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || (!hostname.includes(".") && !hostname.startsWith("[")) || nonPublicIpv4(hostname) || nonPublicIpv6(hostname);
+  return hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local") || hostname.endsWith(".home.arpa") || /\.(?:test|example|invalid|internal)$/u.test(hostname) || (!hostname.includes(".") && !hostname.startsWith("[")) || nonPublicIpv4(hostname) || nonPublicIpv6(hostname);
 }
 
 function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
