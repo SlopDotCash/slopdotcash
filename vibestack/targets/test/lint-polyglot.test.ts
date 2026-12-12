@@ -413,6 +413,43 @@ describe("lintPolyglotOwner (Solidity linter)", () => {
       "solidity/tx-origin",
     ]);
   });
+
+  it("catches the inline-assembly and line-split forms of the same rules", async () => {
+    const dir = makeProject("vs-lint-sol-asm-", {
+      "src/Vault.sol": [
+        "pragma solidity ^0.8.28;",
+        "interface Token {",
+        "    function origin() external view returns (address);",
+        "    function delegatecall(bytes calldata data) external returns (bool);",
+        "}",
+        "contract Vault {",
+        "    function bad(address target) external {",
+        "        assembly { let o := origin() }",
+        "        assembly { let ok := delegatecall(gas(), target, 0, 0, 0, 0) }",
+        "        require(tx",
+        "            .origin == msg.sender);",
+        "        selfdestruct",
+        "            (payable(msg.sender));",
+        "    }",
+        "    function read(Token token) external view returns (address) {",
+        "        return token.origin();",
+        "    }",
+        "    function okProxy(address target) external {",
+        "        // @audit trusted immutable implementation",
+        "        assembly { let ok := delegatecall(gas(), target, 0, 0, 0, 0) }",
+        "    }",
+        "}",
+      ].join("\n"),
+    });
+    const res = await lintPolyglotOwner(dir, "solidity");
+    expect(res.ok).toBe(false);
+    expect(res.issues.map((i) => i.rule).sort()).toEqual([
+      "solidity/delegatecall",
+      "solidity/selfdestruct",
+      "solidity/tx-origin",
+      "solidity/tx-origin",
+    ]);
+  });
 });
 
 describe("checkPolyglotTestFiles (static test rules across Rust and Python)", () => {

@@ -1534,44 +1534,48 @@ function lintSolidityOwner(ownerDir: string): PolyglotLintResult {
       }
     }
 
-    for (let i = 0; i < codeLines.length; i += 1) {
-      const lineNo = i + 1;
-      const line = codeLines[i]!;
-      if (/\btx\s*\.\s*origin\b/.test(line)) {
+    // Scan the joined code, not one line at a time: inline assembly spells
+    // tx.origin as origin() and delegatecall without a leading dot, and any
+    // of these forms may be split across lines.
+    const code = codeLines.join("\n");
+    const lineStarts = [0];
+    for (let i = 0; i < code.length; i += 1) {
+      if (code[i] === "\n") lineStarts.push(i + 1);
+    }
+    const lineAt = (index: number): number => {
+      let lo = 0;
+      let hi = lineStarts.length - 1;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if ((lineStarts[mid] ?? 0) <= index) lo = mid;
+        else hi = mid - 1;
+      }
+      return lo + 1;
+    };
+    const isDefinition = (index: number): boolean => /\bfunction\s+$/.test(code.slice(0, index));
+    const scan = (pattern: RegExp, rule: string, message: string, skip?: (match: RegExpExecArray) => boolean): void => {
+      for (const match of code.matchAll(pattern)) {
+        if (isDefinition(match.index) || skip?.(match)) continue;
+        issues.push({ rule, file: rel, line: lineAt(match.index), message });
+      }
+    };
+    // A member call such as token.origin() is not the assembly builtin.
+    scan(/(?<![\w$])tx\s*\.\s*origin\b|(?<![\w$.])origin\s*\(/g, "solidity/tx-origin", "tx.origin is forbidden in src/; authenticate via msg.sender",
+      (match) => match[0].startsWith("origin") && /\.\s*$/.test(code.slice(0, match.index)));
+    scan(/(?<![\w$])selfdestruct\s*\(/g, "solidity/selfdestruct", "selfdestruct is forbidden in src/");
+    scan(/(?<![\w$])suicide\s*\(/g, "solidity/suicide", "suicide is forbidden in src/");
+    for (const match of code.matchAll(/(?:\.\s*)?(?<![\w$])delegatecall\s*\(/g)) {
+      if (isDefinition(match.index + match[0].indexOf("delegatecall"))) continue;
+      const lineNo = lineAt(match.index);
+      const hasAudit = [lineNo, lineNo - 1].some((ln) =>
+        (commentLines.get(ln) ?? []).some((c) => /@audit\b/.test(c)));
+      if (!hasAudit) {
         issues.push({
-          rule: "solidity/tx-origin",
+          rule: "solidity/delegatecall",
           file: rel,
           line: lineNo,
-          message: "tx.origin is forbidden in src/; authenticate via msg.sender",
+          message: "delegatecall requires an explicit @audit annotation comment",
         });
-      }
-      if (/\bselfdestruct\s*\(/.test(line)) {
-        issues.push({
-          rule: "solidity/selfdestruct",
-          file: rel,
-          line: lineNo,
-          message: "selfdestruct is forbidden in src/",
-        });
-      }
-      if (/\bsuicide\s*\(/.test(line)) {
-        issues.push({
-          rule: "solidity/suicide",
-          file: rel,
-          line: lineNo,
-          message: "suicide is forbidden in src/",
-        });
-      }
-      if (/\.\s*delegatecall\s*\(/.test(line)) {
-        const hasAudit = [lineNo, lineNo - 1].some((ln) =>
-          (commentLines.get(ln) ?? []).some((c) => /@audit\b/.test(c)));
-        if (!hasAudit) {
-          issues.push({
-            rule: "solidity/delegatecall",
-            file: rel,
-            line: lineNo,
-            message: "delegatecall requires an explicit @audit annotation comment",
-          });
-        }
       }
     }
   }
