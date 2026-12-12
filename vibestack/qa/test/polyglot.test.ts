@@ -34,6 +34,7 @@ import {
   resolveCargoFileTarget,
   resolveSafeGradlewPath,
   selectQaRunner,
+  spawnSafe,
   swiftRunner,
   vitestRunner,
 } from "../runners.ts";
@@ -578,4 +579,74 @@ describe("qa/runners live execution (pytest, cargo, forge) & injection safety", 
     expect(payload.ranTestFiles).toEqual(["test/Counter.t.sol"]);
     expect(payload.recorded[0]!.status).toBe("pass");
   }, 60_000);
+});
+
+describe("qa runner timeout", () => {
+  const grandchildScript = "setTimeout(() => {}, 8000)";
+  const childScript = (prelude: string, tail: string, detachedGrandchild = false): string =>
+    `${prelude} const { spawn } = require("node:child_process");`
+    + ` const g = spawn(process.execPath, ["-e", ${JSON.stringify(grandchildScript)}], { stdio: "inherit"${detachedGrandchild ? ", detached: true" : ""} });`
+    + ` console.log(g.pid); ${tail}`;
+  const alive = (pid: number): boolean => {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  };
+  const waitDead = async (pid: number): Promise<boolean> => {
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r) => setTimeout(r, 20));
+    return !alive(pid);
+  };
+  const runForm = async (script: string, timeoutMs: number) => {
+    const started = Date.now();
+    const result = await spawnSafe(process.execPath, ["-e", script], os.tmpdir(), undefined, {
+      timeoutMs,
+      maxOutputChars: 64 * 1024,
+      killGraceMs: 300,
+    });
+    return { result, elapsedMs: Date.now() - started, grandchildPid: Number(result.stdout.trim().split("\n")[0]) };
+  };
+
+  it("ends the whole process group when the child exits on SIGTERM but a descendant holds the pipes", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "setTimeout(() => {}, 8000);"), 300);
+    expect(result.timedOut).toBe(true);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("ends the whole process group when the child ignores SIGTERM", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(
+      childScript('process.on("SIGTERM", () => {});', "setTimeout(() => {}, 8000);"),
+      300,
+    );
+    expect(result.timedOut).toBe(true);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("still settles at the timeout when a descendant escaped the group and holds the pipes", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "setTimeout(() => {}, 8000);", true), 300);
+    try {
+      expect(result.timedOut).toBe(true);
+      expect(elapsedMs).toBeLessThan(4000);
+    } finally {
+      try { process.kill(grandchildPid, "SIGKILL"); } catch { /* already gone */ }
+    }
+  }, 20_000);
+
+  it("settles after the child exits even when a descendant keeps the pipes open", async () => {
+    const { result, elapsedMs, grandchildPid } = await runForm(childScript("", "process.exit(0);"), 10_000);
+    expect(result.timedOut).toBe(false);
+    expect(result.exitCode).toBe(0);
+    expect(elapsedMs).toBeLessThan(4000);
+    if (process.platform !== "win32") expect(await waitDead(grandchildPid)).toBe(true);
+  }, 20_000);
+
+  it("returns a quick command's output and exit code unchanged", async () => {
+    const limited = await spawnSafe(process.execPath, ["-e", 'console.log("ok")'], os.tmpdir(), undefined, {
+      timeoutMs: 10_000,
+      maxOutputChars: 64 * 1024,
+      killGraceMs: 300,
+    });
+    expect(limited).toMatchObject({ exitCode: 0, timedOut: false, stdout: "ok\n" });
+    const unlimited = await spawnSafe(process.execPath, ["-e", 'console.log("ok")'], os.tmpdir());
+    expect(unlimited).toMatchObject({ exitCode: 0, timedOut: false, stdout: "ok\n" });
+  }, 20_000);
 });
