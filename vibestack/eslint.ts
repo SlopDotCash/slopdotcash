@@ -1663,6 +1663,7 @@ function createMachinePlugin(root?: string) {
       const aliases: any[] = []
       const pending: any[] = []
       const predicates: any[] = []
+      const deferredSpoken: Array<() => void> = []
       return {
         ImportDeclaration(node: any) {
           for (const specifier of node.specifiers ?? []) if (specifier.type === "ImportSpecifier" && SECRET_TYPE.test(specifier.imported?.name ?? specifier.imported?.value ?? "")) secretNames.add(specifier.local.name)
@@ -1699,16 +1700,23 @@ function createMachinePlugin(root?: string) {
           }
           for (const node of pending) refuse(node)
           for (const node of predicates) refusePredicate(node)
+          for (const check of deferredSpoken) check()
         },
         CallExpression(node: any) {
-          if (checker && SPOKEN.test(context.sourceCode.getText(node.callee))) for (const argument of node.arguments) if (holds(argument)) spoken(argument)
-          if (node.callee?.type === "MemberExpression" && TEXT_OF.has(memberPropName(node.callee) ?? "") && holds(node.callee.object)) spoken(node.callee)
+          deferredSpoken.push(() => {
+            if (checker && SPOKEN.test(context.sourceCode.getText(node.callee))) for (const argument of node.arguments) if (holds(argument)) spoken(argument)
+            if (node.callee?.type === "MemberExpression" && TEXT_OF.has(memberPropName(node.callee) ?? "") && holds(node.callee.object)) spoken(node.callee)
+          })
         },
         TemplateLiteral(node: any) {
-          for (const expression of node.expressions) if (holds(expression)) spoken(expression)
+          deferredSpoken.push(() => {
+            for (const expression of node.expressions) if (holds(expression)) spoken(expression)
+          })
         },
         BinaryExpression(node: any) {
-          if (node.operator === "+") for (const side of [node.left, node.right]) if (holds(side)) spoken(side)
+          deferredSpoken.push(() => {
+            if (node.operator === "+") for (const side of [node.left, node.right]) if (holds(side)) spoken(side)
+          })
         },
       }
     },

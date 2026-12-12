@@ -710,3 +710,45 @@ describe("run265 machine cast alias order coverage", () => {
     }
   });
 });
+
+describe("run266 spoken alias order", () => {
+  it("flags a spoken call taking a secret alias declared before its import", async () => {
+    const { ESLint, js, tseslint } = await loadEslintTools();
+    const machineSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../../machine.ts"), "utf8");
+    const root = makeTempDir("vibestack-spoken-order-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "spoken-order-app", type: "module" }),
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          strict: true,
+          target: "es2023",
+          module: "nodenext",
+          allowImportingTsExtensions: true,
+          noEmit: true,
+          skipLibCheck: true,
+          types: [],
+        },
+        include: ["gen/*.ts", "src/**/*.ts"],
+      }),
+      "gen/_machine.ts": machineSrc,
+      "gen/card.ts": [
+        'import type { Secret } from "./_machine.ts";',
+        'export type SecretCard = Secret<"card.SecretCard", string>;',
+        "",
+      ].join("\n"),
+      "src/spoken.ts": [
+        "type Mine = SecretCard;",
+        'import type { SecretCard } from "../gen/card.ts";',
+        "export const log = (v: Mine) => console.log(v);",
+        "",
+      ].join("\n"),
+    });
+    const lint = new ESLint({
+      cwd: root,
+      overrideConfigFile: true,
+      overrideConfig: vibestackConfig({ root, plugins: { js, tseslint }, untyped: [], own: [] }) as never,
+    });
+    const [res] = await lint.lintFiles([path.join(root, "src/spoken.ts")]);
+    expect(res!.messages.filter((m) => m.ruleId === "machine/casts")).toHaveLength(1);
+  });
+});
