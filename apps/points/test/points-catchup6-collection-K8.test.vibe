@@ -216,10 +216,15 @@ it.live(`A historical collection reads only the pinned repository after its merg
       const { events: all, attributions: markers } = full.value
       const [marker] = markers
       const [first] = all
-      const [local] = events
-      if (marker === undefined || marker.run === null || first === undefined || local === undefined) return try Effect.die("Missing retained review fixtures")
+      const [local, reviewed] = events
+      if (marker === undefined || marker.run === null || first === undefined || local === undefined || reviewed === undefined) return try Effect.die("Missing retained review fixtures")
+      const { reviewHistory, ...award } = reviewed
+      const later = reviewHistory?.[1]
+      if (later === undefined || later.sourceId === award.source.id) return try Effect.die("Missing a distinct follow-up review")
+      const repeated = { ...award, occurredAt: later.submittedAt, source: { ...award.source, id: later.sourceId, url: later.url } }
       for (const invalid of [
         { events: [...all, first] },
+        { events: [...all, repeated] },
         { events: [{ ...first, repository }, ...all.slice(1)] },
         { events: [{ ...first, category: "merged-pull-request" }, ...all.slice(1)] },
         { attributions: [...markers, marker] },

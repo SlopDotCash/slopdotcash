@@ -112,14 +112,16 @@ effect function pinnedTarget(request: HistoricalRequest) {
 
 effect function historicalReviews(source: Collection["acceptedReviewHistory"], registry: Registry, repository: string) {
   const { events, attributions } = source.value
+  const eventIds = new Set<string>()
   const bySource = new Map<string, typeof events[number]>()
   for (const event of events) {
-    if (event.category !== "substantive-review" || event.source.kind !== "review" || !event.id.startsWith("PR_") ||
+    if (event.category !== "substantive-review" || event.source.kind !== "review" || !event.id.startsWith("PR_") || eventIds.has(event.id) ||
       event.source.id === "" || bySource.has(event.source.id) || findRepository(registry, event.repository)?.id !== event.repository ||
       actorProblem(event.actor, "review.actor") !== undefined ||
       repositoryUrl(registry, event.source.url, "review.url", "review", event.source.number, event.repository) !== undefined) {
       throw new HistoricalCollectionRefused({ message: "Retained review does not identify one registered repository source" })
     }
+    eventIds.add(event.id)
     bySource.set(event.source.id, event)
   }
   const attributed = new Set<string>()
