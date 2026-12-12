@@ -1,5 +1,5 @@
 // spec/fees/humanCheckResolutions.md, "The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed"
-import { type Address, decodeFunctionData, decodeFunctionResult, encodeFunctionData, type Hex } from "viem";
+import { decodeFunctionData, decodeFunctionResult, encodeFunctionData, type Hex } from "viem";
 import type { DepositRecord, ResolutionIntent } from "../../gen/fees__humanCheckResolutions.ts";
 
 export const humanCheckResolverAbi = [
