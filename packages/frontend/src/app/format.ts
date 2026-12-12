@@ -21,6 +21,7 @@ export function formatNoticeAge(age: NoticeAge, at: string, nowMs: number): { re
       return { short: `${age.count}h`, long: `${age.count} ${age.count === 1 ? "hour" : "hours"} ago` };
     case "AgeDate": {
       const date = new Date(at);
+      if (Number.isNaN(date.getTime())) return { short: "—", long: "at an unknown date" };
       const day = (date.getFullYear() === new Date(nowMs).getFullYear() ? localDay : localDayOfYear).format(date);
       return { short: day, long: `on ${day}` };
     }
