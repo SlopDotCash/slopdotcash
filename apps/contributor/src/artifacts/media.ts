@@ -628,32 +628,21 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
     else if (meaningfulJson(sniffed.value)) json = sniffed;
   }
   const structured = json?.value ?? lines;
-  if (tooDeep(structured)) {
-    return expectation.rowId === "llm-trajectory"
-      ? "trajectory evidence lacks substantive model/input/output records"
-      : "log evidence needs at least three recognizable log lines or structured records";
+  if (expectation.rowId === "backend-logs" || expectation.rowId === "frontend-logs") {
+    const nonBlank = text.split(/\r?\n/).filter((line) => line.trim());
+    const value = json?.value;
+    const structuredRecords =
+      (Array.isArray(value) && value.length >= 2) ||
+      (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length >= 2) ||
+      (lines?.length ?? 0) >= 2;
+    if (tooDeep(structured) || ((!structuredRecords || !logWords.test(JSON.stringify(structured ?? null))) && (nonBlank.length < 3 || !logLines.test(text)))) {
+      return "log evidence needs at least three recognizable log lines or structured records";
+    }
   }
-  try {
-    if (expectation.rowId === "backend-logs" || expectation.rowId === "frontend-logs") {
-      const nonBlank = text.split(/\r?\n/).filter((line) => line.trim());
-      const value = json?.value;
-      const structuredRecords =
-        (Array.isArray(value) && value.length >= 2) ||
-        (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length >= 2) ||
-        (lines?.length ?? 0) >= 2;
-      if ((!structuredRecords || !logWords.test(JSON.stringify(structured ?? null))) && (nonBlank.length < 3 || !logLines.test(text))) {
-        return "log evidence needs at least three recognizable log lines or structured records";
-      }
+  if (expectation.rowId === "llm-trajectory") {
+    if (structured === undefined || structured === null || tooDeep(structured) || JSON.stringify(structured).length < 120 || !hasTrajectorySemantics(structured)) {
+      return "trajectory evidence lacks substantive model/input/output records";
     }
-    if (expectation.rowId === "llm-trajectory") {
-      if (structured === undefined || structured === null || JSON.stringify(structured).length < 120 || !hasTrajectorySemantics(structured)) {
-        return "trajectory evidence lacks substantive model/input/output records";
-      }
-    }
-  } catch {
-    return expectation.rowId === "llm-trajectory"
-      ? "trajectory evidence lacks substantive model/input/output records"
-      : "log evidence needs at least three recognizable log lines or structured records";
   }
   return null;
 }

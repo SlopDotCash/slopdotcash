@@ -224,13 +224,24 @@ it.live('Evidence artifacts count only after their bytes are verified (spec/poin
   const before = [{ id: "before-screenshots", label: "Before screenshots" }]
   const after = [{ id: "after-screenshots", label: "After screenshots" }]
   const trajectory = [{ id: "llm-trajectory", label: "Real-LLM trajectory" }]
+  const logs = [{ id: "backend-logs", label: "Backend logs" }]
+  const domain = [{ id: "domain-artifacts", label: "Domain artifacts" }]
   const pngs = ["ordinary", "leadingEmpty", "middleEmpty", "trailingEmpty", "emptyOnly", "corruptEmpty"] as const
   const gifs = ["still", "updated", "smallCanvas", "zeroWidthUpdate", "outsideUpdate", "emptyUpdate", "missingTrailer"] as const
   const media = (bytes: Uint8Array, type: string) => ({ bytes, headers: { "content-type": type, "content-length": String(bytes.length) } })
   for (const variant of pngs) net.reply(screenshotUrl, media(png(variant), "image/png"))
   for (const variant of gifs) net.reply(attachment, media(gif(variant), "image/gif"))
   const record = { provider: "anthropic", model: "claude-sonnet-5", messages: [{ role: "user", content: "Explain why the ledger replay test fails on the November window" }], response: { text: "The replay drops the second merged pull request because its review arrived after the cutoff." } }
-  net.reply(trajectoryUrl, { json: record }, { text: "This artifact is a placeholder for the trajectory that will be uploaded later on.", headers: { "content-type": "text/plain" } })
+  const deep = "[".repeat(20_000) + "]".repeat(20_000)
+  const deepJson = (fields: string) => ({ text: `{${fields},"nested":${deep}}`, headers: { "content-type": "application/json" } })
+  net.reply(
+    trajectoryUrl,
+    { json: record },
+    { text: "This artifact is a placeholder for the trajectory that will be uploaded later on.", headers: { "content-type": "text/plain" } },
+    deepJson(`"provider":"anthropic","model":"claude-sonnet-5","input":"explain the replay failure","output":"the review arrived after the cutoff"`),
+    deepJson(`"level":"error","message":"request failed with status 500","service":"ledger-api"`),
+    deepJson(`"source":"ocr-triage","readout":"text readout of the settings page header"`),
+  )
   net.reply(attachment, { status: 302, headers: { location: "https://objects.githubusercontent.com/github-production-user-asset/evidence" } }, { status: 302, headers: { location: "https://evil.example/evidence" } }, { status: 503 }, media(gif("still"), "image/gif"))
   net.reply("https://objects.githubusercontent.com/github-production-user-asset/evidence", media(gif("still"), "image/gif"))
   provide outboundVia(net.fetcher), webCrypto {
@@ -245,7 +256,15 @@ it.live('Evidence artifacts count only after their bytes are verified (spec/poin
     for (const _ of pngs) screenshots.push(...(try statuses(beforeBody, before)))
     const animations: string[] = []
     for (const _ of gifs) animations.push(...(try statuses(afterBody, after)))
-    const documents = [...(try statuses(trajectoryBody, trajectory)), ...(try statuses(trajectoryBody, trajectory))]
+    const logsBody = `<!-- evidence-row:backend-logs -->\n[Logs](${trajectoryUrl})`
+    const domainBody = `<!-- evidence-row:domain-artifacts -->\nOCR text readout: [Readout](${trajectoryUrl})`
+    const documents = [
+      ...(try statuses(trajectoryBody, trajectory)),
+      ...(try statuses(trajectoryBody, trajectory)),
+      ...(try statuses(trajectoryBody, trajectory)),
+      ...(try statuses(logsBody, logs)),
+      ...(try statuses(domainBody, domain)),
+    ]
     const redirected = try statuses(afterBody, after)
     const untrusted = try statuses(afterBody, after)
     const retried = try statuses(afterBody, after, 1)
@@ -262,7 +281,7 @@ it.live('Evidence artifacts count only after their bytes are verified (spec/poin
     }, {
       screenshots: ["ok", "ok", "ok", "ok", "artifact-kind-mismatch", "artifact-kind-mismatch"],
       animations: ["ok", "ok", "artifact-kind-mismatch", "artifact-kind-mismatch", "artifact-kind-mismatch", "artifact-kind-mismatch", "artifact-kind-mismatch"],
-      documents: ["ok", "artifact-invalid"],
+      documents: ["ok", "artifact-invalid", "artifact-invalid", "artifact-invalid", "ok"],
       redirected: ["ok"],
       untrusted: ["artifact-untrusted-redirect"],
       retried: ["ok"],
