@@ -204,12 +204,19 @@ export effect function getAdvisory(app: IntakeAppConfig, grant: ReporterGrant, r
   return { kind: "found", facts } satisfies AdvisoryLookup
 }
 
-function nextPage(link: string | undefined, first: URL) {
+function listedQuery(url: URL) {
+  return JSON.stringify([...url.searchParams].filter(([name]) => name !== "after").map((entry) => JSON.stringify(entry)).sort())
+}
+
+function nextPage(link: string | undefined, first: URL, current: URL, followed: ReadonlySet<string>) {
   const part = link?.split(",").find((entry) => /;\s*rel="next"(?:\s*;|\s*$)/u.test(entry))
   if (part === undefined) return null
   const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
   const url = target === undefined ? null : URL.parse(target)
-  if (url === null || url.origin !== first.origin) return "refused" as const
+  if (url === null || url.origin !== first.origin || url.hash !== "" || listedQuery(url) !== listedQuery(first)) return "refused" as const
+  const cursors = current.searchParams.getAll("after")
+  const following = url.searchParams.getAll("after")
+  if (cursors.length > 1 || following.length !== 1 || following[0] === "" || following[0] === cursors[0] || followed.has(following[0] ?? "")) return "refused" as const
   if (url.pathname === first.pathname || repositoryContinuation.test(url.pathname)) return url
   return "refused" as const
 }
@@ -221,6 +228,7 @@ export effect function findByMarker(app: IntakeAppConfig, grant: ReporterGrant, 
   first.searchParams.set("direction", "desc")
   first.searchParams.set("per_page", "100")
   const matches: AdvisoryFacts[] = []
+  const followed = new Set<string>()
   let next: URL | null = first
   for (let page = 0; next !== null; page++) {
     if (page >= maxListPages) return { kind: "error" } satisfies MarkerListing
@@ -237,8 +245,9 @@ export effect function findByMarker(app: IntakeAppConfig, grant: ReporterGrant, 
       else if (facts.markerFound && facts.authorId === grant.githubId && sameRepository(facts.repository, repository)) matches.push(facts)
     }
     if (reachedSince) break
-    const continued = nextPage(answer.headers.link, first)
+    const continued = nextPage(answer.headers.link, first, next, followed)
     if (continued === "refused") return { kind: "error" } satisfies MarkerListing
+    if (continued !== null) followed.add(continued.searchParams.get("after") ?? "")
     next = continued
   }
   return { kind: "complete", matches } satisfies MarkerListing

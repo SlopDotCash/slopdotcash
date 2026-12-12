@@ -330,15 +330,21 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
+function listedQuery(url: URL) {
+  return JSON.stringify([...url.searchParams].filter(([name]) => name !== "page").map((entry) => JSON.stringify(entry)).sort())
+}
+
 function continues(first: URL, current: URL, next: URL) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
-  if (next.origin !== first.origin || !samePath) return false
-  const page = current.searchParams.get("page")
-  const following = next.searchParams.get("page")
-  if (page === null && following === null) return true
-  return following !== null && pageNumber.test(following) && Number(following) === Number(page ?? "1") + 1
+  if (next.origin !== first.origin || !samePath || next.hash !== "" || listedQuery(next) !== listedQuery(first)) return false
+  const pages = current.searchParams.getAll("page")
+  const following = next.searchParams.getAll("page")
+  if (pages.length > 1 || following.length !== 1) return false
+  const page = pages[0]
+  const target = following[0] ?? ""
+  return pageNumber.test(target) && Number(target) === Number(page ?? "1") + 1
 }
 
 effect function exchangedOnce(exchange: Exchange, call: Call, limitBytes: number) {
