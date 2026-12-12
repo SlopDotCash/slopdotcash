@@ -33,16 +33,23 @@ export function writeAtomically(file: string, content: string | Buffer, options:
 
 export async function appendJsonlRotated(file: string, entry: unknown, lockPath: string, maxBytes = 5 * 1024 * 1024, keepLines = 5000): Promise<void> {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, JSON.stringify(entry) + "\n");
+  const line = JSON.stringify(entry) + "\n";
+  let appended = false;
   try {
-    if (fs.statSync(file).size <= maxBytes) return;
+    // The append itself takes the lock: one landing while another process rotates
+    // would be read by neither its kept lines nor the file it renames into place.
     await withLock(lockPath, () => {
+      fs.appendFileSync(file, line);
+      appended = true;
       if (fs.statSync(file).size <= maxBytes) return;
       const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
       const kept = lines.slice(-keepLines).join("\n") + "\n";
       writeAtomically(file, kept);
     }, 60_000);
-  } catch { /* best-effort rotation */ }
+  } catch {
+    // Rotation is best-effort, and a lock that can never be taken must not lose the entry.
+    if (!appended) fs.appendFileSync(file, line);
+  }
 }
 const read = (file: string) => { try { return fs.readFileSync(file, "utf8").trim(); } catch { return null; } };
 /** This boot of the machine; "" where the kernel names none, so every lock there is this boot's. */
