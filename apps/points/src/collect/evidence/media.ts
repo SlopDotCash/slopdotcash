@@ -257,6 +257,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 2;
   let width = 0;
   let height = 0;
+  let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     //@ invariant 2 <= offset
     //@ invariant width == 0 || useful(width, height)
@@ -280,8 +281,30 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength < 8 + components * 3) return none();
         width = frameWidth;
         height = frameHeight;
+        frameComponents = [];
+        let component = 0;
+        while (component < components) {
+          //@ invariant 0 <= component && component <= components
+          //@ decreases components - component
+          const id = byteAt(bytes, segmentAt + 8 + component * 3);
+          if (oneOf(frameComponents, id)) return none();
+          frameComponents.push(id);
+          component = component + 1;
+        }
       }
       if (marker === 218) {
+        const scanComponents = byteAt(bytes, segmentAt + 2);
+        if (scanComponents < 1 || scanComponents > frameComponents.length || segmentLength !== 6 + scanComponents * 2) return none();
+        const selectors: number[] = [];
+        let scan = 0;
+        while (scan < scanComponents) {
+          //@ invariant 0 <= scan && scan <= scanComponents
+          //@ decreases scanComponents - scan
+          const selector = byteAt(bytes, segmentAt + 3 + scan * 2);
+          if (!oneOf(frameComponents, selector) || oneOf(selectors, selector)) return none();
+          selectors.push(selector);
+          scan = scan + 1;
+        }
         const scanStart = segmentAt + segmentLength;
         const hasEoi = byteAt(bytes, bytes.length - 2) === 255 && byteAt(bytes, bytes.length - 1) === 217;
         const scanEnd = complete ? bytes.length - 2 : bytes.length;
