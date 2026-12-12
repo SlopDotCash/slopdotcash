@@ -173,7 +173,7 @@ function exportTargets(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(exportTargets);
   if (typeof value === "object" && value !== null) {
     for (const [key, entry] of Object.entries(value)) {
-      if (key === "types") continue;
+      if (!["import", "node", "workerd", "default"].includes(key)) continue;
       const resolved = exportTargets(entry);
       if (resolved.length > 0) return resolved;
     }
