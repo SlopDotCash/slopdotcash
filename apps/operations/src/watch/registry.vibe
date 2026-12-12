@@ -16,6 +16,7 @@ export interface CheckResult {
 type Registered = { readonly vaults: ReadonlyArray<RegisteredVault> } | { readonly error: string }
 
 const refreshedNetworks: ReadonlySet<string> = new Set(["base-mainnet", "robinhood-mainnet", "solana-mainnet"])
+const futureSkewMs = 300_000
 
 export function fieldOf(value: unknown, name: string): unknown {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>)[name] : undefined
@@ -74,6 +75,6 @@ export function evaluateVault(expected: RegisteredVault, response: unknown, now:
   if (!refreshedNetworks.has(expected.network)) return { ok: true, check, detail: `network not activated, no refresh expected; last observed ${String(observedAt)}` }
   const age = now - observed
   const detail = `observed ${String(observedAt)}, age ${minutes(age)} (limit ${minutes(staleAfterMs)})`
-  if (age < 0) return fail(`observed in the future: ${detail}`)
+  if (age < -futureSkewMs) return fail(`observed in the future: ${detail}`)
   return age > staleAfterMs ? fail(`stale: ${detail}`) : { ok: true, check, detail }
 }
