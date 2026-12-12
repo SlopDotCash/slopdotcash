@@ -4,10 +4,25 @@
 export type LineKind = "story" | "rule" | "open" | "open quint" | "close" | "quint" | "fenced" | "prose";
 
 /**
+ * The ATX heading a line is, as a Markdown viewer reads it: up to three spaces of indent, one to six `#`, then a
+ * space, a tab or the end of the line, and a closing run of `#`s after a space or tab is no part of the title.
+ * Four spaces of indent is an indented code block, and `##Story` is prose, to a viewer and here alike.
+ */
+export function headingOf(line: string): { level: number; title: string } | undefined {
+  const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line);
+  if (!match) return undefined;
+  const written = (match[2] ?? "").trim();
+  const title = /^#+$/.test(written) ? "" : written.replace(/[ \t]+#+$/, "").trim();
+  return { level: match[1]!.length, title };
+}
+
+/**
  * Every line of a spec with what it is. A fence of any kind (``` or ~~~, of any length) closes only with a fence of
  * the same character at least as long and nothing after it; `##` and `###` inside a fence are not headings. A fence
  * indented four spaces or more is no fence to a Markdown viewer, which reads it as an indented code block, so it
- * neither opens nor closes one here: an indented example stays prose instead of running as Quint.
+ * neither opens nor closes one here: an indented example stays prose instead of running as Quint. A story or rule
+ * heading is read in every ATX form a viewer reads ({@link headingOf}), so the story a reviewer sees is the story
+ * the tools key.
  */
 export function scanSpec(text: string): { text: string; kind: LineKind }[] {
   let fence: { mark: string; quint: boolean } | undefined;
@@ -22,7 +37,8 @@ export function scanSpec(text: string): { text: string; kind: LineKind }[] {
       fence = { mark: marker[1], quint: marker[2].trim().split(/\s+/)[0] === "quint" };
       return { text, kind: fence.quint ? "open quint" : "open" };
     }
-    return { text, kind: text.startsWith("## ") ? "story" : text.startsWith("### ") ? "rule" : "prose" };
+    const level = headingOf(text)?.level;
+    return { text, kind: level === 2 ? "story" : level === 3 ? "rule" : "prose" };
   });
 }
 

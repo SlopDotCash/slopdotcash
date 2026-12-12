@@ -1,6 +1,6 @@
 // A spec's Markdown as an outline (spec/outline.md), and back. Read losslessly: a story or rule nobody edited is
 // written back byte for byte. Runs on the server and in the page, so it imports only the line scanner and types.
-import { scanSpec } from "../../scan.ts";
+import { headingOf, scanSpec } from "../../scan.ts";
 import type { Outline, Rule, Story } from "../gen/outline.ts";
 
 /** A run of prose, or the code of one quint block. */
@@ -60,16 +60,17 @@ export function outlineOf(file: string, text: string): Outline {
   lines.forEach(({ text: line, kind }, i) => {
     const end = i < lines.length - 1 ? "\n" : "";
     if (kind === "story" || (kind === "rule" && !story)) {
-      const title = kind === "story" ? line.slice(3) : "";
+      const title = kind === "story" ? headingOf(line)?.title ?? "" : "";
       story = { id: o.counter++, title, body: "", origin: kind === "story" ? nodeId(file, storyKey(title)) : "", rules: [] };
       o.stories.push(story);
       rule = undefined;
       if (kind === "story") return;
     }
     if (kind === "rule") {
-      rule = { id: o.counter++, title: line.slice(4), body: "", origin: nodeId(file, ruleKey(story!.title, line.slice(4))) };
+      const title = headingOf(line)?.title ?? "";
+      rule = { id: o.counter++, title, body: "", origin: nodeId(file, ruleKey(story!.title, title)) };
       story!.rules.push(rule);
-    } else if (i === 0 && line.startsWith("# ")) o.title = line.slice(2);
+    } else if (i === 0 && headingOf(line)?.level === 1) o.title = headingOf(line)!.title;
     else if (rule) rule.body += line + end;
     else if (story) story.body += line + end;
     else o.body += line + end;
