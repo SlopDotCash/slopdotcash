@@ -140,6 +140,7 @@ it.effect('A review is empty unless it is an approval or a change request with t
   const cases = [
     review("APPROVED", "Reproduced the failing export and confirmed the fix.", 0, now - day),
     review("APPROVED", "<!-- template --> **LGTM** -- ship it!", 0, now - day),
+    review("CHANGES_REQUESTED", "<!--" + "a".repeat(25), 0, now - day),
     review("CHANGES_REQUESTED", "", 2, now - day),
     review("COMMENTED", "Reproduced the failing export and confirmed the fix.", 0, now - day),
     review("APPROVED", "Reproduced the failing export and confirmed the fix.", 0, now + 1),
@@ -149,6 +150,7 @@ it.effect('A review is empty unless it is an approval or a change request with t
   ]
   try Effect.try(() => assert.deepStrictEqual(cases.map((value) => [reviewExclusionReason(value, pull), emptyReview(reviewContent(value))]), [
     ["qualifies", false],
+    ["insufficient-substance", true],
     ["insufficient-substance", true],
     ["qualifies", false],
     ["non-decision", true],
