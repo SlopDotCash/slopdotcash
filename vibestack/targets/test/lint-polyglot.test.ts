@@ -803,3 +803,20 @@ describe("Polyglot QA fixes, emulate Rust HTTP clients, and doctor checks", () =
     expect(stackWarn?.detail).toContain("flask");
   });
 });
+
+describe("lintPolyglotOwner tuple-unpack taint", () => {
+  it("tracks declassified and request values bound by tuple unpacking", async () => {
+    const dir = makeProject("vs-lint-unpack-", {
+      "src/telemetry_egress.py": [
+        "def leak(tok, request):",
+        "    val, other = declassify_to_telemetry(tok), 1",
+        "    print(val)",
+        "    raw, rest = request.headers, 2",
+        "    return parse_sender(raw)",
+      ].join("\n"),
+    });
+    const result = await lintPolyglotOwner(dir, "python");
+    expect(result.issues.map((i) => i.rule)).toContain("machine/egress");
+    expect(result.issues.map((i) => i.rule)).toContain("machine/requests");
+  });
+});

@@ -147,6 +147,15 @@ def collect_names(node):
             names.add(sub.id)
     return names
 
+def add_bound_names(target, value, predicate, bound):
+    if isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)) and len(target.elts) == len(value.elts):
+        for t, v in zip(target.elts, value.elts):
+            add_bound_names(t, v, predicate, bound)
+    elif predicate(value):
+        for sub in ast.walk(target):
+            if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Store):
+                bound.add(sub.id)
+
 def contains_declassify_call(node):
     for sub in ast.walk(node):
         if isinstance(sub, ast.Call):
@@ -245,10 +254,8 @@ def check_egress_scope(stmts, rel, issues):
                 check_egress_scope(stmt.body, rel, issues)
                 continue
             if isinstance(stmt, ast.Assign):
-                if expr_uses_released(stmt.value):
-                    for target in stmt.targets:
-                        if isinstance(target, ast.Name):
-                            released.add(target.id)
+                for target in stmt.targets:
+                    add_bound_names(target, stmt.value, expr_uses_released, released)
             elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
                 if expr_uses_released(stmt.value) and isinstance(stmt.target, ast.Name):
                     released.add(stmt.target.id)
@@ -290,10 +297,8 @@ def check_requests_scope(stmts, rel, issues):
                 check_requests_scope(stmt.body, rel, issues)
                 continue
             if isinstance(stmt, ast.Assign):
-                if node_references_request(stmt.value, tainted):
-                    for target in stmt.targets:
-                        if isinstance(target, ast.Name):
-                            tainted.add(target.id)
+                for target in stmt.targets:
+                    add_bound_names(target, stmt.value, lambda v: node_references_request(v, tainted), tainted)
             elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
                 if node_references_request(stmt.value, tainted) and isinstance(stmt.target, ast.Name):
                     tainted.add(stmt.target.id)
