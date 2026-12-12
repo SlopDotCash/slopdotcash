@@ -306,7 +306,8 @@ function updateMarkedBlock(
   const normalizedBody = body.trim().replace(/\r?\n/g, eol);
   const block = `${startMarker}${eol}${normalizedBody}${eol}${endMarker}`;
   // A marker is a whole line of its own, as written here: naming one in prose, a comment, or a fenced
-  // example is not a block, so it neither counts as one nor makes the file look half-marked.
+  // example is not a block, so it neither counts as one nor makes the file look half-marked. In
+  // Markdown up to three leading spaces still make it that line; four is an indented code block.
   const starts: number[] = [];
   const ends: number[] = [];
   const markdown = startMarker.startsWith("<!--");
@@ -320,8 +321,10 @@ function updateMarkedBlock(
     } else if (!fence) {
       const bare = offset === 0 ? text.replace(/^\uFEFF/, "") : text;
       const at = offset + (text.length - bare.length);
-      if (bare === startMarker || (bare.startsWith(startMarker) && /^[ \t]+$/.test(bare.slice(startMarker.length)))) starts.push(at);
-      if (bare === endMarker || (bare.startsWith(endMarker) && /^[ \t]+$/.test(bare.slice(endMarker.length)))) ends.push(at);
+      const candidate = markdown ? bare.replace(/^ {0,3}/, "") : bare;
+      const markerAt = at + (bare.length - candidate.length);
+      if (candidate === startMarker || (candidate.startsWith(startMarker) && /^[ \t]+$/.test(candidate.slice(startMarker.length)))) starts.push(markerAt);
+      if (candidate === endMarker || (candidate.startsWith(endMarker) && /^[ \t]+$/.test(candidate.slice(endMarker.length)))) ends.push(markerAt);
     }
     offset += line.length + 1;
   }
