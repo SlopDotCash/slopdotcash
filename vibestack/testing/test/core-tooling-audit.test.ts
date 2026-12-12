@@ -658,3 +658,33 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("vite.ts HMR guard generated declarations (run265)", () => {
+  it("recognizes a generated vibe declaration saved with CRLF endings", () => {
+    const dir = makeTempDir("vibestack-vite-crlf-decl-");
+    const entry = path.join(dir, "entry.vibe");
+    fs.writeFileSync(entry, 'import { a } from "./foo.d.ts";\nimport { b } from "./baz.d.ts";\nexport const e = [a, b];\n');
+    fs.writeFileSync(path.join(dir, "foo.vibe"), "export const a = 1;\n");
+    fs.writeFileSync(path.join(dir, "foo.d.ts"), 'export * from "./foo.vibe";\r\n');
+    fs.writeFileSync(path.join(dir, "baz.vibe"), "export const b = 1;\n");
+    fs.writeFileSync(path.join(dir, "baz.d.ts"), "export const b = 1;\n");
+    const seen: string[] = [];
+    const vibePlugin = {
+      name: "vibelang",
+      load: () => "export const e = 1;\n",
+      watchChange: (id: string) => { seen.push(path.basename(id)); },
+    };
+    const guard = vibelangHmrGuard() as unknown as {
+      configureServer: (server: unknown) => void;
+      configResolved: (config: unknown) => void;
+    };
+    guard.configResolved({ plugins: [vibePlugin] });
+    guard.configureServer({
+      environments: { client: { moduleGraph: { idToModuleMap: new Map([[entry, { file: entry, importers: [] }]]) } } },
+    });
+    const watch = vibePlugin.watchChange as (id: string, change: { event: string }) => void;
+    watch(path.join(dir, "foo.d.ts"), { event: "update" });
+    watch(path.join(dir, "baz.d.ts"), { event: "update" });
+    expect(seen).toEqual(["baz.d.ts"]);
+  });
+});
