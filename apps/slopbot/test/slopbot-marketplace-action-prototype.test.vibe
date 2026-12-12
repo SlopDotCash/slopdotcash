@@ -1,0 +1,11 @@
+// spec/slopbot/marketplace.md, "An older or tied purchase webhook cannot revive a cancelled plan"
+import { assert, it } from "@effect/vitest"
+import { parsePurchase } from "../src/marketplace/payload.vibe"
+
+it("An unknown marketplace action reads as other, never as a prototype member", () => {
+  assert.equal(parsePurchase(1, { action: "purchased" }).event.kind, "Purchased")
+  assert.equal(parsePurchase(2, { action: "some_new_action" }).event.kind, "OtherPurchaseAction")
+  for (const action of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+    assert.equal(parsePurchase(3, { action }).event.kind, "OtherPurchaseAction")
+  }
+})
