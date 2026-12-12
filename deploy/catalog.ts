@@ -609,11 +609,20 @@ export function loadPagesRoutes(rootDir: string): readonly string[] {
   if (!isRecord(parsed) || !Array.isArray(parsed.include)) {
     throw new Error("apps/app/public/_routes.json must define an include array");
   }
-  const include = parsed.include.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
+  if (parsed.version !== undefined && parsed.version !== 1) {
+    throw new Error("apps/app/public/_routes.json version must be 1");
+  }
+  if (parsed.exclude !== undefined && (!Array.isArray(parsed.exclude) || parsed.exclude.length > 0)) {
+    throw new Error("apps/app/public/_routes.json exclude routes are not supported");
+  }
+  const include = parsed.include;
+  if (include.some((entry) => typeof entry !== "string" || entry.length === 0)) {
+    throw new Error("apps/app/public/_routes.json include entries must be non-empty strings");
+  }
   if (include.length === 0) {
     throw new Error("apps/app/public/_routes.json include array is empty");
   }
-  return include;
+  return include as string[];
 }
 
 export function verifyReleaseManifest(
