@@ -69,12 +69,11 @@ function sponsorPage(pathname: string) {
 
 const homeAddress = `https://${cashDomain}/`
 
-function addressHead(pathname: string, search: string) {
+export function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
-  const normalizedPath = segments.length === 0 ? "/" : `/${segments.join("/")}`
-  const extraRoute = extraRouteOf(normalizedPath)
+  const extraRoute = extraRouteOf(pathname)
   const extra = extraRoute === undefined ? undefined : extraRouteHead(extraRoute)
   const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extra.canonical
   if (canonical === undefined || canonical === homeAddress) return undefined
