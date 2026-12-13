@@ -1,6 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
+import { aggregateCycleSnapshot } from "../src/release/record/agg.ts";
 import { feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
@@ -158,5 +159,17 @@ describe("receipt anchors", () => {
     const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
     expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
     expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
+});
+
+describe('cycle snapshot calendar month (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")', () => {
+  it("does not let a month prefix count October through December", () => {
+    const snap = { ledger: [
+      { category: "merged-pull-request", occurredAt: "2026-10-05T00:00:00.000Z" },
+      { category: "merged-pull-request", occurredAt: "2026-12-05T00:00:00.000Z" },
+    ] };
+    expect(aggregateCycleSnapshot(snap, "2026-1").calendarMerged).toBe(0);
+    expect(aggregateCycleSnapshot(snap, "2026-10").calendarMerged).toBe(1);
+    expect(aggregateCycleSnapshot(snap, "2026-1").merged).toBe(2);
   });
 });

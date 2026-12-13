@@ -402,9 +402,10 @@ export function aggregateCycle(
 export function aggregateCycleSnapshot(snapInput: unknown, month: string): CycleSnapshotCounts {
   const snap = asRecord(snapInput) ?? {};
   const ledger = asArray(snap.ledger).map(asRecord).filter((e): e is RawRecord => e !== null);
+  const monthShaped = /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(month);
   const count = (category: string, inMonth: boolean) =>
     ledger.filter(
-      (e) => e.category === category && (!inMonth || (typeof e.occurredAt === "string" && e.occurredAt.startsWith(month))),
+      (e) => e.category === category && (!inMonth || (monthShaped && typeof e.occurredAt === "string" && e.occurredAt.startsWith(month))),
     ).length;
   return {
     merged: count("merged-pull-request", false),
