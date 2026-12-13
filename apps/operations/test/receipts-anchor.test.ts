@@ -1,7 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
-import { feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
+import { amount, feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 
@@ -158,5 +158,14 @@ describe("receipt anchors", () => {
     const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
     expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
     expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
+});
+
+describe('receipt amount text (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")', () => {
+  it("reads a negative amount with one sign instead of a signed fraction", () => {
+    expect(amount(-1_500_000n, 6)).toBe("-1.50");
+    expect(amount(-1n, 2)).toBe("-0.01");
+    expect(amount(1_500_000n, 6)).toBe("1.50");
+    expect(amount(0n, 6)).toBe("0");
   });
 });
