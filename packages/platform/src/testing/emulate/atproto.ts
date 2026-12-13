@@ -65,6 +65,7 @@ export interface AtprotoState {
   readonly refusedTokens: string[];
   readonly createdRecords: AtprotoCreatedRecord[];
   issued: number;
+  parRequests: number;
   lifetime: number;
   scope: string;
   authNonce: string;
@@ -225,6 +226,7 @@ function createInitialState(): AtprotoState {
     refusedTokens: [],
     createdRecords: [],
     issued: 0,
+    parRequests: 0,
     lifetime: 3600,
     scope: "atproto transition:generic",
     authNonce,
@@ -368,11 +370,11 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
     return;
   }
   if (req.pathname === "/oauth/par" && req.method === "POST") {
-    const seq = state.issued + 1;
+    state.parRequests += 1;
     sendJson(
       res,
       201,
-      { request_uri: `urn:ietf:params:oauth:request_uri:req-${seq}`, expires_in: 299 },
+      { request_uri: `urn:ietf:params:oauth:request_uri:req-${state.parRequests}`, expires_in: 299 },
       { "dpop-nonce": state.authNonce },
     );
     return;
