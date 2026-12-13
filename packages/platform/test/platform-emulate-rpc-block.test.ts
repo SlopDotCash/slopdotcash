@@ -80,6 +80,9 @@ describe("GitHub fake GraphQL connection page size", () => {
     const fractional = await ask('query { repository(owner: "maintainer", name: "app") { pullRequests(first: 1.5) { nodes { number } } } }');
     expect(fractional.errors?.[0]?.message).toContain("not a whole number");
     expect(fractional.data?.repository.pullRequests).toBeNull();
+    const fractionalLast = await ask('query { repository(owner: "maintainer", name: "app") { pullRequests(first: 1, last: 1.5) { nodes { number } } } }');
+    expect(fractionalLast.errors?.[0]?.message).toContain("not a whole number");
+    expect(fractionalLast.data?.repository.pullRequests).toBeNull();
     const whole = await ask('query { repository(owner: "maintainer", name: "app") { pullRequests(first: 1) { nodes { number } } } }');
     expect(whole.errors).toBeUndefined();
     expect(whole.data?.repository.pullRequests?.nodes).toHaveLength(1);
