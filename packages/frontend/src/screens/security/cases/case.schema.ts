@@ -77,7 +77,7 @@ export const SecurityCase = Schema.Struct({
   projectId: Schema.String,
   revision: Schema.Number,
   view: Schema.Literals(["restricted", "reporter", "financial"]),
-  viewerRoles: Schema.Array(Schema.String),
+  viewerRoles: Schema.Array(Schema.Literals(["reporter", "security-maintainer", "triager", "financial", "dispute"])),
   allowedActions: Schema.Array(Schema.String),
   nextStep: Schema.String,
   nextStepDueAt: Schema.NullOr(Schema.String),
