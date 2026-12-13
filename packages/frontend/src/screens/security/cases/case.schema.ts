@@ -31,7 +31,7 @@ const AppealTriage = Schema.Struct({
   proposedOutcome: Schema.NullOr(Schema.String),
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
-  escalationReasons: Schema.Array(Schema.String),
+  escalationReasons: Schema.Array(Schema.Literals(["private-security-case", "confidence-below-floor"])),
 });
 
 const Recovery = Schema.Struct({
