@@ -64,6 +64,8 @@ export const minimumHeight = 180;
 export const maximumSafe = 9007199254740991;
 
 const ihdr = 1229472850;
+const plte = 1347179589;
+const trns = 1951551059;
 const idat = 1229209940;
 const iend = 1229278788;
 const riff = 1380533830;
@@ -194,6 +196,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let colorType = -1;
+  let paletteBytes = 0;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -217,8 +221,17 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
       width = declaredWidth;
       height = declaredHeight;
+      colorType = byteAt(bytes, dataStart + 9);
     } else if (tag === ihdr) {
       return none();
+    } else if (tag === plte) {
+      paletteBytes = length;
+    } else if (tag === trns) {
+      const fits =
+        (colorType === 0 && length === 2) ||
+        (colorType === 2 && length === 6) ||
+        (colorType === 3 && length >= 1 && length <= 256 && (paletteBytes === 0 || length * 3 <= paletteBytes));
+      if (!fits) return none();
     } else if (tag === idat) {
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {

@@ -78,6 +78,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  let colorType = -1;
+  let paletteEntries = 0;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -102,6 +104,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
+      colorType = bytes[dataStart + 9] ?? -1;
       const height = view.getUint32(dataStart + 4);
       if (
         !usefulImageDimensions(width, height) ||
@@ -114,6 +117,14 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       }
     } else if (type === "IHDR") {
       return null;
+    } else if (type === "PLTE") {
+      paletteEntries = length / 3;
+    } else if (type === "tRNS") {
+      const fits =
+        (colorType === 0 && length === 2) ||
+        (colorType === 2 && length === 6) ||
+        (colorType === 3 && length >= 1 && length <= 256 && (paletteEntries === 0 || length <= paletteEntries));
+      if (!fits) return null;
     } else if (type === "IDAT") {
       if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
