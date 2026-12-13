@@ -65,7 +65,7 @@ export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting")
 
 export const SolanaSettingPlan = Schema.Struct({
   kind: Schema.Literal("solanaSetting"),
-  cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,19})$/u)),
+  cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,19})$/u)).check(Schema.makeFilter((value: string) => BigInt(value) <= 18446744073709551615n, { expected: "a Solana monthly cap inside u64" })),
   enabled: Schema.Boolean,
   blockhash,
 });
