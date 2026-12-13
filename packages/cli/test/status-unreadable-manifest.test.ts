@@ -77,3 +77,18 @@ describe("status with an unreadable workspace manifest", () => {
     }
   });
 });
+
+describe("status with an unreadable workspace file (run278)", () => {
+  test("a pnpm-workspace.yaml that is a directory falls back to the usual package folders", async () => {
+    const scratch = createWorkspace();
+    try {
+      fs.mkdirSync(path.join(scratch, "pnpm-workspace.yaml"));
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+      const payload = JSON.parse(rec.out()) as { readonly ok: boolean; readonly data: StatusData };
+      expect([payload.ok, payload.data.packages.map((pkg) => pkg.path)]).toEqual([true, ["packages/whole"]]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});

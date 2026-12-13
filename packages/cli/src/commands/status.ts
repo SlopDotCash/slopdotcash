@@ -45,7 +45,12 @@ function listSpecs(rootDir: string): readonly string[] {
 }
 
 function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
-  const globs = workspaceGlobs(rootDir);
+  let globs: readonly string[];
+  try {
+    globs = workspaceGlobs(rootDir);
+  } catch {
+    globs = [];
+  }
   const results: PackageSummary[] = [];
   for (const relPath of workspaceDirs(rootDir, globs.length > 0 ? globs : ["apps/*", "packages/*"])) {
     const pkgDir = path.join(rootDir, relPath);
