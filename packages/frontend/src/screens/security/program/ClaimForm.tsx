@@ -22,7 +22,7 @@ export type ClaimFormViewProps = {
   onSubmit: () => void;
 };
 
-const ghsa = "GHSA-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}";
+const ghsa = "[Gg][Hh][Ss][Aa]-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}";
 
 export function ClaimFormView({ projects, projectId, advisory, busy, error, onProject, onAdvisory, onSubmit }: ClaimFormViewProps) {
   if (projects.length === 0) return <p className="text-muted-foreground">No project runs a security program yet.</p>;
@@ -70,7 +70,7 @@ export function ClaimForm({ runtime, owner, projects, onCreated }: ClaimFormProp
     if (busy) return;
     setBusy(true);
     setError(null);
-    void run(runtime, linkReport(owner, projectId, advisory, key)).then((done) => {
+    void run(runtime, linkReport(owner, projectId, advisory.trim().toLowerCase(), key)).then((done) => {
       setBusy(false);
       if (!done.ok) return setError(done.message);
       const { key: used, result } = done.value;
