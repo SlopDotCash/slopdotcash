@@ -173,6 +173,23 @@ function decidedInPeriod(periodText: string, decidedAt: string): boolean {
     && millis < periodEndSeconds(period) * 1000;
 }
 
+function settledAfterPeriod(periodText: string, settledAt: string): boolean {
+  const period = parsePeriod(periodText);
+  const millis = Date.parse(settledAt);
+  return period !== undefined
+    && Number.isFinite(millis)
+    && new Date(millis).toISOString() === settledAt
+    && millis >= periodEndSeconds(period) * 1000;
+}
+
+function settlementOrderBefore(left: ReviewFundReceiptPayload, right: ReviewFundReceiptPayload): boolean {
+  const leftAt = Date.parse(left.decidedAt);
+  const rightAt = Date.parse(right.decidedAt);
+  if (leftAt !== rightAt) return leftAt < rightAt;
+  if (left.repository !== right.repository) return left.repository < right.repository;
+  return left.pullNumber < right.pullNumber;
+}
+
 /** @throws {RangeError} */
 export function reviewFundsListPath(projectId: string): string {
   if (!slugPattern.test(projectId)) throw new RangeError(`Invalid project id "${projectId}"`);
@@ -402,6 +419,9 @@ export function verifyGivingReport(
   if (period === undefined) {
     violations.push(`Invalid report period "${report.period}"`);
     sequenceAndUniqueness = false;
+  } else if (!settledAfterPeriod(report.period, report.settledAt)) {
+    violations.push(`Report settledAt "${report.settledAt}" is not a canonical instant at or after the end of ${report.period}`);
+    sequenceAndUniqueness = false;
   }
   if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
@@ -432,12 +452,18 @@ export function verifyGivingReport(
   let budgetCount = 0;
   let excludedCount = 0;
 
+  let previousReceipt: ReviewFundReceiptPayload | undefined;
   for (const [index, receipt] of report.receipts.entries()) {
     const expectedSeq = index + 1;
     if (receipt.sequence !== expectedSeq) {
       sequenceAndUniqueness = false;
       violations.push(`Expected receipt sequence ${String(expectedSeq)}, got ${String(receipt.sequence)}`);
     }
+    if (previousReceipt !== undefined && settlementOrderBefore(receipt, previousReceipt)) {
+      sequenceAndUniqueness = false;
+      violations.push(`Receipt #${String(receipt.sequence)} is out of settlement order after receipt #${String(previousReceipt.sequence)}`);
+    }
+    previousReceipt = receipt;
     const pullKey = `${receipt.repository.toLowerCase()}#${String(receipt.pullNumber)}`;
     if (seenPulls.has(pullKey)) {
       sequenceAndUniqueness = false;
