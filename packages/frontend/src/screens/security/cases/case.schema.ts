@@ -31,7 +31,7 @@ const AppealTriage = Schema.Struct({
   proposedOutcome: Schema.NullOr(Schema.String),
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
-  escalationReasons: Schema.Array(Schema.Literals(["private-security-case", "confidence-below-floor"])),
+  escalationReasons: Schema.Array(Schema.Literals(["private-security-case", "confidence-below-floor"])).check(Schema.makeFilter((reasons: ReadonlyArray<string>) => reasons.length === 0 || (reasons.length === 1 && reasons[0] === "private-security-case") || (reasons.length === 2 && reasons[0] === "private-security-case" && reasons[1] === "confidence-below-floor"), { expected: "published escalation reasons" })),
 });
 
 const Recovery = Schema.Struct({
