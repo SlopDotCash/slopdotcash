@@ -175,6 +175,12 @@ const publishedBytesLimit = 64 * 1024 * 1024
 const futureSkewMs = 5 * 60 * 1000
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
 
+export function validIsoInstant(text: string) {
+  if (!isoInstant.test(text)) return false
+  const millis = Date.parse(text)
+  return Number.isFinite(millis) && new Date(millis).toISOString() === (text.includes(".") ? text : text.replace(/Z$/u, ".000Z"))
+}
+
 export effect function publishedAt(bundle: string) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
@@ -190,7 +196,7 @@ export effect function publishedAt(bundle: string) {
   const snapshot = Schema.decodeUnknownEffect(PublishedSnapshot)(value) catch effect () => {
     throw new BundleRefused({ message: "the retained published snapshot has no schema version or generation time" })
   }
-  const millis = isoInstant.test(snapshot.generatedAt) ? Date.parse(snapshot.generatedAt) : Number.NaN
+  const millis = validIsoInstant(snapshot.generatedAt) ? Date.parse(snapshot.generatedAt) : Number.NaN
   if (!Number.isFinite(millis) || millis <= 0) throw new BundleRefused({ message: "the retained published snapshot has an invalid generation time" })
   if (millis > (try Clock.currentTimeMillis) + futureSkewMs) throw new BundleRefused({ message: "the retained published snapshot was generated in the future" })
   return snapshot.generatedAt
@@ -250,7 +256,7 @@ effect function boundRegistry(bundle: string) {
   const header = Schema.decodeUnknownEffect(RegistryHeader)(value) catch effect () => {
     throw new BundleRefused({ message: "the registry snapshot has no schema version or sync time" })
   }
-  if (header.schemaVersion !== 1 || !isoInstant.test(header.syncedAt)) throw new BundleRefused({ message: "the registry snapshot has no schema version or sync time" })
+  if (header.schemaVersion !== 1 || !validIsoInstant(header.syncedAt)) throw new BundleRefused({ message: "the registry snapshot has no schema version or sync time" })
   return { text, syncedAt: header.syncedAt, withheld: [] as ReadonlyArray<string> }
 }
 
