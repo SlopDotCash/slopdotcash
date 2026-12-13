@@ -47,5 +47,6 @@ describe('usdMicro exponent notation (spec/fees/conversion.md, "Each evaluation 
     expect(usdMicro("2e3")).toBe(2_000_000_000n);
     expect(usdMicro("1.5e-3")).toBe(1_500n);
     expect(usdMicro("12.34")).toBe(12_340_000n);
+    expect(usdMicro("1e100000000")).toBeUndefined();
   });
 });
