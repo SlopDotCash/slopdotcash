@@ -35,7 +35,11 @@ export const RunUsage = Schema.Struct({
   totalTokens: Count,
   costMicroUsd: CanonicalUint,
   sessionCount: Count,
-});
+}).check(Schema.makeFilter(
+  (usage) => usage.confidence === "unavailable"
+    || (usage.source === "ccusage-session-v20" && usage.totalTokens > 0 && usage.sessionCount > 0),
+  { expected: "available usage measured from a session" },
+));
 
 export const PolicyAcknowledgement = Schema.Struct({
   policyRevision: PolicyRevision,
@@ -106,7 +110,11 @@ export const RunMarker = Schema.Struct({
       total_tokens: Count,
       cost_micro_usd: CanonicalUint,
       session_count: Count,
-    }),
+    }).check(Schema.makeFilter(
+      (usage) => usage.confidence === "unavailable"
+        || (usage.source === "ccusage-session-v20" && usage.total_tokens > 0 && usage.session_count > 0),
+      { expected: "available usage measured from a session" },
+    )),
     trajectory_sha256: Schema.NullOr(Sha256),
     trace_upload: Schema.optionalKey(Schema.Struct({
       authority: Schema.Literal(TRACE_AUTHORITY),
