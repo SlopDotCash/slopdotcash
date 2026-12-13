@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { memoryWaitMs, scopeMemory } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -63,6 +63,17 @@ async function runOnBox(script: string, memoryBytes: number) {
 }
 
 describe("box memory", () => {
+  it("a non-finite memory wait setting reads as the default, not a wait that never ends", () => {
+    expect(memoryWaitMs(undefined)).toBe(600_000);
+    expect(memoryWaitMs("")).toBe(600_000);
+    expect(memoryWaitMs(" ")).toBe(600_000);
+    expect(memoryWaitMs("abc")).toBe(600_000);
+    expect(memoryWaitMs("Infinity")).toBe(600_000);
+    expect(memoryWaitMs("-1")).toBe(600_000);
+    expect(memoryWaitMs("0")).toBe(0);
+    expect(memoryWaitMs("45000")).toBe(45_000);
+  });
+
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
     const events = "low 0\nhigh 3\nmax 7\noom 2\noom_kill 2\noom_group_kill 0\n";
     expect([scopeMemory("12884901888\n", events), scopeMemory("max\n", "oom_kill 0\n"), scopeMemory("", "")])

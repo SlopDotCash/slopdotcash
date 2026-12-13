@@ -41,7 +41,12 @@ import {
 const HOME = os.homedir();
 const ROOT = path.join(HOME, ".vibestack");
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const MEMORY_WAIT_MS = Number(process.env.VS_MEMORY_WAIT_MS ?? 10 * 60_000);
+/** Pure. How long a run waits for memory room before starting anyway; a blank, non-finite or negative setting reads as the default. */
+export function memoryWaitMs(raw: string | undefined): number {
+  const parsed = raw === undefined || raw.trim() === "" ? Number.NaN : Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 10 * 60_000;
+}
+const MEMORY_WAIT_MS = memoryWaitMs(process.env.VS_MEMORY_WAIT_MS);
 const WATCH_RESERVATION = 2 * 1024 ** 3;
 const PATH = [path.join(ROOT, "node", "bin"), path.join(HOME, ".local", "bin"), process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin"].join(":");
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/;
