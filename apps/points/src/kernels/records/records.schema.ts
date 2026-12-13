@@ -84,5 +84,22 @@ export const PointsJournal = Schema.Struct({
   generatedAt: timestamp,
   coverage: Schema.Array(Coverage),
   revisions: Schema.Array(PointRevision).check(Schema.isMaxLength(250000)),
-});
+}).check(Schema.makeFilter(
+  (journal) => {
+    const latest = new Map<string, (typeof journal.revisions)[number]>();
+    for (const revision of journal.revisions) {
+      const prior = latest.get(revision.award.key);
+      if (prior?.penalty !== undefined) {
+        const kept = prior.penalty;
+        const next = revision.penalty;
+        if (next === undefined || kept.category !== next.category || kept.debit !== next.debit
+          || prior.sourceRule !== revision.sourceRule
+          || (kept.reversedAt !== null && (kept.reversedAt !== next.reversedAt || kept.reversal !== next.reversal))) return false;
+      }
+      latest.set(revision.award.key, revision);
+    }
+    return true;
+  },
+  { expected: "a penalty keeping its category, debit, rule and reversal" },
+));
 export type PointsJournal = typeof PointsJournal.Type;
