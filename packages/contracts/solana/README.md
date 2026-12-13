@@ -842,6 +842,11 @@ deposit that is not that one-unit smoke deposit). It signs and sends nothing.
 
 ## Prizes
 
+Deployed on Solana mainnet on 13 December 2026 at
+`5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK`, with its upgrade authority
+removed the same day; the addresses, transactions and smoke test are recorded in
+[`../DEPLOY-MAINNET.md`](../DEPLOY-MAINNET.md), "Solana prize program deployment".
+
 `programs/slop-prize` is a separate program for sponsor-funded prizes, the Solana
 counterpart of [`packages/contracts/evm/src/PrizeVault.sol`](../evm/src/PrizeVault.sol).
 A sponsor creates a prize with a mint the registrar allows, a window and a payout
