@@ -38,7 +38,16 @@ export function wantedReferences(text: string): ReadonlyArray<WantedReference> {
 }
 
 const Number1 = Schema.Int.check(Schema.isGreaterThan(0))
-const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
+
+export function validInstantText(value: string) {
+  if (!instantShape.test(value)) return false
+  const normalized = value.includes(".") ? value : value.replace(/Z$/u, ".000Z")
+  const millis = Date.parse(normalized)
+  return Number.isFinite(millis) && new Date(millis).toISOString() === normalized
+}
+
+const Instant = Schema.String.check(Schema.makeFilter(validInstantText))
 const AnyField = Schema.Unknown
 
 export schema WantedItem {
