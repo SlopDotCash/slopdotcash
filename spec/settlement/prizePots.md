@@ -491,3 +491,91 @@ pure def standingsView(now: int, windowEnd: int, hasList: bool, missed: bool): S
   else if (now < windowEnd) LiveStandings
   else NotScored
 ```
+
+## Story: A Solana prize step is prepared by the server and checked by the page
+
+> As a sponsor or a funder of a Solana pot, I want Slop to prepare each
+> transaction I sign and my page to rebuild it before my wallet opens, so that
+> I sign only the step I asked for, exactly as the program expects it.
+
+### Slop prepares one unsigned step and the page signs it only when its own rebuild is identical
+
+`POST /api/v1/prizes/:id/solana/step` takes the connected wallet and one
+action: `create`, `deposit`, `object`, `withdraw` or `picks`, with an amount
+for a deposit or a withdrawal and an optional picks batch. Slop answers the
+step it chose, the unsigned legacy transaction with the wallet as fee payer
+and a fresh blockhash, and the plan: the exact facts that rebuild the step's
+instructions. Every prepared transaction starts with its own compute unit
+limit and price. The page rebuilds the instructions from the plan with the
+same code and asks the wallet to sign only when the rebuilt transaction equals
+the prepared one byte for byte. Nothing is prepared while no reviewed Solana
+prize program exists (409 `prizes_not_open`). A deposit is open to anyone with
+a wallet; every other action needs the sponsor's session (403 `not_sponsor`
+otherwise), and a pot that is not registered is answered 404 `not_found` to
+anyone but its sponsor. The checks run in this order: `create` on a pot that is no longer
+a draft is refused 409 `already_created` and after its window end 409
+`window_ended`; any other action on a pot that is not registered is refused
+409 `not_registered`; a deposit after the window end is refused 409
+`window_ended`; `object`, `withdraw` and `picks` from any wallet but the
+pot's owner are refused 409 `not_owner`; a withdrawal the program would
+refuse as locked is refused 409 `locked`; an objection with no proposed split
+still in its review, or after the pot's one objection, is refused 409
+`nothing_to_object`; and picks with no signed list for the batch are refused
+409 `no_signed_list`. A malformed wallet, amount or batch, or an amount above
+the free balance for a withdrawal, is refused 422 `invalid_step`. A deposit is
+prepared even when the wallet has no token account for the mint; the wallet's
+own simulation refuses it.
+
+```quint
+type StepRefusal = StepOk | StepNotOpen | AlreadyCreated | NotRegistered | WindowEnded | NotOwner | Locked | NothingToObject | NoSignedList
+pure def withdrawableNow(now: int, windowEnd: int, payoutDeadline: int, picks: bool, splitCommitted: bool): bool =
+  now >= windowEnd + backstopSeconds or (now >= payoutDeadline and (picks or splitCommitted))
+pure def preparedRefusal(asked: str, open: bool, status: PotStatus, now: int, windowEnd: int, isOwner: bool, withdrawable: bool, objectable: bool, signedList: bool): StepRefusal =
+  if (not(open)) StepNotOpen
+  else if (asked == "create" and status != Draft) AlreadyCreated
+  else if (asked == "create" and now >= windowEnd) WindowEnded
+  else if (asked == "create") StepOk
+  else if (status != Registered) NotRegistered
+  else if (asked == "deposit" and now >= windowEnd) WindowEnded
+  else if (asked == "deposit") StepOk
+  else if (not(isOwner)) NotOwner
+  else if (asked == "withdraw" and not(withdrawable)) Locked
+  else if (asked == "withdraw") StepOk
+  else if (asked == "object" and not(objectable)) NothingToObject
+  else if (asked == "object") StepOk
+  else if (signedList) StepOk
+  else NoSignedList
+pure def lawClosedPreparesNothing(asked: str, status: PotStatus, now: int, windowEnd: int): bool =
+  preparedRefusal(asked, false, status, now, windowEnd, true, true, true, true) == StepNotOpen
+pure def lawOnlyTheOwnerWithdraws(now: int, windowEnd: int): bool =
+  preparedRefusal("withdraw", true, Registered, now, windowEnd, false, true, true, true) == NotOwner
+```
+
+### Picks resume from the sponsor's staging account
+
+The picks step is chosen from the owner's own staging account for the prize,
+read at a confirmed block, against the signed list of the batch, which is the
+vault's next batch unless the request names one. With no staging account the
+step opens it (`picks-open`). A staging account holding a strict prefix of the
+list, matched by its count, total and root, stages the next entries from that
+offset, at most 15 per transaction (`picks-stage`). A staging account holding
+the whole list commits it: the split signer's Ed25519 attestation of the
+batch, immediately followed by `commit_picks` (`picks-commit`). A staging
+account holding anything else is closed (`picks-restart`), after which the
+next request opens it again.
+
+```quint
+type PicksStep = PicksOpen | PicksStage | PicksCommit | PicksRestart
+pure val stagedPerStep = 15
+pure def picksStep(staged: bool, prefix: bool, stagedCount: int, listCount: int): PicksStep =
+  if (not(staged)) PicksOpen
+  else if (not(prefix) or stagedCount > listCount) PicksRestart
+  else if (stagedCount == listCount) PicksCommit
+  else PicksStage
+pure def stagedUntil(offset: int, listCount: int): int =
+  if (offset + stagedPerStep < listCount) offset + stagedPerStep else listCount
+pure def lawStagingNeverPassesTheList(offset: int, listCount: int): bool =
+  (offset >= 0 and offset < listCount) implies (stagedUntil(offset, listCount) > offset and stagedUntil(offset, listCount) <= listCount)
+pure def lawWholeListCommits(count: int): bool =
+  count > 0 implies picksStep(true, true, count, count) == PicksCommit
+```
