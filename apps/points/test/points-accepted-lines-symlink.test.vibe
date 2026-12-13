@@ -34,7 +34,7 @@ effect function repoWithSymlink() {
 effect function weights(directory: string, baseTree: string, headTree: string, submitted: ReadonlyArray<{ commit: string; tree: string }>) {
   return yield* readAcceptedLineRange(
     directory,
-    { baseTree, acceptedBaseTree: baseTree, acceptedTree: headTree, submitted, claimed: submitted.map((s) => s.commit) },
+    { baseTree, acceptedBaseTree: baseTree, acceptedTree: headTree, submitted },
     () => Effect.succeed(true),
   );
 }
@@ -69,7 +69,8 @@ layer(NodeServices.layer)(
         yield* fs.remove(repo.directory + "/link.ts");
         const removed = yield* commitAll(repo.directory, "remove symlink");
         const proof = yield* weights(repo.directory, repo.base.tree, removed.tree, [repo.added, removed]);
-        assert.deepStrictEqual(proof.byCommit.get(removed.commit), { additions: 0, deletions: 1 });
+        assert.deepStrictEqual(proof.byCommit.get(removed.commit), { additions: 0, deletions: 1 }); })), ); it.effect(`counts a symlink replaced by a regular file (${citation})`, () => Effect.scoped(Effect.gen(function* () { const fs = yield* FileSystem.FileSystem; const repo = yield* repoWithSymlink(); yield* fs.remove(repo.directory + "/link.ts"); yield* fs.writeFileString(repo.directory + "/link.ts", "export const link = 1;
+"); const replaced = yield* commitAll(repo.directory, "replace symlink"); const proof = yield* weights(repo.directory, repo.added.tree, replaced.tree, [replaced]); assert.strictEqual(proof.byCommit.get(replaced.commit)?.additions, 1);
       })),
     );
   },
