@@ -791,4 +791,17 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       reclaimedKind: "claimed",
     })
   })
+  it.effect("fresh behind started pull claimable siblings", () => effect {
+    const base = t0 + 800 * 86_400_000
+    clock.set(base)
+    try seedInstallation(100)
+    try batch(requested("fs-h0", 80, "2020-01-01T00:00:00.000Z"))
+    const run = try startRun("fs")
+    const claim = try claimed(run, "fs-h0")
+    try recordOutcome(claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
+    try batch(...Array.from({ length: 24 }, (_, i) => requested(`fs-h${i + 1}`, 80, `2020-01-02T00:00:${String(i).padStart(2, "0")}.000Z`)), requested("fs-n1", 81, "2020-01-04T00:00:00.000Z"))
+    clock.set(base + 3_610_000)
+    const due = try dueRequests(1)
+    try same(due.fresh.map((row) => row.deliveryId), ["fs-n1"])
+  })
 })
