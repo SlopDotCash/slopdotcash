@@ -1,0 +1,81 @@
+import { assert, it } from "@effect/vitest"
+import { outboundVia } from "@repo/platform/http"
+import { evaluationPulls } from "../src/collect/feeds/evaluationRuns.vibe"
+import { traceQualifications } from "../src/collect/feeds/traces.vibe"
+import { scripted } from "./support/u6/feeds.ts"
+
+const evaluationUrl = (cursor?: string) => `https://slop.cash/api/v1/evaluation-pull-requests${cursor === undefined ? "" : `?cursor=${cursor}`}`
+const traceUrl = (cursor?: string) => `https://slop.cash/api/v1/trace-qualifications${cursor === undefined ? "" : `?cursor=${cursor}`}`
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function described(error: unknown) {
+  const tagged = error as { readonly _tag?: string; readonly reason?: string }
+  return `${tagged._tag ?? "defect"}: ${tagged.reason ?? ""}`
+}
+
+effect function outcome<A, E, R>(read: A!E!R) {
+  const settled: string = Effect.as(read, "ok") catch (error) => described(error)
+  return settled
+}
+
+function evaluation(runId: string) {
+  return { runId, githubUserId: "42", projectId: "eliza", repository: "ada/widgets", pullRequestNodeId: `PR_${runId}`, markRecordedAt: "2026-12-01T00:00:00.000Z", openedRecordedAt: "2026-12-01T00:00:00.000Z", outcome: null }
+}
+
+function qualification(runId: string) {
+  return { runId, githubUserId: "42", projectId: "eliza", repository: "ada/widgets", pullRequestNodeId: `PR_${runId}`, traceSha256: "a".repeat(64), finalizedAt: "2026-12-01T00:00:00.000Z", qualifiedAt: "2026-12-01T00:00:00.000Z", termsVersion: "private-trace-v1", doubling: "eligible", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-01T00:00:00.000Z" }
+}
+
+it.live('Evaluation and trace feeds refuse cycling cursors and empty pages that claim another page (spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+  const cycling = scripted()
+  cycling.reply(evaluationUrl(), { json: { evaluations: [evaluation("run-1")], nextCursor: "a" } })
+  cycling.reply(evaluationUrl("a"), { json: { evaluations: [evaluation("run-2")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-4")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-6")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-8")], nextCursor: "b" } })
+  cycling.reply(evaluationUrl("b"), { json: { evaluations: [evaluation("run-3")], nextCursor: "a" } }, { json: { evaluations: [evaluation("run-5")], nextCursor: "a" } }, { json: { evaluations: [evaluation("run-7")], nextCursor: "a" } }, { json: { evaluations: [evaluation("run-9")], nextCursor: "a" } })
+  cycling.reply(traceUrl(), { json: { qualifications: [qualification("run-1")], nextCursor: "a" } })
+  cycling.reply(traceUrl("a"), { json: { qualifications: [qualification("run-2")], nextCursor: "b" } }, { json: { qualifications: [qualification("run-4")], nextCursor: "b" } }, { json: { qualifications: [qualification("run-6")], nextCursor: "b" } }, { json: { qualifications: [qualification("run-8")], nextCursor: "b" } })
+  cycling.reply(traceUrl("b"), { json: { qualifications: [qualification("run-3")], nextCursor: "a" } }, { json: { qualifications: [qualification("run-5")], nextCursor: "a" } }, { json: { qualifications: [qualification("run-7")], nextCursor: "a" } }, { json: { qualifications: [qualification("run-9")], nextCursor: "a" } })
+  provide outboundVia(cycling.fetcher) {
+    const evaluations = try outcome(evaluationPulls())
+    const traces = try outcome(traceQualifications())
+    try same({ evaluations, traces, requests: cycling.seen.map((seen) => seen.url), unexpected: cycling.unexpected }, {
+      evaluations: "FeedRefused: The evaluation pull request feed repeats its cursor",
+      traces: "FeedRefused: The trace qualification feed repeats its cursor",
+      requests: [evaluationUrl(), evaluationUrl("a"), evaluationUrl("b"), traceUrl(), traceUrl("a"), traceUrl("b")],
+      unexpected: [],
+    })
+  }
+  const empty = scripted()
+  empty.reply(evaluationUrl(), { json: { evaluations: [], nextCursor: "a" } })
+  empty.reply(evaluationUrl("a"), { json: { evaluations: [], nextCursor: "b" } }, { json: { evaluations: [], nextCursor: "b" } })
+  empty.reply(evaluationUrl("b"), { json: { evaluations: [], nextCursor: null } }, { json: { evaluations: [], nextCursor: null } })
+  empty.reply(traceUrl(), { json: { qualifications: [], nextCursor: "a" } })
+  empty.reply(traceUrl("a"), { json: { qualifications: [], nextCursor: "b" } }, { json: { qualifications: [], nextCursor: "b" } })
+  empty.reply(traceUrl("b"), { json: { qualifications: [], nextCursor: null } }, { json: { qualifications: [], nextCursor: null } })
+  provide outboundVia(empty.fetcher) {
+    const evaluations = try outcome(evaluationPulls())
+    const traces = try outcome(traceQualifications())
+    try same({ evaluations, traces, requests: empty.seen.map((seen) => seen.url), unexpected: empty.unexpected }, {
+      evaluations: "FeedRefused: The evaluation pull request feed returned an empty page that claims another page",
+      traces: "FeedRefused: The trace qualification feed returned an empty page that claims another page",
+      requests: [evaluationUrl(), traceUrl()],
+      unexpected: [],
+    })
+  }
+  const honest = scripted()
+  honest.reply(evaluationUrl(), { json: { evaluations: [evaluation("run-1")], nextCursor: "a" } })
+  honest.reply(evaluationUrl("a"), { json: { evaluations: [evaluation("run-2")], nextCursor: null } })
+  honest.reply(traceUrl(), { json: { qualifications: [qualification("run-1")], nextCursor: "a" } })
+  honest.reply(traceUrl("a"), { json: { qualifications: [qualification("run-2")], nextCursor: null } })
+  provide outboundVia(honest.fetcher) {
+    const evaluations = try evaluationPulls()
+    const traces = try traceQualifications()
+    try same({ evaluations: evaluations.map((row) => row.runId), traces: traces.map((row) => row.runId), unexpected: honest.unexpected }, {
+      evaluations: ["run-1", "run-2"],
+      traces: ["run-1", "run-2"],
+      unexpected: [],
+    })
+  }
+})

@@ -14,6 +14,7 @@ export type EvaluationPull = EvaluationPullRequest
 
 export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defaultRegistryOrigin) {
   const found: EvaluationPull[] = []
+  const cursors = new Set<string>()
   let cursor: string | null = null
   for (let page = 0; page < maximumPages; page += 1) {
     const url = new URL(evaluationPullRequestsRoute.path, origin)
@@ -29,7 +30,9 @@ export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defau
     const answer = try decodedFeed(EvaluationPullRequestsAnswer, body, evaluationFeed, "The evaluation pull request feed has an invalid shape")
     found.push(...answer.evaluations)
     if (answer.nextCursor === null) return found
-    if (answer.nextCursor === cursor) throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed repeats its cursor" })
+    if (answer.evaluations.length === 0) throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed returned an empty page that claims another page" })
+    if (cursors.has(answer.nextCursor)) throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed repeats its cursor" })
+    cursors.add(answer.nextCursor)
     cursor = answer.nextCursor
   }
   throw new FeedRefused({ feed: evaluationFeed, reason: "The evaluation pull request feed exceeds its page bound" })
