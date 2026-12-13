@@ -97,7 +97,7 @@ function decodedCall(route: ProviderRoute, body: unknown, key: string | null): P
     if (Option.isNone(request)) return undefined;
     const { model, instructions = "", input, max_output_tokens } = request.value;
     if (max_output_tokens !== undefined && (!Number.isInteger(max_output_tokens) || max_output_tokens <= 0)) return undefined;
-    if (input === "" || (Array.isArray(input) && input.length === 0)) return undefined;
+    if (input === "" || (typeof input !== "string" && input.length === 0)) return undefined;
     const messages = typeof input === "string" ? [{ role: "user" as const, content: input }] : input.map((message) => ({ role: message.role, content: text(message.content) }));
     return { route, model, system: instructions, messages, maxTokens: max_output_tokens ?? null, key };
   }
