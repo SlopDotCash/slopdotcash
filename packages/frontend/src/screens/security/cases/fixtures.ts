@@ -1,7 +1,7 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
 import type { SecurityCase } from "./case.schema.ts";
 
-const terms = { grossMinor: "10000000000", currency: "USDC", decimals: 6, fundingPolicy: "after-approval", asset: { kind: "stablecoin", symbol: "USDC" } };
+const terms = { grossMinor: "10000000000", currency: "USDC", decimals: 6, fundingPolicy: "after-approval" as const, asset: { kind: "stablecoin", symbol: "USDC" } };
 
 export const maintainerCase: SecurityCase = {
   id: "sc_7f3a91c2d4e5b6a7",
