@@ -21,7 +21,7 @@ const USAGE_ADAPTERS = Object.freeze({
 });
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
+const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 function branchCode(value) {
   const runs = value.match(/`+/gu) ?? [];
@@ -75,10 +75,14 @@ export function renderProjectSkill({
     "{{SLOP_INTEGRATION_BRANCH}}": repository.integrationBranch,
   };
   let skillText = decoder.decode(bytes(templateFiles["SKILL.md"]));
-  // A literal branch name is not another template. Substitute only once.
-  skillText = skillText.replace(
-    /`\{\{SLOP_INTEGRATION_BRANCH\}\}`|\{\{SLOP_[A-Z_]+\}\}/gu,
-    (token) => {
+  let checked = skillText;
+  for (const token of Object.keys(values)) checked = checked.replaceAll(token, "");
+  if (checked.includes("{{SLOP_"))
+    throw new TypeError(`${template} has an unknown placeholder`);
+    // A literal branch name is not another template. Substitute only once.
+    skillText = skillText.replace(
+      /`\{\{SLOP_INTEGRATION_BRANCH\}\}`|\{\{SLOP_[A-Z_]+\}\}/gu,
+  (token) => {
       if (token === "`{{SLOP_INTEGRATION_BRANCH}}`")
         return branchCode(repository.integrationBranch);
       if (!Object.hasOwn(values, token))
