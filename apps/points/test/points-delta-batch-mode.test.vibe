@@ -1,0 +1,136 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, first, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { RegistryManifestsLive } from "@repo/backend/ports"
+import { ClosedMonth, WindowLedger } from "@repo/ports/points"
+import type { CollectionMode } from "../src/collect/base/base.vibe"
+import { type Journal, type RevisionBody } from "../src/kernels/records/canonical.ts"
+import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { ClosedMonthLive, currentPointsBatch, currentStrictPointsBatch } from "../src/rewardWeights/live.vibe"
+import { WindowLedgerLive } from "../src/rewardWeights/window.vibe"
+import { collectionModeOf, importJournal } from "../src/publication/import.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+service Bench { readonly db: D1Database }
+const Started = Layer.effect(Bench, effect {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "delta-batch-mode" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(worker, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file}: ${failed.error}`))
+  return { db: try promise(() => database(worker, "SLOP_DB")) }
+})
+
+schema ModeRow { readonly collection_mode: string }
+
+const projectId = "widgets"
+const repository = "acme/widgets"
+const starts = "2026-11-01T00:00:00.000Z"
+const until = "2026-12-01T00:00:00.000Z"
+const observed = "2026-12-02T00:00:00.000Z"
+const category = "merged-pull-request"
+
+effect function imported(journal: Journal, mode?: CollectionMode) {
+  const { db } = try Bench
+  provide d1(db) {
+    const done = try importJournal(journal, mode === undefined ? { wait: () => Effect.void } : { wait: () => Effect.void, mode })
+    const row = try first(ModeRow, sql`SELECT collection_mode FROM points_batches WHERE digest = ${done.digest}`)
+    return { digest: done.digest, mode: row?.collection_mode }
+  }
+}
+
+effect function services() {
+  const { db } = try Bench
+  return Layer.mergeAll(d1(db), Layer.provide(RegistryManifestsLive, d1(db)), webCrypto)
+}
+
+effect function ledger() {
+  const clock = settableClock(Date.parse(observed))
+  provide Layer.provide(ClosedMonthLive, try services()), clock.layer {
+    return try (try ClosedMonth).ledger({ projectId, period: "2026-11" })
+  }
+}
+
+effect function window(complete: boolean) {
+  const clock = settableClock(Date.parse(observed))
+  provide Layer.provide(WindowLedgerLive, try services()), clock.layer {
+    return try (try WindowLedger).weights({ repositories: [{ projectId, fullName: repository }], from: starts, until, complete })
+  }
+}
+
+effect function batches() {
+  const { db } = try Bench
+  provide d1(db) {
+    return { newest: (try currentPointsBatch())?.digest, strict: (try currentStrictPointsBatch())?.digest }
+  }
+}
+
+effect function revision(login: string, user: number, sourceId: string, amount: number, recordedAt: string, previous: string | null = null) {
+  const actorId = userNodeId(user)
+  const body = {
+    previous, recordedAt, sourceDigest: "b".repeat(64), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId, actorId, category, sourceId }), actor: { id: actorId, login }, projectId,
+      category, amount, occurredAt: "2026-11-20T00:00:00.000Z", sourceId, sourceUrl: `https://github.com/acme/widgets/pull/${sourceId}`, workUnitId: sourceId, provisional: false },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A payout reads only the newest batch a strict collection produced, and never a newer delta batch or its revisions, while the site reads the newest batch of any mode (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced")`, () => effect {
+    const { db } = try Bench
+    const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: [] }
+    const manifest = JSON.stringify({ id: projectId, status: "active", reward: {}, repositories: [repo] })
+    const manifestDigest = try sha256Hex(manifest)
+    provide d1(db) {
+      try (try D1).batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${manifestDigest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${manifestDigest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+      ])
+    }
+    const ada = try revision("ada", 1101, "101", 30, "2026-11-21T00:00:00.000Z")
+    const coverage = [{ repository, from: starts, to: until, digest: "c".repeat(64) }]
+    const journal: Journal = { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-01T00:20:00.000Z", coverage, revisions: [ada] }
+
+    const before = try imported({ ...journal, generatedAt: "2026-11-30T23:00:00.000Z", coverage: [{ ...coverage[0], to: "2026-11-30T23:00:00.000Z" }] })
+    assert.equal(before.mode, "strict")
+    const deltaOnly = try imported(journal, "delta")
+    assert.equal(deltaOnly.mode, "delta")
+    assert.deepStrictEqual(try batches(), { newest: deltaOnly.digest, strict: before.digest })
+    assert.equal(try ledger(), undefined)
+    assert.deepStrictEqual(try window(true), { kind: "wait", reason: "batch_before_window_end" })
+
+    const strict = try imported({ ...journal, generatedAt: "2026-12-01T00:30:00.000Z" }, "strict")
+    assert.equal(strict.mode, "strict")
+    assert.deepStrictEqual((try ledger())?.weights, [{ githubId: "1101", login: "ada", points: 30 }])
+
+    const corrected = try revision("ada", 1101, "101", 45, "2026-12-01T01:00:00.000Z", ada.id)
+    const grace = try revision("grace", 1102, "102", 30, "2026-12-01T01:00:00.000Z")
+    const delta = try imported({ ...journal, generatedAt: "2026-12-01T01:00:00.000Z", revisions: [ada, corrected, grace] }, "delta")
+    assert.deepStrictEqual(try batches(), { newest: delta.digest, strict: strict.digest })
+    assert.deepStrictEqual((try ledger())?.weights, [{ githubId: "1101", login: "ada", points: 30 }])
+    const completeWindow = try window(true)
+    assert.deepStrictEqual(completeWindow.kind === "weights" ? completeWindow.weights : completeWindow, [{ githubId: "1101", login: "ada", points: 30 }])
+    const openWindow = try window(false)
+    assert.deepStrictEqual(openWindow.kind === "weights" ? openWindow.weights : openWindow, [{ githubId: "1101", login: "ada", points: 45 }, { githubId: "1102", login: "grace", points: 30 }])
+
+    const full = try imported({ ...journal, generatedAt: "2026-12-01T02:00:00.000Z", revisions: [ada, corrected, grace] }, "full")
+    assert.equal(full.mode, "full")
+    assert.deepStrictEqual((try batches()).strict, strict.digest)
+    assert.deepStrictEqual((try ledger())?.weights, [{ githubId: "1101", login: "ada", points: 30 }])
+
+    const confirmed = try imported({ ...journal, generatedAt: "2026-12-01T03:00:00.000Z", revisions: [ada, corrected, grace] })
+    assert.equal(confirmed.mode, "strict")
+    assert.deepStrictEqual(try batches(), { newest: confirmed.digest, strict: confirmed.digest })
+    assert.deepStrictEqual(((try ledger())?.weights ?? []).toSorted((a, b) => a.githubId.localeCompare(b.githubId)), [{ githubId: "1101", login: "ada", points: 45 }, { githubId: "1102", login: "grace", points: 30 }])
+  })
+
+  it.effect(`A journal import takes its collection mode from the flag or the environment, strict when neither names one, and refuses any other value (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {
+    assert.deepStrictEqual(
+      [collectionModeOf(undefined, ""), collectionModeOf("delta", ""), collectionModeOf(undefined, "full"), collectionModeOf("strict", "delta"), collectionModeOf("verify", ""), collectionModeOf(undefined, "verify"), collectionModeOf("", "")],
+      ["strict", "delta", "full", "strict", undefined, undefined, undefined],
+    )
+  })
+})

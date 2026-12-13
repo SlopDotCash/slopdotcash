@@ -1,4 +1,4 @@
-// spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
 import { D1, type NonEmpty, type Statement, first, maxParameters, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
@@ -6,6 +6,7 @@ import { octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, v
 import { recognitionPoints } from "../../gen/points__payoutRecognition.effect.vibe"
 import { protectedAward } from "./protection.vibe"
 import type { AssemblyHold } from "../client/snapshot/schema.vibe"
+import type { CollectionMode } from "../collect/base/base.vibe"
 
 export error ImportFailed { attempts: number; message: string }
 
@@ -13,6 +14,7 @@ export interface ImportOptions {
   readonly wait: (millis: number) => void!!
   readonly holds?: ReadonlyArray<AssemblyHold>
   readonly log?: (line: string) => void!!
+  readonly mode?: CollectionMode
 }
 
 export interface Imported {
@@ -35,6 +37,13 @@ const encoder = new TextEncoder()
 const staged = sql`s.payload`
 const prior = sql`prior.payload`
 const latestBatch = sql`SELECT digest, revision_count FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`
+
+const collectionModes: ReadonlyArray<CollectionMode> = ["strict", "full", "delta"]
+
+export function collectionModeOf(flag: string | undefined, environment: string): CollectionMode | undefined {
+  const named = flag ?? (environment === "" ? "strict" : environment)
+  return collectionModes.find((mode) => mode === named)
+}
 
 function joined(parts: NonEmpty<Statement>) {
   const [head, ...rest] = parts
@@ -86,17 +95,17 @@ function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
   return statements
 }
 
-function activateBatch(digest: string, journal: Journal, condition: Statement = sql`1`) {
-  return sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} AND (${condition}) THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`
+function activateBatch(digest: string, journal: Journal, mode: Statement, condition: Statement = sql`1`) {
+  return sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count, collection_mode) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} AND (${condition}) THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length}, ${mode} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`
 }
 
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
-  return importPlan(digest, journal, holds).statements
+  return importPlan(digest, journal, holds, "strict").statements
 }
 
 interface ImportStep { readonly name: string; readonly end: number }
 
-function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>) {
+function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode) {
   const revisions = stagedRows(digest, journal.revisions.map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   const held = heldStatements(digest, holds)
@@ -104,7 +113,7 @@ function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<Assem
     ...revisions,
     ...coverage,
     ...held,
-    activateBatch(digest, journal),
+    activateBatch(digest, journal, sql`${mode}`),
     sql`DELETE FROM points_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_coverage_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
   ]
@@ -150,7 +159,7 @@ effect function recorded(digest: string, revisions: number) {
 
 export effect function importJournal(journal: Journal, options: ImportOptions) {
   const digest = try batchDigest(journal)
-  const { statements, steps } = importPlan(digest, journal, options.holds ?? [])
+  const { statements, steps } = importPlan(digest, journal, options.holds ?? [], options.mode ?? "strict")
   const revisions = journal.revisions.length
   let reason = "no attempt ran"
   for (let attempt = 1; attempt <= importAttempts; attempt++) {
@@ -232,7 +241,7 @@ function recognitionRepairStatements(baseline: string, count: number, digest: st
       WHERE batch_digest=${baseline} AND ${current} AND NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})
       ON CONFLICT DO NOTHING`,
   ]
-  return { staging, activation: activateBatch(digest, candidate, sql`(${current}) AND (${coverage}) AND (${recognitions}) AND (${holds})`) }
+  return { staging, activation: activateBatch(digest, candidate, sql`(SELECT collection_mode FROM points_batches WHERE digest=${baseline})`, sql`(${current}) AND (${coverage}) AND (${recognitions}) AND (${holds})`) }
 }
 
 export effect function repairRecognitionBatch<E, R>(baseline: Journal, candidate: Journal, beforeActivate: () => void!E!R) {
