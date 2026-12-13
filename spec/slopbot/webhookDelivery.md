@@ -167,6 +167,11 @@ known kinds. Ordinary review excludes a private repository and self-sent
 work except the exact recognized quality-comment marker and comment identity.
 Only active contributor registration can write the immutable value request,
 and only while the receipt it references exists.
+A delivery whose payload states that its pull request is still open is not a
+value candidate, unless it is the reopen itself: an open pull request has
+nothing to size, and its merge or close, and every delivery after that,
+queues the request (operator decision, 13 December 2026). A payload that
+states no pull request state stays a candidate.
 The guarded write compares installation, repository ID, owner/name and PR
 number for the same delivery. It independently rechecks registration. A
 paused, flagged or quarantined project can queue security-only review.
