@@ -84,5 +84,8 @@ export const PointsJournal = Schema.Struct({
   generatedAt: timestamp,
   coverage: Schema.Array(Coverage),
   revisions: Schema.Array(PointRevision).check(Schema.isMaxLength(250000)),
-});
+}).check(Schema.makeFilter(
+  (journal) => journal.revisions.every((revision) => revision.recordedAt <= journal.generatedAt),
+  { expected: "a journal generated no earlier than its revisions are recorded" },
+));
 export type PointsJournal = typeof PointsJournal.Type;
