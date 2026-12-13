@@ -227,7 +227,7 @@ export function bulkClass(path: string, surfaces: ReadonlyArray<ScanSurface>): B
     !inDirectory(lower, ".vscode") &&
     !inDirectory(lower, ".claude") &&
     !inDirectory(lower, ".cursor") &&
-    !lower.startsWith(".github/")
+    !inDirectory(lower, ".github")
   )
     return "data";
   return null;

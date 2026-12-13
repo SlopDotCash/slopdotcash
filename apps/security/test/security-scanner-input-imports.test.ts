@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { codeImports, resolveImport } from "../src/scanner/inputs/paths.ts";
+import { bulkClass, surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const workspace = { tracked: new Set(["apps/security/src/target.ts"]), packages: [] };
 
@@ -28,5 +29,16 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "effect", workspace).kind, "external");
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "node:fs", workspace).kind, "external");
     assert.strictEqual(resolveImport("apps/security/src/a.ts", "cloudflare:workers", workspace).kind, "external");
+  });
+});
+
+describe('bulk json classification (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
+  it("does not bulk-classify json under a nested .github directory as data", () => {
+    const nested = "packages/x/.github/data.json";
+    const plain = "packages/x/data.json";
+    assert.deepStrictEqual(
+      [bulkClass(nested, surfacesOf(nested)), bulkClass(plain, surfacesOf(plain))],
+      [null, "data"],
+    );
   });
 });
