@@ -20790,7 +20790,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "97ac73df219ca0efc99f87fb3650a4184b2ec8da6f40279c20df3cd9b305d4e7",
+      "sha256": "22399ec44345cd8c742ecfce53337c30df20cc503b68b170664067294292b300",
       "module": "points__census",
       "stories": [
         {
@@ -20799,11 +20799,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 561
+          "line": 583
         },
         {
           "heading": "Story: Delta collection",
-          "line": 597
+          "line": 619
         }
       ],
       "rules": [
@@ -20834,6 +20834,12 @@
             "ChurnVerdict",
             "churnVerdict",
             "lawOnlyStrictChurnStopsTheRun",
+            "itemRereads",
+            "ItemReadOutcome",
+            "itemReadOutcome",
+            "lawItemReadAtMostTwiceMore",
+            "lawFullNeverKeepsAnInconsistentItem",
+            "rereadsValues",
             "addItem",
             "recordPage",
             "canRecordCountChange",
@@ -20858,7 +20864,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 144,
+          "line": 161,
           "definitions": [
             "Reason",
             "Status",
@@ -20883,7 +20889,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 211,
+          "line": 228,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -20896,7 +20902,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 230,
+          "line": 247,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -20919,7 +20925,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 292,
+          "line": 309,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -20956,7 +20962,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 398,
+          "line": 415,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -20989,7 +20995,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 474,
+          "line": 496,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -21008,7 +21014,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 514,
+          "line": 536,
           "definitions": [
             "human",
             "emptyPage",
@@ -21026,7 +21032,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 567,
+          "line": 589,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -21043,7 +21049,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 599,
+          "line": 621,
           "definitions": [
             "baseMaxAgeMs",
             "BaseVerdict",
@@ -21056,7 +21062,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 632,
+          "line": 654,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -21070,7 +21076,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 679,
+          "line": 705,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -21091,7 +21097,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 734,
+          "line": 760,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -21124,7 +21130,7 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 337
+          "line": 354
         }
       ]
     },

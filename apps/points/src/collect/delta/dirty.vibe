@@ -20,3 +20,43 @@ export function dirtyList(): DirtyList {
 export function churnList(mode: CollectionMode | undefined, dirty: DirtyList | undefined): DirtyList | undefined {
   return churnVerdict((mode ?? "strict") === "strict") === "ChurnGoesDirty" ? dirty ?? dirtyList() : undefined
 }
+
+export interface Rereads {
+  readonly dirty: DirtyList
+  readonly failed: Set<string>
+}
+
+export function rereadsOf(dirty: DirtyList | undefined): Rereads | undefined {
+  return dirty === undefined ? undefined : { dirty, failed: new Set() }
+}
+
+export interface SearchRange {
+  readonly repositoryNodeId: string
+  readonly qualifier: "closed" | "merged" | "updated"
+  readonly kindQualifier: "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
+  readonly fromMs: number
+  readonly toMs: number
+}
+
+const markerPrefix = "search-range"
+const qualifiers: ReadonlyArray<SearchRange["qualifier"]> = ["closed", "merged", "updated"]
+const kindQualifiers: ReadonlyArray<SearchRange["kindQualifier"]> = ["is:issue is:closed", "is:pr is:merged", "is:pr is:closed is:unmerged", "is:pr", "is:issue"]
+
+export function searchRangeMarker(range: SearchRange): string {
+  return [markerPrefix, range.repositoryNodeId, range.qualifier, range.kindQualifier, String(range.fromMs), String(range.toMs)].join("|")
+}
+
+export function searchRangeOf(id: string): SearchRange | undefined {
+  const [prefix, repositoryNodeId, qualifier, kindQualifier, from, to, ...rest] = id.split("|")
+  const fromMs = Number(from)
+  const toMs = Number(to)
+  const knownQualifier = qualifiers.find((value) => value === qualifier)
+  const knownKind = kindQualifiers.find((value) => value === kindQualifier)
+  if (prefix !== markerPrefix || rest.length > 0 || repositoryNodeId === undefined || repositoryNodeId === "" || knownQualifier === undefined || knownKind === undefined) return undefined
+  if (!Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || fromMs >= toMs) return undefined
+  return { repositoryNodeId, qualifier: knownQualifier, kindQualifier: knownKind, fromMs, toMs }
+}
+
+export function isSearchRangeMarker(id: string): boolean {
+  return id.startsWith(`${markerPrefix}|`)
+}

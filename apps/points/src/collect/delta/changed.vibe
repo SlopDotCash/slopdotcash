@@ -11,7 +11,7 @@ import { commitLineLoader } from "../merged/commits.vibe"
 import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
 import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
-import type { DirtyList } from "./dirty.vibe"
+import { type DirtyList, type SearchRange, isSearchRangeMarker, searchRangeMarker, searchRangeOf } from "./dirty.vibe"
 
 export interface OpenListing {
   readonly repository: string
@@ -53,6 +53,7 @@ interface Searched {
   readonly references: ReadonlyArray<NodeReference>
   readonly seen: ReadonlySet<string>
   readonly complete: boolean
+  readonly range: SearchRange
 }
 
 interface BaseItem {
@@ -229,8 +230,9 @@ effect function searchedTwice(target: SearchTarget, repositoryNodeId: string, st
       if (error._tag !== "SearchCountChanged") throw error
       return undefined
     }
-    if (references !== undefined) return { references, seen, complete: true } satisfies Searched
-    if (listingOutcome(attempt, true) === "ListingDirty") return { references: [], seen, complete: false } satisfies Searched
+    const range: SearchRange = { repositoryNodeId, qualifier, kindQualifier, fromMs, toMs }
+    if (references !== undefined) return { references, seen, complete: true, range } satisfies Searched
+    if (listingOutcome(attempt, true) === "ListingDirty") return { references: [], seen, complete: false, range } satisfies Searched
   }
 }
 
@@ -293,6 +295,21 @@ function leavingWindow(collection: Collection, fromMs: number) {
   return left
 }
 
+function dirtySearch(dirty: DirtyList, searched: Searched, repository: string) {
+  const reason = `search of ${repository} changed while listing`
+  for (const id of searched.seen) dirty.add(id, reason)
+  dirty.add(searchRangeMarker(searched.range), reason)
+}
+
+function heldIds(collection: Collection) {
+  const held = new Set<string>()
+  for (const repository of collection.work.collections) {
+    const items: ReadonlyArray<BaseItem> = [...repository.outcomes, ...repository.detailed, ...repository.reviewed, ...repository.closedUnmerged, ...repository.closedIssues, ...repository.open.records.issues.values(), ...repository.open.records.pullRequests.values()]
+    for (const item of items) held.add(item.id)
+  }
+  return held
+}
+
 export effect function changedSince(base: DecodedBase, bounds: WindowBounds, registry: RepositoryRegistry, dirty: DirtyList, options: ChangedOptions = {}) {
   const sinceMs = changedSinceMs(millisOf(base.producedAt))
   const updatedToMs = Math.max(bounds.toMs, (try Clock.currentTimeMillis) + 1_000)
@@ -305,9 +322,20 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
   const open: OpenListing[] = []
   const repositories = new Map<string, string>()
   const names = new Map<string, string>()
+  const markers = base.dirty.flatMap((id) => {
+    const range = searchRangeOf(id)
+    return range === undefined ? [] : [range]
+  })
+  const held = markers.length === 0 ? new Set<string>() : heldIds(base.collection)
+  const markedIds = new Set<string>()
   for (const registered of registry.targets) {
     const target: SearchTarget = { owner: registered.owner, name: registered.name, expectedNodeId: registered.nodeId === "" ? null : registered.nodeId }
     const preflight = try preflightRepository(target, false)
+    for (const range of markers.filter((marked) => marked.repositoryNodeId === preflight.id)) {
+      const relisted = try searchedTwice(target, preflight.id, stats, range.fromMs, range.toMs, range.qualifier, range.kindQualifier, range.kindQualifier.startsWith("is:issue") ? "Issue" : "PullRequest")
+      for (const id of [...relisted.seen, ...relisted.references.map((reference) => reference.id)]) if (!held.has(id)) markedIds.add(id)
+      if (!relisted.complete) dirtySearch(dirty, relisted, registered.id)
+    }
     repositories.set(preflight.id, registered.id)
     for (const name of [registered.id, `${registered.owner}/${registered.name}`, ...registered.aliases]) names.set(name.toLowerCase(), preflight.id)
     const baseListed = baseOpen(base.collection, preflight.id)
@@ -332,12 +360,12 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     const complete = pullRequests.complete && issues.complete && all.every((searched) => searched.complete)
     if (!complete) {
       for (const id of [...baseListed.pullRequests.keys(), ...baseListed.issues.keys(), ...pullRequests.versions.keys(), ...issues.versions.keys()]) dirty.add(id, `open set of ${registered.id} changed while listing`)
-      for (const searched of all) if (!searched.complete) for (const id of searched.seen) dirty.add(id, `search of ${registered.id} changed while listing`)
+      for (const searched of all) if (!searched.complete) dirtySearch(dirty, searched, registered.id)
     }
     open.push({ repository: registered.id, repositoryNodeId: preflight.id, pullRequests: pullRequests.versions, issues: issues.versions, complete })
   }
   const logged = try loggedChanges(base, options.eventLogOrigin ?? eventLogOrigin, repositories, names)
-  const seeds = new Set<string>([...searchIds, ...edgeIds, ...logged.ids, ...openIds, ...base.dirty])
+  const seeds = new Set<string>([...searchIds, ...edgeIds, ...logged.ids, ...openIds, ...markedIds, ...base.dirty.filter((id) => !isSearchRangeMarker(id))])
   const nodeIds = relatedClosure(base.collection, seeds)
   try Console.log(`[slop.cash] delta since ${try isoAt(sinceMs)}: ${nodeIds.size} changed (search ${searchIds.size}, log ${logged.ids.size}${logged.read ? "" : " unread"}, open ${openIds.size}, dirty ${new Set(base.dirty).size}, related ${nodeIds.size - seeds.size})`)
   return {

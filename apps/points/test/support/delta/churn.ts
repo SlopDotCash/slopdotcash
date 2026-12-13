@@ -94,3 +94,37 @@ export function replayingFeeds(inner: Fetcher): Fetcher {
     },
   };
 }
+
+/** @throws {never} */
+export function pullChangingWhileRead(inner: Fetcher, id: string, times: number): Fetcher {
+  let left = times;
+  return rewritten(
+    inner,
+    (body) => ((body.query.includes("LeaderboardPullRequestDetails") || body.query.includes("LeaderboardMergedPullRequestReviews")) && ((body.variables?.["ids"] ?? []) as ReadonlyArray<string>).includes(id) ? body : undefined),
+    (_body, data) => {
+      if (left <= 0) return undefined;
+      left -= 1;
+      const nodes = data["nodes"] as ReadonlyArray<Record<string, unknown> | null>;
+      return { ...data, nodes: nodes.map((node) => {
+        if (node === null || node["id"] !== id) return node;
+        const comments = node["comments"] as { readonly totalCount: number };
+        return { ...node, comments: { ...comments, totalCount: comments.totalCount + 1 } };
+      }) };
+    },
+  );
+}
+
+/** @throws {never} */
+export function commitsChangingWhileRead(inner: Fetcher, times: number): Fetcher {
+  let left = times;
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardOutcomeCommits(") ? body : undefined),
+    (_body, data) => {
+      if (left <= 0) return undefined;
+      left -= 1;
+      const node = data["node"] as Record<string, unknown>;
+      return { ...data, node: { ...node, baseRefName: "moved-while-read" } };
+    },
+  );
+}

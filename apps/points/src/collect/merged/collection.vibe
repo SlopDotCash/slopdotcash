@@ -7,7 +7,7 @@ import type { SearchStats } from "../../ingestion/search.vibe"
 import { type HydrationCandidate, type HydrationPlan, type Preflight, collectSearchReferences, completeReviewedMergedReferences, countSearchResults, planMergedPullRequestHydration, preflightRepository } from "./census.vibe"
 import { type CommitLineLoader, commitLineLoader } from "./commits.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "./hydrate.vibe"
-import type { DirtyList } from "../delta/dirty.vibe"
+import type { DirtyList, Rereads } from "../delta/dirty.vibe"
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById, rateLimitQuery } from "./wire.vibe"
 
 export const sourceAvailabilityQuery = "query LeaderboardSourceAvailability($ids:[ID!]!){nodes(ids:$ids){__typename id} rateLimit{cost limit remaining resetAt}}"
@@ -33,7 +33,7 @@ export interface MergedWorkInput {
   readonly evaluatedReviewKeys: ReadonlySet<string>
   readonly recollection: Recollection
   readonly reviewedMergedSources?: ReadonlyArray<AuditedSource>
-  readonly dirty?: DirtyList
+  readonly rereads?: Rereads
 }
 
 export interface MergedRepository {
@@ -136,7 +136,7 @@ effect function listRepository<E, R>(input: MergedWorkInput, target: MergedTarge
   for (const earlier of listed) {
     if (earlier.preflight.id === preflight.id) throw new MergedRecordInvalid({ message: `Registry repositories ${earlier.target.id} and ${target.id} resolved to one GitHub node` })
   }
-  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.dirty === undefined ? {} : { dirty: input.dirty }) }
+  const search = { target, toMs: input.nowMs, stats, commitLines, repositoryNodeId: preflight.id, ...(input.rereads === undefined ? {} : { rereads: input.rereads }) }
   const mergedCensus = { ...search, fromMs: input.windowFromMs, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest" } as const
   const searched = try collectSearchReferences(mergedCensus)
   const references = input.reviewedMergedSources === undefined ? searched : try completeReviewedMergedReferences(searched, input.reviewedMergedSources, mergedCensus)
@@ -148,7 +148,7 @@ effect function listRepository<E, R>(input: MergedWorkInput, target: MergedTarge
   if (closedFromMs < input.nowMs) {
     const closedReferences = try collectSearchReferences({ ...search, fromMs: closedFromMs, qualifier: "closed", kindQualifier: "is:pr is:closed is:unmerged", expectedKind: "PullRequest" })
     try ensureEstimatedBudget(try estimateFirstPageDetailCost(closedReferences.length, 0))
-    const hydrated = stillClosedUnmerged(try hydratePullRequests(closedReferences, "closed", target, preflight.id), input.dirty)
+    const hydrated = stillClosedUnmerged(try hydratePullRequests(closedReferences, "closed", target, preflight.id, input.rereads), input.rereads?.dirty)
     if (hydrated === undefined) throw new MergedRecordInvalid({ message: "Closed unmerged census changed during hydration" })
     closedUnmerged = hydrated
   }
@@ -192,9 +192,9 @@ export effect function collectMergedWork<A, AE, AR, E = never, R = never>(input:
     const legacyReviewed = reviewOnly.filter((reference) => !underValuePolicy(reference.outcome?.mergedAt ?? null, input.valuePolicyFromMs) && plan.hydratedIds.has(reference.id))
     const estimate = (try estimateFirstPageDetailCost(detailedReferences.length, 0)) + (try estimateReviewFirstPageDetailCost(valueReviewed.length + legacyReviewed.length))
     try ensureEstimatedBudget(estimate, finalReviewCensusCost)
-    const detailed = try hydratePullRequests(detailedReferences, "merged", repository.target, repository.preflight.id)
-    const reviewed = [...try hydrateReviewedPullRequests(valueReviewed, true), ...try hydrateReviewedPullRequests(legacyReviewed)]
-    reviewCounts = try reconcileReviewCensus(reviewCounts, [...detailed, ...reviewed], input.dirty)
+    const detailed = try hydratePullRequests(detailedReferences, "merged", repository.target, repository.preflight.id, input.rereads)
+    const reviewed = [...try hydrateReviewedPullRequests(valueReviewed, true, "merged", input.rereads), ...try hydrateReviewedPullRequests(legacyReviewed, false, "merged", input.rereads)]
+    reviewCounts = try reconcileReviewCensus(reviewCounts, [...detailed, ...reviewed], input.rereads?.dirty)
     const linkedIssueIds = new Set(detailed.flatMap((pull) => pull.closingIssueIds))
     const linkedClosedIssues = repository.closedIssueReferences.filter((reference) => linkedIssueIds.has(reference.id))
     try ensureEstimatedBudget(try estimateFirstPageDetailCost(0, linkedClosedIssues.length), finalReviewCensusCost)
@@ -205,11 +205,11 @@ export effect function collectMergedWork<A, AE, AR, E = never, R = never>(input:
       detailed,
       reviewed,
       closedUnmerged: repository.closedUnmerged,
-      closedIssues: try hydrateIssues(linkedClosedIssues, "closed"),
+      closedIssues: try hydrateIssues(linkedClosedIssues, "closed", input.rereads),
     } satisfies MergedRepository
     collections.push({ ...merged, open: try afterRepository(merged, finalReviewCensusCost) })
   }
-  return {
+  return withoutItems({
     collections,
     outcomes: dedupedById(collections.flatMap((collection) => collection.outcomes)),
     mergedPullRequests: dedupedById(collections.flatMap((collection) => collection.detailed)),
@@ -221,7 +221,29 @@ export effect function collectMergedWork<A, AE, AR, E = never, R = never>(input:
     plan: { ...plan, reviewCounts },
     unavailableSources,
     searchSliceCount: stats.searchSliceCount,
-  } satisfies MergedWork<A>
+  } satisfies MergedWork<A>, input.rereads?.failed ?? new Set())
+}
+
+export function withoutItems<A>(work: MergedWork<A>, ids: ReadonlySet<string>): MergedWork<A> {
+  if (ids.size === 0) return work
+  const kept = <T extends { readonly id: string }>(items: ReadonlyArray<T>) => items.filter((item) => !ids.has(item.id))
+  const collections = work.collections.map((collection) => ({ ...collection, outcomes: kept(collection.outcomes), detailed: kept(collection.detailed), reviewed: kept(collection.reviewed), closedUnmerged: kept(collection.closedUnmerged), closedIssues: kept(collection.closedIssues) }))
+  return {
+    ...work,
+    collections,
+    outcomes: kept(work.outcomes),
+    mergedPullRequests: kept(work.mergedPullRequests),
+    reviewedMergedPullRequests: kept(work.reviewedMergedPullRequests),
+    closedUnmergedPullRequests: kept(work.closedUnmergedPullRequests),
+    closedIssues: kept(work.closedIssues),
+    candidates: work.candidates.filter(({ outcome }) => !ids.has(outcome.id)),
+    plan: {
+      ...work.plan,
+      detailEligibleIds: new Set([...work.plan.detailEligibleIds].filter((id) => !ids.has(id))),
+      hydratedIds: new Set([...work.plan.hydratedIds].filter((id) => !ids.has(id))),
+      reviewCounts: new Map([...work.plan.reviewCounts].filter(([id]) => !ids.has(id))),
+    },
+  }
 }
 
 function formalDecisionCount(reviews: ReadonlyArray<{ readonly state: string }>) {
