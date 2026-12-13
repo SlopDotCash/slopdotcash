@@ -739,26 +739,48 @@ function antIncludeSpecifiers(text: string): string[] {
     }
     i = Math.max(cursor, open + 1);
   }
+  const expandBounded = (
+    value: string,
+    pattern: RegExp,
+    resolve: (match: RegExpMatchArray) => string,
+  ): string | null => {
+    let result = "";
+    let last = 0;
+    for (const match of value.matchAll(pattern)) {
+      const index = match.index ?? 0;
+      const literal = value.slice(last, index);
+      const chunk = resolve(match);
+      if (result.length + literal.length + chunk.length > 8192) return null;
+      result += literal + chunk;
+      last = index + (match[0]?.length ?? 0);
+    }
+    const tail = value.slice(last);
+    if (result.length + tail.length > 8192) return null;
+    return result + tail;
+  };
   const expandEntities = (value: string): string => {
     let expanded = value;
     for (let round = 0; round < 10; round += 1) {
-      const next = expanded.replace(/&([A-Za-z_][\w.:-]*);/gu, (whole, entityName: string) =>
-        entities.get(entityName) ?? whole,
+      const next = expandBounded(expanded, /&([A-Za-z_][\w.:-]*);/gu, (match) =>
+        entities.get(match[1] ?? "") ?? match[0] ?? "",
       );
-      if (next === expanded || next.length > 8192) break;
+      if (next === null || next === expanded) break;
       expanded = next;
     }
     return expanded;
   };
   const expandProperties = (value: string, seen: ReadonlySet<string>): string => {
     if (value.length > 8192) return value;
-    return value.replace(/\$\{([^}]+)\}/gu, (whole, propertyName: string) => {
+    const expanded = expandBounded(value, /\$\{([^}]+)\}/gu, (match) => {
+      const whole = match[0] ?? "";
+      const propertyName = match[1] ?? "";
       if (propertyName === "basedir" || seen.has(propertyName)) return whole;
       const propertyValue = properties.get(propertyName);
       if (propertyValue === undefined) return whole;
       const decoded = decodeXmlAttribute(expandEntities(propertyValue));
       return expandProperties(decoded, new Set([...seen, propertyName]));
     });
+    return expanded ?? value;
   };
   for (const rawSpecifier of rawSpecifiers) {
     const decoded = decodeXmlAttribute(expandEntities(rawSpecifier));

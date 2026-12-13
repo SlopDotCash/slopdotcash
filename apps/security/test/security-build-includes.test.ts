@@ -198,4 +198,19 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       "tasks/extra.xml",
     ]);
   });
+  it("bounds Ant nested-entity expansion instead of allocating past the cap", () => {
+    const big = "a".repeat(5000);
+    const refs = "&big;".repeat(2000);
+    const build =
+      `<?xml version="1.0"?>` +
+      `<!DOCTYPE project [<!ENTITY big "${big}"><!ENTITY huge "${refs}">` +
+      `<!ENTITY root "tasks"><!ENTITY dir "&root;">]>` +
+      `<project><import file="&huge;/evil.xml"/><import file="&dir;/ok.xml"/></project>`;
+    const files = [
+      { path: "build.xml", bytes: bytes(build) },
+      { path: "tasks/ok.xml", bytes: bytes("<project/>") },
+      { path: "evil.xml", bytes: bytes("<project/>") },
+    ];
+    expect([...antIncludedPaths(files)]).toEqual(["tasks/ok.xml"]);
+  });
 });
