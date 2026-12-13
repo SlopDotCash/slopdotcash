@@ -1,0 +1,23 @@
+// spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"
+import { assert, it } from "@effect/vitest"
+import { restoreQueueReady } from "../src/qualification/recovery/productionRestore.vibe"
+
+const details = (settings: { max_concurrency?: number; batch_size?: number } | undefined) => ({
+  queue_id: "queue-id",
+  queue_name: "slop-vetting-backup",
+  settings: {},
+  consumers: [{ type: "worker", script_name: "slop-vetting-backup", ...(settings === undefined ? {} : { settings }) }],
+})
+
+it('the restore queue consumer runs one message at a time (spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence")', () => {
+  assert.deepStrictEqual(
+    [
+      details({ max_concurrency: 1, batch_size: 1 }),
+      details({ max_concurrency: 10, batch_size: 1 }),
+      details({ max_concurrency: 1, batch_size: 100 }),
+      details({}),
+      details(undefined),
+    ].map((queue) => restoreQueueReady(queue, "queue-id")),
+    [true, false, false, false, false],
+  )
+})

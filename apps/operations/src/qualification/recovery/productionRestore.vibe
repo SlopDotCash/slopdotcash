@@ -21,7 +21,7 @@ const decimalPattern = /^(0|[1-9][0-9]{0,6})$/u
 const maxPartBytes = 8 * 1024 * 1024
 
 schema Queue { queue_id: string; queue_name: string }
-schema Consumer { type: string; script_name?: string; script?: string }
+schema Consumer { type: string; script_name?: string; script?: string; settings?: { max_concurrency?: number; batch_size?: number } }
 schema QueueDetail { queue_id: string; queue_name: string; consumers: ReadonlyArray<Consumer>; settings: { delivery_paused?: boolean } }
 schema ListedObject { key: string; size: number }
 schema ActiveVersion { version_id: string; percentage: number }
@@ -66,6 +66,14 @@ effect function selection(day: string, page: number, ordinal: number) {
   return { completeSha256: complete.sha256, pageSha256: selected.sha256, copy }
 }
 
+export function restoreQueueReady(details: typeof QueueDetail.Type | undefined, id: string) {
+  const [consumer, ...others] = details?.consumers ?? []
+  const names = [consumer?.script_name, consumer?.script].filter((name) => name !== undefined)
+  return details?.queue_id === id && details.queue_name === worker && details.settings.delivery_paused !== true &&
+    consumer?.type === "worker" && others.length === 0 && names.length > 0 && names.every((name) => name === worker) &&
+    consumer.settings?.max_concurrency === 1 && consumer.settings?.batch_size === 1
+}
+
 effect function queueId() {
   const api = try ControlPlane
   const listed = try api.call("backup queue", "GET", `queues?name=${worker}`)
@@ -77,12 +85,7 @@ effect function queueId() {
   }
   const observed = try api.call("backup queue consumer", "GET", `queues/${id}`)
   const details = Schema.decodeUnknownEffect(QueueDetail)(observed) catch () => undefined
-  const [consumer, ...others] = details?.consumers ?? []
-  const names = [consumer?.script_name, consumer?.script].filter((name) => name !== undefined)
-  if (
-    details?.queue_id !== id || details.queue_name !== worker || details.settings.delivery_paused === true ||
-    consumer?.type !== "worker" || others.length > 0 || names.length === 0 || names.some((name) => name !== worker)
-  ) {
+  if (!restoreQueueReady(details, id)) {
     throw new ProductionRestoreRefused({ message: "Expected production backup consumer not available" })
   }
   return id
