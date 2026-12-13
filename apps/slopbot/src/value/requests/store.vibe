@@ -340,7 +340,7 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
     let page = first[kind]
     open[kind] = page.filter(free(kind))
     for (;;) {
-      const enough = kind === "unread" ? open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1).length : open[kind].length
+      const enough = kind === "unread" ? new Set(open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1).map((row) => pullKey(row.repository_id, row.pull_request_number)))).size : open[kind].length
         if (page.length < read || enough >= limit) break
       const at = try nowSeconds()
       if (at >= until) break
