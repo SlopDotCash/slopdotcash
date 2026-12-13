@@ -89,6 +89,7 @@ export const reporterCase: SecurityCase = {
   viewerRoles: ["reporter"],
   allowedActions: ["recognition"],
   nextStep: "Waiting for the project owner's response.",
+  reporter: undefined,
   analysis: undefined,
   triagers: undefined,
 };
