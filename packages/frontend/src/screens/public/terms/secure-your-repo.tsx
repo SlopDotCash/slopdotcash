@@ -3,6 +3,27 @@ import { buttonVariants, Input } from "@repo/ui";
 import { REPORT_DEPOSIT_USD_TEXT } from "../../../projections/reportDeposit.ts";
 import type { TermsPage } from "./terms.ts";
 
+function RepoBox() {
+  return (
+    <form
+      className="mt-3 flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const repo = new FormData(event.currentTarget).get("repo");
+        if (typeof repo === "string" && repo.trim() !== "") window.location.assign(`/projects/new?repo=${encodeURIComponent(repo.trim())}`);
+      }}
+    >
+      <label className="min-w-0 flex-1 basis-64 text-sm font-medium">
+        Your GitHub repo
+        <Input className="mt-1" type="text" name="repo" placeholder="owner/repository or GitHub link" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300} required />
+      </label>
+      <button className={buttonVariants({ variant: "primary" })} type="submit">
+        List your repo
+      </button>
+    </form>
+  );
+}
+
 export const secureYourRepo: TermsPage = {
   title: "Private security reporting for your repo",
   stamp: "Updated 13 December 2026.",
@@ -15,15 +36,7 @@ export const secureYourRepo: TermsPage = {
           reaches you. Free.
         </strong>
       </p>
-      <form className="mt-3 flex flex-wrap items-end gap-3" action="/projects/new" method="get">
-        <label className="min-w-0 flex-1 basis-64 text-sm font-medium">
-          Your GitHub repo
-          <Input className="mt-1" type="text" name="repo" placeholder="owner/repository or GitHub link" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300} required />
-        </label>
-        <button className={buttonVariants({ variant: "primary" })} type="submit">
-          List your repo
-        </button>
-      </form>
+      <RepoBox />
       <p className="mt-2 text-sm">Takes about two minutes. Sign in with GitHub on the next page.</p>
       <p className="mt-2 text-sm">
         More than 300 private reports have come in through Slop Cash. See a live example:{" "}
