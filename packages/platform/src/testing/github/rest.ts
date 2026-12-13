@@ -408,8 +408,8 @@ function history(repo: Repository, sha: string): Commit[] {
 }
 
 function page<T>(ctx: Context, values: ReadonlyArray<T>, render: (value: T) => unknown, wrap: (items: unknown[]) => unknown = (rendered) => rendered, limit = 100): Response {
-  const perPage = Math.min(limit, Math.max(1, Number(ctx.url.searchParams.get("per_page") ?? 30) || 30));
-  const number = Math.max(1, Number(ctx.url.searchParams.get("page") ?? 1) || 1);
+  const perPage = Math.min(limit, Math.max(1, Math.floor(Number(ctx.url.searchParams.get("per_page") ?? 30)) || 30));
+  const number = Math.max(1, Math.floor(Number(ctx.url.searchParams.get("page") ?? 1)) || 1);
   const last = Math.max(1, Math.ceil(values.length / perPage));
   const link = (target: number, rel: string) => {
     const url = new URL(`${ctx.authority}${ctx.url.pathname}${ctx.url.search}`);
@@ -1150,8 +1150,8 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const visible = advisoriesVisible(ctx, repo);
       const state = ctx.url.searchParams.get("state");
       const list = repo.advisories.filter((advisory) => visible(advisory) && (state === null || advisory.state === state)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      const perPage = Math.min(100, Math.max(1, Number(ctx.url.searchParams.get("per_page") ?? 30) || 30));
-      const after = Math.max(0, Number(ctx.url.searchParams.get("after") ?? 0) || 0);
+      const perPage = Math.min(100, Math.max(1, Math.floor(Number(ctx.url.searchParams.get("per_page") ?? 30)) || 30));
+      const after = Math.max(0, Math.floor(Number(ctx.url.searchParams.get("after") ?? 0)) || 0);
       const next = new URL(`${ctx.authority}${ctx.url.pathname}${ctx.url.search}`);
       next.searchParams.set("after", String(after + perPage));
       return reply(200, list.slice(after, after + perPage).map((advisory) => advisoryJson(ctx.authority, repo, advisory)), after + perPage < list.length ? { link: `<${next.href}>; rel="next"` } : {});
