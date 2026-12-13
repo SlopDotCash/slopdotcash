@@ -144,7 +144,62 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 
-  test("probes and reports only the bound address when an explicit non-wildcard host is requested, and rejects malformed IPv6 literals", async () => {
+  test("classifies numeric IPv4 spellings Node binds as loopback or wildcard by the address they bind", async () => {
+    const ws = makeWorkspace();
+    try {
+      const ctx = makeCtx(ws.rootDir);
+      for (const loopbackHost of ["127.000.0.1", "0177.0.0.1", "127.1", "2130706433", "0x7f000001"]) {
+        const result = await runDeviceWith(
+          {
+            flags: {
+              app: undefined,
+              host: loopbackHost,
+              port: "5173",
+              https: false,
+              ios: false,
+              android: false,
+              target: undefined,
+              "dry-run": true,
+            },
+          },
+          ctx,
+          makeOps(),
+        );
+        expect(result.ok).toBe(true);
+        expect(result.data).toMatchObject({
+          networkUrls: [],
+        });
+        expect(result.data).not.toHaveProperty("exposureWarning");
+      }
+      for (const wildcardHost of ["00.0.0.0", "0"]) {
+        const wildcard = await runDeviceWith(
+          {
+            flags: {
+              app: undefined,
+              host: wildcardHost,
+              port: "5173",
+              https: false,
+              ios: false,
+              android: false,
+              target: undefined,
+              "dry-run": true,
+            },
+          },
+          ctx,
+          makeOps(),
+        );
+        expect(wildcard.ok).toBe(true);
+        expect(wildcard.data).toMatchObject({
+          localUrl: "http://127.0.0.1:5173/",
+          networkUrls: ["http://192.168.1.42:5173/", "http://10.0.0.5:5173/"],
+        });
+      }
+    } finally {
+      ws.cleanup();
+    }
+  });
+
+test("probes and reports only the bound address when an explicit non-wildcard host is requested, and rejects malformed IPv6 literals", async () => {
     const ws = makeWorkspace();
     try {
       const ctx = makeCtx(ws.rootDir);
