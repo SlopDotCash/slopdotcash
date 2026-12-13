@@ -36,10 +36,10 @@ export function conditionalGitHub(fetch: typeof globalThis.fetch, lastModified: 
       const unchanged = sentTag === etag || (sentTag === null && sentDate === lastModified && (served.get(page) ?? content) === content);
       served.set(page, content);
       reads.push({ page, status: unchanged ? 304 : 200, validator });
-      if (unchanged) return new Response(null, { status: 304, headers: { etag, "last-modified": lastModified } });
       const headers = new Headers(answer.headers);
       headers.set("etag", etag);
       headers.set("last-modified", lastModified);
+      if (unchanged) return new Response(null, { status: 304, headers });
       return new Response(body, { status: 200, headers });
     },
   };
