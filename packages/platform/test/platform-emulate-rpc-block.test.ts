@@ -76,6 +76,9 @@ describe("GitHub fake GraphQL duplicate arguments", () => {
     const duplicated = await ask('query { user(login: "maintainer", login: "contributor") { login } }');
     expect(duplicated.errors?.[0]?.message).toContain('duplicate argument "login"');
     expect(duplicated.data).toBeUndefined();
+    const duplicatedField = await ask('query { user(login: "maintainer", filter: { state: "open", state: "closed" }) { login } }');
+    expect(duplicatedField.errors?.[0]?.message).toContain('duplicate input field "state"');
+    expect(duplicatedField.data).toBeUndefined();
     const single = await ask('query { user(login: "maintainer") { login } }');
     expect(single.errors).toBeUndefined();
     expect(single.data).toBeDefined();
