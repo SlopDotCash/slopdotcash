@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boatTypesToTry, parseBoatLimits } from "../boat.ts";
+import { addressOf, boatTypesToTry, parseBoatLimits } from "../boat.ts";
 
 /** `boat limits --json` on the $20/month plan, trimmed to the fields the parser reads and their neighbours. */
 const limits = {
@@ -36,5 +36,15 @@ describe("boat plan", () => {
     expect(boatTypesToTry("large", ["small"])).toEqual(["small"]);
     expect(boatTypesToTry("xlarge", ["default", "xlarge"])).toEqual(["xlarge", "default"]);
     expect(boatTypesToTry("large", [])).toEqual(["large", "default"]);
+  });
+});
+
+describe("boat address (run274)", () => {
+  it("reads a bracketed host and refuses a port no ssh can dial", () => {
+    expect(addressOf({ sshEndpoint: "[::1]:2222" })).toEqual({ host: "::1", port: 2222 });
+    expect(addressOf({ sshEndpoint: "[::1]" })).toEqual({ host: "::1", port: null });
+    expect(addressOf({ sshEndpoint: "box.example:22" })).toEqual({ host: "box.example", port: 22 });
+    expect(addressOf({ sshEndpoint: "box.example:99999", ip: "10.0.0.2" })).toEqual({ host: "10.0.0.2", port: null });
+    expect(addressOf({ sshEndpoint: "box.example:0" })).toBeNull();
   });
 });
