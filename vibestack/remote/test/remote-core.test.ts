@@ -236,6 +236,9 @@ describe("project", () => {
     expect(parseRemoteProject({ commands: { check: { ...limits.commands.check, stallMinute: 1 } } }, "x", "lenient")).toEqual({ commands: limits.commands });
     expect(() => parseRemoteProject({ commands: { check: { stallMinute: 1 } } }, "x", "strict")).toThrow(/unknown key "stallMinute"/);
     expect(() => parseRemoteProject({ commands: { check: { timeoutMinutes: 0 } } }, "x", "strict")).toThrow(/commands\.check\.timeoutMinutes/);
+    for (const field of ["setup", "provision", "start", "include", "outputs", "lazyOutputs", "setupInputs", "provisionInputs"] as const) {
+      expect(() => parseRemoteProject({ [field]: ["  "] }, "x", "strict"), field).toThrow(new RegExp(field));
+    }
   });
 
   it("derives per-command requirements, later layers winning", () => {
