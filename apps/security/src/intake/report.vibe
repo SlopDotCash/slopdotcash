@@ -50,7 +50,7 @@ function bounded(value: unknown, min: number, max: number) {
 function optionalText(item: Readonly<Record<string, unknown>>, key: string) {
   const value = item[key]
   if (value === undefined) return { kind: "absent" as const }
-  return typeof value === "string" && value.length <= 256 ? { kind: "text" as const, text: value } : { kind: "invalid" as const }
+  return typeof value === "string" && value.trim() !== "" && value.length <= 256 ? { kind: "text" as const, text: value } : { kind: "invalid" as const }
 }
 
 function vulnerability(entry: unknown): Vulnerability | undefined {
@@ -58,7 +58,7 @@ function vulnerability(entry: unknown): Vulnerability | undefined {
   const found = entry.package
   if (!isRecord(found) || typeof found.ecosystem !== "string" || !ecosystems.includes(found.ecosystem)) return undefined
   const name = found.name
-  if (name !== undefined && (typeof name !== "string" || name.length < 1 || name.length > 214)) return undefined
+  if (name !== undefined && (typeof name !== "string" || name.trim().length < 1 || name.length > 214)) return undefined
   const range = optionalText(entry, "vulnerableVersionRange")
   const patched = optionalText(entry, "patchedVersions")
   if (range.kind === "invalid" || patched.kind === "invalid") return undefined
