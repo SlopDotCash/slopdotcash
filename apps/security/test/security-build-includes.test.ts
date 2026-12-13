@@ -166,4 +166,47 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual(["gradle/repos.gradle.kts"]);
   });
+  it("still follows Gradle apply-from after ordinary and non-nesting Groovy block comments", () => {
+    const included = gradleIncludedPaths([
+      {
+        path: "build.gradle",
+        bytes: bytes(
+          [
+            "/* license header */",
+            "apply from: 'gradle/header.gradle'",
+            "/*note*/ apply from: 'gradle/note.gradle'",
+            "/* /* */ apply from: 'gradle/after-nested-lookalike.gradle'",
+            "/* apply from: 'gradle/blocked.gradle' */",
+          ].join("\n"),
+        ),
+      },
+      { path: "gradle/header.gradle", bytes: bytes("") },
+      { path: "gradle/note.gradle", bytes: bytes("") },
+      { path: "gradle/after-nested-lookalike.gradle", bytes: bytes("") },
+      { path: "gradle/blocked.gradle", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "gradle/after-nested-lookalike.gradle",
+      "gradle/header.gradle",
+      "gradle/note.gradle",
+    ]);
+  });
+  it("keeps Kotlin block comments nested in .gradle.kts files", () => {
+    const included = gradleIncludedPaths([
+      {
+        path: "build.gradle.kts",
+        bytes: bytes(
+          [
+            "/* outer /* inner */",
+            'apply(from = "gradle/hidden.gradle.kts")',
+            "*/",
+            'apply(from = "gradle/visible.gradle.kts")',
+          ].join("\n"),
+        ),
+      },
+      { path: "gradle/hidden.gradle.kts", bytes: bytes("") },
+      { path: "gradle/visible.gradle.kts", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["gradle/visible.gradle.kts"]);
+  });
 });

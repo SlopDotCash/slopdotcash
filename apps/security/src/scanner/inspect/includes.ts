@@ -628,7 +628,7 @@ type GradleToken =
   | { readonly kind: "string"; readonly value: string; readonly interpolated: boolean }
   | { readonly kind: "punct"; readonly value: string };
 
-function gradleTokens(text: string): GradleToken[] {
+function gradleTokens(text: string, nestedBlockComments: boolean): GradleToken[] {
   const tokens: GradleToken[] = [];
   let i = 0;
   while (i < text.length) {
@@ -643,12 +643,19 @@ function gradleTokens(text: string): GradleToken[] {
       continue;
     }
     if (c === "/" && text[i + 1] === "*") {
+      // Groovy block comments end at the first */; Kotlin (.kts) ones nest.
       let depth = 1;
       i += 2;
       while (i < text.length && depth > 0) {
-        if (text[i] === "/" && text[i + 1] === "*") depth += 1;
-        else if (text[i] === "*" && text[i + 1] === "/") depth -= 1;
-        i += depth > 0 && (text[i + 1] === "*" || text[i + 1] === "/") ? 2 : 1;
+        if (nestedBlockComments && text[i] === "/" && text[i + 1] === "*") {
+          depth += 1;
+          i += 2;
+        } else if (text[i] === "*" && text[i + 1] === "/") {
+          depth -= 1;
+          i += 2;
+        } else {
+          i += 1;
+        }
       }
       continue;
     }
@@ -686,8 +693,8 @@ function gradleTokens(text: string): GradleToken[] {
   return tokens;
 }
 
-function gradleApplySpecifiers(text: string): string[] {
-  const tokens = gradleTokens(text);
+function gradleApplySpecifiers(text: string, nestedBlockComments: boolean): string[] {
+  const tokens = gradleTokens(text, nestedBlockComments);
   const specifiers: string[] = [];
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
@@ -718,7 +725,7 @@ export function gradleIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readon
     if (!file) continue;
     const text = decodeText(file.bytes);
     if (text === null) continue;
-    for (const specifier of gradleApplySpecifiers(text)) {
+    for (const specifier of gradleApplySpecifiers(text, /\.kts$/iu.test(path))) {
       const resolved = resolveBuildInclude(path, specifier);
       if (resolved === null || !byPath.has(resolved)) continue;
       included.add(resolved);
