@@ -1,8 +1,9 @@
 // spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/security/bounty.md, "One root cause holds at most one proposal or award obligation"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { D1, RowMismatch, type Statement, first, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { Restrictions } from "@repo/ports/backend"
+import type { ProgramFundsRead } from "@repo/ports/security"
 import type { Bounty, FundsSnapshot, Hold, RouteObservation } from "../../gen/security__bounty.ts"
 import { clearanceFor, confirmedEligible, fundsFresh, initial as noBounty, noFunds } from "../../gen/security__bounty.effect.vibe"
 import type { PrivateCase, ProjectClearance } from "../../gen/security__cases.ts"
@@ -28,6 +29,9 @@ interface Funds {
 }
 
 const unfunded: Funds = { snapshot: noFunds, reserved: zero, guards: [] }
+const positiveBaseUnits = /^[1-9][0-9]{0,38}$/u
+const nonNegativeBaseUnits = /^(?:0|[1-9][0-9]{0,38})$/u
+const maxTimestampMs = 253_402_300_799_999
 
 const vaultChanged: Refusal = { status: 409, error: "insufficient_funds", message: "The award can no longer be reserved. Check the available funds and the recipient’s participation status." }
 const directChanged: Refusal = { status: 409, error: "award_changed", message: "The award can no longer be approved. Reload the case." }
@@ -39,7 +43,8 @@ export function heldElsewhere(projectId: string, caseId: string, rootCauseKey: s
 }
 
 function earlierQualifying(projectId: string, caseId: string, rootCauseKey: string, receivedAt: string): Statement {
-  return sql`SELECT 1 FROM security_cases earlier WHERE earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND (earlier.receipt_state = 'confirmed' OR (earlier.receipt_state = 'disputed' AND earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND (json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (earlier.received_at < ${receivedAt} OR (earlier.received_at = ${receivedAt} AND earlier.id < ${caseId})) AND json_extract((SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1), '$.inScope') = 1`
+  const earlierAt = sql`COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at), earlier.received_at)`
+  return sql`SELECT 1 FROM security_cases earlier WHERE earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (${earlierAt} < ${receivedAt} OR (${earlierAt} = ${receivedAt} AND earlier.id < ${caseId})) AND json_extract((SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1), '$.inScope') = 1`
 }
 
 effect function recordOf(caseId: string) {
@@ -49,13 +54,18 @@ effect function recordOf(caseId: string) {
   }
 }
 
+function receivedEarlier(other: CaseRecord, self: CaseRecord): boolean {
+  const otherMs = other.model.terms.receivedAt
+  const selfMs = self.model.terms.receivedAt
+  return otherMs < selfMs || (otherMs === selfMs && other.row.id < self.row.id)
+}
+
 effect function competitorOf(record: CaseRecord, rootCauseKey: string) {
   const { row } = record
-  const receivedAt = row.received_at ?? ""
-  const candidates = try rows(Candidate, sql`SELECT earlier.id FROM security_cases earlier WHERE earlier.project_id = ${row.project_id} AND earlier.id <> ${row.id} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND (earlier.received_at < ${receivedAt} OR (earlier.received_at = ${receivedAt} AND earlier.id < ${row.id})) ORDER BY earlier.received_at, earlier.id LIMIT 20`)
+  const candidates = try rows(Candidate, sql`SELECT earlier.id FROM security_cases earlier WHERE earlier.project_id = ${row.project_id} AND earlier.id <> ${row.id} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) ORDER BY COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at), earlier.received_at), earlier.id`)
   for (const candidate of candidates) {
     const other = try recordOf(candidate.id)
-    if (other !== undefined && confirmedEligible(other.model)) return other
+    if (other !== undefined && receivedEarlier(other, record) && confirmedEligible(other.model)) return other
   }
   return undefined
 }
@@ -68,20 +78,42 @@ function every(guards: ReadonlyArray<Statement>): Statement {
   return guards.reduce((all, guard) => sql`${all} AND ${guard}`, sql`1`)
 }
 
-effect function fundsOf(projectId: string, award: unknown, asset: string) {
-  const program = (try programOf(projectId)).terms
-  if (member(member(program, "funding"), "state") !== "verified-available" && member(program, "fundingPolicy") !== "after-approval") return unfunded
-  const { funds, guards } = try programFundsOf(projectId, programTermsOf(program))
-  if (funds === undefined) return unfunded
-  const snapshot: FundsSnapshot = { finalized: true, observedAt: millisOf(funds.snapshotAt), asset: fundsCompatible(award, funds) ? asset : `vault:${funds.deploymentNetwork}:${funds.assetAddress}`, free: limbsOf(funds.freeMinor) }
-  return { snapshot, reserved: limbsOf(reservedMinor(funds)), guards } satisfies Funds
+function validObservedAt(observedAt: number, clockMs: number): boolean {
+  return Number.isSafeInteger(observedAt) && observedAt > 0 && observedAt <= clockMs && observedAt <= maxTimestampMs
 }
 
-effect function routeOf(identity: AssetIdentity | undefined, asset: string) {
+function exceedsDecimal(left: string, right: string): boolean {
+  return left.length !== right.length ? left.length > right.length : left > right
+}
+
+effect function readFunds(projectId: string) {
+  const program = (try programOf(projectId)).terms
+  if (member(member(program, "funding"), "state") !== "verified-available" && member(program, "fundingPolicy") !== "after-approval") return undefined
+  return try programFundsOf(projectId, programTermsOf(program))
+}
+
+function fundsOf(read: ProgramFundsRead | undefined, award: unknown, asset: string, clockMs: number): Funds {
+  const funds = read?.funds
+  if (funds === undefined) return unfunded
+  const observedAt = millisOf(funds.snapshotAt)
+  if (!validObservedAt(observedAt, clockMs)) return unfunded
+  if (!nonNegativeBaseUnits.test(funds.freeMinor) || !nonNegativeBaseUnits.test(funds.availableMinor)) return unfunded
+  if (exceedsDecimal(funds.availableMinor, funds.freeMinor)) return unfunded
+  const snapshot: FundsSnapshot = { finalized: true, observedAt, asset: fundsCompatible(award, funds) ? asset : `vault:${funds.deploymentNetwork}:${funds.assetAddress}`, free: limbsOf(funds.freeMinor) }
+  return { snapshot, reserved: limbsOf(reservedMinor(funds)), guards: read?.guards ?? [] }
+}
+
+effect function readRoute(identity: AssetIdentity | undefined) {
+  if (identity === undefined) return undefined
+  return try directRouteOf({ network: networkOf(identity.chain), address: identity.address })
+}
+
+function routeOf(route: { readonly qualified: boolean; readonly observedAt: string } | undefined, asset: string, clockMs: number): RouteObservation {
   const none: RouteObservation = { asset: "", qualified: false, observedAt: 0 }
-  if (identity === undefined) return none
-  const route = try directRouteOf({ network: networkOf(identity.chain), address: identity.address })
-  return route === undefined ? none : { asset, qualified: route.qualified, observedAt: millisOf(route.observedAt) } satisfies RouteObservation
+  if (route === undefined) return none
+  const observedAt = millisOf(route.observedAt)
+  if (!validObservedAt(observedAt, clockMs)) return none
+  return { asset, qualified: route.qualified, observedAt }
 }
 
 function projected(self: PrivateCase, selfId: string, competitor: CaseRecord | undefined, held: boolean, funds: Funds, route: RouteObservation, clockMs: number) {
@@ -111,8 +143,9 @@ effect function unclearedRefusal(clearance: ProjectClearance, bounty: Bounty, se
 
 export effect function commitment(request: AwardRequest) {
   const record = try recordOf(request.caseId)
-  if (record === undefined) throw refused(actionRows.notFoundCaseNotFound)
+  if (record === undefined || record.row.project_id !== request.projectId) throw refused(actionRows.notFoundCaseNotFound)
   if (request.rootCauseKey === "") throw refused(actionRows.invalidRequestRecordTheRootCause)
+  if (!positiveBaseUnits.test(request.grossMinor)) throw refused(actionRows.invalidRequestInvalidGrossMinor)
   const { projectId, caseId, rootCauseKey } = request
   const self: PrivateCase = { ...record.model, revision: request.modelRevision, rootCause: 1 }
   const asset = self.terms.asset
@@ -120,16 +153,22 @@ export effect function commitment(request: AwardRequest) {
   const full = self.terms.split === "FullAward"
   const competitor = try competitorOf(record, rootCauseKey)
   const held = (try first(Found, sql`${heldElsewhere(projectId, caseId, rootCauseKey)} LIMIT 1`)) !== undefined
-  const funds = full ? unfunded : try fundsOf(projectId, request.terms, asset)
-  const route = full ? { asset: "", qualified: false, observedAt: 0 } satisfies RouteObservation : try routeOf(identity, asset)
-  const { bounty, index } = projected(self, caseId, competitor, held, funds, route, try Clock.currentTimeMillis)
+  const rawFunds = full ? undefined : try readFunds(projectId)
+  const rawRoute = full ? undefined : try readRoute(identity)
+  const clockMs = try Clock.currentTimeMillis
+  const funds = full ? unfunded : fundsOf(rawFunds, request.terms, asset, clockMs)
+  const route = full ? { asset: "", qualified: false, observedAt: 0 } satisfies RouteObservation : routeOf(rawRoute, asset, clockMs)
+  const { bounty, index } = projected(self, caseId, competitor, held, funds, route, clockMs)
   const clearance = clearanceFor(bounty, index, limbsOf(request.grossMinor))
   try unclearedRefusal(clearance, bounty, self)
   const pin = try pinOf(projectId)
   const restrictions = try Restrictions
   const reporterFree = try restrictions.unbanned(request.reporterGithubId)
   const actorFree = try restrictions.unbanned(request.actorGithubId)
-  const receivedAt = record.row.received_at ?? ""
+  const selfReceivedMs = self.terms.receivedAt
+  const receivedAt = Number.isSafeInteger(selfReceivedMs) && selfReceivedMs > 0 && selfReceivedMs <= maxTimestampMs
+    ? try isoAt(selfReceivedMs)
+    : record.row.received_at ?? ""
   const shared = sql`EXISTS (SELECT 1 FROM projects WHERE id = ${projectId} AND revision = ${pin.revision} AND manifest_sha256 = ${pin.manifest_sha256}) AND (SELECT COUNT(*) FROM project_enforcements) = ${pin.enforcements} AND NOT EXISTS (${heldElsewhere(projectId, caseId, rootCauseKey)}) AND NOT EXISTS (${earlierQualifying(projectId, caseId, rootCauseKey, receivedAt)}) AND ${reporterFree} AND ${actorFree}`
   if (request.proposal || full) return { clearance, before: [], require: shared, unmet: directChanged } satisfies AwardCommitment
   const guards = sql`(SELECT revision FROM security_cases WHERE id = ${caseId}) = ${request.caseRevision} AND ${shared}`

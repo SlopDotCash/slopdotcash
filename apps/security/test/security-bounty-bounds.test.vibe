@@ -1,0 +1,719 @@
+// spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/security/bounty.md, "One root cause holds at most one proposal or award obligation"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, RowMismatch, d1, sql } from "@repo/platform/d1"
+import { Refused } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { Restrictions } from "@repo/ports/backend"
+import { ApprovedAwards, SecurityProgramFunds } from "@repo/ports/security"
+import { type DirectRoute, DirectRoutes } from "@repo/ports/settlement"
+import { approvedAward, approvedAwardsLive } from "../src/bounty/port.vibe"
+import { commitment } from "../src/bounty/store.vibe"
+import type { AwardRequest } from "../src/cases/clearance.vibe"
+import type { ProgramFundsView } from "../src/program/manifest.ts"
+import type { FrozenTerms } from "../src/receipt/program.vibe"
+
+const adminId = "18633264"
+const maintainerId = "701001"
+const reporterA = "801001"
+const reporterB = "801002"
+const shaA = "a".repeat(64)
+const shaB = "b".repeat(64)
+const usdcBase = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const solanaUsdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+
+const standardFrozen: FrozenTerms = {
+  grossMinor: "1000000",
+  researcherMinor: "750000",
+  slopMinor: "250000",
+  currency: "USDC",
+  decimals: 6,
+  network: "base",
+  capacityAwards: 5,
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+}
+
+const discretionaryFrozen: FrozenTerms = {
+  ...standardFrozen,
+  fundingPolicy: "prefunded",
+}
+
+const onTopFrozen: FrozenTerms = {
+  grossMinor: "1000000",
+  researcherMinor: "1000000",
+  slopMinor: "150000",
+  split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
+  currency: "USDC",
+  decimals: 6,
+  network: "base",
+  capacityAwards: 5,
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+}
+
+const fullFrozen: FrozenTerms = {
+  grossMinor: "500001",
+  researcherMinor: "500001",
+  slopMinor: "0",
+  split: { researcherBasisPoints: 10000, slopBasisPoints: 0 },
+  currency: "USDC",
+  decimals: 6,
+  network: "base",
+  capacityAwards: null,
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+}
+
+const solanaStandardFrozen: FrozenTerms = {
+  grossMinor: "1000000",
+  researcherMinor: "750000",
+  slopMinor: "250000",
+  currency: "USDC",
+  decimals: 6,
+  network: "solana",
+  capacityAwards: 5,
+  eligibility: "in-scope-security",
+  fundingPolicy: "prefunded",
+}
+
+function projectManifest(projectId: string, split?: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }, fundingPolicy = "after-approval", grossMinor = "1000000") {
+  return JSON.stringify({
+    id: projectId,
+    status: "active",
+    repositories: [{ id: `owner/${projectId}` }],
+    securityBounty: {
+      status: "open",
+      eligibility: "in-scope-security",
+      fundingPolicy,
+      amount: { grossMinor, currency: "USDC", decimals: 6, network: "base" },
+      ...split === undefined ? {} : { split },
+      capacity: { awards: 5, closesAt: null, exhaustionRule: "close" },
+      approvers: { technical: [{ githubId: maintainerId, githubLogin: "maintainer" }], financial: [{ githubId: maintainerId, githubLogin: "maintainer" }], dispute: [] },
+      intake: { kind: "github-private-vulnerability-reporting", repository: `owner/${projectId}` },
+    },
+  })
+}
+
+function ghsaOf(index: number) {
+  const digits = "23456789cfghjmpqrvwx"
+  const block = (seed: number) => Array.from({ length: 4 }, (_, pos) => digits[Math.floor(seed / 20 ** pos) % 20]).join("")
+  return `GHSA-${block(index + 1)}-${block(index + 401)}-${block(index + 901)}`
+}
+
+interface SeedCase {
+  readonly id: string
+  readonly projectId: string
+  readonly ghsa: string
+  readonly reporterId?: string
+  readonly receivedAt: string
+  readonly verifiedAt?: string
+  readonly policyRevision?: number | null
+  readonly terms?: unknown
+  readonly receiptState?: string
+  readonly awardState?: string
+  readonly paymentState?: string
+  readonly severity?: string | null
+  readonly loss?: string | null
+  readonly rootCauseKey?: string | null
+  readonly inScope?: boolean
+  readonly relatedParty?: string
+  readonly relatedReview?: string
+  readonly awardGrossMinor?: string | null
+  readonly awardGrossBase?: string | null
+  readonly revision?: number
+  readonly approvalAt?: string
+  readonly approvalRevision?: number
+}
+
+effect function insertProject(projectId: string, createdAt = "2026-12-01T00:00:00.000Z", split?: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }, fundingPolicy = "after-approval", grossMinor = "1000000") {
+  const db = try D1
+  const manifest = projectManifest(projectId, split, fundingPolicy, grossMinor)
+  try db.batch([
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at)
+      VALUES (${projectId}, 1, ${manifest}, ${shaA}, 'seed', ${adminId}, 'admin', ${createdAt})`,
+    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at)
+      VALUES (${projectId}, 'active', 1, ${manifest}, ${shaA}, ${createdAt}, ${createdAt})`,
+  ])
+}
+
+effect function insertCase(seed: SeedCase) {
+  const db = try D1
+  const reporter = seed.reporterId ?? reporterA
+  const verifiedAt = seed.verifiedAt ?? seed.receivedAt
+  const policyRevision = seed.policyRevision === undefined ? 1 : seed.policyRevision
+  const termsText = seed.terms === null ? null : JSON.stringify(seed.terms ?? standardFrozen)
+  const receiptState = seed.receiptState ?? "confirmed"
+  const awardState = seed.awardState ?? "pending"
+  const paymentState = seed.paymentState ?? "not-applicable"
+  const severity = seed.severity === undefined ? "critical" : seed.severity
+  const loss = seed.loss === undefined ? "verified-potential" : seed.loss
+  const rootCauseKey = seed.rootCauseKey === undefined ? "rc-default" : seed.rootCauseKey
+  const relatedParty = seed.relatedParty ?? "unrelated"
+  const relatedReview = seed.relatedReview ?? "not-applicable"
+  const revision = seed.revision ?? 2
+  const inScope = seed.inScope ?? true
+  try db.run(sql`INSERT INTO security_cases (
+    id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login,
+    submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms,
+    evidence_digest, receipt_state, remediation_state, award_state, payment_state, disclosure_state,
+    recognition, severity, loss_finding, root_cause_key, technical_decider_github_id,
+    appeal_state, related_party, related_party_review, received_at_source,
+    award_gross_minor, award_gross_base, revision, created_at, updated_at
+  ) VALUES (
+    ${seed.id}, ${seed.projectId}, ${`owner/${seed.projectId}`}, ${seed.ghsa}, ${reporter}, ${`user-${reporter}`},
+    'verified', ${seed.receivedAt}, ${verifiedAt}, ${maintainerId}, ${policyRevision}, ${termsText},
+    ${shaB}, ${receiptState}, 'not-started', ${awardState}, ${paymentState}, 'embargoed',
+    'private', ${severity}, ${loss}, ${rootCauseKey}, ${maintainerId},
+    'none', ${relatedParty}, ${relatedReview}, 'slop-received',
+    ${seed.awardGrossMinor ?? null}, ${seed.awardGrossBase ?? null}, ${revision}, ${verifiedAt}, ${verifiedAt}
+  )`)
+  const detail = JSON.stringify({
+    outcome: receiptState === "confirmed" ? "confirmed" : "rejected",
+    severity: severity ?? "critical",
+    loss: loss ?? "verified-potential",
+    inScope,
+    relatedParty: relatedParty === "related",
+  })
+  try db.run(sql`INSERT INTO security_case_events (
+    case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at
+  ) VALUES (
+    ${seed.id}, 2, 'decide', ${maintainerId}, 'security-maintainer', ${`idem-decide-${seed.id}`.padEnd(20, "0")},
+    'Verified reproduction', NULL, ${detail}, ${verifiedAt}
+  )`)
+  if (seed.approvalAt !== undefined) {
+    const approvalRev = seed.approvalRevision ?? 3
+    try db.run(sql`INSERT INTO security_case_events (
+      case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at
+    ) VALUES (
+      ${seed.id}, ${approvalRev}, 'award', ${maintainerId}, 'security-maintainer', ${`idem-award-${seed.id}`.padEnd(20, "0")},
+      'Approved award', NULL, '{"decision":"amount"}', ${seed.approvalAt}
+    )`)
+  }
+}
+
+const restrictionsOk = Layer.succeed(Restrictions, {
+  account: () => succeed({ banned: false }),
+  project: () => succeed({ restricted: false }),
+  fence: () => succeed(sql`SELECT 1`),
+  unbanned: () => succeed(sql`1`),
+} satisfies Restrictions.Shape)
+
+function bountyEnv(
+  db: ReturnType<typeof openMemoryD1>["database"],
+  clockMs: number,
+  fundsView: ProgramFundsView | undefined,
+  directRoute: DirectRoute | undefined,
+) {
+  const clock = settableClock(clockMs)
+  return Layer.mergeAll(
+    d1(db),
+    webCrypto,
+    clock.layer,
+    restrictionsOk,
+    Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: adminId, PROJECT_MODERATOR_GITHUB_IDS: adminId })),
+    Layer.succeed(SecurityProgramFunds, { read: () => succeed({ funds: fundsView, guards: [] }) }),
+    Layer.succeed(DirectRoutes, { route: () => succeed(directRoute) }),
+  )
+}
+
+function requestFor(caseId: string, projectId: string, rootCauseKey: string, overrides: Partial<AwardRequest> = {}): AwardRequest {
+  return {
+    caseId,
+    projectId,
+    caseRevision: 2,
+    modelRevision: 2,
+    rootCauseKey,
+    policyRevision: 1,
+    terms: standardFrozen,
+    grossMinor: "1000000",
+    reporterGithubId: reporterB,
+    actorGithubId: maintainerId,
+    proposal: false,
+    at: "2026-12-13T12:10:00.000Z",
+    ...overrides,
+  }
+}
+
+effect function refusalCode<A, R>(program: A!unknown!R) {
+  const outcome = try exit(program)
+  if (Exit.isSuccess(outcome)) return "accepted"
+  const err = Cause.squash(outcome.cause)
+  if (err instanceof Refused) return `${err.status}:${err.code}`
+  if (err instanceof RowMismatch) return "RowMismatch"
+  return String(err)
+}
+
+effect function rowMismatchOr<A, R>(program: A!unknown!R) {
+  const outcome = try exit(program)
+  if (Exit.isSuccess(outcome)) return { tag: "ok" as const, value: outcome.value }
+  const err = Cause.squash(outcome.cause)
+  return { tag: err instanceof RowMismatch ? "RowMismatch" as const : "other" as const, detail: String(err) }
+}
+
+it.effect('Chronological UTC received_at ordering and unbounded candidate scanning refuse later awards past second-precision, timezone-offset, and >20 earlier ineligible confirmed reports (spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const nowMs = Date.UTC(2026, 11, 13, 12, 15, 0)
+  const route: DirectRoute = { qualified: true, observedAt: "2026-12-13T12:10:00.000Z" }
+  try ensuring(
+    effect {
+      provide bountyEnv(memory.database, nowMs, undefined, route) {
+        try insertProject("proj-order")
+
+        try insertCase({
+          id: "sc_order_secprec_earlier",
+          projectId: "proj-order",
+          ghsa: ghsaOf(1),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T12:00:00Z",
+          verifiedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-second-precision",
+        })
+        try insertCase({
+          id: "sc_order_secprec_later00",
+          projectId: "proj-order",
+          ghsa: ghsaOf(2),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:00:00.500Z",
+          rootCauseKey: "rc-second-precision",
+        })
+        const afterSecondPrecision = try refusalCode(commitment(requestFor("sc_order_secprec_later00", "proj-order", "rc-second-precision")))
+
+        try insertCase({
+          id: "sc_order_tzoffset_early0",
+          projectId: "proj-order",
+          ghsa: ghsaOf(3),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T13:30:00.000+02:00",
+          verifiedAt: "2026-12-13T11:30:00.000Z",
+          rootCauseKey: "rc-timezone-offset",
+        })
+        try insertCase({
+          id: "sc_order_tzoffset_later0",
+          projectId: "proj-order",
+          ghsa: ghsaOf(4),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-timezone-offset",
+        })
+        const afterTimezoneOffset = try refusalCode(commitment(requestFor("sc_order_tzoffset_later0", "proj-order", "rc-timezone-offset")))
+
+        for (let i = 0; i < 21; i += 1) {
+          const ts = new Date(Date.UTC(2026, 11, 13, 10, 0, i)).toISOString()
+          try insertCase({
+            id: `sc_order_noise_${String(i).padStart(4, "0")}`,
+            projectId: "proj-order",
+            ghsa: ghsaOf(10 + i),
+            reporterId: reporterA,
+            receivedAt: ts,
+            rootCauseKey: "rc-beyond-twenty",
+            inScope: false,
+          })
+        }
+        try insertCase({
+          id: "sc_order_qual_0021",
+          projectId: "proj-order",
+          ghsa: ghsaOf(40),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T10:30:00.000Z",
+          rootCauseKey: "rc-beyond-twenty",
+          inScope: true,
+        })
+        try insertCase({
+          id: "sc_order_late_0022",
+          projectId: "proj-order",
+          ghsa: ghsaOf(41),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T11:00:00.000Z",
+          rootCauseKey: "rc-beyond-twenty",
+          inScope: true,
+        })
+        const afterTwentyOneIneligible = try refusalCode(commitment(requestFor("sc_order_late_0022", "proj-order", "rc-beyond-twenty")))
+        const earlierQualifyingWins = try refusalCode(commitment(requestFor("sc_order_qual_0021", "proj-order", "rc-beyond-twenty", { reporterGithubId: reporterA })))
+
+        assert.deepStrictEqual({
+          afterSecondPrecision,
+          afterTimezoneOffset,
+          afterTwentyOneIneligible,
+          earlierQualifyingWins,
+        }, {
+          afterSecondPrecision: "409:earlier_qualifying_report",
+          afterTimezoneOffset: "409:earlier_qualifying_report",
+          afterTwentyOneIneligible: "409:earlier_qualifying_report",
+          earlierQualifyingWins: "accepted",
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('Route and vault observation bounds, grossMinor validation, and cross-project case isolation fail closed in commitment (spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const nowMs = Date.UTC(2026, 11, 13, 12, 0, 0)
+  const validSnapshotAt = "2026-12-13T11:55:00.000Z"
+  const validFunds: ProgramFundsView = {
+    currency: "USDC",
+    decimals: 6,
+    network: "base",
+    freeMinor: "1500000",
+    availableMinor: "1500000",
+    snapshotAt: validSnapshotAt,
+    assetAddress: usdcBase,
+    deploymentNetwork: "base-mainnet",
+  }
+  try ensuring(
+    effect {
+      provide bountyEnv(memory.database, nowMs, undefined, undefined) {
+        try insertProject("proj-alpha")
+        try insertProject("proj-beta")
+        try insertCase({
+          id: "sc_bounds_case_alpha01",
+          projectId: "proj-alpha",
+          ghsa: ghsaOf(50),
+          receivedAt: "2026-12-13T11:00:00.000Z",
+          rootCauseKey: "rc-bounds-alpha",
+        })
+      }
+
+      effect function checkCommitment(
+        req: AwardRequest,
+        fundsView: ProgramFundsView | undefined,
+        directRoute: DirectRoute | undefined,
+      ) {
+        provide bountyEnv(memory.database, nowMs, fundsView, directRoute) {
+          return try refusalCode(commitment(req))
+        }
+      }
+
+      const futureRoute = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), undefined, { qualified: true, observedAt: "2026-12-13T12:05:00.000Z" })
+      const invalidRoute = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), undefined, { qualified: true, observedAt: "not-a-timestamp" })
+      const zeroEpochRoute = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), undefined, { qualified: true, observedAt: "1970-01-01T00:00:00.000Z" })
+      const invertedFunds = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), { ...validFunds, freeMinor: "500000", availableMinor: "1500000" }, undefined)
+      const malformedFunds = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), { ...validFunds, freeMinor: "not-digits", availableMinor: "1500000" }, undefined)
+      const nonDigitGross = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha", { grossMinor: "not-digits" }), validFunds, undefined)
+      const zeroGross = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha", { grossMinor: "0" }), validFunds, undefined)
+      const wrongProject = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-beta", "rc-bounds-alpha"), validFunds, undefined)
+      const validVault = try checkCommitment(requestFor("sc_bounds_case_alpha01", "proj-alpha", "rc-bounds-alpha"), validFunds, undefined)
+
+      assert.deepStrictEqual({
+        futureRoute,
+        invalidRoute,
+        zeroEpochRoute,
+        invertedFunds,
+        malformedFunds,
+        nonDigitGross,
+        zeroGross,
+        wrongProject,
+        validVault,
+      }, {
+        futureRoute: "409:funds_unavailable",
+        invalidRoute: "409:funds_unavailable",
+        zeroEpochRoute: "409:funds_unavailable",
+        invertedFunds: "409:funds_unavailable",
+        malformedFunds: "409:funds_unavailable",
+        nonDigitGross: "400:invalid_request",
+        zeroGross: "400:invalid_request",
+        wrongProject: "404:not_found",
+        validVault: "accepted",
+      })
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('approvedAward enforces split-to-rail hold invariants, case finding and related-party approval gates, and canonical UTC approvedAt timestamps (spec/security/bounty.md, "One root cause holds at most one proposal or award obligation"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), Layer.provide(approvedAwardsLive, d1(memory.database))) {
+        const db = try D1
+        try insertProject("proj-port")
+        try insertProject("slopdotcash", "2026-12-01T00:00:00.000Z", { researcherBasisPoints: 10000, slopBasisPoints: 0 }, "after-approval", "500001")
+
+        try insertCase({
+          id: "sc_port_valid_ontop01",
+          projectId: "proj-port",
+          ghsa: ghsaOf(60),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: onTopFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-valid-ontop",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T14:00:00+02:00",
+        })
+        try db.run(sql`INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at)
+          VALUES ('sc_port_valid_ontop01', 'proj-port', 'rc-valid-ontop', 1, '1000000', 'USDC', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_port_full_with_dir",
+          projectId: "slopdotcash",
+          ghsa: ghsaOf(61),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: fullFrozen,
+          awardState: "approved",
+          paymentState: "rail-unavailable",
+          rootCauseKey: "rc-full-direct",
+          awardGrossMinor: "500001",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_port_full_with_dir', 'slopdotcash', 'rc-full-direct', ${JSON.stringify(fullFrozen)}, '500001', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_port_ontop_direct0",
+          projectId: "proj-port",
+          ghsa: ghsaOf(62),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: onTopFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-ontop-direct",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_port_ontop_direct0', 'proj-port', 'rc-ontop-direct', ${JSON.stringify(onTopFrozen)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_port_std_no_hold00",
+          projectId: "proj-port",
+          ghsa: ghsaOf(63),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: standardFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-std-no-hold",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+
+        try insertCase({
+          id: "sc_port_rejected_rcpt",
+          projectId: "proj-port",
+          ghsa: ghsaOf(64),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: standardFrozen,
+          receiptState: "rejected",
+          awardState: "approved",
+          rootCauseKey: "rc-rejected-case",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_port_rejected_rcpt', 'proj-port', 'rc-rejected-case', ${JSON.stringify(standardFrozen)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_port_rel_unapprovd",
+          projectId: "proj-port",
+          ghsa: ghsaOf(65),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: standardFrozen,
+          awardState: "approved",
+          relatedParty: "related",
+          relatedReview: "pending",
+          rootCauseKey: "rc-related-pending",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_port_rel_unapprovd', 'proj-port', 'rc-related-pending', ${JSON.stringify(standardFrozen)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_port_full_noroot00",
+          projectId: "slopdotcash",
+          ghsa: ghsaOf(66),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: fullFrozen,
+          awardState: "approved",
+          paymentState: "rail-unavailable",
+          rootCauseKey: null,
+          awardGrossMinor: "500001",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+
+        const validOnTop = try (try ApprovedAwards).forCase("sc_port_valid_ontop01")
+        const fullWithDirect = try rowMismatchOr(approvedAward("sc_port_full_with_dir"))
+        const onTopWithDirect = try rowMismatchOr(approvedAward("sc_port_ontop_direct0"))
+        const stdWithoutHold = try rowMismatchOr(approvedAward("sc_port_std_no_hold00"))
+        const rejectedReceipt = try rowMismatchOr(approvedAward("sc_port_rejected_rcpt"))
+        const unapprovedRelated = try rowMismatchOr(approvedAward("sc_port_rel_unapprovd"))
+        const missingRootCause = try rowMismatchOr(approvedAward("sc_port_full_noroot00"))
+
+        assert.deepStrictEqual({
+          validOnTop: validOnTop === undefined ? undefined : { split: validOnTop.split, direct: validOnTop.direct, approvedAt: validOnTop.approvedAt },
+          fullWithDirect: fullWithDirect.tag,
+          onTopWithDirect: onTopWithDirect.tag,
+          stdWithoutHold: stdWithoutHold.tag,
+          rejectedReceipt: rejectedReceipt.tag,
+          unapprovedRelated: unapprovedRelated.tag,
+          missingRootCause: missingRootCause.tag,
+        }, {
+          validOnTop: { split: "FeeOnTop", direct: false, approvedAt: "2026-12-13T12:00:00.000Z" },
+          fullWithDirect: "RowMismatch",
+          onTopWithDirect: "RowMismatch",
+          stdWithoutHold: "RowMismatch",
+          rejectedReceipt: "RowMismatch",
+          unapprovedRelated: "RowMismatch",
+          missingRootCause: "RowMismatch",
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('approvedAward rejects corrupted split basis points, indivisible or overflowing base units, fixed-offer mismatches, and cross-table tampering with RowMismatch (spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide d1(memory.database) {
+        const db = try D1
+        try insertProject("proj-tamper")
+        try insertProject("proj-other")
+
+        const badSplitTerms = { ...discretionaryFrozen, split: { researcherBasisPoints: 5000, slopBasisPoints: 5000 } }
+        try insertCase({
+          id: "sc_tamper_bad_split00",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(70),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: badSplitTerms,
+          awardState: "approved",
+          rootCauseKey: "rc-bad-split",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_bad_split00', 'proj-tamper', 'rc-bad-split', ${JSON.stringify(badSplitTerms)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_indivisible",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(71),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: discretionaryFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-indivisible",
+          awardGrossMinor: "1000001",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_indivisible', 'proj-tamper', 'rc-indivisible', ${JSON.stringify(discretionaryFrozen)}, '1000001', '2026-12-13T12:00:00.000Z')`)
+
+        const solanaOverflow = "18446744073709551616"
+        try insertCase({
+          id: "sc_tamper_sol_overflw",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(72),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: solanaStandardFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-sol-overflow",
+          awardGrossBase: solanaOverflow,
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_sol_overflw', 'proj-tamper', 'rc-sol-overflow', ${JSON.stringify(solanaStandardFrozen)}, ${solanaOverflow}, '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_fixed_offer",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(73),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: standardFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-fixed-mismatch",
+          awardGrossMinor: "2000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_fixed_offer', 'proj-tamper', 'rc-fixed-mismatch', ${JSON.stringify(standardFrozen)}, '2000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_cross_gross",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(74),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: discretionaryFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-cross-gross",
+          awardGrossMinor: "2000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_cross_gross', 'proj-tamper', 'rc-cross-gross', ${JSON.stringify(discretionaryFrozen)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_cross_proj0",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(75),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: standardFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-cross-proj",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at)
+          VALUES ('sc_tamper_cross_proj0', 'proj-other', 'rc-cross-proj', 1, '1000000', 'USDC', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_valid_sol00",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(76),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: solanaStandardFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-valid-solana",
+          awardGrossBase: "4000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_valid_sol00', 'proj-tamper', 'rc-valid-solana', ${JSON.stringify(solanaStandardFrozen)}, '4000000', '2026-12-13T12:00:00.000Z')`)
+
+        const badSplit = try rowMismatchOr(approvedAward("sc_tamper_bad_split00"))
+        const indivisible = try rowMismatchOr(approvedAward("sc_tamper_indivisible"))
+        const solOverflow = try rowMismatchOr(approvedAward("sc_tamper_sol_overflw"))
+        const fixedMismatch = try rowMismatchOr(approvedAward("sc_tamper_fixed_offer"))
+        const crossGross = try rowMismatchOr(approvedAward("sc_tamper_cross_gross"))
+        const crossProject = try rowMismatchOr(approvedAward("sc_tamper_cross_proj0"))
+        const validSolana = try approvedAward("sc_tamper_valid_sol00")
+
+        assert.deepStrictEqual({
+          badSplit: badSplit.tag,
+          indivisible: indivisible.tag,
+          solOverflow: solOverflow.tag,
+          fixedMismatch: fixedMismatch.tag,
+          crossGross: crossGross.tag,
+          crossProject: crossProject.tag,
+          validSolana: validSolana === undefined ? undefined : { asset: validSolana.asset, network: validSolana.network, gross: validSolana.grossBaseUnits },
+        }, {
+          badSplit: "RowMismatch",
+          indivisible: "RowMismatch",
+          solOverflow: "RowMismatch",
+          fixedMismatch: "RowMismatch",
+          crossGross: "RowMismatch",
+          crossProject: "RowMismatch",
+          validSolana: { asset: solanaUsdc, network: "Solana", gross: "4000000" },
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
