@@ -27,7 +27,7 @@ describe("security case payment forms open on the settlement network", () => {
   const awaiting = {
     ...maintainerCase,
     paymentNetworks: ["base-mainnet", "solana-mainnet"],
-    settlement: { state: "awaiting-external-payment", network: "solana-mainnet" },
+    settlement: { state: "awaiting-external-payment", network: "solana-mainnet" as const },
   };
 
   it("does not open refresh payment on the first network when the settlement is on another", () => {
