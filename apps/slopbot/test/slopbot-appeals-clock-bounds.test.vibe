@@ -1,0 +1,281 @@
+// spec/slopbot/appeals.md, "Story: The author appeals and Slopbot triages first"; spec/slopbot/appeals.md, "Story: The draft is accepted or rejected, and escalated appeals go to a moderator"; spec/slopbot/appeals.md, "Story: Unresolved appeals reach a moderator after seven days and stages are posted once"; spec/slopbot/appeals.md, "Only the author opens an appeal of a recorded finding, once per revision"; spec/slopbot/appeals.md, "Slopbot stores one draft, and the published criteria escalate it to a moderator"; spec/slopbot/appeals.md, "Only the appellant or a current maintainer answers a draft; rejection escalates"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"; spec/slopbot/appeals.md, "The scheduled dispatcher escalates an appeal still unresolved seven days after it opened"; spec/slopbot/appeals.md, "Each stage comment is posted once and a resolution retry resumes its recorded writes"
+import { assert, layer } from "@effect/vitest"
+import { noticePorts } from "@repo/operations/live"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { githubApp } from "@repo/platform/github/app"
+import { outbound } from "@repo/platform/http"
+import { Provider } from "@repo/platform/providers"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { canDispatchDue, due, slopModerators } from "../gen/slopbot__appeals.effect.vibe"
+import type { AppealSubject } from "../gen/slopbot__appeals.ts"
+import { dispatchDueAppeals, dueJobOf, escalateDueAppeal } from "../src/appeals/due.vibe"
+import { claimPublication, releasePublication } from "../src/appeals/publication.vibe"
+import type { AppealSettings } from "../src/appeals/session.vibe"
+import { unregisteredRepository } from "../src/appeals/session.vibe"
+import { appealKeyOf, commitAppeal, loadAppeal, postEventOf, stageKey } from "../src/appeals/store.vibe"
+import { valueDisputeHooks } from "../src/disputes/valueHooks.vibe"
+import { JobQueue } from "../src/jobs/job.vibe"
+
+const APPELLANT_ID = 801
+const MODERATOR_ID = slopModerators[0] ?? 18633264
+const REPOSITORY_ID = 8601
+const PR_NUMBER = 43
+const REV_A = "a".repeat(40)
+const REV_B = "b".repeat(40)
+const REV_C = "c".repeat(40)
+
+const settings: AppealSettings = {
+  appUserId: "999999",
+  trust: { verifierKey: "", profile: "" },
+}
+
+schema StoredFindingAppealRow {
+  readonly opened_at: string
+  readonly due_at: string
+  readonly drafted_at: string | null
+  readonly escalated_at: string | null
+  readonly escalation: string | null
+  readonly queued_at: string | null
+  readonly resolved_at: string | null
+  readonly resolution: string | null
+}
+
+schema StoredActionRow {
+  readonly created_at: string
+}
+
+service AppealClockWorld {
+  readonly db: D1Database
+  readonly queuedJobs: Array<{ readonly kind: string; readonly appealKey?: string }>
+  setTime(iso: string): void!!
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-appeals-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:10.900Z"))
+  const queuedJobs: Array<{ readonly kind: string; readonly appealKey?: string }> = []
+
+  return Layer.mergeAll(
+    Layer.succeed(AppealClockWorld, {
+      db,
+      queuedJobs,
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    noticePorts,
+    rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Registry, {
+      project: () => Effect.succeed(undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused in appeal clock test")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(JobQueue, {
+      send: (job) => sync(() => { queuedJobs.push(job) }),
+    }),
+    Layer.succeed(Provider, {
+      configured: new Set<never>(),
+      complete: () => Effect.die(new Error("unused in appeal clock test")),
+    }),
+    Layer.provide(github({ authority: "https://api.github.test", token: Redacted.make("test-token"), userAgent: "slopbot-test" }), outbound),
+    Layer.provide(githubApp({ appId: "1", privateKey: Redacted.make("test-key"), userAgent: "slopbot-test" }), outbound),
+  )
+})
+
+function subjectFor(item: string, revision: string): AppealSubject {
+  return {
+    item,
+    revision,
+    author: APPELLANT_ID,
+    category: "Spam",
+    tableVersion: 1,
+    debit: 30,
+    scope: "ScopeActive",
+  }
+}
+
+effect function seedFinding(item: string, revision: string, at: string) {
+  const store = try D1
+  const reviewKey = `appeal-clock-review:${item}:${revision}`
+  try store.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, verdict, action, created_at, completed_at)
+    VALUES (${reviewKey}, 9801, ${REPOSITORY_ID}, 'pull_request', ${PR_NUMBER}, ${item}, ${APPELLANT_ID}, ${revision}, 'content', 'policy', 'completed', '{"category":"spam"}', 'label', ${at}, ${at})`)
+  try store.run(sql`INSERT INTO slopbot_penalties (item_node_id, repository_id, project_id, author_github_id, category, table_version, debit_thirds, period, moderator_review, review_key, recorded_at)
+    VALUES (${item}, ${REPOSITORY_ID}, 'appeal-clock-project', ${String(APPELLANT_ID)}, 'spam', 'slopbot-penalties-v1', 3, ${at.slice(0, 7)}, 0, ${reviewKey}, ${at})`)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot finding appeal clock bounds and sub-second deadlines", (it) => {
+  it.effect("clamps whole-second and sub-second clock skew across loadAppeal and commitAppeal without throwing AppealClockBehind or persisting regressed timestamps", () => effect {
+    const world = try AppealClockWorld
+    const item = "PR_kwDOAppealSkew1"
+    const key = appealKeyOf(item, REV_A)
+    const subject = subjectFor(item, REV_A)
+    const job = dueJobOf(key, {
+      installationId: 9801,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedFinding(item, REV_A, "2026-12-01T12:00:05.000Z")
+    const opened = try commitAppeal(key, { opening: { author: APPELLANT_ID, repositoryId: REPOSITORY_ID, scope: "ScopeActive", job } }, () => [{
+      event: { type: "open", subject },
+      by: APPELLANT_ID,
+    }])
+    try same(opened.appeal.opened, true)
+
+    try world.setTime("2026-12-01T12:00:09.850Z")
+    const skewedLoad = try loadAppeal(key)
+    try same(skewedLoad.appeal.opened, true)
+
+    const drafted = try commitAppeal(key, {}, () => [
+      { event: { type: "draft", uphold: true, confidenceHundredths: 95 }, by: 0, confidence: 0.95 },
+      { event: { type: "observeBan", status: "NotBanned" }, by: 0 },
+      { event: { type: "observeSibling", siblingStatus: "NoSiblingHold" }, by: 0 },
+    ])
+    try same(drafted.appeal.draft, "DraftUphold")
+
+    try world.setTime("2026-12-01T12:00:12.800Z")
+    const claim = try claimPublication(stageKey(key, "draft"))
+    try world.setTime("2026-12-01T12:00:11.950Z")
+    try commitAppeal(key, { fence: claim.fence }, () => [{ event: postEventOf("draft"), by: 0, commentId: 101 }])
+    try releasePublication(claim.fence)
+
+    try world.setTime("2026-12-01T12:00:11.900Z")
+    const rejected = try commitAppeal(key, {}, () => [
+      { event: { type: "observeBan", status: "NotBanned" }, by: 0, optional: true },
+      { event: { type: "reject", authority: { actor: APPELLANT_ID, item, role: "NotMaintainer" } }, by: APPELLANT_ID },
+    ])
+    try same(rejected.appeal.escalation, "DraftRejected")
+
+    try world.setTime("2026-12-01T12:00:15.900Z")
+    const claimEsc = try claimPublication(stageKey(key, "escalation"))
+    try commitAppeal(key, { fence: claimEsc.fence }, () => [{ event: postEventOf("escalation"), by: 0, commentId: 102 }])
+    try releasePublication(claimEsc.fence)
+
+    try world.setTime("2026-12-01T12:00:14.950Z")
+    const decided = try commitAppeal(key, {}, () => [
+      { event: { type: "moderatorDecide", uphold: true }, by: MODERATOR_ID },
+    ])
+    try same(decided.appeal.resolution, "Upheld")
+
+    const [stored] = try rows(StoredFindingAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${key}`)
+    const [draftAction] = try rows(StoredActionRow, sql`SELECT created_at FROM slopbot_actions WHERE review_key = ${stageKey(key, "draft")} AND action = 'comment'`)
+    const [escAction] = try rows(StoredActionRow, sql`SELECT created_at FROM slopbot_actions WHERE review_key = ${stageKey(key, "escalation")} AND action = 'comment'`)
+    try same(stored?.opened_at, "2026-12-01T12:00:10.900Z")
+    try same(stored?.drafted_at, "2026-12-01T12:00:10.900Z")
+    try same(draftAction?.created_at, "2026-12-01T12:00:12.800Z")
+    try same(stored?.escalated_at, "2026-12-01T12:00:12.800Z")
+    try same(escAction?.created_at, "2026-12-01T12:00:15.900Z")
+    try same(stored?.resolved_at, "2026-12-01T12:00:15.900Z")
+    try same(stored?.resolution, "upheld")
+  })
+
+  it.effect("enforces full millisecond seven-day due_at and twenty-four-hour requeue bounds and escalates overdue appeals cleanly on skewed consumer clocks", () => effect {
+    const world = try AppealClockWorld
+    const itemB = "PR_kwDOAppealDue2"
+    const keyB = appealKeyOf(itemB, REV_B)
+    const jobB = dueJobOf(keyB, {
+      installationId: 9801,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    const itemC = "PR_kwDOAppealRequeue3"
+    const keyC = appealKeyOf(itemC, REV_C)
+    const jobC = dueJobOf(keyC, {
+      installationId: 9801,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedFinding(itemB, REV_B, "2026-12-01T12:00:05.000Z")
+    try seedFinding(itemC, REV_C, "2026-12-01T12:00:05.000Z")
+    try commitAppeal(keyB, { opening: { author: APPELLANT_ID, repositoryId: REPOSITORY_ID, scope: "ScopeActive", job: jobB } }, () => [{
+      event: { type: "open", subject: subjectFor(itemB, REV_B) },
+      by: APPELLANT_ID,
+    }])
+    try commitAppeal(keyC, { opening: { author: APPELLANT_ID, repositoryId: REPOSITORY_ID, scope: "ScopeActive", job: jobC } }, () => [{
+      event: { type: "open", subject: subjectFor(itemC, REV_C) },
+      by: APPELLANT_ID,
+    }])
+
+    try world.setTime("2026-12-08T12:00:10.100Z")
+    const earlyLoaded = try loadAppeal(keyB)
+    try same(due(earlyLoaded.appeal), false)
+
+    const earlyDueResult = try escalateDueAppeal(jobB, settings, valueDisputeHooks(settings))
+    try same(earlyDueResult, "appeal not due")
+
+    const earlyEscalation = try commitAppeal(keyB, {}, () => [
+      { event: { type: "dispatchDue" }, by: 0, optional: true },
+      { event: { type: "escalateOverdue" }, by: 0, optional: true },
+    ])
+    try same(earlyEscalation.applied, [])
+
+    try world.setTime("2026-12-08T12:00:10.920Z")
+    const dispatchedCount = try dispatchDueAppeals()
+    try same(dispatchedCount, 2)
+    const dueJobB = world.queuedJobs.find((queued) => queued.kind === "appeal_due" && queued.appealKey === keyB)
+    try same(dueJobB !== undefined, true)
+
+    try world.setTime("2026-12-08T12:00:09.950Z")
+    const consumerResult = try escalateDueAppeal(jobB, settings, valueDisputeHooks(settings))
+    try same(consumerResult, `appeal escalated; ${unregisteredRepository}`)
+
+    const [storedB] = try rows(StoredFindingAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${keyB}`)
+    try same(storedB?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedB?.queued_at, "2026-12-08T12:00:10.920Z")
+    try same(storedB?.escalated_at, "2026-12-08T12:00:10.920Z")
+
+    try world.setTime("2026-12-09T12:00:10.100Z")
+    const beforeRequeue = try loadAppeal(keyC)
+    try same(canDispatchDue(beforeRequeue.appeal), false)
+
+    try world.setTime("2026-12-09T12:00:10.920Z")
+    const atRequeue = try loadAppeal(keyC)
+    try same(canDispatchDue(atRequeue.appeal), true)
+  })
+})

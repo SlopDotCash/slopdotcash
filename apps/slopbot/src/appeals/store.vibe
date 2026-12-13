@@ -6,7 +6,8 @@ import { type Aggregate, type Decision, type Rows, load, update } from "@repo/pl
 import { Restrictions } from "@repo/ports/backend"
 import { type Notice, Notices } from "@repo/ports/operations"
 import { closeConfidence, confirmedMalicious, currentTableVersion, escalationDebit } from "../../gen/slopbot__categories.effect.vibe"
-import { type Appeal, type AppealSubject, type DraftChoice, type Entry, type Escalation, type Event, NotAState, type ProjectScope, type Resolution, type ResolvedVia, type SiblingStatus, apply, decodeState, enabled, initial, noSubject, resolutionSeconds, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
+import { type Appeal, type AppealSubject, type DraftChoice, type Entry, type Escalation, type Event, NotAState, type ProjectScope, type Resolution, type ResolvedVia, type SiblingStatus, apply, decodeState, enabled, initial, noSubject, requeueSeconds, resolutionSeconds, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
+import { leaseSeconds } from "../../gen/slopbot__reviewLease.effect.vibe"
 import { pointsPerThird, tableVersionOf } from "../closeAttempt/penalty.vibe"
 import type { AppealDueJob } from "../jobs/job.vibe"
 import { actionStatement } from "../publish/actions.vibe"
@@ -23,6 +24,7 @@ export schema AppealRow {
   readonly due_at: string
   readonly draft: "uphold" | "deny" | null
   readonly draft_confidence: number | null
+  readonly drafted_at: string | null
   readonly escalated_at: string | null
   readonly escalation: string | null
   readonly queued_at: string | null
@@ -169,6 +171,29 @@ function seconds(iso: string) {
   return Math.floor(millisOf(iso) / 1000)
 }
 
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+function leaseIssuedMillisOf(lease: typeof LeaseRow.Type | undefined) {
+  if (lease === undefined || lease.claim_token === null || lease.lease_expires_at === null) return 0
+  return Math.max(0, recordedMillisOf(lease.lease_expires_at) - leaseSeconds * 1000)
+}
+
+function floorMillisOf(row: typeof AppealRow.Type, posted: ReadonlyArray<typeof PostedRow.Type>, lease: typeof LeaseRow.Type | undefined) {
+  return Math.max(
+    recordedMillisOf(row.opened_at),
+    recordedMillisOf(row.drafted_at),
+    recordedMillisOf(row.escalated_at),
+    recordedMillisOf(row.queued_at),
+    recordedMillisOf(row.resolved_at),
+    leaseIssuedMillisOf(lease),
+    ...posted.map((each) => recordedMillisOf(each.created_at)),
+  )
+}
+
 function categoryOf(text: string | null): CategoryName | undefined {
   return categories.find((category) => category === text)
 }
@@ -213,7 +238,7 @@ export effect function latestAppealKey(itemNodeId: string) {
 }
 
 function appealRead(appealKey: string) {
-  return sql`SELECT appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, draft, draft_confidence,
+  return sql`SELECT appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, draft, draft_confidence, drafted_at,
       escalated_at, escalation, queued_at, resolved_at, resolution, resolved_by FROM slopbot_appeals WHERE appeal_key = ${appealKey}`
 }
 
@@ -325,20 +350,31 @@ effect function stateOf(appealKey: string, options: AppealOptions, liveModerator
   const [lease] = try decoded(LeaseRow, leaseRows ?? [], "slopbot appeal publication")
   const [siblings] = try decoded(SiblingRow, siblingRows ?? [], "slopbot sibling appeals")
   const [reopen] = try decoded(ReopenRow, reopenRows ?? [], "slopbot appeal reopen")
-  const millis = try Clock.currentTimeMillis
-  const at = try isoAt(millis)
-  const now = Math.floor(millis / 1000)
-  const fenceHeld = options.fence !== undefined && lease?.claim_token === options.fence.token && (lease.lease_expires_at ?? "") > at
+  const rawMillis = try Clock.currentTimeMillis
+  const rawAt = try isoAt(rawMillis)
+  const fenceHeld = options.fence !== undefined && lease?.claim_token === options.fence.token && (lease.lease_expires_at ?? "") > rawAt
   const author = row === undefined ? options.opening?.author ?? 0 : Number(row.appellant_github_id)
   const scope: ProjectScope = row === undefined ? options.opening?.scope ?? "ScopeActive" : try storedScope(row)
   const candidate = try subjectOf(appealKey, author, scope, finding, penalty)
   const banned = (ban?.banned ?? 0) === 1
   const sibling = siblingStatusOf(siblings)
   const moderators = liveModerators.length > 0 ? [...liveModerators] : [...slopModerators]
-  if (row === undefined) return { appeal: { ...initial, now, moderators }, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, reopened: (reopen?.reopened ?? 0) === 1, at, millis } satisfies Loaded
+  if (row === undefined) {
+    const now = Math.floor(rawMillis / 1000)
+    return { appeal: { ...initial, now, moderators }, row, candidate, banned, sibling, moderators: liveModerators, fenceHeld, reopened: (reopen?.reopened ?? 0) === 1, at: rawAt, millis: rawMillis } satisfies Loaded
+  }
+  const millis = Math.max(rawMillis, floorMillisOf(row, posted, lease))
+  const at = millis === rawMillis ? rawAt : try isoAt(millis)
   const openedAt = seconds(row.opened_at)
-  const queuedAt = row.queued_at === null ? 0 : seconds(row.queued_at)
-  if (openedAt > now || queuedAt > now) throw new AppealClockBehind({ appealKey })
+  const queuedMillis = row.queued_at === null ? null : recordedMillisOf(row.queued_at)
+  const queuedAt = queuedMillis === null ? 0 : Math.max(Math.floor(queuedMillis / 1000), openedAt + resolutionSeconds)
+  const rawNow = Math.max(Math.floor(millis / 1000), openedAt, queuedAt)
+  let now = queuedMillis === null && millis < recordedMillisOf(row.due_at)
+    ? Math.min(rawNow, openedAt + resolutionSeconds - 1)
+    : rawNow
+  if (queuedMillis !== null && millis < queuedMillis + requeueSeconds * 1000) {
+    now = Math.min(now, queuedAt + requeueSeconds - 1)
+  }
   const escalation = escalationOf(row.escalation)
   if (escalation === undefined) throw new RowMismatch({ text: "slopbot appeal", issue: "unknown escalation reason" })
   const escalated = escalation !== "NotEscalated"
@@ -384,8 +420,8 @@ effect function aggregateOf(appealKey: string, options: AppealOptions) {
   const liveModerators = try activeModerators()
   const aggregate: Aggregate<Loaded, NotAState | RowMismatch | AppealClockBehind, never> = {
     name: `slopbot appeal ${appealKey}`,
-    version: sql`SELECT coalesce((SELECT opened_at || ':' || coalesce(draft, '-') || ':' || coalesce(draft_confidence, '-') || ':' || coalesce(escalated_at, '-') || ':'
-        || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(resolved_by, '-') FROM slopbot_appeals WHERE appeal_key = ${appealKey}), 'none')
+    version: sql`SELECT coalesce((SELECT opened_at || ':' || coalesce(draft, '-') || ':' || coalesce(draft_confidence, '-') || ':' || coalesce(drafted_at, '-') || ':' || coalesce(escalated_at, '-') || ':'
+        || coalesce(escalation, '-') || ':' || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(resolution, '-') || ':' || coalesce(resolved_by, '-') FROM slopbot_appeals WHERE appeal_key = ${appealKey}), 'none')
       || '|' || (SELECT count(*) FROM (${postedRead(appealKey)})) || '|' || (SELECT banned FROM (${banRead}))
       || '|' || coalesce((SELECT coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') FROM (${lease})), 'none')
       || '|' || (SELECT coalesce(denied, '-') || ':' || coalesce(escalated, '-') || ':' || coalesce(deny_draft, '-') FROM (${siblings}))
