@@ -55,6 +55,7 @@ const pngDepths: ReadonlyMap<number, ReadonlySet<number>> = new Map([
   [6, new Set([8, 16])],
 ]);
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const pngSingletonChunks: ReadonlySet<string> = new Set(["PLTE", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "hIST", "tRNS", "pHYs", "tIME"]);
 const nonRealDocument =
   /^\s*(?:(?:this\s+)?(?:artifact|evidence)\s+(?:is\s+|[:=-]\s*))(?:a\s+)?(?:placeholder|fabricated|invented|dummy|fake|synthetic|mock|fixture)\b/im;
 const logWords = /\b(?:entries|events|level|logs?|method|requests?|responses?|status|timestamp|url)\b/i;
@@ -78,6 +79,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  const seenSingletonChunks = new Set<string>();
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -99,6 +101,10 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
+    if (pngSingletonChunks.has(type)) {
+      if (seenSingletonChunks.has(type)) return null;
+      seenSingletonChunks.add(type);
+    }
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);

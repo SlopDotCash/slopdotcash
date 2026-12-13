@@ -66,6 +66,17 @@ export const maximumSafe = 9007199254740991;
 const ihdr = 1229472850;
 const idat = 1229209940;
 const iend = 1229278788;
+const plte = 1347179589;
+const chrm = 1665684045;
+const gama = 1732332865;
+const iccp = 1766015824;
+const sbit = 1933723988;
+const srgb = 1934772034;
+const bkgd = 1649100612;
+const hist = 1749635924;
+const trns = 1951551059;
+const phys = 1883789683;
+const time = 1950960965;
 const riff = 1380533830;
 const webp = 1464156752;
 const vp8x = 1448097880;
@@ -194,6 +205,17 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let seenPlte = false;
+  let seenChrm = false;
+  let seenGama = false;
+  let seenIccp = false;
+  let seenSbit = false;
+  let seenSrgb = false;
+  let seenBkgd = false;
+  let seenHist = false;
+  let seenTrns = false;
+  let seenPhys = false;
+  let seenTime = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -219,12 +241,45 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       height = declaredHeight;
     } else if (tag === ihdr) {
       return none();
+    } else if (tag === plte && seenPlte) {
+      return none();
+    } else if (tag === chrm && seenChrm) {
+      return none();
+    } else if (tag === gama && seenGama) {
+      return none();
+    } else if (tag === iccp && seenIccp) {
+      return none();
+    } else if (tag === sbit && seenSbit) {
+      return none();
+    } else if (tag === srgb && seenSrgb) {
+      return none();
+    } else if (tag === bkgd && seenBkgd) {
+      return none();
+    } else if (tag === hist && seenHist) {
+      return none();
+    } else if (tag === trns && seenTrns) {
+      return none();
+    } else if (tag === phys && seenPhys) {
+      return none();
+    } else if (tag === time && seenTime) {
+      return none();
     } else if (tag === idat) {
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
       if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0) return none();
       return image(width, height, checks);
     }
+    if (tag === plte) seenPlte = true;
+    if (tag === chrm) seenChrm = true;
+    if (tag === gama) seenGama = true;
+    if (tag === iccp) seenIccp = true;
+    if (tag === sbit) seenSbit = true;
+    if (tag === srgb) seenSrgb = true;
+    if (tag === bkgd) seenBkgd = true;
+    if (tag === hist) seenHist = true;
+    if (tag === trns) seenTrns = true;
+    if (tag === phys) seenPhys = true;
+    if (tag === time) seenTime = true;
     offset = chunkEnd;
   }
   if (!complete && hasIdat && width > 0) return image(width, height, checks);
