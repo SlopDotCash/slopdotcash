@@ -710,12 +710,15 @@ function findBraceBlockEnd(lines: readonly string[], startIdx: number, ext: stri
   let blockComment = 0;
   let rawString: string | undefined;
   let tripleString = false;
+  let stringQuote: string | undefined;
+  // Block comments nest in Rust, Swift and Kotlin, but not in Solidity.
+  const nestedComments = ext === ".rs" || ext === ".swift" || ext === ".kt";
   for (let i = startIdx; i < lines.length; i += 1) {
     const line = lines[i]!;
     for (let k = 0; k < line.length; k += 1) {
       const rest = line.slice(k);
       if (blockComment > 0) {
-        if (rest.startsWith("/*")) { blockComment += 1; k += 1; }
+        if (nestedComments && rest.startsWith("/*")) { blockComment += 1; k += 1; }
         else if (rest.startsWith("*/")) { blockComment -= 1; k += 1; }
         continue;
       }
@@ -727,16 +730,24 @@ function findBraceBlockEnd(lines: readonly string[], startIdx: number, ext: stri
         if (rest.startsWith('"""')) { k += 2; tripleString = false; }
         continue;
       }
+      if (stringQuote !== undefined) {
+        if (line[k] === "\\") k += 1;
+        else if (line[k] === stringQuote) stringQuote = undefined;
+        continue;
+      }
       if (rest.startsWith("//")) break;
       if (rest.startsWith("/*")) { blockComment = 1; k += 1; continue; }
-      const raw = /^r(#+)"/.exec(rest);
-      if (raw) { rawString = '"' + raw[1]; k += raw[0].length - 1; continue; }
-      if (rest.startsWith('r"')) { rawString = '"'; k += 1; continue; }
-      if (rest.startsWith('"""')) { tripleString = true; k += 2; continue; }
+      if (ext === ".rs") {
+        const raw = /^r(#+)"/.exec(rest);
+        if (raw) { rawString = '"' + raw[1]; k += raw[0].length - 1; continue; }
+        if (rest.startsWith('r"')) { rawString = '"'; k += 1; continue; }
+      }
+      if ((ext === ".kt" || ext === ".swift") && rest.startsWith('"""')) { tripleString = true; k += 2; continue; }
       const quote = line[k]!;
       if (quote === '"' || (quote === "'" && ext === ".sol")) {
         k += 1;
         while (k < line.length && line[k] !== quote) { if (line[k] === "\\") k += 1; k += 1; }
+        if (k >= line.length) stringQuote = quote;
         continue;
       }
       if (quote === "'") {

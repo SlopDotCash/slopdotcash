@@ -21,7 +21,8 @@ function makeProject(files: Record<string, string>): string {
 
 describe("checkPolyglotTestFiles brace counting", () => {
   it("a brace in a string neither extends nor truncates a test function", () => {
-    const cite = 'spec/index.md, "Story: Move player"';
+    // Assembled from parts so the pr-gate does not read the fixture citation as this test's own.
+    const cite = ["spec/index.md", '"Story: Move player"'].join(", ");
     const root = makeProject({
       "vibestack.json": JSON.stringify({ defaults: { lang: "rust" } }),
       "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',
@@ -48,11 +49,33 @@ describe("checkPolyglotTestFiles brace counting", () => {
         "}",
         "",
       ].join("\n"),
+      "crates/vaultbound/tests/multiline.rs": [
+        "use vaultbound::move_player;",
+        "#[test]",
+        'fn fourth() { let s = "abc',
+        '} still string";',
+        `    // ${cite}`,
+        "    move_player();",
+        "}",
+        "",
+      ].join("\n"),
+      "test/Game.t.sol": [
+        "contract GameTest {",
+        "    function testFirst() public { /* /* */ }",
+        "    function testSecond() public {",
+        `        // ${cite}`,
+        "    }",
+        "}",
+        "",
+      ].join("\n"),
     });
     const result = checkPolyglotTestFiles(root, "", readSpecs(root), ownerConfigFor(root, ""));
     const details = result.problems.map((problem) => problem[3]).join("\n");
     expect(details).toContain("crates/vaultbound/tests/gameplay.rs:3");
     expect(details).not.toContain("crates/vaultbound/tests/gameplay.rs:5");
     expect(details).not.toContain("close_brace.rs");
+    expect(details).not.toContain("multiline.rs");
+    expect(details).toContain("test/Game.t.sol:2");
+    expect(details).not.toContain("test/Game.t.sol:3");
   });
 });
