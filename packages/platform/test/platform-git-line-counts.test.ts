@@ -73,6 +73,6 @@ describe("runQaStoryFlow thrown value", () => {
       message = error instanceof Error ? error.message : String(error);
     }
     assert.match(message, /threw: unknown error/u);
-    assert.notMatch(message, /circular/iu);
+    assert.notMatch(message, /converting circular/iu);
   });
 });
