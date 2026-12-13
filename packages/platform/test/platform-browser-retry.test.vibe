@@ -1,0 +1,59 @@
+import { assert, it } from "@effect/vitest"
+import { Response } from "miniflare"
+import { HttpClientError } from "effect/http"
+import { request } from "../src/browser.vibe"
+import { route } from "../src/route.vibe"
+
+schema Answer { ok: boolean }
+
+const read = route({ method: "GET", path: "/api/v1/fixture/items", access: "public", limitKib: 1, request: undefined, answer: Answer, rejected: "item_refused", cache: "no-store" })
+const write = route({ method: "POST", path: "/api/v1/fixture/items", access: "public", limitKib: 1, request: undefined, answer: Answer, rejected: "item_refused", cache: "no-store" })
+
+function jsonResponse(body: unknown, status = 200): globalThis.Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  }) as unknown as globalThis.Response
+}
+
+it.live('a read that opted into retrying a server error retries a gateway timeout like a bad gateway, and nothing else (spec/frontend/requests.md, "Only the current request may publish its validated result")', () => effect {
+  const outcomes: Record<string, string> = {}
+  for (const status of [404, 429, 500, 501, 502, 503, 504]) {
+    let calls = 0
+    const http = Layer.succeed(HttpClient.HttpClient, HttpClient.makeWith<HttpClientError.HttpClientError, never, HttpClientError.HttpClientError, never>(
+      (requestEffect) => effect {
+        const sent = try requestEffect
+        calls += 1
+        return HttpClientResponse.fromWeb(sent, calls === 1 ? jsonResponse({ error: "item_refused", message: "refused" }, status) : jsonResponse({ ok: true }))
+      },
+      (sent) => effect { return sent },
+    ))
+    provide http {
+      const answered = request(read, {}, { retryOnServerError: true }) catch (error) => error._tag
+      outcomes[`get${status}`] = `${calls}:${typeof answered === "string" ? answered : answered.ok}`
+    }
+  }
+  let writeCalls = 0
+  const writeHttp = Layer.succeed(HttpClient.HttpClient, HttpClient.makeWith<HttpClientError.HttpClientError, never, HttpClientError.HttpClientError, never>(
+    (requestEffect) => effect {
+      const sent = try requestEffect
+      writeCalls += 1
+      return HttpClientResponse.fromWeb(sent, writeCalls === 1 ? jsonResponse({ error: "item_refused", message: "refused" }, 504) : jsonResponse({ ok: true }))
+    },
+    (sent) => effect { return sent },
+  ))
+  provide writeHttp {
+    const answered = request(write, {}, { retryOnServerError: true }) catch (error) => error._tag
+    outcomes.post504 = `${writeCalls}:${typeof answered === "string" ? answered : answered.ok}`
+  }
+  try Effect.try(() => assert.deepStrictEqual(outcomes, {
+    get404: "1:RequestFailed",
+    get429: "1:RequestFailed",
+    get500: "2:true",
+    get501: "1:RequestFailed",
+    get502: "2:true",
+    get503: "2:true",
+    get504: "2:true",
+    post504: "1:RequestFailed",
+  }))
+})

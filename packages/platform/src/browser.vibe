@@ -36,7 +36,7 @@ export const readRetryDelayMs = 800
 export const defaultLimitBytes = 1_048_576
 
 function isRetryableStatus(status: number): boolean {
-  return status === 500 || status === 502 || status === 503
+  return status === 500 || status === 502 || status === 503 || status === 504
 }
 
 const browserInit: globalThis.RequestInit = { credentials: "same-origin", redirect: "error", cache: "no-store" }
