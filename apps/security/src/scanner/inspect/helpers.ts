@@ -411,6 +411,14 @@ function shellOptions(words: ReadonlyArray<Word>, start: number): ShellOptions {
 /** @throws {never} */
 export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: ReadonlyArray<CommandSource>): LocalHelpers {
   const byPath = new Map(files.map((file) => [file.path, file]));
+  const directories = new Set<string>();
+  for (const file of files) {
+    let slash = file.path.indexOf("/");
+    while (slash !== -1) {
+      directories.add(file.path.slice(0, slash));
+      slash = file.path.indexOf("/", slash + 1);
+    }
+  }
   const included = new Set<string>();
   const unacquired = new Set<string>();
   const seen = new Set<string>();
@@ -574,7 +582,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
                 ? localPath(directory, target, true)
                 : null;
         const entered = directory;
-        if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
+        if (entered !== null && entered !== "" && !directories.has(entered)) directory = null;
         continue;
       }
       if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
