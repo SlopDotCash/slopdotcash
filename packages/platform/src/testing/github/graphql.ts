@@ -132,6 +132,7 @@ class Parser {
     const variables: Array<{ name: string; fallback: Value | undefined }> = [];
     if (this.#is("(")) {
       this.#take("(");
+      if (this.#is(")")) throw new Syntax(`Parse error on ")" (expected a variable definition) at [${this.#peek()?.at.line ?? 0}, ${this.#peek()?.at.column ?? 0}]`);
       while (!this.#is(")")) {
         this.#take("$");
         const variable = this.#name();
@@ -188,6 +189,7 @@ class Parser {
     const args: Array<readonly [string, Value]> = [];
     if (!this.#is("(")) return args;
     this.#take("(");
+    if (this.#is(")")) throw new Syntax(`Parse error on ")" (expected an argument) at [${this.#peek()?.at.line ?? 0}, ${this.#peek()?.at.column ?? 0}]`);
     while (!this.#is(")")) {
       const name = this.#name();
       this.#take(":");
@@ -208,6 +210,7 @@ class Parser {
 
   #selections(): Selection[] {
     this.#take("{");
+    if (this.#is("}")) throw new Syntax(`Parse error on "}" (expected a selection) at [${this.#peek()?.at.line ?? 0}, ${this.#peek()?.at.column ?? 0}]`);
     const selections: Selection[] = [];
     while (!this.#is("}")) {
       const at = this.#peek()?.at ?? { line: 0, column: 0 };

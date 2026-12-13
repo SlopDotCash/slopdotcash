@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
 import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
+import { githubFake } from "../src/testing/github.ts";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -278,5 +279,24 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("GitHub fake GraphQL empty constructs", () => {
+  it('answers an empty selection set, argument list or variable list with a parse error, not an empty result (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900021, login: "maintainer" });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" };
+    const ask = async (query: string) => {
+      const answer = await fake.fetch("https://api.github.com/graphql", { method: "POST", headers, body: JSON.stringify({ query }) });
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as { readonly data?: unknown; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    for (const query of ["{ viewer { } }", "{ viewer() { login } }", "query () { viewer { login } }", "{ }"]) {
+      const answer = await ask(query);
+      expect(answer.data).toBeUndefined();
+      expect(answer.errors?.[0]?.message).toContain("Parse error");
+    }
+    expect((await ask("{ viewer { login } }")).data).toEqual({ viewer: { login: "maintainer" } });
   });
 });
