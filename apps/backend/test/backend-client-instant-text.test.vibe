@@ -1,0 +1,21 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, it } from "@effect/vitest"
+import { validInstantText as repoRequestInstant } from "../src/client/repoRequests.vibe"
+import { validInstantText as wantedItemInstant } from "../src/client/wantedItems.vibe"
+
+it('a board or wanted instant on a day that does not exist is not an instant (spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => {
+  const cases: ReadonlyArray<readonly [string, boolean]> = [
+    ["2026-12-13T12:00:00.000Z", true],
+    ["2026-12-13T12:00:00Z", true],
+    ["2024-02-29T23:59:59.999Z", true],
+    ["2026-02-30T00:00:00.000Z", false],
+    ["2026-04-31T12:00:00Z", false],
+    ["2026-01-01T24:00:00.000Z", false],
+    ["Mar 1 2026", false],
+    ["2026-03-01", false],
+    ["2026-03-01T00:00:00+01:00", false],
+  ]
+  for (const valid of [repoRequestInstant, wantedItemInstant]) {
+    assert.deepStrictEqual(cases.map(([value]) => valid(value)), cases.map(([, expected]) => expected))
+  }
+})
