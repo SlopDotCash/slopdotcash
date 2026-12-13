@@ -194,11 +194,12 @@ function publishRole(input: PublicationInput, role: Role, binding: Binding): Rol
     ...(review ? { review: { policy: reviewPolicy } } : {}),
   };
   const markdown = (text: string) => encoder.encode(text);
+  const missionText = references.length === 0 ? skillText.text : `${skillText.text}\n\n---\n\n${references.join("\n\n---\n\n")}`;
   return {
     kind: "role",
     files: [
       { path: `${prefix}skill.md`, bytes: skill.bytes },
-      { path: `${prefix}mission.md`, bytes: markdown(`${skillText.text}\n\n---\n\n${references.join("\n\n---\n\n")}`) },
+      { path: `${prefix}mission.md`, bytes: markdown(missionText) },
       ...referenceFiles.map(({ path, bytes }) => ({ path: `${prefix}${path}`, bytes })),
       { path: `${prefix}codex.md`, bytes: guideBytes.codex },
       { path: `${prefix}claude.md`, bytes: guideBytes["claude-code"] },

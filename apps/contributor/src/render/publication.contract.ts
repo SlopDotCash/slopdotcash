@@ -29,7 +29,11 @@ const fetched = new Map(roles.flatMap((role) => templateFiles.map(({ path, bytes
 
 const rendererSources = rendererSourcePaths.map((path) => ({ path, sha256: sha256Hex(encoder.encode(path)) }));
 const contributorGroup = groupOf("contributor");
-const reviewerGroup = groupOf("reviewer");
+// The real reviewer template ships no references/ files, so its group omits them.
+const reviewerGroup: TemplateGroup = {
+  sourcePath: templatePaths.reviewer,
+  files: templateFiles.filter(({ path }) => !isReferencePath(path)).map(({ path, bytes }) => ({ path, sha256: sha256Hex(bytes) })),
+};
 const fixedTemplateSha256 = templateSha256({ contributor: contributorGroup, reviewer: reviewerGroup, rendererSources, acceptedRevisions });
 
 const projectIdOf = (text: string) => {
@@ -171,7 +175,12 @@ const bindsArtifacts = (input: PublicationInput, output: Publication) => {
       const name = generatedSkillName(role, projectId);
       const archiveDigest = sha256Hex(bytesAt(`downloads/${name}.skill`));
       const manifest = Schema.decodeUnknownOption(SkillManifest)(JSON.parse(textAt(`${prefix}skill-manifest.json`)));
+      const referencePaths = input.index[role].files.map(({ path }) => path).filter(isReferencePath);
+      const expectedMission = referencePaths.length === 0
+        ? textAt(`${prefix}skill.md`)
+        : `${textAt(`${prefix}skill.md`)}\n\n---\n\n${referencePaths.map((path) => textAt(`${prefix}${path}`)).join("\n\n---\n\n")}`;
       return (
+        textAt(`${prefix}mission.md`) === expectedMission &&
         Option.isSome(manifest) &&
         textAt(`downloads/${name}.skill.sha256`) === `${archiveDigest}  ${name}.skill\n` &&
         manifest.value.archive.sha256 === archiveDigest &&
