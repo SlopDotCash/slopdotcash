@@ -229,16 +229,37 @@ function defaultStartServer(options: {
     return Promise.resolve({ ok: false, port: options.port, error: "vite binary not found in node_modules/.bin. Run pnpm install." });
   }
   const args = ["--host", options.host, "--port", String(options.port), "--strictPort"];
+  const logDir = path.join(options.rootDir, ".spec-cache", "device");
+  const appSlug = path.relative(options.rootDir, options.appDir).replace(/[^a-zA-Z0-9]+/gu, "-").replace(/^-+|-+$/gu, "") || "app";
+  const logPath = path.join(logDir, `${appSlug}-${String(options.port)}.log`);
+  let logFd: number;
+  try {
+    fs.mkdirSync(logDir, { recursive: true });
+    logFd = fs.openSync(logPath, "w");
+  } catch (error) {
+    return Promise.resolve({ ok: false, port: options.port, error: error instanceof Error ? error.message : String(error) });
+  }
   return new Promise((resolve) => {
-    const child = spawn(viteBin, args, {
-      cwd: options.appDir,
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...(options.https ? { VIBESTACK_DEVICE_HTTPS: "1" } : {}) },
-    });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(viteBin, args, {
+        cwd: options.appDir,
+        detached: true,
+        stdio: ["ignore", logFd, logFd],
+        env: { ...process.env, ...(options.https ? { VIBESTACK_DEVICE_HTTPS: "1" } : {}) },
+      });
+    } finally {
+      fs.closeSync(logFd);
+    }
     const timeoutController = new AbortController();
     let settled = false;
-    let output = "";
+    const readOutput = (): string => {
+      try {
+        return fs.readFileSync(logPath, "utf8").slice(-MAX_OUTPUT_CHARS);
+      } catch {
+        return "";
+      }
+    };
 
     const stopChild = () => {
       if (child.pid !== undefined) {
@@ -261,33 +282,17 @@ function defaultStartServer(options: {
       }
     };
 
-    const cleanupListeners = () => {
-      timeoutController.abort();
-      child.stdout?.off("data", onChunk);
-      child.stderr?.off("data", onChunk);
-      child.off("error", onError);
-      child.off("exit", onExit);
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-    };
-
     const finish = (outcome: { readonly ok: boolean; readonly port: number; readonly error?: string; readonly stop?: () => void }) => {
       if (settled) return;
       settled = true;
-      cleanupListeners();
+      timeoutController.abort();
+      child.off("error", onError);
+      child.off("exit", onExit);
+      child.on("error", () => undefined);
       if (outcome.ok) {
         child.unref();
       }
       resolve(outcome);
-    };
-
-    const onChunk = (chunk: Buffer) => {
-      output = (output + chunk.toString("utf8")).slice(-MAX_OUTPUT_CHARS);
-      const clean = stripAnsi(output);
-      const match = /https?:\/\/[^\s/]+:(\d+)/u.exec(clean);
-      if (match?.[1] !== undefined) {
-        finish({ ok: true, port: Number(match[1]), stop: stopChild });
-      }
     };
 
     const onError = (error: Error) => {
@@ -295,13 +300,26 @@ function defaultStartServer(options: {
     };
 
     const onExit = (code: number | null) => {
-      finish({ ok: false, port: options.port, error: stripAnsi(output).trim() || `vite exited with code ${String(code ?? 1)}` });
+      finish({ ok: false, port: options.port, error: stripAnsi(readOutput()).trim() || `vite exited with code ${String(code ?? 1)}` });
     };
 
-    child.stdout?.on("data", onChunk);
-    child.stderr?.on("data", onChunk);
     child.once("error", onError);
     child.once("exit", onExit);
+
+    void (async () => {
+      while (!settled) {
+        const match = /https?:\/\/[^\s/]+:(\d+)/u.exec(stripAnsi(readOutput()));
+        if (match?.[1] !== undefined) {
+          finish({ ok: true, port: Number(match[1]), stop: stopChild });
+          return;
+        }
+        try {
+          await scheduler.wait(50, { signal: timeoutController.signal });
+        } catch {
+          return;
+        }
+      }
+    })();
 
     void scheduler.wait(START_TIMEOUT_MS, { signal: timeoutController.signal }).then(
       () => {
