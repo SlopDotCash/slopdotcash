@@ -191,7 +191,7 @@ export function findUniffiCrateDir(appDir: string): string | undefined {
   } catch {
     return undefined;
   }
-  const sorted = entries.filter((entry) => entry.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = entries.filter((entry) => isDir(path.join(cratesDir, entry.name))).sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of sorted) {
     const crateDir = path.join(cratesDir, entry.name);
     if (isFile(path.join(crateDir, "uniffi.toml")) || hasUdlInSrc(crateDir)) return crateDir;
