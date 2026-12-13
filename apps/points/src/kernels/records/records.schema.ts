@@ -73,7 +73,9 @@ export const PointRevision = Schema.Struct({
     ? /^slopbot-penalties-v[1-9][0-9]*$/u.test(revision.sourceRule)
     : revision.award.category === "payout-received"
       ? revision.sourceRule === "verified-payout-v1"
-      : revision.sourceRule === "slop-score-v1" || revision.sourceRule === "slop-score-v2" || revision.sourceRule === "github-merged-history-v1",
+      : revision.award.category === "trace-doubling"
+        ? revision.sourceRule === "slop-score-v2"
+        : revision.sourceRule === "slop-score-v1" || revision.sourceRule === "slop-score-v2" || revision.sourceRule === "github-merged-history-v1",
   { expected: "a recorded rule that fits the award category" },
 ));
 export type PointRevision = typeof PointRevision.Type;
