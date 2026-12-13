@@ -33,7 +33,124 @@ const signing = {
   ],
 }
 const curves = ["ed25519", "ed25519ph", "ed25519ctx", "secp256k1", "schnorr", "p256"]
-const signs = curves.flatMap((object) => ["sign", "keygen", "getPublicKey"].map((property) => ({ object, property, message: custody })))
+const signingProperties = ["sign", "keygen", "getPublicKey"]
+const signs = curves.flatMap((object) => signingProperties.map((property) => ({ object, property, message: custody })))
+// The restricted-import and restricted-property rules above see only a static import and a curve
+// under its own name. This rule covers the same boundary written dynamically or through an alias:
+// import() and require() of a restricted module, and sign/keygen/getPublicKey reached through an
+// aliased or namespace curve binding. A curve under its own name stays with the rules above, so
+// nothing is reported twice.
+const custodyRule = {
+  meta: {
+    type: "problem",
+    schema: [{
+      type: "object",
+      properties: {
+        imports: { type: "array", items: { type: "string" } },
+        signing: { type: "boolean" },
+      },
+      additionalProperties: false,
+    }],
+  },
+  create: (context) => {
+    const options = context.options[0] ?? {}
+    const importPatterns = (options.imports ?? signing.patterns.map((pattern) => pattern.regex)).map((pattern) => new RegExp(pattern))
+    const checkSigning = options.signing !== false
+    const dynamicImports = []
+    const curveLocals = new Set()
+    const namespaceLocals = new Set()
+    const aliases = []
+    const namespaceAliases = []
+    const members = []
+    const destructures = []
+    const propertyName = (node) => node.computed
+      ? (node.property.type === "Literal" ? node.property.value : undefined)
+      : node.property.name
+    const sourceText = (node) => node?.type === "Literal" && typeof node.value === "string"
+      ? node.value
+      : node?.type === "TemplateLiteral" && node.expressions.length === 0
+        ? node.quasis[0].value.cooked
+        : undefined
+    const nobleSource = (node) => {
+      const expr = node?.type === "AwaitExpression" ? node.argument : node
+      const source = expr?.type === "ImportExpression" ? sourceText(expr.source) : undefined
+      return typeof source === "string" && source.startsWith("@noble/curves/") ? source : undefined
+    }
+    const bindPattern = (pattern, init) => {
+      if (pattern.type === "Identifier") {
+        if (init?.type === "Identifier") aliases.push({ local: pattern.name, init: init.name })
+        else if (nobleSource(init)) namespaceLocals.add(pattern.name)
+        return
+      }
+      if (pattern.type !== "ObjectPattern") return
+      for (const property of pattern.properties) {
+        if (property.type !== "Property") continue
+        const key = property.computed ? undefined : property.key.name ?? property.key.value
+        if (signingProperties.includes(key)) destructures.push({ node: property, init })
+        if (curves.includes(key) && property.value.type === "Identifier") {
+          if (nobleSource(init)) curveLocals.add(property.value.name)
+          else if (init?.type === "Identifier") namespaceAliases.push({ local: property.value.name, init: init.name })
+        }
+      }
+    }
+    return {
+      ImportDeclaration: (node) => {
+        if (typeof node.source.value !== "string" || !node.source.value.startsWith("@noble/curves/")) return
+        for (const specifier of node.specifiers) {
+          if (specifier.type === "ImportNamespaceSpecifier") namespaceLocals.add(specifier.local.name)
+          else if (specifier.type === "ImportSpecifier" && curves.includes(specifier.imported.name ?? specifier.imported.value)) {
+            curveLocals.add(specifier.local.name)
+          }
+        }
+      },
+      ImportExpression: (node) => dynamicImports.push({ node, source: sourceText(node.source) }),
+      CallExpression: (node) => {
+        if (node.callee.type === "Identifier" && node.callee.name === "require") {
+          dynamicImports.push({ node, source: sourceText(node.arguments[0]) })
+        }
+      },
+      VariableDeclarator: (node) => bindPattern(node.id, node.init),
+      AssignmentExpression: (node) => bindPattern(node.left, node.right),
+      MemberExpression: (node) => members.push(node),
+      "Program:exit": () => {
+        for (const { node, source } of dynamicImports) {
+          if (typeof source === "string" && importPatterns.some((pattern) => pattern.test(source))) {
+            context.report({ node, message: custody })
+          }
+        }
+        if (!checkSigning) return
+        let grew = true
+        while (grew) {
+          grew = false
+          for (const { local, init } of aliases) {
+            if (curveLocals.has(init) && !curveLocals.has(local)) { curveLocals.add(local); grew = true }
+            if (namespaceLocals.has(init) && !namespaceLocals.has(local)) { namespaceLocals.add(local); grew = true }
+          }
+          for (const { local, init } of namespaceAliases) {
+            if (namespaceLocals.has(init) && !curveLocals.has(local)) { curveLocals.add(local); grew = true }
+          }
+        }
+        const aliasedCurve = (name) => curveLocals.has(name) && !curves.includes(name)
+        for (const node of members) {
+          if (!signingProperties.includes(propertyName(node))) continue
+          const object = node.object
+          if (object.type === "Identifier" && aliasedCurve(object.name)) context.report({ node, message: custody })
+          else if (object.type === "MemberExpression" && object.object.type === "Identifier"
+            && namespaceLocals.has(object.object.name) && curves.includes(propertyName(object))) {
+            context.report({ node, message: custody })
+          }
+        }
+        for (const { node, init } of destructures) {
+          if (init?.type === "Identifier" && aliasedCurve(init.name)) context.report({ node, message: custody })
+          else if (init?.type === "MemberExpression" && init.object.type === "Identifier"
+            && namespaceLocals.has(init.object.name) && curves.includes(propertyName(init))) {
+            context.report({ node, message: custody })
+          }
+        }
+      },
+    }
+  },
+}
 // The attester, keeper and fee-wallet keys, and the referral root poster, each with its own entry.
 const keys = ["apps/settlement/src/signer/**", "apps/fees/src/signer/**", "apps/settlement/src/workers/{attester,keeper,prizeSigner}.*", "apps/settlement/src/keeper/{signer,solana}.*", "apps/fees/src/workers/feeConverter.*", "apps/fees/src/workers/submissionFee.*"]
 const poster = ["apps/settlement/src/signer/rootPoster*", "apps/settlement/src/programs/referralRoots.*", "apps/settlement/src/workers/referralAccrual.*"]
@@ -129,7 +246,7 @@ const casing = {
     },
   }),
 }
-const code = { rules: { casing, comments, effects, warnings } }
+const code = { rules: { casing, comments, custody: custodyRule, effects, warnings } }
 const own = ["apps/**", "packages/**"]
 const commented = {}
 const scheduled = {}
@@ -159,6 +276,7 @@ export default defineConfig(
       // Signer custody is its own rule, so the stack rule's per-file variants above and below leave it in place.
       "@typescript-eslint/no-restricted-imports": ["error", signing],
       "no-restricted-properties": ["error", ...signs],
+      "code/custody": "error",
       // A relative path stays inside its package; the tool and Studio, which ships inside it, import each other.
       "boundaries/dependencies": ["error", {
         default: "disallow",
@@ -216,8 +334,8 @@ export default defineConfig(
   },
   // A key's own files may sign, but never reach the root poster's module; the poster's files are its own; tests and the
   // local-chain fakes sign as the wallets they play and never ship in a Worker bundle.
-  { files: keys, ignores: poster, rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{ regex: "(?:^|/)rootPoster", message: custody }] }], "no-restricted-properties": "off" } },
-  { files: [...poster, "**/test/**", "packages/platform/src/testing/**"], rules: { "@typescript-eslint/no-restricted-imports": "off", "no-restricted-properties": "off" } },
+  { files: keys, ignores: poster, rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{ regex: "(?:^|/)rootPoster", message: custody }] }], "no-restricted-properties": "off", "code/custody": ["error", { imports: ["(?:^|/)rootPoster"], signing: false }] } },
+  { files: [...poster, "**/test/**", "packages/platform/src/testing/**"], rules: { "@typescript-eslint/no-restricted-imports": "off", "no-restricted-properties": "off", "code/custody": "off" } },
   // eslint-plugin-react-hooks owns the rules both plugins ship; @eslint-react adds the rest.
   {
     files: ["**/*.tsx"],
