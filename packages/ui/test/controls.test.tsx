@@ -6,6 +6,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { ListItem } from "../src/components/ListItem.tsx";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +127,13 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("shows list item slots of zero instead of dropping them", () => {
+  const host = show(
+    <ul>
+      <ListItem title="Row" leading={0} detail={0} trailing={0} actions={0} />
+    </ul>,
+  );
+  expect(host.textContent).toContain("0000");
 });
