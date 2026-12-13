@@ -32,7 +32,7 @@ export const ProgramTerms = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
   fundingPolicy: Schema.optional(Schema.Literal("after-approval")),
-  split: Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }),
+  split: Schema.Struct({ researcherBasisPoints: Schema.Literals([7500, 10000]), slopBasisPoints: Schema.Number }),
   amount: ProgramAmount,
   funding: ProgramFunding,
   capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
