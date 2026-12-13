@@ -3533,7 +3533,7 @@ function parseWorkspaceArrayEntries(manifestPath: string, key: "members" | "excl
   const rest = text.slice(wsHeader.index + wsHeader[0].length);
   const nextSection = /\n\s*\[/.exec(rest);
   const body = nextSection ? rest.slice(0, nextSection.index) : rest;
-  const match = new RegExp(`\\b${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`).exec(body);
+  const match = new RegExp(`(?:^|\\n)\\s*${key}\\s*=\\s*\\[([\\s\\S]*?)\\]`).exec(body);
   if (!match) return [];
   return [...match[1]!.matchAll(/["']([^"']+)["']/g)].map((m) => m[1]!);
 }
