@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, expect, it } from "vitest";
+import { scanSpec } from "../../scan.ts";
 import { type Component, generator, listener, watched } from "../emit.ts";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "stories-fixtures-"));
@@ -497,4 +498,8 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   const fnTextStory = readFileSync(join(workspace, "generated/stories/audit-fn-text.stories.tsx"), "utf8");
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
+});
+
+it("reads a story or rule heading separated by a tab as a heading, not prose", () => {
+  expect(scanSpec("##\tStory: Tabs\n###\tA rule\n## Story: Spaces\n#### Deep\n##NoSpace").map((line) => line.kind)).toEqual(["story", "rule", "story", "prose", "prose"]);
 });
