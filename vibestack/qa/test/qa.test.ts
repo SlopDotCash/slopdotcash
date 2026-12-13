@@ -11,6 +11,7 @@ import {
   createQaFingerprintMemo,
   defineStoryFlow,
   discoverStories,
+  extractStoriesFromSpecs,
   findStories,
   getChangedFiles,
   getCurrentBranch,
@@ -1388,5 +1389,22 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ok).toBe(true);
     expect(warmPayload.skipped).toBe(true);
     expect(warmPayload.ranTestFiles).toEqual([]);
+  });
+});
+
+describe("qa imported specs", () => {
+  it("never lists a story's own spec among its imported specs when imports cycle", () => {
+    const root = makeProject({ "package.json": JSON.stringify({ name: "qa-cycle", type: "module" }) });
+    const spec = (name: string, imports: string[]) => ({
+      name,
+      file: `spec/${name}.md`,
+      imports,
+      kinds: [],
+      stories: [{ title: `Story: ${name} works`, line: 1, prose: "" }],
+      rules: [],
+    });
+    const stories = extractStoriesFromSpecs(root, [spec("alpha", ["beta"]), spec("beta", ["alpha"])] as never);
+    expect(stories.find((s) => s.specFile === "spec/alpha.md")?.importedSpecs).toEqual(["spec/beta.md"]);
+    expect(stories.find((s) => s.specFile === "spec/beta.md")?.importedSpecs).toEqual(["spec/alpha.md"]);
   });
 });
