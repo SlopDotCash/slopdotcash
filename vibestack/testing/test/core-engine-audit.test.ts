@@ -583,6 +583,11 @@ describe("parseCommandString escapes (run266)", () => {
       args: ["a b", "C:\\tools\\x"],
       env: {},
     });
+    expect(parseCommandString("cmd a\\;b c\\&d e\\\nf")).toEqual({
+      command: "cmd",
+      args: ["a;b", "c&d", "ef"],
+      env: {},
+    });
     expect(parseCommandString('FOO=a\\ b cmd "x\\ny"')).toEqual({
       command: "cmd",
       args: ["x\\ny"],

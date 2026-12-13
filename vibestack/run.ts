@@ -1176,7 +1176,9 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
       } else {
         current += ch;
       }
-    } else if (ch === "\\" && i + 1 < command.length && /[\s"'$`\\]/.test(command[i + 1]!)) {
+    } else if (ch === "\\" && command[i + 1] === "\n") {
+      i += 1;
+    } else if (ch === "\\" && i + 1 < command.length && /[\s"'$`\\;&|<>(){}#*?~^]/.test(command[i + 1]!)) {
       current += command[++i];
       inToken = true;
     } else if (ch === "'" || ch === '"') {
