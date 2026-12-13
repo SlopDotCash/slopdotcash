@@ -47,5 +47,9 @@ describe("drippingSite silent path (run272)", () => {
     controller.abort();
     await expect(site.fetch("https://example.test/silent", { signal: controller.signal })).rejects.toThrow(/aborted/);
     await expect(site.fetch(new Request("https://example.test/silent", { signal: controller.signal }))).rejects.toThrow(/aborted/);
+    await expect(site.fetch("https://example.test/other", { signal: controller.signal })).rejects.toThrow(/aborted/);
+    const custom = new AbortController();
+    custom.abort(new Error("custom stop"));
+    await expect(site.fetch("https://example.test/other", { signal: custom.signal })).rejects.toThrow("custom stop");
   });
 });
