@@ -658,3 +658,11 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("explored() CRLF output (run269)", () => {
+  it("reads a violated property from CRLF-terminated Bombadil output", () => {
+    const res = explored(2, "00:01.000 click\r\nrealProp was violated:\r\ntrace\r\n", "", false);
+    expect(res.kind).toBe("broke");
+    if (res.kind === "broke") expect(res.properties).toEqual(["realProp"]);
+  });
+});
