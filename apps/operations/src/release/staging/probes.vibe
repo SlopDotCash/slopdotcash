@@ -23,6 +23,9 @@ const rootAttemptMillis = 5_000
 const rootRetryMillis = 1_000
 const rootHeaders = ["content-security-policy", "strict-transport-security", "x-content-type-options"]
 const transient: ReadonlySet<number> = new Set([429, 500, 502, 503, 504])
+const flowToken = /^[A-Za-z0-9_-]{1,128}$/u
+const cookieValueToken = /^[!#$%&'()*+\-./0-9:<=>?@A-Z[\]^_`a-z{|}~]{1,512}$/u
+const clientPattern = /^[A-Za-z0-9._-]{1,128}$/u
 
 function refused(message: string) {
   return new StagingRefused({ message })
@@ -57,6 +60,10 @@ effect function rootOnce(origin: string, millis: number) {
 }
 
 export effect function stagingRoot(origin: string) {
+  const parsed = URL.parse(origin)
+  if (parsed === null || parsed.protocol !== "https:" || parsed.origin !== origin) {
+    throw refused(`Staging root ${origin} is not a canonical HTTPS origin`)
+  }
   const deadline = (try Clock.currentTimeMillis) + rootTotalMillis
   let last = "no attempt"
   for (let attempt = 1; attempt <= rootAttempts; attempt += 1) {
@@ -64,8 +71,11 @@ export effect function stagingRoot(origin: string) {
     if (remaining <= 0) break
     const answered = try rootOnce(origin, Math.max(1, Math.min(rootAttemptMillis, remaining)))
     if (answered?.status === 200) {
-      const missing = rootHeaders.find((header) => answered.headers[header] === undefined)
+      const missing = rootHeaders.find((header) => (answered.headers[header] ?? "").trim() === "")
       if (missing !== undefined) throw refused(`Staging root ${origin} omitted ${missing}`)
+      if ((answered.headers["x-content-type-options"] ?? "").trim().toLowerCase() !== "nosniff") {
+        throw refused(`Staging root ${origin} returned invalid x-content-type-options`)
+      }
       return
     }
     last = answered === undefined ? "transport failed" : `HTTP ${answered.status}`
@@ -79,11 +89,12 @@ effect function checkedFlow() {
   const start = try acceptanceRequest(posted(stagingIdentity, "/v1/oauth/start", { audience }))
   if (start.status !== 201 || start.headers["access-control-allow-origin"] !== stagingSite) throw refused(`Staging identity start failed: ${start.status}`)
   const flow = try decoded(Flow, start.bytes, "Staging identity start returned an unexpected flow")
+  if (!flowToken.test(flow.flowId) || !flowToken.test(flow.pollCapability)) throw refused("Staging identity start returned an unexpected flow")
   const name = `${bindingCookie}${flow.flowId}`
   const value = start.cookies[name]
-  if (value === undefined || value === "" || start.headers["access-control-allow-credentials"] !== "true") throw refused("Staging identity did not bind the flow to its browser")
-  const authorization = Effect.try(() => new URL(flow.authorizationUrl)) catch () => undefined
-  if (authorization === undefined || authorization.origin !== stagingIdentity || authorization.pathname !== "/v1/oauth/authorize") throw refused("Staging identity returned a different authority")
+  if (value === undefined || !cookieValueToken.test(value) || start.headers["access-control-allow-credentials"] !== "true") throw refused("Staging identity did not bind the flow to its browser")
+  const authorization = URL.parse(flow.authorizationUrl)
+  if (authorization === null || authorization.origin !== stagingIdentity || authorization.pathname !== "/v1/oauth/authorize" || authorization.hash !== "" || flow.authorizationUrl.includes("#")) throw refused("Staging identity returned a different authority")
   return { flow, authorization: authorization.href, binding: `${name}=${value}` }
 }
 
@@ -92,15 +103,17 @@ effect function checkedAuthorization(url: string, clientId: string, binding: str
   if (unbound.status !== 403) throw refused("Staging authorized a flow in a browser that did not start it")
   const authorize = try acceptanceRequest(HttpClientRequest.get(url, { headers: { cookie: binding } }))
   if (authorize.status !== 302) throw refused("Staging authorization redirect failed")
-  const github = Effect.try(() => new URL(authorize.headers.location ?? "")) catch () => undefined
-  if (github === undefined || github.origin !== "https://github.com" || github.pathname !== "/login/oauth/authorize"
+  const location = authorize.headers.location ?? ""
+  const github = URL.parse(location)
+  if (github === null || github.origin !== "https://github.com" || github.pathname !== "/login/oauth/authorize"
+    || github.hash !== "" || location.includes("#")
     || github.searchParams.get("redirect_uri") !== `${stagingIdentity}/v1/oauth/callback` || github.searchParams.get("client_id") !== clientId) {
     throw refused("Staging OAuth application or callback mismatch")
   }
 }
 
 export effect function stagingBackend(clientId: string) {
-  if (clientId.trim() === "") throw refused("GITHUB_APP_CLIENT_ID is required to check the staging OAuth application")
+  if (!clientPattern.test(clientId)) throw refused("GITHUB_APP_CLIENT_ID is required to check the staging OAuth application")
   const { flow, authorization, binding } = try checkedFlow()
   try checkedAuthorization(authorization, clientId, binding)
   const poll = try acceptanceRequest(posted(stagingIdentity, "/v1/oauth/poll", { audience, flowId: flow.flowId, pollCapability: flow.pollCapability }, stagingSite, binding))

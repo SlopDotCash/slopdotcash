@@ -1,0 +1,207 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/operations/release.md, "Production publishes only the current main head; staging publishes a checked ancestor and never rolls back"
+import { assert, layer } from "@effect/vitest"
+import type { Handler } from "@repo/platform/testing"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response } from "miniflare"
+import { stagingBackend, stagingIdentity, stagingRoot, stagingSite } from "../src/release/staging/probes.vibe"
+
+const validRootHeaders: Readonly<Record<string, string>> = {
+  "content-security-policy": "default-src 'self'",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+}
+
+interface BackendVariant {
+  readonly clientId?: string
+  readonly flowId?: string
+  readonly pollCapability?: string
+  readonly cookieValue?: string
+  readonly authorizeFragment?: string
+  readonly githubFragment?: string
+}
+
+function backendHost(variant: BackendVariant, calls: string[]): Handler {
+  const clientId = variant.clientId ?? "Iv1.staging"
+  const flowId = variant.flowId ?? "flow-1"
+  const pollCapability = variant.pollCapability ?? "never-export"
+  const cookieValue = variant.cookieValue ?? "bound-browser"
+  const binding = `__Host-slop_oauth_bind_${flowId}=${cookieValue}`
+  const authorizeSuffix = variant.authorizeFragment ?? ""
+  const githubSuffix = variant.githubFragment ?? ""
+  return (request) => {
+    const url = new URL(request.url)
+    const cookie = request.headers.get("cookie") ?? ""
+    calls.push(`${request.method} ${url.origin}${url.pathname}`)
+    if (url.origin === stagingIdentity && url.pathname === "/v1/oauth/start") {
+      if (request.headers.get("origin") !== stagingSite) return new Response(null, { status: 403 })
+      return Response.json(
+        {
+          flowId,
+          pollCapability,
+          authorizationUrl: `${stagingIdentity}/v1/oauth/authorize?flow_id=${encodeURIComponent(flowId)}${authorizeSuffix}`,
+        },
+        {
+          status: 201,
+          headers: {
+            "access-control-allow-origin": stagingSite,
+            "access-control-allow-credentials": "true",
+            "set-cookie": `${binding}; Path=/; Secure; HttpOnly; SameSite=None`,
+          },
+        },
+      )
+    }
+    if (url.origin === stagingIdentity && url.pathname === "/v1/oauth/authorize") {
+      if (cookie !== binding) return new Response(null, { status: 403 })
+      const github = `https://github.com/login/oauth/authorize?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(`${stagingIdentity}/v1/oauth/callback`)}${githubSuffix}`
+      return new Response(null, { status: 302, headers: { location: github } })
+    }
+    if (url.origin === stagingIdentity && url.pathname === "/v1/oauth/poll") {
+      return Response.json({ status: cookie === binding ? "pending" : "forbidden" }, { status: cookie === binding ? 202 : 403 })
+    }
+    if (url.pathname === "/api/v1/points/me") return Response.json(null)
+    if (url.pathname === "/api/v1/payments/me") return Response.json({ error: "not_signed_in" }, { status: 401 })
+    if (url.pathname === "/api/v1/points/visibility") return Response.json({ error: "not_signed_in" }, { status: 401 })
+    return new Response(null, { status: 404 })
+  }
+}
+
+effect function rootOutcome(origin: string, handler: Handler) {
+  const outcome = (effect {
+    provide FetchHttpClient.Fetch = asFetch(handler) {
+      try stagingRoot(origin)
+      return "ok"
+    }
+  }) catch (error) => error.message
+  return outcome
+}
+
+effect function backendOutcome(variant: BackendVariant = {}) {
+  const calls: string[] = []
+  const clientId = variant.clientId ?? "Iv1.staging"
+  const outcome = (effect {
+    provide FetchHttpClient.Fetch = asFetch(backendHost(variant, calls)) {
+      try stagingBackend(clientId)
+      return "ok"
+    }
+  }) catch (error) => error.message
+  return { outcome, calls }
+}
+
+layer(FetchHttpClient.layer, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(
+    `stagingRoot rejects non-canonical, plaintext, credentialed, and path-or-fragment-bearing origin strings before issuing any outbound request while admitting canonical HTTPS origins (spec/operations/release.md, "Served bytes are verified against the deployment's own source")`,
+    () => effect {
+      const requestedUrls: string[] = []
+      const alwaysOk: Handler = (request) => {
+        requestedUrls.push(request.url)
+        return new Response("<!doctype html><title>staging</title>", { status: 200, headers: validRootHeaders })
+      }
+
+      const invalidOrigins = [
+        "http://staging.slop.cash",
+        "https://staging.slop.cash/",
+        "https://staging.slop.cash/index.html",
+        "https://staging.slop.cash?verify=1",
+        "https://staging.slop.cash#top",
+        "https://user:pass@staging.slop.cash",
+        " https://staging.slop.cash ",
+      ]
+      const refusals: string[] = []
+      for (const candidate of invalidOrigins) {
+        refusals.push(try rootOutcome(candidate, alwaysOk))
+      }
+      const requestsBeforeValid = requestedUrls.length
+
+      const canonicalSite = try rootOutcome("https://staging.slop.cash", alwaysOk)
+      const pagesPreview = try rootOutcome("https://6a1f2b3c.slop-cash.pages.dev", alwaysOk)
+
+      try Effect.try(() => {
+        assert.strictEqual(
+          refusals.every((message, index) => message === `Staging root ${invalidOrigins[index]} is not a canonical HTTPS origin`),
+          true,
+        )
+        assert.strictEqual(requestsBeforeValid, 0)
+        assert.strictEqual(canonicalSite, "ok")
+        assert.strictEqual(pagesPreview, "ok")
+        assert.strictEqual(requestedUrls.length, 2)
+      })
+    },
+  )
+
+  it.effect(
+    `stagingRoot rejects empty or whitespace-only security headers and non-nosniff x-content-type-options headers while admitting non-empty headers with nosniff (spec/operations/release.md, "Served bytes are verified against the deployment's own source")`,
+    () => effect {
+      const emptyCsp = try rootOutcome("https://staging.slop.cash", () =>
+        new Response("ok", { status: 200, headers: { ...validRootHeaders, "content-security-policy": "" } }),
+      )
+      const blankHsts = try rootOutcome("https://staging.slop.cash", () =>
+        new Response("ok", { status: 200, headers: { ...validRootHeaders, "strict-transport-security": "   " } }),
+      )
+      const emptyXcto = try rootOutcome("https://staging.slop.cash", () =>
+        new Response("ok", { status: 200, headers: { ...validRootHeaders, "x-content-type-options": "" } }),
+      )
+      const wrongXcto = try rootOutcome("https://staging.slop.cash", () =>
+        new Response("ok", { status: 200, headers: { ...validRootHeaders, "x-content-type-options": "sniff" } }),
+      )
+      const validUpperNosniff = try rootOutcome("https://staging.slop.cash", () =>
+        new Response("ok", { status: 200, headers: { ...validRootHeaders, "x-content-type-options": "NOSNIFF" } }),
+      )
+
+      try Effect.try(() => {
+        assert.strictEqual(emptyCsp, "Staging root https://staging.slop.cash omitted content-security-policy")
+        assert.strictEqual(blankHsts, "Staging root https://staging.slop.cash omitted strict-transport-security")
+        assert.strictEqual(emptyXcto, "Staging root https://staging.slop.cash omitted x-content-type-options")
+        assert.strictEqual(wrongXcto, "Staging root https://staging.slop.cash returned invalid x-content-type-options")
+        assert.strictEqual(validUpperNosniff, "ok")
+      })
+    },
+  )
+
+  it.effect(
+    `stagingBackend rejects padded clientId secrets, delimiter-bearing flowId values, blank pollCapability tokens, and quoted or whitespace binding cookie values (spec/operations/release.md, "Served bytes are verified against the deployment's own source")`,
+    () => effect {
+      const paddedClient = try backendOutcome({ clientId: " Iv1.staging " })
+      const colonFlowId = try backendOutcome({ flowId: "flow:1" })
+      const emptyCapability = try backendOutcome({ pollCapability: "" })
+      const blankCapability = try backendOutcome({ pollCapability: "   " })
+      const quotedCookie = try backendOutcome({ cookieValue: '"quoted space"' })
+
+      try Effect.try(() => {
+        assert.strictEqual(paddedClient.outcome, "GITHUB_APP_CLIENT_ID is required to check the staging OAuth application")
+        assert.strictEqual(paddedClient.calls.length, 0)
+        assert.strictEqual(colonFlowId.outcome, "Staging identity start returned an unexpected flow")
+        assert.strictEqual(colonFlowId.calls.length, 1)
+        assert.strictEqual(emptyCapability.outcome, "Staging identity start returned an unexpected flow")
+        assert.strictEqual(emptyCapability.calls.length, 1)
+        assert.strictEqual(blankCapability.outcome, "Staging identity start returned an unexpected flow")
+        assert.strictEqual(blankCapability.calls.length, 1)
+        assert.strictEqual(quotedCookie.outcome, "Staging identity did not bind the flow to its browser")
+        assert.strictEqual(quotedCookie.calls.length, 1)
+      })
+    },
+  )
+
+  it.effect(
+    `stagingBackend rejects fragment-bearing staging authorization URLs and GitHub OAuth redirect locations including bare trailing hashes while admitting clean browser-bound flows (spec/operations/release.md, "Production publishes only the current main head; staging publishes a checked ancestor and never rolls back")`,
+    () => effect {
+      const authorizeNamedHash = try backendOutcome({ authorizeFragment: "#section" })
+      const authorizeBareHash = try backendOutcome({ authorizeFragment: "#" })
+      const githubNamedHash = try backendOutcome({ githubFragment: "#login" })
+      const githubBareHash = try backendOutcome({ githubFragment: "#" })
+      const cleanFlow = try backendOutcome()
+
+      try Effect.try(() => {
+        assert.strictEqual(authorizeNamedHash.outcome, "Staging identity returned a different authority")
+        assert.strictEqual(authorizeNamedHash.calls.length, 1)
+        assert.strictEqual(authorizeBareHash.outcome, "Staging identity returned a different authority")
+        assert.strictEqual(authorizeBareHash.calls.length, 1)
+        assert.strictEqual(githubNamedHash.outcome, "Staging OAuth application or callback mismatch")
+        assert.strictEqual(githubNamedHash.calls.length, 3)
+        assert.strictEqual(githubBareHash.outcome, "Staging OAuth application or callback mismatch")
+        assert.strictEqual(githubBareHash.calls.length, 3)
+        assert.strictEqual(cleanFlow.outcome, "ok")
+        assert.strictEqual(cleanFlow.calls.length, 8)
+      })
+    },
+  )
+})
