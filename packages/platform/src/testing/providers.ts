@@ -244,7 +244,7 @@ export function providerFake(options: ProviderFakeOptions = {}): ProviderFake {
       return new Response(`providerFake serves no model API at ${url.origin}${url.pathname}`, { status: 599 });
     }
     const bearer = request.headers.get("authorization");
-    const key = /^Bearer[ \t]+(.+)$/iu.exec(bearer ?? "")?.[1] ?? request.headers.get("x-api-key");
+    const key = /^Bearer[ \t]+(\S+)[ \t]*$/iu.exec(bearer ?? "")?.[1] ?? request.headers.get("x-api-key");
     const call = decodedCall(route, parsedJson(await request.text()), key);
     if (call === undefined)
       return route === "surplus-openai"
