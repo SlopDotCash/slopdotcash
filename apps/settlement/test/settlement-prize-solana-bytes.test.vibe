@@ -20,6 +20,7 @@ const fixtures = prizeFixtures()
 const at = prizeAddresses(fixtures.programId)
 const DAY = 86_400n
 const ZERO = `0x${"00".repeat(32)}` as Bytes32
+const ONE = `0x${"00".repeat(31)}01` as Bytes32
 
 function shape(instruction: Instruction) {
   return { program: instruction.program, accounts: instruction.accounts.map((account) => ({ pubkey: account.key, signer: account.signer, writable: account.writable })), data: bytesToHex(instruction.data) }
@@ -95,6 +96,9 @@ it.effect(`every service instruction equals the program client's accounts, flags
   const refusals = [
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [] }),
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 0n, sourceDigest: ZERO }] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ZERO }] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ONE }, { actorId: 2n, gross: 1n, sourceDigest: ONE }] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ONE }, { actorId: 2n, gross: 1n, sourceDigest: ZERO }] }),
     commitSplitAward(at, { payer: bind.destination, prize: bind.prize, entry: { actorId: 1n, gross: 1n, sourceDigest: ZERO }, index: -1, proof: [] }),
     prizeBindWallet(at, { ...bind, actorId: 0n }),
     prizeBindWallet(at, { ...bind, destination: bind.identityAuthority }),
@@ -102,7 +106,7 @@ it.effect(`every service instruction equals the program client's accounts, flags
     prizeBindWallet(at, { ...bind, claimDigest: ZERO }),
     prizeBindWallet(at, { ...bind, expectedVersion: 1n << 64n }),
   ]
-  assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
+  assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidEntries", "invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
 })
 
 it.effect(`the sponsor and funder builders equal the program client's accounts, flags and data and derive token accounts when none is named (spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it")`, () => effect {
