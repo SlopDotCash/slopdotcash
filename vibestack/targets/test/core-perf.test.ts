@@ -1011,3 +1011,14 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     expect(Array.isArray(parsed.checks)).toBe(true);
   });
 });
+
+describe("parseCargoRunCommand attached short flags (run271)", () => {
+  it("reads -p and -F values written attached to the flag", () => {
+    expect(parseCargoRunCommand("cargo run -pvaultbound -Ffull --bin driver -- --port 0")).toEqual({
+      binName: "driver",
+      buildArgs: ["-p", "vaultbound", "-F", "full", "--bin", "driver"],
+      binArgs: ["--port", "0"],
+      release: false,
+    });
+  });
+});

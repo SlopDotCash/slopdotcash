@@ -400,6 +400,14 @@ export function parseCargoRunCommand(command: string): ParsedCargoRunCommand | u
       if (tok !== "-q" && tok !== "--quiet") buildArgs.push(tok);
       continue;
     }
+    // Cargo also writes the short value flags attached: `-pvaultbound`, `-Ffull`.
+    if (/^-[pF]./.test(tok)) {
+      const flag = tok.slice(0, 2);
+      const value = tok.slice(2).replace(/^=/, "");
+      if (!value) return undefined;
+      buildArgs.push(flag, value);
+      continue;
+    }
     const eq = tok.indexOf("=");
     const flag = eq >= 0 ? tok.slice(0, eq) : tok;
     if (!CARGO_VALUE_FLAGS.has(flag)) return undefined;
