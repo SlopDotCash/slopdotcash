@@ -1,6 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes, seasonTable } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -100,5 +100,28 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
+  });
+});
+
+describe(`season repository claims (spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in")`, () => {
+  const table = (admissions: ReadonlyArray<unknown>) =>
+    seasonTable({
+      season: { id: "s1", theme: "theme", fromMonth: 202612, throughMonth: 202612, projects: [] },
+      admissions,
+      index: { generatedAt: "2027-01-02T00:00:00.000Z", revisionCount: 0, shards: [] },
+      revisions: [],
+      outcomes: { generatedAt: "2027-01-02T00:00:00.000Z", from: "2026-12-01T00:00:00.000Z", to: "2027-01-02T00:00:00.000Z", pulls: null },
+    } as never);
+  const admission = (project: string, id: string, aliases: ReadonlyArray<string>) => ({
+    project,
+    revision: 1,
+    recordedMonth: 202612,
+    optedIn: true,
+    repositories: [{ id, aliases }],
+  });
+
+  test("refuses a repository alias claimed by two projects, in any case", () => {
+    expect(() => table([admission("alpha", "acme/a", ["shared/repo"]), admission("beta", "acme/b", ["Shared/Repo"])])).toThrow(RangeError);
+    expect(table([admission("alpha", "acme/a", ["shared/repo", "shared/repo"])]).members).toEqual([]);
   });
 });

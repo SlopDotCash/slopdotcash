@@ -325,7 +325,11 @@ export function seasonTable(input: { readonly season: Season; readonly admission
       const canonical = repository.id.toLowerCase();
       for (const path of [repository.id, ...repository.aliases]) {
         const key = path.toLowerCase();
-        if (!repositoryIds.has(key)) repositoryIds.set(key, canonical);
+        const prior = repositoryIds.get(key);
+        if (prior !== undefined && prior !== canonical) {
+          throw new RangeError(`repository ${key} is claimed by ${prior} and ${canonical}`);
+        }
+        repositoryIds.set(key, canonical);
       }
     }
   }
