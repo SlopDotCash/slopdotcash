@@ -185,8 +185,6 @@ function exactPath(value: string | undefined, path: string): boolean {
 
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
-  // The headers precede the first hunk; a `--- `/`+++ ` line inside one is a deleted or added
-  // line of the file itself, not a header, and a section with no headers is not a git patch.
   const firstHunk = lines.findIndex((line) => line.startsWith("@@ "));
   const head = firstHunk === -1 ? lines : lines.slice(0, firstHunk);
   const oldPath = headerPath(head.find((line) => line.startsWith("--- ")), "---", "a", true);
