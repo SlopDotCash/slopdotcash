@@ -45,12 +45,10 @@ export const EvmAwardBatchPlan = Schema.Struct({
   }),
   awards: Schema.Array(Schema.Struct({ id: awardDigest, actor: units, source: awardDigest, gross: awardAmount, fee: awardAmount }))
     .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
-  calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
+  calls: Schema.Array(Schema.Struct({ to: address, data, value: Schema.Literal("0x0") }))
+    .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
-}).check(Schema.makeFilter(
-  (plan) => plan.calls.every((call) => call.value === "0x0"),
-  { expected: "zero-value award reservation calls" },
-));
+});
 
 export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: units, blockhash });
 
