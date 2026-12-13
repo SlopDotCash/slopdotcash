@@ -12,7 +12,7 @@ export const ProgramAmount = Schema.Struct({
   currency: Schema.String,
   decimals: Schema.Number,
   grossMinor: Schema.String,
-  network: Schema.NullOr(Schema.String),
+  network: Schema.NullOr(Schema.Literals(["base", "ethereum", "robinhood", "solana"])),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
 });
 
