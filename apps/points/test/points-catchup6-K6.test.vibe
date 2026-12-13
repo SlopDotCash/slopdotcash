@@ -43,9 +43,16 @@ function messageOf(failure: unknown) {
 
 function zipOf(name: string, data: Uint8Array) {
   const file = textBytes(name)
+  let crc = 0xffffffff
+  for (const byte of data) {
+    crc ^= byte
+    for (let k = 0; k < 8; k += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1
+  }
+  crc = (crc ^ 0xffffffff) >>> 0
   const local = new Uint8Array(30 + file.length + data.length)
   const localView = new DataView(local.buffer)
   localView.setUint32(0, 0x04034b50, true)
+  localView.setUint32(14, crc, true)
   localView.setUint32(18, data.length, true)
   localView.setUint32(22, data.length, true)
   localView.setUint16(26, file.length, true)
@@ -54,6 +61,7 @@ function zipOf(name: string, data: Uint8Array) {
   const central = new Uint8Array(46 + file.length)
   const centralView = new DataView(central.buffer)
   centralView.setUint32(0, 0x02014b50, true)
+  centralView.setUint32(16, crc, true)
   centralView.setUint32(20, data.length, true)
   centralView.setUint32(24, data.length, true)
   centralView.setUint16(28, file.length, true)
