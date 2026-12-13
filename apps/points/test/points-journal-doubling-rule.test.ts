@@ -23,14 +23,6 @@ const revisionOf = (overrides: Record<string, unknown>) => ({
   },
   ...overrides,
 });
-const journalOf = (revisions: ReadonlyArray<Record<string, unknown>>) => ({
-  schemaVersion: "1",
-  ruleVersion: "slop-points-v1",
-  generatedAt: "2026-12-03T00:00:00.000Z",
-  coverage: [],
-  revisions,
-});
-
 it('reads a trace-doubling revision recorded under the v2 score rule (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   const award = { ...revisionOf({}).award, category: "trace-doubling" };
   expect(Schema.is(PointRevision)(revisionOf({ award }))).toBe(true);
