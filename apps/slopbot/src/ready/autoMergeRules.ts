@@ -73,7 +73,30 @@ function asInteger(value: unknown, what: string): ParseResult<number> {
 }
 
 function asTime(value: unknown, what: string): ParseResult<number> {
-  const parsed = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  const match =
+    typeof value === "string"
+      ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/u.exec(value)
+      : null;
+  if (match === null) return fail(`${what} has no readable time`);
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = match.slice(1, 7).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const zone = match[7] ?? "Z";
+  const offsetHour = zone === "Z" ? 0 : Number(zone.slice(1, 3));
+  const offsetMinute = zone === "Z" ? 0 : Number(zone.slice(4, 6));
+  if (
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    offsetHour > 14 ||
+    offsetMinute > 59 ||
+    (offsetHour === 14 && offsetMinute !== 0)
+  ) {
+    return fail(`${what} has no readable time`);
+  }
+  const parsed = Date.parse(value as string);
   if (!Number.isFinite(parsed)) return fail(`${what} has no readable time`);
   return ok(parsed);
 }
