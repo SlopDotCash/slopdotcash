@@ -30,6 +30,11 @@ describe("device https certificate", () => {
     expect(kept?.cert.equals(first?.cert ?? Buffer.alloc(0))).toBe(true);
     expect(kept?.key.equals(first?.key ?? Buffer.alloc(0))).toBe(true);
 
+    const validTo = Date.parse(new X509Certificate(first?.cert ?? "").validTo);
+    const nearExpiry = deviceHttpsOptions(dir, validTo - 60_000);
+    expect(nearExpiry?.cert.equals(first?.cert ?? Buffer.alloc(0))).toBe(false);
+    expect(Date.parse(new X509Certificate(nearExpiry?.cert ?? "").validTo)).toBeGreaterThan(Date.now() + 6 * day);
+
     const afterExpiry = deviceHttpsOptions(dir, Date.now() + 8 * day);
     expect(afterExpiry?.cert.equals(first?.cert ?? Buffer.alloc(0))).toBe(false);
     expect(Date.parse(new X509Certificate(afterExpiry?.cert ?? "").validTo)).toBeGreaterThan(Date.now());

@@ -51,7 +51,9 @@ function appDirPlugin(): Plugin {
 function keptCertificateUsable(keyPath: string, certPath: string, now: number): boolean {
   try {
     const certificate = new X509Certificate(readFileSync(certPath));
-    if (Date.parse(certificate.validFrom) > now || Date.parse(certificate.validTo) <= now) return false;
+    // Remake with a day to spare: the options are captured once at config load,
+    // so a certificate expiring mid-session would break HTTPS until restart.
+    if (Date.parse(certificate.validFrom) > now || Date.parse(certificate.validTo) - now <= 86_400_000) return false;
     return certificate.checkPrivateKey(createPrivateKey(readFileSync(keyPath)));
   } catch {
     return false;
