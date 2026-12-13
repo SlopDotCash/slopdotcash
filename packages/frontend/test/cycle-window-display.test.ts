@@ -27,11 +27,12 @@ describe("cycle contribution window display", () => {
 describe("project website IPv6 host (spec/frontend/projectLinks.md, \"The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present\")", () => {
   it("accepts a public IPv6 literal website", () => {
     expect(normalizeWebsiteInput("https://[2606:4700:4700::1111]/")).toEqual({ ok: true, value: "https://[2606:4700:4700::1111]/" });
+    expect(normalizeWebsiteInput("https://[2001:4860:4860::8888]/")).toEqual({ ok: true, value: "https://[2001:4860:4860::8888]/" });
     expect(normalizeWebsiteInput("https://example.com/")).toEqual({ ok: true, value: "https://example.com/" });
   });
 
   it("still refuses non-public IPv6 and IPv4 hosts", () => {
-    for (const value of ["https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/", "https://[ff02::1]/", "https://[::ffff:127.0.0.1]/", "https://127.0.0.1/"]) {
+    for (const value of ["https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/", "https://[ff02::1]/", "https://[::ffff:127.0.0.1]/", "https://127.0.0.1/", "https://[fec0::1]/", "https://[100::1]/", "https://[64:ff9b::7f00:1]/", "https://[64:ff9b:1::1]/", "https://[2001::1]/", "https://[2001:db8::1]/", "https://[3fff::1]/"]) {
       expect(normalizeWebsiteInput(value).ok).toBe(false);
     }
   });
