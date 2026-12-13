@@ -70,14 +70,16 @@ function wireValue(value: unknown): unknown {
   if (typeof value === "bigint") return value.toString();
   if (value === null || typeof value !== "object") return value;
   if (value instanceof Set) return [...value].map(wireValue);
+  const setOwn = (out: Record<string, unknown>, key: string, entry: unknown) =>
+    Object.defineProperty(out, key, { value: entry, enumerable: true, writable: true, configurable: true });
   if (value instanceof Map) {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of value.entries()) out[String(k)] = wireValue(v);
+    for (const [k, v] of value.entries()) setOwn(out, String(k), wireValue(v));
     return out;
   }
   if (Array.isArray(value)) return value.map(wireValue);
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) out[k] = wireValue(v);
+  for (const [k, v] of Object.entries(value)) setOwn(out, k, wireValue(v));
   return out;
 }
 
