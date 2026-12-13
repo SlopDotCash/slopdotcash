@@ -78,13 +78,14 @@ export interface Applied {
 
 export function statements(source: string): string[] {
   const found: string[] = [];
-  let current = "", depth = 0, trigger = false, i = 0;
+  let current = "", depth = 0, trigger = false, i = 0, previous = "";
   const flush = () => {
     const text = current.trim();
     if (text) found.push(text);
     current = "";
     depth = 0;
     trigger = false;
+    previous = "";
   };
   while (i < source.length) {
     const c = source[i], next = source[i + 1];
@@ -109,6 +110,7 @@ export function statements(source: string): string[] {
         j++;
       }
       current += source.slice(i, j + 1);
+      previous = ")";
       i = j + 1;
       continue;
     }
@@ -117,9 +119,11 @@ export function statements(source: string): string[] {
       while (j < source.length && /\w/.test(source[j])) j++;
       const word = source.slice(i, j).toUpperCase();
       if (word === "TRIGGER" && /^\s*CREATE\s+(TEMP\s+|TEMPORARY\s+)?$/i.test(current)) trigger = true;
-      const assigned = /^\s*=/.test(source.slice(j));
-      if (trigger && !assigned && (word === "BEGIN" || word === "CASE")) depth++;
-      if (trigger && !assigned && word === "END") depth--;
+      const operand = ["AND", "BETWEEN", "BY", "DELETE", "ELSE", "FROM", "GLOB", "HAVING", "IN", "INSERT", "INTO", "IS", "JOIN", "LIKE", "LIMIT", "MATCH", "NOT", "OFFSET", "ON", "OR", "REGEXP", "RETURNING", "SELECT", "SET", "THEN", "UPDATE", "WHEN", "WHERE", ",", "(", "=", "<", ">", "+", "-", "*", "/", "%", "!"].includes(previous);
+      const assigned = /^\s*[=,;)<>]/.test(source.slice(j));
+      if (trigger && ((word === "BEGIN" && !operand) || (word === "CASE" && !assigned))) depth++;
+      if (trigger && !operand && word === "END") depth--;
+      previous = word;
       current += source.slice(i, j);
       i = j;
       continue;
@@ -129,6 +133,7 @@ export function statements(source: string): string[] {
       i++;
       continue;
     }
+    if (!/\s/.test(c)) previous = c;
     current += c;
     i++;
   }
