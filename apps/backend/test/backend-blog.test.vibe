@@ -194,7 +194,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same((try act("withdraw", 9)).status, 200)
   })
 
-  it.effect('the blog lists name every post, not only the newest 200 or 500 (spec/frontend/blog.md, "Story: Read the blog")', function* () {
+  it.effect('the blog lists name every post, not only the newest 200 or 500 (spec/frontend/blog.md, "Story: Read the blog")', effect {
     const area = try Area
     const admin = try member("7")
     for (let index = 0; index < 501; index += 1) {
