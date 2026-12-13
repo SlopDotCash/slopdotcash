@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { caseOf, type SecurityCase } from "../src/screens/security/cases/case.schema.ts";
 import { filterOption, matchesReport, type ReportFilter } from "../src/screens/security/cases/labels.ts";
 
-const shares = { grossMinor: "1000", researcherMinor: "800", slopMinor: "200" };
+const shares = { grossMinor: "1000", researcherMinor: "750", slopMinor: "250" };
 
 type Patch = {
   submissionState: string;
