@@ -23,7 +23,7 @@ export const ProgramScope = Schema.Struct({
   excludedDependencies: Schema.Array(Schema.String),
   excludedFindings: Schema.optional(Schema.Array(Schema.String)),
   testingPermission: Schema.String,
-  severityRubric: Schema.String,
+  severityRubric: Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(2000)),
   lossDefinition: Schema.String,
 });
 
