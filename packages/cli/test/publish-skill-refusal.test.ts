@@ -142,7 +142,7 @@ describe("publish-skill refusal side effects", () => {
       );
       execFileSync("git", ["add", "-A"], { cwd: scratch });
       execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
-      for (const description of ["Use: this skill", "Use:\tthis skill", "[draft] skill", "*alias", "true", "123", "1.5", "null", "~"]) {
+      for (const description of ["Use: this skill", "Use:\tthis skill", "[draft] skill", "*alias", "true", "123", "1.5", "1.", ".5", "null", "~"]) {
         fs.writeFileSync(
           path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
           `---\nname: slop-contributor\ndescription: ${description}\n---\n\n# Slop\n`,
@@ -159,20 +159,22 @@ describe("publish-skill refusal side effects", () => {
         ).not.toBe(0);
         expect(recorder.out() + recorder.err()).toContain("Invalid frontmatter value");
       }
-      fs.writeFileSync(
-        path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
-        "---\nname: slop-contributor\ndescription: \"Use: this skill\"\n---\n\n# Slop\n",
-      );
-      const recorder = createRecorder();
-      expect(
-        await runCli({
-          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
-          commands,
-          rootDir: scratch,
-          cwd: scratch,
-          io: recorder.io,
-        }),
-      ).toBe(0);
+      for (const description of ["\"Use: this skill\"", ".", "+.", "-."]) {
+        fs.writeFileSync(
+          path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
+          `---\nname: slop-contributor\ndescription: ${description}\n---\n\n# Slop\n`,
+        );
+        const recorder = createRecorder();
+        expect(
+          await runCli({
+            argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: recorder.io,
+          }),
+        ).toBe(0);
+      }
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
