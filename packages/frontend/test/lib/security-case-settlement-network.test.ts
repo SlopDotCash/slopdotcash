@@ -29,15 +29,15 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where security case settlement network is a published network (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "base-sepolia" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "base-mainnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-devnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-testnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-mainnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "robinhood-testnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "robinhood-mainnet" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "ethereum-sepolia" } })))).toBeDefined();
-  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "ethereum" } })))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "base-sepolia" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "base-mainnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-devnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-testnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "solana-mainnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "robinhood-testnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "robinhood-mainnet" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "ethereum-sepolia" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "paid", network: "ethereum" } }))).toBeDefined();
 });
 
 it('refuses a security case where security case settlement network is a published network does not hold (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
