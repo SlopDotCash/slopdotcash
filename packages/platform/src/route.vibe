@@ -83,7 +83,7 @@ export function corsHeadersOf(route: AnyRoute): ReadonlyArray<string> {
 
 function normalizedPath(path: string): string {
   const segments = path.split("/").filter((segment) => segment !== "")
-  return `/${segments.map((segment) => segment.startsWith(":") ? ":" : segment).join("/")}`
+  return `/${segments.map((segment) => segment.startsWith(":") ? `:${segment.slice(1).replace(/^[A-Za-z0-9_]+/u, "")}` : segment).join("/")}`
 }
 
 export function duplicateRoutes(routes: ReadonlyArray<AnyRoute>): ReadonlyArray<string> {

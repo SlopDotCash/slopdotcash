@@ -1,0 +1,18 @@
+// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
+import { assert, it } from "@effect/vitest"
+import { duplicateRoutes, route } from "../src/route.vibe"
+
+schema Answer { ok: boolean }
+
+const read = (path: `/${string}`) => route({ method: "GET", path, access: "public", limitKib: 1, request: undefined, answer: Answer, rejected: "item_refused", cache: "no-store" })
+
+it('a parameter suffix is part of the route, and a renamed parameter is still a duplicate (spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account")', () => {
+  assert.deepStrictEqual(
+    {
+      suffixed: duplicateRoutes([read("/api/v1/items/:id"), read("/api/v1/items/:id.json")]),
+      renamed: duplicateRoutes([read("/api/v1/items/:id.json"), read("/api/v1/items/:name.json")]),
+      plain: duplicateRoutes([read("/api/v1/items/:id"), read("/api/v1/items/:name")]),
+    },
+    { suffixed: [], renamed: ["GET /api/v1/items/:.json"], plain: ["GET /api/v1/items/:"] },
+  )
+})
