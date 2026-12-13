@@ -184,7 +184,7 @@ effect function checkpointCopy(origin: string, wait: (millis: number) => void!!)
     const rows: ReadonlyArray<unknown> = value.revisions
     revisions.push(...rows)
     const next = value.next
-    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next !== cursor + rows.length || next >= value.total)) return unverified
+    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next <= cursor || next !== cursor + rows.length || next >= value.total)) return unverified
     if (next === null) {
       if (cursor + rows.length !== value.total || revisions.length !== value.total) return unverified
       break

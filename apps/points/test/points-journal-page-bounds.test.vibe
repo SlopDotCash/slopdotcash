@@ -2,6 +2,7 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { publishedCheckpoint } from "../src/corrections/collect/published.vibe"
+import { retainedProductionJournal } from "../src/recovery/published.vibe"
 
 function journalFetch(page: (after: number, call: number) => Readonly<Record<string, unknown>>, calls: string[]) {
   return (input: string | URL | Request) => {
@@ -24,6 +25,12 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
     const shiftedCalls: string[] = []
     const shifted = journalFetch((_after, call) => call === 1 ? { revisions: [1], next: 1, total: 2 } : { revisions: [2, 3], next: null, total: 3 }, shiftedCalls)
     const shiftedError = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, shifted))
+    const stalledCalls: string[] = []
+    const stalled = journalFetch((after, call) => ({ revisions: [], next: call > 8 ? null : after, total: 2 }), stalledCalls)
+    const stalledError = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, stalled))
+    const stalledTwinCalls: string[] = []
+    const stalledTwin = journalFetch((after, call) => ({ revisions: [], next: call > 8 ? null : after, total: 2 }), stalledTwinCalls)
+    const stalledTwinError = try Effect.flip(provideService(retainedProductionJournal((_millis: number) => effect {}), FetchHttpClient.Fetch, stalledTwin))
     try Effect.try(() => {
       assert.equal(emptyError.message, "Invalid points history cursor")
       assert.deepEqual(emptyCalls, ["?after=0"])
@@ -31,6 +38,10 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
       assert.deepEqual(overshootCalls, ["?after=0"])
       assert.equal(shiftedError.message, "Points total changed during pagination")
       assert.deepEqual(shiftedCalls, ["?after=0", "?after=1&batch=batch-1"])
+      assert.equal(stalledError.message, "Invalid points history cursor")
+      assert.deepEqual(stalledCalls, ["?after=0"])
+      assert.equal(stalledTwinError._tag, "RecoveryRefused")
+      assert.deepEqual(stalledTwinCalls, ["?after=0", ""])
     })
   })
 })

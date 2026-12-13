@@ -130,7 +130,7 @@ effect function pagedJournal(origin: string) {
     const rows: ReadonlyArray<unknown> = value.revisions
     revisions.push(...rows)
     const next = value.next
-    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next !== cursor + rows.length || next >= value.total)) throw unavailable("Invalid points history cursor")
+    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next <= cursor || next !== cursor + rows.length || next >= value.total)) throw unavailable("Invalid points history cursor")
     if (next === null) {
       if (cursor + rows.length !== value.total || revisions.length !== value.total) throw unavailable("Incomplete points history")
       break
