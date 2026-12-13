@@ -10,7 +10,7 @@ export interface LossIdentity {
   readonly sourceTime: number
 }
 
-const validProjectId = /^[\x21-\x7e]+$/u
+const validProjectId = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
 
 export effect function servedProjects(repositoryIds: ReadonlyArray<number>) {
   const registry = try Registry

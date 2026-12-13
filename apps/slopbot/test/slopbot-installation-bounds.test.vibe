@@ -32,6 +32,7 @@ schema StoredNoticeRow {
   readonly recipient_github_id: string
   readonly kind: string
   readonly subject: string
+  readonly action_path: string
   readonly source_at: string
 }
 
@@ -42,6 +43,14 @@ service InstallationClockWorld {
 
 const widgetView = {
   projectId: "widgets",
+} as unknown as ProjectView
+
+const colonView = {
+  projectId: "bad:project",
+} as unknown as ProjectView
+
+const slashView = {
+  projectId: "bad/project",
 } as unknown as ProjectView
 
 const Started = Layer.unwrap(effect {
@@ -58,7 +67,7 @@ const Started = Layer.unwrap(effect {
   const audience = Layer.succeed(ProjectAudience, {
     listedBy: () => effect { return sql`SELECT '501' AS recipient` },
     owners: (project: Statement) => effect {
-      return sql`SELECT '501' AS recipient WHERE (${project}) IN ('widgets', 'gadgets')`
+      return sql`SELECT '501' AS recipient WHERE (${project}) != 'unowned'`
     },
   })
 
@@ -78,7 +87,10 @@ const Started = Layer.unwrap(effect {
   const registry = Layer.succeed(Registry, {
     byRepository: (repositoryId: string) => effect {
       lookedUp.push(repositoryId)
-      return repositoryId === "7001" ? widgetView : undefined
+      if (repositoryId === "7001") return widgetView
+      if (repositoryId === "7002") return colonView
+      if (repositoryId === "7003") return slashView
+      return undefined
     },
     byPath: () => effect { return undefined },
     project: () => effect { return undefined },
@@ -129,9 +141,9 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
     const deliveries = numberedOf("inst-loss", 5)
 
     try world.setTime("2026-12-01T12:00:00.500Z")
-    const projects = try servedProjects([7001, 7001, 0, -5, Number.NaN])
+    const projects = try servedProjects([7001, 7002, 7003, 7001, 0, -5, Number.NaN])
     try same(projects, ["widgets"])
-    try same(try world.lookedUpRepositories(), ["7001"])
+    try same(try world.lookedUpRepositories(), ["7001", "7002", "7003"])
 
     try deliver({
       installationId,
@@ -146,7 +158,7 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
       account: userAccount,
       deliveryId: "inst-loss-2",
       event: { delivery: 2, kind: "Suspend", sourceTime: 2_000, hasAccount: true, validTime: true },
-      servedProjects: ["widgets", "widgets", ""],
+      servedProjects: ["widgets", "widgets", "", "bad:project", "bad/project", "../widgets", "-leading", "trailing-", "Upper"],
     }, deliveries)
     try same(afterSuspend.suspended, true)
     try same(afterSuspend.removed, false)
@@ -171,7 +183,7 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
 
     const writtenNotices = try rows(
       StoredNoticeRow,
-      sql`SELECT event_key, recipient_github_id, kind, subject, source_at FROM notifications WHERE event_key LIKE 'slopbot-installation:940101:%' ORDER BY event_key`,
+      sql`SELECT event_key, recipient_github_id, kind, subject, action_path, source_at FROM notifications WHERE event_key LIKE 'slopbot-installation:940101:%' ORDER BY event_key`,
     )
     try same(writtenNotices, [
       {
@@ -179,6 +191,7 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
         recipient_github_id: "501",
         kind: "project_installation_lost",
         subject: "widgets",
+        action_path: "/projects/widgets",
         source_at: "2026-12-01T12:00:00.500Z",
       },
       {
@@ -186,6 +199,7 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
         recipient_github_id: "501",
         kind: "project_installation_lost",
         subject: "widgets",
+        action_path: "/projects/widgets",
         source_at: "2026-12-01T12:00:00.500Z",
       },
     ])
@@ -273,8 +287,9 @@ layer(Started)("slopbot installation loss notices, tie guards, clock monotonicit
 
     const [skewNotice] = try rows(
       StoredNoticeRow,
-      sql`SELECT event_key, recipient_github_id, kind, subject, source_at FROM notifications WHERE event_key = 'slopbot-installation:940102:deleted:7000:widgets'`,
+      sql`SELECT event_key, recipient_github_id, kind, subject, action_path, source_at FROM notifications WHERE event_key = 'slopbot-installation:940102:deleted:7000:widgets'`,
     )
+    try same(skewNotice?.action_path, "/projects/widgets")
     try same(skewNotice?.source_at, "2026-12-01T12:00:12.800Z")
   })
 
