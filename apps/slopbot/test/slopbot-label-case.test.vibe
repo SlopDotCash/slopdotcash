@@ -1,0 +1,18 @@
+// spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"
+import { assert, it } from "@effect/vitest"
+import { labelScope, unconfirmedLabel } from "../src/publish/labels.vibe"
+
+it('a GitHub label confirmed under a different case is still confirmed (spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label")', () => {
+  assert.deepStrictEqual(
+    ["slopbot: scam", "Slopbot: Scam", "SLOPBOT:UNCERTAIN", "slopbot: spam"].map((label) => labelScope(label)),
+    ["security", "security", "contributor", "contributor"],
+  )
+  assert.deepStrictEqual(
+    [
+      unconfirmedLabel(["slopbot: scam", "slopbot:uncertain"], ["Slopbot: Scam", "SLOPBOT:UNCERTAIN"]),
+      unconfirmedLabel(["slopbot: scam", "slopbot:uncertain"], ["Slopbot: Scam"]),
+      unconfirmedLabel(["slopbot: scam"], []),
+    ],
+    [undefined, "slopbot:uncertain", "slopbot: scam"],
+  )
+})
