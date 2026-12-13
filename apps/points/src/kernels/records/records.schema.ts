@@ -76,7 +76,10 @@ export const Coverage = Schema.Struct({
   from: timestamp,
   to: timestamp,
   digest,
-});
+}).check(Schema.makeFilter(
+  (coverage) => coverage.from < coverage.to,
+  { expected: "a coverage window that runs forwards" },
+));
 
 export const PointsJournal = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
