@@ -1,5 +1,6 @@
 // spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"
 import { describe, expect, it } from "vitest";
+import { wholeBig } from "../src/evm/abi.ts";
 import { publicAddress } from "../src/programs/feeTail.ts";
 import { isTokenAddress } from "../src/runtime/networks.vibe";
 
@@ -37,5 +38,16 @@ describe("fees Solana address validation requires exact 32-byte public keys", ()
     }
     expect(publicAddress("base", `0x${"aB".repeat(20)}`)).toBe(true);
     expect(publicAddress(undefined, "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY")).toBe(false);
+  });
+});
+
+describe('wholeBig amounts (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row")', () => {
+  it("reads non-negative whole amounts and refuses negative or fractional ones", () => {
+    expect(wholeBig(0)).toBe(0n);
+    expect(wholeBig(4663)).toBe(4663n);
+    expect(wholeBig(-4663)).toBeUndefined();
+    expect(wholeBig(-1)).toBeUndefined();
+    expect(wholeBig(1.5)).toBeUndefined();
+    expect(wholeBig(Number.NaN)).toBeUndefined();
   });
 });

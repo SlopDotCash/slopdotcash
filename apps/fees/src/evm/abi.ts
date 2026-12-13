@@ -239,5 +239,5 @@ export function exactNumber(value: bigint): number | undefined {
 
 /** @throws {never} */
 export function wholeBig(value: number): bigint | undefined {
-  return Number.isSafeInteger(value) ? BigInt(value) : undefined;
+  return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : undefined;
 }
