@@ -9,7 +9,7 @@ const timestamp = Schema.String.check(
   Schema.isPattern(new RegExp(`^(?:${commonDay}|${leapDay})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$`, "u")),
   Schema.makeFilter((text: string) => instantOf(text) !== null),
 );
-const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
+const named = (maximum: number) => Schema.String.check(Schema.isPattern(/\S/u), Schema.isBetweenLength(1, maximum));
 const amount = Schema.Int;
 
 export const Category = Schema.Literals([
@@ -39,9 +39,9 @@ export const Award = Schema.Struct({
   category: Category,
   amount,
   occurredAt: timestamp,
-  sourceId: text(256),
+  sourceId: named(256),
   sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
-  workUnitId: text(300),
+  workUnitId: named(300),
   provisional: Schema.Boolean,
 });
 
