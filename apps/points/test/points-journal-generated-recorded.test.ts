@@ -40,3 +40,10 @@ it('reads a journal generated no earlier than its revisions are recorded (spec/p
 it('refuses a journal generated before a revision it contains was recorded (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(PointsJournal)(journalOf("2026-12-01T23:59:59.999Z"))).toBe(false);
 });
+
+it('refuses a journal generated before a decision it contains takes effect (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
+  const decision = { sourceId: "PR_42", effectiveAt: "2026-12-05T00:00:00.000Z", reason: "reassessed", delta: 30 };
+  const journal = { ...journalOf("2026-12-03T00:00:00.000Z"), revisions: [revisionOf({ decision })] };
+  expect(Schema.is(PointsJournal)(journal)).toBe(false);
+  expect(Schema.is(PointsJournal)({ ...journal, generatedAt: "2026-12-05T00:00:00.000Z" })).toBe(true);
+});
