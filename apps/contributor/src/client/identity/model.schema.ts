@@ -3,16 +3,25 @@ import { Schema } from "effect";
 
 export const UNAVAILABLE_MODEL_IDENTIFIER = "unavailable";
 
-const COMMON_PLACEHOLDERS: ReadonlyArray<string> = ["na", "none", "null", "other", "placeholder", "tbd", "todo", "unknown", "unspecified"];
+const COMMON_PLACEHOLDERS: ReadonlyArray<string> = ["na", "none", "notapplicable", "notavailable", "notprovided", "notspecified", "null", "other", "placeholder", "tbd", "tobedetermined", "todo", "unknown", "unspecified"];
 
 const normalized = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
+
+const GENERIC_WORDS: ReadonlyArray<string> = ["agent", "ai", "app", "cli", "client", "llm", "model", "provider", "version"];
+
+const isPlaceholder = (value: string, placeholders: ReadonlyArray<string>) => {
+  const name = normalized(value);
+  return [...COMMON_PLACEHOLDERS, ...placeholders].some(
+    (placeholder) => name === placeholder || GENERIC_WORDS.some((word) => name === placeholder + word || name === word + placeholder),
+  );
+};
 
 const exactIdentity = (maximumLength: number, placeholders: ReadonlyArray<string>) =>
   Schema.String.check(
     Schema.isBetweenLength(1, maximumLength),
     Schema.isPattern(/^[@~]?[A-Za-z0-9](?:[A-Za-z0-9._:@/+~-]{0,126}[A-Za-z0-9])?$/),
     Schema.makeFilter(
-      (value: string) => !COMMON_PLACEHOLDERS.includes(normalized(value)) && !placeholders.includes(normalized(value)),
+      (value: string) => !isPlaceholder(value, placeholders),
       { expected: "an exact identifier, not a placeholder" },
     ),
   );

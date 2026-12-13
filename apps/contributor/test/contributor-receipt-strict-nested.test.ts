@@ -1,6 +1,7 @@
 // spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { describe, expect, it } from "vitest";
 import { type ReceiptRegistry, parseRunReceipt } from "../src/client/receipts/receipt.ts";
+import { isExactClientVersion, isExactModelIdentifier, isExactProviderIdentifier } from "../src/client/identity/model.schema.ts";
 import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 
 const SHA_A = "a".repeat(64);
@@ -115,5 +116,17 @@ describe("parseRunReceipt strict nested object validation", () => {
       const v1WithBadAck = parseRunReceipt(validV1Receipt({ policyAcknowledgement: bad }), REGISTRY);
       expect(v1WithBadAck.kind).toBe("invalid");
     }
+  });
+});
+
+describe(`exact attribution identifiers (spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read")`, () => {
+  it("refuses placeholder compounds and phrases, not only bare placeholders", () => {
+    expect(isExactModelIdentifier("unknown-model")).toBe(false);
+    expect(isExactModelIdentifier("not-applicable")).toBe(false);
+    expect(isExactProviderIdentifier("ai-provider")).toBe(false);
+    expect(isExactClientVersion("latest-version")).toBe(false);
+    expect(isExactModelIdentifier("claude-opus-4-6")).toBe(true);
+    expect(isExactProviderIdentifier("meta-ai")).toBe(true);
+    expect(isExactClientVersion("1.0.0")).toBe(true);
   });
 });
