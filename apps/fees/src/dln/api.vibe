@@ -36,12 +36,32 @@ const Answer = Schema.Struct({
   errorId: Schema.optionalKey(Schema.Unknown),
   errorMessage: Schema.optionalKey(Schema.Unknown),
   orderId: Schema.optionalKey(Schema.Unknown),
-  tx: Schema.optionalKey(Schema.Struct({ to: Schema.optionalKey(Schema.Unknown), data: Schema.optionalKey(Schema.Unknown), value: Schema.optionalKey(Schema.Unknown) })),
-  estimation: Schema.optionalKey(Schema.Struct({ dstChainTokenOut: Schema.optionalKey(Schema.Struct({ amount: Schema.optionalKey(Schema.Unknown) })) })),
+  tx: Schema.optionalKey(Schema.NullOr(Schema.Struct({ to: Schema.optionalKey(Schema.Unknown), data: Schema.optionalKey(Schema.Unknown), value: Schema.optionalKey(Schema.Unknown) }))),
+  estimation: Schema.optionalKey(Schema.NullOr(Schema.Struct({ dstChainTokenOut: Schema.optionalKey(Schema.NullOr(Schema.Struct({ amount: Schema.optionalKey(Schema.Unknown) }))) }))),
 })
 
 const orderIdText = /^0x[0-9a-fA-F]{64}$/u
+const zeroOrderIdText = /^0x0{64}$/u
 const calldataText = /^0x([0-9a-fA-F]{2})+$/u
+
+function positiveChainId(value: string) {
+  const parsed = decimal(value)
+  return parsed !== undefined && parsed > 0n
+}
+
+function unpaddedField(value: string) {
+  return value.length > 0 && value.trim() === value
+}
+
+function validDlnRequest(request: DlnRequest) {
+  return request.giveAmount > 0n
+    && positiveChainId(request.srcChainId)
+    && positiveChainId(request.takeChainId)
+    && unpaddedField(request.giveToken)
+    && unpaddedField(request.takeToken)
+    && unpaddedField(request.wallet)
+    && unpaddedField(request.receiver)
+}
 
 function query(request: DlnRequest) {
   return new URLSearchParams({
@@ -61,6 +81,7 @@ function query(request: DlnRequest) {
 }
 
 export effect function proposeDlnOrder(request: DlnRequest) {
+  if (!validDlnRequest(request)) throw new DlnUnavailable({ detail: "DLN order request is malformed" })
   const url = `${dln.api}/dln/order/create-tx?${query(request).toString()}`
   const response = provideService(HttpClient.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } })), FetchHttpClient.RequestInit, { redirect: "manual" }) catch effect (error) => {
     throw new DlnUnavailable({ detail: errorText(`DLN request failed: ${String(error)}`) })
@@ -68,12 +89,17 @@ export effect function proposeDlnOrder(request: DlnRequest) {
   const bytes = boundedBytes(response, responseLimitBytes, "DLN") catch effect (error) => {
     throw new DlnUnavailable({ detail: error._tag === "BodyTooLarge" ? "DLN response too large" : `DLN returned HTTP ${response.status}` })
   }
-  const parsed = jsonValue(new TextDecoder().decode(bytes))
+  const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
+  const parsed = text === undefined ? undefined : jsonValue(text)
   if (parsed === undefined) throw new DlnUnavailable({ detail: `DLN returned HTTP ${response.status}` })
   const body = Schema.decodeUnknownEffect(Answer)(parsed) catch () => undefined
   const ok = response.status >= 200 && response.status <= 299
-  if (!ok || body?.errorId !== undefined) {
-    const reason = errorText(`DLN ${String(body?.errorId ?? response.status).slice(0, 80)}: ${String(body?.errorMessage ?? "").slice(0, 160)}`).trim()
+  const rawErrorId = body?.errorId
+  const hasError = rawErrorId !== undefined && rawErrorId !== null && String(rawErrorId).trim() !== ""
+  if (!ok || hasError) {
+    const idText = hasError ? String(rawErrorId) : String(response.status)
+    const messageText = body?.errorMessage === undefined || body.errorMessage === null ? "" : String(body.errorMessage)
+    const reason = errorText(`DLN ${idText.slice(0, 80)}: ${messageText.slice(0, 160)}`).trim()
     if (response.status === 401 || response.status === 403 || response.status === 408 || response.status === 429) throw new DlnUnavailable({ detail: reason })
     if (response.status >= 400 && response.status < 500) return { kind: "NoRoute", detail: reason } satisfies Proposed
     throw new DlnUnavailable({ detail: reason })
@@ -83,8 +109,10 @@ export effect function proposeDlnOrder(request: DlnRequest) {
   const value = decimal(body?.tx?.value ?? "0")
   const amount = decimal(body?.estimation?.dstChainTokenOut?.amount)
   const orderId = body?.orderId
-  if (typeof orderId !== "string" || !orderIdText.test(orderId) || typeof data !== "string" || !calldataText.test(data)
-    || (to !== undefined && typeof to !== "string") || value === undefined || amount === undefined)
+  const toValid = to === undefined || to === null || (typeof to === "string" && unpaddedField(to))
+  if (typeof orderId !== "string" || !orderIdText.test(orderId) || zeroOrderIdText.test(orderId)
+    || typeof data !== "string" || !calldataText.test(data) || !toValid
+    || value === undefined || amount === undefined || amount <= 0n)
     throw new DlnUnavailable({ detail: "DLN order response is malformed" })
   return {
     kind: "Proposal",

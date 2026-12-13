@@ -1,0 +1,370 @@
+// spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"; spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import type { Hex } from "@repo/platform/chain/evm"
+import { utf8, webCrypto } from "@repo/platform/crypto"
+import { d1, rows, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import type { Handler } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { internet } from "@repo/platform/testing/internet"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response as WorkerResponse } from "miniflare"
+import type { WorkerConfig } from "../gen/fees__runtime.effect.vibe"
+import type { IncomeEntry, Leg } from "../src/buyback/codec.vibe"
+import { send as sendBuyback } from "../src/buyback/store.vibe"
+import { type DlnRequest, proposeDlnOrder } from "../src/dln/api.vibe"
+import { amountOfBig } from "../src/kernels/verified.vibe"
+import { circleUsdc, dln, robinhoodUsdg } from "../src/runtime/pins.ts"
+import { generationInstance, generationNames } from "./support/journal.ts"
+
+schema BridgeDecisionRow {
+  readonly state: string
+  readonly reason: string | null
+}
+
+const buybackStartMs = 1_794_441_600_000
+const evmWallet = "0x1111111111111111111111111111111111111111"
+const evmReceiver = "0x3333333333333333333333333333333333333333"
+const sampleOrderId = `0x${"AB".repeat(32)}`
+const zeroOrderId = `0x${"00".repeat(32)}`
+
+const dryRunBase: WorkerConfig = {
+  source: 1,
+  converterMode: "Live",
+  buybackMode: "DryRun",
+  networks: ["Base", "Robinhood"],
+  keys: ["Base", "Robinhood"],
+  nativeLimits: ["Base", "Robinhood"],
+  evmWallet: 1,
+  solanaWallet: 2,
+}
+
+function validRequest(overrides: Partial<DlnRequest> = {}): DlnRequest {
+  return {
+    srcChainId: "8453",
+    giveToken: circleUsdc.base,
+    giveAmount: 50_000_000n,
+    takeChainId: "4663",
+    takeToken: robinhoodUsdg,
+    wallet: evmWallet,
+    receiver: evmReceiver,
+    ...overrides,
+  }
+}
+
+effect function withMemoryD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  return try Effect.ensuring(use(memory.database), Effect.sync(() => { memory.close() }))
+}
+
+function httpLayerFor(quotes: Handler) {
+  const net = internet({ quotes })
+  return {
+    net,
+    layer: Layer.provideMerge(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(net.handler))),
+  }
+}
+
+effect function proposalOutcome(request: DlnRequest) {
+  return proposeDlnOrder(request) catch (error) => ({ kind: "Unavailable" as const, tag: error._tag, detail: error.detail })
+}
+
+it.effect(
+  `proposeDlnOrder decodes nullable tx, estimation, and errorId fields so 4xx NoRoute details persist into D1 fee_conversions, 2xx error envelopes surface errorId, and valid 2xx proposals with null errorId or Solana null to succeed (spec/fees/buyback.md, "Each evaluation that signs nothing records one outcome, once")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      let step = 0
+      const { layer: httpLayer } = httpLayerFor(async () => {
+        step += 1
+        if (step === 1) {
+          return WorkerResponse.json(
+            {
+              errorId: "ERROR_LOW_GIVE_AMOUNT",
+              errorMessage: "Order amount is too small to be filled",
+              tx: null,
+              estimation: null,
+              orderId: null,
+            },
+            { status: 400 },
+          )
+        }
+        if (step === 2) {
+          return WorkerResponse.json(
+            {
+              errorId: "ERROR_NO_SOLVER",
+              errorMessage: "No solver liquidity",
+              tx: null,
+              estimation: null,
+            },
+            { status: 200 },
+          )
+        }
+        if (step === 3) {
+          return WorkerResponse.json(
+            {
+              errorId: null,
+              errorMessage: null,
+              orderId: sampleOrderId,
+              tx: { to: dln.source, data: "0xb9303701", value: "1000000000000000" },
+              estimation: { dstChainTokenOut: { amount: "49850000" } },
+            },
+            { status: 200 },
+          )
+        }
+        return WorkerResponse.json(
+          {
+            errorId: null,
+            errorMessage: null,
+            orderId: sampleOrderId,
+            tx: { to: null, data: "0x01020304", value: null },
+            estimation: { dstChainTokenOut: { amount: "49800000" } },
+          },
+          { status: 200 },
+        )
+      })
+
+      const instance = generationInstance(1, "Base")
+      const names = generationNames(1)
+      const incomeAmount = amountOfBig(50_000_000n)
+      const receiptId = 1_000_001
+      const receiptText = "g1-income-ConversionOutput-1"
+      try Effect.try(() => { names.bind("receipt", `ConversionOutput:${receiptText}`, receiptId) })
+      const entry: IncomeEntry = { kind: "ConversionOutput", text: receiptText, amount: incomeAmount, chainTime: buybackStartMs }
+      const baseLeg: Leg = {
+        network: "Base",
+        scope: instance.scope,
+        offset: instance.epoch,
+        held: instance.held,
+        names,
+        journal: instance,
+        evidence: [entry],
+        income: [],
+        cancelling: [],
+        reported: [],
+      }
+      const clock = settableClock(baseLeg.offset + buybackStartMs)
+
+      provide Layer.mergeAll(httpLayer, d1(db), webCrypto, clock.layer) {
+        const noRoute = try proposalOutcome(validRequest())
+        const softError200 = try proposalOutcome(validRequest())
+        const evmOk = try proposalOutcome(validRequest())
+        const solanaOk = try proposalOutcome(validRequest({ srcChainId: dln.solanaChainId, giveToken: circleUsdc.solana }))
+
+        const released = (try sendBuyback(baseLeg, { type: "setReleaseVariable", variable: true }, "Owner")).leg
+        const published = (try sendBuyback(released, { type: "publishWorker", config: dryRunBase }, "ReleaseWorkflow")).leg
+        const funded = (
+          try sendBuyback(
+            published,
+            { type: "recordIncome", key: { kind: "ConversionOutput", network: "Base", id: receiptId }, incomeAmount, chainTime: buybackStartMs },
+            "Worker",
+          )
+        ).leg
+
+        const detailText = noRoute.kind === "NoRoute" ? noRoute.detail : ""
+        try sendBuyback(
+          funded,
+          { type: "decide", quote: { route: "NoRouteResult", amount: 50_000_000, takeAmount: 0, costBps: 0, nativeFee: 0 } },
+          "Worker",
+          { detail: detailText, runId: "run-dln-bounds-1", wallet: evmWallet, token: circleUsdc.base },
+        )
+
+        const stored = try rows(
+          BridgeDecisionRow,
+          sql`SELECT state, reason FROM fee_conversions WHERE kind = 'bridge' AND run_id = 'run-dln-bounds-1'`,
+        )
+
+        try Effect.try(() => {
+          assert.deepStrictEqual(noRoute, {
+            kind: "NoRoute",
+            detail: "DLN ERROR_LOW_GIVE_AMOUNT: Order amount is too small to be filled",
+          })
+          assert.deepStrictEqual(stored, [
+            {
+              state: "no_route",
+              reason: "DLN ERROR_LOW_GIVE_AMOUNT: Order amount is too small to be filled",
+            },
+          ])
+          assert.deepStrictEqual(softError200, {
+            kind: "Unavailable",
+            tag: "DlnUnavailable",
+            detail: "DLN ERROR_NO_SOLVER: No solver liquidity",
+          })
+          assert.deepStrictEqual(evmOk, {
+            kind: "Proposal",
+            proposal: {
+              to: dln.source,
+              data: "0xb9303701" as Hex,
+              value: 1_000_000_000_000_000n,
+              orderId: sampleOrderId.toLowerCase() as Hex,
+              estimatedTakeAmount: 49_850_000n,
+            },
+          })
+          assert.deepStrictEqual(solanaOk, {
+            kind: "Proposal",
+            proposal: {
+              to: "",
+              data: "0x01020304" as Hex,
+              value: 0n,
+              orderId: sampleOrderId.toLowerCase() as Hex,
+              estimatedTakeAmount: 49_800_000n,
+            },
+          })
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `proposeDlnOrder decodes HTTP response bodies with fatal UTF-8 validation and rejects malformed byte sequences before JSON parsing (spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge")`,
+  () => effect {
+    const prefix = utf8(
+      `{"orderId":"${sampleOrderId}","tx":{"to":"${dln.source}","data":"0xb9303701","value":"0"},"estimation":{"dstChainTokenOut":{"amount":"49850000"}},"note":"`,
+    )
+    const suffix = utf8(`"}`)
+
+    const overlongBody = new Uint8Array(prefix.length + 2 + suffix.length)
+    overlongBody.set(prefix, 0)
+    overlongBody.set([0xc0, 0xaf], prefix.length)
+    overlongBody.set(suffix, prefix.length + 2)
+
+    const loneByteBody = new Uint8Array(prefix.length + 1 + suffix.length)
+    loneByteBody.set(prefix, 0)
+    loneByteBody.set([0xff], prefix.length)
+    loneByteBody.set(suffix, prefix.length + 1)
+
+    let call = 0
+    const { layer: httpLayer } = httpLayerFor(async () => {
+      call += 1
+      if (call === 1) return new WorkerResponse(overlongBody, { status: 200, headers: { "content-type": "application/json" } })
+      if (call === 2) return new WorkerResponse(loneByteBody, { status: 200, headers: { "content-type": "application/json" } })
+      return WorkerResponse.json(
+        {
+          orderId: sampleOrderId,
+          tx: { to: dln.source, data: "0xb9303701", value: "0" },
+          estimation: { dstChainTokenOut: { amount: "49850000" } },
+        },
+        { status: 200 },
+      )
+    })
+
+    provide httpLayer {
+      const overlong = try proposalOutcome(validRequest())
+      const loneByte = try proposalOutcome(validRequest())
+      const valid = try proposalOutcome(validRequest())
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(overlong, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN returned HTTP 200" })
+        assert.deepStrictEqual(loneByte, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN returned HTTP 200" })
+        assert.strictEqual(valid.kind, "Proposal")
+      })
+    }
+  },
+)
+
+it.effect(
+  `proposeDlnOrder rejects non-positive giveAmount and malformed request identifiers before executing any outbound HTTP call (spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge")`,
+  () => effect {
+    const { net, layer: httpLayer } = httpLayerFor(async () =>
+      WorkerResponse.json(
+        {
+          orderId: sampleOrderId,
+          tx: { to: dln.source, data: "0xb9303701", value: "0" },
+          estimation: { dstChainTokenOut: { amount: "49850000" } },
+        },
+        { status: 200 },
+      ),
+    )
+
+    provide httpLayer {
+      const zeroGive = try proposalOutcome(validRequest({ giveAmount: 0n }))
+      const negativeGive = try proposalOutcome(validRequest({ giveAmount: -25_000_000n }))
+      const zeroSrcChain = try proposalOutcome(validRequest({ srcChainId: "0" }))
+      const nonNumericTakeChain = try proposalOutcome(validRequest({ takeChainId: "chain-4663" }))
+      const blankGiveToken = try proposalOutcome(validRequest({ giveToken: "   " }))
+      const paddedWallet = try proposalOutcome(validRequest({ wallet: ` ${evmWallet} ` }))
+      const emptyReceiver = try proposalOutcome(validRequest({ receiver: "" }))
+      const outboundBeforeValid = net.requests.length
+
+      const valid = try proposalOutcome(validRequest())
+      const outboundAfterValid = net.requests.length
+
+      try Effect.try(() => {
+        assert.strictEqual(outboundBeforeValid, 0)
+        assert.strictEqual(outboundAfterValid, 1)
+        assert.strictEqual(zeroGive.kind, "Unavailable")
+        assert.strictEqual(negativeGive.kind, "Unavailable")
+        assert.strictEqual(zeroSrcChain.kind, "Unavailable")
+        assert.strictEqual(nonNumericTakeChain.kind, "Unavailable")
+        assert.strictEqual(blankGiveToken.kind, "Unavailable")
+        assert.strictEqual(paddedWallet.kind, "Unavailable")
+        assert.strictEqual(emptyReceiver.kind, "Unavailable")
+        assert.strictEqual(valid.kind, "Proposal")
+      })
+    }
+  },
+)
+
+it.effect(
+  `proposeDlnOrder rejects proposals with zero estimatedTakeAmount, blank or padded tx.to strings, or all-zero orderId values (spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge")`,
+  () => effect {
+    let call = 0
+    const { layer: httpLayer } = httpLayerFor(async () => {
+      call += 1
+      if (call === 1) {
+        return WorkerResponse.json(
+          {
+            orderId: sampleOrderId,
+            tx: { to: dln.source, data: "0xb9303701", value: "0" },
+            estimation: { dstChainTokenOut: { amount: "0" } },
+          },
+          { status: 200 },
+        )
+      }
+      if (call === 2) {
+        return WorkerResponse.json(
+          {
+            orderId: sampleOrderId,
+            tx: { to: "   ", data: "0xb9303701", value: "0" },
+            estimation: { dstChainTokenOut: { amount: "49850000" } },
+          },
+          { status: 200 },
+        )
+      }
+      if (call === 3) {
+        return WorkerResponse.json(
+          {
+            orderId: sampleOrderId,
+            tx: { to: ` ${dln.source} `, data: "0xb9303701", value: "0" },
+            estimation: { dstChainTokenOut: { amount: "49850000" } },
+          },
+          { status: 200 },
+        )
+      }
+      return WorkerResponse.json(
+        {
+          orderId: zeroOrderId,
+          tx: { to: dln.source, data: "0xb9303701", value: "0" },
+          estimation: { dstChainTokenOut: { amount: "49850000" } },
+        },
+        { status: 200 },
+      )
+    })
+
+    provide httpLayer {
+      const zeroTake = try proposalOutcome(validRequest())
+      const blankTo = try proposalOutcome(validRequest())
+      const paddedTo = try proposalOutcome(validRequest())
+      const allZeroOrderId = try proposalOutcome(validRequest())
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(zeroTake, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN order response is malformed" })
+        assert.deepStrictEqual(blankTo, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN order response is malformed" })
+        assert.deepStrictEqual(paddedTo, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN order response is malformed" })
+        assert.deepStrictEqual(allZeroOrderId, { kind: "Unavailable", tag: "DlnUnavailable", detail: "DLN order response is malformed" })
+      })
+    }
+  },
+)
