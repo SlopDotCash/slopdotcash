@@ -454,6 +454,10 @@ export effect function evaluatePayoutHold(input: {
     ? sql`INSERT INTO payout_identity_holds (obligation_id, github_user_id, programme_kind, amount_micro, status, evaluated_at, resolved_at, resolved_by_github_id)
       SELECT ${input.obligationId}, ${input.githubUserId}, ${input.programme}, ${input.amountMicro}, 'cleared', ${nowIso}, ${nowIso}, NULL
       WHERE NOT EXISTS (SELECT 1 FROM payout_identity_thresholds WHERE programme_kind = ${input.programme} AND strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso}))
+        AND NOT EXISTS (
+          SELECT 1 FROM payout_identity_verifications
+          WHERE github_user_id = ${input.githubUserId} AND (strftime('%Y-%m-%dT%H:%M:%fZ', verified_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso}) OR (revoked_at IS NOT NULL AND strftime('%Y-%m-%dT%H:%M:%fZ', revoked_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso})))
+        )
         AND (
           COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0) <= 0
           OR ${input.amountMicro} < COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0)
@@ -500,6 +504,10 @@ export effect function releasePayoutHold(input: {
       AND status = 'held'
       AND strftime('%Y-%m-%dT%H:%M:%fZ', evaluated_at) <= strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso})
       AND NOT EXISTS (SELECT 1 FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind AND strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso}))
+      AND NOT EXISTS (
+        SELECT 1 FROM payout_identity_verifications
+        WHERE github_user_id = payout_identity_holds.github_user_id AND (strftime('%Y-%m-%dT%H:%M:%fZ', verified_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso}) OR (revoked_at IS NOT NULL AND strftime('%Y-%m-%dT%H:%M:%fZ', revoked_at) > strftime('%Y-%m-%dT%H:%M:%fZ', ${nowIso})))
+      )
       AND (
         COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind), 0) <= 0
         OR amount_micro < COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind), 0)

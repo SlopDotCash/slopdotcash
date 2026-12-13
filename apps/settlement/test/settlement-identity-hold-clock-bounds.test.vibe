@@ -29,6 +29,12 @@ const OPERATOR_ID = "9201"
 const PAYEE_HOLD_ID = "7001"
 const PAYEE_CONFIG_ID = "7002"
 const PAYEE_MIXED_ID = "7003"
+const PAYEE_CLEARED_BELOW_ID = "7004"
+const PAYEE_CLEARED_DISABLED_ID = "7005"
+
+schema RawCountRow {
+  readonly total: number
+}
 
 interface HttpAnswer {
   readonly status: number
@@ -96,6 +102,12 @@ const Started = Layer.effect(HoldClockBoundsWorld, effect {
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function resolveBaseD1(base: Layer.Layer<D1 | Experimental.Crypto.Crypto>) {
+  provide base {
+    return try D1
+  }
 }
 
 layer(Started)("settlement payout identity hold timestamp monotonicity", (it) => {
@@ -420,6 +432,124 @@ layer(Started)("settlement payout identity hold timestamp monotonicity", (it) =>
 
       const projection = try publicPayoutProjection("2026-12-06T00:25:01Z")
       try same(projection.some((item) => item.obligation === 503), true)
+    }
+  })
+
+  it.effect("rejects below-threshold and threshold-disabled Cleared inserts when a future-dated verification exists, including concurrent writes after pre-check", () => effect {
+    const world = try HoldClockBoundsWorld
+    const underlyingD1 = try resolveBaseD1(world.base)
+
+    let injectedDisabled = false
+    const raceDisabledLayer = Layer.mergeAll(
+      webCrypto,
+      Layer.succeed(D1, {
+        all: (statement) => underlyingD1.all(statement),
+        batch: (statements) => underlyingD1.batch(statements),
+        run: (statement) => effect {
+          if (!injectedDisabled && statement.text.includes("INSERT INTO payout_identity_holds")) {
+            injectedDisabled = true
+            provide world.base {
+              try orDie(recordIdentityVerification({
+                githubUserId: PAYEE_CLEARED_DISABLED_ID,
+                formKind: "W8BEN",
+                evidenceRef: "kyc-ref-7005-future",
+                operatorGithubId: OPERATOR_ID,
+                nowIso: "2026-12-06T01:31:00.000Z",
+              }))
+            }
+          }
+          return try underlyingD1.run(statement)
+        },
+      }),
+    )
+
+    provide raceDisabledLayer {
+      const concurrentDisabledTag = evaluatePayoutHold({
+        obligationId: 505,
+        githubUserId: PAYEE_CLEARED_DISABLED_ID,
+        programme: "ordinary-monthly",
+        amountMicro: 100_000_000,
+        nowIso: "2026-12-06T00:31:00.000Z",
+        caller: "settlement",
+      }) catch effect (error) => error._tag
+      try same(concurrentDisabledTag, "Rejected")
+    }
+
+    provide world.base {
+      const afterConcurrentDisabled = try rows(RawCountRow, sql`SELECT COUNT(*) AS total FROM payout_identity_holds WHERE obligation_id = 505`)
+      try same(afterConcurrentDisabled[0]?.total, 0)
+
+      try setProgrammeThreshold({
+        programme: "ordinary-monthly",
+        thresholdMicro: 500_000_000,
+        reason: "Enable ordinary monthly threshold",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:31:30.000Z",
+      })
+    }
+
+    let injectedBelow = false
+    const raceBelowLayer = Layer.mergeAll(
+      webCrypto,
+      Layer.succeed(D1, {
+        all: (statement) => underlyingD1.all(statement),
+        batch: (statements) => underlyingD1.batch(statements),
+        run: (statement) => effect {
+          if (!injectedBelow && statement.text.includes("INSERT INTO payout_identity_holds")) {
+            injectedBelow = true
+            provide world.base {
+              try orDie(recordIdentityVerification({
+                githubUserId: PAYEE_CLEARED_BELOW_ID,
+                formKind: "W9",
+                evidenceRef: "kyc-ref-7004-future",
+                operatorGithubId: OPERATOR_ID,
+                nowIso: "2026-12-06T01:32:00.000Z",
+              }))
+            }
+          }
+          return try underlyingD1.run(statement)
+        },
+      }),
+    )
+
+    provide raceBelowLayer {
+      const concurrentBelowTag = evaluatePayoutHold({
+        obligationId: 504,
+        githubUserId: PAYEE_CLEARED_BELOW_ID,
+        programme: "ordinary-monthly",
+        amountMicro: 100_000_000,
+        nowIso: "2026-12-06T00:32:00.000Z",
+        caller: "settlement",
+      }) catch effect (error) => error._tag
+      try same(concurrentBelowTag, "Rejected")
+    }
+
+    provide world.base {
+      const afterConcurrentBelow = try rows(RawCountRow, sql`SELECT COUNT(*) AS total FROM payout_identity_holds WHERE obligation_id = 504`)
+      try same(afterConcurrentBelow[0]?.total, 0)
+
+      const existingFutureBelowTag = evaluatePayoutHold({
+        obligationId: 504,
+        githubUserId: PAYEE_CLEARED_BELOW_ID,
+        programme: "ordinary-monthly",
+        amountMicro: 100_000_000,
+        nowIso: "2026-12-06T00:32:00.000Z",
+        caller: "settlement",
+      }) catch effect (error) => error._tag
+      try same(existingFutureBelowTag, "Rejected")
+
+      const afterExistingFutureBelow = try rows(RawCountRow, sql`SELECT COUNT(*) AS total FROM payout_identity_holds WHERE obligation_id = 504`)
+      try same(afterExistingFutureBelow[0]?.total, 0)
+
+      const validCleared = try evaluatePayoutHold({
+        obligationId: 504,
+        githubUserId: PAYEE_CLEARED_BELOW_ID,
+        programme: "ordinary-monthly",
+        amountMicro: 100_000_000,
+        nowIso: "2026-12-06T01:32:00.000Z",
+        caller: "settlement",
+      })
+      try same(validCleared.status, "Cleared")
     }
   })
 })
