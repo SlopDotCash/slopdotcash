@@ -48,6 +48,16 @@ describe("publish-skill CRLF frontmatter parsing", () => {
         author: null,
         version: null,
       },
+      {
+        content: '--- \nname: slop-contributor\ndescription: "Valid contributor skill"\n--- # done\n\n# Slop\n',
+        author: null,
+        version: null,
+      },
+      {
+        content: '--- # skill\r\nname: slop-contributor\r\ndescription: "Valid contributor skill"\r\n---\r\n',
+        author: null,
+        version: null,
+      },
     ];
 
     for (const entry of cases) {
