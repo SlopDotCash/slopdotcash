@@ -65,7 +65,7 @@ export async function runDelegatedTool(
   if (exitCode !== 0) {
     if (!ctx.json && trimmedOut.length > 0) ctx.io.writeOut(`${trimmedOut}\n`);
     const parsedError =
-      typeof parsed === "object" && parsed !== null && "error" in parsed && typeof parsed.error === "string"
+      typeof parsed === "object" && parsed !== null && "error" in parsed && typeof parsed.error === "string" && parsed.error.trim() !== ""
         ? parsed.error
         : undefined;
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
