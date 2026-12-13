@@ -31,6 +31,7 @@ const PR_NUMBER = 43
 const REV_A = "a".repeat(40)
 const REV_B = "b".repeat(40)
 const REV_C = "c".repeat(40)
+const REV_D = "d".repeat(40)
 
 const settings: AppealSettings = {
   appUserId: "999999",
@@ -277,5 +278,44 @@ layer(Started)("slopbot finding appeal clock bounds and sub-second deadlines", (
     try world.setTime("2026-12-09T12:00:10.920Z")
     const atRequeue = try loadAppeal(keyC)
     try same(canDispatchDue(atRequeue.appeal), true)
+  })
+
+  it.effect("withholds overdue escalation before due_at even when queued_at was recorded before due_at, then escalates at due_at", () => effect {
+    const world = try AppealClockWorld
+    const store = try D1
+    const itemD = "PR_kwDOAppealPrematureQueue4"
+    const keyD = appealKeyOf(itemD, REV_D)
+    const jobD = dueJobOf(keyD, {
+      installationId: 9801,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "appeals",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedFinding(itemD, REV_D, "2026-12-01T12:00:05.000Z")
+    try commitAppeal(keyD, { opening: { author: APPELLANT_ID, repositoryId: REPOSITORY_ID, scope: "ScopeActive", job: jobD } }, () => [{
+      event: { type: "open", subject: subjectFor(itemD, REV_D) },
+      by: APPELLANT_ID,
+    }])
+
+    try store.run(sql`UPDATE slopbot_appeals SET queued_at = '2026-12-08T12:00:10.100Z' WHERE appeal_key = ${keyD}`)
+
+    try world.setTime("2026-12-08T12:00:10.400Z")
+    const beforeDueLoaded = try loadAppeal(keyD)
+    try same(due(beforeDueLoaded.appeal), false)
+
+    const beforeDueEscalate = try escalateDueAppeal(jobD, settings, valueDisputeHooks(settings))
+    try same(beforeDueEscalate, "appeal not due")
+
+    try world.setTime("2026-12-08T12:00:10.900Z")
+    const atDueEscalate = try escalateDueAppeal(jobD, settings, valueDisputeHooks(settings))
+    try same(atDueEscalate, `appeal escalated; ${unregisteredRepository}`)
+
+    const [storedD] = try rows(StoredFindingAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${keyD}`)
+    try same(storedD?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedD?.escalated_at, "2026-12-08T12:00:10.900Z")
   })
 })

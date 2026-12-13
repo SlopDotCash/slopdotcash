@@ -366,10 +366,11 @@ effect function stateOf(appealKey: string, options: AppealOptions, liveModerator
   const millis = Math.max(rawMillis, floorMillisOf(row, posted, lease))
   const at = millis === rawMillis ? rawAt : try isoAt(millis)
   const openedAt = seconds(row.opened_at)
-  const queuedMillis = row.queued_at === null ? null : recordedMillisOf(row.queued_at)
+  const beforeDue = millis < recordedMillisOf(row.due_at)
+  const queuedMillis = row.queued_at === null || beforeDue ? null : recordedMillisOf(row.queued_at)
   const queuedAt = queuedMillis === null ? 0 : Math.max(Math.floor(queuedMillis / 1000), openedAt + resolutionSeconds)
   const rawNow = Math.max(Math.floor(millis / 1000), openedAt, queuedAt)
-  let now = queuedMillis === null && millis < recordedMillisOf(row.due_at)
+  let now = beforeDue
     ? Math.min(rawNow, openedAt + resolutionSeconds - 1)
     : rawNow
   if (queuedMillis !== null && millis < queuedMillis + requeueSeconds * 1000) {
