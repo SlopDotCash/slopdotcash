@@ -68,6 +68,7 @@ const SLOT_BYTES = 1024 * 1024;
 const SLOT_WRITES = 4;
 const SETTLE_MS = 300;
 const KEEP_MS = 30 * 24 * 60 * 60_000;
+const SKEW_MS = 24 * 60 * 60_000;
 const HOT_MS = 7 * 24 * 60 * 60_000;
 const MERGE_AT = 8;
 const MERGE_BELOW = [512 * 1024, 4 * 1024 * 1024];
@@ -252,7 +253,10 @@ function parseSlot(body: Buffer): PackRef[] {
 /** Every listed pack once, younger than KEEP_MS, oldest first. */
 function union(lists: readonly (readonly PackRef[])[], now: number): PackRef[] {
   const byKey = new Map<string, PackRef>();
-  for (const ref of lists.flat()) if (!byKey.has(ref.sha256) && now - Date.parse(ref.at) < KEEP_MS) byKey.set(ref.sha256, ref);
+  for (const ref of lists.flat()) {
+    const age = now - Date.parse(ref.at);
+    if (!byKey.has(ref.sha256) && age < KEEP_MS && age >= -SKEW_MS) byKey.set(ref.sha256, ref);
+  }
   return oldestFirst([...byKey.values()]);
 }
 
