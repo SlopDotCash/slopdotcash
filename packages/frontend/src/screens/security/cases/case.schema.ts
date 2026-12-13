@@ -67,7 +67,7 @@ const CaseEvent = Schema.Struct({
   at: Schema.String,
   reason: Schema.NullOr(Schema.String),
   evidenceReference: Schema.optional(Schema.NullOr(Schema.String)),
-  detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
+  detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)))), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
 });
 
 const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
