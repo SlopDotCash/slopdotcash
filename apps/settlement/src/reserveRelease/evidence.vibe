@@ -1,9 +1,17 @@
 // spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"; spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation"
 import { type Address, type BlockRef, type Hex, EvmRpc } from "@repo/platform/chain/evm"
+import { millisOf } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
+
+module rowErrors {
+  import { RowMismatch } from "@repo/platform/d1"
+  /** @throws {never} */
+  export function rowMismatch(text: string, issue: string) { return new RowMismatch({ text, issue }) }
+}
+import { rowMismatch } from rowErrors
 import type { RetainedAllocation } from "../../gen/settlement__reserveRelease.effect.vibe"
-import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, bytes32, decodeAddress, decodeUint, evmAddress, factoryGetter } from "../chain/evm/abi.ts"
-import { type MonthlyEntry, type MonthlyReserveState, MONTHLY_RESERVE_VERSION, MONTHLY_RESERVE_VERSION_CALL, decodeMonthlyReserve, inspectWrongSum, monthlyReserveCall, monthlyRootCall, sumTree } from "../chain/evm/monthlyRoot.ts"
+import { type Bytes32, type EvmAddress, IMPLEMENTATION_SLOT, U256_MAX, bytes32, decodeAddress, decodeUint, evmAddress, factoryGetter, isZero, wordAddress } from "../chain/evm/abi.ts"
+import { type MonthlyEntry, type MonthlyReserveState, MONTHLY_RESERVE_VERSION, MONTHLY_RESERVE_VERSION_CALL, checkedEntry, decodeMonthlyReserve, inspectWrongSum, monthlyReserveCall, monthlyRootCall, sumTree } from "../chain/evm/monthlyRoot.ts"
 import { TOTALS_CALL, decodeCounters } from "../chain/evm/totals.ts"
 import { U64_MAX } from "../chain/solana/bytes.ts"
 import { parseBaseUnits, toAmount } from "../kernels/amounts.ts"
@@ -25,10 +33,21 @@ schema RunRow {
   readonly snapshot_sha256: string
   readonly network: string
   readonly vault: string
+  readonly total_gross_base: string
+  readonly frozen_at: string
+  readonly obligations_created_at: string
 }
 
-schema AuthorizationRow {
+schema FirstAuthorizationRow {
+  readonly snapshot_sha256: string
   readonly authorization: string
+  readonly published_at: string
+}
+
+schema AttemptAuthorizationRow {
+  readonly source_sequence: string
+  readonly authorization: string
+  readonly published_at: string
 }
 
 schema RetainedEntry {
@@ -57,8 +76,39 @@ export interface Capture {
   readonly entries: ReadonlyArray<MonthlyEntry>
 }
 
+const projectPattern = /^[a-z0-9][a-z0-9-]*$/u
+const periodPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+const sha256Pattern = /^[a-f0-9]{64}$/u
+const maxTimestampMs = 253_402_300_799_999
+const rfc3339Timestamp = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
+const maxSafeBlock = 9_007_199_254_740_991n
+
 function mismatch(message: string) {
   return new RetainedMismatch({ message })
+}
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  probe.setUTCFullYear(year)
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return Number.NaN
+  const parsed = millisOf(raw)
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= maxTimestampMs ? parsed : Number.NaN
+}
+
+function sameVault(left: string, right: string): boolean {
+  const leftEvm = evmAddress(left)
+  const rightEvm = evmAddress(right)
+  if (leftEvm !== undefined || rightEvm !== undefined) return leftEvm !== undefined && leftEvm === rightEvm
+  return left !== "" && left === right
 }
 
 effect function signedAuthorization(text: string) {
@@ -69,18 +119,50 @@ effect function signedAuthorization(text: string) {
 }
 
 export effect function retainedAllocations(request: ReleaseRequest) {
-  const [run] = try rows(RunRow, sql`SELECT snapshot_sha256, network, vault FROM monthly_payment_runs WHERE project_id = ${request.projectId} AND period = ${request.period} AND obligations_created_at IS NOT NULL`)
+  if (!projectPattern.test(request.projectId) || !periodPattern.test(request.period) || request.network.trim() === "" || request.network !== request.network.trim()) {
+    throw mismatch("Invalid release request")
+  }
+  const [run] = try rows(RunRow, sql`SELECT snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at FROM monthly_payment_runs WHERE project_id = ${request.projectId} AND period = ${request.period} AND obligations_created_at IS NOT NULL`)
   if (run === undefined || run.network !== request.network) return []
-  const signed = try rows(AuthorizationRow, sql`SELECT authorization FROM monthly_payment_authorizations WHERE project_id = ${request.projectId} AND period = ${request.period} AND network = ${request.network} UNION SELECT authorization FROM monthly_payment_authorization_attempts WHERE project_id = ${request.projectId} AND period = ${request.period} AND network = ${request.network}`)
+  const runTotal = parseBaseUnits(run.total_gross_base)
+  const frozenMs = strictTimestampMillis(run.frozen_at)
+  const obligationsMs = strictTimestampMillis(run.obligations_created_at)
+  if (!sha256Pattern.test(run.snapshot_sha256) || run.vault.trim() === "" || runTotal === undefined || runTotal === 0n || !Number.isFinite(frozenMs) || !Number.isFinite(obligationsMs) || obligationsMs < frozenMs) {
+    throw rowMismatch("monthly_payment_runs", "invalid frozen monthly run metadata or timestamps")
+  }
+  const [firstAuth] = try rows(FirstAuthorizationRow, sql`SELECT snapshot_sha256, authorization, published_at FROM monthly_payment_authorizations WHERE project_id = ${request.projectId} AND period = ${request.period} AND network = ${request.network}`)
+  const attempts = try rows(AttemptAuthorizationRow, sql`SELECT source_sequence, authorization, published_at FROM monthly_payment_authorization_attempts WHERE project_id = ${request.projectId} AND period = ${request.period} AND network = ${request.network} ORDER BY length(source_sequence) ASC, source_sequence ASC`)
+  if (firstAuth === undefined) {
+    if (attempts.length > 0) throw rowMismatch("monthly_payment_authorization_attempts", "orphan monthly authorization attempt without base authorization")
+    return []
+  }
+  const firstPublishedMs = strictTimestampMillis(firstAuth.published_at)
+  if (firstAuth.snapshot_sha256 !== run.snapshot_sha256 || !Number.isFinite(firstPublishedMs) || firstPublishedMs < frozenMs) {
+    throw rowMismatch("monthly_payment_authorizations", "mismatched snapshot_sha256 or invalid published_at")
+  }
+  const payloads: string[] = [firstAuth.authorization]
+  let priorSequence: bigint | undefined = undefined
+  for (const attempt of attempts) {
+    const seq = parseBaseUnits(attempt.source_sequence, U256_MAX)
+    const attemptPublishedMs = strictTimestampMillis(attempt.published_at)
+    if (seq === undefined || (priorSequence !== undefined && seq <= priorSequence) || !Number.isFinite(attemptPublishedMs) || attemptPublishedMs < firstPublishedMs) {
+      throw rowMismatch("monthly_payment_authorization_attempts", "invalid source_sequence ordering or published_at")
+    }
+    priorSequence = seq
+    payloads.push(attempt.authorization)
+  }
   const plans: RetainedPlan[] = []
   const seen = new Set<string>()
-  for (const row of signed) {
-    const authorization = try signedAuthorization(row.authorization)
+  for (const text of payloads) {
+    const authorization = try signedAuthorization(text)
     for (const plan of [authorization.plan, authorization.legacyAuthorization?.plan]) {
       if (plan === undefined) continue
       if (plan.request.projectId !== request.projectId || plan.request.period !== request.period || plan.request.network !== request.network
-        || plan.request.snapshotSha256 !== run.snapshot_sha256 || plan.deployment.network !== request.network || plan.deployment.vault !== run.vault || plan.entries.length === 0)
+        || plan.request.snapshotSha256 !== run.snapshot_sha256 || plan.deployment.network !== request.network || !sameVault(plan.deployment.vault, run.vault) || plan.entries.length === 0)
         throw mismatch("Retained monthly allocation does not match its frozen month")
+      const captured = try captureOf(plan)
+      const planGross = captured.entries.reduce((sum, entry) => sum + entry.gross, 0n)
+      if (planGross > runTotal) throw mismatch("Retained monthly allocation exceeds its frozen month total")
       const key = JSON.stringify(plan)
       if (!seen.has(key)) {
         seen.add(key)
@@ -92,15 +174,28 @@ export effect function retainedAllocations(request: ReleaseRequest) {
 }
 
 export effect function captureOf(plan: RetainedPlan) {
+  if (!sha256Pattern.test(plan.request.snapshotSha256) || plan.entries.length === 0) throw mismatch("Retained monthly allocation is incomplete")
   const allocationDigest = bytes32(`0x${plan.request.snapshotSha256}`)
-  const entries = plan.entries.map((entry) => {
+  if (allocationDigest === undefined || isZero(allocationDigest)) throw mismatch("Retained monthly allocation is incomplete")
+  const decoded: MonthlyEntry[] = []
+  for (const entry of plan.entries) {
     const actor = parseBaseUnits(entry.githubUserId, U64_MAX)
     const gross = parseBaseUnits(entry.grossMicro)
     const sourceDigest = bytes32(entry.sourceDigest)
-    return actor === undefined || gross === undefined || sourceDigest === undefined ? undefined : ({ actor, gross, sourceDigest } satisfies MonthlyEntry)
-  })
-  if (allocationDigest === undefined || entries.some((entry) => entry === undefined)) throw mismatch("Retained monthly allocation is incomplete")
-  return { allocationDigest, entries: entries as ReadonlyArray<MonthlyEntry> } satisfies Capture
+    if (actor === undefined || gross === undefined || sourceDigest === undefined) throw mismatch("Retained monthly allocation is incomplete")
+    const valid = Effect.try(() => checkedEntry({ actor, gross, sourceDigest })) catch () => undefined
+    if (valid === undefined) throw mismatch("Retained monthly allocation is incomplete")
+    decoded.push(valid)
+  }
+  const tree = Effect.try(() => sumTree(decoded)) catch () => undefined
+  if (tree === undefined) throw mismatch("Retained monthly allocation is incomplete")
+  if (plan.evmReservation !== undefined) {
+    const reservedRoot = bytes32(plan.evmReservation.allocationRoot)
+    if (plan.family !== "evm" || plan.evmReservation.version !== Number(MONTHLY_RESERVE_VERSION) || reservedRoot === undefined || reservedRoot !== tree.root.hash) {
+      throw mismatch("Retained monthly allocation does not match its reservation root")
+    }
+  }
+  return { allocationDigest, entries: decoded as ReadonlyArray<MonthlyEntry> } satisfies Capture
 }
 
 export interface FinalizedMonth {
@@ -115,12 +210,22 @@ function unreadable() {
   return new EvidenceUnreadable({ message: "The release request could not be encoded" })
 }
 
+function unreadableState() {
+  return new EvidenceUnreadable({ message: "The finalized vault state could not be decoded" })
+}
+
 effect function read(to: EvmAddress, data: Hex, block: BlockRef) {
   return try (try EvmRpc).call({ to: to as Address, data, block })
 }
 
 function refusedEvidence(message: string) {
   return new EvidenceRefused({ message })
+}
+
+function slotImplementation(slot: string): EvmAddress | undefined {
+  if (!/^0x[0-9a-fA-F]{64}$/u.test(slot)) return undefined
+  const parsed = wordAddress(slot.slice(2).toLowerCase())
+  return parsed !== undefined && !isZero(parsed) ? parsed : undefined
 }
 
 export effect function finalizedMonth(deployment: EvmDeployment, period: Period) {
@@ -130,6 +235,7 @@ export effect function finalizedMonth(deployment: EvmDeployment, period: Period)
   const rpc = try EvmRpc
   const head = try rpc.head("finalized")
   const block = head.number
+  if (block <= 0n || block > maxSafeBlock) throw refusedEvidence("Finalized block height out of safe integer range")
   try verifyEvmDeployment(deployment, block)
   const version = decodeUint(try read(vault, MONTHLY_RESERVE_VERSION_CALL, block), U256_MAX)
   if (version !== MONTHLY_RESERVE_VERSION) throw refusedEvidence("Unreviewed monthly reserve version")
@@ -138,10 +244,11 @@ export effect function finalizedMonth(deployment: EvmDeployment, period: Period)
   const month = decodeMonthlyReserve({ root: try read(vault, rootCall, block), reserve: try read(vault, reserveCall, block) })
   const counters = decodeCounters(try read(vault, TOTALS_CALL, block))
   const slot = try rpc.storageAt(vault as Address, IMPLEMENTATION_SLOT, block)
-  const implementation = evmAddress(`0x${slot.slice(-40)}`)
-  const identityAuthority = decodeAddress(try read(factory, factoryGetter("identityAuthority"), block))
-  if (month === undefined || counters === undefined || implementation === undefined || identityAuthority === undefined)
-    throw new EvidenceUnreadable({ message: "The finalized vault state could not be decoded" })
+  const implementation = slotImplementation(slot)
+  const rawAuthority = decodeAddress(try read(factory, factoryGetter("identityAuthority"), block))
+  const identityAuthority = rawAuthority !== undefined && !isZero(rawAuthority) ? rawAuthority : undefined
+  if (month === undefined || month.remaining > month.total || counters === undefined || implementation === undefined || identityAuthority === undefined)
+    throw unreadableState()
   const canonical = try rpc.blockByNumber(block)
   if (canonical === undefined || canonical.number !== block || canonical.hash.toLowerCase() !== head.hash.toLowerCase()) throw refusedEvidence("Finalized monthly evidence changed")
   return { height: block, month, free: counters.free, implementation, identityAuthority } satisfies FinalizedMonth
@@ -154,8 +261,11 @@ export effect function matchesMonth(capture: Capture, month: MonthlyReserveState
 
 export effect function retainedAllocation(capture: Capture, observed: FinalizedMonth) {
   const { month } = observed
+  if (observed.height <= 0n || observed.height > maxSafeBlock || month.remaining > month.total || !Number.isSafeInteger(month.count) || month.count < 0) {
+    throw unreadableState()
+  }
   const tree = try Effect.try({ try: () => sumTree(capture.entries), catch: unreadable })
-  const settled = month.total >= month.remaining ? month.total - month.remaining : 0n
+  const settled = month.total - month.remaining
   return {
     root: month.root,
     allocationRoot: tree.root.hash,

@@ -13,6 +13,14 @@ export interface ReleaseScope {
 
 export error PlanUnreadable { planId: string }
 
+const planIdPattern = /^[a-f0-9]{64}$/u
+const txHashPattern = /^0x[0-9a-fA-F]{64}$/u
+const canonicalTxHashPattern = /^0x[0-9a-f]{64}$/u
+
+function validAttemptNumber(attempt: number): boolean {
+  return Number.isSafeInteger(attempt) && attempt > 0
+}
+
 export function releaseKey(scope: ReleaseScope): string {
   const vault = scope.vault.startsWith("0x") ? scope.vault.toLowerCase() : scope.vault
   return `monthly-release-state:${scope.network}:${vault}:${scope.period}`
@@ -52,20 +60,37 @@ export effect function retainPlan<P>(plan: P) {
 }
 
 export effect function planOf(planId: string) {
+  if (!planIdPattern.test(planId)) return undefined
   const text = try (try KeyValueStore.KeyValueStore).get(planKey(planId))
   if (text === undefined) return undefined
-  return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new PlanUnreadable({ planId }) })
+  const parsed = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new PlanUnreadable({ planId }) })
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new PlanUnreadable({ planId })
+  return parsed as unknown
 }
 
 export effect function recordAttempt(scope: ReleaseScope, attempt: number, transaction: string) {
+  const key = attemptKey(scope, attempt)
+  if (!validAttemptNumber(attempt) || !txHashPattern.test(transaction)) {
+    throw failure("set", key, "invalid release attempt number or transaction hash")
+  }
+  const normalized = transaction.toLowerCase()
   const values = try KeyValueStore.KeyValueStore
-  const previous = try values.get(attemptKey(scope, attempt))
-  if (previous === undefined) try values.set(attemptKey(scope, attempt), transaction.toLowerCase())
-  return previous ?? transaction.toLowerCase()
+  const previous = try values.get(key)
+  if (previous !== undefined && !canonicalTxHashPattern.test(previous)) {
+    throw failure("get", key, "corrupt stored release attempt transaction hash")
+  }
+  if (previous === undefined) try values.set(key, normalized)
+  return previous ?? normalized
 }
 
 export effect function attemptTransaction(scope: ReleaseScope, attempt: number) {
-  return try (try KeyValueStore.KeyValueStore).get(attemptKey(scope, attempt))
+  const key = attemptKey(scope, attempt)
+  if (!validAttemptNumber(attempt)) throw failure("get", key, "invalid release attempt number")
+  const found = try (try KeyValueStore.KeyValueStore).get(key)
+  if (found !== undefined && !canonicalTxHashPattern.test(found)) {
+    throw failure("get", key, "corrupt stored release attempt transaction hash")
+  }
+  return found
 }
 
 type JournalStorage = Pick<DurableObjectStorage, "get" | "put" | "list">

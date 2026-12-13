@@ -3,8 +3,8 @@ import { type Address, type Hex, EvmRpc, recoverDigest } from "@repo/platform/ch
 import { type ProjectView, Registry } from "@repo/ports/backend"
 import type { Amount } from "../../gen/settlement__money.ts"
 import { type DeploymentPin, type Event, type RetainedAllocation, type ReserveRelease, canAdmitRetained, canChangeOwner, canCheck, canObserve, canPinImplementation, canQualifyUpgrade, canRefuseNetwork } from "../../gen/settlement__reserveRelease.effect.vibe"
-import { type Bytes32, type EvmAddress, evmAddress } from "../chain/evm/abi.ts"
-import { decodeMonthlyReserve, monthlyReleaseDigest, monthlyReserveCall, releaseMonthlyReserveCalldata } from "../chain/evm/monthlyRoot.ts"
+import { type Bytes32, type EvmAddress, bytes32, evmAddress, isZero } from "../chain/evm/abi.ts"
+import { decodeMonthlyReserve, monthlyReleaseDigest, monthlyReserveCall, monthlyRootCall, releaseMonthlyReserveCalldata } from "../chain/evm/monthlyRoot.ts"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { parsePeriod } from "../kernels/calendar.ts"
 import { verifyEvmDeployment } from "../vault/evmTotals.vibe"
@@ -82,6 +82,17 @@ export type PreparedRelease = { readonly status: "held"; readonly reason: HeldRe
 
 export type CheckedRelease = { readonly status: "pending" | "failed" | "finalized" }
 
+const positiveGithubId = /^[1-9][0-9]{0,19}$/u
+const maxSafeBlock = 9_007_199_254_740_991n
+
+function positiveSafeInt(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0
+}
+
+function validOwnerId(githubId: string): boolean {
+  return positiveGithubId.test(githubId) && positiveSafeInt(Number(githubId))
+}
+
 function refused(message: string) {
   return new ReleaseRefused({ message })
 }
@@ -94,11 +105,12 @@ effect function periodOf(text: string) {
 
 effect function unchangedProject(request: OwnerReleaseRequest) {
   const project = try (try Registry).project(request.projectId)
-  if (project === undefined || project.manifestSha256 !== request.manifestSha256) throw refused("Project policy changed")
+  if (project === undefined || project.manifestSha256 !== request.manifestSha256 || !positiveSafeInt(project.revision)) throw refused("Project policy changed")
   return project
 }
 
 effect function ownedProject(request: OwnerReleaseRequest, owner: ReleaseOwner) {
+  if (!validOwnerId(owner.githubId)) throw refused("Only the current project steward can manage this project's awards.")
   const project = try unchangedProject(request)
   if (project.stewardAccount === "UserSteward" && project.stewardGithubId !== owner.githubId) throw refused("Only the current project steward can manage this project's awards.")
   return project
@@ -142,6 +154,7 @@ function unencodable() {
 }
 
 effect function admitted(scope: ReleaseScope, capture: Capture, observed: FinalizedMonth, pin: DeploymentPin, revision: number) {
+  if (observed.height <= 0n || observed.height > maxSafeBlock || !positiveSafeInt(revision)) throw refused("Monthly deployment unavailable")
   const height = Number(observed.height)
   let state = try release(scope)
   const invalidated = (state.phase === "Checked" || state.phase === "Approved") && height > state.observedHeight
@@ -169,7 +182,7 @@ effect function pinned(deployment: RegisteredEvmDeployment, request: OwnerReleas
   const vault = evmAddress(deployment.vault)
   const owner = evmAddress(deployment.owner)
   const implementation = deployment.evmUpgrade === undefined ? undefined : evmAddress(deployment.evmUpgrade.vaultImplementation)
-  if (vault === undefined || owner === undefined || implementation === undefined || deployment.network !== request.network || deployment.projectId !== request.projectId)
+  if (vault === undefined || isZero(vault) || owner === undefined || isZero(owner) || implementation === undefined || isZero(implementation) || !positiveSafeInt(deployment.revision) || deployment.network !== request.network || deployment.projectId !== request.projectId)
     throw refused("Monthly deployment unavailable")
   const pin: DeploymentPin = { revision: deployment.revision, implementation, network: "Evm" }
   return { vault, owner, pin }
@@ -189,7 +202,7 @@ effect function simulated(deployment: RegisteredEvmDeployment, transaction: { re
 
 export effect function refuseUnsupportedNetwork(request: OwnerReleaseRequest, deployment: RegisteredSolanaDeployment, owner: ReleaseOwner) {
   try periodOf(request.period)
-  if (deployment.network !== request.network || deployment.projectId !== request.projectId || deployment.vault === "" || deployment.programId === "")
+  if (deployment.network !== request.network || deployment.projectId !== request.projectId || deployment.vault.trim() === "" || deployment.programId.trim() === "" || !positiveSafeInt(deployment.revision))
     throw refused("Monthly deployment unavailable")
   try ownedProject(request, owner)
   const scope: ReleaseScope = { network: request.network, vault: deployment.vault, period: request.period }
@@ -264,33 +277,49 @@ export effect function checkRelease(request: ReleaseCheckRequest, deployment: Re
   const plan = try storedPlan(request)
   try unchangedProject(request)
   const vault = evmAddress(deployment.vault)
-  if (vault === undefined || vault !== plan.vault || deployment.network !== request.network) throw refused("Project policy changed")
+  const planVault = evmAddress(plan.vault)
+  const expectedRoot = bytes32(plan.terms.root)
+  const expectedAllocationRoot = bytes32(plan.terms.allocationRoot)
+  if (vault === undefined || planVault === undefined || vault !== planVault || deployment.network !== request.network || deployment.projectId !== request.projectId || !positiveSafeInt(deployment.revision)) {
+    throw refused("Project policy changed")
+  }
+  if (expectedRoot === undefined || expectedAllocationRoot === undefined || expectedRoot !== expectedAllocationRoot) {
+    throw refused("Unknown release request")
+  }
   const hash = request.transactionId.toLowerCase()
   if (!/^0x[0-9a-f]{64}$/u.test(hash)) throw refused("Invalid transaction hash")
   const rpc = try EvmRpc
   const mined = try rpc.transaction(hash as Hex)
   if (mined === undefined) return { status: "pending" } satisfies CheckedRelease
   const expected = plan.transaction
-  if (mined.from.toLowerCase() !== expected.from || mined.to?.toLowerCase() !== expected.to || mined.input.toLowerCase() !== expected.data || mined.value !== 0n)
+  if (mined.hash.toLowerCase() !== hash || mined.from.toLowerCase() !== expected.from.toLowerCase() || mined.to?.toLowerCase() !== expected.to.toLowerCase() || mined.input.toLowerCase() !== expected.data.toLowerCase() || mined.value !== 0n)
     throw refused("Transaction does not match the reviewed release")
   const scope: ReleaseScope = { network: request.network, vault, period: request.period }
   const state = try signedAttempt(scope, hash)
   if (state.phase === "Released") return { status: "finalized" } satisfies CheckedRelease
   const receipt = try rpc.finalizedReceipt(hash as Hex)
   if (receipt === undefined) return { status: "pending" } satisfies CheckedRelease
+  if (receipt.transactionHash.toLowerCase() !== hash || receipt.blockNumber <= 0n || receipt.blockNumber > maxSafeBlock) {
+    throw refused("The finalized release does not match the reviewed reserve")
+  }
   const height = Number(receipt.blockNumber)
+  if (height < state.evidenceHeight) throw refused("The finalized release does not match the reviewed reserve")
   if (receipt.status === "reverted") {
-    try send(scope, { type: "retireFailedAttempt", failure: { attempt: state.signedAttempt, root: plan.terms.root, height, canonicalFailure: true } }, "attester")
+    try send(scope, { type: "retireFailedAttempt", failure: { attempt: state.signedAttempt, root: expectedRoot, height, canonicalFailure: true } }, "attester")
     return { status: "failed" } satisfies CheckedRelease
   }
+  if (receipt.status !== "success") throw refused("The finalized release does not match the reviewed reserve")
   const period = try periodOf(request.period)
+  const rootCall = try Effect.try({ try: () => monthlyRootCall(period), catch: unencodable })
   const call = try Effect.try({ try: () => monthlyReserveCall(period), catch: unencodable })
-  const after = decodeMonthlyReserve({ root: plan.terms.root, reserve: try rpc.call({ to: vault as Address, data: call, block: receipt.blockNumber }) })
-  if (after === undefined) throw new EvidenceUnreadable({ message: "The finalized vault state could not be decoded" })
+  const after = decodeMonthlyReserve({ root: try rpc.call({ to: vault as Address, data: rootCall, block: receipt.blockNumber }), reserve: try rpc.call({ to: vault as Address, data: call, block: receipt.blockNumber }) })
+  if (after === undefined || after.remaining > after.total) throw new EvidenceUnreadable({ message: "The finalized vault state could not be decoded" })
   const expectedRemaining = parseBaseUnits(plan.terms.expectedRemaining)
-  if (expectedRemaining === undefined || after.remaining > expectedRemaining) throw refused("The finalized release does not match the reviewed reserve")
-  const releasedAmount = try Effect.try({ try: () => toAmount(expectedRemaining - after.remaining), catch: unencodable })
+  const expectedReleased = parseBaseUnits(plan.terms.releasedGross)
+  if (expectedRemaining === undefined || expectedRemaining === 0n || expectedReleased !== expectedRemaining || expectedRemaining !== fromAmount(state.reserved) || after.root !== expectedRoot || after.remaining !== 0n)
+    throw refused("The finalized release does not match the reviewed reserve")
+  const releasedAmount = try Effect.try({ try: () => toAmount(expectedRemaining), catch: unencodable })
   const settledAmount = try Effect.try({ try: () => toAmount(0n), catch: unencodable })
-  try send(scope, { type: "finalize", receipt: { attempt: state.signedAttempt, root: plan.terms.root, height, releasedAmount, settledAmount, finalized: true, succeeded: true } }, "attester")
+  try send(scope, { type: "finalize", receipt: { attempt: state.signedAttempt, root: expectedRoot, height, releasedAmount, settledAmount, finalized: true, succeeded: true } }, "attester")
   return { status: "finalized" } satisfies CheckedRelease
 }

@@ -1,0 +1,676 @@
+// spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"; spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation"; spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/reserveRelease.md, "Only an EVM vault's release reaches service approval"
+import { assert, it } from "@effect/vitest"
+import * as KeyValueStore from "effect/persistence/KeyValueStore"
+import { type Address, type Block, type BlockRef, type BlockTag, type CallRequest, type FeeHistory, type GasRequest, type Hex, type LogFilter, type Receipt, type Transaction, EvmRpc } from "@repo/platform/chain/evm"
+import { RpcUnavailable } from "@repo/platform/chain/rpc"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProjectView, Registry, VaultRegistrationRefused } from "@repo/ports/backend"
+import { type EvmAddress, IMPLEMENTATION_SLOT, addressWord, escrowGetter, evmAddress, factoryGetter, uintWord, wordBytes32 } from "../src/chain/evm/abi.ts"
+import { vaultKey, vaultsCall } from "../src/chain/evm/factories.ts"
+import { type MonthlyEntry, MONTHLY_RESERVE_VERSION_CALL, monthlyReserveCall, monthlyRootCall, sumTree } from "../src/chain/evm/monthlyRoot.ts"
+import { TOTALS_CALL } from "../src/chain/evm/totals.ts"
+import { toAmount } from "../src/kernels/amounts.ts"
+import { parsePeriod } from "../src/kernels/calendar.ts"
+import { type FinalizedMonth, type Retained, captureOf, finalizedMonth, retainedAllocation, retainedAllocations } from "../src/reserveRelease/evidence.vibe"
+import { type ApprovalRequest, type OwnerReleaseRequest, type RegisteredEvmDeployment, type RegisteredSolanaDeployment, type ReleasePlan, ApprovalRefused, ReleaseApprover, checkRelease, prepareRelease, refuseUnsupportedNetwork } from "../src/reserveRelease/release.vibe"
+import { type ReleaseScope, attemptTransaction, planOf, recordAttempt, release, retainPlan, send } from "../src/reserveRelease/store.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function packWords(words: ReadonlyArray<Hex>): Hex {
+  return `0x${words.map((word) => word.slice(2).padStart(64, "0")).join("")}` as Hex
+}
+
+effect function amount(value: bigint) {
+  return try Effect.try(() => toAmount(value))
+}
+
+const vaultAddr = evmAddress("0x1111111111111111111111111111111111111111") as EvmAddress
+const factoryAddr = evmAddress("0x2222222222222222222222222222222222222222") as EvmAddress
+const ownerAddr = evmAddress("0x3333333333333333333333333333333333333333") as EvmAddress
+const assetAddr = evmAddress("0x4444444444444444444444444444444444444444") as EvmAddress
+const authorityAddr = evmAddress("0x5555555555555555555555555555555555555555") as EvmAddress
+const feeRecipientAddr = evmAddress("0x6666666666666666666666666666666666666666") as EvmAddress
+const registrarAddr = evmAddress("0x7777777777777777777777777777777777777777") as EvmAddress
+const upgraderAddr = evmAddress("0x8888888888888888888888888888888888888888") as EvmAddress
+const vaultImplAddr = evmAddress("0x9999999999999999999999999999999999999999") as EvmAddress
+const factoryImplAddr = evmAddress("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa") as EvmAddress
+const projectWord = wordBytes32("12".repeat(32))
+const sampleEntries: ReadonlyArray<MonthlyEntry> = [
+  { actor: 101n, gross: 1_000_000n, sourceDigest: wordBytes32("a1".repeat(32)) },
+  { actor: 202n, gross: 2_000_000n, sourceDigest: wordBytes32("b2".repeat(32)) },
+]
+const sampleSnapshot = "c3".repeat(32)
+const sampleDigest = wordBytes32(sampleSnapshot)
+const november = parsePeriod("2026-11")!
+
+it.effect('retainedAllocations and captureOf enforce strict RFC-3339 run and authorization timestamps, snapshot_sha256 parity, canonical source_sequence ordering, total_gross_base bounds, and non-zero canonical entry and evmReservation invariants (spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"; spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation")', () => effect {
+  const sampleTree = try Effect.try(() => sumTree(sampleEntries))
+  const seq2Entries: ReadonlyArray<MonthlyEntry> = [sampleEntries[1]!]
+  const seq2Tree = try Effect.try(() => sumTree(seq2Entries))
+  const seq10Entries: ReadonlyArray<MonthlyEntry> = [sampleEntries[0]!]
+  const seq10Tree = try Effect.try(() => sumTree(seq10Entries))
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  try ensuring(
+    effect {
+      provide d1(db) {
+        const makePlan = (projectId: string, entries = sampleEntries, snapshotSha256 = sampleSnapshot, allocationRoot: string = sampleTree.root.hash, version = 2): Retained => ({
+          family: "evm",
+          request: { projectId, period: "2026-11", network: "base-mainnet", snapshotSha256 },
+          deployment: { network: "base-mainnet", vault: vaultAddr },
+          entries: entries.map((entry) => ({
+            githubUserId: entry.actor.toString(),
+            grossMicro: entry.gross.toString(),
+            sourceDigest: entry.sourceDigest,
+          })),
+          evmReservation: { version, allocationRoot },
+        })
+
+        const validBase = makePlan("valid-proj")
+        const validAttemptSeq2 = makePlan("valid-proj", seq2Entries, sampleSnapshot, seq2Tree.root.hash)
+        const validAttemptSeq10 = makePlan("valid-proj", seq10Entries, sampleSnapshot, seq10Tree.root.hash)
+
+        try promise(() => db.batch([
+          db.prepare("INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES ('valid-proj', '2026-11', '{}', ?, ?, '50000000', 2, '2026-12-01T12:00:00.000Z')")
+            .bind(sampleSnapshot, sampleSnapshot),
+          db.prepare("INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES ('valid-proj', '2026-11', 'automatic', NULL, 0, '{}', ?, 'base-mainnet', ?, '3000000', '2026-12-04T00:00:00.000Z', '2026-12-04T00:05:00.000Z')")
+            .bind(sampleSnapshot, vaultAddr),
+          db.prepare("INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES ('valid-proj', '2026-11', 'base-mainnet', ?, ?, '2026-12-04T00:06:00.000Z')")
+            .bind(sampleSnapshot, JSON.stringify({ plan: validBase })),
+          db.prepare("INSERT INTO monthly_payment_authorization_attempts (project_id, period, network, source_sequence, authorization, published_at) VALUES ('valid-proj', '2026-11', 'base-mainnet', '10', ?, '2026-12-04T00:08:00.000Z')")
+            .bind(JSON.stringify({ plan: validAttemptSeq10 })),
+          db.prepare("INSERT INTO monthly_payment_authorization_attempts (project_id, period, network, source_sequence, authorization, published_at) VALUES ('valid-proj', '2026-11', 'base-mainnet', '2', ?, '2026-12-04T00:07:00.000Z')")
+            .bind(JSON.stringify({ plan: validAttemptSeq2 })),
+        ]))
+
+        const loaded = try retainedAllocations({ projectId: "valid-proj", period: "2026-11", network: "base-mainnet" })
+        const captured = try captureOf(validBase)
+
+        effect function seedCorrupt(
+          projectId: string,
+          opts: {
+            readonly totalGross?: string
+            readonly frozenAt?: string
+            readonly obligationsAt?: string
+            readonly authSnapshot?: string
+            readonly authPublishedAt?: string
+            readonly authJson?: string
+            readonly attemptPublishedAt?: string
+          },
+        ) {
+          const plan = makePlan(projectId)
+          const authJson = opts.authJson ?? JSON.stringify({ plan })
+          try orDie(promise(() => db.batch([
+            db.prepare("INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, '2026-11', '{}', ?, ?, '50000000', 2, '2026-12-01T12:00:00.000Z')")
+              .bind(projectId, sampleSnapshot, sampleSnapshot),
+            db.prepare("INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (?, '2026-11', 'automatic', NULL, 0, '{}', ?, 'base-mainnet', ?, ?, ?, ?)")
+              .bind(projectId, sampleSnapshot, vaultAddr, opts.totalGross ?? "3000000", opts.frozenAt ?? "2026-12-04T00:00:00.000Z", opts.obligationsAt ?? "2026-12-04T00:05:00.000Z"),
+            db.prepare("INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES (?, '2026-11', 'base-mainnet', ?, ?, ?)")
+              .bind(projectId, opts.authSnapshot ?? sampleSnapshot, authJson, opts.authPublishedAt ?? "2026-12-04T00:06:00.000Z"),
+            ...(opts.attemptPublishedAt !== undefined
+              ? [
+                  db.prepare("INSERT INTO monthly_payment_authorization_attempts (project_id, period, network, source_sequence, authorization, published_at) VALUES (?, '2026-11', 'base-mainnet', '1', ?, ?)")
+                    .bind(projectId, authJson, opts.attemptPublishedAt),
+                ]
+              : []),
+          ])))
+          return Effect.as(retainedAllocations({ projectId, period: "2026-11", network: "base-mainnet" }), "ok") catch (error) => error._tag
+        }
+
+        effect function tagOfCapture(plan: Retained) {
+          return Effect.as(captureOf(plan), "ok") catch (error) => error._tag
+        }
+
+        const rowFailures = {
+          rolledFrozenAt: try seedCorrupt("bad-frozen", { frozenAt: "2026-02-30T00:00:00.000Z" }),
+          obligationsBeforeFreeze: try seedCorrupt("bad-oblig", { frozenAt: "2026-12-04T00:10:00.000Z", obligationsAt: "2026-12-04T00:05:00.000Z" }),
+          totalGrossOverflow: try seedCorrupt("bad-total", { totalGross: "340282366920938463463374607431768211456" }),
+          authSnapshotMismatch: try seedCorrupt("bad-snap", { authSnapshot: "d4".repeat(32) }),
+          authBeforeFreeze: try seedCorrupt("bad-pub", { authPublishedAt: "2026-12-03T23:59:59.000Z" }),
+          attemptBeforeFirst: try seedCorrupt("bad-att-pub", { authPublishedAt: "2026-12-04T00:10:00.000Z", attemptPublishedAt: "2026-12-04T00:08:00.000Z" }),
+          planExceedsRunTotal: try seedCorrupt("bad-sum", { totalGross: "2999999" }),
+          badRequestId: Effect.as(retainedAllocations({ projectId: "Bad Project!", period: "2026-11", network: "base-mainnet" }), "ok") catch (error) => error._tag,
+        }
+
+        const captureFailures = {
+          zeroActor: try tagOfCapture({ ...validBase, entries: [{ githubUserId: "0", grossMicro: "100", sourceDigest: sampleEntries[0]!.sourceDigest }] }),
+          zeroGross: try tagOfCapture({ ...validBase, entries: [{ githubUserId: "101", grossMicro: "0", sourceDigest: sampleEntries[0]!.sourceDigest }] }),
+          zeroSourceDigest: try tagOfCapture({ ...validBase, entries: [{ githubUserId: "101", grossMicro: "100", sourceDigest: `0x${"0".repeat(64)}` }] }),
+          duplicateSourceDigest: try tagOfCapture({
+            ...validBase,
+            entries: [
+              { githubUserId: "101", grossMicro: "100", sourceDigest: sampleEntries[0]!.sourceDigest },
+              { githubUserId: "202", grossMicro: "200", sourceDigest: sampleEntries[0]!.sourceDigest },
+            ],
+          }),
+          zeroSnapshot: try tagOfCapture({ ...validBase, request: { ...validBase.request, snapshotSha256: "0".repeat(64) } }),
+          upperSnapshot: try tagOfCapture({ ...validBase, request: { ...validBase.request, snapshotSha256: "AA".repeat(32) } }),
+          wrongReservationVersion: try tagOfCapture(makePlan("valid-proj", sampleEntries, sampleSnapshot, sampleTree.root.hash, 1)),
+          wrongReservationRoot: try tagOfCapture(makePlan("valid-proj", sampleEntries, sampleSnapshot, `0x${"ee".repeat(32)}`, 2)),
+        }
+
+        try same({
+          loadedOrder: loaded.map((plan) => `${plan.entries.length}:${plan.entries[0]?.githubUserId ?? ""}`),
+          capturedCount: captured.entries.length,
+          rowFailures,
+          captureFailures,
+        }, {
+          loadedOrder: ["2:101", "1:202", "1:101"],
+          capturedCount: 2,
+          rowFailures: {
+            rolledFrozenAt: "RowMismatch",
+            obligationsBeforeFreeze: "RowMismatch",
+            totalGrossOverflow: "RowMismatch",
+            authSnapshotMismatch: "RowMismatch",
+            authBeforeFreeze: "RowMismatch",
+            attemptBeforeFirst: "RowMismatch",
+            planExceedsRunTotal: "RetainedMismatch",
+            badRequestId: "RetainedMismatch",
+          },
+          captureFailures: {
+            zeroActor: "RetainedMismatch",
+            zeroGross: "RetainedMismatch",
+            zeroSourceDigest: "RetainedMismatch",
+            duplicateSourceDigest: "RetainedMismatch",
+            zeroSnapshot: "RetainedMismatch",
+            upperSnapshot: "RetainedMismatch",
+            wrongReservationVersion: "RetainedMismatch",
+            wrongReservationRoot: "RetainedMismatch",
+          },
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect('finalizedMonth and retainedAllocation reject out-of-range block heights, malformed or zero implementation and authority words, and corrupted reserves where remaining exceeds total (spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation")', () => effect {
+  const sampleTree = try Effect.try(() => sumTree(sampleEntries))
+  const rootCall = try Effect.try(() => monthlyRootCall(november))
+  const reserveCall = try Effect.try(() => monthlyReserveCall(november))
+  provide webCrypto {
+    const factoryCode: Hex = "0x6001600052"
+    const factoryImplCode: Hex = "0x6002600052"
+    const vaultCode: Hex = "0x6003600052"
+    const vaultImplCode: Hex = "0x6004600052"
+    const deployment: RegisteredEvmDeployment = {
+      projectId: "evm-bounds",
+      scope: "ordinary",
+      network: "base-mainnet",
+      vault: vaultAddr,
+      asset: assetAddr,
+      owner: ownerAddr,
+      identityAuthority: authorityAddr,
+      feeRecipient: feeRecipientAddr,
+      deploymentTransaction: `0x${"11".repeat(32)}`,
+      sourceCommit: "7fdedd3507c3f79217ccc896ace0e0b7472ca092",
+      codeSha256: try sha256Hex(new Uint8Array([0x60, 0x03, 0x60, 0x00, 0x52])),
+      bindingDelaySeconds: "0",
+      family: "evm",
+      chain: "base",
+      chainId: 8453n,
+      scanPageBlocks: 1000n,
+      gasCeiling: 100_000_000_000n,
+      factory: factoryAddr,
+      factoryCodeSha256: try sha256Hex(new Uint8Array([0x60, 0x01, 0x60, 0x00, 0x52])),
+      registrar: registrarAddr,
+      evmUpgrade: {
+        authority: upgraderAddr,
+        vaultImplementation: vaultImplAddr,
+        vaultImplementationCodeSha256: try sha256Hex(new Uint8Array([0x60, 0x04, 0x60, 0x00, 0x52])),
+        factoryImplementation: factoryImplAddr,
+        factoryImplementationCodeSha256: try sha256Hex(new Uint8Array([0x60, 0x02, 0x60, 0x00, 0x52])),
+        history: [],
+      },
+      maxNativeCostWei: undefined,
+      bindingConsentNonceLimit: undefined,
+      revision: 1,
+    }
+
+    const mappedVaultCall = vaultsCall(vaultKey({ owner: ownerAddr, projectId: projectWord, asset: assetAddr, purpose: "OrdinaryPurpose" }))
+    const authorityCall = factoryGetter("identityAuthority")
+    const blockHash: Hex = `0x${"ab".repeat(32)}`
+
+    const rpcFor = (opts: { readonly headNumber?: bigint; readonly total?: bigint; readonly remaining?: bigint; readonly authorityWord?: Hex }) => {
+      const headNumber = opts.headNumber ?? 42n
+      const total = opts.total ?? 3_000_007n
+      const remaining = opts.remaining ?? 3_000_007n
+      const authorityWord = opts.authorityWord ?? addressWord(authorityAddr)
+      const headBlock: Block = { number: headNumber, hash: blockHash, parentHash: `0x${"00".repeat(32)}`, timestamp: 1_796_346_000, transactions: [], baseFeePerGas: 1n }
+      const unimpl = () => Effect.fail(new RpcUnavailable({ method: "unused", endpoint: 0, message: "unused" }))
+      return Layer.succeed(EvmRpc, {
+        chainId: () => Effect.succeed(8453n),
+        head: (_tag: BlockTag) => Effect.succeed(headBlock),
+        blockByNumber: (num: bigint) => Effect.succeed(num === headNumber ? headBlock : undefined),
+        receipt: (_hash: Hex) => unimpl(),
+        finalizedReceipt: (_hash: Hex) => unimpl(),
+        transaction: (_hash: Hex) => unimpl(),
+        logs: (_filter: LogFilter) => unimpl(),
+        call: (req: CallRequest) => {
+          const to = req.to.toLowerCase()
+          const data = req.data.toLowerCase()
+          if (to === factoryAddr) {
+            if (data === factoryGetter("upgradeAuthority").toLowerCase()) return Effect.succeed(addressWord(upgraderAddr))
+            if (data === factoryGetter("registrar").toLowerCase()) return Effect.succeed(addressWord(registrarAddr))
+            if (data === factoryGetter("feeRecipient").toLowerCase()) return Effect.succeed(addressWord(feeRecipientAddr))
+            if (data === factoryGetter("bindingDelay").toLowerCase()) return Effect.succeed(uintWord(0n))
+            if (data === factoryGetter("AUTHORITY_ROTATION_DELAY").toLowerCase()) return Effect.succeed(uintWord(0n))
+            if (data === mappedVaultCall.toLowerCase()) return Effect.succeed(addressWord(vaultAddr))
+            if (data === authorityCall.toLowerCase()) return Effect.succeed(authorityWord)
+          }
+          if (to === vaultAddr) {
+            if (data === escrowGetter("token").toLowerCase()) return Effect.succeed(addressWord(assetAddr))
+            if (data === escrowGetter("owner").toLowerCase()) return Effect.succeed(addressWord(ownerAddr))
+            if (data === escrowGetter("feeRecipient").toLowerCase()) return Effect.succeed(addressWord(feeRecipientAddr))
+            if (data === escrowGetter("factory").toLowerCase()) return Effect.succeed(addressWord(factoryAddr))
+            if (data === escrowGetter("bindingDelay").toLowerCase()) return Effect.succeed(uintWord(0n))
+            if (data === escrowGetter("purpose").toLowerCase()) return Effect.succeed(uintWord(0n))
+            if (data === escrowGetter("projectId").toLowerCase()) return Effect.succeed(projectWord)
+            if (data === MONTHLY_RESERVE_VERSION_CALL.toLowerCase()) return Effect.succeed(uintWord(2n))
+            if (data === rootCall.toLowerCase()) return Effect.succeed(sampleTree.root.hash)
+            if (data === reserveCall.toLowerCase()) return Effect.succeed(packWords([sampleDigest, uintWord(total), uintWord(remaining), uintWord(2n), uintWord(1_796_345_000n)]))
+            if (data === TOTALS_CALL.toLowerCase()) return Effect.succeed(packWords([uintWord(20_000_000n), uintWord(0n), uintWord(0n), uintWord(0n), uintWord(0n), uintWord(16_999_993n), uintWord(remaining), uintWord(0n), uintWord(0n), uintWord(20_000_000n)]))
+          }
+          return unimpl()
+        },
+        balance: (_address: Address, _block: BlockRef) => unimpl(),
+        nonce: (_address: Address, _block: BlockRef) => unimpl(),
+        code: (address: Address, _block: BlockRef) => {
+          const lower = address.toLowerCase()
+          if (lower === factoryAddr) return Effect.succeed(factoryCode)
+          if (lower === factoryImplAddr) return Effect.succeed(factoryImplCode)
+          if (lower === vaultAddr) return Effect.succeed(vaultCode)
+          if (lower === vaultImplAddr) return Effect.succeed(vaultImplCode)
+          return Effect.succeed("0x" as Hex)
+        },
+        storageAt: (address: Address, slot: Hex, _block: BlockRef) => {
+          if (slot.toLowerCase() === IMPLEMENTATION_SLOT.toLowerCase()) {
+            if (address.toLowerCase() === factoryAddr) return Effect.succeed(addressWord(factoryImplAddr))
+            if (address.toLowerCase() === vaultAddr) return Effect.succeed(addressWord(vaultImplAddr))
+          }
+          return Effect.succeed(uintWord(0n))
+        },
+        estimateGas: (_req: GasRequest) => unimpl(),
+        gasPrice: () => unimpl(),
+        feeHistory: (_blocks: number, _percentiles: ReadonlyArray<number>): FeeHistory!RpcUnavailable => unimpl(),
+        maxPriorityFee: () => unimpl(),
+        sendRaw: (_bytes: Hex) => unimpl(),
+      })
+    }
+
+    let validObserved!: FinalizedMonth
+    provide rpcFor({}) {
+      validObserved = try finalizedMonth(deployment, november)
+    }
+    const validEvidence = try retainedAllocation({ allocationDigest: sampleDigest, entries: sampleEntries }, validObserved)
+
+    effect function runFinalizedTag(opts: Parameters<typeof rpcFor>[0]) {
+      provide rpcFor(opts) {
+        return Effect.as(finalizedMonth(deployment, november), "ok") catch (error) => error._tag
+      }
+    }
+
+    const zeroHeightTag = try runFinalizedTag({ headNumber: 0n })
+    const unsafeHeightTag = try runFinalizedTag({ headNumber: 9_007_199_254_740_992n })
+    const zeroAuthorityTag = try runFinalizedTag({ authorityWord: uintWord(0n) })
+    const remainingGtTotalChainTag = try runFinalizedTag({ total: 3_000_000n, remaining: 3_000_007n })
+
+    const corruptedObserved: FinalizedMonth = {
+      ...validObserved,
+      month: { ...validObserved.month, total: 3_000_000n, remaining: 3_000_007n },
+    }
+    const remainingGtTotalDirectTag = Effect.as(retainedAllocation({ allocationDigest: sampleDigest, entries: sampleEntries }, corruptedObserved), "ok") catch (error) => error._tag
+    const unsafeDirectHeightTag = Effect.as(retainedAllocation({ allocationDigest: sampleDigest, entries: sampleEntries }, { ...validObserved, height: 9_007_199_254_740_992n }), "ok") catch (error) => error._tag
+
+    try same({
+      validHeight: validEvidence.height,
+      zeroHeightTag,
+      unsafeHeightTag,
+      zeroAuthorityTag,
+      remainingGtTotalChainTag,
+      remainingGtTotalDirectTag,
+      unsafeDirectHeightTag,
+    }, {
+      validHeight: 42,
+      zeroHeightTag: "EvidenceRefused",
+      unsafeHeightTag: "EvidenceRefused",
+      zeroAuthorityTag: "EvidenceUnreadable",
+      remainingGtTotalChainTag: "EvidenceUnreadable",
+      remainingGtTotalDirectTag: "EvidenceUnreadable",
+      unsafeDirectHeightTag: "EvidenceUnreadable",
+    })
+  }
+})
+
+it.effect(`refuseUnsupportedNetwork, prepareRelease, and checkRelease enforce positive safe-integer deployment revisions, canonical positive owner githubId, deployment projectId parity, receipt transactionHash and height bounds, and whole-reserve release verification (spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/reserveRelease.md, "Only an EVM vault's release reaches service approval")`, () => effect {
+  const sampleTree = try Effect.try(() => sumTree(sampleEntries))
+  const rootCall = try Effect.try(() => monthlyRootCall(november))
+  const reserveCall = try Effect.try(() => monthlyReserveCall(november))
+  const manifestSha256 = "f".repeat(64)
+  const projectId = "release-bounds-proj"
+  const repository = { id: "701", nodeId: "R_701", fullName: "org/release-bounds", integrationBranch: "main", aliases: [] }
+  const projectView: ProjectView = {
+    projectId,
+    revision: 2,
+    manifestSha256,
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "77",
+    stewardAccount: "OrganizationSteward",
+    listing: { fromApplication: false },
+    repositories: [repository],
+    closureConsent: false,
+  }
+
+  const solanaDeployment: RegisteredSolanaDeployment = {
+    projectId,
+    scope: "ordinary",
+    network: "solana-mainnet",
+    vault: "Gq2rk4nHSZZFpw9Lx4H9rwzEwLmFJYQAQHX4Lr4n9rCX",
+    asset: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    owner: "SysvarRent111111111111111111111111111111111",
+    identityAuthority: "BPFLoaderUpgradeab1e11111111111111111111111",
+    feeRecipient: "BPFLoaderUpgradeab1e11111111111111111111111",
+    deploymentTransaction: "1".repeat(88),
+    sourceCommit: "0".repeat(40),
+    codeSha256: "b".repeat(64),
+    bindingDelaySeconds: "0",
+    family: "solana",
+    chain: "solana",
+    genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+    programId: "BPFLoaderUpgradeab1e11111111111111111111111",
+    upgradeAuthority: null,
+    projectPda: "SysvarRent111111111111111111111111111111111",
+    networkDomain: "d".repeat(64),
+    rotationAuthority: "BPFLoaderUpgradeab1e11111111111111111111111",
+    rotationDelaySeconds: "0",
+    revision: 2,
+  }
+
+  const evmDeployment: RegisteredEvmDeployment = {
+    projectId,
+    scope: "ordinary",
+    network: "base-mainnet",
+    vault: vaultAddr,
+    asset: assetAddr,
+    owner: ownerAddr,
+    identityAuthority: authorityAddr,
+    feeRecipient: feeRecipientAddr,
+    deploymentTransaction: `0x${"11".repeat(32)}`,
+    sourceCommit: "0".repeat(40),
+    codeSha256: "b".repeat(64),
+    bindingDelaySeconds: "0",
+    family: "evm",
+    chain: "base",
+    chainId: 8453n,
+    scanPageBlocks: 1000n,
+    gasCeiling: 100_000_000_000n,
+    factory: factoryAddr,
+    factoryCodeSha256: "c".repeat(64),
+    registrar: registrarAddr,
+    evmUpgrade: {
+      authority: upgraderAddr,
+      vaultImplementation: vaultImplAddr,
+      vaultImplementationCodeSha256: "d".repeat(64),
+      factoryImplementation: factoryImplAddr,
+      factoryImplementationCodeSha256: "e".repeat(64),
+      history: [],
+    },
+    maxNativeCostWei: undefined,
+    bindingConsentNonceLimit: undefined,
+    revision: 2,
+  }
+
+  const txHash: Hex = `0x${"55".repeat(32)}`
+  const txData: Hex = "0xdeadbeef"
+
+  let receiptOverride: Receipt | undefined = undefined
+  let onChainRoot: Hex = sampleTree.root.hash
+  let onChainRemaining = 0n
+
+  const unimpl = () => Effect.fail(new RpcUnavailable({ method: "unused", endpoint: 0, message: "unused" }))
+  const mockRpc = Layer.succeed(EvmRpc, {
+    chainId: () => Effect.succeed(8453n),
+    head: (_tag: BlockTag) => unimpl(),
+    blockByNumber: (_num: bigint) => unimpl(),
+    receipt: (_hash: Hex) => unimpl(),
+    finalizedReceipt: (_hash: Hex) => Effect.succeed(receiptOverride),
+    transaction: (hash: Hex) => Effect.succeed(
+      hash.toLowerCase() === txHash
+        ? ({
+            hash: txHash,
+            from: ownerAddr,
+            to: vaultAddr,
+            nonce: 1n,
+            input: txData,
+            value: 0n,
+            gas: 100_000n,
+            blockNumber: 12n,
+            blockHash: `0x${"ab".repeat(32)}` as Hex,
+            transactionIndex: 0,
+          } satisfies Transaction)
+        : undefined,
+    ),
+    logs: (_filter: LogFilter) => unimpl(),
+    call: (req: CallRequest) => {
+      const data = req.data.toLowerCase()
+      if (data === rootCall.toLowerCase()) return Effect.succeed(onChainRoot)
+      if (data === reserveCall.toLowerCase()) return Effect.succeed(packWords([sampleDigest, uintWord(3_000_007n), uintWord(onChainRemaining), uintWord(2n), uintWord(1_796_345_000n)]))
+      return unimpl()
+    },
+    balance: (_address: Address, _block: BlockRef) => unimpl(),
+    nonce: (_address: Address, _block: BlockRef) => unimpl(),
+    code: (_address: Address, _block: BlockRef) => unimpl(),
+    storageAt: (_address: Address, _slot: Hex, _block: BlockRef) => unimpl(),
+    estimateGas: (_req: GasRequest) => unimpl(),
+    gasPrice: () => unimpl(),
+    feeHistory: (_blocks: number, _percentiles: ReadonlyArray<number>): FeeHistory!RpcUnavailable => unimpl(),
+    maxPriorityFee: () => unimpl(),
+    sendRaw: (_bytes: Hex) => unimpl(),
+  })
+
+  const registryLayer = Layer.succeed(Registry, {
+    project: (id) => Effect.succeed(id === projectId ? projectView : undefined),
+    byRepository: () => Effect.succeed(undefined),
+    byPath: () => Effect.succeed(undefined),
+    active: () => Effect.succeed([projectView]),
+    pausedProjects: () => Effect.succeed([]),
+    fence: () => Effect.die(new Error("unused")),
+    appendVaultRegistration: () => Effect.fail(new VaultRegistrationRefused({ code: "vault_setup_unavailable" })),
+  })
+  const approverLayer = Layer.succeed(ReleaseApprover, {
+    approve: (_req: ApprovalRequest) => Effect.fail(new ApprovalRefused({ reason: "unused" })),
+  })
+
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), webCrypto, KeyValueStore.layerMemory, registryLayer, approverLayer, mockRpc) {
+        const solReq: OwnerReleaseRequest = { projectId, period: "2026-11", network: "solana-mainnet", manifestSha256 }
+        const solScope: ReleaseScope = { network: "solana-mainnet", vault: solanaDeployment.vault, period: "2026-11" }
+
+        const zeroRevSolMsg = refuseUnsupportedNetwork(solReq, { ...solanaDeployment, revision: 0 }, { githubId: "77" }) catch (err) => err._tag === "ReleaseRefused" ? err.message : err._tag
+        const emptyOwnerSolMsg = refuseUnsupportedNetwork(solReq, solanaDeployment, { githubId: "" }) catch (err) => err._tag === "ReleaseRefused" ? err.message : err._tag
+        const solStateAfterRejects = try release(solScope)
+
+        const evmReq: OwnerReleaseRequest = { projectId, period: "2026-11", network: "base-mainnet", manifestSha256 }
+        const zeroRevEvmMsg = prepareRelease(evmReq, { ...evmDeployment, revision: 0 }, { githubId: "77" }) catch (err) => err._tag === "ReleaseRefused" ? err.message : String(err)
+        const badOwnerEvmMsg = prepareRelease(evmReq, evmDeployment, { githubId: "0" }) catch (err) => err._tag === "ReleaseRefused" ? err.message : String(err)
+
+        const scope: ReleaseScope = { network: "base-mainnet", vault: vaultAddr, period: "2026-11" }
+        try send(scope, { type: "observe", height: 10 }, "attester")
+        try send(scope, { type: "pinImplementation", pin: { revision: 2, implementation: vaultImplAddr, network: "Evm" } }, "attester")
+        try send(scope, { type: "qualifyUpgrade", qualification: { implementation: vaultImplAddr, height: 10 } }, "attester")
+        try send(scope, { type: "changeOwner", revision: 2 }, "attester")
+        const allocationTotal = try amount(3_000_000n)
+        const reserveAmt = try amount(3_000_007n)
+        const freeAmt = try amount(10_000_000n)
+        const zeroAmt = try amount(0n)
+        try send(scope, {
+          type: "admitRetained",
+          evidence: {
+            root: sampleTree.root.hash,
+            allocationRoot: sampleTree.root.hash,
+            allocationTotal,
+            reserve: reserveAmt,
+            free: freeAmt,
+            settled: zeroAmt,
+            released: zeroAmt,
+            leafCount: 2,
+            retainedLeaves: 2,
+            height: 10,
+          },
+        }, "attester")
+        try send(scope, { type: "check", root: sampleTree.root.hash, total: allocationTotal, height: 10, requestRevision: 2 }, "owner")
+        try send(scope, { type: "approve" }, "attester")
+
+        const plan: ReleasePlan = {
+          status: "ready",
+          family: "evm",
+          request: { projectId, period: "2026-11", network: "base-mainnet", manifestSha256 },
+          vault: vaultAddr,
+          signatureHex: "11".repeat(65),
+          transaction: { from: ownerAddr, to: vaultAddr, data: txData, value: "0" },
+          terms: {
+            allocationDigest: sampleDigest,
+            allocationRoot: sampleTree.root.hash,
+            root: sampleTree.root.hash,
+            expectedRemaining: "3000007",
+            releasedGross: "3000007",
+          },
+        }
+        const planId = try retainPlan(plan)
+        const checkReq = { ...evmReq, planId, transactionId: txHash }
+
+        const wrongDeployProjectTag = Effect.as(checkRelease(checkReq, { ...evmDeployment, projectId: "other-project" }), "ok") catch (err) => err._tag
+
+        const baseReceipt: Receipt = {
+          transactionHash: txHash,
+          blockHash: `0x${"cd".repeat(32)}` as Hex,
+          blockNumber: 12n,
+          transactionIndex: 0,
+          status: "success",
+          from: ownerAddr,
+          to: vaultAddr,
+          contractAddress: undefined,
+          gasUsed: 50_000n,
+          effectiveGasPrice: 1n,
+          logs: [],
+        }
+
+        receiptOverride = { ...baseReceipt, transactionHash: `0x${"66".repeat(32)}` as Hex }
+        const wrongReceiptHashTag = Effect.as(checkRelease(checkReq, evmDeployment), "ok") catch (err) => err._tag
+
+        receiptOverride = { ...baseReceipt, blockNumber: 9_007_199_254_740_992n }
+        const unsafeReceiptBlockTag = Effect.as(checkRelease(checkReq, evmDeployment), "ok") catch (err) => err._tag
+
+        receiptOverride = { ...baseReceipt, blockNumber: 9n }
+        const staleReceiptBlockTag = Effect.as(checkRelease(checkReq, evmDeployment), "ok") catch (err) => err._tag
+
+        receiptOverride = baseReceipt
+        onChainRemaining = 7n
+        const nonZeroRemainingTag = Effect.as(checkRelease(checkReq, evmDeployment), "ok") catch (err) => err._tag
+
+        onChainRemaining = 0n
+        onChainRoot = `0x${"ee".repeat(32)}` as Hex
+        const mutatedOnChainRootTag = Effect.as(checkRelease(checkReq, evmDeployment), "ok") catch (err) => err._tag
+
+        onChainRoot = sampleTree.root.hash
+        const finalized = try checkRelease(checkReq, evmDeployment)
+        const finalState = try release(scope)
+
+        try same({
+          zeroRevSolMsg,
+          emptyOwnerSolMsg,
+          solPinAfterRejects: solStateAfterRejects.pinRevision,
+          zeroRevEvmMsg,
+          badOwnerEvmMsg,
+          wrongDeployProjectTag,
+          wrongReceiptHashTag,
+          unsafeReceiptBlockTag,
+          staleReceiptBlockTag,
+          nonZeroRemainingTag,
+          mutatedOnChainRootTag,
+          finalized,
+          finalPhase: finalState.phase,
+        }, {
+          zeroRevSolMsg: "Monthly deployment unavailable",
+          emptyOwnerSolMsg: "Only the current project steward can manage this project's awards.",
+          solPinAfterRejects: 0,
+          zeroRevEvmMsg: "Monthly deployment unavailable",
+          badOwnerEvmMsg: "Only the current project steward can manage this project's awards.",
+          wrongDeployProjectTag: "ReleaseRefused",
+          wrongReceiptHashTag: "ReleaseRefused",
+          unsafeReceiptBlockTag: "ReleaseRefused",
+          staleReceiptBlockTag: "ReleaseRefused",
+          nonZeroRemainingTag: "ReleaseRefused",
+          mutatedOnChainRootTag: "ReleaseRefused",
+          finalized: { status: "finalized" },
+          finalPhase: "Released",
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect('planOf, recordAttempt, and attemptTransaction validate canonical plan digests, plain JSON object payloads, positive safe-integer attempt numbers, and canonical 32-byte transaction hashes (spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve")', () => effect {
+  provide Layer.mergeAll(KeyValueStore.layerMemory, webCrypto) {
+    const kv = try KeyValueStore.KeyValueStore
+    const nonHexPlan = try planOf("not-a-sha256")
+    const upperHexPlan = try planOf("A".repeat(64))
+
+    const arrayPlanId = "b".repeat(64)
+    try kv.set(`monthly-release-plan:${arrayPlanId}`, "[1,2,3]")
+    const arrayPlanTag = Effect.as(planOf(arrayPlanId), "ok") catch (err) => err._tag
+
+    const scope: ReleaseScope = { network: "base-mainnet", vault: vaultAddr, period: "2026-11" }
+    const validHash = `0x${"AA".repeat(32)}`
+    const recorded = try recordAttempt(scope, 1, validHash)
+    const readBack = try attemptTransaction(scope, 1)
+
+    const zeroAttemptTag = Effect.as(recordAttempt(scope, 0, validHash), "ok") catch (err) => err._tag
+    const badTxTag = Effect.as(recordAttempt(scope, 2, "0x1234"), "ok") catch (err) => err._tag
+    const badAttemptReadTag = Effect.as(attemptTransaction(scope, -1), "ok") catch (err) => err._tag
+
+    try kv.set("monthly-release-state:base-mainnet:0x1111111111111111111111111111111111111111:2026-11:attempt:3", "corrupt-hash")
+    const corruptStoredReadTag = Effect.as(attemptTransaction(scope, 3), "ok") catch (err) => err._tag
+    const corruptStoredWriteTag = Effect.as(recordAttempt(scope, 3, validHash), "ok") catch (err) => err._tag
+
+    try same({
+      nonHexPlan,
+      upperHexPlan,
+      arrayPlanTag,
+      recorded,
+      readBack,
+      zeroAttemptTag,
+      badTxTag,
+      badAttemptReadTag,
+      corruptStoredReadTag,
+      corruptStoredWriteTag,
+    }, {
+      nonHexPlan: undefined,
+      upperHexPlan: undefined,
+      arrayPlanTag: "PlanUnreadable",
+      recorded: validHash.toLowerCase(),
+      readBack: validHash.toLowerCase(),
+      zeroAttemptTag: "KeyValueStoreError",
+      badTxTag: "KeyValueStoreError",
+      badAttemptReadTag: "KeyValueStoreError",
+      corruptStoredReadTag: "KeyValueStoreError",
+      corruptStoredWriteTag: "KeyValueStoreError",
+    })
+  }
+})
