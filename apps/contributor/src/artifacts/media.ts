@@ -55,6 +55,8 @@ const pngDepths: ReadonlyMap<number, ReadonlySet<number>> = new Map([
   [6, new Set([8, 16])],
 ]);
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const pngSbitLengths: ReadonlyMap<number, number> = new Map([[0, 1], [2, 3], [3, 3], [4, 2], [6, 4]]);
+const pngBkgdLengths: ReadonlyMap<number, number> = new Map([[0, 2], [2, 6], [3, 1], [4, 2], [6, 6]]);
 const nonRealDocument =
   /^\s*(?:(?:this\s+)?(?:artifact|evidence)\s+(?:is\s+|[:=-]\s*))(?:a\s+)?(?:placeholder|fabricated|invented|dummy|fake|synthetic|mock|fixture)\b/im;
 const logWords = /\b(?:entries|events|level|logs?|method|requests?|responses?|status|timestamp|url)\b/i;
@@ -78,6 +80,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  let colorType = -1;
+  let paletteEntries = 0;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -102,6 +106,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
+      colorType = bytes[dataStart + 9] ?? -1;
       const height = view.getUint32(dataStart + 4);
       if (
         !usefulImageDimensions(width, height) ||
@@ -114,6 +119,14 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       }
     } else if (type === "IHDR") {
       return null;
+    } else if (type === "PLTE") {
+      paletteEntries = length / 3;
+    } else if (type === "sBIT") {
+      if (length !== pngSbitLengths.get(colorType)) return null;
+    } else if (type === "bKGD") {
+      if (length !== pngBkgdLengths.get(colorType)) return null;
+    } else if (type === "hIST") {
+      if (paletteEntries === 0 || length !== paletteEntries * 2) return null;
     } else if (type === "IDAT") {
       if (length > 0) idatBytes += length;
     } else if (type === "IEND") {

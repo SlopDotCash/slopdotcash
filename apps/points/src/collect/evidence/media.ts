@@ -66,6 +66,10 @@ export const maximumSafe = 9007199254740991;
 const ihdr = 1229472850;
 const idat = 1229209940;
 const iend = 1229278788;
+const plte = 1347179589;
+const sbit = 1933723988;
+const bkgd = 1649100612;
+const hist = 1749635924;
 const riff = 1380533830;
 const webp = 1464156752;
 const vp8x = 1448097880;
@@ -177,6 +181,21 @@ function validPngDepth(colorType: number, bitDepth: number): boolean {
   return false;
 }
 
+function pngSbitLength(colorType: number): number {
+  if (colorType === 0) return 1;
+  if (colorType === 2 || colorType === 3) return 3;
+  if (colorType === 4) return 2;
+  if (colorType === 6) return 4;
+  return -1;
+}
+
+function pngBkgdLength(colorType: number): number {
+  if (colorType === 0 || colorType === 4) return 2;
+  if (colorType === 2 || colorType === 6) return 6;
+  if (colorType === 3) return 1;
+  return -1;
+}
+
 function pngSignature(bytes: Uint8Array): boolean {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -194,6 +213,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let colorType = -1;
+  let paletteEntries = 0;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -217,8 +238,17 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
       width = declaredWidth;
       height = declaredHeight;
+      colorType = byteAt(bytes, dataStart + 9);
     } else if (tag === ihdr) {
       return none();
+    } else if (tag === plte) {
+      paletteEntries = length / 3;
+    } else if (tag === sbit) {
+      if (length !== pngSbitLength(colorType)) return none();
+    } else if (tag === bkgd) {
+      if (length !== pngBkgdLength(colorType)) return none();
+    } else if (tag === hist) {
+      if (paletteEntries === 0 || length !== paletteEntries * 2) return none();
     } else if (tag === idat) {
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
