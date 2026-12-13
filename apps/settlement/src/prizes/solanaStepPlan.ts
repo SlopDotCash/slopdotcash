@@ -8,6 +8,7 @@ import { closeStaging, commitPicks, createPrize, depositPrize, objectSplit, open
 import { prizePicksMessage } from "../chain/solana/prize/messages.ts";
 import { type PrizeEntry, prizeFrontierRoot, prizeRoot } from "../chain/solana/prize/tree.ts";
 import type { Instruction } from "../chain/solana/transactions.ts";
+import { stagedPerStep } from "../../gen/settlement__prizePots.ts";
 
 export type PrizeSolanaStepName = "create" | "deposit" | "object" | "withdraw" | "picks-open" | "picks-stage" | "picks-commit" | "picks-restart";
 
@@ -125,7 +126,8 @@ function stepBody(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: 
     case "picks-open":
       return [value(openStaging(at, { stager: payer, prize }))];
     case "picks-stage": {
-      const entries = (plan.entries ?? []).map((entry) => ({ actorId: whole(entry.actorId), gross: whole(entry.gross), sourceDigest: word(entry.sourceDigest) }));
+      if (plan.entries === undefined || plan.entries.length === 0 || plan.entries.length > stagedPerStep) throw new Unbuildable();
+      const entries = plan.entries.map((entry) => ({ actorId: whole(entry.actorId), gross: whole(entry.gross), sourceDigest: word(entry.sourceDigest) }));
       return [value(stageEntries(at, { stager: payer, prize, entries }))];
     }
     case "picks-commit":
