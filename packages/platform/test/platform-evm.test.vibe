@@ -193,7 +193,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const clean = try read()
     const refused: unknown[] = []
     for (const current of ["removed", "repeated", "otherBlock", "otherTransaction", "otherHash"] as const) {
-      try sync(() => { fault.current = current })
+      fault.current = current
       refused.push(try read())
     }
     try Effect.try(() => assert.deepStrictEqual({ clean, refused }, {
