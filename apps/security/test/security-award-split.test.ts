@@ -1,5 +1,6 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { assert, describe, it } from "@effect/vitest";
+import { limbsToMinor } from "../src/fixPools/types.ts";
 import { awardSplit } from "../src/terms/asset.ts";
 
 describe("awardSplit", () => {
@@ -37,5 +38,17 @@ describe("awardSplit", () => {
       kind: "split",
       shares: { grossMinor: "100", researcherMinor: "100", slopMinor: "15" },
     });
+  });
+});
+
+describe("limbsToMinor", () => {
+  it('decodes only canonical base-1000 limbs, refusing negative, fractional or oversized ones as zero (spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms")', () => {
+    assert.strictEqual(limbsToMinor([-1]), "0");
+    assert.strictEqual(limbsToMinor([1, -1]), "0");
+    assert.strictEqual(limbsToMinor([1.5]), "0");
+    assert.strictEqual(limbsToMinor([1000]), "0");
+    assert.strictEqual(limbsToMinor([]), "0");
+    assert.strictEqual(limbsToMinor([5, 1]), "1005");
+    assert.strictEqual(limbsToMinor([999, 999]), "999999");
   });
 });

@@ -164,7 +164,7 @@ export function minorToLimbs(value: string): number[] {
 
 /** @throws {never} */
 export function limbsToMinor(limbs: ReadonlyArray<number>): string {
-  if (limbs.length === 0) return "0";
+  if (limbs.length === 0 || limbs.some((limb) => !Number.isInteger(limb) || limb < 0 || limb > 999)) return "0";
   let total = 0n;
   for (let i = limbs.length - 1; i >= 0; i -= 1) {
     total = total * 1000n + BigInt(limbs[i] ?? 0);
