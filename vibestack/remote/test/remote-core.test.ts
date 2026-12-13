@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { jobKey as jobKeyOf } from "../client.ts";
-import { findWorktree } from "../machine.ts";
+import { findWorktree, normalizeOrigin } from "../machine.ts";
 import { admitsRun, BOX_NODE, heldByRuns, oomAdvice, parseRemoteProject, requirementsFor, route, scriptOf, spareLimit, type Requirements } from "../project.ts";
 import { applyDelta, planDelta, safePath, snapshot } from "../tree.ts";
 import { decodeFromBox, decodeToBox, encode, lineReader, type RunRequest } from "../wire.ts";
@@ -358,5 +358,14 @@ describe("wire", () => {
     expect(overflowed).toBe(true);
     const strict = lineReader(() => undefined, { maxLength: 16 });
     expect(() => strict("x".repeat(32) + "\n")).toThrow(/16/);
+  });
+});
+
+describe("normalizeOrigin (run274)", () => {
+  it("reads an ssh or https origin with a port as the same repository", () => {
+    expect(normalizeOrigin("ssh://git@github.com:2222/owner/repo.git")).toEqual({ key: "github.com/owner/repo", https: "https://github.com/owner/repo" });
+    expect(normalizeOrigin("https://github.com:443/owner/repo")).toEqual({ key: "github.com/owner/repo", https: "https://github.com/owner/repo" });
+    expect(normalizeOrigin("git@GitHub.com:owner/repo.git")?.key).toBe("github.com/owner/repo");
+    expect(normalizeOrigin("git@github.com:owner/repo.git")?.key).toBe("github.com/owner/repo");
   });
 });

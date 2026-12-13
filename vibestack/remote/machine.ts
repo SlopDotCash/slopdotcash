@@ -87,11 +87,13 @@ const slug = (value: string) => value.replace(/[^A-Za-z0-9._-]+/g, "-").replace(
 
 /** github.com/owner/name, without credentials or .git, for keys and seeding. */
 export function normalizeOrigin(url: string): { key: string; https: string | null } | null {
-  const ssh = url.match(/^(?:ssh:\/\/)?[^@/]+@([^:/]+)[:/](.+?)(?:\.git)?\/?$/);
-  const http = url.match(/^https?:\/\/(?:[^@/]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/);
+  const ssh = url.match(/^ssh:\/\/(?:[^@/]+@)?([^:/]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/)
+    ?? url.match(/^(?!https?:\/\/)[^@/]+@([^:/]+)[:/](.+?)(?:\.git)?\/?$/);
+  const http = url.match(/^https?:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/);
   const match = http ?? ssh;
   if (!match) return null;
-  const [, host, repoPath] = match as unknown as [string, string, string];
+  const [, rawHost, repoPath] = match as unknown as [string, string, string];
+  const host = rawHost.toLowerCase();
   return { key: `${host}/${repoPath}`, https: `https://${host}/${repoPath}` };
 }
 
