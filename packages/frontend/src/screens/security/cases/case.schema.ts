@@ -79,7 +79,7 @@ export const SecurityCase = Schema.Struct({
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
   allowedActions: Schema.Array(Schema.String),
-  nextStep: Schema.String,
+  nextStep: Schema.String.check(Schema.makeFilter((text: string) => text.length >= 1 && text.trim() === text, { expected: "unpadded text" })),
   nextStepDueAt: Schema.NullOr(Schema.String),
   submissionState: Schema.String,
   receivedAt: Schema.NullOr(Schema.String),
