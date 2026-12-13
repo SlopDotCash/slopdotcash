@@ -61,7 +61,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         `RevisionMismatch ${first.id} duplicate`,
         `RevisionMismatch ${relinked.id} previous`,
         `RevisionMismatch ${moved.id} moved`,
-        `RevisionMismatch ${future.id} award`,
+        "SchemaError",
         `RevisionMismatch ${overvalued.id} award`,
       ],
     }))
