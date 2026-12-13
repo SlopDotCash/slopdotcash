@@ -3,7 +3,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { json, refuse } from "@repo/platform/http"
 import { flowSeconds, tokenAccepted } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type PrivateJwk, generatedPrivateJwk } from "../bluesky/es256.ts"
-import { type Client, type Failed, type Identity, type Tokens, accountOf, identityOf, pushedRequest, redeemedCode } from "../bluesky/oauth.vibe"
+import { type Client, type Failed, type Identity, type Tokens, accountOf, identityOf, pushedRequest, reachable, redeemedCode } from "../bluesky/oauth.vibe"
 import type { ReplyClient } from "../bluesky/settings.vibe"
 import { blueskyClientMetadata } from "../client/bluesky.vibe"
 import { challengeOf, randomText } from "../identity/pkce.vibe"
@@ -32,8 +32,47 @@ export const secretShape = /^[A-Za-z0-9_-]{43}$/u
 export const noStore = { "cache-control": "no-store" }
 export const originForbidden = refuse(403, "origin_forbidden", "Requests must come from this site")
 const longestCode = 2048
+const cookieNameShape = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u
+const cookieValueShape = /^[!#$%&'()*+\-./0-9:<=>?@A-Z[\]^_`a-z{|}~]*$/u
+const visibleTokenShape = /^[!-~]+$/u
+
+function hasControl(value: string) {
+  return [...value].some((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return code <= 31 || code === 127
+  })
+}
+
+function authorityOf(raw: string) {
+  const afterScheme = raw.indexOf("://")
+  if (afterScheme === -1) return ""
+  const rest = raw.slice(afterScheme + 3)
+  const end = rest.search(/[/?#]/u)
+  return end === -1 ? rest : rest.slice(0, end)
+}
+
+function parsedSiteOrigin(raw: string): string | undefined {
+  if (raw === "" || raw !== raw.trim() || hasControl(raw) || authorityOf(raw).includes("@")) return undefined
+  const url = URL.parse(raw)
+  if (url === null || (url.protocol !== "https:" && url.protocol !== "http:") || url.hostname === "" || url.origin === "null" || url.username !== "" || url.password !== "") {
+    return undefined
+  }
+  return url.origin
+}
+
+function validCallbackPath(path: string) {
+  return path.startsWith("/") && !path.startsWith("//") && !path.includes("?") && !path.includes("#") && !path.includes("\\") && !hasControl(path)
+}
+
+function authorizeEndpointOf(authorize: string, issuer: string): URL | undefined {
+  if (!reachable(authorize) || authorize.includes("#") || hasControl(authorize)) return undefined
+  const url = URL.parse(authorize)
+  if (url === null || url.origin !== issuer || url.hash !== "" || url.searchParams.has("client_id") || url.searchParams.has("request_uri")) return undefined
+  return url
+}
 
 export function cookie(name: string, value: string, seconds: number) {
+  if (!cookieNameShape.test(name) || !cookieValueShape.test(value) || !Number.isSafeInteger(seconds) || seconds < 0) return ""
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
 }
 
@@ -42,7 +81,9 @@ export function limited(counted: Counted, now: number, message: string) {
 }
 
 export effect function siteOrigin() {
-  return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
+  const origin = parsedSiteOrigin((try HttpServerRequest.HttpServerRequest).originalUrl)
+  if (origin === undefined) return try die(new Error("Invalid request origin"))
+  return origin
 }
 
 export effect function clientOf(signer: ReplyClient) {
@@ -55,6 +96,8 @@ export effect function warned(failure: Failed) {
 
 export effect function begunSignIn(signer: ReplyClient, typed: string, ask: SignInAsk) {
   const unavailable = refuse(503, "temporarily_unavailable", ask.unavailable)
+  const origin = parsedSiteOrigin((try HttpServerRequest.HttpServerRequest).originalUrl)
+  if (origin === undefined || !validCallbackPath(ask.callbackPath) || !cookieNameShape.test(ask.flowCookie) || ask.scope.trim() === "") throw unavailable
   const account = try accountOf(typed)
   if (account.kind === "failed") {
     try warned(account)
@@ -63,37 +106,65 @@ export effect function begunSignIn(signer: ReplyClient, typed: string, ask: Sign
   if (account.kind === "notFound") throw refuse(404, "handle_not_found", "No account was found for that handle. Check it and try again.")
   if (account.kind === "unsupported") throw refuse(422, "server_unsupported", ask.unsupported)
   const endpoints = account.endpoints
-  const client = try clientOf(signer)
+  const authorizeUrl = authorizeEndpointOf(endpoints.authorize, endpoints.issuer)
+  if (authorizeUrl === undefined || !reachable(endpoints.token) || endpoints.token.includes("#")) throw unavailable
+  const client = { id: `${origin}${blueskyClientMetadata.path}`, reply: signer } satisfies Client
   const state = try randomText(32)
   const capability = try randomText(32)
   const verifier = try randomText(32)
+  const setCookie = cookie(`${ask.flowCookie}_${state}`, capability, flowSeconds)
+  if (setCookie === "") throw unavailable
   const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${ask.callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: typed.trim().replace(/^@/u, "").toLowerCase(), scope: ask.scope })
+  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${origin}${ask.callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: typed.trim().replace(/^@/u, "").toLowerCase(), scope: ask.scope })
   if (pushed.kind === "failed") {
     try warned(pushed)
     throw unavailable
   }
-  const query = new URLSearchParams({ client_id: client.id, request_uri: pushed.requestUri })
+  if (!visibleTokenShape.test(pushed.requestUri)) {
+    try warned({ kind: "failed", stage: "pushed_request", refused: false })
+    throw unavailable
+  }
+  authorizeUrl.searchParams.set("client_id", client.id)
+  authorizeUrl.searchParams.set("request_uri", pushed.requestUri)
   return {
     flow: { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, did: account.did, dataServer: account.dataServer, issuer: endpoints.issuer, handle: account.handle, tokenEndpoint: endpoints.token, nonce: pushed.nonce },
-    started: json({ authorizationUrl: `${endpoints.authorize}?${query.toString()}` }, 200, { ...noStore, "set-cookie": cookie(`${ask.flowCookie}_${state}`, capability, flowSeconds) }),
+    started: json({ authorizationUrl: authorizeUrl.toString() }, 200, { ...noStore, "set-cookie": setCookie }),
   }
 }
 
 export effect function presentedFlow(query: URLSearchParams, flowCookie: string) {
-  const state = query.get("state") ?? ""
-  const name = secretShape.test(state) ? `${flowCookie}_${state}` : undefined
+  const states = query.getAll("state")
+  const state = states.length === 1 ? states[0] ?? "" : ""
+  const name = cookieNameShape.test(flowCookie) && secretShape.test(state) ? `${flowCookie}_${state}` : undefined
   const capability = name === undefined ? "" : (try HttpServerRequest.HttpServerRequest).cookies[name] ?? ""
   const cleared = name === undefined ? undefined : cookie(name, "", 0)
-  const hashes = secretShape.test(capability) ? { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability) } : undefined
+  const hashes = name !== undefined && secretShape.test(capability) ? { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability) } : undefined
   return { hashes, cleared }
 }
 
 export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, query: URLSearchParams, ask: Pick<SignInAsk, "scope" | "callbackPath">) {
   if (query.has("error")) return { kind: "cancelled" } satisfies SignInEnd
-  const code = query.get("code") ?? ""
-  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return { kind: "failed" } satisfies SignInEnd
-  const tokens = try redeemedCode(try clientOf(signer), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })
+  const codes = query.getAll("code")
+  const issuers = query.getAll("iss")
+  const code = codes.length === 1 ? codes[0] ?? "" : ""
+  const returnedIssuer = issuers.length === 1 ? issuers[0] ?? "" : ""
+  const origin = parsedSiteOrigin((try HttpServerRequest.HttpServerRequest).originalUrl)
+  if (
+    origin === undefined
+    || !validCallbackPath(ask.callbackPath)
+    || ask.scope.trim() === ""
+    || !reachable(flow.issuer)
+    || flow.issuer.includes("#")
+    || !reachable(flow.tokenEndpoint)
+    || flow.tokenEndpoint.includes("#")
+    || returnedIssuer !== flow.issuer
+    || code.length > longestCode
+    || !visibleTokenShape.test(code)
+  ) {
+    return { kind: "failed" } satisfies SignInEnd
+  }
+  const client = { id: `${origin}${blueskyClientMetadata.path}`, reply: signer } satisfies Client
+  const tokens = try redeemedCode(client, flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${origin}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })
   if (tokens.kind === "failed") {
     try warned(tokens)
     return { kind: "failed" } satisfies SignInEnd
@@ -101,7 +172,7 @@ export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, 
   const identity = try identityOf(flow.did)
   if (identity.kind === "failed") try warned(identity)
   if (identity.kind !== "identity") return { kind: identity.kind === "unsupported" ? "unsupported" : "failed" } satisfies SignInEnd
-  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) {
+  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, returnedIssuer, identity.issuer)) {
     try warned({ kind: "failed", stage: "token_account", refused: true })
     return { kind: "failed" } satisfies SignInEnd
   }

@@ -1,0 +1,353 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"
+import { assert, it } from "@effect/vitest"
+import type { Fetcher } from "@repo/platform/bindings"
+import { derivedKey, fromBase64url, webCrypto } from "@repo/platform/crypto"
+import { Refused, outboundVia } from "@repo/platform/http"
+import type { Handler } from "@repo/platform/testing"
+import { Request as WebRequest, Response as WebResponse } from "miniflare"
+import {
+  type FinishingFlow,
+  type SignInAsk,
+  begunSignIn,
+  clientOf,
+  cookie,
+  finishedSignIn,
+  presentedFlow,
+  siteOrigin,
+} from "../src/atproto/signIn.vibe"
+import { generatedPrivateJwk, publicJwkOf, thumbprintOf, usablePrivateJwk } from "../src/bluesky/es256.ts"
+import type { ReplyClient } from "../src/bluesky/settings.vibe"
+import { type World, authNonce, blueskyFake, clientKey, tangled, tangledAlice } from "./support/atproto.ts"
+
+const validAsk: SignInAsk = {
+  scope: "atproto",
+  callbackPath: "/api/v1/tangled-link/callback",
+  flowCookie: "__Host-slop_tangled_flow",
+  unavailable: "Tangled sign-in is unavailable. Try again.",
+  unsupported: "Linking does not work with that account's server.",
+}
+
+const validState = "a".repeat(43)
+const otherState = "b".repeat(43)
+const validCapability = "c".repeat(43)
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function testReplyClient() {
+  const rawKey = try promise(() => clientKey())
+  const key = try promise(() => usablePrivateJwk(rawKey))
+  if (key === undefined) return try die(new Error("test client key unusable"))
+  const publicKey = publicJwkOf(key)
+  const keyId = try promise(() => thumbprintOf(publicKey))
+  const secret = Redacted.make("AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM")
+  return {
+    key: Redacted.make(key),
+    publicKey,
+    keyId,
+    storeKey: try derivedKey(secret, "slop-bluesky-store"),
+    rateKey: try derivedKey(secret, "slop-bluesky-rate"),
+  } satisfies ReplyClient
+}
+
+function requestOf(url: string, headers: Readonly<Record<string, string>> = {}) {
+  return HttpServerRequest.fromWeb(new WebRequest(url, { headers }) as unknown as globalThis.Request)
+}
+
+function dpopNonceOf(dpop: string): string | undefined {
+  const [, payload = ""] = dpop.split(".")
+  const bytes = fromBase64url(payload)
+  if (bytes === undefined) return undefined
+  try {
+    return (JSON.parse(new TextDecoder().decode(bytes)) as { readonly nonce?: string }).nonce
+  } catch {
+    return undefined
+  }
+}
+
+effect function originOutcome(request: HttpServerRequest.HttpServerRequest) {
+  provide HttpServerRequest.HttpServerRequest = request {
+    const ended = try exit(siteOrigin())
+    return Exit.isSuccess(ended) ? { ok: true as const, origin: ended.value } : { ok: false as const }
+  }
+}
+
+effect function begunOutcome(
+  signer: ReplyClient,
+  typed: string,
+  ask: SignInAsk,
+  request: HttpServerRequest.HttpServerRequest,
+  http: Layer.Layer<HttpClient.HttpClient>,
+) {
+  provide http, HttpServerRequest.HttpServerRequest = request {
+    const ended = try exit(begunSignIn(signer, typed, ask))
+    if (Exit.isSuccess(ended)) {
+      const web = HttpServerResponse.toWeb(ended.value.started)
+      return {
+        ok: true as const,
+        status: web.status,
+        setCookie: web.headers.get("set-cookie") ?? "",
+        body: (try promise(() => web.json())) as { readonly authorizationUrl?: string },
+      }
+    }
+    const cause = Cause.squash(ended.cause)
+    return {
+      ok: false as const,
+      status: cause instanceof Refused ? cause.status : 0,
+      code: cause instanceof Refused ? cause.code : "defect",
+    }
+  }
+}
+
+it.effect(
+  'cookie enforces RFC 6265 token names, cookie-octet values, and non-negative safe-integer Max-Age attributes (spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it")',
+  () => effect {
+    try same(
+      {
+        validFlow: cookie("__Host-slop_bsky_flow_state", "cap_123-xyz", 600),
+        validClear: cookie("__Host-slop_bsky", "", 0),
+        emptyName: cookie("", "cap", 600),
+        spaceName: cookie("bad name", "cap", 600),
+        equalsName: cookie("bad=name", "cap", 600),
+        semicolonName: cookie("bad;Secure", "cap", 600),
+        crlfName: cookie("bad\r\nX-Injected:1", "cap", 600),
+        semicolonValue: cookie("__Host-slop_bsky", "cap; Domain=evil.example", 600),
+        spaceValue: cookie("__Host-slop_bsky", "cap value", 600),
+        quoteValue: cookie("__Host-slop_bsky", "cap\"quote", 600),
+        commaValue: cookie("__Host-slop_bsky", "cap,two", 600),
+        backslashValue: cookie("__Host-slop_bsky", "cap\\two", 600),
+        crlfValue: cookie("__Host-slop_bsky", "cap\r\nSet-Cookie:pwn=1", 600),
+        negativeAge: cookie("__Host-slop_bsky", "cap", -1),
+        nanAge: cookie("__Host-slop_bsky", "cap", Number.NaN),
+        infiniteAge: cookie("__Host-slop_bsky", "cap", Number.POSITIVE_INFINITY),
+        fractionalAge: cookie("__Host-slop_bsky", "cap", 1.5),
+      },
+      {
+        validFlow: "__Host-slop_bsky_flow_state=cap_123-xyz; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600",
+        validClear: "__Host-slop_bsky=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
+        emptyName: "",
+        spaceName: "",
+        equalsName: "",
+        semicolonName: "",
+        crlfName: "",
+        semicolonValue: "",
+        spaceValue: "",
+        quoteValue: "",
+        commaValue: "",
+        backslashValue: "",
+        crlfValue: "",
+        negativeAge: "",
+        nanAge: "",
+        infiniteAge: "",
+        fractionalAge: "",
+      },
+    )
+  },
+)
+
+it.effect(
+  'siteOrigin and clientOf accept clean HTTP(S) origins and fail closed on opaque or non-HTTP(S) request URLs (spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect")',
+  () => effect {
+    provide webCrypto {
+      const signer = try testReplyClient()
+      const httpsReq = requestOf("https://slop.cash/api/v1/tangled-link/start")
+      const localReq = requestOf("http://localhost:8787/api/v1/bluesky/start")
+      const client = try effect {
+        provide HttpServerRequest.HttpServerRequest = httpsReq {
+          return try clientOf(signer)
+        }
+      }
+
+      const httpsOrigin = try originOutcome(httpsReq)
+      const localOrigin = try originOutcome(localReq)
+      const dataOrigin = try originOutcome(requestOf("data:text/plain,hello"))
+      const fileOrigin = try originOutcome(requestOf("file:///etc/passwd"))
+      const aboutOrigin = try originOutcome(requestOf("about:blank"))
+      const ftpOrigin = try originOutcome(requestOf("ftp://slop.cash/api/v1/tangled-link"))
+      const wsOrigin = try originOutcome(requestOf("ws://slop.cash/api/v1/tangled-link"))
+      const wssOrigin = try originOutcome(requestOf("wss://slop.cash/api/v1/tangled-link"))
+
+      try same(
+        {
+          clientId: client.id,
+          httpsOrigin,
+          localOrigin,
+          dataOrigin,
+          fileOrigin,
+          aboutOrigin,
+          ftpOrigin,
+          wsOrigin,
+          wssOrigin,
+        },
+        {
+          clientId: "https://slop.cash/oauth/bluesky/client-metadata.json",
+          httpsOrigin: { ok: true, origin: "https://slop.cash" },
+          localOrigin: { ok: true, origin: "http://localhost:8787" },
+          dataOrigin: { ok: false },
+          fileOrigin: { ok: false },
+          aboutOrigin: { ok: false },
+          ftpOrigin: { ok: false },
+          wsOrigin: { ok: false },
+          wssOrigin: { ok: false },
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  'begunSignIn refuses bare-hash authorize endpoints, malformed PAR request_uri values, and invalid callbackPath or flowCookie asks (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")',
+  () => effect {
+    provide webCrypto {
+      const signer = try testReplyClient()
+      const world: World = { calls: [], issued: 0, lifetime: 3600, scope: "atproto", refused: new Set(), tangledIssuer: tangled }
+      const baseFake = blueskyFake(world)
+      let authorizeEndpoint = `${tangled}/oauth/authorize`
+      let parRequestUri = "urn:ietf:params:oauth:request_uri:req-clean"
+
+      const customFetcher: Fetcher = {
+        fetch: async (sent) => {
+          const url = new URL(sent.url)
+          if (url.origin === tangled && url.pathname === "/.well-known/oauth-authorization-server") {
+            return new WebResponse(
+              JSON.stringify({
+                issuer: tangled,
+                pushed_authorization_request_endpoint: `${tangled}/oauth/par`,
+                authorization_endpoint: authorizeEndpoint,
+                token_endpoint: `${tangled}/oauth/token`,
+              }),
+              { status: 200, headers: { "content-type": "application/json" } },
+            ) as unknown as globalThis.Response
+          }
+          const dpop = sent.headers.get("dpop")
+          if (url.origin === tangled && url.pathname === "/oauth/par" && dpop !== null && dpopNonceOf(dpop) === authNonce) {
+            return new WebResponse(
+              JSON.stringify({ request_uri: parRequestUri, expires_in: 299 }),
+              { status: 201, headers: { "content-type": "application/json", "dpop-nonce": authNonce } },
+            ) as unknown as globalThis.Response
+          }
+          return (await baseFake(sent as unknown as Parameters<Handler>[0])) as unknown as globalThis.Response
+        },
+      }
+      const http = outboundVia(customFetcher)
+      const req = requestOf("https://slop.cash/api/v1/tangled-link/start")
+
+      const validStart = try begunOutcome(signer, "alice.tngl.sh", validAsk, req, http)
+
+      authorizeEndpoint = `${tangled}/oauth/authorize#`
+      const bareHashAuthorize = try begunOutcome(signer, "alice.tngl.sh", validAsk, req, http)
+
+      authorizeEndpoint = `${tangled}/oauth/authorize`
+      parRequestUri = "urn:ietf:params:oauth:request_uri:bad space"
+      const whitespaceRequestUri = try begunOutcome(signer, "alice.tngl.sh", validAsk, req, http)
+
+      parRequestUri = "urn:ietf:params:oauth:request_uri:req-clean"
+      const invalidFlowCookie = try begunOutcome(signer, "alice.tngl.sh", { ...validAsk, flowCookie: "bad;cookie" }, req, http)
+      const invalidCallbackPath = try begunOutcome(signer, "alice.tngl.sh", { ...validAsk, callbackPath: "//evil.example/cb" }, req, http)
+
+      const validAuthUrl = validStart.ok ? URL.parse(validStart.body.authorizationUrl ?? "") : null
+      try same(
+        {
+          validStatus: validStart.ok ? validStart.status : 0,
+          validAuthOriginPath: validAuthUrl === null ? "" : `${validAuthUrl.origin}${validAuthUrl.pathname}`,
+          validRequestUri: validAuthUrl?.searchParams.get("request_uri") ?? "",
+          validCookieSet: validStart.ok && validStart.setCookie.startsWith("__Host-slop_tangled_flow_"),
+          bareHashAuthorize,
+          whitespaceRequestUri,
+          invalidFlowCookie,
+          invalidCallbackPath,
+        },
+        {
+          validStatus: 200,
+          validAuthOriginPath: "https://tngl.sh/oauth/authorize",
+          validRequestUri: "urn:ietf:params:oauth:request_uri:req-clean",
+          validCookieSet: true,
+          bareHashAuthorize: { ok: false, status: 503, code: "temporarily_unavailable" },
+          whitespaceRequestUri: { ok: false, status: 503, code: "temporarily_unavailable" },
+          invalidFlowCookie: { ok: false, status: 503, code: "temporarily_unavailable" },
+          invalidCallbackPath: { ok: false, status: 503, code: "temporarily_unavailable" },
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  `presentedFlow and finishedSignIn reject duplicate OAuth query parameters and whitespace or control-character authorization codes before contacting the token endpoint (spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names")`,
+  () => effect {
+    const world: World = { calls: [], issued: 0, lifetime: 3600, scope: "atproto", refused: new Set(), tangledIssuer: tangled }
+    const fake = blueskyFake(world)
+    const http = outboundVia({ fetch: (sent) => Promise.resolve(fake(sent as unknown as Parameters<Handler>[0])) as unknown as ReturnType<Fetcher["fetch"]> })
+
+    provide webCrypto, http {
+      const signer = try testReplyClient()
+      const cookieHeader = `__Host-slop_tangled_flow_${validState}=${validCapability}`
+      const callbackReq = requestOf("https://slop.cash/api/v1/tangled-link/callback", { cookie: cookieHeader })
+
+      provide HttpServerRequest.HttpServerRequest = callbackReq {
+        const singlePresented = try presentedFlow(new URLSearchParams({ state: validState }), validAsk.flowCookie)
+        const duplicateStatePresented = try presentedFlow(
+          new URLSearchParams([["state", validState], ["state", otherState]]),
+          validAsk.flowCookie,
+        )
+        const badCookieNamePresented = try presentedFlow(new URLSearchParams({ state: validState }), "bad;cookie")
+
+        const flow: FinishingFlow = {
+          did: tangledAlice,
+          issuer: tangled,
+          tokenEndpoint: `${tangled}/oauth/token`,
+          key: try promise(() => generatedPrivateJwk()),
+          nonce: authNonce,
+          verifier: "v".repeat(43),
+        }
+
+        const blankCode = try finishedSignIn(signer, flow, new URLSearchParams({ code: "   ", iss: tangled }), validAsk)
+        const paddedCode = try finishedSignIn(signer, flow, new URLSearchParams({ code: " code-tangled-alice ", iss: tangled }), validAsk)
+        const controlCode = try finishedSignIn(signer, flow, new URLSearchParams({ code: "code\r\n1", iss: tangled }), validAsk)
+        const duplicateIss = try finishedSignIn(
+          signer,
+          flow,
+          new URLSearchParams([["code", "code-tangled-alice"], ["iss", tangled], ["iss", "https://evil.example"]]),
+          validAsk,
+        )
+        const duplicateCode = try finishedSignIn(
+          signer,
+          flow,
+          new URLSearchParams([["code", "code-tangled-alice"], ["code", "other"], ["iss", tangled]]),
+          validAsk,
+        )
+        const callsBeforeValid = world.calls.length
+
+        const validFinish = try finishedSignIn(signer, flow, new URLSearchParams({ code: "code-tangled-alice", iss: tangled }), validAsk)
+
+        try same(
+          {
+            singleHasHashes: singlePresented.hashes !== undefined,
+            duplicateStatePresented,
+            badCookieNamePresented,
+            blankCode: blankCode.kind,
+            paddedCode: paddedCode.kind,
+            controlCode: controlCode.kind,
+            duplicateIss: duplicateIss.kind,
+            duplicateCode: duplicateCode.kind,
+            callsBeforeValid,
+            validFinish: validFinish.kind,
+          },
+          {
+            singleHasHashes: true,
+            duplicateStatePresented: { hashes: undefined, cleared: undefined },
+            badCookieNamePresented: { hashes: undefined, cleared: undefined },
+            blankCode: "failed",
+            paddedCode: "failed",
+            controlCode: "failed",
+            duplicateIss: "failed",
+            duplicateCode: "failed",
+            callsBeforeValid: 0,
+            validFinish: "accepted",
+          },
+        )
+      }
+    }
+  },
+)
