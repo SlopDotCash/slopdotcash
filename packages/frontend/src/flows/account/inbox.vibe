@@ -53,7 +53,7 @@ export function validCursor(value: string): boolean {
 }
 
 function validNotice(notice: InboxNotice): boolean {
-  return isNotificationEventKey(notice.eventKey) && notice.subject.length > 0 && notice.actionPath.startsWith("/") && !notice.actionPath.startsWith("//")
+  return isNotificationEventKey(notice.eventKey) && notice.subject.length > 0 && notice.actionPath.startsWith("/") && ![92, 9, 10, 13].some((code) => notice.actionPath.includes(String.fromCharCode(code))) && !notice.actionPath.startsWith("//")
     && timestamp(notice.sourceAt) && timestamp(notice.createdAt) && (notice.readAt === null || timestamp(notice.readAt))
     && (notice.acknowledgedAt === undefined || notice.acknowledgedAt === null || timestamp(notice.acknowledgedAt))
 }
