@@ -144,9 +144,11 @@ export type PublicRecord = Schema.Schema.Type<typeof PublicRecordSchema>
 
 export effect function loadPublicRecord() {
   const body = try downloadBounded(RECORD_DATA_PATH, RECORD_MAX_BYTES, "The public record")
-  return Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
+  const record = try Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
     throw new Unreadable({ message: "The public record is not in the expected shape." })
   }
+  if (!recordValid(record)) throw new Unreadable({ message: "The public record is not in the expected shape." });
+  return record
 }
 
 export interface RecordPageSnapshot {
@@ -212,4 +214,22 @@ export effect function recordPage() {
       retry: () => dispatch({ type: "retry" }),
     } satisfies RecordPageController
   }
+}
+function uniqueKeys(keys: ReadonlyArray<string>): boolean {
+  return keys.every((key) => key.length > 0) && new Set(keys).size === keys.length;
+}
+
+function pairKey(first: string, second: string): string {
+  return first.length > 0 && second.length > 0 ? JSON.stringify([first, second]) : "";
+}
+
+function recordValid(record: PublicRecord): boolean {
+  return (
+    uniqueKeys(record.projects.map((project) => project.id)) &&
+    uniqueKeys(record.money.pools.map((pool) => pairKey(pool.projectId, pool.month))) &&
+    uniqueKeys((record.money.settlements ?? []).map((settlement) => pairKey(settlement.projectId, settlement.month))) &&
+    uniqueKeys((record.months ?? []).map((month) => month.month)) &&
+    (record.months ?? []).every((month) => uniqueKeys(month.pools.map((pool) => pairKey(pool.projectId, pool.month)))) &&
+    uniqueKeys((record.receipts?.items ?? []).map((receipt) => receipt.anchor))
+  );
 }
