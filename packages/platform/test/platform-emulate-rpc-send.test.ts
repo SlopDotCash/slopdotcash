@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { providerFake } from "../src/testing/providers.ts";
+import { asFetch } from "../src/testing/quotes.ts";
 
 const signer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 
@@ -34,5 +36,19 @@ describe("RPC emulator eth_sendRawTransaction", () => {
     });
     expect(((await empty.json()) as { readonly error?: { readonly code: number } }).error?.code).toBe(-32602);
     expect(emulator.getState().evm.base.sentTransactions).toEqual([raw]);
+  });
+});
+
+describe("provider fake authorization recording", () => {
+  it('records the key when the bearer scheme is lowercase, as HTTP auth schemes are case-insensitive (spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route")', async () => {
+    const fake = providerFake();
+    fake.reply(() => true, { text: "ok" });
+    const answer = await asFetch(fake.handler)("https://api.orbio.so/v1/messages", {
+      method: "POST",
+      headers: { authorization: "bearer secret-key", "content-type": "application/json" },
+      body: JSON.stringify({ model: "model", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }),
+    });
+    expect(answer.status).toBe(200);
+    expect(fake.calls[0]?.key).toBe("secret-key");
   });
 });
