@@ -19,7 +19,7 @@ const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schem
 const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
   summary: Schema.NullOr(Schema.String),
-  proposedSeverity: Schema.NullOr(Schema.String),
+  proposedSeverity: Schema.NullOr(Schema.Literals(["critical", "high", "medium", "low", "informational", "unresolved"])),
   potentialLoss: Schema.NullOr(Schema.String),
   duplicateCaseIds: Schema.Array(Schema.String),
   rootCauseKey: Schema.NullOr(Schema.String),
