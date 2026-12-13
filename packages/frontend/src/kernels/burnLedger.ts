@@ -133,7 +133,7 @@ if (ledger.next === null) return true;
 const last = ledger.lines[ledger.lines.length - 1];
 if (ledger.lines.length !== 100 || last === undefined) return false;
 const parts = ledger.next.split(".");
-return parts.length === 3 && parts.every((part) => part !== "" && [...part].every((ch) => ch >= "0" && ch <= "9")) && Number(parts[0]) > 0 && Number(parts[1]) === Date.parse(last.finalizedAt) && parts[2] === last.id;
+return parts.length === 3 && parts.every((part) => part !== "" && [...part].every((ch) => ch >= "0" && ch <= "9")) && Number.isSafeInteger(Number(parts[0])) && Number(parts[0]) > 0 && Number.isSafeInteger(Number(parts[1])) && Number(parts[0]) >= Number(parts[1]) && Number(parts[1]) === Date.parse(last.finalizedAt) && parts[2] === last.id;
 }
 
 export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
