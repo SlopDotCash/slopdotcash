@@ -231,7 +231,13 @@ function candidateJob(event: string, deliveryId: string, shape: Shape, qualityRe
   return undefined
 }
 
+function stillOpen(event: string, shape: Shape) {
+  const subject = event === "issue_comment" ? shape.issue : shape.pull
+  return shape.action !== "reopened" && subject?.state === "open"
+}
+
 function valueRequestOf(event: string, deliveryId: string, shape: Shape): ValueRequest | undefined {
+  if (stillOpen(event, shape)) return undefined
   const valueNumber = event === "issue_comment"
     ? shape.issue?.pull_request ? part(Numbered, shape.issue)?.number : undefined
     : shape.pull === undefined ? undefined : part(Numbered, shape.pull)?.number
