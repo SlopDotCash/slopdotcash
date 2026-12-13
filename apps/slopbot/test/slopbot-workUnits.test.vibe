@@ -22,7 +22,7 @@ import { type AssessedUnit, prepareWorkUnitRecord } from "../src/value/workUnits
 import { type Predecessors, appendSingleRecord, appendWorkUnitRecord, currentWorkUnitRecord, expectedPredecessors } from "../src/value/workUnits/store.vibe"
 import { WorkUnitRefused, type WorkUnitEvidence, type WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import type { MergeVerifierBinding } from "../src/value/workUnits/verifierBinding.ts"
-import { rewriteNext, rewriteNextCensus, scriptCensus } from "./support/proofsWorker.vibe"
+import { requestCount, rewriteNext, rewriteNextCensus, scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type PullShape,
   type VerifierCalls,
@@ -404,6 +404,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       carriers: [world.first, world.second, "2".repeat(40)].sort(),
       overflow: undefined,
     })
+  })
+
+  it.effect('An accepted-commit census page with no new pulls that claims another page stays unresolved (spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow")', () => effect {
+    const { world } = try Journey
+    const { second } = shapes(world)
+    const evidence: Evidence = sourceOf(world, second).evidence
+    const reads = requestCount(world.fake, /graphql/u)
+    try rewriteNext(world.fake, "POST /graphql", () => ({
+      data: {
+        search: { issueCount: 1, nodes: [], pageInfo: { hasNextPage: true, endCursor: "fresh-cursor" } },
+        rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2026-11-12T01:00:00Z" },
+      },
+    }))
+    const census = try collectAcceptedCommitCensus(evidence, startAt)
+    try same({ census, reads: requestCount(world.fake, /graphql/u) - reads }, { census: undefined, reads: 1 })
   })
 
   it.effect('Stacked squashes, unchanged promotions and native merges are accepted only from hash-verified trees, and an unverified tree stays unresolved (spec/points/workUnits.md, "A no-change promotion adds no unit and no value; missing trees stay unresolved"; spec/slopbot/valueEvidence.md, "Absence is proved only by a hash-verified tree, never by a 404"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
