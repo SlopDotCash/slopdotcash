@@ -32,7 +32,14 @@ export const quoteHosts = ["aggregator-api.kyberswap.com", "api.jup.ag", "lite-a
 export function internet(options: InternetOptions = {}): Internet {
   const requests: Outbound[] = [];
   const unexpected: Outbound[] = [];
-  const named = new Map<string, Handler>(Object.entries(options.hosts ?? {}));
+  const hostKey = (host: string): string => {
+    try {
+      return new URL(`https://${host}`).host;
+    } catch {
+      return host.toLowerCase();
+    }
+  };
+  const named = new Map<string, Handler>(Object.entries(options.hosts ?? {}).map(([host, handle]) => [hostKey(host), handle]));
   const serve = (hosts: ReadonlyArray<string>, handle: Handler | undefined) => {
     if (handle !== undefined) for (const host of hosts) if (!named.has(host)) named.set(host, handle);
   };
