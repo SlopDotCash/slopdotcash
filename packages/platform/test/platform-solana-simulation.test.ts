@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
 import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
+import { mailCapture } from "../src/testing/mail.ts";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -278,5 +279,20 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("mailCapture reject count", () => {
+  it('refuses a whole number of sends for a fractional count, and none for NaN or a negative count (spec/operations/notifications.md, "Only independent provider evidence for the exact attempt and destination settles a send")', () => {
+    const capture = mailCapture();
+    const mail = { from: "sender@example.test", to: "reader@example.test", raw: "From: sender@example.test\r\nMessage-ID: <one@example.test>\r\n\r\nbody" };
+    capture.reject(1.5);
+    expect(capture.binding(mail)).toContain("refused by the provider");
+    expect(capture.binding(mail)).toBeUndefined();
+    capture.reject(Number.NaN);
+    expect(capture.binding(mail)).toBeUndefined();
+    capture.reject(-2);
+    expect(capture.binding(mail)).toBeUndefined();
+    expect(capture.messages()).toHaveLength(3);
   });
 });
