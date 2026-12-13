@@ -5,6 +5,7 @@ import {
   publishedSolanaWay,
   publishedTerms,
   tokenOf,
+  wayKey,
   type FeeTerms,
 } from "../src/wallets/fee/feeCalls.ts";
 
@@ -67,5 +68,19 @@ describe("Solana fee token lookup accepts only exact-length addresses", () => {
       symbol: publishedSolanaTerms.symbol,
       decimals: publishedSolanaTerms.decimals,
     });
+  });
+});
+
+describe("a pay way key keeps a Solana token's case", () => {
+  it("does not fold a Solana mint to lowercase (spec/frontend/feePages.md, \"A pay page offers a way to pay only from a record that equals the published terms\")", () => {
+    expect(wayKey({ network: "solana-mainnet", token: "AbCdEfGh" })).toBe("solana-mainnet:AbCdEfGh");
+  });
+
+  it("keys two Solana mints that differ only by case as different ways (spec/frontend/feePages.md, \"A pay page offers a way to pay only from a record that equals the published terms\")", () => {
+    expect(wayKey({ network: "solana-mainnet", token: "AbCdEfGh" })).not.toBe(wayKey({ network: "solana-mainnet", token: "aBcDeFgH" }));
+  });
+
+  it("still folds an EVM token to lowercase (spec/frontend/feePages.md, \"A pay page offers a way to pay only from a record that equals the published terms\")", () => {
+    expect(wayKey({ network: "base-mainnet", token: "0xAbCdEf0123456789AbCdEf0123456789AbCdEf01" })).toBe("base-mainnet:0xabcdef0123456789abcdef0123456789abcdef01");
   });
 });
