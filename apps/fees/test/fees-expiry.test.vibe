@@ -720,6 +720,8 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const refused = { deploymentId: pinned.deployment, versionId: pinned.pinned, sourceCommit: checkout, checkedSource: checkout, sourceMatchesCheckout: true, activeVersionRechecked: false, status: "unavailable", stage: "active-version-after", category: "metadata-unavailable", rawLogsRetained: false }
 
     try same({
+      malformed,
+      malformedRoutes,
       outcome,
       report,
       writes: cloudflare.traffic.routes.filter((route) => !route.startsWith("GET ") && !route.endsWith("/query")),
