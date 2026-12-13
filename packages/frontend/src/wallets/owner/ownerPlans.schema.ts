@@ -47,7 +47,10 @@ export const EvmAwardBatchPlan = Schema.Struct({
     .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
-});
+}).check(Schema.makeFilter(
+  (plan) => plan.awards.every((award) => BigInt(award.fee) === (BigInt(award.gross) + 49n) / 50n),
+  { expected: "each award fee the exact two percent of its gross, rounded up" },
+));
 
 export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: units, blockhash });
 
