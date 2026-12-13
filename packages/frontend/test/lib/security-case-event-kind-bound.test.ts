@@ -36,5 +36,6 @@ it('reads a security case where security case event kind fits its bound (spec/se
 
 it('refuses a security case where security case event kind fits its bound does not hold (spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision")', () => {
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "x", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "ab", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "x".repeat(41), at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
 });
