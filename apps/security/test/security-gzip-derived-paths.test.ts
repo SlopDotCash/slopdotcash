@@ -98,11 +98,12 @@ describe("gzip header path uniqueness", () => {
   it("disambiguates the header input when the same gzip file appears twice", () => {
     const gz = new Uint8Array(gzipSync(utf8("export const x = 3;\n")));
     const expanded = expandGzipInputs([{ path: "src/app.js.gz", bytes: gz }, { path: "src/app.js.gz", bytes: gz }], () => true);
-    const headerPaths = expanded.files.map((file) => file.path);
+    const headerPaths = expanded.files.map((file) => file.path).filter((path) => path.includes("/gzip-header/"));
     expect(headerPaths).toHaveLength(2);
     expect(new Set(headerPaths).size).toBe(2);
     expect(headerPaths[0]).toMatch(/\/member-1\/AGENTS\.md$/u);
     expect(headerPaths[1]).toMatch(/\/member-1-2\/AGENTS\.md$/u);
+    expect(new Set(expanded.files.map((file) => file.path)).size).toBe(expanded.files.length);
     const allPaths = [...headerPaths, ...expanded.derivedFiles.map((file) => file.path)];
     expect(new Set(allPaths).size).toBe(allPaths.length);
   });
