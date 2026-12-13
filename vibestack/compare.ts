@@ -498,8 +498,11 @@ export async function runCompareCommand(args: string[], cwd = process.cwd()): Pr
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--json" || arg === "--no-prove" || arg === "--no-sim") continue;
-    if (arg === "--equiv" && i + 1 < args.length) { equiv = args[++i]; continue; }
-    if (arg.startsWith("--equiv=")) { equiv = arg.slice("--equiv=".length); continue; }
+    if (arg === "--equiv" || arg.startsWith("--equiv=")) {
+      equiv = arg === "--equiv" ? args[++i] : arg.slice("--equiv=".length);
+      if (!equiv?.trim()) throw new Error("--equiv requires a value: an expression over v1 and v2, or a file holding one");
+      continue;
+    }
     if (arg.startsWith("-")) throw new Error(`unknown option for compare: ${arg}`);
     positional.push(arg);
   }

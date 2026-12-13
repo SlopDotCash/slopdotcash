@@ -14,6 +14,7 @@ import {
   verifyDeploymentEndpoints,
 } from "../../alchemy.ts";
 import { chromiumVerificationFiles } from "../../chromium.ts";
+import { runCompareCommand } from "../../compare.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
 import { canonical } from "../../conformance.ts";
@@ -656,5 +657,12 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("compare command options (run274)", () => {
+  it("refuses --equiv with no value instead of ignoring it", async () => {
+    await expect(runCompareCommand(["a.md", "b.md", "--equiv"])).rejects.toThrow("--equiv requires a value");
+    await expect(runCompareCommand(["a.md", "b.md", "--equiv="])).rejects.toThrow("--equiv requires a value");
   });
 });
