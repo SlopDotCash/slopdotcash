@@ -60,7 +60,7 @@ export function fundingProjectOf(record: unknown): FundingProject | undefined {
 
 /** @throws {never} */
 export function deploymentsOf(project: FundingProject): ReadonlyArray<FundingDeployment> {
-  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind !== "prize");
+  return (project.escrow?.deployments ?? []).filter((deployment) => deployment.kind?.trim().toLowerCase() !== "prize");
 }
 
 const minorPattern = /^(0|[1-9][0-9]*)$/u;
