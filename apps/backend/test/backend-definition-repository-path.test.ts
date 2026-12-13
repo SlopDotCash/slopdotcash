@@ -121,3 +121,15 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('rejects a native-coin sentinel as a direct funding receiving address (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const route = (network: string, address: string) => ({ network, asset: "USDC", address, effectiveAt: "2026-11-01T00:00:00.000Z", replacedAt: null });
+  const withRoute = (network: string, address: string) => ({ ...base, funding: { ...base.funding, addresses: [route(network, address)] } });
+  expect(definitionProblem(withRoute("base", "0x2222222222222222222222222222222222222222"), {})).toBeUndefined();
+  expect(definitionProblem(withRoute("solana", "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU"), {})).toBeUndefined();
+  expect(definitionProblem(withRoute("base", "0x0000000000000000000000000000000000000000"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("base", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("ethereum", "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(withRoute("solana", "11111111111111111111111111111111"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+});

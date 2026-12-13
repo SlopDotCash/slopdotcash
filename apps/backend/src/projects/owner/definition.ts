@@ -282,7 +282,7 @@ function assertFundingAddresses(value: unknown, field: string): void {
     if (route.network === "robinhood") fail("Robinhood Chain projects settle through the project escrow; a direct funding address is not supported");
     const asset = fundingAssetForNetwork(route.network);
     if (asset === undefined || route.asset !== asset) fail(`${routeField} network or asset is unsupported`);
-    if (!isFundingAddress(route.network, route.address)) fail(`${routeField}.address is invalid`);
+    if (!isFundingAddress(route.network, route.address) || route.address === evmRouterNativeAsset || route.address === solanaNativeAsset) fail(`${routeField}.address is invalid`);
     const effectiveAt = timestamp(route.effectiveAt, `${routeField}.effectiveAt`);
     const replacedAt = route.replacedAt === null ? null : timestamp(route.replacedAt, `${routeField}.replacedAt`);
     if (replacedAt !== null && Date.parse(replacedAt) <= Date.parse(effectiveAt)) fail(`${routeField}.replacedAt must follow effectiveAt`);
