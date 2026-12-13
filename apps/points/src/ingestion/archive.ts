@@ -22,6 +22,7 @@ export function zipEntries(bytes: Uint8Array): ReadonlyArray<ZipEntry> {
 
 /** @throws {Error} */
 export function zipContent(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
+  if (!Number.isSafeInteger(entry.size) || entry.size < 0) throw new Error("archive entry size is invalid");
   const span = entryData(bytes, entry);
   if (span.error !== 0) throw new Error(entryRefusals[span.error] ?? "archive entry is invalid");
   const stored = bytes.subarray(span.start, span.end);
