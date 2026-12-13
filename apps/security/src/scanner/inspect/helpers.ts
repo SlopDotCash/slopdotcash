@@ -32,16 +32,17 @@ interface ParsedCommands {
 }
 
 const BACKGROUND_OR_PIPE = /^(?:\|(?!\|)|&(?!&))/u;
+const MAX_SUBSTITUTION_DEPTH = 64;
 
 /** @throws {never} */
-function doubleQuoteEnd(text: string, start: number): number {
+function doubleQuoteEnd(text: string, start: number, depth: number): number {
   let i = start;
   while (i < text.length) {
     const c = text[i];
     if (c === "\\") i += 2;
     else if (c === '"') return i + 1;
     else if (c === "$" && text[i + 1] === "(") {
-      const end = substitutionEnd(text, i + 2);
+      const end = substitutionEnd(text, i + 2, depth + 1);
       if (end < 0) return -1;
       i = end;
     } else if (c === "`") {
@@ -65,7 +66,8 @@ function backtickEnd(text: string, start: number): number {
 }
 
 /** @throws {never} */
-function substitutionEnd(text: string, start: number): number {
+function substitutionEnd(text: string, start: number, nesting: number): number {
+  if (nesting > MAX_SUBSTITUTION_DEPTH) return -1;
   let depth = 1;
   let i = start;
   while (i < text.length) {
@@ -76,7 +78,7 @@ function substitutionEnd(text: string, start: number): number {
       if (end < 0) return -1;
       i = end + 1;
     } else if (c === '"') {
-      const end = doubleQuoteEnd(text, i + 1);
+      const end = doubleQuoteEnd(text, i + 1, nesting);
       if (end < 0) return -1;
       i = end;
     } else if (c === "`") {
@@ -84,7 +86,7 @@ function substitutionEnd(text: string, start: number): number {
       if (end < 0) return -1;
       i = end;
     } else if (c === "$" && text[i + 1] === "(") {
-      const end = substitutionEnd(text, i + 2);
+      const end = substitutionEnd(text, i + 2, nesting + 1);
       if (end < 0) return -1;
       i = end;
     } else {
@@ -97,7 +99,7 @@ function substitutionEnd(text: string, start: number): number {
 }
 
 /** @throws {never} */
-function commands(text: string): ParsedCommands {
+function commands(text: string, nesting = 0): ParsedCommands {
   const result: Word[][] = [];
   const subshell = new Set<Word[]>();
   const conditional = new Set<Word[]>();
@@ -125,7 +127,11 @@ function commands(text: string): ParsedCommands {
     command = [];
   };
   const nested = (body: string) => {
-    const inner = commands(body);
+    if (nesting >= MAX_SUBSTITUTION_DEPTH) {
+      unresolved = true;
+      return;
+    }
+    const inner = commands(body, nesting + 1);
     for (const words of inner.commands) {
       result.push(words);
       subshell.add(words);
@@ -219,7 +225,7 @@ function commands(text: string): ParsedCommands {
         continue;
       }
       if (c === "`" || text[i + 1] === "(") {
-        const end = c === "`" ? backtickEnd(text, i + 1) : substitutionEnd(text, i + 2);
+        const end = c === "`" ? backtickEnd(text, i + 1) : substitutionEnd(text, i + 2, 0);
         if (end < 0) {
           unresolved = true;
           break;
