@@ -1,0 +1,58 @@
+// spec/settlement/evmScan.md, "Every recognized event of a page must index before the page verifies"
+import { assert, describe, it } from "@effect/vitest"
+import { Effect } from "effect"
+import type { Address, Hex, Log } from "../src/chain/evm.vibe"
+import { type ScanRequest, scanWith } from "../src/chain/evmScan.vibe"
+
+const citation = 'spec/settlement/evmScan.md, "Every recognized event of a page must index before the page verifies"'
+const address = "0x1111111111111111111111111111111111111111" as Address
+const topicA = `0x${"aa".repeat(32)}` as Hex
+const topicB = `0x${"bb".repeat(32)}` as Hex
+const topicC = `0x${"cc".repeat(32)}` as Hex
+
+function logWith(topics: ReadonlyArray<Hex>): Log {
+  return {
+    address,
+    topics,
+    data: "0x",
+    blockNumber: 10n,
+    transactionHash: `0x${"11".repeat(32)}`,
+    transactionIndex: 0,
+    logIndex: 0,
+    removed: false,
+  }
+}
+
+async function scan(topics: ScanRequest["topics"], logs: ReadonlyArray<Log>) {
+  return Effect.runPromiseExit(
+    scanWith(() => logs, { address, topics, fromBlock: 10n, toBlock: 10n }),
+  )
+}
+
+describe("platform evm scan topic filter", () => {
+  it(`refuses a page whose log does not match the topic filter (${citation})`, async () => {
+    const exit = await scan([topicA], [logWith([topicB])])
+    assert.strictEqual(exit._tag, "Failure")
+  })
+
+  it(`matches topics positionally (${citation})`, async () => {
+    const exit = await scan([topicA, topicB], [logWith([topicA, topicC])])
+    assert.strictEqual(exit._tag, "Failure")
+  })
+
+  it(`accepts a list alternative case-insensitively (${citation})`, async () => {
+    const upper = `0x${"AA".repeat(32)}` as Hex
+    const exit = await scan([[topicB, upper]], [logWith([topicA])])
+    assert.strictEqual(exit._tag, "Success")
+  })
+
+  it(`treats null and empty list filters as wildcards (${citation})`, async () => {
+    const exit = await scan([null, []], [logWith([topicB])])
+    assert.strictEqual(exit._tag, "Success")
+  })
+
+  it(`refuses a log missing a filtered topic (${citation})`, async () => {
+    const exit = await scan([topicA, topicB], [logWith([topicA])])
+    assert.strictEqual(exit._tag, "Failure")
+  })
+})
