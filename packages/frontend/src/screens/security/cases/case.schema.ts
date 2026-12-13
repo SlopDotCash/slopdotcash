@@ -117,7 +117,7 @@ export const SecurityCase = Schema.Struct({
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
-  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
+  programs: Schema.Array(Schema.Struct({ projectId: Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u)), roles: Schema.Array(Schema.String) })),
   cases: Schema.Array(SecurityCase),
   authorityUnavailable: Schema.optional(Schema.Boolean),
 });
