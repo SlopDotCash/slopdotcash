@@ -1091,7 +1091,10 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         for (const block of extractXmlBlocks(xml, "CommonPrefixes")) children.push(...extractXmlTagValues(block, "Prefix"));
         const truncated = extractXmlTagValues(xml, "IsTruncated")[0] === "true";
         continuationToken = extractXmlTagValues(xml, "NextContinuationToken")[0];
-        if (!truncated || !continuationToken) break;
+        if (truncated && !continuationToken) {
+          throw new R2RequestError("R2 S3 list returned a truncated page without a continuation token", response.status);
+        }
+        if (!truncated) break;
       }
       return { keys, children };
     },
@@ -1167,7 +1170,10 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
         for (const item of payload.result ?? []) if (typeof item.key === "string") keys.push(item.key);
         for (const item of payload.result_info?.delimited ?? []) if (typeof item === "string") children.push(item);
         const nextCursor = payload.result_info?.cursor;
-        if (!payload.result_info?.is_truncated || !nextCursor) break;
+        if (payload.result_info?.is_truncated && !nextCursor) {
+          throw new R2RequestError("Cloudflare R2 API list returned a truncated page without a cursor", response.status);
+        }
+        if (!payload.result_info?.is_truncated) break;
         cursor = nextCursor;
       }
       return { keys, children };
