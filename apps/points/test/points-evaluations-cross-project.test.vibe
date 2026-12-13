@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
-import { externalSourceId } from "../src/client/snapshot/external.vibe"
+import { externalSourceId, externalUrlProblem } from "../src/client/snapshot/external.vibe"
 import { snapshotRegistry } from "../src/evaluations/offline.vibe"
 import { type ManifestInput, admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
@@ -85,4 +85,31 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
   }
   }
+})
+
+it.live(`An external web source names a public host (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")`, () => effect {
+  const refused = [
+    "https://127.0.0.1/work",
+    "https://10.0.0.5/work",
+    "https://172.16.0.5/work",
+    "https://192.168.1.9/work",
+    "https://169.254.169.254/latest",
+    "https://100.64.0.5/work",
+    "https://0.0.0.0/work",
+    "https://foo.localhost/work",
+    "https://foo.local/work",
+    "https://foo.internal/work",
+    "https://foo.test/work",
+    "https://foo.example/work",
+    "https://example.com/work",
+    "https://blog.example.org/work",
+    "https://foo.invalid/work",
+    "https://foo.home.arpa/work",
+    "https://foo..com/work",
+  ]
+  const admitted = ["https://blog.acme.dev/work", "https://8.8.8.8/work"]
+  try same(
+    { refused: refused.map((url) => externalUrlProblem(url, "web", "source.url") !== undefined), admitted: admitted.map((url) => externalUrlProblem(url, "web", "source.url")) },
+    { refused: refused.map(() => true), admitted: [undefined, undefined] },
+  )
 })

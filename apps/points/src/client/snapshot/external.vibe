@@ -27,6 +27,35 @@ function reservedHost(host: string): boolean {
   return reservedHostSuffixes.some((suffix) => lower === suffix || lower.endsWith(`.${suffix}`))
 }
 
+const nonPublicSuffixes = ["localhost", "local", "internal", "test", "example", "invalid", "home.arpa", "example.com", "example.net", "example.org"]
+const ipv4Host = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u
+
+function nonPublicIpv4(host: string): boolean {
+  const match = ipv4Host.exec(host)
+  if (match === null) return false
+  const [first = 0, second = 0, third = 0] = match.slice(1).map(Number)
+  return (
+    first === 0 ||
+    first === 10 ||
+    first === 127 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 0 && (third === 0 || third === 2)) ||
+    (first === 192 && second === 88 && third === 99) ||
+    (first === 192 && second === 168) ||
+    (first === 198 && second >= 18 && second <= 19) ||
+    (first === 198 && second === 51 && third === 100) ||
+    (first === 203 && second === 0 && third === 113) ||
+    first >= 224
+  )
+}
+
+function publicHost(host: string): boolean {
+  return host.includes(".") && host.split(".").every((label) => label !== "") && !nonPublicIpv4(host) &&
+    !nonPublicSuffixes.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+}
+
 function plainHttpsUrl(value: string, field: string): URL | string {
   if (value.length < 1 || value.length > 512) return `${field} is invalid`
   const parsed = parsedUrl(value)
@@ -54,7 +83,7 @@ function workKey(parsed: URL, platform: string): string | undefined {
     const match = host === "www.youtube.com" && path === "/watch" ? youtubeWatchSearch.exec(parsed.search) : null
     return match !== null ? `youtube\0video\0${match[1] ?? ""}` : undefined
   }
-  if (platform === "web") return !reservedHost(host) && host.includes(".") && path.length > 1 ? `web\0${parsed.toString()}` : undefined
+  if (platform === "web") return !reservedHost(host) && publicHost(host) && path.length > 1 ? `web\0${parsed.toString()}` : undefined
   return undefined
 }
 
