@@ -98,23 +98,37 @@ describe("publish-skill CRLF frontmatter parsing", () => {
   });
 
   test("still rejects invalid CRLF closing delimiters", async () => {
-    const scratch = makeSkillRepo(
-      '---\r\nname: slop-contributor\r\ndescription: "Valid contributor skill"\r\n---extra\r\n',
-    );
-    try {
-      const rec = createRecorder();
-      expect(
-        await runCli({
-          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
-          commands,
-          rootDir: scratch,
-          cwd: scratch,
-          io: rec.io,
-        }),
-      ).toBe(1);
-      expect(rec.out()).toContain("Invalid frontmatter closing delimiter.");
-    } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
+    const cases = [
+      {
+        content: '---\r\nname: slop-contributor\r\ndescription: "Valid contributor skill"\r\n---extra\r\n',
+        message: "Invalid frontmatter closing delimiter.",
+      },
+      {
+        content: '---# skill\nname: slop-contributor\ndescription: "Valid contributor skill"\n---\n',
+        message: "No YAML frontmatter found.",
+      },
+      {
+        content: '---\nname: slop-contributor\ndescription: "Valid contributor skill"\n---# done\n',
+        message: "Invalid frontmatter closing delimiter.",
+      },
+    ];
+    for (const entry of cases) {
+      const scratch = makeSkillRepo(entry.content);
+      try {
+        const rec = createRecorder();
+        expect(
+          await runCli({
+            argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: rec.io,
+          }),
+        ).toBe(1);
+        expect(rec.out()).toContain(entry.message);
+      } finally {
+        fs.rmSync(scratch, { recursive: true, force: true });
+      }
     }
   });
 });
