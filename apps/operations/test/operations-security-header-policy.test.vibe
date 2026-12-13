@@ -11,7 +11,7 @@ const valid = {
   "x-content-type-options": "nosniff",
 }
 
-it('a longer header value must not contain the required policy as a substring (spec/operations/release.md, "Served bytes are verified against the deployment's own source")', () => {
+it(`a longer header value must not contain the required policy as a substring (spec/operations/release.md, "Served bytes are verified against the deployment's own source")`, () => {
   assert.deepStrictEqual(
     [
       valid,
