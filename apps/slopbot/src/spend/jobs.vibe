@@ -4,7 +4,7 @@ import type { Job } from "@repo/platform/worker"
 import { interval, maxSuppressionsPerRun } from "../../gen/slopbot__spendAlerts.effect.vibe"
 import { budgetExhausted } from "../route/route.vibe"
 import { SpendNotify, failureNoticePath, safeFailure, spendNoticePath } from "./notify.vibe"
-import { type LedgerCall, claimFailureNotice, claimMilestone, monthRange, recordFailureReceipt, recordMilestoneReceipt, windowAt } from "./store.vibe"
+import { type LedgerCall, claimFailureNotice, claimMilestone, monthRange, recordFailureReceipt, recordMilestoneReceipt, windowAtMillis } from "./store.vibe"
 
 export error NeedsReconciliation { notice: "spend" | "failure" }
 
@@ -79,12 +79,18 @@ export effect function dispatchSpendAlert() {
 }
 
 export effect function dispatchFailureAlert() {
+  let lastRejected = 0
   for (let pass = 0; pass < maxSuppressionsPerRun; pass += 1) {
-    const { settled } = try windowAt(Math.floor((try Clock.currentTimeMillis) / 1000))
+    const { settled } = try windowAtMillis(try Clock.currentTimeMillis)
     const pending = try first(PendingNotice, pendingNotice(settled))
     if (pending === undefined) return
     const decided = try claimedOrNothing(claimFailureNotice(pending.call_id))
-    if (decided === undefined || decided.suppressed !== "NoSuppression") continue
+    if (decided === undefined) {
+      if (pending.call_id === lastRejected) return
+      lastRejected = pending.call_id
+      continue
+    }
+    if (decided.suppressed !== "NoSuppression") continue
     if (decided.call === undefined) return
     return try sendFailure(decided.call)
   }

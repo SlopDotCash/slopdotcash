@@ -1,0 +1,228 @@
+// spec/slopbot/spendAlerts.md, "Story: Email each crossed monthly milestone once"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { recordCalls } from "../src/route/calls.vibe"
+import { type CallRecord, stepOf } from "../src/route/route.vibe"
+import { dispatchFailureAlert, dispatchSpendAlert } from "../src/spend/jobs.vibe"
+import { type Notice, SpendNotify } from "../src/spend/notify.vibe"
+import { claimFailureNotice } from "../src/spend/store.vibe"
+
+schema CostIdRow {
+  readonly id: number
+  readonly created_at: string
+}
+
+schema FailureStateRow {
+  readonly claimed_at: string | null
+  readonly receipt_outcome: string | null
+  readonly receipt_recorded_at: string | null
+  readonly suppression_reason: string | null
+  readonly suppression_recorded_at: string | null
+}
+
+schema MilestoneRow {
+  readonly claimed_at: string
+  readonly receipt_outcome: string | null
+  readonly receipt_recorded_at: string | null
+}
+
+service SpendClockWorld {
+  readonly delivered: Array<Notice>
+  setTime(iso: string): void!!
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-spend-failure-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T05:58:00.000Z"))
+  const delivered: Array<Notice> = []
+
+  return Layer.mergeAll(
+    Layer.succeed(SpendClockWorld, {
+      delivered,
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    Layer.succeed(SpendNotify, {
+      deliver: (notice) => sync(() => {
+        delivered.push(notice)
+        return true
+      }),
+    }),
+  )
+})
+
+function failedSurplusCall(routeStep = 1): CallRecord {
+  const step = stepOf("SurplusSol")
+  return {
+    routeStep,
+    gateway: step.gateway,
+    requestedModel: step.model,
+    servedModel: null,
+    priceKey: step.priceKey,
+    outcome: "failed",
+    failure: "provider returned HTTP 503",
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    providerCostMicroUsd: null,
+    providerRequestId: null,
+  }
+}
+
+function okSurplusFallbackCall(routeStep = 2): CallRecord {
+  const step = stepOf("SurplusTerra")
+  return {
+    routeStep,
+    gateway: step.gateway,
+    requestedModel: step.model,
+    servedModel: step.model,
+    priceKey: step.priceKey,
+    outcome: "ok",
+    failure: null,
+    usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
+    providerCostMicroUsd: 1000,
+    providerRequestId: "req_fallback_ok",
+  }
+}
+
+function okOrbioCall(providerCostMicroUsd: number): CallRecord {
+  const step = stepOf("OrbioSonnet")
+  return {
+    routeStep: 1,
+    gateway: step.gateway,
+    requestedModel: step.model,
+    servedModel: step.model,
+    priceKey: step.priceKey,
+    outcome: "ok",
+    failure: null,
+    usage: { input: 10, output: 10, cacheRead: 0, cacheWrite: 0 },
+    providerCostMicroUsd,
+    providerRequestId: "req_orbio_ok",
+  }
+}
+
+effect function failureStateOf(callId: number) {
+  const [row] = try rows(FailureStateRow, sql`SELECT n.claimed_at, r.outcome AS receipt_outcome, r.recorded_at AS receipt_recorded_at,
+      s.reason AS suppression_reason, s.recorded_at AS suppression_recorded_at
+    FROM slopbot_provider_failure_notices n
+    LEFT JOIN slopbot_provider_failure_receipts r ON r.call_id = n.call_id
+    LEFT JOIN slopbot_provider_failure_suppressions s ON s.call_id = n.call_id
+    WHERE n.call_id = ${callId}`)
+  return row
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot spend and failure notice timestamp bounds and sub-second windows", (it) => {
+  it.effect("withholds failure notice claim and dispatch until the full 120-second millisecond settle window so a fallback finishing in the boundary second suppresses the alert", () => effect {
+    const world = try SpendClockWorld
+    const startCount = world.delivered.length
+
+    try world.setTime("2026-12-01T01:00:10.900Z")
+    try recordCalls("spend-settle-1", 1, "triage", [failedSurplusCall(1)])
+    const [failedRow] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-settle-1' AND outcome = 'failed'`)
+    const callId = failedRow?.id ?? 0
+
+    try world.setTime("2026-12-01T01:02:10.100Z")
+    const earlyClaim = claimFailureNotice(callId) catch effect (error) => {
+      if (error._tag === "Rejected") return "rejected" as const
+      throw error
+    }
+    try same(earlyClaim, "rejected")
+
+    try dispatchFailureAlert()
+    try same(world.delivered.length, startCount)
+    const beforeSettle = try failureStateOf(callId)
+    try same(beforeSettle?.claimed_at, null)
+
+    try world.setTime("2026-12-01T01:02:10.500Z")
+    try recordCalls("spend-settle-1", 1, "triage", [okSurplusFallbackCall(2)])
+
+    try world.setTime("2026-12-01T01:02:10.900Z")
+    try dispatchFailureAlert()
+    try same(world.delivered.length, startCount)
+    const atSettle = try failureStateOf(callId)
+    try same(atSettle?.claimed_at, "2026-12-01T01:02:10.900Z")
+    try same(atSettle?.suppression_reason, "served-by-fallback")
+    try same(atSettle?.receipt_outcome, null)
+  })
+
+  it.effect("enforces the exact six-hour millisecond repeat-suppression window without over-suppressing post-expiry outages in the boundary second", () => effect {
+    const world = try SpendClockWorld
+    const startCount = world.delivered.length
+
+    try world.setTime("2026-12-01T05:58:00.000Z")
+    try recordCalls("spend-repeat-1", 1, "triage", [failedSurplusCall(1)])
+
+    try world.setTime("2026-12-01T06:00:10.200Z")
+    try dispatchFailureAlert()
+    try same(world.delivered.length, startCount + 1)
+
+    try world.setTime("2026-12-01T11:58:00.000Z")
+    try recordCalls("spend-repeat-2", 1, "triage", [failedSurplusCall(1)])
+    try recordCalls("spend-repeat-3", 1, "triage", [failedSurplusCall(1)])
+    const [call2] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-repeat-2'`)
+    const [call3] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-repeat-3'`)
+
+    try world.setTime("2026-12-01T12:00:10.100Z")
+    const withinWindow = try claimFailureNotice(call2?.id ?? 0)
+    try same(withinWindow.suppressed, "RepeatWithin6h")
+
+    try world.setTime("2026-12-01T12:00:10.800Z")
+    try dispatchFailureAlert()
+    try same(world.delivered.length, startCount + 2)
+    const postWindow = try failureStateOf(call3?.id ?? 0)
+    try same(postWindow?.suppression_reason, null)
+    try same(postWindow?.receipt_outcome, "accepted")
+    try same(postWindow?.receipt_recorded_at, "2026-12-01T12:00:10.800Z")
+  })
+
+  it.effect("clamps milestone and suppression timestamps monotonically under cross-isolate clock skew", () => effect {
+    const world = try SpendClockWorld
+    const store = try D1
+
+    try world.setTime("2026-12-02T12:00:10.900Z")
+    try recordCalls("spend-skew-milestone-1", 1, "triage", [okOrbioCall(300_000_000)])
+    try recordCalls("spend-skew-milestone-2", 1, "triage", [okOrbioCall(300_000_000)])
+
+    try world.setTime("2026-12-02T12:00:09.850Z")
+    try dispatchSpendAlert()
+
+    const [milestone] = try rows(MilestoneRow, sql`SELECT a.claimed_at, r.outcome AS receipt_outcome, r.recorded_at AS receipt_recorded_at
+      FROM slopbot_spend_alerts a
+      LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
+      WHERE a.month = '2026-12' AND a.threshold_micro_usd = 500000000`)
+    try same(milestone?.claimed_at, "2026-12-02T12:00:10.900Z")
+    try same(milestone?.receipt_outcome, "accepted")
+    try same(milestone?.receipt_recorded_at, "2026-12-02T12:00:10.900Z")
+
+    try world.setTime("2026-12-02T14:00:10.100Z")
+    try recordCalls("spend-skew-fallback", 1, "triage", [failedSurplusCall(1)])
+    const [skewFailed] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-skew-fallback' AND outcome = 'failed'`)
+
+    try world.setTime("2026-12-02T14:02:11.500Z")
+    try recordCalls("spend-skew-fallback", 1, "triage", [okSurplusFallbackCall(2)])
+
+    try world.setTime("2026-12-02T14:02:10.950Z")
+    const suppressed = try claimFailureNotice(skewFailed?.id ?? 0)
+    try same(suppressed.suppressed, "ServedByFallback")
+
+    const skewState = try failureStateOf(skewFailed?.id ?? 0)
+    try same(skewState?.claimed_at, "2026-12-02T14:02:11.500Z")
+    try same(skewState?.suppression_reason, "served-by-fallback")
+    try same(skewState?.suppression_recorded_at, "2026-12-02T14:02:11.500Z")
+    try store.run(sql`SELECT 1`)
+  })
+})

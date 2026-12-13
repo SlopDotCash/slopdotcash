@@ -1,5 +1,5 @@
 // spec/slopbot/spendAlerts.md, "Each new call appends an immutable cost row with zero customer charge"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/slopbot/spendAlerts.md, "A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed"; spec/slopbot/spendAlerts.md, "Surplus's own balance notification is the low-balance alert"
-import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { type NonEmpty, RowMismatch, type Statement, decoded, list, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type CostRow, type FailureKind, type FailureNotice, NotAState, type Provider, type Receipt, type Spend, type Suppression, apply, claimedTop, decodeState, interval, monthTotal, repeatSeconds, settleSeconds } from "../../gen/slopbot__spendAlerts.effect.vibe"
@@ -21,11 +21,11 @@ schema LedgerRow {
   job: string
 }
 
-schema AlertRow { month: string; threshold: number; recorded: number; outcome: string | null }
+schema AlertRow { month: string; threshold: number; recorded: number; claimed_at: string; outcome: string | null }
 
-schema MonthSummaryRow { total: number; estimated: number; calls: number }
+schema MonthSummaryRow { total: number; estimated: number; calls: number; latest_at: string | null }
 
-schema NoticeRow { call_id: number; claimed: number; outcome: string | null; recorded_at: string | null; suppression: string | null }
+schema NoticeRow { call_id: number; claimed: number; claimed_at: string | null; outcome: string | null; recorded_at: string | null; suppression: string | null }
 
 export interface LedgerCall {
   readonly id: number
@@ -41,6 +41,11 @@ export interface LedgerCall {
 export interface Ledger {
   readonly spend: Spend
   readonly calls: ReadonlyArray<LedgerCall>
+}
+
+interface LoadedLedger extends Ledger {
+  readonly floorMillis: number
+  readonly claimedMillis: ReadonlyMap<number, number>
 }
 
 export interface ClaimedMilestone {
@@ -62,10 +67,34 @@ interface Scope {
 }
 
 export const emptySpend: Spend = { costs: [], alerts: [], failures: [] }
+const settleMillis = settleSeconds * 1000
+const repeatMillis = repeatSeconds * 1000
+
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const millis = millisOf(iso)
+  return Number.isFinite(millis) && millis > 0 ? millis : 0
+}
 
 export function secondsAt(iso: string) {
-  const millis = millisOf(iso)
-  return Number.isFinite(millis) && millis > 0 ? Math.floor(millis / 1000) : 0
+  return Math.floor(recordedMillisOf(iso) / 1000)
+}
+
+function costSecondsAt(iso: string, atMillis?: number) {
+  const createdMillis = recordedMillisOf(iso)
+  const base = Math.floor(createdMillis / 1000)
+  if (atMillis === undefined) return base
+  const now = Math.floor(atMillis / 1000)
+  return createdMillis + settleMillis > atMillis ? Math.max(base, now - settleSeconds + 1) : base
+}
+
+function receiptSecondsAt(iso: string | null, atMillis?: number) {
+  if (iso === null) return 0
+  const recordedMillis = recordedMillisOf(iso)
+  const base = Math.floor(recordedMillis / 1000)
+  if (atMillis === undefined) return base
+  const now = Math.floor(atMillis / 1000)
+  return recordedMillis + repeatMillis < atMillis ? Math.min(base, now - repeatSeconds - 1) : base
 }
 
 export function monthNumber(text: string) {
@@ -91,6 +120,14 @@ export effect function windowAt(now: number) {
   return {
     settled: try isoAt((now - settleSeconds + 1) * 1000 - 1),
     repeatSince: try isoAt((now - repeatSeconds) * 1000),
+  } satisfies Window
+}
+
+export effect function windowAtMillis(millis: number) {
+  const clamped = Math.max(millis, 0)
+  return {
+    settled: try isoAt(clamped - settleMillis),
+    repeatSince: try isoAt(clamped - repeatMillis),
   } satisfies Window
 }
 
@@ -135,13 +172,13 @@ function costReads(scope: Statement) {
 }
 
 function alertReads(scope: Statement) {
-  return sql`SELECT a.month, a.threshold_micro_usd AS threshold, a.recorded_micro_usd AS recorded, r.outcome
+  return sql`SELECT a.month, a.threshold_micro_usd AS threshold, a.recorded_micro_usd AS recorded, a.claimed_at, r.outcome
     FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
     WHERE ${scope} ORDER BY a.rowid`
 }
 
 function noticeReads(scope: Statement) {
-  return sql`SELECT n.call_id, (n.claimed_at IS NOT NULL) AS claimed, r.outcome, r.recorded_at, s.reason AS suppression
+  return sql`SELECT n.call_id, (n.claimed_at IS NOT NULL) AS claimed, n.claimed_at, r.outcome, r.recorded_at, s.reason AS suppression
     FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id LEFT JOIN slopbot_provider_failure_receipts r ON r.call_id = n.call_id
     LEFT JOIN slopbot_provider_failure_suppressions s ON s.call_id = n.call_id
     WHERE ${scope} ORDER BY n.call_id`
@@ -149,26 +186,36 @@ function noticeReads(scope: Statement) {
 
 function version(scope: Scope) {
   return sql`SELECT (SELECT count(*) || ':' || coalesce(max(c.id), 0) FROM slopbot_costs c WHERE ${scope.costs})
-    || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+    || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || coalesce(max(a.claimed_at), '')
+      || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+      || ':' || coalesce(sum(CASE r.outcome WHEN 'accepted' THEN 1 WHEN 'ambiguous' THEN 2 ELSE 0 END), 0)
+      || ':' || coalesce(max(r.recorded_at), '')
       FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
       WHERE ${scope.alerts})
     || '|' || (SELECT count(*) || ':' || coalesce(max(n.call_id), 0) || ':' || coalesce(sum(CASE WHEN n.claimed_at IS NOT NULL THEN 1 ELSE 0 END), 0)
-      || ':' || count(r.call_id) || ':' || coalesce(max(r.call_id), 0) || ':' || count(s.call_id) || ':' || coalesce(max(s.call_id), 0)
+      || ':' || coalesce(max(n.claimed_at), '')
+      || ':' || count(r.call_id) || ':' || coalesce(max(r.call_id), 0)
+      || ':' || coalesce(sum(CASE r.outcome WHEN 'accepted' THEN 1 WHEN 'ambiguous' THEN 2 ELSE 0 END), 0)
+      || ':' || coalesce(max(r.recorded_at), '')
+      || ':' || count(s.call_id) || ':' || coalesce(max(s.call_id), 0)
+      || ':' || coalesce(sum(CASE s.reason WHEN 'served-by-fallback' THEN 1 WHEN 'repeat-within-6h' THEN 2 ELSE 0 END), 0)
       FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id
       LEFT JOIN slopbot_provider_failure_receipts r ON r.call_id = n.call_id
       LEFT JOIN slopbot_provider_failure_suppressions s ON s.call_id = n.call_id
       WHERE ${scope.costs}) AS version`
 }
 
-effect function ledgerOf([costRows, alertRows, noticeRows]: ReadonlyArray<Rows>) {
+effect function ledgerOf([costRows, alertRows, noticeRows]: ReadonlyArray<Rows>, atMillis?: number) {
   const costs = try decoded(LedgerRow, costRows ?? [], "slopbot costs")
   const alerts = try decoded(AlertRow, alertRows ?? [], "slopbot spend alerts")
   const notices = try decoded(NoticeRow, noticeRows ?? [], "slopbot provider failure notices")
   const ordinal = new Map(costs.map((row, index) => [row.id, index + 1]))
   const jobs = new Map<string, number>()
   const ledgerCosts: CostRow[] = []
+  let floorMillis = 0
   for (const [index, row] of costs.entries()) {
     if (!jobs.has(row.job)) jobs.set(row.job, jobs.size + 1)
+    floorMillis = Math.max(floorMillis, recordedMillisOf(row.created_at))
     ledgerCosts.push({
       id: index + 1,
       month: monthNumber(row.month),
@@ -180,12 +227,16 @@ effect function ledgerOf([costRows, alertRows, noticeRows]: ReadonlyArray<Rows>)
       job: jobs.get(row.job) ?? 0,
       model: row.requested_model,
       cause: row.failure ?? "",
-      at: secondsAt(row.created_at),
+      at: costSecondsAt(row.created_at, atMillis),
     })
   }
   const failures: FailureNotice[] = []
+  const claimedMillis = new Map<number, number>()
   for (const row of notices) {
-    failures.push({ call: ordinal.get(row.call_id) ?? 0, claimed: row.claimed === 1, receipt: receiptOf(row.outcome), suppressed: try suppressionFrom(row), recordedAt: row.recorded_at === null ? 0 : secondsAt(row.recorded_at) })
+    const claimedAt = recordedMillisOf(row.claimed_at)
+    if (claimedAt > 0) claimedMillis.set(row.call_id, claimedAt)
+    floorMillis = Math.max(floorMillis, claimedAt, recordedMillisOf(row.recorded_at))
+    failures.push({ call: ordinal.get(row.call_id) ?? 0, claimed: row.claimed === 1, receipt: receiptOf(row.outcome), suppressed: try suppressionFrom(row), recordedAt: receiptSecondsAt(row.recorded_at, atMillis) })
   }
   const spend = try decodeState({
     costs: ledgerCosts,
@@ -193,15 +244,15 @@ effect function ledgerOf([costRows, alertRows, noticeRows]: ReadonlyArray<Rows>)
     failures,
   })
   const calls = costs.map((row) => ({ id: row.id, month: row.month, known: row.known === 1, reviewKey: row.review_key, model: row.requested_model, occurredAt: row.created_at, outcome: row.outcome, failure: row.failure }) satisfies LedgerCall)
-  return { spend, calls } satisfies Ledger
+  return { spend, calls, floorMillis, claimedMillis } satisfies LoadedLedger
 }
 
-function ledger(scope: Scope): Aggregate<Ledger, NotAState | RowMismatch, never> {
+function ledger(scope: Scope, atMillis?: number): Aggregate<LoadedLedger, NotAState | RowMismatch, never> {
   return {
     name: scope.name,
     version: version(scope),
     reads: [costReads(scope.costs), alertReads(scope.alerts), noticeReads(scope.costs)],
-    decode: ledgerOf,
+    decode: (rows) => ledgerOf(rows, atMillis),
   }
 }
 
@@ -225,6 +276,7 @@ function months(texts: NonEmpty<string>): Scope {
 interface MonthLedger {
   readonly spend: Spend
   readonly estimatedCalls: number
+  readonly floorMillis: number
 }
 
 effect function monthLedgerOf(month: string, [summaryRows, alertRows]: ReadonlyArray<Rows>) {
@@ -232,6 +284,8 @@ effect function monthLedgerOf(month: string, [summaryRows, alertRows]: ReadonlyA
   const alerts = try decoded(AlertRow, alertRows ?? [], "slopbot spend alerts")
   const total = summary?.total ?? 0
   const calls = summary?.calls ?? 0
+  let floorMillis = recordedMillisOf(summary?.latest_at ?? null)
+  for (const row of alerts) floorMillis = Math.max(floorMillis, recordedMillisOf(row.claimed_at))
   const costs: CostRow[] = calls > 0
     ? [{ id: 1, month: monthNumber(month), amount: total, provider: "Surplus", failure: "NotFailed", billed: 0, historical: false, job: 1, model: "", cause: "", at: 0 }]
     : []
@@ -240,7 +294,7 @@ effect function monthLedgerOf(month: string, [summaryRows, alertRows]: ReadonlyA
     alerts: alerts.map((row) => ({ month: monthNumber(row.month), threshold: row.threshold, recorded: row.recorded, receipt: receiptOf(row.outcome) })),
     failures: [],
   })
-  return { spend, estimatedCalls: summary?.estimated ?? 0 } satisfies MonthLedger
+  return { spend, estimatedCalls: summary?.estimated ?? 0, floorMillis } satisfies MonthLedger
 }
 
 function monthMilestone(month: string): Aggregate<MonthLedger, NotAState | RowMismatch, never> {
@@ -249,13 +303,17 @@ function monthMilestone(month: string): Aggregate<MonthLedger, NotAState | RowMi
     name: `slopbot spend milestone in ${month}`,
     version: sql`SELECT (SELECT count(*) || ':' || coalesce(max(c.id), 0) || ':' || coalesce(sum(coalesce(c.provider_cost_micro_usd, c.cost_micro_usd)), 0)
         FROM slopbot_costs c WHERE ${bounds})
-      || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+      || '|' || (SELECT count(*) || ':' || coalesce(max(a.threshold_micro_usd), 0) || ':' || coalesce(max(a.claimed_at), '')
+        || ':' || count(r.month) || ':' || coalesce(max(r.threshold_micro_usd), 0)
+        || ':' || coalesce(sum(CASE r.outcome WHEN 'accepted' THEN 1 WHEN 'ambiguous' THEN 2 ELSE 0 END), 0)
+        || ':' || coalesce(max(r.recorded_at), '')
         FROM slopbot_spend_alerts a LEFT JOIN slopbot_spend_alert_receipts r ON r.month = a.month AND r.threshold_micro_usd = a.threshold_micro_usd
         WHERE a.month = ${month}) AS version`,
     reads: [
       sql`SELECT coalesce(sum(coalesce(c.provider_cost_micro_usd, c.cost_micro_usd)), 0) AS total,
           coalesce(sum(CASE WHEN c.provider_cost_micro_usd IS NULL THEN 1 ELSE 0 END), 0) AS estimated,
-          count(*) AS calls
+          count(*) AS calls,
+          max(c.created_at) AS latest_at
         FROM slopbot_costs c WHERE ${bounds}`,
       alertReads(sql`a.month = ${month}`),
     ],
@@ -279,7 +337,8 @@ function ordinalOf(current: Ledger, callId: number) {
 }
 
 export effect function spendIn(texts: NonEmpty<string>) {
-  return (try load(ledger(months(texts)))).state
+  const loaded = (try load(ledger(months(texts)))).state
+  return { spend: loaded.spend, calls: loaded.calls } satisfies Ledger
 }
 
 export effect function claimMilestone(month: string) {
@@ -292,7 +351,7 @@ export effect function claimMilestone(month: string) {
       recordedMicroUsd: monthTotal(current.spend, number),
       estimatedCalls: current.estimatedCalls,
     }
-    const at = try isoNow()
+    const at = try isoAt(Math.max(try Clock.currentTimeMillis, current.floorMillis))
     return {
       value: claimed,
       writes: [sql`INSERT INTO slopbot_spend_alerts (month, threshold_micro_usd, recorded_micro_usd, estimated_calls, claimed_at) VALUES (${month}, ${claimed.thresholdMicroUsd}, ${claimed.recordedMicroUsd}, ${claimed.estimatedCalls}, ${at})`],
@@ -303,7 +362,7 @@ export effect function claimMilestone(month: string) {
 export effect function recordMilestoneReceipt(month: string, threshold: number, accepted: boolean) {
   return try update(monthMilestone(month), (current) => effect {
     const next = try apply(current.spend, { type: "deliverMilestone", month: monthNumber(month), threshold, accepted })
-    const at = try isoNow()
+    const at = try isoAt(Math.max(try Clock.currentTimeMillis, current.floorMillis))
     return {
       value: next,
       writes: [sql`INSERT INTO slopbot_spend_alert_receipts (month, threshold_micro_usd, outcome, recorded_at) VALUES (${month}, ${threshold}, ${accepted ? "accepted" : "ambiguous"}, ${at})`],
@@ -317,14 +376,14 @@ export interface ClaimedFailure {
 }
 
 export effect function claimFailureNotice(callId: number) {
-  const millis = try Clock.currentTimeMillis
+  const millis = Math.max(try Clock.currentTimeMillis, 0)
   const now = Math.floor(millis / 1000)
-  const at = try isoAt(millis)
-  return try update(ledger(failureScope(callId, try windowAt(now))), (current) => effect {
+  return try update(ledger(failureScope(callId, try windowAtMillis(millis)), millis), (current) => effect {
     const ordinal = ordinalOf(current, callId)
     const next = try apply(current.spend, { type: "claimFailure", call: ordinal, now })
     const suppressed = next.failures.find((notice) => notice.call === ordinal)?.suppressed ?? "NoSuppression"
     const claimed = current.calls.find((found) => found.id === callId)
+    const at = try isoAt(Math.max(millis, current.floorMillis))
     const writes = [sql`UPDATE slopbot_provider_failure_notices SET claimed_at = ${at} WHERE call_id = ${callId} AND claimed_at IS NULL`]
     if (suppressed !== "NoSuppression") writes.push(sql`INSERT INTO slopbot_provider_failure_suppressions (call_id, reason, recorded_at) VALUES (${callId}, ${suppressionText[suppressed]}, ${at})`)
     return { value: { call: claimed, suppressed }, writes } satisfies Decision<ClaimedFailure>
@@ -332,11 +391,12 @@ export effect function claimFailureNotice(callId: number) {
 }
 
 export effect function recordFailureReceipt(callId: number, accepted: boolean) {
-  const millis = try Clock.currentTimeMillis
+  const millis = Math.max(try Clock.currentTimeMillis, 0)
   const now = Math.floor(millis / 1000)
-  const at = try isoAt(millis)
-  return try update(ledger(failureScope(callId, try windowAt(now))), (current) => effect {
+  return try update(ledger(failureScope(callId, try windowAtMillis(millis)), millis), (current) => effect {
     const next = try apply(current.spend, { type: "deliverFailure", call: ordinalOf(current, callId), accepted, now })
+    const claimedAt = current.claimedMillis.get(callId) ?? 0
+    const at = try isoAt(Math.floor(claimedAt / 1000) === now ? Math.max(millis, claimedAt) : millis)
     return {
       value: next,
       writes: [sql`INSERT INTO slopbot_provider_failure_receipts (call_id, outcome, recorded_at) VALUES (${callId}, ${accepted ? "accepted" : "ambiguous"}, ${at})`],
