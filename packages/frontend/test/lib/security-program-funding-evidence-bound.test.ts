@@ -46,4 +46,6 @@ it('refuses a security program where verified security program funding evidence 
   expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: "x".repeat(501), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
   expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: " ".repeat(8), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
   expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: " ".repeat(500), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: "  123456  ", verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: " " + "x".repeat(498) + " ", verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
 });
