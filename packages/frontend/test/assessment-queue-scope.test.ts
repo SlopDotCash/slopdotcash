@@ -11,7 +11,7 @@ const item = (projectId: string, pullRequest: number) => ({
   retryAt: null,
   running: false,
 })
-const queue = (items: ReturnType<typeof item>[], next: string | null = null) => ({ recipient: "github:101", items, next }) as never
+const queue = (items: ReturnType<typeof item>[], next: string | null = null) => ({ recipientGithubId: "github:101", items, next }) as never
 
 describe("assessment queue scope", () => {
   it("accepts a scoped ordered page and an unscoped page", () => {
