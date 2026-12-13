@@ -85,7 +85,7 @@ export effect function eventPage(origin: string, after: number) {
 
 export effect function newestEventSeq(origin: string = eventLogOrigin) {
   const answer = try eventPage(origin, 999_999_999_999_999)
-  return answer?.newest ?? 0
+  return answer?.newest
 }
 
 effect function readLog(directory: string, origin: string, now: number) {

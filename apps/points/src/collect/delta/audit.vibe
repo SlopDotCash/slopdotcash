@@ -17,6 +17,7 @@ export interface DeltaAudit {
   readonly sampled: number
   readonly mismatches: ReadonlyArray<AuditMismatch>
   readonly excused: number
+  readonly failed?: string
 }
 
 const updatedAtQuery = `

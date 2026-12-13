@@ -52,11 +52,10 @@ export function snapshotModeOf(snapshot: unknown): CollectionMode | undefined {
   return collectionModes.find((mode) => mode === label)
 }
 
-export function collectionModeOf(label: CollectionMode, flag: string | undefined, environment: string): CollectionMode | undefined {
-  const named = flag ?? (environment === "" ? undefined : environment)
-  const namedMode = collectionModes.find((mode) => mode === named)
-  if (named !== undefined && named !== "verify" && namedMode === undefined) return undefined
-  return importAccepted(batchModes[label], named !== undefined, named === "verify", batchModes[namedMode ?? label]) ? label : undefined
+export function collectionModeOf(label: CollectionMode, flag: string | undefined): CollectionMode | undefined {
+  const namedMode = collectionModes.find((mode) => mode === flag)
+  if (flag !== undefined && namedMode === undefined) return undefined
+  return importAccepted(batchModes[label], flag !== undefined, batchModes[namedMode ?? label]) ? label : undefined
 }
 
 function joined(parts: NonEmpty<Statement>) {

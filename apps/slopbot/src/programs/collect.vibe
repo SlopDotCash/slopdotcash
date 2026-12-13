@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { temporaryFailure } from "@repo/platform/program"
-import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type ValueLoad, actionsToken, baseSaved, baseUsable, chainedMemo, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type RateLimitSnapshot, type ValueLoad, baseAfterAudit, startsShort, actionsToken, baseUsable, chainedMemo, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { ValueEvidenceRefused } from "@repo/ports/points"
 import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
@@ -112,7 +112,13 @@ interface BaseDigests {
 
 type BaseChoice = { readonly base: DecodedBase } | { readonly reason: string }
 
-effect function chosenBase(digests: BaseDigests, nowMs: number, needsAcceptance: boolean) {
+function discardMarkerOf(input: string) {
+  return `${input}.discard`
+}
+
+effect function chosenBase(digests: BaseDigests, nowMs: number, needsAcceptance: boolean, input: string) {
+  const fs = try FileSystem.FileSystem
+  if (input !== "" && (fs.exists(discardMarkerOf(input)) catch () => false)) return { reason: "the base was discarded after an audit mismatch" } satisfies BaseChoice
   const read: DecodedBase | string | undefined = readBaseFromEnv() catch (error) => messageOf(error)
   if (typeof read === "string") return { reason: `the base cannot be read: ${read}` } satisfies BaseChoice
   if (read === undefined) return { reason: "there is no base file" } satisfies BaseChoice
@@ -172,11 +178,14 @@ effect function written(args: ReadonlyArray<string>) {
   if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
   const cutoffMs = options.cutoffMs ?? startedMs
   const cutoffAt = try isoAt(cutoffMs)
-  const choice: BaseChoice | undefined = requested === "delta" || requested === "verify" ? try chosenBase(digests, startedMs, true) : undefined
+  const choice: BaseChoice | undefined = requested === "delta" || requested === "verify" ? try chosenBase(digests, startedMs, true, paths.input) : undefined
   const plan = collectionPlan(askedAs[requested], choice === undefined ? "BaseMissing" : "base" in choice ? "BaseServes" : "BaseCannotServe")
   if (choice !== undefined && "reason" in choice) try Console.error(`[slop.cash] delta: reading everything instead: ${choice.reason}`)
   const base = choice !== undefined && "base" in choice ? choice.base : undefined
-  const logSeq = paths.output === "" ? 0 : try newestEventSeq()
+  const newest = paths.output === "" ? 0 : try newestEventSeq()
+  if (newest === undefined) try Console.error("[slop.cash] event log: the newest sequence could not be read, so the next delta reads the log from its start")
+  const logSeq = newest ?? 0
+  const lastLimit = try Ref.make<RateLimitSnapshot | undefined>(undefined)
   const everySeconds = try progressSeconds()
   const progress = try Ref.make<Progress>({ phase: "starting", since: startedMs })
   const phases: PhaseTime[] = []
@@ -206,7 +215,7 @@ effect function written(args: ReadonlyArray<string>) {
         deferRetainedAttribution,
         ...(checkpoint === undefined ? {} : { discussionDeadlineMs: checkpoint.deadlineMs }),
       }
-      effect function attempt(mode: CollectionMode, from: DecodedBase | undefined, output: string | undefined, memo: typeof opened, lines: typeof implementationMemo, keptAnswers: boolean) {
+      effect function attempt(mode: CollectionMode, from: DecodedBase | undefined, output: string | undefined, memo: typeof opened, lines: typeof implementationMemo, keptAnswers: boolean, audited: boolean) {
         const rest = ingestionGitHub({
           token,
           ...(checkpoint === undefined ? {} : { deadlineMs: checkpoint.deadlineMs }),
@@ -218,7 +227,7 @@ effect function written(args: ReadonlyArray<string>) {
         const inputs = Layer.provide(collectValueInputs({ ...valueOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
         provide collectorRenewal() {
           provide Layer.mergeAll(rest, graph, inputs, manifests, jointEvidence, Layer.provide(snapshotAssembly, Layer.mergeAll(manifests, jointEvidence, finalizedTraces))) {
-            const auditValues: ValueLoad | undefined = mode === "delta" ? try Effect.provide(valueLoad(valueOptions, () => effect {
+            const auditValues: ValueLoad | undefined = mode === "delta" && audited ? try Effect.provide(valueLoad(valueOptions, () => effect {
               if (memo === undefined) return undefined
               const chained = chainedMemo(memo, cutoffAt) catch effect (error) => {
                 throw new ValueEvidenceRefused({ message: `the delta audit could not reopen the collection memo: ${messageOf(error)}` })
@@ -239,7 +248,7 @@ effect function written(args: ReadonlyArray<string>) {
                 try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left${answers}${objects}${keptCounts}`)
               }
             })
-            return try Effect.ensuring(collectRun({
+            const result = try Effect.ensuring(collectRun({
               ...options,
               cutoffMs,
               registryOrigin: origin,
@@ -250,10 +259,14 @@ effect function written(args: ReadonlyArray<string>) {
               ...(from === undefined ? {} : { base: from }),
               ...(output === undefined ? {} : { output }),
               ...(auditValues === undefined ? {} : { auditValues }),
+              ...(audited ? {} : { skipAudit: true }),
               ...(checkpoint === undefined ? {} : { discussionCheckpoint: checkpoint }),
               ...(memo === undefined ? {} : { memo: memo.session }),
               onPhase,
             }), beat === undefined ? Effect.void : Fiber.interrupt(beat))
+            const limit: RateLimitSnapshot | undefined = (try Graphql).rateLimit() catch () => undefined
+            try Ref.set(lastLimit, limit)
+            return result
           }
         }
       }
@@ -269,18 +282,25 @@ effect function written(args: ReadonlyArray<string>) {
         const side = try fs.makeTempDirectory()
         const freshMemo = opened === undefined ? undefined : try openMemoFromEnv(codeDigest)
         const freshLines = implementationDigest === undefined ? undefined : try openImplementationMemo(implementationDigest)
-        return try attempt("delta", from, `${side}/leaderboard.delta.json`, freshMemo, freshLines, false)
+        return try attempt("delta", from, `${side}/leaderboard.delta.json`, freshMemo, freshLines, false, false)
       }
       const deltaHalf = plan === "PlanVerify" && base !== undefined ? verifyHalf(base) catch effect (error) => {
         try Console.error(`[slop.cash] delta compare: the delta half did not finish (${messageOf(error)}); publishing the full read only`)
         return undefined
       } : undefined
+      const spent = deltaHalf === undefined ? undefined : try Ref.get(lastLimit)
+      if (spent !== undefined && startsShort(spent)) {
+        const now = try Clock.currentTimeMillis
+        const waitMs = Math.max(0, millisOf(spent.resetAt) - now + 1_000)
+        try Console.error(`[slop.cash] delta compare: the delta half left ${spent.remaining} GitHub GraphQL points, so the full read waits ${span(waitMs)} for the reset at ${spent.resetAt}`)
+        try sleep(Duration.millis(waitMs))
+      }
       const main = effect {
         if (plan === "PlanDelta") {
-          const delta = try fellBack(attempt("delta", base, undefined, opened, implementationMemo, true))
+          const delta = try fellBack(attempt("delta", base, undefined, opened, implementationMemo, true, true))
           if (delta !== undefined) return delta
         }
-        return try attempt(plan === "PlanStrict" ? "strict" : "full", undefined, undefined, opened, implementationMemo, true)
+        return try attempt(plan === "PlanStrict" ? "strict" : "full", undefined, undefined, opened, implementationMemo, true, false)
       }
       const keepPartial = effect {
         const partial = opened !== undefined && (try writePartialMemo(opened, cutoffAt))
@@ -302,18 +322,34 @@ effect function written(args: ReadonlyArray<string>) {
         for (const difference of comparison.differences.slice(0, 20)) try Console.error(`[slop.cash] delta compare difference: ${difference.section} ${difference.nodeId}`)
       }
       const audit = run.audit
-      if (audit !== undefined) {
+      if (audit?.failed !== undefined) try Console.error(`[slop.cash] delta audit: could not finish (${audit.failed})`)
+      if (audit !== undefined && audit.failed === undefined) {
         try Console.error(`[slop.cash] delta audit: sampled ${audit.sampled}, mismatches ${audit.mismatches.length}, excused ${audit.excused}`)
         for (const mismatch of audit.mismatches) try Console.error(`[slop.cash] delta audit mismatch: ${mismatch.nodeId} (${mismatch.paths.join(", ")})`)
       }
       const finishedMs = try Clock.currentTimeMillis
       phases.push({ phase: (try Ref.get(progress)).phase, ms: finishedMs - (try Ref.get(progress)).since })
       const baseAge = base === undefined ? "none" : span(startedMs - millisOf(base.producedAt))
-      try Console.error(`[slop.cash] collection summary: mode ${run.mode} (asked ${requested}); base age ${baseAge}; ${sourceCounts(run)}; ${reuseCounts(run)}; dirty ${run.dirty.length}; GitHub requests ${run.snapshot.source.requestCount}; elapsed ${span(finishedMs - startedMs)} (${phases.filter((entry) => entry.phase !== "starting" || entry.ms > 0).map((entry) => `${entry.phase} ${span(entry.ms)}`).join("; ")})`)
+      try Console.error(`[slop.cash] collection summary: mode ${run.mode} (asked ${requested}); base age ${baseAge}; ${sourceCounts(run)}; ${reuseCounts(run)}, line proofs ${implementationMemo?.stats.linesReused ?? 0}; dirty ${run.dirty.length}; GitHub requests ${run.snapshot.source.requestCount}; elapsed ${span(finishedMs - startedMs)} (${phases.filter((entry) => entry.phase !== "starting" || entry.ms > 0).map((entry) => `${entry.phase} ${span(entry.ms)}`).join("; ")})`)
+      const outcome = audit === undefined ? "AuditClean" : audit.failed !== undefined ? "AuditUnfinished" : audit.mismatches.length > 0 ? "AuditMismatched" : "AuditClean"
+      const after = baseAfterAudit(outcome)
+      if (after === "DiscardOldBase" && paths.input !== "") {
+        const fs = try FileSystem.FileSystem
+        const marker = JSON.stringify({ reason: "delta audit mismatch", at: startedAt, mismatches: audit?.mismatches ?? [] })
+        const markedAt = discardMarkerOf(paths.input)
+        const marked = fs.writeFileString(markedAt, `${marker}\n`, { mode: 0o600 }) catch effect (error) => {
+          try Console.error(`[slop.cash] the discard marker could not be written: ${messageOf(error)}`)
+          return false
+        }
+        if (marked !== false) try Console.error(`[slop.cash] discard marker written beside the base: ${markedAt}`)
+      }
       if (paths.output === "") return
-      const mismatch = (audit?.mismatches.length ?? 0) > 0
-      if (!baseSaved(true, mismatch)) {
+      if (after === "DiscardOldBase") {
         try Console.error("[slop.cash] no base written: the delta audit found a mismatch, so the next run reads everything")
+        return
+      }
+      if (after === "KeepOldBase") {
+        try Console.error("[slop.cash] no base written: the delta audit could not finish, so the old base stays and the next run is a larger delta")
         return
       }
       const lastFullAt = run.mode === "delta" ? base?.lastFullAt ?? startedAt : startedAt

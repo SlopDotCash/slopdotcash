@@ -69,6 +69,7 @@ export interface CollectRequest extends CollectOptions {
   readonly base?: DecodedBase
   readonly dirty?: DirtyList
   readonly auditValues?: ValueLoad
+  readonly skipAudit?: boolean
 }
 
 export type ValueLoad = (census: ValueCensus) => ValueInputsRead!(ValueFeedUnavailable | ValueEvidenceRefused)
@@ -589,8 +590,13 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census])
-  const audit = reuse === undefined || auditSinceMs === undefined ? undefined : try auditPass(request, implementationRequest, bounds, recollection, collected, work, collection, raw, reuse, auditSinceMs)
+  const audit = reuse === undefined || auditSinceMs === undefined || request.skipAudit === true ? undefined : try finishedAudit(request, implementationRequest, bounds, recollection, collected, work, collection, raw, reuse, auditSinceMs)
   return { censuses, collection, raw, reread: new Set<string>() as ReadonlySet<string>, ...(audit === undefined ? {} : { audit }) }
+}
+
+effect function finishedAudit(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
+  const audit: DeltaAudit = auditPass(request, implementationRequest, bounds, recollection, collected, work, first, firstRaw, reuse, sinceMs) catch (error) => ({ sampled: 0, mismatches: [], excused: 0, failed: error._tag })
+  return audit
 }
 
 effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
