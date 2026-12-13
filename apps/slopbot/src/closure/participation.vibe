@@ -4,25 +4,57 @@ import { RunEvidence } from "@repo/ports/contributor"
 import { type ParticipationEvidence, type ReviewIdentity, participationAuthority } from "../../gen/slopbot__closure.effect.vibe"
 import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import type { ReviewContext, ReviewTarget } from "../context/load.vibe"
+import { projectConfig } from "../context/policyFile.vibe"
 import { exemptionOf, marker } from "../routing/facts.vibe"
+
+function positiveSafeInt(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0
+}
+
+function sameIdentity(left: ReviewIdentity, right: ReviewIdentity): boolean {
+  return left.project === right.project
+    && left.repository === right.repository
+    && left.kind === right.kind
+    && left.itemNode === right.itemNode
+    && left.revision === right.revision
+    && left.contentDigest === right.contentDigest
+    && left.author === right.author
+}
+
+function validPullSubject(target: ReviewTarget, context: ReviewContext): boolean {
+  return !target.securityOnly
+    && target.projectId.trim().length > 0
+    && positiveSafeInt(target.repositoryId)
+    && context.repository.id === target.repositoryId
+    && !context.repository.private
+    && context.repository.full_name.trim().length > 0
+    && target.itemKind === "pull_request"
+    && context.pull !== undefined
+    && context.issue.node_id.length > 0
+    && context.revision.length > 0
+    && context.contentDigest.length > 0
+    && positiveSafeInt(context.issue.user.id)
+    && context.issue.user.type !== "Bot"
+}
 
 export function identityFor(target: ReviewTarget, context: ReviewContext): ReviewIdentity {
   return {
-    project: 1,
-    repository: target.repositoryId,
+    project: target.projectId.trim().length > 0 ? 1 : 0,
+    repository: positiveSafeInt(target.repositoryId) && context.repository.id === target.repositoryId ? target.repositoryId : 0,
     kind: target.itemKind === "pull_request" ? "PullRequest" : "Issue",
     itemNode: context.issue.node_id,
     revision: context.revision,
     contentDigest: context.contentDigest,
-    author: context.issue.user.id,
+    author: positiveSafeInt(context.issue.user.id) ? context.issue.user.id : 0,
   }
 }
 
 export effect function participationOf(target: ReviewTarget, context: ReviewContext, identity: ReviewIdentity, exemption: Exemption) {
-  const author = context.issue.user.id
+  const author = positiveSafeInt(context.issue.user.id) ? context.issue.user.id : 0
   const copiedMarker = (context.issue.body ?? "").includes(marker)
   const unread: ParticipationEvidence = { member: author, membership: "MemberUnknown", events: [], copiedMarker }
-  if (target.securityOnly || identity.kind !== "PullRequest" || exemption !== "NotExempt" || !Number.isSafeInteger(author) || author <= 0) return unread
+  const expected = identityFor(target, context)
+  if (!validPullSubject(target, context) || exemption !== "NotExempt" || !sameIdentity(identity, expected)) return unread
   const membership = try (try Members).status(String(author))
   if (membership !== "MemberActive") return { ...unread, membership }
   const recorded = try (try RunEvidence).prOpened({
@@ -37,10 +69,11 @@ export effect function participationOf(target: ReviewTarget, context: ReviewCont
 }
 
 export effect function closureEligibility(target: ReviewTarget, context: ReviewContext) {
-  if (target.securityOnly) return false
+  if (!validPullSubject(target, context)) return false
   const identity = identityFor(target, context)
   const exemption = try exemptionOf(target.repositoryId, context.repository.owner, context.issue.user)
   if (exemption !== "NotExempt") return false
-  if (identity.kind === "PullRequest" && context.config.closureScope === "all_prs") return true
+  const effective = projectConfig(context.policyFile, target.consent, target.closureScope)
+  if (effective.closure && effective.closureScope === "all_prs" && context.config.closure && context.config.closureScope === "all_prs") return true
   return participationAuthority(try participationOf(target, context, identity, exemption), identity)
 }

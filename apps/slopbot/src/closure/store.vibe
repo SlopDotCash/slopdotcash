@@ -1,6 +1,6 @@
 // spec/slopbot/closure.md, "A decision is recorded once and keeps its scope, verdicts and outcome"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "An upheld appeal or a maintainer reopen removes the decision's finding label"
 import { millisOf } from "@repo/platform/clock"
-import { rows, sql } from "@repo/platform/d1"
+import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type Closure, type Event, type GateObservation, type ReopenEvidence, type ReviewIdentity, Machine, initial, machineOver } from "../../gen/slopbot__closure.effect.vibe"
 
 export interface ClosureRecord {
@@ -12,6 +12,31 @@ schema ReopenRow {
   readonly action: string
   readonly detail: string
   readonly created_at: string
+}
+
+const canonicalPositiveInt = /^[1-9]\d{0,15}$/u
+const maxTimestampMs = 253_402_300_799_999
+const rfc3339Timestamp = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  probe.setUTCFullYear(year)
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return Number.NaN
+  const parsed = millisOf(raw)
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= maxTimestampMs ? parsed : Number.NaN
+}
+
+function mismatch(issue: string): RowMismatch {
+  return new RowMismatch({ text: "slopbot reopen action", issue })
 }
 
 export effect function openClosure(identity: ReviewIdentity) {
@@ -39,18 +64,24 @@ export effect function observeGate(record: ClosureRecord, observation: Omit<Gate
   return try sendClosure(record, { type: "observe", observation: { ...observation, seq: try nextSequence(record) } })
 }
 
-function reopenOf(identity: ReviewIdentity, row: typeof ReopenRow.Type): ReopenEvidence | undefined {
+effect function reopenOf(identity: ReviewIdentity, row: typeof ReopenRow.Type) {
+  if (row.action !== "human_reopen" && row.action !== "appeal") throw mismatch("unexpected reopen action")
+  if (!canonicalPositiveInt.test(row.detail)) throw mismatch("invalid reopen actor detail")
   const actor = Number(row.detail)
-  const at = Math.floor(millisOf(row.created_at) / 1000)
-  if (!Number.isSafeInteger(actor) || actor <= 0 || !Number.isSafeInteger(at) || at <= 0) return undefined
+  if (!Number.isSafeInteger(actor) || actor <= 0) throw mismatch("reopen actor out of safe integer range")
+  const millis = strictTimestampMillis(row.created_at)
+  const at = Math.floor(millis / 1000)
+  if (!Number.isSafeInteger(at) || at <= 0) throw mismatch("invalid reopen timestamp")
   const role = row.action === "human_reopen" ? "ReopenByMaintainer" : actor === identity.author ? "ReopenByAuthor" : "ReopenByOther"
-  return { itemNode: identity.itemNode, revision: identity.revision, actor, role, at }
+  return { itemNode: identity.itemNode, revision: identity.revision, actor, role, at } satisfies ReopenEvidence
 }
 
 export effect function recordedReopens(identity: ReviewIdentity) {
-  const found = try rows(ReopenRow, sql`SELECT action, detail, created_at FROM slopbot_actions WHERE review_key = ${`reopen:${identity.itemNode}:${identity.revision}`} AND action IN ('human_reopen', 'appeal') ORDER BY id`)
-  return found.flatMap((row) => {
-    const reopen = reopenOf(identity, row)
-    return reopen === undefined ? [] : [reopen]
-  })
+  if (!Number.isSafeInteger(identity.repository) || identity.repository <= 0 || identity.itemNode.length === 0 || identity.revision.length === 0) return []
+  const found = try rows(ReopenRow, sql`SELECT action, detail, created_at FROM slopbot_actions WHERE review_key = ${`reopen:${identity.itemNode}:${identity.revision}`} AND repository_id = ${identity.repository} AND item_node_id = ${identity.itemNode} AND action IN ('human_reopen', 'appeal') ORDER BY id`)
+  const reopens: ReopenEvidence[] = []
+  for (const row of found) {
+    reopens.push(try reopenOf(identity, row))
+  }
+  return reopens
 }

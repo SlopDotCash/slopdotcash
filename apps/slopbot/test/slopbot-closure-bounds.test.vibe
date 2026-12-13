@@ -1,0 +1,668 @@
+// spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/slopbot/closure.md, "Only the author's own authenticated run for the exact PR supplies participation authority"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "An upheld appeal or a maintainer reopen removes the decision's finding label"
+import { assert, it } from "@effect/vitest"
+import { RunEvidenceLive } from "@repo/contributor/live"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1, sql } from "@repo/platform/d1"
+import { type GitHub, github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import type { Handler } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { githubFake } from "@repo/platform/testing/github"
+import { internet } from "@repo/platform/testing/internet"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProviderCall, providerFake } from "@repo/platform/testing/providers"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Members, type ProjectView, type ReadFailure, Registry, Restrictions } from "@repo/ports/backend"
+import { RunEvidence } from "@repo/ports/contributor"
+import { Enforcement } from "@repo/ports/security"
+import { type ReviewIdentity, participationAuthority } from "../gen/slopbot__closure.effect.vibe"
+import { ClosureActivation, activationFrom, releaseOf } from "../src/activation/config.vibe"
+import { closeRecheck, decideFinding } from "../src/closure/decide.vibe"
+import { closureEligibility, identityFor, participationOf } from "../src/closure/participation.vibe"
+import { recordedReopens } from "../src/closure/store.vibe"
+import { type ReviewTarget, loadContext } from "../src/context/load.vibe"
+import { type ReviewHooks, type ReviewSettings, reviewItem } from "../src/review/run.vibe"
+import { routeProviders } from "../src/route/route.vibe"
+import { Participation } from "../src/routing/facts.vibe"
+import type { Observed } from "../src/scope/facts.vibe"
+import { reviewIntakeGate } from "./support/intakeGate.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function activeObserved(projectId: string, repositoryId: number): Observed {
+  return {
+    projectId,
+    observation: {
+      lookup: "CurrentPath",
+      registeredId: repositoryId,
+      observedId: repositoryId,
+      rowActive: true,
+      manifestActive: true,
+      retirement: "NotRetired",
+      restriction: "Clear",
+      flags: "NotFlagged",
+    },
+  }
+}
+
+const spamText = "Buy cheap tokens at spam-shop today and get rich."
+const spamQuote = "Buy cheap tokens at spam-shop"
+const scamText = "Send your wallet seed phrase to claim the airdrop now."
+const scamQuote = "Send your wallet seed phrase"
+const policyFiles = {
+  "README.md": "Keep changes small.\n",
+  "CONTRIBUTING.md": "Every change must link an approved issue before review.\n",
+}
+
+function verdictJson(category: string, summary: string, quote: string) {
+  return JSON.stringify({
+    category,
+    confidence: 0.97,
+    rule_refs: [{ source: "universal", quote }],
+    evidence: [quote],
+    summary,
+    limitations: [],
+    objective_defect: null,
+  })
+}
+
+function aboutTitle(token: string) {
+  return (call: ProviderCall) => call.route === "orbio" && call.messages.some((message) => message.content.includes(`Title: ${token}`))
+}
+
+it.effect('recordedReopens pins repository_id and item_node_id, requires canonical positive safe-integer detail and strict non-rollover RFC-3339 timestamps, and fails closed on corrupt reopen rows (spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  try ensuring(
+    effect {
+      provide d1(db) {
+        const validIdentity: ReviewIdentity = {
+          project: 1,
+          repository: 8101,
+          kind: "PullRequest",
+          itemNode: "PR_node_1",
+          revision: "rev1",
+          contentDigest: "digest1",
+          author: 5,
+        }
+        try promise(() => db.batch([
+          db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'human_reopen', '100', '2026-11-15T12:30:45.900+02:00')")
+            .bind("reopen:PR_node_1:rev1", 8101, "PR_node_1"),
+          db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'appeal', '5', '2026-11-15T10:31:00.000Z')")
+            .bind("reopen:PR_node_1:rev1", 8101, "PR_node_1"),
+          db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'human_reopen', '100', '2026-11-15T10:31:00.000Z')")
+            .bind("reopen:PR_node_2:rev2", 9999, "PR_node_2"),
+          db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'human_reopen', '100', '2026-11-15T10:31:00.000Z')")
+            .bind("reopen:PR_col:left:right", 8101, "PR_col:left"),
+        ]))
+
+        const validReopens = try recordedReopens(validIdentity)
+        const foreignRepoReopens = try recordedReopens({ ...validIdentity, itemNode: "PR_node_2", revision: "rev2" })
+        const colonCollisionReopens = try recordedReopens({ ...validIdentity, itemNode: "PR_col", revision: "left:right" })
+        const badIdentityReopens = try recordedReopens({ ...validIdentity, repository: 0 })
+
+        const corruptCases: ReadonlyArray<readonly [string, string, string]> = [
+          ["hex", "0x64", "2026-11-15T10:31:00.000Z"],
+          ["ws", " 100 ", "2026-11-15T10:31:00.000Z"],
+          ["sci", "1e2", "2026-11-15T10:31:00.000Z"],
+          ["zeroPad", "00100", "2026-11-15T10:31:00.000Z"],
+          ["unsafeInt", "9007199254740992", "2026-11-15T10:31:00.000Z"],
+          ["nanDetail", "not-an-id", "2026-11-15T10:31:00.000Z"],
+          ["rolledDate", "100", "2026-02-30T10:00:00.000Z"],
+          ["hour24", "100", "2026-01-01T24:00:00.000Z"],
+          ["noZone", "100", "2026-01-01 10:00:00"],
+          ["epochZero", "100", "1970-01-01T00:00:00.000Z"],
+        ]
+        const corruptTags: Array<readonly [string, string]> = []
+        for (const [label, detail, createdAt] of corruptCases) {
+          const itemNode = `PR_corrupt_${label}`
+          try promise(() => db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'human_reopen', ?, ?)")
+            .bind(`reopen:${itemNode}:rev1`, 8101, itemNode, detail, createdAt).run())
+          const tag = Effect.as(recordedReopens({ ...validIdentity, itemNode }), "ok") catch (error) => error._tag
+          corruptTags.push([label, tag])
+        }
+
+        try same({
+          validReopens,
+          foreignRepoReopens,
+          colonCollisionReopens,
+          badIdentityReopens,
+          corruptTags,
+        }, {
+          validReopens: [
+            { itemNode: "PR_node_1", revision: "rev1", actor: 100, role: "ReopenByMaintainer", at: 1_794_738_645 },
+            { itemNode: "PR_node_1", revision: "rev1", actor: 5, role: "ReopenByAuthor", at: 1_794_738_660 },
+          ],
+          foreignRepoReopens: [],
+          colonCollisionReopens: [],
+          badIdentityReopens: [],
+          corruptTags: corruptCases.map(([label]) => [label, "RowMismatch"] as const),
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect(`identityFor, participationOf, and closureEligibility enforce effective consent, closureScope, public repository matching, and non-bot positive author bounds (spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/slopbot/closure.md, "Only the author's own authenticated run for the exact PR supplies participation authority")`, () => effect {
+  const repoId = 9201
+  const repoPath = "ada/bounds"
+  const seeded = try Effect.try(() => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    world.addUser({ id: 205, login: "dev" })
+    world.addRepo({ id: repoId, owner: "ada", name: "bounds", files: policyFiles })
+    const baseSha = world.addCommit(repoPath, { message: "Base", files: policyFiles })
+    const headSha = world.addCommit(repoPath, { branch: "feat", parents: [baseSha], author: "dev", files: { "notes.txt": "hello\n" } })
+    const prNumber = world.addPull({ repo: repoPath, author: "dev", title: "Add notes", body: "Simple note.", headRef: "feat", headSha })
+    world.addInstallation({ id: 1, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    return { fake, prNumber, token: fake.tokens.installation(1) }
+  })
+
+  const net = internet({ github: seeded.fake.handler })
+  const testLayer = Layer.mergeAll(
+    webCrypto,
+    Layer.succeed(Members, { status: (id) => Effect.succeed(id === "205" ? "MemberActive" as const : "MemberAbsent" as const) }),
+    Layer.succeed(RunEvidence, {
+      prOpened: (pr) => Effect.succeed(pr.repositoryId === String(repoId) && pr.projectId === "bounds-project" && pr.authorGithubId === "205"),
+      evaluationOpened: () => Effect.succeed(false),
+      recordOutcome: () => Effect.succeed(0),
+    }),
+    Layer.provide(github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-closure-bounds-test" }), outboundVia({ fetch: (request) => asFetch(net.handler)(request) })),
+  )
+
+  provide testLayer {
+    const target: ReviewTarget = {
+      projectId: "bounds-project",
+      installationId: 1,
+      repositoryId: repoId,
+      itemKind: "pull_request",
+      number: seeded.prNumber,
+      securityOnly: false,
+      consent: "Enabled",
+      closureScope: "all_prs",
+    }
+    const allPrsLoaded = try loadContext(target, activeObserved("bounds-project", repoId))
+    if (allPrsLoaded === undefined) return try die(new Error("expected review context"))
+
+    const validId = identityFor(target, allPrsLoaded)
+    const emptyProjId = identityFor({ ...target, projectId: "   " }, allPrsLoaded)
+    const mismatchedRepoId = identityFor(target, { ...allPrsLoaded, repository: { ...allPrsLoaded.repository, id: 9999 } })
+    const negativeAuthorId = identityFor(target, { ...allPrsLoaded, issue: { ...allPrsLoaded.issue, user: { ...allPrsLoaded.issue.user, id: -1 } } })
+
+    const validEvidence = try participationOf(target, allPrsLoaded, validId, "NotExempt")
+    const forgedRepoIdentity = { ...validId, repository: 9999 }
+    const forgedEvidence = try participationOf(target, allPrsLoaded, forgedRepoIdentity, "NotExempt")
+    const mismatchedContextEvidence = try participationOf(target, { ...allPrsLoaded, repository: { ...allPrsLoaded.repository, id: 9999 } }, validId, "NotExempt")
+    const emptyProjectEvidence = try participationOf({ ...target, projectId: "" }, allPrsLoaded, validId, "NotExempt")
+
+    const outsiderLayer = Layer.mergeAll(
+      webCrypto,
+      Layer.succeed(Members, { status: () => Effect.succeed("MemberAbsent" as const) }),
+      Layer.succeed(RunEvidence, {
+        prOpened: () => Effect.succeed(false),
+        evaluationOpened: () => Effect.succeed(false),
+        recordOutcome: () => Effect.succeed(0),
+      }),
+      Layer.provide(github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-closure-bounds-outsider" }), outboundVia({ fetch: (request) => asFetch(net.handler)(request) })),
+    )
+
+    let outsiderChecks: Record<string, boolean>
+    provide outsiderLayer {
+      outsiderChecks = {
+        enabledAllPrs: try closureEligibility(target, allPrsLoaded),
+        absentConsent: try closureEligibility({ ...target, consent: "Absent" }, allPrsLoaded),
+        disabledConsent: try closureEligibility({ ...target, consent: "Disabled" }, allPrsLoaded),
+        slopOnlyTarget: try closureEligibility({ ...target, closureScope: "slop_only" }, allPrsLoaded),
+        closureFalseConfig: try closureEligibility(target, { ...allPrsLoaded, config: { ...allPrsLoaded.config, closure: false, closureScope: "all_prs" } }),
+        zeroAuthor: try closureEligibility(target, { ...allPrsLoaded, issue: { ...allPrsLoaded.issue, user: { ...allPrsLoaded.issue.user, id: 0 } } }),
+        botAuthor: try closureEligibility(target, { ...allPrsLoaded, issue: { ...allPrsLoaded.issue, user: { ...allPrsLoaded.issue.user, type: "Bot" } } }),
+        privateRepo: try closureEligibility(target, { ...allPrsLoaded, repository: { ...allPrsLoaded.repository, private: true } }),
+        mismatchedRepo: try closureEligibility({ ...target, repositoryId: 9999 }, allPrsLoaded),
+        emptyProject: try closureEligibility({ ...target, projectId: "" }, allPrsLoaded),
+        missingPull: try closureEligibility(target, { ...allPrsLoaded, pull: undefined }),
+      }
+    }
+
+    try same({
+      ids: {
+        valid: [validId.project, validId.repository, validId.author],
+        emptyProj: emptyProjId.project,
+        mismatchedRepo: mismatchedRepoId.repository,
+        negativeAuthor: negativeAuthorId.author,
+      },
+      participation: {
+        validAuthorized: participationAuthority(validEvidence, validId),
+        forgedAuthorized: participationAuthority(forgedEvidence, forgedRepoIdentity),
+        forgedMembership: forgedEvidence.membership,
+        mismatchedContextMembership: mismatchedContextEvidence.membership,
+        emptyProjectMembership: emptyProjectEvidence.membership,
+      },
+      outsiderChecks,
+    }, {
+      ids: {
+        valid: [1, repoId, 205],
+        emptyProj: 0,
+        mismatchedRepo: 0,
+        negativeAuthor: 0,
+      },
+      participation: {
+        validAuthorized: true,
+        forgedAuthorized: false,
+        forgedMembership: "MemberUnknown",
+        mismatchedContextMembership: "MemberUnknown",
+        emptyProjectMembership: "MemberUnknown",
+      },
+      outsiderChecks: {
+        enabledAllPrs: true,
+        absentConsent: false,
+        disabledConsent: false,
+        slopOnlyTarget: false,
+        closureFalseConfig: false,
+        zeroAuthor: false,
+        botAuthor: false,
+        privateRepo: false,
+        mismatchedRepo: false,
+        emptyProject: false,
+        missingPull: false,
+      },
+    })
+  }
+})
+
+it.effect('closeRecheck and decideFinding preserve suspended vs unknown installation states, reject TOCTOU project unregistration, and avoid false Slopbot attribution on empty appUserId (spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  const clock = settableClock(Date.UTC(2026, 10, 15, 12, 0, 0))
+  const at = "2026-11-15T12:00:00.000Z"
+  const installationId = 9400
+  const repoId = 8401
+  const secRepoId = 8402
+  const repoPath = "ada/recheck"
+  const secPath = "ada/secrecheck"
+
+  const seeded = try Effect.tryPromise(async () => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    world.addUser({ id: 501, login: "mia" })
+    world.addUser({ id: 502, login: "sec" })
+    world.addRepo({ id: repoId, owner: "ada", name: "recheck", files: policyFiles })
+    world.addRepo({ id: secRepoId, owner: "ada", name: "secrecheck", files: policyFiles })
+    const base1 = world.addCommit(repoPath, { message: "Base 1", files: policyFiles })
+    const head1 = world.addCommit(repoPath, { branch: "pr-mia", parents: [base1], author: "mia", files: { "a.txt": "1\n" } })
+    const miaPr = world.addPull({ repo: repoPath, author: "mia", title: "MIA-RECHECK tokens", body: spamText, headRef: "pr-mia", headSha: head1 })
+    const base2 = world.addCommit(secPath, { message: "Base 2", files: policyFiles })
+    const head2 = world.addCommit(secPath, { branch: "pr-sec", parents: [base2], author: "sec", files: { "b.txt": "2\n" } })
+    const secPr = world.addPull({ repo: secPath, author: "sec", title: "SEC-RECHECK airdrop", body: scamText, headRef: "pr-sec", headSha: head2 })
+    world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    const providers = providerFake()
+    return { fake, providers, miaPr, secPr, token: fake.tokens.installation(installationId) }
+  })
+
+  let activeProjectRegistered = true
+  let securityProjectRegistered = true
+  const viewFor = (projectId: string, id: number, path: string, status: "Active" | "Paused", hasRepo: boolean): ProjectView => ({
+    projectId,
+    revision: 3,
+    manifestSha256: "0".repeat(64),
+    rowStatus: status,
+    manifestStatus: status,
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "100",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: hasRepo ? [{ id: String(id), nodeId: `R_${id}`, fullName: path, integrationBranch: "main", aliases: [] }] : [],
+    closureConsent: status === "Active",
+    closureScope: status === "Active" ? "all_prs" : "slop_only",
+  })
+
+  const releaseJson = JSON.stringify({ sequence: 1, branch: "main", workflow: "production-release", reviewedPullRequest: 77, sourceSha: "release-1" })
+  const activation = try activationFrom(
+    {
+      decisions: [{ kind: "QualifierNamed", reference: "qualifier", actor: 4 }],
+      qualifications: [
+        { by: 4, review: { category: "Spam", realCases: 3, counterexamples: 2, evidenceDigest: "spam", reviewer: 7, elapsedDays: 1 } },
+        { by: 4, review: { category: "Scam", realCases: 3, counterexamples: 2, evidenceDigest: "scam", reviewer: 7, elapsedDays: 1 } },
+      ],
+      verifiers: [],
+    },
+    try releaseOf({ SLOPBOT_CLOSURE_ENABLED: "true", SLOPBOT_RELEASE: releaseJson }),
+  )
+
+  const net = internet({ github: seeded.fake.handler, providers: seeded.providers.handler })
+  const out = outboundVia({ fetch: ((request) => asFetch(net.handler as Handler)(request)) })
+  const baseLayer = Layer.mergeAll(
+    d1(db),
+    clock.layer,
+    webCrypto,
+    Layer.succeed(Registry, {
+      project: (projectId) => Effect.sync(() => {
+        if (projectId === "recheck-project") return viewFor("recheck-project", repoId, repoPath, "Active", activeProjectRegistered)
+        if (projectId === "sec-project") return securityProjectRegistered ? viewFor("sec-project", secRepoId, secPath, "Paused", true) : undefined
+        return undefined
+      }),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: (fullName) => Effect.sync(() => {
+        const lower = fullName.toLowerCase()
+        if (lower === repoPath) return { match: "CurrentPath" as const, registeredRepositoryId: String(repoId), project: viewFor("recheck-project", repoId, repoPath, "Active", true) }
+        if (lower === secPath) return { match: "CurrentPath" as const, registeredRepositoryId: String(secRepoId), project: viewFor("sec-project", secRepoId, secPath, "Paused", true) }
+        return undefined
+      }),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+  const fullLayer = Layer.mergeAll(
+    baseLayer,
+    Layer.provide(github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-recheck-test" }), out),
+    Layer.provide(routeProviders({ ORBIO_API_KEY: "orbio-test" }), Layer.merge(out, webCrypto)),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Members, { status: () => Effect.succeed("MemberAbsent" as const) }),
+        Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+        RunEvidenceLive,
+      ),
+      baseLayer,
+    ),
+    Layer.succeed(ClosureActivation, { activation, trust: { verifierKey: "", profile: "" } }),
+    reviewIntakeGate(() => false),
+  )
+
+  try ensuring(
+    effect {
+      provide fullLayer {
+        try promise(() => db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 1)").bind(installationId, at).run())
+        seeded.providers.reply(aboutTitle("MIA-RECHECK"), { text: verdictJson("spam", "Spam triage.", spamQuote) })
+        seeded.providers.reply(aboutTitle("MIA-RECHECK"), { text: verdictJson("spam", "Spam confirm.", spamQuote) })
+        seeded.providers.reply(aboutTitle("SEC-RECHECK"), { text: verdictJson("scam", "Scam triage.", scamQuote) })
+
+        const settings: ReviewSettings = { appUserId: String(seeded.fake.app.bot.id), verifierKey: "" }
+        const hooks: ReviewHooks<ReadFailure, GitHub | Members | RunEvidence> = {
+          eligibility: closureEligibility,
+          quality: () => Effect.succeed([]),
+          closedItem: () => Effect.void,
+          onSkip: () => Effect.void,
+        }
+        const reviewed = try reviewItem({ kind: "review", deliveryId: "del-recheck-1", installationId, repositoryId: repoId, owner: "ada", repo: "recheck", itemKind: "pull_request", number: seeded.miaPr }, settings, hooks)
+        if (reviewed.kind !== "finding") return try die(new Error(`expected finding, got ${reviewed.kind}`))
+        const decided = try decideFinding(reviewed.finding, { reopened: () => Effect.succeed(false) })
+        if (decided.kind !== "close") return try die(new Error(`expected close candidate, got ${decided.kind}`))
+
+        const activeRecheck = try closeRecheck(decided.request)
+        try promise(() => db.prepare("UPDATE slopbot_installations SET suspended_at = ? WHERE installation_id = ?").bind(at, installationId).run())
+        const suspendedRecheck = try closeRecheck(decided.request)
+        try promise(() => db.prepare("DELETE FROM slopbot_installations WHERE installation_id = ?").bind(installationId).run())
+        const unknownRecheck = try closeRecheck(decided.request)
+        try promise(() => db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 2)").bind(installationId, at).run())
+        activeProjectRegistered = false
+        const unregisteredRecheck = try closeRecheck(decided.request)
+
+        const secReviewed = try reviewItem({ kind: "review", deliveryId: "del-sec-1", installationId, repositoryId: secRepoId, owner: "ada", repo: "secrecheck", itemKind: "pull_request", number: seeded.secPr }, settings, hooks)
+        if (secReviewed.kind !== "finding") return try die(new Error(`expected security finding, got ${secReviewed.kind}`))
+        securityProjectRegistered = false
+        const secDecided = try decideFinding(secReviewed.finding, { reopened: () => Effect.succeed(false) })
+        const secItem = try Effect.try(() => seeded.fake.world.item(secPath, seeded.secPr))
+
+        const closedFinding = {
+          ...reviewed.finding,
+          session: {
+            ...reviewed.finding.session,
+            settings: { ...reviewed.finding.session.settings, appUserId: "" },
+            context: {
+              ...reviewed.finding.session.context,
+              issue: { ...reviewed.finding.session.context.issue, state: "closed", closed_by: null },
+            },
+          },
+        }
+        activeProjectRegistered = true
+        const closedEmptyAppDecided = try decideFinding(closedFinding, { reopened: () => Effect.succeed(false) })
+
+        try same({
+          activeInstall: activeRecheck?.source.installation,
+          activeScope: activeRecheck?.source.scope,
+          suspendedInstall: suspendedRecheck?.source.installation,
+          unknownInstall: unknownRecheck?.source.installation,
+          unregisteredScope: unregisteredRecheck?.source.scope,
+          secDecided,
+          secComments: secItem.comments.length,
+          secLabels: secItem.labels.map((label) => label.name),
+          closedEmptyAppDecided,
+        }, {
+          activeInstall: "InstallationActive",
+          activeScope: "Active",
+          suspendedInstall: "InstallationSuspended",
+          unknownInstall: "InstallationUnknown",
+          unregisteredScope: "Unregistered",
+          secDecided: { kind: "settled", result: "review source or authorization changed before action" },
+          secComments: 0,
+          secLabels: [],
+          closedEmptyAppDecided: { kind: "settled", result: "review source or authorization changed before action" },
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect(`decideFinding stops labeling, holding, and closing when slopbot_appeals or confirmed slopbot_deliveries record a dispute, and fails closed on corrupt appeal or delivery rows (spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "An upheld appeal or a maintainer reopen removes the decision's finding label")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  const clock = settableClock(Date.UTC(2026, 10, 15, 12, 0, 0))
+  const at = "2026-11-15T12:00:00.000Z"
+  const dueAt = "2026-11-22T12:00:00.000Z"
+  const installationId = 9500
+  const repoId = 8501
+  const repoPath = "ada/disputes"
+
+  const seeded = try Effect.tryPromise(async () => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    const logins = ["appclose", "apphold", "delclose", "badapp", "baddel"] as const
+    logins.forEach((login, idx) => world.addUser({ id: 701 + idx, login }))
+    world.addRepo({ id: repoId, owner: "ada", name: "disputes", files: policyFiles })
+    const base = world.addCommit(repoPath, { message: "Base", files: policyFiles })
+    const pulls: Record<string, { readonly number: number; readonly nodeId: string; readonly headSha: string; readonly authorId: number }> = {}
+    for (let idx = 0; idx < logins.length; idx += 1) {
+      const login = logins[idx]!
+      const headSha = world.addCommit(repoPath, { branch: `pr-${login}`, parents: [base], author: login, files: { [`${login}.txt`]: `${login}\n` } })
+      const number = world.addPull({ repo: repoPath, author: login, title: `${login.toUpperCase()}-DISP tokens`, body: spamText, headRef: `pr-${login}`, headSha })
+      const nodeId = world.item(repoPath, number).nodeId
+      pulls[login] = { number, nodeId, headSha, authorId: 701 + idx }
+    }
+    world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    const providers = providerFake()
+    return { fake, providers, pulls, token: fake.tokens.installation(installationId) }
+  })
+
+  const projectView: ProjectView = {
+    projectId: "disputes-project",
+    revision: 3,
+    manifestSha256: "0".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "100",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(repoId), nodeId: `R_${repoId}`, fullName: repoPath, integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+    closureScope: "all_prs",
+  }
+
+  const releaseJson = JSON.stringify({ sequence: 1, branch: "main", workflow: "production-release", reviewedPullRequest: 77, sourceSha: "release-1" })
+  const activation = try activationFrom(
+    {
+      decisions: [{ kind: "QualifierNamed", reference: "qualifier", actor: 4 }],
+      qualifications: [{ by: 4, review: { category: "Spam", realCases: 3, counterexamples: 2, evidenceDigest: "spam", reviewer: 7, elapsedDays: 1 } }],
+      verifiers: [],
+    },
+    try releaseOf({ SLOPBOT_CLOSURE_ENABLED: "true", SLOPBOT_RELEASE: releaseJson }),
+  )
+
+  const net = internet({ github: seeded.fake.handler, providers: seeded.providers.handler })
+  const out = outboundVia({ fetch: ((request) => asFetch(net.handler as Handler)(request)) })
+  const baseLayer = Layer.mergeAll(
+    d1(db),
+    clock.layer,
+    webCrypto,
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === "disputes-project" ? projectView : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: (fullName) => Effect.succeed(fullName.toLowerCase() === repoPath ? { match: "CurrentPath" as const, registeredRepositoryId: String(repoId), project: projectView } : undefined),
+      active: () => Effect.succeed([projectView]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+  const fullLayer = Layer.mergeAll(
+    baseLayer,
+    Layer.provide(github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-disputes-bounds-test" }), out),
+    Layer.provide(routeProviders({ ORBIO_API_KEY: "orbio-test" }), Layer.merge(out, webCrypto)),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Members, { status: () => Effect.succeed("MemberAbsent" as const) }),
+        Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+        RunEvidenceLive,
+      ),
+      baseLayer,
+    ),
+    Layer.succeed(ClosureActivation, { activation, trust: { verifierKey: "", profile: "" } }),
+    reviewIntakeGate(() => false),
+  )
+
+  try ensuring(
+    effect {
+      provide fullLayer {
+        const appclose = seeded.pulls.appclose!
+        const apphold = seeded.pulls.apphold!
+        const delclose = seeded.pulls.delclose!
+        const badapp = seeded.pulls.badapp!
+        const baddel = seeded.pulls.baddel!
+
+        const validDeliverySource = JSON.stringify({
+          installationId,
+          repositoryId: repoId,
+          itemKind: "pull_request",
+          number: delclose.number,
+          senderId: 100,
+          itemNodeId: delclose.nodeId,
+          revision: delclose.headSha,
+          occurredAt: at,
+        })
+        const corruptDeliverySource = JSON.stringify({
+          installationId,
+          repositoryId: repoId,
+          itemKind: "pull_request",
+          number: baddel.number,
+          senderId: 100,
+          itemNodeId: baddel.nodeId,
+          revision: baddel.headSha,
+          occurredAt: "2026-02-30T10:00:00.000Z",
+        })
+
+        try promise(() => db.batch([
+          db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 1)").bind(installationId, at),
+          db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at) VALUES (?, ?, ?, ?, '{}', ?, ?)")
+            .bind(`appeal:${appclose.nodeId}:${appclose.headSha}`, repoId, appclose.nodeId, String(appclose.authorId), at, dueAt),
+          db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at) VALUES (?, ?, ?, ?, '{}', ?, ?)")
+            .bind(`appeal:${apphold.nodeId}:${apphold.headSha}`, repoId, apphold.nodeId, String(apphold.authorId), at, dueAt),
+          db.prepare("INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_source, reopen_confirmed_at) VALUES ('del-confirmed-1', 'pull_request', ?, ?, ?)")
+            .bind(at, validDeliverySource, at),
+          db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at) VALUES (?, ?, ?, ?, '{}', '2026-02-30T00:00:00.000Z', '2026-03-09T00:00:00.000Z')")
+            .bind(`appeal:${badapp.nodeId}:${badapp.headSha}`, repoId, badapp.nodeId, String(badapp.authorId)),
+          db.prepare("INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_source, reopen_confirmed_at) VALUES ('del-corrupt-1', 'pull_request', ?, ?, ?)")
+            .bind(at, corruptDeliverySource, at),
+        ]))
+
+        for (const token of ["APPCLOSE-DISP", "DELCLOSE-DISP", "BADAPP-DISP", "BADDEL-DISP"] as const) {
+          seeded.providers.reply(aboutTitle(token), { text: verdictJson("spam", "Spam triage.", spamQuote) })
+          seeded.providers.reply(aboutTitle(token), { text: verdictJson("spam", "Spam confirm.", spamQuote) })
+        }
+        seeded.providers.reply(aboutTitle("APPHOLD-DISP"), { text: verdictJson("spam", "Spam triage.", spamQuote) })
+        seeded.providers.reply(aboutTitle("APPHOLD-DISP"), { text: verdictJson("busywork", "Disagreeing confirm.", spamQuote) })
+
+        const settings: ReviewSettings = { appUserId: String(seeded.fake.app.bot.id), verifierKey: "" }
+        const hooks: ReviewHooks<ReadFailure, GitHub | Members | RunEvidence> = {
+          eligibility: closureEligibility,
+          quality: () => Effect.succeed([]),
+          closedItem: () => Effect.void,
+          onSkip: () => Effect.void,
+        }
+
+        const runOne = (login: string, number: number) => effect {
+          const reviewed = try reviewItem({ kind: "review", deliveryId: `del-${login}`, installationId, repositoryId: repoId, owner: "ada", repo: "disputes", itemKind: "pull_request", number }, settings, hooks)
+          if (reviewed.kind !== "finding") return try die(new Error(`expected finding for ${login}, got ${reviewed.kind}`))
+          return try decideFinding(reviewed.finding, { reopened: () => Effect.succeed(false) })
+        }
+
+        const appealedClose = try runOne("appclose", appclose.number)
+        const appealedHold = try runOne("apphold", apphold.number)
+        const deliveryReopenedClose = try runOne("delclose", delclose.number)
+        const corruptAppealTag = Effect.as(runOne("badapp", badapp.number), "ok") catch (error) => error._tag
+        const corruptDeliveryTag = Effect.as(runOne("baddel", baddel.number), "ok") catch (error) => error._tag
+
+        const labelsOf = (number: number) => effect {
+          return (try Effect.try(() => seeded.fake.world.item(repoPath, number))).labels.map((label) => label.name)
+        }
+
+        try same({
+          appealedClose,
+          appealedCloseLabels: try labelsOf(appclose.number),
+          appealedHold,
+          appealedHoldLabels: try labelsOf(apphold.number),
+          deliveryReopenedClose,
+          deliveryReopenedLabels: try labelsOf(delclose.number),
+          corruptAppealTag,
+          corruptDeliveryTag,
+        }, {
+          appealedClose: { kind: "settled", result: "a maintainer reopen or an author appeal of this revision stops further action" },
+          appealedCloseLabels: [],
+          appealedHold: { kind: "settled", result: "a maintainer reopen or an author appeal of this revision stops further action" },
+          appealedHoldLabels: [],
+          deliveryReopenedClose: { kind: "settled", result: "a maintainer reopen or an author appeal of this revision stops further action" },
+          deliveryReopenedLabels: [],
+          corruptAppealTag: "RowMismatch",
+          corruptDeliveryTag: "RowMismatch",
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})

@@ -1,14 +1,16 @@
 // spec/slopbot/closure.md, "Two independent grounded verdicts with the same category are required before any close"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A decision is recorded once and keeps its scope, verdicts and outcome"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time"
-import { Registry } from "@repo/ports/backend"
+import { millisOf } from "@repo/platform/clock"
+import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
+import { type ProjectView, Registry } from "@repo/ports/backend"
 import { confident, permittedAction, requiresObjectiveVerifier } from "../../gen/slopbot__categories.effect.vibe"
-import { type Closure, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, authorEligibleToClose, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closePathFor, closesAllPullRequests, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, needsConfirm, penaltyEligibleFor, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
+import { type AppealOutcome, type Closure, type GateObservation, type ReopenEvidence, type RepositoryScope, type ReviewIdentity, type SourceObservation, Rejected, authorEligibleToClose, canDecide, canLabelFinding, canLabelSecurityScam, canObserveAppealOutcome, canObserveAuthorAppeal, canObserveReopen, closePathFor, closesAllPullRequests, confirms, effectiveClosure, effectiveMode, evidenceClose, fileDefaultDailyCloseCap, fileMaxDailyCloseCap, initiallyUncertain, needsConfirm, penaltyEligibleFor, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
+import type { Installation } from "../../gen/slopbot__installation.effect.vibe"
 import type { Scope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import { ClosureActivation, activationView } from "../activation/config.vibe"
 import { type CountedReceipt, citedReceipt, countedReceipts, qualitySubject, recordQualityShadow, verifierQualified } from "../activation/quality.vibe"
-import { type ReviewContext, loadContext, sameReviewEvidence } from "../context/load.vibe"
-import { activeInstallation } from "../installation/store.vibe"
+import { type ReviewContext, type ReviewTarget, loadContext, sameReviewEvidence } from "../context/load.vibe"
 import { assertReviewClaim } from "../lease/store.vibe"
 import { recordAction } from "../publish/actions.vibe"
 import { type Composed, commentBody, upsertComment } from "../publish/comment.vibe"
@@ -16,7 +18,7 @@ import { addLabels, categoryLabel } from "../publish/labels.vibe"
 import { requireScope, scopeAllows } from "../publish/scope.vibe"
 import { type Assessed, type Finding, type Session, commentTargetOf, completeReview, confirmFinding, evidenceVerdictOf, failReview, modelTriage, reviewDetails, scopeOf, settleFailure } from "../review/run.vibe"
 import { type CategoryName, type Verdict, findingOf } from "../review/verdict.vibe"
-import { exemptionOf } from "../routing/facts.vibe"
+import { exemptionOf, installationFact } from "../routing/facts.vibe"
 import { type Observed, observe } from "../scope/facts.vibe"
 import { identityFor, participationOf } from "./participation.vibe"
 import { type ClosureRecord, closureState, observeGate, openClosure, recordedReopens, sendClosure } from "./store.vibe"
@@ -63,6 +65,88 @@ export const changedBeforeLabel = "related original or review source changed bef
 const reopenedRevision = "maintainer reopened this revision; finding removed"
 const disputedRevision = "a maintainer reopen or an author appeal of this revision stops further action"
 
+schema ConfirmedDeliveryRow {
+  readonly reopen_source: string | null
+  readonly reopen_confirmed_at: string | null
+}
+
+schema AppealDisputeRow {
+  readonly appellant_github_id: string
+  readonly opened_at: string
+  readonly due_at: string
+  readonly resolved_at: string | null
+  readonly resolution: string | null
+}
+
+const canonicalPositiveInt = /^[1-9]\d{0,15}$/u
+const maxTimestampMs = 253_402_300_799_999
+const rfc3339Timestamp = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
+
+function positiveSafeInt(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0
+}
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  probe.setUTCFullYear(year)
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return Number.NaN
+  const parsed = millisOf(raw)
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= maxTimestampMs ? parsed : Number.NaN
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function member(value: unknown, key: string): unknown {
+  return isRecord(value) ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined
+}
+
+function disputeMismatch(label: string, issue: string): RowMismatch {
+  return new RowMismatch({ text: label, issue })
+}
+
+function installationStatusOf(install: Installation): SourceObservation["installation"] {
+  if (!install.known) return "InstallationUnknown"
+  if (install.removed) return "InstallationRemoved"
+  if (install.suspended) return "InstallationSuspended"
+  return "InstallationActive"
+}
+
+function validSourceBounds(target: ReviewTarget, context: ReviewContext): boolean {
+  return target.projectId.trim().length > 0
+    && positiveSafeInt(target.repositoryId)
+    && context.repository.id === target.repositoryId
+    && !context.repository.private
+    && context.repository.full_name.trim().length > 0
+    && context.issue.node_id.length > 0
+    && context.revision.length > 0
+    && context.contentDigest.length > 0
+    && positiveSafeInt(context.issue.user.id)
+    && context.issue.user.type !== "Bot"
+    && (target.itemKind !== "pull_request" || context.pull !== undefined)
+}
+
+function repositoryListedIn(project: ProjectView | undefined, projectId: string | undefined, fullName: string): project is ProjectView {
+  if (project === undefined || projectId === undefined || project.projectId !== projectId) return false
+  const expected = fullName.toLowerCase()
+  return project.repositories.some((repository) => repository.fullName.toLowerCase() === expected)
+}
+
+function boundedDailyCap(raw: number): number {
+  if (!Number.isSafeInteger(raw) || raw < 0 || raw > fileMaxDailyCloseCap) return fileDefaultDailyCloseCap
+  return raw
+}
+
 function settled(result: string): ClosureDecision {
   return { kind: "settled", result }
 }
@@ -75,7 +159,9 @@ function itemCondition(context: ReviewContext): SourceObservation["item"] {
 
 function closedBy(context: ReviewContext, appUserId: string): SourceObservation["closedBy"] {
   if (context.issue.state !== "closed") return "NotClosed"
-  return String(context.issue.closed_by?.id ?? "") === appUserId ? "ClosedBySlopbot" : "ClosedByHuman"
+  const closer = context.issue.closed_by?.id
+  if (closer === undefined || !positiveSafeInt(closer) || !canonicalPositiveInt.test(appUserId)) return "ClosedByHuman"
+  return String(closer) === appUserId ? "ClosedBySlopbot" : "ClosedByHuman"
 }
 
 function citedByBoth(triage: Verdict, confirm: Verdict | undefined, receipts: ReadonlyArray<CountedReceipt>, nowMillis: number) {
@@ -84,31 +170,38 @@ function citedByBoth(triage: Verdict, confirm: Verdict | undefined, receipts: Re
   return citedReceipt(confirm, receipts, nowMillis)?.defect.id === cited.defect.id ? cited : undefined
 }
 
+effect function installationStatus(installationId: number) {
+  if (!positiveSafeInt(installationId)) return "InstallationUnknown" satisfies SourceObservation["installation"]
+  return installationStatusOf(try installationFact(installationId))
+}
+
 effect function sourceOf(session: Session, context: ReviewContext, observed: Observed, exemption: Exemption, same: boolean) {
   const { target } = session
-  const projectId = observed.projectId === target.projectId ? target.projectId : undefined
-  const project = projectId === undefined ? undefined : try (try Registry).project(projectId)
+  const validBounds = validSourceBounds(target, context)
+  const projectId = validBounds && observed.projectId === target.projectId && observed.observation.observedId === target.repositoryId ? target.projectId : undefined
+  const rawProject = projectId === undefined ? undefined : try (try Registry).project(projectId)
+  const project = repositoryListedIn(rawProject, projectId, context.repository.full_name) ? rawProject : undefined
   const consent = project?.closureConsent === true ? "Enabled" : "Absent"
   const closureScope = project?.closureConsent === true && project?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
   const base: SourceObservation = {
     identity: identityFor(target, context),
-    scope: projectId === undefined ? "Unregistered" : scopes[slopbotScope(observed.observation)],
-    source: same ? "SourceCurrent" : "SourceSuperseded",
-    installation: (try activeInstallation(target.installationId)) ? "InstallationActive" : "InstallationRemoved",
+    scope: project === undefined ? "Unregistered" : scopes[slopbotScope(observed.observation)],
+    source: !validBounds ? "SourceUnknown" : same ? "SourceCurrent" : "SourceSuperseded",
+    installation: try installationStatus(target.installationId),
     item: itemCondition(context),
     closedBy: closedBy(context, session.settings.appUserId),
     draft: context.pull?.draft === true,
     coverage: context.coverage,
     assignment: context.issue.assignees.length > 0 ? "Assigned" : "Unassigned",
     authorRole: roles[exemption],
-    projectRevision: project?.revision ?? 0,
+    projectRevision: project !== undefined && positiveSafeInt(project.revision) ? project.revision : 0,
     consent,
     closureScope,
     file: context.policyFile.file,
     fileClosure: context.policyFile.fileClosure,
     fileClosureScope: context.policyFile.fileClosureScope,
     fileOverrides: context.policyFile.fileOverrides,
-    securityAuthorized: projectId !== undefined && scopeAllows(observed, projectId, "security"),
+    securityAuthorized: project !== undefined && projectId !== undefined && scopeAllows(observed, projectId, "security"),
     evidenceMissing: false,
   }
   return { ...base, evidenceMissing: evidenceVerdictOf(target, context, closesAllPullRequests(base)) !== undefined } satisfies SourceObservation
@@ -239,11 +332,68 @@ effect function commented(judged: Judged, action: "label" | "hold", blockedClose
   try assertReviewClaim(session.attempt.claim)
 }
 
+effect function confirmedDeliveryReopens(identity: ReviewIdentity) {
+  if (!positiveSafeInt(identity.repository) || identity.itemNode.length === 0 || identity.revision.length === 0) return []
+  const found = try rows(ConfirmedDeliveryRow, sql`SELECT reopen_source, reopen_confirmed_at FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${identity.itemNode} AND json_extract(reopen_source, '$.revision') = ${identity.revision} ORDER BY rowid`)
+  const reopens: ReopenEvidence[] = []
+  for (const row of found) {
+    if (row.reopen_source === null || row.reopen_confirmed_at === null || Number.isNaN(strictTimestampMillis(row.reopen_confirmed_at))) {
+      throw disputeMismatch("slopbot confirmed reopen delivery", "missing reopen_source or invalid reopen_confirmed_at")
+    }
+    const parsed = try Effect.try({ try: () => JSON.parse(row.reopen_source ?? "") as unknown, catch: () => disputeMismatch("slopbot confirmed reopen delivery", "reopen_source is not JSON") })
+    if (!isRecord(parsed)) throw disputeMismatch("slopbot confirmed reopen delivery", "reopen_source is not an object")
+    const repositoryId = member(parsed, "repositoryId")
+    const itemNodeId = member(parsed, "itemNodeId")
+    const revision = member(parsed, "revision")
+    const senderId = member(parsed, "senderId")
+    const occurredAt = member(parsed, "occurredAt")
+    if (typeof repositoryId !== "number" || !positiveSafeInt(repositoryId)) throw disputeMismatch("slopbot confirmed reopen delivery", "invalid repositoryId")
+    if (repositoryId !== identity.repository) continue
+    if (itemNodeId !== identity.itemNode || revision !== identity.revision) throw disputeMismatch("slopbot confirmed reopen delivery", "mismatched itemNodeId or revision")
+    if (typeof senderId !== "number" || !positiveSafeInt(senderId)) throw disputeMismatch("slopbot confirmed reopen delivery", "invalid senderId")
+    if (typeof occurredAt !== "string") throw disputeMismatch("slopbot confirmed reopen delivery", "missing occurredAt")
+    const at = Math.floor(strictTimestampMillis(occurredAt) / 1000)
+    if (!positiveSafeInt(at)) throw disputeMismatch("slopbot confirmed reopen delivery", "invalid occurredAt timestamp")
+    reopens.push({ itemNode: identity.itemNode, revision: identity.revision, actor: senderId, role: "ReopenByMaintainer", at })
+  }
+  return reopens
+}
+
+effect function recordedAppeal(identity: ReviewIdentity) {
+  if (!positiveSafeInt(identity.repository) || identity.itemNode.length === 0 || identity.revision.length === 0) return undefined
+  const found = try first(AppealDisputeRow, sql`SELECT appellant_github_id, opened_at, due_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND repository_id = ${identity.repository} AND item_node_id = ${identity.itemNode}`)
+  if (found === undefined) return undefined
+  if (!canonicalPositiveInt.test(found.appellant_github_id)) throw disputeMismatch("slopbot appeal", "invalid appellant_github_id")
+  const appellant = Number(found.appellant_github_id)
+  if (!positiveSafeInt(appellant)) throw disputeMismatch("slopbot appeal", "appellant_github_id out of safe integer range")
+  const openedMs = strictTimestampMillis(found.opened_at)
+  const dueMs = strictTimestampMillis(found.due_at)
+  if (!Number.isFinite(openedMs) || !Number.isFinite(dueMs) || dueMs <= openedMs) throw disputeMismatch("slopbot appeal", "invalid appeal timestamps")
+  if ((found.resolved_at === null) !== (found.resolution === null)) throw disputeMismatch("slopbot appeal", "inconsistent appeal resolution state")
+  if (found.resolved_at !== null && (!Number.isFinite(strictTimestampMillis(found.resolved_at)) || (found.resolution !== "upheld" && found.resolution !== "denied"))) {
+    throw disputeMismatch("slopbot appeal", "invalid appeal resolution")
+  }
+  return { appellant, upheld: found.resolution === "upheld" }
+}
+
 effect function disputed(record: ClosureRecord, identity: ReviewIdentity) {
-  for (const reopen of try recordedReopens(identity)) {
+  let authorDisputed = false
+  for (const reopen of try confirmedDeliveryReopens(identity)) {
     if (canObserveReopen(try closureState(record), reopen)) try sendClosure(record, { type: "observeReopen", reopen })
   }
-  return revisionDisputed(try closureState(record))
+  for (const reopen of try recordedReopens(identity)) {
+    if (reopen.role === "ReopenByAuthor" && reopen.actor === identity.author && positiveSafeInt(reopen.actor)) authorDisputed = true
+    if (canObserveReopen(try closureState(record), reopen)) try sendClosure(record, { type: "observeReopen", reopen })
+  }
+  const appeal = try recordedAppeal(identity)
+  if (appeal !== undefined) {
+    if (appeal.appellant === identity.author && positiveSafeInt(appeal.appellant)) authorDisputed = true
+    if (appeal.upheld) authorDisputed = true
+    if (canObserveAuthorAppeal(try closureState(record), appeal.appellant)) try sendClosure(record, { type: "observeAuthorAppeal", appellant: appeal.appellant })
+    const upheld: AppealOutcome = { itemNode: identity.itemNode, revision: identity.revision, verdict: "AppealUpheld" }
+    if (appeal.upheld && canObserveAppealOutcome(try closureState(record), upheld)) try sendClosure(record, { type: "observeAppealOutcome", appealOutcome: upheld })
+  }
+  return revisionDisputed(try closureState(record)) || authorDisputed
 }
 
 effect function securityResult<E, R>(judged: Judged, record: ClosureRecord, hooks: ClosureHooks<E, R>) {
@@ -279,6 +429,7 @@ effect function labeledFirst<E, R>(judged: Judged, record: ClosureRecord, blocke
   try sendClosure(record, { type: "labelFinding" })
   try recordAction({ reviewKey: session.reviewKey, repositoryId: session.target.repositoryId, itemNodeId: session.context.issue.node_id, action: "label", detail: category })
   if (try hooks.reopened(session)) return try finished(judged, "label", reopenedRevision)
+  if (try disputed(record, judged.closure.identity)) return try finished(judged, "label", disputedRevision)
   return undefined
 }
 
@@ -372,12 +523,14 @@ effect function deciding<E, R>(found: Finding, hooks: ClosureHooks<E, R>) {
   if (closure.outcome === "Uncertain") {
     const blockedClose = uncertainReason(judged)
     try commented(judged, "hold", blockedClose)
+    if (try hooks.reopened(session)) return try finished(judged, "comment", reopenedRevision)
+    if (try disputed(record, judged.closure.identity)) return try finished(judged, "comment", disputedRevision)
     return { kind: "hold", hold: { ...judged, blockedClose } } satisfies ClosureDecision
   }
   if (closure.outcome === "CloseCandidate") {
     const stopped = try labeledFirst(judged, record, null, hooks)
     if (stopped !== undefined) return stopped
-    return { kind: "close", request: { ...judged, confirm, penaltyEligible: penaltyEligibleFor(closure.gate, closure.identity), dailyCap: session.context.config.dailyCloseCap } } satisfies ClosureDecision
+    return { kind: "close", request: { ...judged, confirm, penaltyEligible: penaltyEligibleFor(closure.gate, closure.identity), dailyCap: boundedDailyCap(gate.context.config.dailyCloseCap) } } satisfies ClosureDecision
   }
   const cited = citedByBoth(triage.verdict, confirm?.verdict, gate.receipts, try Clock.currentTimeMillis) !== undefined
   return try labeled(judged, record, closure.gate, cited, hooks)
