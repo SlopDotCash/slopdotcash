@@ -11,7 +11,7 @@ export const CaseTerms = Schema.Struct({
   decimals: Schema.Number,
   fundingPolicy: Schema.optional(Schema.String),
   split: Schema.optional(Schema.NullOr(Split)),
-  asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
+  asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.Literals(["native", "stablecoin", "token"])), symbol: Schema.String }))),
 });
 
 const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String });
