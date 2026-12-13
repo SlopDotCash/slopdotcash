@@ -25,7 +25,7 @@ import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
-import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
+import { fileCitations, filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
 
@@ -656,5 +656,12 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("fileCitations hyphenated spec names (run269)", () => {
+  it("reads a citation of a spec file whose name carries a hyphen or underscore", () => {
+    const found = fileCitations("src/x.ts", '// spec/my-spec.md, "Story: X"\n// spec/under_score.md, "Story: Y"');
+    expect(found.map((c) => c.spec)).toEqual(["spec/my-spec.md", "spec/under_score.md"]);
   });
 });

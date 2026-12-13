@@ -1202,7 +1202,7 @@ const citationMatchers = new Map<string, { global: RegExp; test: RegExp }>();
 function citationMatcher(specDir: string) {
   let entry = citationMatchers.get(specDir);
   if (!entry) {
-    const source = `(?<![\\w/.-])(${escapeRegex(specDir)}\\/(?:[A-Za-z0-9]+\\/)*[A-Za-z0-9]+\\.md), "(${QUOTED_HEADING})"`;
+    const source = `(?<![\\w/.-])(${escapeRegex(specDir)}\\/(?:[A-Za-z0-9_-]+\\/)*[A-Za-z0-9_-]+\\.md), "(${QUOTED_HEADING})"`;
     entry = { global: new RegExp(source, "g"), test: new RegExp(source) };
     citationMatchers.set(specDir, entry);
   }
