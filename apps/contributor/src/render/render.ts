@@ -33,7 +33,7 @@ export interface RenderInput {
 export type Rendered =
   | { readonly kind: "rendered"; readonly files: ReadonlyArray<SkillFile> }
   | { readonly kind: "refusedManifest" }
-  | { readonly kind: "refusedTemplate"; readonly problem: "lacksSkill" | "carriesProjectJson" | "notUtf8" }
+  | { readonly kind: "refusedTemplate"; readonly problem: "lacksSkill" | "carriesProjectJson" | "notUtf8" | "duplicatePath" }
   | { readonly kind: "refusedPlaceholder" };
 
 interface Renderable {
@@ -105,6 +105,8 @@ function decoded(bytes: Uint8Array): string | undefined {
 export function renderProjectSkill({ role, templateFiles, manifest, registry }: RenderInput): Rendered {
   const project = renderable(role, manifest, registry);
   if (project === undefined) return { kind: "refusedManifest" };
+  if (new Set(templateFiles.map((file) => file.path)).size !== templateFiles.length)
+    return { kind: "refusedTemplate", problem: "duplicatePath" };
   const skill = templateFiles.find((file) => file.path === "SKILL.md");
   if (skill === undefined) return { kind: "refusedTemplate", problem: "lacksSkill" };
   if (templateFiles.some((file) => file.path === "project.json")) return { kind: "refusedTemplate", problem: "carriesProjectJson" };
