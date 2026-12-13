@@ -15,17 +15,6 @@ const awardOf = (category: string, provisional = false) => ({
   workUnitId: "wu_42",
   provisional,
 });
-const penalty = { category: "spam", debit: 30, reversedAt: null, reversal: null };
-const decision = { sourceId: "1234", effectiveAt: "2026-12-01T00:00:00.000Z", reason: "reviewed", delta: 30 };
-const revisionOf = (overrides: Record<string, unknown>) => ({
-  id: digest,
-  previous: null,
-  recordedAt: "2026-12-02T00:00:00.000Z",
-  sourceDigest: digest,
-  sourceRule: "slop-score-v2",
-  award: awardOf("merged-pull-request"),
-  ...overrides,
-});
 
 it('reads a journal award whose provisional flag fits its category (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(Award)(awardOf("merged-pull-request", true))).toBe(true);
