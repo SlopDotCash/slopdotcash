@@ -28,7 +28,7 @@ function attributionValid(attribution: ProjectDeposits["deposits"][number]["invo
 }
 
 export function fundersValid(read: ProjectDeposits, projectId: string): boolean {
-  return read.projectId === projectId && read.total >= read.deposits.length && read.deposits.every((deposit) => deposit.projectId === projectId && transactionUrl(deposit.network, deposit.transactionId) !== undefined && attributionValid(deposit.invoiceAttribution))
+  return read.projectId === projectId && read.deposits.length === Math.min(read.total, 50) && new Set(read.deposits.map((deposit) => deposit.id)).size === read.deposits.length && read.deposits.every((deposit) => deposit.projectId === projectId && transactionUrl(deposit.network, deposit.transactionId) !== undefined && attributionValid(deposit.invoiceAttribution))
 }
 
 export effect function readFunders(projectId: string) {
