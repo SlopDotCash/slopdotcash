@@ -1,12 +1,11 @@
 // spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending"
-import { ReadableStream } from "node:stream/web"
 import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { Response } from "miniflare"
 import { ScanService, ServiceUnavailable, signedCall } from "../src/scanner/run/service.vibe"
 
 it.effect('a signed call deadline covers reading the response body (spec/security/admission.md, "Each attempt starts from nothing and a service failure leaves the assessment pending")', () => effect {
-  const slowFetch: typeof globalThis.fetch = () => Promise.resolve(new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode("x")) } }) as unknown as BodyInit, { status: 200 }) as unknown as globalThis.Response)
+  const slowFetch: typeof globalThis.fetch = () => Promise.resolve(new Response(Stream.toReadableStream(Stream.concat(Stream.make(new TextEncoder().encode("x")), Stream.map(Stream.tick("25 seconds"), () => new TextEncoder().encode("x")))), { status: 200 }) as unknown as globalThis.Response)
   provide webCrypto, FetchHttpClient.layer, FetchHttpClient.Fetch = slowFetch, ScanService = { origin: "https://slop.invalid", key: Redacted.make("{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"BT2itpo4mQSbSdLV73NW6RMfUeZZxUapXh7fyhBj9xM\",\"d\":\"MjppRLi_NSOPtNv_M68sm8JMJFNdJqcKT6L94MaqxuY\"}") } {
     const outcome = signedCall({ step: "evidence", method: "GET", path: "/slow", timeoutMs: 50, limitBytes: 1024 }) catch effect (error) => error instanceof ServiceUnavailable ? [error._tag, error.step, error.status] : ["other", undefined, undefined]
     try Effect.try(() => assert.deepStrictEqual(outcome, ["ServiceUnavailable", "evidence", 200]))
