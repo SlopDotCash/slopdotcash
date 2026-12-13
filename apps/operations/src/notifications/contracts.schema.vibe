@@ -56,7 +56,7 @@ export const SlopbotFailureNotice = Schema.Struct({
   model: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,95}$/u)),
   kind: Schema.Literals(["budget-exhausted", "request-failed"]),
   occurredAt: ExactInstant,
-  failure: Schema.optionalKey(ProviderFailure),
+  failure: ProviderFailure,
 })
 
 export function stripHeaderControls(value: string): string {
