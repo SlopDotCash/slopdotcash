@@ -17,10 +17,10 @@ const planOf = (fields: Partial<PrizeSolanaStepFacts> = {}): PrizeSolanaStepFact
   ...fields,
 });
 
-it('builds a Solana prize create stating a positive amount (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('builds a Solana prize create stating a positive amount (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("create", planOf(), payer)).toBeDefined();
 });
 
-it('refuses a Solana prize create stating zero (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('refuses a Solana prize create stating zero (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("create", planOf({ statedAmount: "0" }), payer)).toBeUndefined();
 });
