@@ -34,7 +34,9 @@ function invalid(message: string) {
 export function shardRows(journal: Journal) {
   const shards = Array.from({ length: shardCount }, () => [] as { readonly sequence: number; readonly revision: Row }[])
   journal.revisions.forEach((revision, sequence) => {
-    shards[Number.parseInt(revision.award.key.slice(0, 1), 16)]?.push({ sequence, revision })
+    const shard = shards[Number.parseInt(revision.award.key.slice(0, 1), 16)]
+    if (shard === undefined) throw invalid("Points award key does not name a shard")
+    shard.push({ sequence, revision })
   })
   return shards
 }

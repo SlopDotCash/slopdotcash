@@ -1,0 +1,16 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Journal } from "../src/kernels/records/canonical.ts"
+import { shardRows } from "../src/publication/projections.vibe"
+
+const journalOf = (keys: ReadonlyArray<string>) => ({ revisions: keys.map((key) => ({ award: { key } })) }) as unknown as Journal
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A revision whose award key names no shard is refused instead of dropped (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    try Effect.try(() => assert.throws(() => shardRows(journalOf(["z".repeat(64)]))))
+    try Effect.try(() => assert.throws(() => shardRows(journalOf([""]))))
+    const shards = shardRows(journalOf(["a".repeat(64), "0".repeat(64)]))
+    try Effect.try(() => assert.strictEqual(shards.reduce((total, rows) => total + rows.length, 0), 2))
+    try Effect.try(() => assert.strictEqual(shards[10]?.length, 1))
+  })
+})
