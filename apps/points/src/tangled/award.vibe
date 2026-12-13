@@ -8,8 +8,9 @@ import { gunzipped } from compression
 import { boundedBytes } from "@repo/platform/browser"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { TangledLinkEntry } from "@repo/backend/client"
-import { externalSourceId } from "../client/snapshot/external.vibe"
+import { externalSourceId, externalUrlProblem } from "../client/snapshot/external.vibe"
 import type { AwardManifest } from "../evaluations/manifests.vibe"
+import { instantOf } from "../kernels/records/instants.ts"
 import type { TangledCopy } from "./read.vibe"
 
 error CaptureFailed { message: string }
@@ -21,7 +22,22 @@ const captureLimitBytes = 8 * 1024 * 1024
 const saveSeconds = 180
 const replaySeconds = 60
 const capturePath = /^\/web\/(\d{14})\/(https:\/\/.+)$/u
+const tangledTicketUri = /^at:\/\/did:plc:[a-z2-7]{24}\/org\.tangled\.track\.ticket\/([1-9]\d{0,15})$/u
 const maximumReplayHops = 3
+
+function positiveSafeTicket(ticket: number) {
+  return Number.isSafeInteger(ticket) && ticket >= 1
+}
+
+function capturableUrl(url: string) {
+  if (externalUrlProblem(url, "web", "capture url") !== undefined) return false
+  const parsed = URL.parse(url)
+  if (parsed === null) return false
+  if (parsed.hostname.toLowerCase() !== "api.tangled.org") return true
+  if (parsed.pathname !== "/xrpc/org.tangled.track.getTicket" || parsed.searchParams.size !== 1) return false
+  const ticket = tangledTicketUri.exec(parsed.searchParams.get("uri") ?? "")?.[1]
+  return ticket !== undefined && positiveSafeTicket(Number(ticket))
+}
 
 export interface Evidence { readonly archiveUrl: string; readonly contentSha256: string; readonly capturedAt: string }
 
@@ -57,22 +73,26 @@ effect function replayed(stamp: string, source: string) {
 }
 
 function captureTime(stamp: string) {
-  return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)}.000Z`
+  const iso = `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)}.000Z`
+  return instantOf(iso) !== null && Number.isFinite(Date.parse(iso)) ? iso : undefined
 }
 
 export effect function capture(url: string) {
+  if (!capturableUrl(url)) throw new CaptureFailed({ message: `${url} is not a capturable record URL` })
   const saved = try requested(`${wayback}/save/${url}`, saveSeconds)
+  if (saved.status < 200 || saved.status > 399) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
   const location = saved.headers["location"] ?? saved.headers["content-location"] ?? ""
   const target = URL.parse(location, wayback)
-  const match = target === null || target.origin !== wayback ? null : capturePath.exec(target.pathname)
+  const match = target === null || target.origin !== wayback || target.hash !== "" ? null : capturePath.exec(target.pathname)
   const stamp = match?.[1]
-  if (stamp === undefined || `${match?.[2] ?? ""}${target?.search ?? ""}` !== url) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
+  const capturedAt = stamp === undefined ? undefined : captureTime(stamp)
+  if (stamp === undefined || capturedAt === undefined || `${match?.[2] ?? ""}${target?.search ?? ""}` !== url) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
   const replay = try replayed(stamp, url)
   const body = boundedBytes(replay, captureLimitBytes, url) catch effect () => {
     throw new CaptureFailed({ message: `the capture of ${url} could not be read` })
   }
   const bytes = body[0] === 0x1f && body[1] === 0x8b ? try Effect.try({ try: () => gunzipped(body, captureLimitBytes), catch: () => new CaptureFailed({ message: `the capture of ${url} is not readable gzip` }) }) : body
-  return { archiveUrl: `${wayback}/web/${stamp}/${url}`, contentSha256: try sha256Hex(bytes), capturedAt: captureTime(stamp) } satisfies Evidence
+  return { archiveUrl: `${wayback}/web/${stamp}/${url}`, contentSha256: try sha256Hex(bytes), capturedAt } satisfies Evidence
 }
 
 export interface Credited {
@@ -87,8 +107,22 @@ export interface Credited {
   readonly evidence: Evidence
 }
 
+function isLeadSurrogate(code: number) {
+  return code >= 0xd800 && code <= 0xdbff
+}
+
+function isTrailSurrogate(code: number) {
+  return code >= 0xdc00 && code <= 0xdfff
+}
+
 function shortened(text: string, max: number) {
-  return text.length <= max ? text : `${text.slice(0, max - 3)}...`
+  const clean = text.toWellFormed()
+  if (clean.length <= max) return clean
+  const limit = max - 3
+  const cut = limit > 0 && isLeadSurrogate(clean.charCodeAt(limit - 1)) && isTrailSurrogate(clean.charCodeAt(limit))
+    ? limit - 1
+    : limit
+  return `${clean.slice(0, cut)}...`
 }
 
 export effect function awardOf(copy: TangledCopy, credited: Credited, reviewedAt: string) {
@@ -98,7 +132,7 @@ export effect function awardOf(copy: TangledCopy, credited: Credited, reviewedAt
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
-    id: `award_tangled_${copy.projectId}_${credited.ticket}`,
+    id: positiveSafeTicket(credited.ticket) ? `award_tangled_${copy.projectId}_${credited.ticket}` : "",
     projectId: copy.projectId,
     repository: copy.repository,
     actor: { id: credited.link.githubNodeId, login, avatarUrl: `https://avatars.githubusercontent.com/u/${credited.link.githubId}?v=4`, url: `https://github.com/${login}`, kind: "User" },

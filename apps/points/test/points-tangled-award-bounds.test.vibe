@@ -1,0 +1,415 @@
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import type { Handler } from "@repo/platform/testing"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response as WorkerResponse } from "miniflare"
+import { snapshotRegistry } from "../src/evaluations/offline.vibe"
+import { admitManifests } from "../src/evaluations/manifests.vibe"
+import { repositoriesOf } from "../src/journal/build.vibe"
+import { SnapshotProject, repositoryRegistry } from "../src/programs/registry.vibe"
+import { type Credited, type Evidence, awardOf, awardText, capture, recordUrl } from "../src/tangled/award.vibe"
+import { charterCopy, linkedAccounts } from "../src/tangled/read.vibe"
+import { charterProject } from "./support/tangled.ts"
+import { userNodeId } from "./support/u10/actors.ts"
+
+schema StoredProjectRow {
+  readonly id: string
+  readonly status: string
+  readonly revision: number
+  readonly manifest: string
+  readonly manifest_sha256: string
+  readonly updated_at: string
+}
+
+schema StoredTangledLinkRow {
+  readonly github_id: string
+  readonly github_node_id: string
+  readonly github_login: string
+  readonly did: string
+  readonly handle: string
+  readonly linked_at: string
+}
+
+const aliceDid = "did:plc:abcdefghijklmnopqrstuv23"
+const aliceHandle = "alice.tngl.sh"
+const aliceLogin = "alice-dev"
+const aliceGithubId = 4102
+const sampleHead = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2"
+const validOccurredAt = "2024-02-28T18:00:00.000Z"
+const validReviewedAt = "2024-03-01T00:00:00.000Z"
+
+effect function withSeededD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const run = effect {
+    const fixture = charterProject(true)
+    const manifestJson = JSON.stringify(fixture)
+    provide Layer.mergeAll(d1(memory.database), webCrypto) {
+      const digest = try sha256Hex(manifestJson)
+      const database = try D1
+      try database.batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at)
+          VALUES ('charter', 1, ${manifestJson}, ${digest}, 'register charter external evaluations', NULL, NULL, '2024-02-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id)
+          VALUES ('charter', 'active', 1, ${manifestJson}, ${digest}, '2024-02-01T00:00:00.000Z', '2024-02-01T00:00:00.000Z', NULL)`,
+        sql`INSERT INTO tangled_links (github_id, github_node_id, github_login, did, handle, linked_at)
+          VALUES (${String(aliceGithubId)}, ${userNodeId(aliceGithubId)}, ${aliceLogin}, ${aliceDid}, ${aliceHandle}, '2024-02-10T00:00:00.000Z')`,
+      ])
+    }
+    provide webCrypto {
+      return try use(memory.database)
+    }
+  }
+  return try Effect.ensuring(run, Effect.sync(() => { memory.close() }))
+}
+
+effect function charterRepositories() {
+  const decoded = try Schema.decodeUnknownEffect(SnapshotProject)(charterProject(true))
+  return repositoriesOf(try repositoryRegistry([decoded]), {})
+}
+
+effect function d1LinksJson(db: D1Database) {
+  provide d1(db) {
+    const stored = try rows(
+      StoredTangledLinkRow,
+      sql`SELECT github_id, github_node_id, github_login, did, handle, linked_at FROM tangled_links ORDER BY github_id`,
+    )
+    return JSON.stringify({
+      links: stored.map((row) => ({
+        did: row.did,
+        githubId: row.github_id,
+        githubNodeId: row.github_node_id,
+        githubLogin: row.github_login,
+        linkedAt: row.linked_at,
+      })),
+    })
+  }
+}
+
+function httpLayer(handler: Handler) {
+  return Layer.provideMerge(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handler)))
+}
+
+function unwrapOutcome<A>(value: A) {
+  return value
+}
+
+effect function captureStatus(url: string) {
+  const result = (effect {
+    const evidence = try capture(url)
+    return unwrapOutcome({ ok: true as const, evidence })
+  }) catch (error) => ({ ok: false as const, tag: error._tag })
+  return result
+}
+
+effect function admitAwardStatus(db: D1Database, path: string, text: string) {
+  const repositories = try charterRepositories()
+  const stored = try (effect {
+    provide d1(db) {
+      return try rows(
+        StoredProjectRow,
+        sql`SELECT id, status, revision, manifest, manifest_sha256, updated_at FROM projects ORDER BY id`,
+      )
+    }
+  })
+  const registry = snapshotRegistry(
+    stored.map((row) => ({
+      projectId: row.id,
+      active: row.status === "active",
+      revision: row.revision,
+      manifest: row.manifest,
+      manifestSha256: row.manifest_sha256,
+      updatedAt: row.updated_at,
+    })),
+  )
+  provide Layer.mergeAll(registry, webCrypto) {
+    const outcome = Effect.as(admitManifests([{ path, text }], repositories), "admitted" as const) catch (error) =>
+      error._tag === "EvaluationRefused" ? `${error._tag}:${error.reason}` : error._tag
+    return outcome
+  }
+}
+
+it.effect(
+  `capture rejects invalid 14-digit Wayback calendar and clock timestamps before issuing replay requests while admitting valid leap-day captures against D1 project and link records (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")`,
+  () => effect {
+    try withSeededD1((db) => effect {
+      const targetUrl = recordUrl(charterCopy, 1)
+      const replayRequests: string[] = []
+      const stamps = ["20261345999999", "20250229120000", "20260431000000", "20261212240000", "20240229235959"]
+      let saveIndex = 0
+    const linksJson = try d1LinksJson(db)
+
+      const net = httpLayer((request) => {
+        const parsed = new URL(request.url)
+        if (parsed.href === "https://slop.cash/api/v1/tangled-links") {
+          return Promise.resolve(new WorkerResponse(linksJson, { status: 200, headers: { "content-type": "application/json" } }))
+        }
+        if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/save/")) {
+          const stamp = stamps[saveIndex] ?? "20240229235959"
+          saveIndex += 1
+          return Promise.resolve(new WorkerResponse(null, { status: 302, headers: { location: `/web/${stamp}/${targetUrl}` } }))
+        }
+        if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/web/")) {
+          replayRequests.push(parsed.pathname)
+          return Promise.resolve(new WorkerResponse(`{"ticket":1}`, { status: 200 }))
+        }
+        return Promise.resolve(new WorkerResponse("unexpected", { status: 404 }))
+      })
+
+      provide Layer.mergeAll(net, webCrypto) {
+        const month13 = try captureStatus(targetUrl)
+        const nonLeapFeb29 = try captureStatus(targetUrl)
+        const april31 = try captureStatus(targetUrl)
+        const hour24 = try captureStatus(targetUrl)
+        const replaysBeforeValid = replayRequests.length
+
+        const leapDay = try captureStatus(targetUrl)
+        const replaysAfterValid = replayRequests.length
+        const links = try linkedAccounts()
+        const aliceLink = links.get(aliceDid)
+        if (aliceLink === undefined || !leapDay.ok) {
+          return try Effect.try(() => assert.fail("expected valid leap-day capture and D1-backed Tangled link"))
+        }
+
+        const manifest = try awardOf(
+          charterCopy,
+          {
+            ticket: 1,
+            title: "Verify leap-day Wayback capture admission",
+            branch: "main",
+            author: aliceDid,
+            handle: aliceHandle,
+            head: sampleHead,
+            link: aliceLink,
+            occurredAt: validOccurredAt,
+            evidence: leapDay.evidence,
+          },
+          validReviewedAt,
+        )
+        const admission = try admitAwardStatus(db, "evaluations/charter/award-tangled-1.json", awardText(manifest))
+
+        try Effect.try(() => {
+          assert.deepStrictEqual(month13, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(nonLeapFeb29, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(april31, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(hour24, { ok: false, tag: "CaptureFailed" })
+          assert.strictEqual(replaysBeforeValid, 0)
+          assert.strictEqual(replaysAfterValid, 1)
+          assert.strictEqual(leapDay.evidence.capturedAt, "2024-02-29T23:59:59.000Z")
+          assert.strictEqual(admission, "admitted")
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `capture rejects 4xx and 5xx Wayback save responses even when Content-Location or Location headers are present and rejects fragment-bearing redirect locations (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")`,
+  () => effect {
+    const targetUrl = recordUrl(charterCopy, 2)
+    const stamp = "20261212000000"
+    let saveCall = 0
+    let replayCalls = 0
+
+    const net = httpLayer((request) => {
+      const parsed = new URL(request.url)
+      if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/save/")) {
+        saveCall += 1
+        if (saveCall === 1) {
+          return Promise.resolve(new WorkerResponse("gateway error", { status: 502, headers: { "content-location": `/web/${stamp}/${targetUrl}` } }))
+        }
+        if (saveCall === 2) {
+          return Promise.resolve(new WorkerResponse("rate limited", { status: 429, headers: { location: `/web/${stamp}/${targetUrl}` } }))
+        }
+        if (saveCall === 3) {
+          return Promise.resolve(new WorkerResponse(null, { status: 302, headers: { location: `/web/${stamp}/${targetUrl}#unexpected` } }))
+        }
+        return Promise.resolve(new WorkerResponse("saved", { status: 200, headers: { "content-location": `/web/${stamp}/${targetUrl}` } }))
+      }
+      if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/web/")) {
+        replayCalls += 1
+        return Promise.resolve(new WorkerResponse(`{"ticket":2}`, { status: 200 }))
+      }
+      return Promise.resolve(new WorkerResponse("unexpected", { status: 404 }))
+    })
+
+    provide Layer.mergeAll(net, webCrypto) {
+      const bad502 = try captureStatus(targetUrl)
+      const bad429 = try captureStatus(targetUrl)
+      const withFragment = try captureStatus(targetUrl)
+      const replaysBeforeOk = replayCalls
+      const ok200 = try captureStatus(targetUrl)
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(bad502, { ok: false, tag: "CaptureFailed" })
+        assert.deepStrictEqual(bad429, { ok: false, tag: "CaptureFailed" })
+        assert.deepStrictEqual(withFragment, { ok: false, tag: "CaptureFailed" })
+        assert.strictEqual(replaysBeforeOk, 0)
+        assert.strictEqual(ok200.ok, true)
+        assert.strictEqual(replayCalls, 1)
+      })
+    }
+  },
+)
+
+it.effect(
+  `capture and awardOf reject non-positive, fractional, non-finite, and unsafe-integer ticket numbers and malformed capture URLs before outbound saves or D1 manifest admission (spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`,
+  () => effect {
+    try withSeededD1((db) => effect {
+      let saveCalls = 0
+      const linksJson = try d1LinksJson(db)
+
+      const net = httpLayer((request) => {
+        const parsed = new URL(request.url)
+        if (parsed.href === "https://slop.cash/api/v1/tangled-links") {
+          return Promise.resolve(new WorkerResponse(linksJson, { status: 200, headers: { "content-type": "application/json" } }))
+        }
+        if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/save/")) {
+          saveCalls += 1
+          const savedTarget = `${parsed.pathname.slice("/save/".length)}${parsed.search}`
+          return Promise.resolve(new WorkerResponse(null, { status: 302, headers: { location: `/web/20240229120000/${savedTarget}` } }))
+        }
+        if (parsed.origin === "https://web.archive.org" && parsed.pathname.startsWith("/web/")) {
+          return Promise.resolve(new WorkerResponse(`{"ticket":42}`, { status: 200 }))
+        }
+        return Promise.resolve(new WorkerResponse("unexpected", { status: 404 }))
+      })
+
+      provide Layer.mergeAll(net, webCrypto) {
+        const zeroCapture = try captureStatus(recordUrl(charterCopy, 0))
+        const negativeCapture = try captureStatus(recordUrl(charterCopy, -7))
+        const fractionalCapture = try captureStatus(recordUrl(charterCopy, 1.5))
+        const unsafeCapture = try captureStatus(recordUrl(charterCopy, 9_007_199_254_740_992))
+        const plainHttpCapture = try captureStatus("http://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=test")
+        const fragmentCapture = try captureStatus(`${recordUrl(charterCopy, 42)}#section`)
+        const savesBeforeValid = saveCalls
+
+        const validCapture = try captureStatus(recordUrl(charterCopy, 42))
+        const links = try linkedAccounts()
+        const aliceLink = links.get(aliceDid)
+        if (aliceLink === undefined || !validCapture.ok) {
+          return try Effect.try(() => assert.fail("expected valid ticket 42 capture and D1-backed Tangled link"))
+        }
+
+        const bodyDigest = try sha256Hex(utf8(`{"ticket":42}`))
+        const admissions: string[] = []
+        for (const ticket of [0, -1, 9_007_199_254_740_992, 42]) {
+          const url = recordUrl(charterCopy, ticket)
+          const syntheticEvidence: Evidence = {
+            archiveUrl: `https://web.archive.org/web/20240229120000/${url}`,
+            contentSha256: bodyDigest,
+            capturedAt: "2024-02-29T12:00:00.000Z",
+          }
+          const manifest = try awardOf(
+            charterCopy,
+            {
+              ticket,
+              title: "Validate ticket safe-integer bounds",
+              branch: "main",
+              author: aliceDid,
+              handle: aliceHandle,
+              head: sampleHead,
+              link: aliceLink,
+              occurredAt: validOccurredAt,
+              evidence: ticket === 42 ? validCapture.evidence : syntheticEvidence,
+            },
+            validReviewedAt,
+          )
+          admissions.push(try admitAwardStatus(db, `evaluations/charter/award-tangled-${ticket}.json`, awardText(manifest)))
+        }
+
+        try Effect.try(() => {
+          assert.deepStrictEqual(zeroCapture, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(negativeCapture, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(fractionalCapture, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(unsafeCapture, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(plainHttpCapture, { ok: false, tag: "CaptureFailed" })
+          assert.deepStrictEqual(fragmentCapture, { ok: false, tag: "CaptureFailed" })
+          assert.strictEqual(savesBeforeValid, 0)
+          assert.strictEqual(saveCalls, 1)
+          assert.deepStrictEqual(admissions, [
+            "EvaluationRefused:evaluator award.id is invalid",
+            "EvaluationRefused:evaluator award.id is invalid",
+            "EvaluationRefused:evaluator award.id is invalid",
+            "admitted",
+          ])
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `awardOf preserves UTF-16 surrogate-pair boundaries and well-formed Unicode when truncating source.title and reason and admits the resulting manifests on D1 (spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`,
+  () => effect {
+    try withSeededD1((db) => effect {
+      const linksJson = try d1LinksJson(db)
+      const net = httpLayer(() => Promise.resolve(new WorkerResponse(linksJson, { status: 200, headers: { "content-type": "application/json" } })))
+
+      provide Layer.mergeAll(net, webCrypto) {
+        const links = try linkedAccounts()
+        const aliceLink = links.get(aliceDid)
+        if (aliceLink === undefined) {
+          return try Effect.try(() => assert.fail("expected D1-backed Tangled link"))
+        }
+
+        const ticket = 7
+        const url = recordUrl(charterCopy, ticket)
+        const evidence: Evidence = {
+          archiveUrl: `https://web.archive.org/web/20240229120000/${url}`,
+          contentSha256: try sha256Hex(utf8(`{"ticket":7}`)),
+          capturedAt: "2024-02-29T12:00:00.000Z",
+        }
+
+        const titlePrefixLength = `Pull request #${ticket} on ${charterCopy.name}'s Tangled copy: `.length
+        const boundaryTitle = `${"a".repeat(509 - titlePrefixLength - 1)}🚀${"z".repeat(40)}`
+
+        const reasonBasePrefix = `Pull request #${ticket} on ${charterCopy.name}'s Tangled copy (https://tangled.org/dpiers1.tngl.sh/charter/pulls/${ticket}), opened by the Tangled account ${aliceHandle} (${aliceDid}), which is linked to @${aliceLogin}; its head commit ${sampleHead} is in `
+        const boundaryBranch = `${"b".repeat(997 - reasonBasePrefix.length - 1)}🧩${"y".repeat(40)}`
+
+        const baseCredited: Credited = {
+          ticket,
+          title: boundaryTitle,
+          branch: boundaryBranch,
+          author: aliceDid,
+          handle: aliceHandle,
+          head: sampleHead,
+          link: aliceLink,
+          occurredAt: validOccurredAt,
+          evidence,
+        }
+
+        const truncatedManifest = try awardOf(charterCopy, baseCredited, validReviewedAt)
+        const truncatedJson = awardText(truncatedManifest)
+        const truncatedAdmission = try admitAwardStatus(db, "evaluations/charter/award-tangled-7.json", truncatedJson)
+
+        const loneSurrogateManifest = try awardOf(
+          charterCopy,
+          { ...baseCredited, ticket: 8, title: "fix \uD83D parser edge", branch: "main", evidence: { ...evidence, archiveUrl: `https://web.archive.org/web/20240229120000/${recordUrl(charterCopy, 8)}` } },
+          validReviewedAt,
+        )
+        const loneSurrogateJson = awardText(loneSurrogateManifest)
+        const loneSurrogateAdmission = try admitAwardStatus(db, "evaluations/charter/award-tangled-8.json", loneSurrogateJson)
+
+        try Effect.try(() => {
+          assert.strictEqual(truncatedManifest.source.title.isWellFormed(), true)
+          assert.strictEqual(truncatedManifest.source.title.length, 511)
+          assert.strictEqual(truncatedManifest.source.title.endsWith("..."), true)
+          assert.strictEqual(truncatedManifest.reason.isWellFormed(), true)
+          assert.strictEqual(truncatedManifest.reason.length, 999)
+          assert.strictEqual(truncatedManifest.reason.endsWith("..."), true)
+          assert.strictEqual(/\\ud[89ab][0-9a-f]{2}|\\ud[c-f][0-9a-f]{2}/iu.test(truncatedJson), false)
+          assert.strictEqual(truncatedAdmission, "admitted")
+
+          assert.strictEqual(loneSurrogateManifest.source.title.isWellFormed(), true)
+          assert.strictEqual(/\\ud[89ab][0-9a-f]{2}|\\ud[c-f][0-9a-f]{2}/iu.test(loneSurrogateJson), false)
+          assert.strictEqual(loneSurrogateAdmission, "admitted")
+        })
+      }
+    })
+  },
+)
