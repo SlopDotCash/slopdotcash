@@ -154,14 +154,14 @@ async function evaluate(input: string, main: string, out: string) {
   return 0;
 }
 
-function expandOutItf(template: string, index: number, autoAppend: boolean): string {
+export function expandOutItf(template: string, index: number, autoAppend: boolean): string {
   if (template.includes("{seq}")) return template.replaceAll("{seq}", String(index));
-  if (autoAppend) {
-    const parts = template.split(".");
-    parts[0] += `${index}`;
-    return parts.join(".");
-  }
-  return template;
+  if (!autoAppend) return template;
+  const slash = template.lastIndexOf("/");
+  const dir = template.slice(0, slash + 1);
+  const base = template.slice(slash + 1);
+  const dot = base.indexOf(".");
+  return dot === -1 ? `${dir}${base}${index}` : `${dir}${base.slice(0, dot)}${index}${base.slice(dot)}`;
 }
 
 function bigIntText(value: unknown): string | undefined {
