@@ -346,7 +346,9 @@ export function gifMedia(bytes: Uint8Array, complete: boolean): Media {
   const canvasWidth = le16(bytes, 6);
   const canvasHeight = le16(bytes, 8);
   if (!useful(canvasWidth, canvasHeight)) return none();
-  let offset = 13 + colorTableBytes(byteAt(bytes, 10));
+  const packedFields = byteAt(bytes, 10);
+  if (packedFields >= 128 && byteAt(bytes, 11) * 3 >= colorTableBytes(packedFields)) return none();
+  let offset = 13 + colorTableBytes(packedFields);
   let hasPayload = false;
   while (offset < bytes.length) {
     //@ invariant 0 <= offset
