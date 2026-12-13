@@ -1,0 +1,399 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import { assert, layer } from "@effect/vitest"
+import { ToolFailed } from "../src/release/wrangler/cloudflare.vibe"
+import {
+  type ExpectedBindings,
+  activeTag,
+  checkedVersion,
+  pagesSecretNames,
+  releaseMessage,
+  secretNames,
+  tableNames,
+  uploadedVersionId,
+} from "../src/release/wrangler/outputs.vibe"
+
+const validVersionId = "11111111-2222-4333-8444-555555555555"
+const otherVersionId = "66666666-7777-4888-9999-aaaaaaaaaaaa"
+const validSha = "1f0c6a2b3d4e5f60718293a4b5c6d7e8f9012345"
+
+const emptyExpected: ExpectedBindings = {
+  vars: {},
+  secrets: [],
+  services: [],
+  databases: [],
+  emails: [],
+}
+
+function versionJson(
+  bindings: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  id: string = validVersionId,
+  tag: string = validSha,
+) {
+  return JSON.stringify({
+    id,
+    annotations: { "workers/tag": tag },
+    resources: { bindings },
+  })
+}
+
+effect function settled<A>(program: A!ToolFailed) {
+  const ended = try exit(program)
+  if (Exit.isSuccess(ended)) return { ok: true as const, value: ended.value }
+  const cause = Cause.squash(ended.cause)
+  return {
+    ok: false as const,
+    message: cause instanceof ToolFailed ? cause.message : String(cause),
+  }
+}
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(
+    `checkedVersion rejects missing plain_text/service/d1 values, equals-sign delimiter collisions, and cross-type duplicate binding names while admitting extra reviewed resource bindings (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`,
+    () => effect {
+      const missingPlainText = try settled(
+        checkedVersion(
+          versionJson([{ name: "EMPTY_VAR", type: "plain_text" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, vars: { EMPTY_VAR: "" } },
+          "notify version",
+        ),
+      )
+      const explicitEmptyPlainText = try settled(
+        checkedVersion(
+          versionJson([{ name: "EMPTY_VAR", type: "plain_text", text: "" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, vars: { EMPTY_VAR: "" } },
+          "notify version",
+        ),
+      )
+      const serviceDelimiterCollision = try settled(
+        checkedVersion(
+          versionJson([{ name: "API=V2", type: "service", service: "target" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, services: [{ binding: "API", service: "V2=target" }] },
+          "notify version",
+        ),
+      )
+      const missingServiceTarget = try settled(
+        checkedVersion(
+          versionJson([{ name: "API", type: "service" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, services: [{ binding: "API", service: "" }] },
+          "notify version",
+        ),
+      )
+      const d1DelimiterCollision = try settled(
+        checkedVersion(
+          versionJson([{ name: "DB=1", type: "d1", id: "2" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, databases: [{ binding: "DB", database_id: "1=2" }] },
+          "notify version",
+        ),
+      )
+      const missingD1Id = try settled(
+        checkedVersion(
+          versionJson([{ name: "DB", type: "d1" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, databases: [{ binding: "DB", database_id: "" }] },
+          "notify version",
+        ),
+      )
+      const crossTypeDuplicateName = try settled(
+        checkedVersion(
+          versionJson([
+            { name: "SHARED", type: "plain_text", text: "1" },
+            { name: "SHARED", type: "r2_bucket" },
+          ]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, vars: { SHARED: "1" } },
+          "notify version",
+        ),
+      )
+      const distinctExtraResourceBinding = try settled(
+        checkedVersion(
+          versionJson([
+            { name: "SHARED", type: "plain_text", text: "1" },
+            { name: "SLOPBOT_READS", type: "r2_bucket" },
+            { name: "SLOPBOT_QUEUE", type: "queue" },
+          ]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, vars: { SHARED: "1" } },
+          "slopbot version",
+        ),
+      )
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(missingPlainText, {
+          ok: false,
+          message: "the uploaded variables differ from the generated configuration",
+        })
+        assert.strictEqual(explicitEmptyPlainText.ok, true)
+        assert.deepStrictEqual(serviceDelimiterCollision, {
+          ok: false,
+          message: "the uploaded service bindings differ from the generated configuration",
+        })
+        assert.deepStrictEqual(missingServiceTarget, {
+          ok: false,
+          message: "the uploaded service bindings differ from the generated configuration",
+        })
+        assert.deepStrictEqual(d1DelimiterCollision, {
+          ok: false,
+          message: "the uploaded D1 bindings differ from the generated configuration",
+        })
+        assert.deepStrictEqual(missingD1Id, {
+          ok: false,
+          message: "the uploaded D1 bindings differ from the generated configuration",
+        })
+        assert.strictEqual(crossTypeDuplicateName.ok, false)
+        assert.strictEqual(distinctExtraResourceBinding.ok, true)
+      })
+    },
+  )
+
+  it.effect(
+    `checkedVersion distinguishes omitted email destination_address from blank strings, rejects duplicate allowed destinations, and enforces UUID versionId and 40-hex source SHA bounds (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`,
+    () => effect {
+      const blankDestinationVsOmitted = try settled(
+        checkedVersion(
+          versionJson([{ name: "ADMIN_EMAIL", type: "send_email", destination_address: "" }]),
+          validVersionId,
+          validSha,
+          { ...emptyExpected, emails: [{ name: "ADMIN_EMAIL" }] },
+          "notify version",
+        ),
+      )
+      const duplicateAllowedAddresses = try settled(
+        checkedVersion(
+          versionJson([
+            {
+              name: "ADMIN_EMAIL",
+              type: "send_email",
+              allowed_destination_addresses: ["ops@slop.cash", "ops@slop.cash"],
+            },
+          ]),
+          validVersionId,
+          validSha,
+          {
+            ...emptyExpected,
+            emails: [
+              {
+                name: "ADMIN_EMAIL",
+                allowed_destination_addresses: ["ops@slop.cash", "ops@slop.cash"],
+              },
+            ],
+          },
+          "notify version",
+        ),
+      )
+      const blankSha = try settled(
+        checkedVersion(versionJson([], validVersionId, ""), validVersionId, "", emptyExpected, "notify version"),
+      )
+      const nonUuidVersion = try settled(
+        checkedVersion(versionJson([], "not-a-uuid", validSha), "not-a-uuid", validSha, emptyExpected, "notify version"),
+      )
+      const cleanFullVersion = try settled(
+        checkedVersion(
+          versionJson([
+            { name: "SLOP_ENVIRONMENT", type: "plain_text", text: "production" },
+            { name: "ADMIN_EMAILS", type: "secret_text" },
+            { name: "SLOPBOT", type: "service", service: "slop-slopbot" },
+            { name: "SLOP_DB", type: "d1", id: "1b453124-2709-45af-8389-151a8105c461" },
+            { name: "ADMIN_EMAIL", type: "send_email" },
+          ]),
+          validVersionId,
+          validSha,
+          {
+            vars: { SLOP_ENVIRONMENT: "production" },
+            secrets: ["ADMIN_EMAILS"],
+            services: [{ binding: "SLOPBOT", service: "slop-slopbot" }],
+            databases: [{ binding: "SLOP_DB", database_id: "1b453124-2709-45af-8389-151a8105c461" }],
+            emails: [{ name: "ADMIN_EMAIL" }],
+          },
+          "notify version",
+        ),
+      )
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(blankDestinationVsOmitted, {
+          ok: false,
+          message: "the uploaded email bindings differ from the generated configuration",
+        })
+        assert.deepStrictEqual(duplicateAllowedAddresses, {
+          ok: false,
+          message: "the uploaded email bindings differ from the generated configuration",
+        })
+        assert.deepStrictEqual(blankSha, {
+          ok: false,
+          message: "the uploaded version is not bound to the tested source and captured version id",
+        })
+        assert.deepStrictEqual(nonUuidVersion, {
+          ok: false,
+          message: "the uploaded version is not bound to the tested source and captured version id",
+        })
+        assert.strictEqual(cleanFullVersion.ok, true)
+      })
+    },
+  )
+
+  it.effect(
+    `activeTag rejects non-UUID active version IDs, duplicate version rows in versionsText, and empty or non-40-hex workers/tag annotations while returning verified 40-hex tags (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`,
+    () => effect {
+      const nonUuidUnpinned = try settled(
+        activeTag(
+          JSON.stringify({ versions: [{ version_id: "latest", percentage: 100 }] }),
+          JSON.stringify([
+            {
+              id: "latest",
+              annotations: { "workers/tag": validSha, "workers/message": releaseMessage(validSha) },
+            },
+          ]),
+          undefined,
+          "backup read-back",
+        ),
+      )
+      const duplicateVersionEntries = try settled(
+        activeTag(
+          JSON.stringify({ versions: [{ version_id: validVersionId, percentage: 100 }] }),
+          JSON.stringify([
+            {
+              id: validVersionId,
+              annotations: { "workers/tag": validSha, "workers/message": releaseMessage(validSha) },
+            },
+            {
+              id: validVersionId,
+              annotations: { "workers/tag": "a".repeat(40), "workers/message": releaseMessage("a".repeat(40)) },
+            },
+          ]),
+          validVersionId,
+          "notify read-back",
+        ),
+      )
+      const emptyTag = try settled(
+        activeTag(
+          JSON.stringify({ versions: [{ version_id: validVersionId, percentage: 100 }] }),
+          JSON.stringify([
+            {
+              id: validVersionId,
+              annotations: { "workers/tag": "", "workers/message": releaseMessage("") },
+            },
+          ]),
+          validVersionId,
+          "notify read-back",
+        ),
+      )
+      const nonShaTag = try settled(
+        activeTag(
+          JSON.stringify({ versions: [{ version_id: validVersionId, percentage: 100 }] }),
+          JSON.stringify([
+            {
+              id: validVersionId,
+              annotations: { "workers/tag": "v1.0.0", "workers/message": releaseMessage("v1.0.0") },
+            },
+          ]),
+          validVersionId,
+          "notify read-back",
+        ),
+      )
+      const validReadBack = try settled(
+        activeTag(
+          JSON.stringify({ versions: [{ version_id: validVersionId, percentage: 100 }] }),
+          JSON.stringify([
+            {
+              id: otherVersionId,
+              annotations: { "workers/tag": "a".repeat(40), "workers/message": releaseMessage("a".repeat(40)) },
+            },
+            {
+              id: validVersionId,
+              annotations: { "workers/tag": validSha, "workers/message": releaseMessage(validSha) },
+            },
+          ]),
+          validVersionId,
+          "notify read-back",
+        ),
+      )
+
+      try Effect.try(() => {
+        assert.strictEqual(nonUuidUnpinned.ok, false)
+        assert.strictEqual(duplicateVersionEntries.ok, false)
+        assert.deepStrictEqual(emptyTag, {
+          ok: false,
+          message: "the version serving all traffic carries no source tag",
+        })
+        assert.deepStrictEqual(nonShaTag, {
+          ok: false,
+          message: "the version serving all traffic carries no source tag",
+        })
+        assert.deepStrictEqual(validReadBack, { ok: true, value: validSha })
+      })
+    },
+  )
+
+  it.effect(
+    `uploadedVersionId and pagesSecretNames match single lines only, and secretNames and tableNames reject blank, padded, or duplicate inventory entries (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")`,
+    () => effect {
+      const multilineUpload = try settled(
+        uploadedVersionId(`Worker Version ID:\n${validVersionId}\n`, "notify upload"),
+      )
+      const secondUppercaseVersionLine = try settled(
+        uploadedVersionId(
+          `Worker Version ID: ${validVersionId}\nCurrent Version ID: AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE\n`,
+          "notify upload",
+        ),
+      )
+      const singleValidUpload = try settled(
+        uploadedVersionId(`Uploading...\nWorker Version ID: ${validVersionId}\n`, "notify upload"),
+      )
+
+      const parsedPagesSecrets = pagesSecretNames(
+        `-\nCROSS_LINE_SECRET:\nValue Encrypted\n  - TRACE_AUTH_SECRET: Value Encrypted\n  - OPERATOR_GITHUB_IDS: Value Encrypted\r\n`,
+      )
+
+      const duplicateSecrets = try settled(
+        secretNames(JSON.stringify([{ name: "A" }, { name: "A" }]), "fee secrets"),
+      )
+      const paddedSecret = try settled(
+        secretNames(JSON.stringify([{ name: " A " }]), "fee secrets"),
+      )
+      const cleanSecrets = try settled(
+        secretNames(JSON.stringify([{ name: "A" }, { name: "B" }]), "fee secrets"),
+      )
+
+      const duplicateTables = try settled(
+        tableNames(JSON.stringify([{ success: true, results: [{ name: "t1" }, { name: "t1" }] }]), "tables"),
+      )
+      const blankTable = try settled(
+        tableNames(JSON.stringify([{ success: true, results: [{ name: "   " }] }]), "tables"),
+      )
+      const cleanTables = try settled(
+        tableNames(JSON.stringify([{ success: true, results: [{ name: "t1" }, { name: "t2" }] }]), "tables"),
+      )
+
+      try Effect.try(() => {
+        assert.deepStrictEqual(multilineUpload, {
+          ok: false,
+          message: "the upload did not report exactly one Worker version",
+        })
+        assert.deepStrictEqual(secondUppercaseVersionLine, {
+          ok: false,
+          message: "the upload did not report exactly one Worker version",
+        })
+        assert.deepStrictEqual(singleValidUpload, { ok: true, value: validVersionId })
+        assert.deepStrictEqual(parsedPagesSecrets, ["TRACE_AUTH_SECRET", "OPERATOR_GITHUB_IDS"])
+        assert.strictEqual(duplicateSecrets.ok, false)
+        assert.strictEqual(paddedSecret.ok, false)
+        assert.deepStrictEqual(cleanSecrets, { ok: true, value: ["A", "B"] })
+        assert.strictEqual(duplicateTables.ok, false)
+        assert.strictEqual(blankTable.ok, false)
+        assert.deepStrictEqual(cleanTables, { ok: true, value: ["t1", "t2"] })
+      })
+    },
+  )
+})

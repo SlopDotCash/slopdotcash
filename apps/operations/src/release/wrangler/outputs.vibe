@@ -49,8 +49,18 @@ export interface ExpectedBindings {
   readonly emails: ReadonlyArray<EmailBinding>
 }
 
+const sourcePattern = /^[0-9a-f]{40}$/u
 const versionPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
-const uploadedVersion = /^(?:Worker Version ID|Current Version ID):\s*([0-9a-f-]+)\s*$/gmu
+const uploadedVersion = /^[ \t]*(?:Worker Version ID|Current Version ID):[ \t]*([^\r\n]*?)[ \t]*\r?$/gmu
+const pagesSecretLine = /^[ \t]*-[ \t]+([A-Z][A-Z0-9_]*):[ \t]+Value Encrypted[ \t]*\r?$/gmu
+
+function cleanToken(value: string | undefined): value is string {
+  return value !== undefined && value.trim() !== "" && value === value.trim()
+}
+
+function uniqueTokens(values: ReadonlyArray<string>) {
+  return values.every((value) => cleanToken(value)) && new Set(values).size === values.length
+}
 
 effect function parsed<S extends Schema.Top>(schema: S, text: string, step: string, label: string) {
   const failed = () => new ToolFailed({ tool: "wrangler", step, message: `${label} is not the expected JSON` })
@@ -64,7 +74,9 @@ effect function parsed<S extends Schema.Top>(schema: S, text: string, step: stri
 
 export effect function secretNames(text: string, step: string) {
   const entries = try parsed(Schema.Array(SecretEntry), text, step, "the secret inventory")
-  return entries.map((entry) => entry.name)
+  const names = entries.map((entry) => entry.name)
+  if (!uniqueTokens(names)) throw new ToolFailed({ tool: "wrangler", step, message: "the secret inventory contains invalid or duplicate secret names" })
+  return names
 }
 
 export effect function uploadedVersionId(text: string, step: string) {
@@ -82,23 +94,34 @@ function sameList(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
   return JSON.stringify([...left].sort()) === JSON.stringify([...right].sort())
 }
 
+function validEmailBinding(binding: EmailBinding) {
+  return cleanToken(binding.name)
+    && (binding.destination_address === undefined || cleanToken(binding.destination_address))
+    && (binding.allowed_destination_addresses === undefined || uniqueTokens(binding.allowed_destination_addresses))
+}
+
 function emailKey(binding: EmailBinding) {
-  return JSON.stringify([binding.name, binding.destination_address ?? "", [...binding.allowed_destination_addresses ?? []].sort()])
+  return JSON.stringify([binding.name, binding.destination_address ?? null, [...binding.allowed_destination_addresses ?? []].sort()])
 }
 
 export effect function checkedVersion(text: string, versionId: string, sha: string, expected: ExpectedBindings, step: string) {
   const failed = (message: string) => new ToolFailed({ tool: "wrangler", step, message })
   const view = try parsed(VersionView, text, step, "the uploaded version")
-  if (view.id !== versionId || view.annotations?.["workers/tag"] !== sha) throw failed("the uploaded version is not bound to the tested source and captured version id")
+  if (!versionPattern.test(versionId) || !sourcePattern.test(sha) || view.id !== versionId || view.annotations?.["workers/tag"] !== sha) throw failed("the uploaded version is not bound to the tested source and captured version id")
   const bindings = view.resources.bindings
+  if (!bindings.every((binding) => cleanToken(binding.type)) || !uniqueTokens(bindings.map((binding) => binding.name))) throw failed("the uploaded bindings contain invalid or duplicate names")
   const ofType = (type: string) => bindings.filter((binding) => binding.type === type)
-  const plain = ofType("plain_text").map((binding) => JSON.stringify([binding.name, binding.text ?? ""]))
-  if (!sameList(plain, Object.entries(expected.vars).map(([name, value]) => JSON.stringify([name, value])))) throw failed("the uploaded variables differ from the generated configuration")
+  const plainBindings = ofType("plain_text")
+  const expectedVars = Object.entries(expected.vars)
+  if (!plainBindings.every((binding) => binding.text !== undefined) || !expectedVars.every(([name]) => cleanToken(name)) || !sameList(plainBindings.map((binding) => JSON.stringify([binding.name, binding.text])), expectedVars.map(([name, value]) => JSON.stringify([name, value])))) throw failed("the uploaded variables differ from the generated configuration")
   const secrets = ofType("secret_text").map((binding) => binding.name)
-  if (new Set(secrets).size !== secrets.length || !sameList(secrets, expected.secrets)) throw failed("the uploaded secret bindings differ from the checked inventory")
-  if (!sameList(ofType("service").map((binding) => `${binding.name}=${binding.service ?? ""}`), expected.services.map((binding) => `${binding.binding}=${binding.service}`))) throw failed("the uploaded service bindings differ from the generated configuration")
-  if (!sameList(ofType("d1").map((binding) => `${binding.name}=${binding.id ?? ""}`), expected.databases.map((database) => `${database.binding}=${database.database_id}`))) throw failed("the uploaded D1 bindings differ from the generated configuration")
-  if (!sameList(ofType("send_email").map(emailKey), expected.emails.map(emailKey))) throw failed("the uploaded email bindings differ from the generated configuration")
+  if (!uniqueTokens(expected.secrets) || !sameList(secrets, expected.secrets)) throw failed("the uploaded secret bindings differ from the checked inventory")
+  const serviceBindings = ofType("service")
+  if (!serviceBindings.every((binding) => cleanToken(binding.service)) || !uniqueTokens(expected.services.map((binding) => binding.binding)) || !expected.services.every((binding) => cleanToken(binding.service)) || !sameList(serviceBindings.map((binding) => JSON.stringify([binding.name, binding.service])), expected.services.map((binding) => JSON.stringify([binding.binding, binding.service])))) throw failed("the uploaded service bindings differ from the generated configuration")
+  const d1Bindings = ofType("d1")
+  if (!d1Bindings.every((binding) => cleanToken(binding.id)) || !uniqueTokens(expected.databases.map((database) => database.binding)) || !expected.databases.every((database) => cleanToken(database.database_id)) || !sameList(d1Bindings.map((binding) => JSON.stringify([binding.name, binding.id])), expected.databases.map((database) => JSON.stringify([database.binding, database.database_id])))) throw failed("the uploaded D1 bindings differ from the generated configuration")
+  const emailBindings = ofType("send_email")
+  if (!emailBindings.every(validEmailBinding) || !uniqueTokens(expected.emails.map((binding) => binding.name)) || !expected.emails.every(validEmailBinding) || !sameList(emailBindings.map(emailKey), expected.emails.map(emailKey))) throw failed("the uploaded email bindings differ from the generated configuration")
 }
 
 export effect function activeTag(statusText: string, versionsText: string, versionId: string | undefined, step: string, message: (tag: string) => string = releaseMessage) {
@@ -106,11 +129,12 @@ export effect function activeTag(statusText: string, versionsText: string, versi
   const status = try parsed(DeploymentStatus, statusText, step, "the deployment status")
   const versions = try parsed(Schema.Array(VersionEntry), versionsText, step, "the version list")
   const [active, ...others] = status.versions
-  if (active === undefined || others.length > 0 || active.percentage !== 100) throw failed("the Worker deployment is not pinned 100% to one version")
-  if (versionId !== undefined && active.version_id !== versionId) throw failed("the Worker deployment does not serve the uploaded version")
+  if (active === undefined || others.length > 0 || active.percentage !== 100 || !versionPattern.test(active.version_id)) throw failed("the Worker deployment is not pinned 100% to one version")
+  if (versionId !== undefined && (!versionPattern.test(versionId) || active.version_id !== versionId)) throw failed("the Worker deployment does not serve the uploaded version")
+  if (versions.some((candidate) => !versionPattern.test(candidate.id)) || new Set(versions.map((candidate) => candidate.id)).size !== versions.length) throw failed("the version list contains invalid or duplicate version ids")
   const version = versions.find((candidate) => candidate.id === active.version_id)
   const tag = version?.annotations?.["workers/tag"]
-  if (tag === undefined) throw failed("the version serving all traffic carries no source tag")
+  if (tag === undefined || !sourcePattern.test(tag)) throw failed("the version serving all traffic carries no source tag")
   if (version?.annotations?.["workers/message"] !== message(tag)) throw failed("the version serving all traffic does not carry its release message")
   return tag
 }
@@ -124,9 +148,11 @@ export effect function queryRows<S extends Schema.Top>(row: S, text: string, ste
 
 export effect function tableNames(text: string, step: string) {
   const rows = try queryRows(TableRow, text, step)
-  return rows.map((row) => row.name)
+  const names = rows.map((row) => row.name)
+  if (!uniqueTokens(names)) throw new ToolFailed({ tool: "wrangler", step, message: "the D1 table listing contains invalid or duplicate table names" })
+  return names
 }
 
 export function pagesSecretNames(text: string) {
-  return [...text.matchAll(/^\s*-\s+([A-Z][A-Z0-9_]*):\s+Value Encrypted\s*$/gmu)].map((match) => match[1] ?? "")
+  return [...text.matchAll(pagesSecretLine)].map((match) => match[1] ?? "")
 }
