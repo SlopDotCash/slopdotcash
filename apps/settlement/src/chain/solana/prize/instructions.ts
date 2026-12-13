@@ -10,7 +10,7 @@ import { type PrizeEntry, bytes32Bytes, prizeEntryBytes, u32Bytes, u64Bytes } fr
 
 const inU64 = (value: bigint) => value >= 0n && value <= U64_MAX;
 const inU32 = (value: number) => Number.isSafeInteger(value) && value >= 0 && value <= 0xffffffff;
-const validEntry = (entry: PrizeEntry) => entry.actorId > 0n && entry.gross > 0n && inU64(entry.actorId) && inU64(entry.gross);
+const validEntry = (entry: PrizeEntry) => entry.actorId > 0n && entry.gross > 0n && inU64(entry.actorId) && inU64(entry.gross) && !isZero(entry.sourceDigest);
 const vector = (items: ReadonlyArray<Uint8Array>) => concat(u32Bytes(items.length), ...items);
 
 function call(at: PrizeAddresses, name: string, accounts: Instruction["accounts"], ...args: ReadonlyArray<Uint8Array>): Built<Instruction> {
@@ -24,7 +24,7 @@ export function openStaging(at: PrizeAddresses, args: { readonly stager: Address
 
 /** @throws {never} */
 export function stageEntries(at: PrizeAddresses, args: { readonly stager: Address; readonly prize: Address; readonly entries: ReadonlyArray<PrizeEntry> }): Built<Instruction> {
-  if (args.entries.length === 0 || !args.entries.every(validEntry)) return refused("invalidEntries");
+  if (args.entries.length === 0 || !args.entries.every(validEntry) || args.entries.some((entry, at) => at > 0 && BigInt(entry.sourceDigest) <= BigInt(args.entries[at - 1].sourceDigest))) return refused("invalidEntries");
   return call(at, "stage_entries", [meta(args.stager, false, true), meta(at.staging(args.prize, args.stager), true)], vector(args.entries.map(prizeEntryBytes)));
 }
 
