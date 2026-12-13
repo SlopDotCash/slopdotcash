@@ -25,7 +25,6 @@ function clockOf(millis: () => number, nanos: () => bigint, sleep: Clock.Clock["
 
 /** @throws {never} */
 export function settableClock(start: number): SettableClock {
-  // Whole milliseconds only: the nanosecond reading is BigInt(now), which throws on a fraction.
   let now = Number.isFinite(start) ? Math.trunc(start) : 0;
   const live = Clock.Clock.defaultValue();
   const clock = clockOf(() => now, () => BigInt(now) * 1_000_000n, (duration) => live.sleep(duration));
