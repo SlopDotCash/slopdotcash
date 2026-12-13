@@ -1,0 +1,406 @@
+// spec/backend/access.md, "A project ban becomes confirmed malice only through the vetting service's ban and a moderator decision"; spec/backend/access.md, "A moderator bans each responsible account the investigation identified"; spec/backend/access.md, "One moderator decision reinstates selected accounts, each on its own appeal or the project's open request"; spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"
+import { assert, it } from "@effect/vitest"
+import { Request as WorkerRequest } from "miniflare"
+import { noEdgeCache } from "@repo/platform/cache"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, RowMismatch, d1, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { AccessJournal, type AccountRecord, EnforcementRows } from "@repo/ports/security"
+import { Rejected } from "../gen/backend__access.effect.vibe"
+import { AccessRoutes } from "../src/access/routes.vibe"
+import { accessOf, loadAccess, maliceDecision } from "../src/access/store.vibe"
+
+const moderatorA = 18633264
+const moderatorB = 202660855
+const mods = `${moderatorA},${moderatorB}`
+const digest = "a".repeat(64)
+const vettingIssuer = JSON.stringify({
+  kind: "vetting-service",
+  keySha256: "c".repeat(64),
+  assessmentId: "va-access-bounds",
+  policyVersion: "1",
+  rule: "confirmed-malicious",
+})
+
+function journalRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    row: 1,
+    id: "enf_bounds_0001",
+    project_id: "proj-alpha",
+    sequence: 1,
+    action: "ban",
+    state_after: "banned",
+    appeal_after: "none",
+    reason: "confirmed malice",
+    evidence_reference: "ev-1",
+    repository_github_id: "9101",
+    repository_keys: '["owner/proj-alpha"]',
+    actor_github_id: null,
+    actor_github_login: null,
+    system_issuer: vettingIssuer,
+    actor_role: "vetting-service",
+    decision_source: "standing-rule",
+    before_revision: 1,
+    before_manifest_sha256: digest,
+    after_revision: null,
+    after_manifest_sha256: null,
+    result: "no_revision_needed",
+    created_at: "2026-11-15T00:00:00.000Z",
+    review_assessment_id: null,
+    review_malicious_assessment_ids: null,
+    ...overrides,
+  }
+}
+
+effect function expectRowMismatch<A>(program: A!unknown) {
+  const outcome = try exit(program)
+  if (Exit.isSuccess(outcome)) return "succeeded"
+  const failure = Cause.squash(outcome.cause)
+  return failure instanceof RowMismatch ? "RowMismatch" : String(failure)
+}
+
+const journalColumns = sql`e.rowid AS row, e.id, e.project_id, e.sequence, e.action, e.state_after, e.appeal_after, e.reason, e.evidence_reference, e.repository_github_id, e.repository_keys, e.actor_github_id, e.actor_github_login, e.system_issuer, e.actor_role, e.decision_source, e.before_revision, e.before_manifest_sha256, e.after_revision, e.after_manifest_sha256, e.result, e.created_at, r.assessment_id AS review_assessment_id, r.malicious_assessment_ids AS review_malicious_assessment_ids`
+const repositoryOf = sql`COALESCE((SELECT latest.repository_github_id FROM project_enforcements latest WHERE latest.project_id = p.id ORDER BY latest.sequence DESC LIMIT 1), CAST(json_extract(p.manifest, '$.authority.repositoryId') AS TEXT))`
+const keysOf = sql`COALESCE((SELECT latest.repository_keys FROM project_enforcements latest WHERE latest.project_id = p.id ORDER BY latest.sequence DESC LIMIT 1), json_array(json_extract(p.manifest, '$.repositories[0].id')))`
+const nextSequenceOf = sql`(SELECT COALESCE(MAX(sequence), 0) + 1 FROM project_enforcements WHERE project_id = p.id)`
+
+const journalLayer = Layer.succeed(AccessJournal, {
+  rows: () => Effect.succeed(sql`SELECT ${journalColumns} FROM project_enforcements e LEFT JOIN project_vetting_reinstatements r ON r.enforcement_id = e.id ORDER BY e.rowid`),
+  version: () => Effect.succeed(sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements)`),
+  recordAt: (projectId: string, sequence: number) => Effect.succeed(sql`SELECT id FROM project_enforcements WHERE project_id = ${projectId} AND sequence = ${sequence}`),
+  append: (record: AccountRecord) => Effect.succeed([
+    sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+      SELECT ${record.id}, p.id, ${nextSequenceOf}, ${record.action}, ${record.stateAfter}, ${record.appealAfter}, ${record.reason}, ${record.evidenceReference}, ${repositoryOf}, ${keysOf}, ${record.actor.githubId}, ${record.actor.login}, NULL, ${record.role}, ${record.role === "banned-account" ? "account-request" : "admin-panel"}, p.revision, p.manifest_sha256, NULL, NULL, 'no_revision_needed', ${record.at} FROM projects p WHERE p.id = ${record.projectId}`,
+  ]),
+})
+
+const enforcementStub = Layer.succeed(EnforcementRows, {
+  scope: () => succeed({ version: sql`'0'`, reads: [] }),
+  decode: () => succeed({}),
+  writes: () => succeed([]),
+  generation: () => succeed(sql`0`),
+  restrictions: () => succeed([]),
+  recordedAt: () => succeed(undefined),
+  reinstatement: () => succeed({ pins: [], evidence: [] }),
+})
+
+const callerLayer = Layer.succeed(Caller, {
+  current: () => effect {
+    const request = try HttpServerRequest.HttpServerRequest
+    const githubId = request.headers["x-test-actor"]
+    if (typeof githubId !== "string" || githubId === "") throw new Unauthenticated()
+    return { githubId, login: `member-${githubId}`, actorId: `actor-${githubId}` }
+  },
+})
+
+function storeLayer(db: ReturnType<typeof openMemoryD1>["database"]) {
+  return Layer.mergeAll(d1(db), webCrypto, journalLayer, Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: mods, PROJECT_MODERATOR_GITHUB_IDS: mods })))
+}
+
+it.effect('Safe-integer GitHub ID bounds reject 16-digit unsafe actor and target IDs in accessOf and maliceDecision instead of rounding or colliding (spec/backend/access.md, "A moderator bans each responsible account the investigation identified")', () => effect {
+  const projects = [{ row: 1, id: "proj-alpha" }]
+  const tables = [{ tables: "1:0:1" }]
+  const vetted = journalRow()
+  const confirmed = journalRow({
+    row: 2,
+    id: "enf_bounds_0002",
+    sequence: 2,
+    actor_github_id: String(moderatorA),
+    actor_github_login: "mod-a",
+    system_issuer: null,
+    actor_role: "project-moderator",
+    decision_source: "admin-panel",
+  })
+
+  const unsafeBanTarget = try expectRowMismatch(accessOf([
+    [vetted, confirmed],
+    projects,
+    [{ enforcement_id: "enf_bounds_0002", github_id: "9007199254740993", github_login: "unsafe-target" }],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const unsafeModerator = try expectRowMismatch(accessOf([
+    [vetted, journalRow({
+      ...confirmed,
+      actor_github_id: "9007199254740993",
+    })],
+    projects,
+    [],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide storeLayer(memory.database) {
+        const db = try D1
+        const projectId = "malice-safe-id"
+        const manifest = JSON.stringify({ id: projectId, status: "active", listingTier: "community", authority: { repositoryId: "9101" }, repositories: [{ id: `owner/${projectId}` }] })
+        const at = "2026-11-15T00:00:00.000Z"
+        try db.batch([
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${digest}, 'seed', ${at})`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${digest}, ${at}, ${at})`,
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            VALUES ('enf_malice_0001', ${projectId}, 1, 'ban', 'banned', 'none', 'confirmed malice', 'ev-1', '9101', '["owner/malice-safe-id"]', NULL, NULL, ${vettingIssuer}, 'vetting-service', 'standing-rule', 1, ${digest}, NULL, NULL, 'no_revision_needed', ${at})`,
+        ])
+        const loaded = try loadAccess()
+        const maliceOutcome = try exit(maliceDecision(loaded, moderatorA, projectId, 2, [
+          { githubId: "9007199254740992", login: "unsafe-even" },
+          { githubId: "9007199254740993", login: "unsafe-odd" },
+        ]))
+        const singleUnsafeOutcome = try exit(maliceDecision(loaded, moderatorA, projectId, 2, [
+          { githubId: "9007199254740993", login: "unsafe-odd" },
+        ]))
+        const singleRejected = Exit.isFailure(singleUnsafeOutcome) && Cause.squash(singleUnsafeOutcome.cause) instanceof Rejected
+        const pairRejected = Exit.isFailure(maliceOutcome) && Cause.squash(maliceOutcome.cause) instanceof Rejected
+        assert.deepStrictEqual({ unsafeBanTarget, unsafeModerator, singleRejected, pairRejected }, {
+          unsafeBanTarget: "RowMismatch",
+          unsafeModerator: "RowMismatch",
+          singleRejected: true,
+          pairRejected: true,
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect(`Orphaned or misattached maintainer bans and account reinstatements and duplicate ban rows fail closed with RowMismatch (spec/backend/access.md, "One moderator decision reinstates selected accounts, each on its own appeal or the project's open request")`, () => effect {
+  const projects = [{ row: 1, id: "proj-alpha" }]
+  const tables = [{ tables: "1:1:1" }]
+  const vetted = journalRow()
+  const confirmed = journalRow({
+    row: 2,
+    id: "enf_bounds_0002",
+    sequence: 2,
+    actor_github_id: String(moderatorA),
+    actor_github_login: "mod-a",
+    system_issuer: null,
+    actor_role: "project-moderator",
+    decision_source: "admin-panel",
+  })
+  const projectReinstated = journalRow({
+    row: 3,
+    id: "enf_bounds_0003",
+    sequence: 3,
+    action: "reinstate",
+    state_after: "clear",
+    appeal_after: "granted",
+    actor_github_id: String(moderatorB),
+    actor_github_login: "mod-b",
+    system_issuer: null,
+    actor_role: "project-moderator",
+    decision_source: "admin-panel",
+  })
+
+  const releaseOnProjectReinstate = try expectRowMismatch(accessOf([
+    [vetted, confirmed, projectReinstated],
+    projects,
+    [{ enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" }],
+    [{ enforcement_id: "enf_bounds_0003", ban_enforcement_id: "enf_bounds_0002", github_id: "41" }],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const orphanRelease = try expectRowMismatch(accessOf([
+    [vetted, confirmed],
+    projects,
+    [{ enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" }],
+    [{ enforcement_id: "enf_missing_9999", ban_enforcement_id: "enf_bounds_0002", github_id: "41" }],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const orphanBan = try expectRowMismatch(accessOf([
+    [vetted, confirmed],
+    projects,
+    [{ enforcement_id: "enf_missing_9999", github_id: "41", github_login: "actor-41" }],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const duplicateBan = try expectRowMismatch(accessOf([
+    [vetted, confirmed],
+    projects,
+    [
+      { enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" },
+      { enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" },
+    ],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  assert.deepStrictEqual({ releaseOnProjectReinstate, orphanRelease, orphanBan, duplicateBan }, {
+    releaseOnProjectReinstate: "RowMismatch",
+    orphanRelease: "RowMismatch",
+    orphanBan: "RowMismatch",
+    duplicateBan: "RowMismatch",
+  })
+})
+
+it.effect(`Inadmissible banned-account appeal rows, non-gapless sequences, unsafe row numbers, and malformed timestamps fail closed with RowMismatch (spec/backend/access.md, "A project ban becomes confirmed malice only through the vetting service's ban and a moderator decision")`, () => effect {
+  const projects = [{ row: 1, id: "proj-alpha" }]
+  const tables = [{ tables: "1:0:1" }]
+  const vetted = journalRow()
+  const confirmed = journalRow({
+    row: 2,
+    id: "enf_bounds_0002",
+    sequence: 2,
+    actor_github_id: String(moderatorA),
+    actor_github_login: "mod-a",
+    system_issuer: null,
+    actor_role: "project-moderator",
+    decision_source: "admin-panel",
+  })
+
+  const unbannedAppeal = try expectRowMismatch(accessOf([
+    [vetted, confirmed, journalRow({
+      row: 3,
+      id: "enf_bounds_0003",
+      sequence: 3,
+      action: "request_reinstatement",
+      state_after: "banned",
+      appeal_after: "requested",
+      actor_github_id: "99",
+      actor_github_login: "unbanned-99",
+      system_issuer: null,
+      actor_role: "banned-account",
+      decision_source: "account-request",
+    })],
+    projects,
+    [{ enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" }],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const duplicateOpenAppeal = try expectRowMismatch(accessOf([
+    [
+      vetted,
+      confirmed,
+      journalRow({
+        row: 3,
+        id: "enf_bounds_0003",
+        sequence: 3,
+        action: "request_reinstatement",
+        state_after: "banned",
+        appeal_after: "requested",
+        actor_github_id: "41",
+        actor_github_login: "actor-41",
+        system_issuer: null,
+        actor_role: "banned-account",
+        decision_source: "account-request",
+      }),
+      journalRow({
+        row: 4,
+        id: "enf_bounds_0004",
+        sequence: 4,
+        action: "request_reinstatement",
+        state_after: "banned",
+        appeal_after: "requested",
+        actor_github_id: "41",
+        actor_github_login: "actor-41",
+        system_issuer: null,
+        actor_role: "banned-account",
+        decision_source: "account-request",
+      }),
+    ],
+    projects,
+    [{ enforcement_id: "enf_bounds_0002", github_id: "41", github_login: "actor-41" }],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const gapSequence = try expectRowMismatch(accessOf([
+    [vetted, journalRow({ ...confirmed, sequence: 3 })],
+    projects,
+    [],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const unsafeRowNumber = try expectRowMismatch(accessOf([
+    [journalRow({ row: 9_007_199_254_741 })],
+    projects,
+    [],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  const malformedCreatedAt = try expectRowMismatch(accessOf([
+    [journalRow({ created_at: "not-a-timestamp" })],
+    projects,
+    [],
+    [],
+    tables,
+  ], [moderatorA, moderatorB]))
+
+  assert.deepStrictEqual({ unbannedAppeal, duplicateOpenAppeal, gapSequence, unsafeRowNumber, malformedCreatedAt }, {
+    unbannedAppeal: "RowMismatch",
+    duplicateOpenAppeal: "RowMismatch",
+    gapSequence: "RowMismatch",
+    unsafeRowNumber: "RowMismatch",
+    malformedCreatedAt: "RowMismatch",
+  })
+})
+
+it.effect('Public account-bans route normalizes earliest active ban timestamps to canonical UTC ISO across timezone offsets (spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      const services = Layer.mergeAll(storeLayer(memory.database), enforcementStub, noEdgeCache, callerLayer)
+      provide services {
+        const db = try D1
+        const manifestA = JSON.stringify({ id: "proj-utc-a", status: "active", listingTier: "community", authority: { repositoryId: "9301" }, repositories: [{ id: "owner/proj-utc-a" }] })
+        const manifestB = JSON.stringify({ id: "proj-utc-b", status: "active", listingTier: "community", authority: { repositoryId: "9302" }, repositories: [{ id: "owner/proj-utc-b" }] })
+        const seedAt = "2026-11-14T00:00:00.000Z"
+        try db.batch([
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('proj-utc-a', 1, ${manifestA}, ${digest}, 'seed', ${seedAt})`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('proj-utc-a', 'active', 1, ${manifestA}, ${digest}, ${seedAt}, ${seedAt})`,
+          sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('proj-utc-b', 1, ${manifestB}, ${digest}, 'seed', ${seedAt})`,
+          sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('proj-utc-b', 'active', 1, ${manifestB}, ${digest}, ${seedAt}, ${seedAt})`,
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            VALUES ('enf_utc_a001', 'proj-utc-a', 1, 'ban', 'banned', 'none', 'vetting malice', 'ev-a1', '9301', '["owner/proj-utc-a"]', NULL, NULL, ${vettingIssuer}, 'vetting-service', 'standing-rule', 1, ${digest}, NULL, NULL, 'no_revision_needed', '2026-11-15T00:00:00Z')`,
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            VALUES ('enf_utc_a002', 'proj-utc-a', 2, 'ban', 'banned', 'none', 'confirmed malice', 'ev-a2', '9301', '["owner/proj-utc-a"]', ${String(moderatorA)}, 'mod-a', NULL, 'project-moderator', 'admin-panel', 1, ${digest}, NULL, NULL, 'no_revision_needed', '2026-11-15T00:10:00Z')`,
+          sql`INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_utc_a002', '41', 'actor-41')`,
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            VALUES ('enf_utc_b001', 'proj-utc-b', 1, 'ban', 'banned', 'none', 'vetting malice', 'ev-b1', '9302', '["owner/proj-utc-b"]', NULL, NULL, ${vettingIssuer}, 'vetting-service', 'standing-rule', 1, ${digest}, NULL, NULL, 'no_revision_needed', '2026-11-15T01:00:00+02:00')`,
+          sql`INSERT INTO project_enforcements (id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at)
+            VALUES ('enf_utc_b002', 'proj-utc-b', 2, 'ban', 'banned', 'none', 'confirmed malice', 'ev-b2', '9302', '["owner/proj-utc-b"]', ${String(moderatorA)}, 'mod-a', NULL, 'project-moderator', 'admin-panel', 1, ${digest}, NULL, NULL, 'no_revision_needed', '2026-11-15T01:30:00+02:00')`,
+          sql`INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_utc_b002', '41', 'actor-41')`,
+          sql`INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_utc_b002', '7', 'actor-7')`,
+        ])
+
+        const web = try acquireRelease(
+          sync(() => HttpRouter.toWebHandler(Layer.provideMerge(AccessRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>, services), { disableLogger: true })),
+          (made) => promise(() => made.dispose()),
+        )
+        type WebReq = Parameters<typeof web.handler>[0]
+        const bansResponse = try promise(() => web.handler(new WorkerRequest("https://slop.cash/api/v1/project-account-bans") as unknown as WebReq))
+        const bansPayload = try promise(() => bansResponse.json())
+        const appealsResponse = try promise(() => web.handler(new WorkerRequest("https://slop.cash/api/v1/project-appeals", { headers: { "x-test-actor": "41" } }) as unknown as WebReq))
+        const appealsPayload = try promise(() => appealsResponse.json())
+
+        assert.strictEqual(bansResponse.status, 200)
+        assert.deepStrictEqual(bansPayload, {
+          schemaVersion: "slop-account-bans:v1",
+          bans: [
+            { githubId: "7", bannedAt: "2026-11-14T23:30:00.000Z" },
+            { githubId: "41", bannedAt: "2026-11-14T23:30:00.000Z" },
+          ],
+        })
+        assert.strictEqual(appealsResponse.status, 200)
+        assert.deepStrictEqual(appealsPayload, {
+          appeals: [
+            { projectId: "proj-utc-a", state: "banned", appeal: "none" },
+            { projectId: "proj-utc-b", state: "banned", appeal: "none" },
+          ],
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})

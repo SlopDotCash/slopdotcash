@@ -1,10 +1,10 @@
 // spec/backend/access.md, "A project ban becomes confirmed malice only through the vetting service's ban and a moderator decision"; spec/backend/access.md, "A moderator bans each responsible account the investigation identified"; spec/backend/access.md, "One moderator decision reinstates selected accounts, each on its own appeal or the project's open request"; spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"
-import { isoNow } from "@repo/platform/clock"
+import { isoNow, millisOf } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
-import { type Access, type Event, type ProjectRequestRead, apply, canAppeal, decodeEvent, initial, latestRecord, openAppealsOf, vettingService } from "../../gen/backend__access.effect.vibe"
+import { type Access, type Event, type ProjectRequestRead, apply, decodeEvent, initial, latestRecord, openAppealsOf, vettingService } from "../../gen/backend__access.effect.vibe"
 import { type HistoryRow, effectiveAppeal, foldRestriction, openAccountAppeal, openProjectAppeals, unreleasedBans } from "../projects/enforcement/reducers.vibe"
 import { AccessJournal, type AccountAction, JournalRow } from "@repo/ports/security"
 import { signedIn } from "../sender.auth.vibe"
@@ -50,16 +50,28 @@ export error ProjectUnknown { project: number }
 
 const decisionScale = 1000
 const staleMarker = "stale aggregate version"
+const maxIsoMillis = 253_402_300_799_999
 
 export function decisionOf(row: number, index = 0): number {
   return row * decisionScale + index
+}
+
+function validDecision(row: number, index = 0): boolean {
+  const decision = decisionOf(row, index)
+  return Number.isSafeInteger(row) && row > 0 && Number.isSafeInteger(decision) && decision > 0
+}
+
+function validInstant(text: string): boolean {
+  const millis = millisOf(text)
+  return Number.isSafeInteger(millis) && millis >= 0 && millis <= maxIsoMillis
 }
 
 const tablesVersion = sql`(SELECT COUNT(*) FROM project_maintainer_bans) || ':' || (SELECT COUNT(*) FROM project_account_reinstatements) || ':' || (SELECT COUNT(*) FROM projects)`
 
 function numberOf(text: string | null): number {
   if (text === null || !/^[1-9][0-9]{0,15}$/u.test(text)) return 0
-  return Number(text)
+  const parsed = Number(text)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0
 }
 
 function grouped<R extends { readonly enforcement_id: string }>(rows: ReadonlyArray<R>): ReadonlyMap<string, ReadonlyArray<R>> {
@@ -97,7 +109,11 @@ interface Journal {
   readonly history: Pick<Loaded, "journal" | "bans" | "releases">
 }
 
-function accountsOf<R extends { readonly github_id: string }>(rows: ReadonlyArray<R>): number[] {
+function banAccountsOf(rows: ReadonlyArray<BanRow>): number[] {
+  return rows.map((entry) => numberOf(entry.github_id))
+}
+
+function releaseTargetsOf(rows: ReadonlyArray<ReleaseRow>): number[] {
   return [...new Set(rows.map((entry) => numberOf(entry.github_id)))]
 }
 
@@ -113,10 +129,10 @@ effect function sentFor(state: Access, journal: Journal, row: JournalRow, projec
   const confirming = row.action === "ban" && row.actor_role === "project-moderator" && latest.role === "VettingRole" && latest.kind === "BanAction" && latest.stateAfter === "ProjectBanned"
   if (recordBans.length > 0 && !confirming) throw new RowMismatch({ text: "maintainer bans", issue: `record ${row.id} bans accounts without a confirmed-malice decision` })
   if (row.action === "ban" && row.actor_role === "vetting-service") return [{ event: { type: "recordVettingBan", project, decision }, by: vettingService }] satisfies ReadonlyArray<Sent>
-  if (confirming) return [{ event: { type: "decideProjectBan", project, decision, accounts: accountsOf(recordBans) }, by: actor }] satisfies ReadonlyArray<Sent>
+  if (confirming) return [{ event: { type: "decideProjectBan", project, decision, accounts: banAccountsOf(recordBans) }, by: actor }] satisfies ReadonlyArray<Sent>
   if (row.action === "reinstate" && row.actor_role === "project-moderator" && latest.stateAfter === "ProjectBanned") return [{ event: { type: "reinstateProject", project, decision }, by: actor }] satisfies ReadonlyArray<Sent>
-  if (row.action === "request_reinstatement" && row.actor_role === "banned-account" && canAppeal(state, actor, project)) return [{ event: { type: "appeal", project }, by: actor }] satisfies ReadonlyArray<Sent>
-  if (row.action === "reinstate_accounts") return [{ event: { type: "reinstateAccounts", decision, project, targets: accountsOf(journal.releases.get(row.id) ?? []), projectRequest: projectRequestAt(journal, row) }, by: actor }] satisfies ReadonlyArray<Sent>
+  if (row.action === "request_reinstatement" && row.actor_role === "banned-account") return [{ event: { type: "appeal", project }, by: actor }] satisfies ReadonlyArray<Sent>
+  if (row.action === "reinstate_accounts") return [{ event: { type: "reinstateAccounts", decision, project, targets: releaseTargetsOf(journal.releases.get(row.id) ?? []), projectRequest: projectRequestAt(journal, row) }, by: actor }] satisfies ReadonlyArray<Sent>
   if (row.action === "deny_reinstatement" && row.actor_role === "project-moderator" && projectRequestAt(journal, row) === "NoProjectRequest" && openAppealsOf(state, project).length > 0) {
     return [{ event: { type: "denyAppeal", project, decision, projectRequest: "NoProjectRequest" }, by: actor }] satisfies ReadonlyArray<Sent>
   }
@@ -137,8 +153,44 @@ export effect function accessOf([journalRows, projectRows, banRows, releaseRows,
   const bans = try decoded(BanRow, banRows ?? [], "maintainer bans")
   const releases = try decoded(ReleaseRow, releaseRows ?? [], "account reinstatements")
   const [tables] = try decoded(TablesRow, tablesRows ?? [], "access tables")
-  const numbers = new Map(projects.map((project) => [project.id, project.row]))
-  const byId = new Map(rows.map((row) => [row.id, row]))
+  const numbers = new Map<string, number>()
+  const seenProjectRows = new Set<number>()
+  for (const project of projects) {
+    if (project.id === "" || !Number.isSafeInteger(project.row) || project.row <= 0 || numbers.has(project.id) || seenProjectRows.has(project.row)) {
+      throw new RowMismatch({ text: "project numbers", issue: `project ${project.id} has an invalid or duplicate row` })
+    }
+    numbers.set(project.id, project.row)
+    seenProjectRows.add(project.row)
+  }
+  const byId = new Map<string, JournalRow>()
+  const seenJournalRows = new Set<number>()
+  const sequences = new Map<string, number>()
+  for (const row of rows) {
+    if (row.id === "" || !validDecision(row.row) || byId.has(row.id) || seenJournalRows.has(row.row)) {
+      throw new RowMismatch({ text: "access journal", issue: `record ${row.id} has an invalid or duplicate row` })
+    }
+    if (!validInstant(row.created_at)) {
+      throw new RowMismatch({ text: "access journal", issue: `record ${row.id} has an invalid timestamp` })
+    }
+    const expectedSequence = (sequences.get(row.project_id) ?? 0) + 1
+    if (!Number.isSafeInteger(row.sequence) || row.sequence !== expectedSequence) {
+      throw new RowMismatch({ text: "access journal", issue: `record ${row.id} breaks project sequence order` })
+    }
+    sequences.set(row.project_id, expectedSequence)
+    byId.set(row.id, row)
+    seenJournalRows.add(row.row)
+  }
+  for (const ban of bans) {
+    if (!byId.has(ban.enforcement_id) || numberOf(ban.github_id) === 0) {
+      throw new RowMismatch({ text: "maintainer bans", issue: `ban on ${ban.enforcement_id} names an unknown record or invalid account` })
+    }
+  }
+  for (const release of releases) {
+    const decisionRow = byId.get(release.enforcement_id)
+    if (decisionRow === undefined || decisionRow.action !== "reinstate_accounts" || !byId.has(release.ban_enforcement_id) || numberOf(release.github_id) === 0) {
+      throw new RowMismatch({ text: "account reinstatements", issue: `reinstatement on ${release.enforcement_id} names an invalid decision, ban, or account` })
+    }
+  }
   const journal: Journal = { bans: grouped(bans), releases: grouped(releases), history: { journal: rows, bans, releases } }
   const deciders = rows.filter((row) => row.actor_role === "project-moderator").map((row) => numberOf(row.actor_github_id)).filter((id) => id > 0)
   let state: Access = { ...initial, moderators: [...new Set([...configured, ...deciders])] }
@@ -151,6 +203,7 @@ export effect function accessOf([journalRows, projectRows, banRows, releaseRows,
     if (stored.join(",") !== releasedBy(state, decisionOf(row.row)).join(",")) throw new RowMismatch({ text: "account reinstatements", issue: `record ${row.id} releases other bans than its decision` })
   }
   const nextRow = rows.reduce((highest, row) => Math.max(highest, row.row), 0) + 1
+  if (!validDecision(nextRow)) throw new RowMismatch({ text: "access journal", issue: "next decision overflows safe integer bounds" })
   return { state: { ...state, moderators: [...configured] }, journal: rows, numbers, bans, releases, tables: tables?.tables ?? "", nextDecision: decisionOf(nextRow) } satisfies Loaded
 }
 

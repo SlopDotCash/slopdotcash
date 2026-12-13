@@ -1,5 +1,6 @@
 // spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"; spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { RowMismatch } from "@repo/platform/d1"
 import { type Actor, handleRaw, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { accountAppeals, accountBans } from "../client/admin.vibe"
@@ -20,16 +21,23 @@ effect function appealsOf(actor: Actor) {
   }, 200, projectContract)
 }
 
+const maxIsoMillis = 253_402_300_799_999
+
 effect function publicBans() {
   const loaded = try loadAccess()
-  const since = new Map<string, string>()
+  const since = new Map<string, { readonly millis: number; readonly bannedAt: string }>()
   for (const ban of activeBans(loaded)) {
+    const millis = millisOf(ban.bannedAt)
+    if (!Number.isSafeInteger(millis) || millis < 0 || millis > maxIsoMillis) {
+      throw new RowMismatch({ text: "account bans", issue: `record ${ban.recordId} has an invalid ban timestamp` })
+    }
+    const bannedAt = try isoAt(millis)
     const current = since.get(ban.githubId)
-    if (current === undefined || millisOf(ban.bannedAt) < millisOf(current)) since.set(ban.githubId, ban.bannedAt)
+    if (current === undefined || millis < current.millis) since.set(ban.githubId, { millis, bannedAt })
   }
   return json({
     schemaVersion: "slop-account-bans:v1",
-    bans: [...since].map(([githubId, bannedAt]) => ({ githubId, bannedAt })).toSorted(byGithubId),
+    bans: [...since].map(([githubId, entry]) => ({ githubId, bannedAt: entry.bannedAt })).toSorted(byGithubId),
   }, 200, { ...projectContract, "cache-control": cacheControl(accountBans.cache) })
 }
 
