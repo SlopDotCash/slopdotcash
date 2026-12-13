@@ -1111,9 +1111,10 @@ class Execution {
         this.errors.push({ message: `No such type ${fragment.on}, so it can't be a fragment condition`, locations: [selection.at], path: [...path] });
         continue;
       }
-      const key = selection.kind === "spread" ? `${selection.name}@${type}` : "";
+      const spreadName = selection.kind === "spread" ? selection.name : undefined;
+      const key = spreadName === undefined ? "" : `${spreadName}@${type}`;
       if (key !== "" && seen.has(key)) {
-        this.errors.push({ message: `Fragment cycle detected via ${selection.name}`, locations: [selection.at], path: [...path] });
+        this.errors.push({ message: `Fragment cycle detected via ${spreadName}`, locations: [selection.at], path: [...path] });
         continue;
       }
       this.validate(fragment.selections, fragment.on, path, key === "" ? seen : new Set([...seen, key]));
