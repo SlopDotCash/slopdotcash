@@ -12,6 +12,7 @@ import { defaultProvision } from "../client.ts";
 import { readProjectLayers } from "../machine.ts";
 import { detectTargetPresets, mergePresetLayers } from "../presets.ts";
 import { requirementsFor, route, type Requirements } from "../project.ts";
+import { destination, repoUrl, type SshTarget } from "../ssh.ts";
 
 const GB = 1024 ** 3;
 const tmpDirs: string[] = [];
@@ -444,5 +445,26 @@ describe("polyglot toolchainFingerprint and gen-fast v3", () => {
     expect(tryFastGen(root)).toBe(false);
     fs.writeFileSync(path.join(root, ".spec-cache/check-manifest.json"), JSON.stringify({ ...savedCheck, version: 2 }), "utf8");
     expect(tryFastCheck(root)).toBeUndefined();
+  });
+});
+
+describe("ssh destinations (run273)", () => {
+  const target = (overrides: Partial<SshTarget> = {}): SshTarget => ({
+    host: "box.example",
+    port: null,
+    user: null,
+    identityFile: null,
+    hostKeyAlias: null,
+    knownHostsFile: null,
+    ...overrides,
+  });
+
+  it("refuses a host or user that ssh would read as an option", () => {
+    expect(destination(target())).toBe("box.example");
+    expect(destination(target({ user: "dev" }))).toBe("dev@box.example");
+    expect(repoUrl(target({ user: "dev", port: 2222 }), "repo")).toBe("ssh://dev@box.example:2222/~/.vibestack/repos/repo.git");
+    expect(() => destination(target({ host: "-oProxyCommand=touch /tmp/pwn" }))).toThrow(/invalid ssh destination/);
+    expect(() => destination(target({ user: "-oProxyCommand=touch /tmp/pwn" }))).toThrow(/invalid ssh destination/);
+    expect(() => repoUrl(target({ host: "-oProxyCommand=touch /tmp/pwn" }), "repo")).toThrow(/invalid ssh destination/);
   });
 });

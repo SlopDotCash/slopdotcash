@@ -82,7 +82,22 @@ export function sshOptions(target: SshTarget): string[] {
   return options;
 }
 
-export const destination = (target: SshTarget) => (target.user ? `${target.user}@${target.host}` : target.host);
+const checkedTarget = (target: SshTarget): SshTarget => {
+  if (
+    !target.host
+    || target.host.startsWith("-")
+    || /\s/.test(target.host)
+    || (target.user !== null && (!target.user || target.user.startsWith("-") || /[\s@]/.test(target.user)))
+  ) {
+    throw new Error('invalid ssh destination: host and user must be non-empty and must not start with "-"');
+  }
+  return target;
+};
+
+export const destination = (target: SshTarget) => {
+  const checked = checkedTarget(target);
+  return checked.user ? `${checked.user}@${checked.host}` : checked.host;
+};
 
 const quote = (arg: string) => (/^[A-Za-z0-9_@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`);
 export const shellQuote = (args: readonly string[]) => args.map(quote).join(" ");
@@ -91,8 +106,9 @@ export const shellQuote = (args: readonly string[]) => args.map(quote).join(" ")
 export const gitSshCommand = (target: SshTarget) => shellQuote(["ssh", ...sshOptions(target)]);
 
 export function repoUrl(target: SshTarget, repoKey: string): string {
-  const host = target.host.includes(":") ? `[${target.host}]` : target.host;
-  return `ssh://${target.user ? `${target.user}@` : ""}${host}${target.port ? `:${target.port}` : ""}/~/.vibestack/repos/${repoKey}.git`;
+  const checked = checkedTarget(target);
+  const host = checked.host.includes(":") ? `[${checked.host}]` : checked.host;
+  return `ssh://${checked.user ? `${checked.user}@` : ""}${host}${checked.port ? `:${checked.port}` : ""}/~/.vibestack/repos/${repoKey}.git`;
 }
 
 /** Runs one command on the box over the shared connection. */
