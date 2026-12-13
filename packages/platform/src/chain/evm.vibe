@@ -264,13 +264,25 @@ effect function logOf(method: string, wire: WireLog) {
 
 effect function receiptOf(method: string, wire: WireReceipt) {
   if (wire.status !== "0x1" && wire.status !== "0x0") throw new RpcMalformed({ method, issue: "status is neither 0x1 nor 0x0" })
+  const transactionHash = try hashOf(method, "transactionHash", wire.transactionHash)
+  const blockHash = try hashOf(method, "blockHash", wire.blockHash)
+  const blockNumber = try big(method, "blockNumber", wire.blockNumber)
+  const transactionIndex = try small(method, "transactionIndex", wire.transactionIndex)
   const logs: Log[] = []
-  for (const log of wire.logs) logs.push(try logOf(method, log))
+  const seen = new Set<number>()
+  for (const wireLog of wire.logs) {
+    const log = try logOf(method, wireLog)
+    if (log.removed || log.blockNumber !== blockNumber || log.blockHash !== blockHash || log.transactionHash !== transactionHash || log.transactionIndex !== transactionIndex || seen.has(log.logIndex)) {
+      throw new RpcMalformed({ method, issue: `log ${log.logIndex} is removed, repeated or outside this receipt` })
+    }
+    seen.add(log.logIndex)
+    logs.push(log)
+  }
   return {
-    transactionHash: try hashOf(method, "transactionHash", wire.transactionHash),
-    blockHash: try hashOf(method, "blockHash", wire.blockHash),
-    blockNumber: try big(method, "blockNumber", wire.blockNumber),
-    transactionIndex: try small(method, "transactionIndex", wire.transactionIndex),
+    transactionHash,
+    blockHash,
+    blockNumber,
+    transactionIndex,
     status: wire.status === "0x1" ? "success" : "reverted",
     from: try addressOf(method, "from", wire.from),
     to: try optionalAddress(method, "to", wire.to),

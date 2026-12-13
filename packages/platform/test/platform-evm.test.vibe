@@ -20,7 +20,7 @@ import {
 import { outbound } from "../src/http.vibe"
 import type { Handler } from "../src/testing.ts"
 import { type Account, type Anvil, anvil, artifact, forgeBuild } from "../src/testing/chains/anvil.ts"
-import { type Served, forward, replay, rpcCalls, rpcFaults, serve } from "../src/testing/chains/faults.ts"
+import { type Served, forward, isList, isRecord, mapResults, replay, rpcCalls, rpcFaults, serve } from "../src/testing/chains/faults.ts"
 
 service Chain {
   readonly anvil: Anvil
@@ -71,6 +71,32 @@ function revertingCalls(url: string, error: Readonly<Record<string, unknown>>): 
     const call = rpcCalls(bytes)?.calls[0]
     if (call?.method !== "eth_call") return forward(url)(replay(request, bytes))
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: call.id, error }), { headers: { "content-type": "application/json" } })
+  }
+}
+
+type ReceiptLogFault = "none" | "removed" | "repeated" | "otherBlock" | "otherTransaction" | "otherHash"
+
+function receiptLogFaults(url: string, fault: { current: ReceiptLogFault }): Handler {
+  return async (request) => {
+    const bytes = new Uint8Array(await request.arrayBuffer())
+    const parsed = rpcCalls(bytes)
+    const answered = await forward(url)(replay(request, bytes))
+    if (parsed === undefined || fault.current === "none") return answered
+    return mapResults(answered, parsed.calls, (call, result) => {
+      if (call.method !== "eth_getTransactionReceipt" || !isRecord(result) || !isList(result.logs)) return result
+      const [first] = result.logs
+      if (!isRecord(first)) return result
+      const logs = fault.current === "repeated"
+        ? [...result.logs, first]
+        : result.logs.map((log) => {
+            if (!isRecord(log)) return log
+            if (fault.current === "removed") return { ...log, removed: true }
+            if (fault.current === "otherBlock") return { ...log, blockNumber: "0x1" }
+            if (fault.current === "otherTransaction") return { ...log, transactionIndex: "0x9" }
+            return { ...log, blockHash: `0x${"cd".repeat(32)}` }
+          })
+      return { ...result, logs }
+    })
   }
 }
 
@@ -154,6 +180,31 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       after: ["success", "reverted"],
       canonical: true,
       missing: undefined,
+    }))
+  })
+
+  it.effect('A finalized receipt carries only its own logs, each once and none removed (spec/settlement/signer.md, "A bind transaction retires only after its revert is finalized at the canonical block")', () => effect {
+    const chain = try Chain
+    const { address } = try deployed()
+    const paused = try transact(address, "pause")
+    const fault: { current: ReceiptLogFault } = { current: "none" }
+    const url = try chain.serve(receiptLogFaults(chain.anvil.url, fault))
+    const read = () => provided(effect { return (try (try EvmRpc).finalizedReceipt(paused.transactionHash))?.status }, [url]) catch (error) => described(error)
+    const clean = try read()
+    const refused: unknown[] = []
+    for (const current of ["removed", "repeated", "otherBlock", "otherTransaction", "otherHash"] as const) {
+      try sync(() => { fault.current = current })
+      refused.push(try read())
+    }
+    try Effect.try(() => assert.deepStrictEqual({ clean, refused }, {
+      clean: "success",
+      refused: [
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+      ],
     }))
   })
 
