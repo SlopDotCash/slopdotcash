@@ -302,6 +302,24 @@ function releasedOnlyWhenClean(artifact: Artifact) {
   return artifact;
 }
 
+function artifactsOf(value: unknown, releasedOnly: boolean): Artifact[] {
+  const artifacts = list(value, "artifacts", 500, (item, name) => {
+    const artifact = artifactOf(item, name);
+    return releasedOnly ? releasedOnlyWhenClean(artifact) : artifact;
+  });
+  const parents = new Map(artifacts.map((artifact) => [artifact.sha256, artifact.parentSha256]));
+  for (const artifact of artifacts) {
+    const seen = new Set<string>();
+    let parent = artifact.parentSha256;
+    while (parent !== null && parents.has(parent)) {
+      if (seen.has(parent)) reject("artifacts parentage must not cycle");
+      seen.add(parent);
+      parent = parents.get(parent) ?? null;
+    }
+  }
+  return artifacts;
+}
+
 function scanReviewOf(value: unknown, name: string): ScanReview {
   const item = object(value, name, ["provider", "model", "promptPolicyRevision", "inputManifestSha256", "runId", "status", "verdict", "risk", "findingCount"]);
   const status = oneOf(item.status, `${name}.status`, scanReviewStatuses);
@@ -395,7 +413,7 @@ function scanResultOf(value: unknown): ScanResult {
     reusedAssessmentId: reused === null ? null : reused,
     primaryReview,
     specialistReview,
-    artifacts: list(body.artifacts, "artifacts", 500, (item, name) => releasedOnlyWhenClean(artifactOf(item, name))),
+    artifacts: artifactsOf(body.artifacts, true),
     findings: list(body.findings, "findings", 200, (item, name) => findingOf(item, name, (category, field) => oneOf(category, field, findingCategories))),
     confirmation,
   };
@@ -469,7 +487,7 @@ function legacyResultOf(value: unknown): LegacyResult {
     },
     traceSha256: digest(body.traceSha256, "traceSha256"),
     modelReviews: reviews,
-    artifacts: list(body.artifacts, "artifacts", 500, artifactOf),
+    artifacts: artifactsOf(body.artifacts, false),
     findings: list(body.findings, "findings", 200, (item, name) => findingOf(item, name, label)),
     confirmation,
   };
