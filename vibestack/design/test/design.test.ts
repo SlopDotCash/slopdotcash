@@ -8,7 +8,7 @@ import { expect, onTestFinished, test } from "vitest"
 import { designSystem } from "../eslint.ts"
 import { check, syncDoc, themeCss, tokensCss } from "../generate.ts"
 import { buildTokenProject, checkTokenProject } from "../project.ts"
-import { type Tokens, applyChanges, contrast, palette, parseTokens } from "../tokens.ts"
+import { type Tokens, applyChanges, contrast, contrastIssues, palette, parseTokens } from "../tokens.ts"
 
 const here = (file: string) => resolve(import.meta.dirname, file)
 const dir = [here("../../../packages/design-system"), here("../../../../../template/packages/design-system"), here("../../../../../packages/design-system")].find((candidate) => existsSync(join(candidate, "tokens.json"))) ?? here("../../../packages/design-system")
@@ -284,3 +284,10 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(escapedDoc).toContain("| `keyframes.fade` | 0% { opacity: 0; } 100% { opacity: 1; } |")
   expect(check(special, escapedDoc)).toEqual([])
 }, 60_000)
+
+test("a contrast pair below AA is reported once, not twice", () => {
+  const copy = { ...tokens, color: { ...tokens.color, light: { ...tokens.color.light, muted: tokens.color.light["muted-foreground"] } } } as Tokens
+  expect(contrastIssues(copy).filter((issue) => issue.startsWith("color.light.muted-foreground on muted:"))).toEqual([
+    "color.light.muted-foreground on muted: contrast 1.00 is below 4.5",
+  ])
+})

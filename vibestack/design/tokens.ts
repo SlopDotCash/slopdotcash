@@ -161,13 +161,13 @@ const contrastPairs: [ColorName, ColorName][] = [
 const boundaryPairs = (["input", "ring"] as const).flatMap((name): [ColorName, ColorName][] => [[name, "background"], [name, "card"]])
 
 /** Every pair below WCAG AA, in both themes: 4.5:1 for text, 3:1 for a boundary. */
-export const contrastIssues = (tokens: Tokens) =>
+export const contrastIssues = (tokens: Tokens) => [...new Set(
   (["light", "dark"] as const).flatMap((theme) =>
     ([[contrastPairs, 4.5], [boundaryPairs, 3]] as const).flatMap(([pairs, least]) =>
       pairs.flatMap(([color, surface]) => {
         const ratio = contrast(tokens.color[theme][color], tokens.color[theme][surface])
         return ratio < least ? [`color.${theme}.${color} on ${surface}: contrast ${ratio.toFixed(2)} is below ${least}`] : []
-      })))
+      }))))]
 
 /** Validates changes (shape, existing path, value, AA contrast); returns the new tokens and a before/after diff, or throws. */
 export function applyChanges(tokens: Tokens, input: unknown): { tokens: Tokens; diff: string } {
