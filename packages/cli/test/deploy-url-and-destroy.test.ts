@@ -424,3 +424,33 @@ describe("deploy URL extraction and destroy flag handling", () => {
     }
   });
 });
+
+describe("deploy adopt flag validation (run273)", () => {
+  test("rejects --adopt with verify-only --url before invoking alchemy", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-adopt-verify-url-"));
+    try {
+      const argsLog = path.join(scratch, "alchemy-args.json");
+      writeFakeAlchemy(
+        scratch,
+        `import fs from "node:fs"; fs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));`,
+      );
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["deploy", "--verify", "--url", "https://example.invalid", "--adopt", "--json"],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: recorder.io,
+      });
+      expect(code).toBe(2);
+      expect(JSON.parse(recorder.out()) as DeployPayload).toEqual({
+        ok: false,
+        command: "deploy",
+        error: "--adopt cannot be combined with --verify --url because no deploy runs.",
+      });
+      expect(fs.existsSync(argsLog)).toBe(false);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
