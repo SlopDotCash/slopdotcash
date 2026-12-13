@@ -127,8 +127,8 @@ effect function decide(target: Target, stored: Stored | undefined, fetched: Fetc
   const event = { type: "refresh" as const, target: modelTarget(target, nodes), read: modelRead(fetched, nodes), attemptedAt }
   const failure = written(prior, event.target, event.read, attemptedAt).failure
   const [observation] = enabled(state, event) ? (try apply(state, event)).observations : []
-  if (observation === undefined) return { value: failure, writes: [] } satisfies Decision<ReadFailure>
-  return { value: failure, writes: [try writeOf(target, observation, fetched.kind, nodes)] } satisfies Decision<ReadFailure>
+  if (observation === undefined) return { value: stored?.failure ?? failure, writes: [] } satisfies Decision<ReadFailure>
+  return { value: observation.failure, writes: [try writeOf(target, observation, fetched.kind, nodes)] } satisfies Decision<ReadFailure>
 }
 
 export effect function recordObservation(target: Target, fetched: Fetched, at: number) {

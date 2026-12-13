@@ -323,6 +323,7 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
     }
     const verified: Fetched = { kind: "Verified", repositoryId: 7201, nodeId: "R_clock7201", enabled: true }
     const unavailable: Fetched = { kind: "ReadUnavailable", repositoryId: 0, nodeId: "", enabled: false }
+    const mismatch: Fetched = { kind: "Verified", repositoryId: 9999, nodeId: "R_other9999", enabled: false }
 
     try recordObservation(target, verified, 0.5)
     assert.strictEqual(try storedObservation(target), undefined)
@@ -333,7 +334,8 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
 
     const baseAt = 1_700_000_000_000
     assert.strictEqual(try recordObservation(target, verified, baseAt), "NoFailure")
-    assert.strictEqual(try recordObservation(target, unavailable, baseAt + 0.7), "ReadFailed")
+    assert.strictEqual(try recordObservation(target, unavailable, baseAt + 0.7), "NoFailure")
+    assert.strictEqual(try recordObservation(target, unavailable, baseAt - 1_000), "NoFailure")
     assert.deepStrictEqual(try storedObservation(target), {
       repositoryId: 7201,
       nodeId: "R_clock7201",
@@ -341,6 +343,32 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
       verifiedAt: baseAt,
       attemptedAt: baseAt,
       failure: "NoFailure",
+    })
+    const currentAfterSkippedFailure = try (try ReportingReadiness).current("clock-bounds")
+    assert.strictEqual(currentAfterSkippedFailure?.observation?.failure, "NoFailure")
+    assert.strictEqual(currentAfterSkippedFailure?.observation?.enabled, true)
+
+    assert.strictEqual(try recordObservation(target, mismatch, baseAt + 1_000), "IdentityMismatch")
+    assert.strictEqual(try recordObservation(target, verified, baseAt + 500), "IdentityMismatch")
+    assert.deepStrictEqual(try storedObservation(target), {
+      repositoryId: 7201,
+      nodeId: "R_clock7201",
+      enabled: true,
+      verifiedAt: baseAt,
+      attemptedAt: baseAt + 1_000,
+      failure: "IdentityMismatch",
+    })
+    const currentAfterMismatch = try (try ReportingReadiness).current("clock-bounds")
+    assert.deepStrictEqual(currentAfterMismatch?.observation === undefined ? undefined : {
+      repositoryId: currentAfterMismatch.observation.repositoryId,
+      repositoryNodeId: currentAfterMismatch.observation.repositoryNodeId,
+      enabled: currentAfterMismatch.observation.enabled,
+      failure: currentAfterMismatch.observation.failure,
+    }, {
+      repositoryId: "7201",
+      repositoryNodeId: "R_clock7201",
+      enabled: true,
+      failure: "IdentityMismatch",
     })
 
     try promise(() => world.db.prepare(
@@ -422,7 +450,8 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
     const directRead = try reportingRead(malformedTarget)
     assert.deepStrictEqual(directRead, { kind: "ReadUnavailable", repositoryId: 0, nodeId: "", enabled: false })
 
-    try world.setTime(new Date(Date.now() + 60_000).toISOString())
+    const firstRefreshAt = Date.now() + 10_000
+    try world.setTime(new Date(firstRefreshAt).toISOString())
     const tally = try refreshReportingReadiness()
     assert.deepStrictEqual(tally, { checked: 2, failed: 2 })
 
@@ -431,5 +460,23 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
     assert.strictEqual(malformedRow?.failure, "unavailable")
     assert.strictEqual(appendedRow?.failure, "identity-mismatch")
     assert.strictEqual(appendedRow?.enabled, null)
+
+    try world.clearRepoOverrides()
+    try world.setRepoOverride("/repos/ada/malformed-repo/private-vulnerability-reporting", { enabled: true })
+    try world.setTime(new Date(firstRefreshAt - 5_000).toISOString())
+    const staleRecoveryTally = try refreshReportingReadiness()
+    assert.deepStrictEqual(staleRecoveryTally, { checked: 2, failed: 2 })
+    assert.strictEqual((try (try ReportingReadiness).current("malformed-project"))?.observation?.failure, "ReadFailed")
+
+    try world.setTime(new Date(firstRefreshAt + 5_000).toISOString())
+    const recoveredTally = try refreshReportingReadiness()
+    assert.deepStrictEqual(recoveredTally, { checked: 2, failed: 1 })
+    assert.strictEqual((try (try ReportingReadiness).current("malformed-project"))?.observation?.failure, "NoFailure")
+
+    try world.setRepoOverride("/repos/ada/malformed-repo", { full_name: "ada/malformed-repo", id: "not-a-number", node_id: null })
+    try world.setTime(new Date(firstRefreshAt + 2_000).toISOString())
+    const staleFailureTally = try refreshReportingReadiness()
+    assert.deepStrictEqual(staleFailureTally, { checked: 2, failed: 1 })
+    assert.strictEqual((try (try ReportingReadiness).current("malformed-project"))?.observation?.failure, "NoFailure")
   })
 })
