@@ -40,7 +40,7 @@ export const IdentityRecord = Schema.Struct({
   finalAcceptedLegacyReleaseLabelEvent: Schema.Null,
   identifiers: Identifiers,
   paymentMode: Schema.Literal("disabled"),
-});
+}).check(Schema.makeFilter((record) => record.legacySnapshot.generatedAt <= record.activatedAt, { expected: "an identity activated after its legacy snapshot" }));
 
 export type IdentityRecord = typeof IdentityRecord.Type;
 
