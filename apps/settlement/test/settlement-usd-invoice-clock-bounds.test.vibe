@@ -1,0 +1,212 @@
+// spec/settlement/usdInvoices.md, "Story: Record off-chain USD invoices, funding gaps, vault links and refunds"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { DeploymentTier } from "@repo/platform/config"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
+import { usdInvoiceRoutes } from "../src/invoices/routes.vibe"
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const OPERATOR_ID = "9101"
+const VAULT = `0x${"4".repeat(40)}`
+const BASE_USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const TX_OVERDUE = `0x${"a".repeat(64)}`
+const TX_IN_WINDOW = `0x${"b".repeat(64)}`
+
+interface HttpAnswer {
+  readonly status: number
+  readonly body: unknown
+}
+
+service ClockBoundsWorld {
+  readonly db: D1Database
+  readonly base: Layer.Layer<D1 | Experimental.Crypto.Crypto | DeploymentTier>
+  setTime(iso: string): void!!
+  call(method: "GET" | "POST", path: string, body?: unknown, headers?: Readonly<Record<string, string>>): HttpAnswer!!
+}
+
+const Started = Layer.effect(ClockBoundsWorld, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-usd-invoices-clock-bounds" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(Date.parse("2026-12-06T00:02:00.800Z"))
+  const served = worker({
+    services: (_env: object) => Layer.mergeAll(
+      d1(db),
+      webCrypto,
+      clock.layer,
+      Layer.succeed(DeploymentTier, { tier: "production" }),
+      rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: OPERATOR_ID }),
+      Layer.succeed(Caller, {
+        current: () => effect {
+          const request = try HttpServerRequest.HttpServerRequest
+          const githubId = request.headers["x-test-github-id"]
+          if (githubId === undefined) throw new Unauthenticated()
+          return { githubId, login: `user-${githubId}`, actorId: `actor-${githubId}` }
+        },
+      }),
+    ),
+    routes: usdInvoiceRoutes,
+  })
+  return {
+    db,
+    base: Layer.mergeAll(d1(db), webCrypto, Layer.succeed(DeploymentTier, { tier: "production" })),
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    call: (method, path, body, headers = {}) => effect {
+      const requestHeaders: Record<string, string> = { ...headers }
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
+        method,
+        headers: requestHeaders,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const parsed: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+      return { status: response.status, body: parsed }
+    },
+  }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("settlement USD invoice timestamp monotonicity and sub-second gap bounds", (it) => {
+  it.effect("refuses regressed transition timestamps instead of bricking the ledger with 503", () => effect {
+    const world = try ClockBoundsWorld
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    try world.setTime("2026-12-06T00:02:10.500Z")
+    const issued = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 1, invoiceNumber: "INV-SKEW-1", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "Skew Funder", amountCents: 100_000, gapLimitSeconds: 60 },
+      opHeaders,
+    )
+    try same(issued.status, 201)
+
+    try world.setTime("2026-12-06T00:02:09.900Z")
+    const regressedVoid = try world.call("POST", "/api/v1/operator/usd-invoices/1/void", {}, opHeaders)
+    try same(regressedVoid.status, 409)
+    try same((regressedVoid.body as { readonly error?: string }).error, "usd_invoice_rejected")
+
+    const regressedPay = try world.call("POST", "/api/v1/operator/usd-invoices/1/payment", { paymentRef: "wire-skew-early" }, opHeaders)
+    try same(regressedPay.status, 409)
+
+    const subSecondRegressedVoid = effect {
+      try world.setTime("2026-12-06T00:02:10.200Z")
+      return try world.call("POST", "/api/v1/operator/usd-invoices/1/void", {}, opHeaders)
+    }
+    try same((try subSecondRegressedVoid).status, 409)
+
+    const publicHealthy = try world.call("GET", "/api/v1/payments/projects/eliza/invoice-attributions")
+    try same(publicHealthy.status, 200)
+
+    const listHealthy = try world.call("GET", "/api/v1/operator/usd-invoices", undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(listHealthy.status, 200)
+  })
+
+  it.effect("enforces sub-second fundingDeadlineAt bounds and refuses regressed post-payment transitions", () => effect {
+    const world = try ClockBoundsWorld
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    provide world.base {
+      try (try D1).batch([
+        sql`INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, block_number, block_time, observed_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${BASE_USDC}, 6, '2000000000', '0', '0', '0', '0', '0', '100', '2026-12-06T00:02:00.000Z', '2026-12-06T00:02:00.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_OVERDUE}, 0, ${VAULT}, '1000000000', '100', '2026-12-06T00:02:00.000Z', '2026-12-06T00:02:00.000Z')`,
+        sql`INSERT INTO vault_deposits (project_id, network, chain, vault, transaction_id, event_index, depositor, amount, block_number, block_time, recorded_at)
+          VALUES ('eliza', 'base-mainnet', 'base', ${VAULT}, ${TX_IN_WINDOW}, 0, ${VAULT}, '1000000000', '101', '2026-12-06T00:04:00.000Z', '2026-12-06T00:04:00.000Z')`,
+      ])
+    }
+
+    try world.setTime("2026-12-06T00:02:20.800Z")
+    const paid = try world.call("POST", "/api/v1/operator/usd-invoices/1/payment", { paymentRef: "wire-skew-ok" }, opHeaders)
+    try same(paid.status, 200)
+    try same((paid.body as { readonly fundingDeadlineAt?: string }).fundingDeadlineAt, "2026-12-06T00:03:20.800Z")
+
+    try world.setTime("2026-12-06T00:02:19.900Z")
+    const regressedFund = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices/1/vault-funding",
+      { network: "base-mainnet", vault: VAULT, transactionId: TX_OVERDUE, eventIndex: 0 },
+      opHeaders,
+    )
+    try same(regressedFund.status, 409)
+
+    const regressedRefundReq = try world.call("POST", "/api/v1/operator/usd-invoices/1/refund-request", {}, opHeaders)
+    try same(regressedRefundReq.status, 409)
+
+    try world.setTime("2026-12-06T00:03:20.900Z")
+    const overdueDetail = try world.call("GET", "/api/v1/operator/usd-invoices/1", undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(overdueDetail.status, 200)
+    const overdueInvoice = (overdueDetail.body as { readonly invoice: { readonly withinGap: boolean; readonly gapOverdue: boolean } }).invoice
+    try same(overdueInvoice.withinGap, false)
+    try same(overdueInvoice.gapOverdue, true)
+
+    const overdueFund = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices/1/vault-funding",
+      { network: "base-mainnet", vault: VAULT, transactionId: TX_OVERDUE, eventIndex: 0 },
+      opHeaders,
+    )
+    try same(overdueFund.status, 409)
+    try same((overdueFund.body as { readonly error?: string }).error, "usd_invoice_rejected")
+
+    const refundReq = try world.call("POST", "/api/v1/operator/usd-invoices/1/refund-request", {}, opHeaders)
+    try same(refundReq.status, 200)
+
+    try world.setTime("2026-12-06T00:02:19.900Z")
+    const regressedRefundDone = try world.call("POST", "/api/v1/operator/usd-invoices/1/refund-complete", { refundRef: "refund-early" }, opHeaders)
+    try same(regressedRefundDone.status, 409)
+
+    try world.setTime("2026-12-06T00:03:20.850Z")
+    const preReqRefundDone = try world.call("POST", "/api/v1/operator/usd-invoices/1/refund-complete", { refundRef: "refund-before-req" }, opHeaders)
+    try same(preReqRefundDone.status, 409)
+
+    try world.setTime("2026-12-06T00:03:21.000Z")
+    const refundDone = try world.call("POST", "/api/v1/operator/usd-invoices/1/refund-complete", { refundRef: "refund-ok" }, opHeaders)
+    try same(refundDone.status, 200)
+
+    try world.setTime("2026-12-06T00:04:00.800Z")
+    const issued2 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices",
+      { id: 2, invoiceNumber: "INV-SUBSEC-2", projectId: "eliza", programmeKind: "sponsor-programme", funderName: "In Window Funder", amountCents: 100_000, gapLimitSeconds: 60 },
+      opHeaders,
+    )
+    try same(issued2.status, 201)
+    const paid2 = try world.call("POST", "/api/v1/operator/usd-invoices/2/payment", { paymentRef: "wire-2" }, opHeaders)
+    try same(paid2.status, 200)
+    try same((paid2.body as { readonly fundingDeadlineAt?: string }).fundingDeadlineAt, "2026-12-06T00:05:00.800Z")
+
+    try world.setTime("2026-12-06T00:05:00.500Z")
+    const inWindowDetail = try world.call("GET", "/api/v1/operator/usd-invoices/2", undefined, { "x-test-github-id": OPERATOR_ID })
+    const inWindowInvoice = (inWindowDetail.body as { readonly invoice: { readonly withinGap: boolean; readonly gapOverdue: boolean } }).invoice
+    try same(inWindowInvoice.withinGap, true)
+    try same(inWindowInvoice.gapOverdue, false)
+
+    const funded2 = try world.call(
+      "POST",
+      "/api/v1/operator/usd-invoices/2/vault-funding",
+      { network: "base-mainnet", vault: VAULT, transactionId: TX_IN_WINDOW, eventIndex: 0 },
+      opHeaders,
+    )
+    try same(funded2.status, 200)
+
+    const publicAfter = try world.call("GET", "/api/v1/payments/projects/eliza/invoice-attributions")
+    try same(publicAfter.status, 200)
+    const attributions = (publicAfter.body as { readonly attributions: ReadonlyArray<{ readonly invoiceNumber: string }> }).attributions
+    try same(attributions.map((item) => item.invoiceNumber), ["INV-SUBSEC-2"])
+  })
+})

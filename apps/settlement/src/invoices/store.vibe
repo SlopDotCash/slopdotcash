@@ -102,6 +102,30 @@ function secondsOf(iso: string): number {
   return Number.isFinite(ms) ? Math.max(1, Math.floor(ms / 1000)) : 1
 }
 
+function notBefore(nowIso: string, floorIso: string | null): boolean {
+  if (floorIso === null) return false
+  const nowMs = millisOf(nowIso)
+  const floorMs = millisOf(floorIso)
+  return Number.isFinite(nowMs) && Number.isFinite(floorMs) && nowMs >= floorMs
+}
+
+function withinDeadline(nowIso: string, paidIso: string | null, deadlineIso: string | null): boolean {
+  if (paidIso === null || deadlineIso === null || !notBefore(nowIso, paidIso)) return false
+  const nowMs = millisOf(nowIso)
+  const deadlineMs = millisOf(deadlineIso)
+  return Number.isFinite(nowMs) && Number.isFinite(deadlineMs) && nowMs <= deadlineMs
+}
+
+function effectiveGapSeconds(nowIso: string, deadlineIso: string | null, model: UsdInvoice | undefined): number {
+  const base = secondsOf(nowIso)
+  if (model === undefined || deadlineIso === null) return base
+  const nowMs = millisOf(nowIso)
+  const deadlineMs = millisOf(deadlineIso)
+  return Number.isFinite(nowMs) && Number.isFinite(deadlineMs) && nowMs > deadlineMs
+    ? Math.max(base, model.paidAt + model.gapLimit + 1)
+    : base
+}
+
 function validHttpsUrl(raw: string): boolean {
   if (raw.length > 200 || !raw.startsWith("https://")) return false
   try {
@@ -117,7 +141,7 @@ effect function requireActor(githubUserId: string) {
   return githubUserId
 }
 
-export effect function loadInvoiceLedger(nowIso: string) {
+effect function loadedInvoiceLedger(nowIso: string) {
   const stored = try rows(StoredInvoiceRow, sql`SELECT id, invoice_number, project_id, programme_kind, funder_name, funder_url, amount_cents, currency,
       gap_limit_seconds, status, issued_at, paid_at, funding_deadline_at, payment_ref_sha256,
       deposit_network, deposit_vault, deposit_transaction_id, deposit_event_index, refund_ref_sha256, resolved_at
@@ -158,7 +182,12 @@ export effect function loadInvoiceLedger(nowIso: string) {
     }
   })
 
-  return try decodeState({ ...initial, now: maxSeconds, invoices })
+  const ledger = try decodeState({ ...initial, now: maxSeconds, invoices })
+  return { ledger, stored }
+}
+
+export effect function loadInvoiceLedger(nowIso: string) {
+  return (try loadedInvoiceLedger(nowIso)).ledger
 }
 
 export effect function issueUsdInvoice(input: {
@@ -214,12 +243,14 @@ export effect function voidUsdInvoice(input: {
   readonly nowIso: string
 }) {
   try requireActor(input.operatorGithubId)
-  const current = try loadInvoiceLedger(input.nowIso)
+  const { ledger: current, stored } = try loadedInvoiceLedger(input.nowIso)
+  const row = stored.find((item) => item.id === input.id)
   const event: Event = { type: "voidInvoice", id: input.id }
   const sender = signedIn("OperatorSender")
+  if (row === undefined || !notBefore(input.nowIso, row.issued_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
-    sql`UPDATE usd_invoices SET status = 'voided', resolved_at = ${input.nowIso} WHERE id = ${input.id} AND status = 'issued'`,
+    sql`UPDATE usd_invoices SET status = 'voided', resolved_at = ${input.nowIso} WHERE id = ${input.id} AND status = 'issued' AND issued_at <= ${input.nowIso}`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'voided', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
   ])
@@ -237,16 +268,18 @@ export effect function recordUsdPayment(input: {
   if (input.paymentRef.trim().length < 1) throw new UsdInvoiceInputInvalid({ issue: "paymentRef is required" })
   const digest = try sha256Hex(input.paymentRef.trim())
   const secretRef = try orDie(Schema.decodeUnknownEffect(Schemas.SecretPaymentRef)(digest))
-  const current = try loadInvoiceLedger(input.nowIso)
-  const existing = current.invoices.find((row) => row.id === input.id)
+  const { ledger: current, stored } = try loadedInvoiceLedger(input.nowIso)
+  const row = stored.find((item) => item.id === input.id)
+  const existing = current.invoices.find((item) => item.id === input.id)
   const event: Event = { type: "recordPayment", id: input.id, paymentRef: secretRef }
   const sender = signedIn("OperatorSender")
+  if (row === undefined || !notBefore(input.nowIso, row.issued_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const gapLimit = existing === undefined ? 1 : existing.gapLimit
   const deadlineIso = try isoAt(millisOf(input.nowIso) + gapLimit * 1000)
   const [updated] = try (try D1).batch([
     sql`UPDATE usd_invoices SET status = 'paid_awaiting_funding', paid_at = ${input.nowIso}, funding_deadline_at = ${deadlineIso}, payment_ref_sha256 = ${digest}
-      WHERE id = ${input.id} AND status = 'issued'`,
+      WHERE id = ${input.id} AND status = 'issued' AND issued_at <= ${input.nowIso}`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'payment_recorded', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
   ])
@@ -313,29 +346,32 @@ export effect function linkVaultFunding(input: {
   readonly nowIso: string
 }) {
   try requireActor(input.operatorGithubId)
-  const current = try loadInvoiceLedger(input.nowIso)
-  const existing = current.invoices.find((row) => row.id === input.id)
+  const { ledger: current, stored } = try loadedInvoiceLedger(input.nowIso)
+  const row = stored.find((item) => item.id === input.id)
+  const existing = current.invoices.find((item) => item.id === input.id)
   const sender = signedIn("OperatorSender")
+  const fallbackDeposit: DepositLink = {
+    network: input.deposit.network,
+    vault: input.deposit.vault,
+    txId: input.deposit.txId,
+    eventIndex: input.deposit.eventIndex,
+    project: input.deposit.project ?? "",
+    amountCents: input.deposit.amountCents ?? 0,
+  }
+  if (
+    existing === undefined
+    || row === undefined
+    || !withinDeadline(input.nowIso, row.paid_at, row.funding_deadline_at)
+    || !withinFundingGap(existing, Math.max(current.now, effectiveGapSeconds(input.nowIso, row.funding_deadline_at, existing)))
+  ) {
+    throw new Rejected({
+      event: { type: "recordVaultFunding", id: input.id, deposit: fallbackDeposit },
+      state: current,
+      by: sender,
+    })
+  }
   let canonicalDeposit: DepositLink
   if (input.verifyRecordedDeposit) {
-    if (existing === undefined || !withinFundingGap(existing, current.now)) {
-      throw new Rejected({
-        event: {
-          type: "recordVaultFunding",
-          id: input.id,
-          deposit: {
-            network: input.deposit.network,
-            vault: input.deposit.vault,
-            txId: input.deposit.txId,
-            eventIndex: input.deposit.eventIndex,
-            project: input.deposit.project ?? "",
-            amountCents: input.deposit.amountCents ?? 0,
-          },
-        },
-        state: current,
-        by: sender,
-      })
-    }
     const resolved = try resolveRecordedDeposit(input.deposit.network, input.deposit.vault, input.deposit.txId, input.deposit.eventIndex)
     if (resolved.project !== existing.project) {
       throw new VaultDepositMismatch({ reason: "Vault deposit project does not match invoice project" })
@@ -345,14 +381,7 @@ export effect function linkVaultFunding(input: {
     }
     canonicalDeposit = resolved
   } else {
-    canonicalDeposit = {
-      network: input.deposit.network,
-      vault: input.deposit.vault,
-      txId: input.deposit.txId,
-      eventIndex: input.deposit.eventIndex,
-      project: input.deposit.project ?? "",
-      amountCents: input.deposit.amountCents ?? 0,
-    }
+    canonicalDeposit = fallbackDeposit
   }
   const event: Event = { type: "recordVaultFunding", id: input.id, deposit: canonicalDeposit }
   const next = try apply(current, event, sender)
@@ -360,7 +389,7 @@ export effect function linkVaultFunding(input: {
   const [updated] = db.batch([
     sql`UPDATE usd_invoices SET status = 'vault_funded', deposit_network = ${canonicalDeposit.network}, deposit_vault = ${canonicalDeposit.vault},
         deposit_transaction_id = ${canonicalDeposit.txId}, deposit_event_index = ${canonicalDeposit.eventIndex}, resolved_at = ${input.nowIso}
-      WHERE id = ${input.id} AND status = 'paid_awaiting_funding'`,
+      WHERE id = ${input.id} AND status = 'paid_awaiting_funding' AND paid_at <= ${input.nowIso} AND funding_deadline_at >= ${input.nowIso}`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'vault_funded', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
   ]) catch effect (error) => {
@@ -377,12 +406,14 @@ export effect function requestInvoiceRefund(input: {
   readonly nowIso: string
 }) {
   try requireActor(input.operatorGithubId)
-  const current = try loadInvoiceLedger(input.nowIso)
+  const { ledger: current, stored } = try loadedInvoiceLedger(input.nowIso)
+  const row = stored.find((item) => item.id === input.id)
   const event: Event = { type: "requestRefund", id: input.id }
   const sender = signedIn("OperatorSender")
+  if (row === undefined || !notBefore(input.nowIso, row.paid_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
-    sql`UPDATE usd_invoices SET status = 'refund_requested' WHERE id = ${input.id} AND status = 'paid_awaiting_funding'`,
+    sql`UPDATE usd_invoices SET status = 'refund_requested' WHERE id = ${input.id} AND status = 'paid_awaiting_funding' AND paid_at <= ${input.nowIso}`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'refund_requested', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
   ])
@@ -400,13 +431,16 @@ export effect function completeInvoiceRefund(input: {
   if (input.refundRef.trim().length < 1) throw new UsdInvoiceInputInvalid({ issue: "refundRef is required" })
   const digest = try sha256Hex(input.refundRef.trim())
   const secretRef = try orDie(Schema.decodeUnknownEffect(Schemas.SecretPaymentRef)(digest))
-  const current = try loadInvoiceLedger(input.nowIso)
+  const { ledger: current, stored } = try loadedInvoiceLedger(input.nowIso)
+  const row = stored.find((item) => item.id === input.id)
   const event: Event = { type: "completeRefund", id: input.id, refundRef: secretRef }
   const sender = signedIn("OperatorSender")
+  if (row === undefined || !notBefore(input.nowIso, row.paid_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
     sql`UPDATE usd_invoices SET status = 'refunded', refund_ref_sha256 = ${digest}, resolved_at = ${input.nowIso}
-      WHERE id = ${input.id} AND status = 'refund_requested'`,
+      WHERE id = ${input.id} AND status = 'refund_requested' AND paid_at <= ${input.nowIso}
+        AND NOT EXISTS (SELECT 1 FROM usd_invoice_events e WHERE e.invoice_id = ${input.id} AND e.occurred_at > ${input.nowIso})`,
     sql`INSERT INTO usd_invoice_events (invoice_id, event_type, actor_github_id, occurred_at)
       SELECT ${input.id}, 'refund_completed', ${input.operatorGithubId}, ${input.nowIso} WHERE changes() = 1`,
   ])
@@ -491,7 +525,8 @@ export effect function depositAttribution(network: string, transactionId: string
   } satisfies FundedByAttribution
 }
 
-function summarizeStoredInvoice(row: StoredInvoiceRow, model: UsdInvoice | undefined, nowSeconds: number) {
+function summarizeStoredInvoice(row: StoredInvoiceRow, model: UsdInvoice | undefined, nowIso: string) {
+  const nowSeconds = effectiveGapSeconds(nowIso, row.funding_deadline_at, model)
   return {
     id: row.id,
     invoiceNumber: row.invoice_number,
@@ -524,8 +559,7 @@ export effect function operatorInvoiceList(nowIso: string, filter?: { readonly p
       deposit_network, deposit_vault, deposit_transaction_id, deposit_event_index, refund_ref_sha256, resolved_at
     FROM usd_invoices WHERE 1 = 1${projectFilter}${statusFilter} ORDER BY id DESC`)
   const byId = new Map(ledger.invoices.map((item) => [item.id, item]))
-  const nowSeconds = secondsOf(nowIso)
-  return stored.map((row) => summarizeStoredInvoice(row, byId.get(row.id), nowSeconds))
+  return stored.map((row) => summarizeStoredInvoice(row, byId.get(row.id), nowIso))
 }
 
 export effect function operatorInvoiceDetail(id: number, nowIso: string) {
@@ -539,7 +573,7 @@ export effect function operatorInvoiceDetail(id: number, nowIso: string) {
     FROM usd_invoice_events WHERE invoice_id = ${id} ORDER BY id ASC`)
   const model = ledger.invoices.find((item) => item.id === id)
   return {
-    invoice: summarizeStoredInvoice(stored, model, secondsOf(nowIso)),
+    invoice: summarizeStoredInvoice(stored, model, nowIso),
     events: events.map((ev) => ({
       id: ev.id,
       eventType: ev.event_type,
