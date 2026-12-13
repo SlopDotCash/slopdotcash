@@ -41,7 +41,7 @@ export const ProgramTerms = Schema.Struct({
   intake: Schema.Struct({ repository: Schema.String }),
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
   dispute: Schema.Struct({ process: Schema.String }),
-  responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
+  responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })), updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
 });
