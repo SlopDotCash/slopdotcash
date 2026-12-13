@@ -431,6 +431,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
     if (seen.has(identity)) continue;
     seen.add(identity);
     let directory: string | null = source.directory;
+    const directoryStack: Array<string | null> = [];
     let subshellCd = false;
     let inSubshell = false;
     let blocks = 0;
@@ -558,23 +559,36 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         missing(source.path);
         continue;
       }
-      if (name === "cd") {
+      if (name === "cd" || name === "pushd" || name === "popd") {
         if (inSubshell) {
           subshellCd = true;
           continue;
         }
-        const target = words[offset];
-        const scriptDirectory = posix.dirname(source.path) === "." ? "" : posix.dirname(source.path);
-        directory =
-          parsed.conditional.has(words) || blocks > 0 || braces > 0
-            ? null
-            : target && source.file === true && SCRIPT_DIRECTORY.test(target.value)
-              ? scriptDirectory
-              : target
-                ? localPath(directory, target, true)
-                : null;
-        const entered = directory;
-        if (entered !== null && entered !== "" && !files.some((file) => file.path.startsWith(`${entered}/`))) directory = null;
+        const uncertain = parsed.conditional.has(words) || blocks > 0 || braces > 0;
+        const resolveTarget = (target: Word | undefined): string | null => {
+          const scriptDirectory = posix.dirname(source.path) === "." ? "" : posix.dirname(source.path);
+          const resolved =
+            uncertain || !target
+              ? null
+              : source.file === true && SCRIPT_DIRECTORY.test(target.value)
+                ? scriptDirectory
+                : localPath(directory, target, true);
+          return resolved !== null && resolved !== "" && !files.some((file) => file.path.startsWith(`${resolved}/`)) ? null : resolved;
+        };
+        const arguments_ = words.slice(offset);
+        if (name === "cd") {
+          directory = resolveTarget(words[offset]);
+        } else if (name === "pushd" && arguments_.length === 1 && !arguments_[0]?.value.startsWith("-") && !arguments_[0]?.value.startsWith("+")) {
+          directoryStack.push(directory);
+          directory = resolveTarget(arguments_[0]);
+        } else if (name === "popd" && arguments_.length === 0) {
+          directory = uncertain || directoryStack.length === 0 ? null : (directoryStack.pop() ?? null);
+          if (uncertain) directoryStack.length = 0;
+        } else {
+          missing(source.path);
+          directory = null;
+          directoryStack.length = 0;
+        }
         continue;
       }
       if (/^(?:npm|pnpm|yarn|bun)$/u.test(name)) {
