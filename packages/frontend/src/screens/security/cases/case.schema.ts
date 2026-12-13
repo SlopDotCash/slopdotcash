@@ -49,7 +49,7 @@ const Recovery = Schema.Struct({
 });
 
 const Settlement = Schema.Struct({
-  state: Schema.String,
+  state: Schema.Literals(["paid", "awaiting-external-payment", "awaiting-owner-commitment", "held", "uncertain", "needs-wallet", "ready", "processing", "submitted"]),
   network: Schema.String,
   generation: Schema.optional(Schema.Number),
   transactionId: Schema.optional(Schema.NullOr(Schema.String)),
