@@ -79,10 +79,12 @@ export function copyLocalImports(
     const target = m[1];
     if (isStd(target) || target.startsWith("std/")) continue;
     const candidates = target.endsWith(".md") ? [target] : [`${target}.md`, `${target}/index.md`];
-    const matchedRel = candidates.find((rel) => {
+    const matched = candidates.filter((rel) => {
       const candidate = path.resolve(srcDir, rel);
       return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
     });
+    if (matched.length > 1) throw new Error(`local import is ambiguous: ${target} matches both ${matched.join(" and ")}; name the .md file`);
+    const matchedRel = matched[0];
     if (!matchedRel) continue;
     const from = path.resolve(srcDir, matchedRel);
     if (seen.has(from)) continue;
