@@ -328,8 +328,9 @@ export const defaultDeviceOps: DeviceOps = {
 
 function parsePort(raw: string | undefined): number | undefined {
   if (raw === undefined) return DEFAULT_PORT;
-  if (!/^\d+$/u.test(raw)) return undefined;
-  const parsed = Number(raw);
+  const trimmed = raw.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const parsed = Number(trimmed);
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : undefined;
 }
 
@@ -360,7 +361,7 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   if (requested !== undefined && requested.trim() === "") {
     return { ok: false, message: "--app must not be empty.", exitCode: 2 };
   }
-  const rel = requested ?? DEFAULT_APP;
+  const rel = requested?.trim() ?? DEFAULT_APP;
   const abs = path.resolve(rootDir, rel);
   if (!fs.existsSync(abs)) {
     return { ok: false, message: `App path "${rel}" does not exist.`, exitCode: 1 };
@@ -421,18 +422,20 @@ export async function runDeviceWith(
   if (flags.ios && ops.platform !== "darwin") {
     return { ok: false, message: "--ios requires macOS with the iOS Simulator installed.", exitCode: 1 };
   }
+  const host = flags.host?.trim();
+  const target = flags.target?.trim();
   const port = parsePort(flags.port);
   if (port === undefined) {
     return { ok: false, message: `Invalid port "${flags.port ?? ""}". Provide an integer from 1 to 65535.`, exitCode: 2 };
   }
-  if (flags.host !== undefined) {
-    const hostError = validateHost(flags.host);
+  if (host !== undefined) {
+    const hostError = validateHost(host);
     if (hostError !== undefined) {
       return { ok: false, message: hostError, exitCode: 2 };
     }
   }
-  if (flags.target !== undefined) {
-    const targetError = validateTarget(flags.target, flags);
+  if (target !== undefined) {
+    const targetError = validateTarget(target, flags);
     if (targetError !== undefined) {
       return { ok: false, message: targetError, exitCode: 2 };
     }
@@ -444,7 +447,7 @@ export async function runDeviceWith(
 
   const protocol: "http" | "https" = flags.https ? "https" : "http";
   const addresses = ops.lanAddresses();
-  const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
+  const requestedHost = host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
   const bindHost = unbracketHost(requestedHost);
   const isLoopback = isLoopbackHost(bindHost);
   const isWildcard = isWildcardHost(bindHost);
@@ -484,7 +487,7 @@ export async function runDeviceWith(
 
   const adbReversed: string[] = [];
   let openedOn: "ios" | "android" | undefined;
-  let chosenTarget = flags.target;
+  let chosenTarget = target;
 
   if (flags.android) {
     const devices = ops.listAndroidDevices();
