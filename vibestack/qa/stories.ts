@@ -112,7 +112,7 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
   const local = stripLeadingCodeDir(normalized, dirs);
   // A `.test.`/`.spec.` file in a non-code extension (`.md`, `.json`, a snapshot) is not a
   // runnable test, whatever directory it sits in; other languages' patterns below still apply.
-  const testExt = /\.(?:test|spec)\.([^/.]+)$/.exec(local)?.[1];
+  const testExt = /\.(?:test|spec)\.([^/.]+)$/i.exec(local)?.[1]?.toLowerCase();
   if (testExt && !["rs", "py", "sol", "swift", "kt"].includes(testExt)) return JS_TEST_FILE_PATTERN.test(local);
   if (isTestFile(local)) return true;
   if (JS_TEST_FILE_PATTERN.test(local)) return true;
