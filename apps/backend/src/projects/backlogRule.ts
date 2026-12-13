@@ -61,6 +61,17 @@ function isInstant(value: unknown): value is string {
   );
 }
 
+// Merge-activity rows carry observed_at from toISOString() (.mmmZ) and
+// last_merged_at from GitHub (seconds, Z). Both must name a real calendar
+// instant: Date.parse alone rolls 2026-02-30 into March.
+const isoInstantSeconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
+
+function instantMs(value: string): number | null {
+  const normalized = isoInstantSeconds.test(value) ? `${value.slice(0, -1)}.000Z` : value;
+  if (!isInstant(normalized)) return null;
+  return Date.parse(normalized);
+}
+
 function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | undefined, nowMs: number): string | undefined {
   const reward = project?.reward;
   if (reward === undefined || reward === null) return undefined;
@@ -98,9 +109,10 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
   let lastMergedAt: string | null = null;
   let fresh = false;
   for (const row of rows) {
-    const observed = Date.parse(row.observedAt);
+    const observed = instantMs(row.observedAt);
     if (
-      !Number.isFinite(observed)
+      observed === null
+      || observed > nowMs
       || nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
@@ -109,10 +121,12 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     fresh = true;
     waiting += row.waitingOutside;
     const merged = row.lastMergedAt;
+    const mergedMs = merged === null ? null : instantMs(merged);
     if (
       merged !== null
-      && !Number.isNaN(Date.parse(merged))
-      && (lastMergedAt === null || Date.parse(merged) > Date.parse(lastMergedAt))
+      && mergedMs !== null
+      && mergedMs <= nowMs
+      && (lastMergedAt === null || mergedMs > (instantMs(lastMergedAt) ?? 0))
     ) {
       lastMergedAt = merged;
     }
