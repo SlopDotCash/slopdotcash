@@ -99,10 +99,10 @@ function summary(rows: ReadonlyArray<ReadRow>): MergeSummary | undefined {
   const [first, ...rest] = rows;
   if (first === undefined) return undefined;
   return rest.reduce<MergeSummary>((found, { row, stale }) => ({
-    last: row.lastMergedAt !== null && (found.last === null || row.lastMergedAt > found.last) ? row.lastMergedAt : found.last,
+    last: row.lastMergedAt !== null && (found.last === null || Date.parse(row.lastMergedAt) > Date.parse(found.last)) ? row.lastMergedAt : found.last,
     waiting: found.waiting + row.waitingOutside,
     capped: found.capped || row.waitingCapped,
-    observed: row.observedAt < found.observed ? row.observedAt : found.observed,
+    observed: Date.parse(row.observedAt) < Date.parse(found.observed) ? row.observedAt : found.observed,
     busiest: row.mergedOutsideLast30Days > found.busiest.mergedOutsideLast30Days ? row : found.busiest,
     stale: found.stale || stale,
   }), { last: first.row.lastMergedAt, waiting: first.row.waitingOutside, capped: first.row.waitingCapped, observed: first.row.observedAt, busiest: first.row, stale: first.stale });
