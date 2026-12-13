@@ -32551,7 +32551,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "7154009df09b7d5e9ac692b2670ea11463d655980e08abb765e1a3c95469b635",
+      "sha256": "abb06b9be34eda749d0aed516f95f51601a6a7cd10964316d6e7e73c363fe107",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -35843,7 +35843,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "899599f0280319cd0088b6b872778cb7f52ad5295af3ab04f35c8a770ccfd2ee",
+      "sha256": "ad869d841b287bb72c97c4b6460961d8f66a56f0c8ef107b9ff6c748501d66cb",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -36049,8 +36049,18 @@
           ]
         },
         {
-          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address",
           "line": 558,
+          "definitions": [
+            "depositPrepareLimit",
+            "depositPrepareWindowSeconds",
+            "depositPrepareAdmitted",
+            "lawDepositLimitHolds"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
+          "line": 577,
           "definitions": [
             "PicksStep",
             "stagedPerStep",
