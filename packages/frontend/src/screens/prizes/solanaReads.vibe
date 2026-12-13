@@ -1,0 +1,42 @@
+// spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import type { PrizeListedPick, PrizePot, PrizeSolanaAttestation } from "@repo/settlement/client"
+import { connectSolana } from "../../wallets/core/solana.vibe"
+import { solanaChainOf } from "../../wallets/owner/solanaPlans.ts"
+import { PrizeWalletRefused, prizeWalletMessages } from "../../wallets/prize/prizeVault.vibe"
+import { solanaPicks, solanaPrizeStep } from "../../wallets/prize/solanaPrize.vibe"
+
+export const onSolana = (pot: PrizePot) => solanaChainOf(pot.network) !== undefined
+
+export effect function connectSolanaWallet(walletId: number) {
+  return (try connectSolana(walletId)).address
+}
+
+export effect function createSolanaVault(walletId: number, pot: PrizePot) {
+  return (try solanaPrizeStep(walletId, pot, "create", {})).signature
+}
+
+export effect function fundSolanaPot(walletId: number, pot: PrizePot, amount: bigint) {
+  const sent = try solanaPrizeStep(walletId, pot, "deposit", { amount })
+  return { kind: "deposit" as const, hash: sent.signature }
+}
+
+export effect function objectSolanaSplit(walletId: number, pot: PrizePot) {
+  return try solanaPrizeStep(walletId, pot, "object", {})
+}
+
+export effect function withdrawSolana(walletId: number, pot: PrizePot, gross: bigint) {
+  return try solanaPrizeStep(walletId, pot, "withdraw", { amount: gross })
+}
+
+const pairsOf = (rows: ReadonlyArray<{ readonly actorId: string; readonly gross: string }>) => rows.map((row) => `${row.actorId}:${row.gross}`).sort()
+
+function samePicks(list: PrizeSolanaAttestation, picks: ReadonlyArray<PrizeListedPick>): boolean {
+  const signed = pairsOf(list.entries)
+  const submitted = pairsOf(picks.map((pick) => ({ actorId: pick.actorId, gross: pick.amount })))
+  return signed.length === submitted.length && signed.every((pair, at) => pair === submitted[at])
+}
+
+export effect function commitSolanaPicks(walletId: number, pot: PrizePot, list: PrizeSolanaAttestation, picks: ReadonlyArray<PrizeListedPick>, spacingMs: number, onStep: () => void) {
+  if (!samePicks(list, picks)) throw new PrizeWalletRefused({ message: prizeWalletMessages.picksDiffer })
+  return try solanaPicks(walletId, pot, list.sequence, spacingMs, () => Effect.sync(onStep))
+}

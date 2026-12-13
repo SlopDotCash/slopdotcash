@@ -2,6 +2,7 @@
 import { base58Encode, publicKey, verifyMessageSignature } from "@repo/platform/chain/solana"
 import { type PrizePot, type PrizeSolanaAttestation, type PrizeSolanaStep, prizeAttestation, prizeSolanaStep } from "@repo/settlement/client"
 import { call } from "../../platform/api.vibe"
+import { stepRefusedText } from "../../screens/prizes/text.ts"
 import { type SolanaConnection, connectSolana, solanaSignAndSend } from "../core/solana.vibe"
 import { solanaChainOf } from "../owner/solanaPlans.ts"
 import { PrizeWalletRefused, prizeWalletMessages } from "./prizeVault.vibe"
@@ -21,7 +22,6 @@ export interface PrizeSolanaSent {
 const limitBytes = 64 * 1024
 const picksPrompts = 8
 const progressChecks = 20
-const progressSpacingMs = 3_000
 
 function refused(message: string) {
   return new PrizeWalletRefused({ message })
@@ -40,7 +40,7 @@ effect function prepared(pot: PrizePot, connection: SolanaConnection, action: Pr
     ...extra.batch === undefined ? {} : { batch: extra.batch },
   }
   const answer = call(prizeSolanaStep, { params: { id: pot.id }, body }, { limitBytes }) catch effect (failure) => {
-    throw refused(failure._tag === "Refused" && failure.message !== "" ? failure.message : prizeWalletMessages.stepUnavailable)
+    throw refused(failure._tag === "Refused" ? stepRefusedText(failure.error, failure.message) : prizeWalletMessages.stepUnavailable)
   }
   return answer
 }
@@ -68,18 +68,18 @@ effect function signedList(pot: PrizePot, batch: number) {
   return read
 }
 
-effect function nextStep(pot: PrizePot, connection: SolanaConnection, extra: PrizeSolanaExtra, sent: string) {
+effect function nextStep(pot: PrizePot, connection: SolanaConnection, extra: PrizeSolanaExtra, sent: string, spacingMs: number) {
   let check = 0
   while (check < progressChecks) {
     const answer = try prepared(pot, connection, "picks", extra)
     if (stepKey(answer) !== sent) return answer
     check += 1
-    try sleep(progressSpacingMs)
+    try sleep(spacingMs)
   }
   throw refused(prizeWalletMessages.invalidPicks)
 }
 
-export effect function solanaPicks<E>(walletId: number, pot: PrizePot, batch: number, onStep: (sent: PrizeSolanaSent) => void!E) {
+export effect function solanaPicks<E>(walletId: number, pot: PrizePot, batch: number, spacingMs: number, onStep: (sent: PrizeSolanaSent) => void!E) {
   const connection = try connected(walletId)
   const list = try signedList(pot, batch)
   const extra = { batch, list } satisfies PrizeSolanaExtra
@@ -90,7 +90,7 @@ export effect function solanaPicks<E>(walletId: number, pot: PrizePot, batch: nu
     prompts += 1
     try onStep(sent)
     if (sent.step === "picks-commit") return sent
-    answer = try nextStep(pot, connection, extra, stepKey(answer))
+    answer = try nextStep(pot, connection, extra, stepKey(answer), spacingMs)
   }
   throw refused(prizeWalletMessages.invalidPicks)
 }

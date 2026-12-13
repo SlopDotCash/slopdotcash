@@ -24,6 +24,7 @@ export const prizeWalletMessages = {
   mismatch: "The prepared transaction does not match this prize. Nothing was sent.",
   stepUnavailable: "This prize step could not be prepared. Try again.",
   noSignature: "The wallet did not return a signature for this step. Check wallet activity before trying again.",
+  picksDiffer: "The signed list does not match the picks you submitted. Nothing was sent.",
 } as const
 
 export type PrizeDeposit =

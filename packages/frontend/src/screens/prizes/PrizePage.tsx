@@ -1,6 +1,7 @@
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/wallets.md, "A prize offers only wallets of its network's family"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Anyone deposits the exact amount until the window ends, and a deposit gives no refund right"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import type { PrizePot, PrizeStandings } from "@repo/settlement/client";
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
+import { NETWORKS } from "@repo/settlement/kernels/networks";
 import { Alert, Button, Field, Input, PageHeader, Skeleton, WalletChooser } from "@repo/ui";
 import { type ReactNode, useState } from "react";
 import { retryOnce, useAction, useNow, useOnce } from "../../app/hooks.ts";
@@ -8,6 +9,7 @@ import type { PageProps } from "../../app/pages.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { useSession } from "../../app/useSession.ts";
+import { prizeOffersWallet } from "../../../gen/frontend__wallets.ts";
 import { useView } from "../account/useView.ts";
 import { watchOffers } from "../funding/vault/funding.vibe";
 import { PrizeFacts } from "./PrizesPage.tsx";
@@ -142,7 +144,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
       </section>
       {pot.status === "registered" && (now >= pot.windowEnd || pot.rule === "split") ? <Settled runtime={runtime} pot={pot} /> : null}
       {fundOpen || sponsor ? (
-        <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => offer.family === "evm").map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id)), (address) => setWallet({ id: Number(option.id), address }))} />
+        <WalletChooser legend="Choose a wallet" wallets={offers.filter((offer) => prizeOffersWallet(NETWORKS[pot.network].family, offer.family, offer.solanaFunding)).map((offer) => ({ id: String(offer.id), name: offer.name, icon: offer.icon }))} address={wallet?.address} disabled={busy} onConnect={(option) => act(connectWallet(Number(option.id), pot), (address) => setWallet({ id: Number(option.id), address }))} />
       ) : null}
       {fundOpen ? (
         <section aria-label="Fund this prize" className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
