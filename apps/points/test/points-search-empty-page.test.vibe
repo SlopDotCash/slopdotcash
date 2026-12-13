@@ -47,3 +47,24 @@ it.effect('A Search range refuses an empty page that claims another page instead
     },
   )
 })
+
+it.effect('A Search range refuses a page with no new results that claims another page instead of paging on fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  let duplicateReads = 0
+  const duplicate = try searched(() => {
+    duplicateReads += 1
+    return { totalCount: 2, nodes: [{ id: "I_1" }], hasNextPage: duplicateReads < 8, endCursor: `duplicate-${duplicateReads}` }
+  })
+  const mixed = try searched((after) => after === null
+    ? { totalCount: 3, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "first" }
+    : after === "first"
+      ? { totalCount: 3, nodes: [{ id: "I_1" }, { id: "I_2" }], hasNextPage: true, endCursor: "second" }
+      : { totalCount: 3, nodes: [{ id: "I_3" }], hasNextPage: false, endCursor: null })
+  try same(
+    { duplicate, duplicateReads, mixed },
+    {
+      duplicate: "SearchIncomplete: GitHub Search returned a page with no new results that claims another page",
+      duplicateReads: 2,
+      mixed: ["I_1", "I_2", "I_3"],
+    },
+  )
+})
