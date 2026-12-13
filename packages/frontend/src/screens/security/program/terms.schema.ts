@@ -5,7 +5,7 @@ const Person = Schema.Struct({ githubLogin: Schema.String });
 
 export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("pledged") }),
-  Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(500), Schema.isPattern(/\S/u)), verifiedAt: Schema.String }),
+  Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(500), Schema.isPattern(/^\S[\s\S]*\S$/u)), verifiedAt: Schema.String }),
 ]);
 
 export const ProgramAmount = Schema.Struct({
