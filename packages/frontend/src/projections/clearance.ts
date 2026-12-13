@@ -65,11 +65,14 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
+  const openCount = (category: string) => facts.openFindings.filter((finding) => finding.category === category).reduce((sum, finding) => sum + finding.count, 0);
   const flagged = facts.flaggedChecks.map((threat) => {
-    const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
+    const open = openCount(threat);
     return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = [...new Set(facts.openFindings.map((finding) => finding.category))]
+    .filter((category) => !facts.flaggedChecks.includes(category))
+    .map((category) => badge("danger", "fail", `${words(category)} · ${openCount(category)} high`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
