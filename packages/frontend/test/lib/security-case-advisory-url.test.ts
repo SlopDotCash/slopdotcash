@@ -36,4 +36,5 @@ it('refuses a security case whose advisory url names another advisory (spec/secu
   expect(caseOf(caseRecordOf({ advisory: { repository: "acme/vault", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "https://github.com/other/vault/security/advisories/GHSA-2c3f-4g5h-6j7m" } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ advisory: { repository: "acme/vault", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "https://github.com/acme/vault/security/advisories/GHSA-9z9z-9z9z-9z9z" } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ advisory: { repository: "acme/vault", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "http://github.com/acme/vault/security/advisories/GHSA-2c3f-4g5h-6j7m" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ advisory: { repository: "acme/vault/../../other", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "https://github.com/acme/vault/../../other/security/advisories/GHSA-2c3f-4g5h-6j7m" } }))).toBeUndefined();
 });
