@@ -1056,6 +1056,29 @@ pure def stepObservationsAppendNothing(before: Ledger, via: str, after: Ledger):
 pure def alwaysFrozenPeriodsValid(l: Ledger): bool = l.frozen.every(f => f.project != "" and f.period >= 0)
 ```
 
+### A batch records the collection mode that produced it, and payout readers take only strict batches
+
+Operator decision, 12 December 2026: month-end stays strict. Every imported
+batch records the mode of the collection that produced it, `strict`, `full`
+or `delta` (`points_batches.collection_mode`; the import's `--mode` flag or
+`SLOP_COLLECTION_MODE`, `strict` when neither names one, and any other value
+is refused). A batch recorded before modes existed is `strict`. A recorded
+batch keeps its mode, and a payout-recognition repair batch takes the mode
+of the batch it extends. Every reader that feeds money or a payout decision
+takes the newest `strict` batch and only the revisions inside that batch's
+prefix: the closed-month ledger, the closeout ledger, a complete prize or
+event window, and the closeout and October guards. A newer `full` or `delta`
+batch and the revisions it appended never reach them, so a month with only a
+non-strict batch after its end has no closed ledger and waits. The site's
+display readers keep the newest batch of any mode.
+
+```quint
+type BatchMode = StrictBatch | FullBatch | DeltaBatch
+pure def payoutReadable(mode: BatchMode): bool = mode == StrictBatch
+pure def lawOnlyStrictBatchesFeedPayouts(mode: BatchMode): bool = payoutReadable(mode) == (mode == StrictBatch)
+pure def lawDeltaBatchNeverFeedsAPayout(mode: BatchMode): bool = (mode == DeltaBatch or mode == FullBatch) implies not(payoutReadable(mode))
+```
+
 ### Public totals are views of the latest revisions, with penalties bounded by the month's credit
 
 A merged-work revision credits each recipient its share. The earned awards

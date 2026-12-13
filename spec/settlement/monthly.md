@@ -336,6 +336,26 @@ pure def lawHoldsReleasedBeforeTheLatePathCloses(m: Monthly, held: int): bool =
 pure val heldValues = Set(0, 1, 3)
 ```
 
+### A month is proposed only from a batch a strict collection produced
+
+Operator decision, 12 December 2026: month-end stays strict. The closed-month
+ledger a proposal is made from reads the newest Points batch recorded by a
+`strict` collection, and only the revisions in that batch (spec/points/journal.md,
+"A batch records the collection mode that produced it, and payout readers
+take only strict batches"). That batch must still be generated at or after
+the month's end and cover every repository of the project for the whole
+month. A newer `full` or `delta` batch, which tolerates changes during its
+read and reuses saved answers, never makes a ledger complete: a month whose
+only batch after its end is not strict is not proposed and waits, inside its
+window or late, for a strict collection.
+
+```quint
+pure def strictLedgerComplete(strictBatch: bool, generatedAfterMonthEnd: bool, covered: bool): bool =
+  strictBatch and generatedAfterMonthEnd and covered
+pure def lawNonStrictBatchNeverCompletesALedger(generatedAfterMonthEnd: bool, covered: bool): bool =
+  not(strictLedgerComplete(false, generatedAfterMonthEnd, covered))
+```
+
 ### A month proposed neither in its window nor late gets no proposal
 
 The reason comes from the current revision and eligibility the month
