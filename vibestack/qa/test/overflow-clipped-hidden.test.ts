@@ -58,7 +58,7 @@ const baseStyle: FakeStyle = {
   contain: "none",
 };
 
-function element(partial: Partial<FakeElement> & { style?: Partial<FakeStyle> }): FakeElement {
+function element(partial: Omit<Partial<FakeElement>, "style"> & { style?: Partial<FakeStyle> }): FakeElement {
   const rect = partial.rect ?? { left: 0, right: 100, width: 100, height: 20 };
   const text = partial.textContent ?? "";
   return {
@@ -80,7 +80,7 @@ function element(partial: Partial<FakeElement> & { style?: Partial<FakeStyle> })
   };
 }
 
-function runOverflow(elements: FakeElement[]): QaOverflowFinding[] {
+function runOverflow(elements: FakeElement[], body?: FakeElement): QaOverflowFinding[] {
   const documentElement = element({ tagName: "HTML", rect: { left: 0, right: 1000, width: 1000, height: 800 } });
   const fakeWindow = {
     innerWidth: 1000,
@@ -88,6 +88,7 @@ function runOverflow(elements: FakeElement[]): QaOverflowFinding[] {
   };
   const fakeDocument = {
     documentElement,
+    body: body ?? element({ tagName: "BODY", parentElement: documentElement }),
     querySelectorAll: () => elements,
   };
   return vm.runInNewContext(OVERFLOW_CHECK_SCRIPT, { window: fakeWindow, document: fakeDocument }) as QaOverflowFinding[];
@@ -215,6 +216,80 @@ describe("OVERFLOW_CHECK_SCRIPT clipped and visually hidden content", () => {
       style: { position: "fixed" },
     });
     expect(runOverflow([fixed])).toEqual([]);
+  });
+
+it("does not flag sr-only clip paths serialized with 0px offsets", () => {
+    const srOnly = element({
+      tagName: "SPAN",
+      className: "sr-only",
+      textContent: "Loading settings",
+      rect: { left: 0, right: 10, width: 10, height: 10 },
+      scrollWidth: 120,
+      clientWidth: 10,
+      style: { overflowX: "hidden", clipPath: "inset(100% 0px 0px 0px)" },
+    });
+    const half = element({
+      tagName: "SPAN",
+      className: "sr-only",
+      textContent: "Loading",
+      rect: { left: 0, right: 10, width: 10, height: 10 },
+      scrollWidth: 120,
+      clientWidth: 10,
+      style: { overflowX: "hidden", clipPath: "inset(50% 0px)" },
+    });
+    expect(runOverflow([srOnly, half])).toEqual([]);
+  });
+
+  it("does not flag descendants of a 1x1 visually hidden container", () => {
+    const wrapper = element({
+      className: "sr-only",
+      rect: { left: 0, right: 1, width: 1, height: 1 },
+      style: { position: "absolute", overflowX: "hidden", overflowY: "hidden" },
+    });
+    const label = element({
+      tagName: "SPAN",
+      textContent: "Screen reader label",
+      rect: { left: 0, right: 20, width: 20, height: 20 },
+      scrollWidth: 140,
+      clientWidth: 20,
+      parentElement: wrapper,
+      style: { overflowX: "hidden" },
+    });
+    expect(runOverflow([label])).toEqual([]);
+  });
+
+  it("still flags visible overflow when only body clips horizontally", () => {
+    const body = element({
+      tagName: "BODY",
+      rect: { left: 0, right: 1000, width: 1000, height: 800 },
+      style: { overflowX: "hidden" },
+    });
+    const button = element({
+      tagName: "BUTTON",
+      textContent: "Checkout",
+      rect: { left: 950, right: 1180, width: 230, height: 40 },
+      parentElement: body,
+    });
+    const findings = runOverflow([button], body);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("element-overflow");
+  });
+
+  it("still flags a child past the viewport inside a wider clipping container", () => {
+    const section = element({
+      tagName: "SECTION",
+      rect: { left: 0, right: 1400, width: 1400, height: 200 },
+      style: { overflowX: "hidden" },
+    });
+    const button = element({
+      tagName: "BUTTON",
+      textContent: "Checkout",
+      rect: { left: 1050, right: 1200, width: 150, height: 40 },
+      parentElement: section,
+    });
+    const findings = runOverflow([button]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.kind).toBe("element-overflow");
   });
 
   it("still flags genuinely clipped text", () => {
