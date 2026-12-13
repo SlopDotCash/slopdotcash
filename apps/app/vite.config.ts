@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createPrivateKey, X509Certificate } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { cp } from "node:fs/promises";
 import type http from "node:http";
@@ -47,12 +48,24 @@ function appDirPlugin(): Plugin {
   };
 }
 
-function deviceHttpsOptions(): { readonly key: Buffer; readonly cert: Buffer } | undefined {
+function keptCertificateUsable(keyPath: string, certPath: string, now: number): boolean {
+  try {
+    const certificate = new X509Certificate(readFileSync(certPath));
+    if (Date.parse(certificate.validFrom) > now || Date.parse(certificate.validTo) <= now) return false;
+    return certificate.checkPrivateKey(createPrivateKey(readFileSync(keyPath)));
+  } catch {
+    return false;
+  }
+}
+
+export function deviceHttpsOptions(
+  dir: string = join(import.meta.dirname, ".cache/device-tls"),
+  now: number = Date.now(),
+): { readonly key: Buffer; readonly cert: Buffer } | undefined {
   if (process.env.VIBESTACK_DEVICE_HTTPS !== "1") return undefined;
-  const dir = join(import.meta.dirname, ".cache/device-tls");
   const keyPath = join(dir, "key.pem");
   const certPath = join(dir, "cert.pem");
-  if (!existsSync(keyPath) || !existsSync(certPath)) {
+  if (!existsSync(keyPath) || !existsSync(certPath) || !keptCertificateUsable(keyPath, certPath, now)) {
     mkdirSync(dir, { recursive: true });
     execFileSync("openssl", [
       "req",
