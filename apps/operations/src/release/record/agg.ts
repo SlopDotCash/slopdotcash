@@ -246,7 +246,7 @@ export function aggregateModels(lbInput: unknown) {
 
 export function aggregateLeaderboard(lbInput: unknown) {
   const lb = asRecord(lbInput) ?? {};
-  const cats: Record<string, number> = {};
+  const cats: Record<string, number> = Object.create(null) as Record<string, number>;
   const merged = new Set<string>();
   for (const entry of asArray(lb.ledger)) {
     const e = asRecord(entry);
@@ -471,7 +471,7 @@ export function aggregateMonths(
       const counts = { merged: 0, reviews: 0, calendarMerged: 0, calendarReviews: 0 };
       let complete = true;
       for (const key of new Set(all.map((c) => c.sourceSnapshotSha256))) {
-        const snap = snaps[key];
+        const snap = Object.hasOwn(snaps, key) ? snaps[key] : undefined;
         if (snap === undefined) {
           complete = false;
           continue;
@@ -661,7 +661,7 @@ export async function loadAll(
   const order: Readonly<Record<string, number>> = { active: 0, paused: 1 };
   const projects = projectDocs
     .map(aggregateProject)
-    .sort((a, b) => (order[a.status] ?? 2) - (order[b.status] ?? 2) || a.name.localeCompare(b.name));
+    .sort((a, b) => (Object.hasOwn(order, a.status) ? (order[a.status] ?? 2) : 2) - (Object.hasOwn(order, b.status) ? (order[b.status] ?? 2) : 2) || a.name.localeCompare(b.name));
 
   const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
   if (options.fetchCycleSnapshots === true) {
