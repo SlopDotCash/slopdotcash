@@ -108,9 +108,11 @@ export class DeploymentVerificationError extends Error {
   readonly receipt: DeploymentReceipt;
 
   constructor(receipt: DeploymentReceipt) {
-    const failed = receipt.probes
-      .filter((probe) => !probe.ok)
-      .map((probe) => `${probe.method} ${probe.url}: ${probe.error ?? `HTTP ${String(probe.status)}`}`);
+    const failed = receipt.probes.length === 0
+      ? ["no endpoints were checked"]
+      : receipt.probes
+          .filter((probe) => !probe.ok)
+          .map((probe) => `${probe.method} ${probe.url}: ${probe.error ?? `HTTP ${String(probe.status)}`}`);
     super(`Deployment verification failed for ${receipt.baseUrl}: ${failed.join("; ")}`);
     this.name = "DeploymentVerificationError";
     this.receipt = receipt;
@@ -740,7 +742,7 @@ export async function verifyDeploymentEndpoints(
   }));
 
   const receipt: DeploymentReceipt = {
-    ok: probes.every((probe) => probe.ok),
+    ok: probes.length > 0 && probes.every((probe) => probe.ok),
     baseUrl,
     verifiedAt: new Date().toISOString(),
     ...(options.commitSha !== undefined ? { commitSha: options.commitSha } : {}),

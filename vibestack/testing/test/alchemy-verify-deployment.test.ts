@@ -320,3 +320,19 @@ describe("verifyDeploymentEndpoints origin confinement and probe validation", ()
     expect(receipt.ok).toBe(true);
   });
 });
+
+describe("verifyDeploymentEndpoints empty checks (run273)", () => {
+  it("does not report a deployment verified when no endpoints are checked", async () => {
+    let fetches = 0;
+    const receipt = await verifyDeploymentEndpoints("https://slop.cash", [], {
+      throwOnFailure: false,
+      fetch: () => {
+        fetches += 1;
+        return Promise.resolve(new Response("ok", { status: 200 }));
+      },
+    });
+    expect(receipt).toMatchObject({ ok: false, probes: [] });
+    expect(fetches).toBe(0);
+    await expect(verifyDeploymentEndpoints("https://slop.cash", [])).rejects.toThrow(/no endpoints were checked/);
+  });
+});
