@@ -19,6 +19,9 @@ const SCHEMAS = "Schemas";
 const STANDARD_SCHEMAS = "StandardSchemas";
 const STANDARD_JSON_SCHEMAS = "StandardJsonSchemas";
 const OWN = ["Rejected", "NotAnEvent", "NotAState", "NotASender", "Machine", "machine", "machineOver", "stored", "apply", "decodeEvent", "decodeState", "decodeSender"];
+// Names the generated machine section itself binds or reads (the Effect runtime surface it is
+// written against): a definition or type with one of these names would shadow it.
+const RUNTIME_NAMES = ["Context", "Data", "Effect", "Layer", "Ref", "Stream", "SubscriptionRef", "KeyValueStore", "PreventSchedulerYield"];
 
 interface CachedTemplate { readonly beforeKey: string; readonly afterKey?: string }
 
@@ -59,7 +62,7 @@ function buildVibeTemplate(name: string, source: string, text: string): CachedTe
   const step = funs.find((f) => f.name === "step");
   const storageCodec = names.includes("parseStoredState");
 
-  const reserved = (step ? [...OWN, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
+  const reserved = (step ? [...OWN, ...RUNTIME_NAMES, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
     .find((n) => names.includes(n) || types.includes(n)) ?? (types.length && names.includes("T") ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.vibe); name the definition otherwise`);
 

@@ -672,3 +672,12 @@ export const meta = {
     }
   }, 30_000);
 });
+
+describe("effect adapter reserved runtime names (run271)", () => {
+  it("a definition or type named for the runtime surface is refused by name", () => {
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", `${LEDGER_TS}\nexport type Stream = number;\n`, "pkg-run271"))
+      .toThrow(/`Stream` is a name of the generated Effect adapter/);
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", `${LEDGER_TS}\nexport const Layer: number = 1;\n`, "pkg-run271"))
+      .toThrow(/`Layer` is a name of the generated Effect adapter/);
+  });
+});
