@@ -707,6 +707,13 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const api = cloudflareApi({ accountId: rotationAccount })
     const pinned = try activeWorker(api, checkout, reviewedDatabase)
     const cloudflare = diagnosticCloudflare(api, started.db, "c".repeat(40))
+    const malformedRoot = try fs.makeTempDirectoryScoped({ prefix: "slop-fee-diagnostic-malformed-" })
+    const malformedTemp = try fs.makeTempDirectoryScoped({ prefix: "slop-fee-diagnostic-malformed-runner-" })
+    try fs.makeDirectory(`${malformedRoot}/apps/fees/wrangler`, { recursive: true })
+    try fs.writeFileString(`${malformedRoot}/apps/fees/wrangler/feeConverter.production.jsonc`, reviewedRuntime.replace(reviewedDatabase, "-".repeat(36)))
+    const malformedMark = cloudflare.traffic.routes.length
+    const malformed = try inspectionOutcome(cloudflare.fetch, malformedRoot, malformedTemp, checkout)
+    const malformedRoutes = cloudflare.traffic.routes.slice(malformedMark)
     const outcome = try inspectionOutcome(cloudflare.fetch, root, runnerTemp, checkout)
     const report = jsonValue(try fs.readFileString(`${runnerTemp}/fee-worker-operations.json`))
     const scripts = "/workers/scripts/slop-fee-converter"
