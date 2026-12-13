@@ -1,0 +1,23 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, it } from "@effect/vitest"
+import { uniqueAccountSelections } from "../src/projects/enforcement/routes.vibe"
+
+it('a responsible account named twice is looked up once (spec/backend/access.md, "A moderator bans each responsible account the investigation identified")', () => {
+  assert.deepStrictEqual(
+    uniqueAccountSelections([
+      { githubLogin: "alice", githubId: "41" },
+      { githubLogin: "Alice", githubId: "41" },
+      { githubLogin: "alice", githubId: "41" },
+      { githubLogin: "bob" },
+      { githubLogin: "BOB" },
+    ]),
+    [{ login: "alice", githubId: "41" }, { login: "bob", githubId: undefined }],
+  )
+  assert.deepStrictEqual(
+    uniqueAccountSelections([{ githubLogin: "alice", githubId: "41" }, { githubLogin: "alice", githubId: "42" }])?.length,
+    2,
+  )
+  assert.deepStrictEqual(uniqueAccountSelections(undefined), [])
+  assert.deepStrictEqual(uniqueAccountSelections("alice"), undefined)
+  assert.deepStrictEqual(uniqueAccountSelections([{ githubId: "41" }]), undefined)
+})

@@ -73,14 +73,33 @@ function tierText(registry: Registry): string {
   return registry.project.tier === "Featured" ? "featured" : registry.project.tier === "Retired" ? "retired" : "community"
 }
 
-effect function responsibleAccounts(value: unknown) {
+export interface AccountSelection {
+  readonly login: string
+  readonly githubId: unknown
+}
+
+export function uniqueAccountSelections(value: unknown): ReadonlyArray<AccountSelection> | undefined {
   if (value === undefined) return []
-  if (!Array.isArray(value)) throw refused(decisionRows.invalidRequestSelectTheResponsibleAccounts)
-  const accounts: GithubActor[] = []
+  if (!Array.isArray(value)) return undefined
+  const seen = new Set<string>()
+  const selections: AccountSelection[] = []
   for (const selected of value as ReadonlyArray<unknown>) {
-    if (typeof selected !== "object" || selected === null) throw refused(decisionRows.invalidRequestEnterAGitHubAccount)
+    if (typeof selected !== "object" || selected === null) return undefined
     const { githubLogin: login, githubId } = selected as { readonly githubLogin?: unknown; readonly githubId?: unknown }
-    if (typeof login !== "string") throw refused(decisionRows.invalidRequestEnterAGitHubAccount)
+    if (typeof login !== "string") return undefined
+    const key = `${login.toLowerCase()}\n${githubId === undefined ? "" : JSON.stringify(githubId)}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    selections.push({ login, githubId })
+  }
+  return selections
+}
+
+effect function responsibleAccounts(value: unknown) {
+  const selections = uniqueAccountSelections(value)
+  if (selections === undefined) throw refused(Array.isArray(value) ? decisionRows.invalidRequestEnterAGitHubAccount : decisionRows.invalidRequestSelectTheResponsibleAccounts)
+  const accounts: GithubActor[] = []
+  for (const { login, githubId } of selections) {
     const account = try lookupActor(login)
     if (account === undefined || (githubId !== undefined && githubId !== account.githubId)) throw refused(decisionRows.accountChanged)
     if (!accounts.some((entry) => entry.githubId === account.githubId)) accounts.push({ githubId: account.githubId, login: account.githubLogin })
