@@ -74,7 +74,7 @@ const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.Str
 
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
-  projectId: Schema.String,
+  projectId: Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u)),
   revision: Schema.Number,
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
