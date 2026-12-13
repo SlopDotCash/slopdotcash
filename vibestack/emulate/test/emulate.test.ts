@@ -44,6 +44,7 @@ import {
   sendRedirect,
   sendSseStream,
   UnmatchedCannedRequestError,
+  validateCapturedExchange,
   verifyEmulatorParity,
   verifyPkceS256,
   wrapEmulateService,
@@ -2173,5 +2174,22 @@ describe("emulate/hardening", () => {
     expect(verJson.warning).toContain("no tracked files");
     expect(verJson.manifestEntry).toBeUndefined();
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
+  });
+});
+
+describe("validateCapturedExchange completeness (run270)", () => {
+  it("refuses a capture whose response, timestamp, or headers are malformed", () => {
+    const valid = {
+      version: 1,
+      capturedAt: "2026-12-13T00:00:00.000Z",
+      request: { method: "GET", url: "https://example.test/items", headers: {} },
+      response: { status: 200, contentType: "application/json", headers: { "content-type": "application/json" }, body: {} },
+      shape: { status: 200, contentType: "application/json", body: { kind: "object", fields: {} } },
+    };
+    expect(validateCapturedExchange(valid)).toEqual(valid);
+    expect(() => validateCapturedExchange({ ...valid, response: undefined })).toThrow(/response/);
+    expect(() => validateCapturedExchange({ ...valid, response: { ...valid.response, status: "200" } })).toThrow(/response\.status/);
+    expect(() => validateCapturedExchange({ ...valid, capturedAt: 42 })).toThrow(/capturedAt/);
+    expect(() => validateCapturedExchange({ ...valid, request: { ...valid.request, headers: { authorization: 42 } } })).toThrow(/request\.headers/);
   });
 });
