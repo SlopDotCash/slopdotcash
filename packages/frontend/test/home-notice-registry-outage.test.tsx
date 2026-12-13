@@ -110,6 +110,6 @@ describe("registry project terms cycle data (run276)", () => {
       }),
     );
     expect(terms).toHaveLength(1);
-    expect(JSON.stringify(terms, (_key, value) => (typeof value === "bigint" ? value.toString() : value))).toContain("202611");
+    expect(JSON.stringify(terms, (_key: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value))).toContain("202611");
   });
 });
