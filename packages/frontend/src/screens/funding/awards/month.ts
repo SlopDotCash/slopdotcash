@@ -65,7 +65,8 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
-  const current = parsePeriod(new Date(nowMs).toISOString().slice(0, 7));
+  const now = new Date(nowMs);
+  const current = Number.isNaN(now.getTime()) ? undefined : parsePeriod(now.toISOString().slice(0, 7));
   const lastClosed = current === undefined ? firstPeriod : shiftMonth(formatPeriod(current), -1);
   const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
   const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
