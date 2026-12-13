@@ -576,7 +576,7 @@ describe("Anyone sees a split pot's standings and its proposed split", () => {
 });
 
 describe("new prize payout days (run277)", () => {
-  it("a cleared or out-of-range payout-days field is refused, not sent as zero", () => {
+  it('a cleared or out-of-range payout-days field is refused, not sent as zero (spec/settlement/prizePots.md, "Story: Create a prize pot")', () => {
     expect(payoutDaysOf("")).toBeUndefined();
     expect(payoutDaysOf("  ")).toBeUndefined();
     expect(payoutDaysOf("13")).toBeUndefined();
