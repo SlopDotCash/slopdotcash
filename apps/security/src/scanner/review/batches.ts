@@ -123,7 +123,11 @@ export function planReview(inspection: RepositoryInspection, batchTokens = DEFAU
   for (const item of items) {
     const original = first.get(item.sha256);
     if (original === undefined) first.set(item.sha256, item);
-    else sameBytes.set(original.id, [...(sameBytes.get(original.id) ?? []), item.id]);
+    else {
+      const aliases = sameBytes.get(original.id);
+      if (aliases === undefined) sameBytes.set(original.id, [item.id]);
+      else aliases.push(item.id);
+    }
   }
   const ordered = items
     .filter((item) => first.get(item.sha256) === item)
