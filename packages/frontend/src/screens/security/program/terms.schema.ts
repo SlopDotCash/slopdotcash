@@ -44,7 +44,7 @@ export const ProgramTerms = Schema.Struct({
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
-});
+}).check(Schema.makeFilter((terms: { readonly split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }; readonly amount: { readonly grossMinor: string } }) => !(terms.split.researcherBasisPoints === 7500 && terms.split.slopBasisPoints === 2500) || (/^[0-9]+$/u.test(terms.amount.grossMinor) && BigInt(terms.amount.grossMinor) % 4n === 0n), { expected: "a standard-split gross divisible by four" }));
 
 export const ProgramProject = Schema.Struct({
   id: Schema.String,
