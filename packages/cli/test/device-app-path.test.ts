@@ -48,3 +48,40 @@ describe("device app path validation", () => {
     }
   });
 });
+
+describe("device reuse command app path quoting", () => {
+  test("quotes an app path with spaces so the printed command runs as written", async () => {
+    const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-device-space-"));
+    try {
+      const appDir = path.join(rootDir, "my app");
+      fs.mkdirSync(appDir, { recursive: true });
+      fs.writeFileSync(path.join(appDir, "package.json"), JSON.stringify({ name: "@repo/space-app" }));
+      const ctx: CliContext = {
+        rootDir,
+        cwd: rootDir,
+        json: true,
+        io: { writeOut: () => undefined, writeErr: () => undefined },
+      };
+      const ops: DeviceOps = {
+        platform: "linux",
+        lanAddresses: () => [],
+        probeAppDir: () => Promise.resolve(undefined),
+        listAndroidDevices: () => [],
+        adbReverse: () => ({ ok: true }),
+        openAndroidUrl: () => ({ ok: true }),
+        openIosUrl: () => ({ ok: true }),
+        startServer: ({ port }) => Promise.resolve({ ok: true, port }),
+      };
+
+      const result = await runDeviceWith({ flags: { ...flags, app: "my app" } }, ctx, ops);
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.data).toMatchObject({
+          commands: ["pnpm cli device --android --app 'my app' --port 5173"],
+        });
+      }
+    } finally {
+      fs.rmSync(rootDir, { recursive: true, force: true });
+    }
+  });
+});
