@@ -1,7 +1,9 @@
 // spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
+import { HttpClientRequest } from "effect/http";
 import { contentsPath, gunzipped, responseSignature } from "../src/value/proofs/encoding.ts";
+import { replayedAnswer } from "../src/value/reads/replayed.ts";
 
 describe("slopbot proof encoding helpers", () => {
   it("percent-encodes special characters in ref and rejects lone surrogates in contentsPath", () => {
@@ -27,5 +29,14 @@ describe("slopbot proof encoding helpers", () => {
     expect(await gunzipped(emptyGz, -1)).toBeUndefined();
     expect(await gunzipped(payloadGz, 5.5)).toBeUndefined();
     expect(await gunzipped(emptyGz, Number.POSITIVE_INFINITY)).toBeUndefined();
+  });
+});
+
+describe('replayed stored answers (spec/slopbot/valueRequests.md, "A value job\'s GitHub read reuses a stored answer only when GitHub confirms it unchanged")', () => {
+  it("replays a bodiless status without handing the Response constructor a body", () => {
+    const request = HttpClientRequest.get("https://api.github.com/repos/acme/widget");
+    expect(replayedAnswer(request, 304, {}, new Uint8Array([1])).status).toBe(304);
+    expect(replayedAnswer(request, 204, {}, new Uint8Array([1])).status).toBe(204);
+    expect(replayedAnswer(request, 200, {}, new Uint8Array([1])).status).toBe(200);
   });
 });
