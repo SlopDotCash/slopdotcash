@@ -30,6 +30,8 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 it('reads a security case where security case event kind fits its bound (spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "abc", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "x".repeat(40), at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeDefined();
 });
 
 it('refuses a security case where security case event kind fits its bound does not hold (spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision")', () => {
