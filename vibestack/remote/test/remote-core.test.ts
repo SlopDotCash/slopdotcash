@@ -383,6 +383,15 @@ describe("machine config (run279)", () => {
         homeFiles: [".npmrc"],
         onUnavailable: "local",
       });
+      fs.writeFileSync(path.join(dir, "remote.json"), JSON.stringify({ providers: { x: 42, y: { kind: "bogus" }, good: { kind: "ssh", boxes: [] } } }));
+      expect(loadMachine().providers).toEqual({ good: { kind: "ssh", boxes: [] } });
+      fs.writeFileSync(path.join(dir, "remote.json"), "{oops");
+      expect(loadMachine()).toEqual({
+        defaultProvider: "",
+        providers: {},
+        homeFiles: [".config/vibestack/turbo-cache.json"],
+        onUnavailable: "fail",
+      });
     } finally {
       if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = previous;
