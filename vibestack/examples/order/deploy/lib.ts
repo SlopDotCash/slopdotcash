@@ -67,7 +67,7 @@ export const authenticateOrderSender = async (
     const entries: { readonly digest: Uint8Array; readonly role: Role }[] = [];
     for (const [token, name] of Object.entries(parsed)) {
       const role = parseSender(name);
-      if (role === undefined || token.length === 0) {
+      if (role === undefined || token.length === 0 || /\s/.test(token)) {
         return { ok: false, status: 500, error: "SENDER_TOKENS contains an invalid entry" };
       }
       entries.push({ digest: await sha256(token), role });
