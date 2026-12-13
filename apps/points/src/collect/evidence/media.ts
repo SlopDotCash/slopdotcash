@@ -230,7 +230,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       const fits =
         (colorType === 0 && length === 2) ||
         (colorType === 2 && length === 6) ||
-        (colorType === 3 && length >= 1 && length <= 256 && (paletteBytes === 0 || length * 3 <= paletteBytes));
+        (colorType === 3 && length >= 1 && length <= 256 && paletteBytes > 0 && length * 3 <= paletteBytes);
       if (!fits) return none();
     } else if (tag === idat) {
       if (length > 0) hasIdat = true;

@@ -123,7 +123,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       const fits =
         (colorType === 0 && length === 2) ||
         (colorType === 2 && length === 6) ||
-        (colorType === 3 && length >= 1 && length <= 256 && (paletteEntries === 0 || length <= paletteEntries));
+        (colorType === 3 && length >= 1 && length <= 256 && paletteEntries >= 1 && length <= paletteEntries);
       if (!fits) return null;
     } else if (type === "IDAT") {
       if (length > 0) idatBytes += length;

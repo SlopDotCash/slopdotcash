@@ -67,5 +67,7 @@ describe("PNG tRNS chunk and color type (spec/points/scoringPolicy.md, \"A score
     expect(pngMedia(png(2, [trns(2)]), true).kind).toBe(noKind);
     expect(pngMedia(png(3, [palette, trns(3)]), true).kind).toBe(noKind);
     expect(pngMedia(png(3, [palette, trns(0)]), true).kind).toBe(noKind);
+    expect(pngMedia(png(3, [trns(2), palette]), true).kind).toBe(noKind);
+    expect(pngMedia(png(3, [trns(2)]), true).kind).toBe(noKind);
   });
 });

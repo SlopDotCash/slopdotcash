@@ -67,5 +67,7 @@ describe("PNG tRNS chunk and color type (spec/security/admission.md, \"Every rev
     expect(wellFormedImage("evidence.png", png(2, [trns(2)]))).toBe(null);
     expect(wellFormedImage("evidence.png", png(3, [palette, trns(3)]))).toBe(null);
     expect(wellFormedImage("evidence.png", png(3, [palette, trns(0)]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png(3, [trns(2), palette]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png(3, [trns(2)]))).toBe(null);
   });
 });

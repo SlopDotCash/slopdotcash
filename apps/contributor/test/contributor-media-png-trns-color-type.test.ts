@@ -67,5 +67,7 @@ describe("PNG tRNS chunk and color type (spec/contributor/artifactTransport.md, 
     expect(mediaKind(png(2, [trns(2)]), true)).toBe(null);
     expect(mediaKind(png(3, [palette, trns(3)]), true)).toBe(null);
     expect(mediaKind(png(3, [palette, trns(0)]), true)).toBe(null);
+    expect(mediaKind(png(3, [trns(2), palette]), true)).toBe(null);
+    expect(mediaKind(png(3, [trns(2)]), true)).toBe(null);
   });
 });
