@@ -1,0 +1,822 @@
+// spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/settlement/feeReplacement.md, "Each step raises both fee fields by at least 10% and at most 25%, within three times the original and the absolute ceiling"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import type { Address, EvmRpc, Hex } from "@repo/platform/chain/evm"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1, rows, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import type { Handler } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { internet } from "@repo/platform/testing/internet"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { asFetch, kyberNative, quotesFake } from "@repo/platform/testing/quotes"
+import { Response as WorkerResponse } from "miniflare"
+import { keccak256 } from "viem"
+import {
+  type Fee,
+  type Reservation,
+  type Row,
+  decodeEvent,
+  initial,
+  lockMs,
+  maximumSafeValue,
+  noGas,
+  noRow,
+} from "../gen/fees__conversion.effect.vibe"
+import type { Runtime, WorkerConfig } from "../gen/fees__runtime.effect.vibe"
+import { approveCalldata, parsedType2, transactionId, unsignedType2, wholeBig } from "../src/evm/abi.ts"
+import { type FeeChain, feeChain } from "../src/evm/client.vibe"
+import { send as sendJournal } from "../src/journal/store.vibe"
+import { type ReplacementSettings, replaceSend, replacementPlan, unusedTx } from "../src/replacement/step.vibe"
+import type { NativeLimits } from "../src/runtime/config.vibe"
+import { circleUsdc, kyberswap } from "../src/runtime/pins.ts"
+import { evmKey } from "../src/signer/evmKey.ts"
+import { FeeWallet, evmFeeWallet } from "../src/signer/feeWallet.vibe"
+import type { FirstEvmIntent } from "../src/wallet/intents.ts"
+import { factsFor, generationInstance, generationNames } from "./support/journal.ts"
+
+schema ReplacementCountRow {
+  readonly replacements: number
+  readonly gasCount: number
+}
+
+const privateKeyHex = `0x${"0".repeat(63)}2` as Hex
+const signerKey = evmKey(privateKeyHex)
+const walletAddress = (signerKey?.address ?? "0x2b5ad5c4795c026514f8317c7a215e218dccd6cf") as Address
+const tokenAddress = "0x0000000000000000000000000000000000001001" as Address
+const otherTokenAddress = "0x0000000000000000000000000000000000002002" as Address
+const vaultAddress = "0x0000000000000000000000000000000000007007" as Address
+const routerAddress = kyberswap.router as Address
+const rpcUrl = "https://evm-rpc.replacement.test"
+const unit = 1_000_000_000_000_000_000n
+
+const liveRuntime: Runtime = {
+  environment: "Production",
+  variableEnabled: true,
+  published: true,
+  source: 1,
+  converterMode: "Live",
+  buybackMode: "Off",
+  networks: ["Base", "Ethereum"],
+  keys: ["Base", "Ethereum"],
+  nativeLimits: ["Base", "Ethereum"],
+  evmWallet: 1,
+  solanaWallet: 2,
+  ready: { base: true, ethereum: true, robinhood: false, solana: false },
+  replacementActive: true,
+  publications: 1,
+}
+
+const liveBaseConfig: WorkerConfig = {
+  source: 1,
+  converterMode: "Live",
+  buybackMode: "Off",
+  networks: ["Base"],
+  keys: ["Base"],
+  nativeLimits: ["Base"],
+  evmWallet: 1,
+  solanaWallet: 2,
+}
+
+const limitsOf: Readonly<Record<"Base" | "Ethereum", NativeLimits>> = {
+  Ethereum: { perTransaction: 1_000_000_000_000_000n, perDay: 10_000_000_000_000n, additionalFeeReserve: 0n },
+  Base: { perTransaction: 10_000_000_000_000_000n, perDay: 100_000_000_000_000_000n, additionalFeeReserve: 50_000_000_000_000n },
+}
+
+function settingsFor(network: "Base" | "Ethereum"): ReplacementSettings {
+  return {
+    limits: limitsOf[network],
+    kyber: { clientId: kyberswap.clientId, buyback: undefined },
+  }
+}
+
+interface RpcControl {
+  readonly handler: Handler
+  readonly counts: { head: number; sendRaw: number }
+}
+
+function makeRpc(chainId: bigint, baseFeeWei: bigint): RpcControl {
+  const counts = { head: 0, sendRaw: 0 }
+  const blockHash = `0x${"11".repeat(32)}`
+  const parentHash = `0x${"22".repeat(32)}`
+  const zeroWord = `0x${"00".repeat(32)}`
+  const answer = (id: unknown, result: unknown) => WorkerResponse.json({ jsonrpc: "2.0", id, result })
+  const handler: Handler = async (request) => {
+    const body = (await request.json()) as { id?: unknown; method?: string; params?: ReadonlyArray<unknown> }
+    switch (body.method) {
+      case "eth_chainId":
+        return answer(body.id ?? 1, `0x${chainId.toString(16)}`)
+      case "eth_getBlockByNumber":
+        counts.head += 1
+        return answer(body.id ?? 1, {
+          number: "0x20",
+          hash: blockHash,
+          parentHash,
+          timestamp: "0x500",
+          transactions: [],
+          baseFeePerGas: `0x${baseFeeWei.toString(16)}`,
+        })
+      case "eth_call":
+        return answer(body.id ?? 1, zeroWord)
+      case "eth_sendRawTransaction": {
+        counts.sendRaw += 1
+        const raw = typeof body.params?.[0] === "string" ? (body.params[0] as Hex) : ("0x" as Hex)
+        return answer(body.id ?? 1, keccak256(raw))
+      }
+      default:
+        return WorkerResponse.json({ jsonrpc: "2.0", id: body.id ?? 1, error: { code: -32601, message: `unsupported ${String(body.method)}` } })
+    }
+  }
+  return { handler, counts }
+}
+
+interface FractionalClock {
+  readonly layer: Layer.Layer<never>
+  set(millis: number): void
+}
+
+function fractionalClock(start: number): FractionalClock {
+  let now = start
+  const live = Clock.Clock.defaultValue()
+  const nanos = () => wholeBig(Math.trunc(now * 1_000)) !== undefined ? (wholeBig(Math.trunc(now * 1_000)) ?? 0n) * 1_000n : 0n
+  const clock: Clock.Clock = {
+    currentTimeMillisUnsafe: () => now,
+    currentTimeMillis: Effect.sync(() => now),
+    currentTimeNanosUnsafe: nanos,
+    currentTimeNanos: Effect.sync(nanos),
+    monotonicTimeNanosUnsafe: nanos,
+    monotonicTimeNanos: Effect.sync(nanos),
+    sleep: (duration) => live.sleep(duration),
+  }
+  return {
+    layer: Layer.succeed(Clock.Clock, clock),
+    set: (millis) => { now = millis },
+  }
+}
+
+interface HarnessOptions {
+  readonly network?: "Base" | "Ethereum"
+  readonly baseFeeWei?: bigint
+  readonly clockMs?: number
+  readonly keyHex?: Hex
+  readonly wallet?: Address
+}
+
+effect function withHarness<A, E>(
+  options: HarnessOptions,
+  program: (ctx: {
+    readonly rpc: RpcControl
+    readonly quoteCalls: () => number
+    readonly signCalls: () => number
+    readonly clock: FractionalClock
+  }) => A!E!(FeeWallet | FeeChain | EvmRpc | HttpClient.HttpClient),
+) {
+  const network = options.network ?? "Ethereum"
+  const chainId = network === "Base" ? 8453n : 1n
+  const rpc = makeRpc(chainId, options.baseFeeWei ?? 10_000_000_000n)
+  const quotes = quotesFake()
+  quotes.kyberswap.route({
+    chain: "ethereum",
+    tokenIn: kyberNative,
+    tokenOut: circleUsdc.ethereum as Hex,
+    amountOut: (wei) => (wei * 3n) / 1_000_000_000n,
+    routerAddress,
+    gasUsd: "0",
+    l1FeeUsd: null,
+  })
+  quotes.kyberswap.route({
+    chain: "base",
+    tokenIn: kyberNative,
+    tokenOut: circleUsdc.base as Hex,
+    amountOut: (wei) => (wei * 3n) / 1_000_000_000n,
+    routerAddress,
+    gasUsd: "0",
+    l1FeeUsd: "0",
+  })
+  const net = internet({ quotes: quotes.handler, rpc: { [rpcUrl]: rpc.handler } })
+  const clock = fractionalClock(options.clockMs ?? 180_000)
+  const wallet = (options.wallet ?? walletAddress).toLowerCase() as Address
+  const chainLayer = feeChain({ network, wallet, urls: Redacted.make([rpcUrl]), timeoutMs: 5_000 })
+  const baseWalletLayer = Layer.provideMerge(
+    evmFeeWallet({
+      network,
+      wallet,
+      key: Redacted.make(options.keyHex ?? privateKeyHex),
+      runtime: liveRuntime,
+      limits: limitsOf[network],
+      gasMultiple: 10n,
+      kyber: settingsFor(network).kyber,
+    }),
+    chainLayer,
+  )
+  let signedCount = 0
+  const countedWallet = Layer.effect(
+    FeeWallet,
+    Effect.map(Effect.service(FeeWallet), (service): FeeWallet.Shape => ({
+      ...service,
+      sign: (intent, reserve) => effect {
+        signedCount += 1
+        return try service.sign(intent, reserve)
+      },
+    })),
+  )
+  const httpLayer = Layer.provideMerge(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(net.handler)))
+  const fullLayer = Layer.mergeAll(
+    Layer.provideMerge(countedWallet, Layer.provideMerge(baseWalletLayer, httpLayer)),
+    clock.layer,
+  )
+  provide fullLayer {
+    return try program({
+      rpc,
+      quoteCalls: () => quotes.calls.length,
+      signCalls: () => signedCount,
+      clock,
+    })
+  }
+}
+
+effect function withMemoryD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  return try Effect.ensuring(use(memory.database), Effect.sync(() => { memory.close() }))
+}
+
+effect function signApproveTx(params: {
+  readonly keyHex?: Hex
+  readonly chainId?: number
+  readonly nonce?: number
+  readonly to?: Address
+  readonly data?: Hex
+  readonly value?: bigint
+  readonly gas?: bigint
+  readonly maxFeePerGas?: bigint
+  readonly maxPriorityFeePerGas?: bigint
+}) {
+  const key = evmKey(params.keyHex ?? privateKeyHex)
+  if (key === undefined) return try die(new Error("malformed test private key"))
+  const unsigned = unsignedType2({
+    chainId: params.chainId ?? 1,
+    nonce: params.nonce ?? 0,
+    to: params.to ?? tokenAddress,
+    data: params.data ?? approveCalldata(routerAddress, 7n * unit),
+    value: params.value ?? 0n,
+    gas: params.gas ?? 100_000n,
+    maxFeePerGas: params.maxFeePerGas ?? 4_000_000_000n,
+    maxPriorityFeePerGas: params.maxPriorityFeePerGas ?? 2_000_000_000n,
+  })
+  return try promise(() => key.sign(unsigned.transaction))
+}
+
+function baseRow(overrides: Partial<Row> = {}): Row {
+  return {
+    ...noRow,
+    id: 1,
+    token: 1,
+    kind: "Approval",
+    live: true,
+    state: "Submitted",
+    runId: 1,
+    wallet: 1,
+    amountIn: 7,
+    valueMicro: 500_000_000,
+    nonce: 0,
+    gasLimit: 100_000,
+    deadline: maximumSafeValue,
+    attempts: [{ tx: 1, maxFee: 4000, priority: 2000, at: 0 }],
+    ...overrides,
+  }
+}
+
+function baseFeeState(clock: number, row: Row, network: "Base" | "Ethereum" = "Ethereum"): Fee {
+  return {
+    ...initial,
+    network,
+    runtime: liveRuntime,
+    clock,
+    lease: { holder: 1, expiresAt: clock + lockMs },
+    nextRun: 2,
+    rows: [row],
+  }
+}
+
+it.effect(
+  `replacementPlan and replaceSend floor fractional clock observations to exact integers, persist valid D1 replacement events, and fail closed on non-finite or deadline-crossing clocks (spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"; spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      const generation = 1
+      let instance = generationInstance(generation, "Base")
+      const names = generationNames(generation)
+      const journalClock = settableClock(instance.epoch)
+      const journalLayer = Layer.mergeAll(d1(db), webCrypto, journalClock.layer)
+      const dispatch = effect (event: Parameters<typeof sendJournal>[2], by: Parameters<typeof sendJournal>[3], extra: Parameters<typeof sendJournal>[4] = {}) => {
+        const facts = { ...(try promise(() => factsFor(event, names, instance))), ...extra }
+        provide journalLayer {
+          const sent = try sendJournal(instance, names, event, by, facts)
+          instance = sent.instance
+          return sent.state
+        }
+      }
+
+      try dispatch({ type: "setReleaseVariable", variable: true }, "Owner")
+      try dispatch({ type: "publishWorker", config: liveBaseConfig }, "ReleaseWorkflow")
+      try dispatch({ type: "verifyReadiness" }, "Owner")
+      try dispatch({ type: "setReplacement", active: true }, "Owner")
+      try dispatch({ type: "addToken", asset: "ProjectToken" }, "Worker", { token: tokenAddress })
+      try dispatch({ type: "receiveFee", transfer: { receipt: 1, token: 1, amount: 1_000_000_000, toFeeWallet: true, sameAsset: true, finalized: true } }, "Worker")
+      try dispatch({ type: "acquireLease", runId: 1, trigger: "Recovery" }, "Worker")
+      try dispatch({ type: "evaluate", runId: 1, quote: { token: 1, route: "Found", amountIn: 500_000_000, output: 450_000_000, minimumOutput: 445_500_000, gasValue: 1000, impactBps: 50 } }, "Worker")
+      const gasLimit = 25_000
+      const firstMaxFee = 400
+      const firstPriority = 100
+      const reservedMax = gasLimit * firstMaxFee + 50_000_000
+      const firstRaw = try signApproveTx({
+        keyHex: privateKeyHex,
+        chainId: 8453,
+        nonce: 0,
+        to: tokenAddress,
+        data: approveCalldata(routerAddress, 500_000_000n),
+        gas: 25_000n,
+        maxFeePerGas: 400_000_000n,
+        maxPriorityFeePerGas: 100_000_000n,
+      })
+      const firstParsed = parsedType2(firstRaw)
+      if (firstParsed === undefined) return try die(new Error("failed to parse initial signed approval"))
+      const firstUnsigned = unsignedType2(firstParsed)
+      const firstTxId = transactionId(firstRaw)
+      try Effect.try(() => { names.bind("tx", firstTxId, 11) })
+      try dispatch({ type: "reserveGas", runId: 1, nonce: 0, maximum: reservedMax }, "Worker", { intentHash: firstUnsigned.intentHash })
+      try dispatch(
+        {
+          type: "sign",
+          runId: 1,
+          send: {
+            kind: "Approval",
+            tx: 11,
+            nonce: 0,
+            gasLimit,
+            fees: { maxFee: firstMaxFee, priority: firstPriority },
+            inspection: "Inspected",
+            outputToFeeWallet: true,
+            minimumOutput: 0,
+            deadline: 9_000_000_000,
+            blockhashSlot: 0,
+            toPinnedRouter: true,
+            approvedAmount: 500_000_000,
+            allowance: 0,
+            pricedFeeMicro: 1000,
+          },
+        },
+        "Worker",
+        { txId: firstTxId, rawTx: firstRaw, intentHash: firstUnsigned.intentHash, expiresAt: Math.ceil((9_000_000_000 + instance.epoch) / 1000) },
+      )
+      const afterWait = try dispatch({ type: "advanceClock", elapsed: 180_000 }, "Worker")
+      journalClock.set(instance.epoch + 180_000)
+
+      const recorded: FirstEvmIntent = {
+        kind: "KyberApprove",
+        network: "Base",
+        token: tokenAddress,
+        amount: 500_000_000n,
+        nonceFloor: 0n,
+        valueMicro: 450_000_000n,
+      }
+
+      try withHarness(
+        {
+          network: "Base",
+          baseFeeWei: 1_000_000_000n,
+          clockMs: instance.epoch + 180_000.75,
+          keyHex: privateKeyHex,
+          wallet: walletAddress,
+        },
+        ({ clock }) => effect {
+          const replaced = try replaceSend(
+            {
+              fee: afterWait,
+              epoch: instance.epoch,
+              runId: 1,
+              rowId: 1,
+              recorded,
+              attempts: [firstRaw],
+              preparation: [],
+            },
+            settingsFor("Base"),
+            () => Effect.void,
+            ({ signed, networkFee }) => effect {
+              const txNum = unusedTx(afterWait)
+              try Effect.try(() => { names.bind("tx", signed.txId, txNum) })
+              const rawEvent = { type: "replace", runId: 1, id: 1, tx: txNum, networkFee } as const
+              const validated = try decodeEvent(rawEvent)
+              provide journalLayer {
+                const sent = try sendJournal(instance, names, validated, "Worker", {
+                  txId: signed.txId,
+                  rawTx: signed.rawTx,
+                  intentHash: signed.prepared.unsigned.intentHash,
+                  maxFeePerGas: signed.prepared.unsigned.transaction.maxFeePerGas.toString(),
+                  maxPriorityFeePerGas: signed.prepared.unsigned.transaction.maxPriorityFeePerGas.toString(),
+                })
+                instance = sent.instance
+              }
+            },
+          )
+
+          const aheadFee: Fee = { ...afterWait, clock: 200_000 }
+          clock.set(instance.epoch + 180_000.4)
+          const fractionalBelowClock = try replacementPlan(
+            {
+              fee: aheadFee,
+              epoch: instance.epoch,
+              runId: 1,
+              rowId: 1,
+              recorded,
+              attempts: [firstRaw],
+              preparation: [],
+            },
+            settingsFor("Base"),
+            () => Effect.void,
+          )
+
+          const nanEpoch = try replacementPlan(
+            {
+              fee: afterWait,
+              epoch: Number.NaN,
+              runId: 1,
+              rowId: 1,
+              recorded,
+              attempts: [firstRaw],
+              preparation: [],
+            },
+            settingsFor("Base"),
+            () => Effect.void,
+          )
+
+          const overflowEpoch = try replacementPlan(
+            {
+              fee: afterWait,
+              epoch: -Number.MAX_SAFE_INTEGER,
+              runId: 1,
+              rowId: 1,
+              recorded,
+              attempts: [firstRaw],
+              preparation: [],
+            },
+            settingsFor("Base"),
+            () => Effect.void,
+          )
+
+          const conversionNearObservedDeadline = baseRow({
+            kind: "Conversion",
+            gasLimit,
+            attempts: [{ tx: 11, maxFee: firstMaxFee, priority: firstPriority, at: 0 }],
+            deadline: 304_000,
+          })
+          clock.set(instance.epoch + 185_000.9)
+          const crossedDeadlineDuringRead = try replacementPlan(
+            {
+              fee: baseFeeState(180_000, conversionNearObservedDeadline, "Base"),
+              epoch: instance.epoch,
+              runId: 1,
+              rowId: 1,
+              recorded,
+              attempts: [firstRaw],
+              preparation: [],
+            },
+            settingsFor("Base"),
+            () => Effect.void,
+          )
+
+          provide d1(db) {
+            const counts = try rows(
+              ReplacementCountRow,
+              sql`SELECT (SELECT count(*) FROM fee_send_replacements) AS replacements, (SELECT count(*) FROM fee_native_gas WHERE state = 'signed') AS gasCount`,
+            )
+
+            try Effect.try(() => {
+              assert.strictEqual(replaced.kind, "Replaced")
+              if (replaced.kind === "Replaced") {
+                assert.strictEqual(Number.isSafeInteger(replaced.networkFee.observedAt), true)
+                assert.strictEqual(replaced.networkFee.observedAt, 180_000)
+              }
+              assert.strictEqual(fractionalBelowClock.kind, "Replace")
+              if (fractionalBelowClock.kind === "Replace") {
+                assert.strictEqual(fractionalBelowClock.networkFee.observedAt, 180_000)
+              }
+              assert.deepStrictEqual(nanEpoch, { kind: "Wait", reason: "the current clock is outside the journal's exact range" })
+              assert.deepStrictEqual(overflowEpoch, { kind: "Wait", reason: "the current clock is outside the journal's exact range" })
+              assert.deepStrictEqual(crossedDeadlineDuringRead, {
+                kind: "Wait",
+                reason: "router deadline too close; a same-nonce replacement would revert",
+              })
+              assert.deepStrictEqual(counts, [{ replacements: 1, gasCount: 2 }])
+            })
+          }
+        },
+      )
+    })
+  },
+)
+
+it.effect(
+  `replacementPlan and unusedTx reject non-safe-integer rowId, runId, and saturated transaction identifiers while handling large gas journals without call-stack overflow (spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change")`,
+  () => effect {
+    const raw = try signApproveTx({})
+    const row = baseRow()
+    const fee = baseFeeState(180_000, row)
+    const recorded: FirstEvmIntent = {
+      kind: "KyberApprove",
+      network: "Ethereum",
+      token: tokenAddress,
+      amount: 7n * unit,
+      nonceFloor: 0n,
+      valueMicro: 500_000_000n,
+    }
+
+    const largeGas: Reservation[] = Array.from({ length: 150_000 }, (_, index) => ({
+      ...noGas,
+      id: index + 1,
+      runId: 1,
+      nonce: index,
+      maximum: 1000,
+      state: "Signed",
+      row: 1,
+      tx: index + 1,
+      settled: true,
+    }))
+    const nextTxLarge = unusedTx({ ...fee, gas: largeGas })
+
+    try withHarness({ network: "Ethereum", clockMs: 180_000 }, () => effect {
+      const zeroRow = try replacementPlan(
+        { fee, epoch: 0, runId: 1, rowId: 0, recorded, attempts: [raw], preparation: [] },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+      )
+      const fractionalRow = try replacementPlan(
+        { fee, epoch: 0, runId: 1, rowId: 1.5, recorded, attempts: [raw], preparation: [] },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+      )
+      const unsafeRow = try replacementPlan(
+        { fee, epoch: 0, runId: 1, rowId: Number.MAX_SAFE_INTEGER + 2, recorded, attempts: [raw], preparation: [] },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+      )
+      const fractionalRun = try replacementPlan(
+        { fee, epoch: 0, runId: 1.5, rowId: 1, recorded, attempts: [raw], preparation: [] },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+      )
+      const saturatedTxFee: Fee = {
+        ...fee,
+        gas: [{ ...noGas, id: 1, runId: 1, nonce: 0, maximum: 1000, state: "Signed", row: 1, tx: maximumSafeValue, settled: false }],
+      }
+      const saturatedTx = try replacementPlan(
+        { fee: saturatedTxFee, epoch: 0, runId: 1, rowId: 1, recorded, attempts: [raw], preparation: [] },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+      )
+
+      try Effect.try(() => {
+        assert.strictEqual(nextTxLarge, 150_001)
+        assert.deepStrictEqual(zeroRow, { kind: "Wait", reason: "the row is not an EVM send of this journal" })
+        assert.deepStrictEqual(fractionalRow, { kind: "Wait", reason: "the row is not an EVM send of this journal" })
+        assert.deepStrictEqual(unsafeRow, { kind: "Wait", reason: "the row is not an EVM send of this journal" })
+        assert.deepStrictEqual(fractionalRun, { kind: "Wait", reason: "the replacement is outside the bounded fee step" })
+        assert.deepStrictEqual(saturatedTx, { kind: "Wait", reason: "the current transaction identifier is outside the journal's exact range" })
+      })
+    })
+  },
+)
+
+it.effect(
+  `replacementPlan verifies sameFields across every journaled attempt before reading network fees or verifying claims (spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"; spec/settlement/feeReplacement.md, "Each step raises both fee fields by at least 10% and at most 25%, within three times the original and the absolute ceiling")`,
+  () => effect {
+    const first = try signApproveTx({
+      nonce: 0,
+      to: tokenAddress,
+      data: approveCalldata(routerAddress, 7n * unit),
+      gas: 100_000n,
+      maxFeePerGas: 3_500_000_000n,
+      maxPriorityFeePerGas: 1_000_000_000n,
+    })
+    const mutatedRecipientLatest = try signApproveTx({
+      nonce: 0,
+      to: otherTokenAddress,
+      data: approveCalldata(routerAddress, 7n * unit),
+      gas: 100_000n,
+      maxFeePerGas: 4_375_000_000n,
+      maxPriorityFeePerGas: 1_250_000_000n,
+    })
+    const mutatedNonceLatest = try signApproveTx({
+      nonce: 1,
+      to: tokenAddress,
+      data: approveCalldata(routerAddress, 7n * unit),
+      gas: 100_000n,
+      maxFeePerGas: 4_375_000_000n,
+      maxPriorityFeePerGas: 1_250_000_000n,
+    })
+    const validThird = try signApproveTx({
+      nonce: 0,
+      to: tokenAddress,
+      data: approveCalldata(routerAddress, 7n * unit),
+      gas: 100_000n,
+      maxFeePerGas: 5_469_000_000n,
+      maxPriorityFeePerGas: 1_563_000_000n,
+    })
+
+    const twoAttemptRow = baseRow({
+      kind: "Claim",
+      attempts: [
+        { tx: 1, maxFee: 3500, priority: 1000, at: 0 },
+        { tx: 2, maxFee: 4375, priority: 1250, at: 0 },
+      ],
+    })
+    const threeAttemptRow = baseRow({
+      kind: "Claim",
+      attempts: [
+        { tx: 1, maxFee: 3500, priority: 1000, at: 0 },
+        { tx: 2, maxFee: 4375, priority: 1250, at: 0 },
+        { tx: 3, maxFee: 5469, priority: 1563, at: 0 },
+      ],
+    })
+    const claimRecorded: FirstEvmIntent = {
+      kind: "EvmClaimFees",
+      network: "Ethereum",
+      vault: vaultAddress,
+      nonceFloor: 0n,
+      valueMicro: 500_000_000n,
+    }
+
+    try withHarness({ network: "Ethereum", clockMs: 180_000 }, ({ rpc, quoteCalls }) => effect {
+      let claimChecks = 0
+      const checkClaim = () => effect {
+        claimChecks += 1
+      }
+
+      const recipientChanged = try replacementPlan(
+        {
+          fee: baseFeeState(180_000, twoAttemptRow),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: claimRecorded,
+          attempts: [first, mutatedRecipientLatest],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        checkClaim,
+      )
+      const nonceChanged = try replacementPlan(
+        {
+          fee: baseFeeState(180_000, twoAttemptRow),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: claimRecorded,
+          attempts: [first, mutatedNonceLatest],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        checkClaim,
+      )
+      const malformedMiddle = try replacementPlan(
+        {
+          fee: baseFeeState(180_000, threeAttemptRow),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: claimRecorded,
+          attempts: [first, "0xdeadbeef", validThird],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        checkClaim,
+      )
+      const mutatedMiddle = try replacementPlan(
+        {
+          fee: baseFeeState(180_000, threeAttemptRow),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: claimRecorded,
+          attempts: [first, mutatedRecipientLatest, validThird],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        checkClaim,
+      )
+
+      try Effect.try(() => {
+        const expected = { kind: "Wait", reason: "the journaled bytes are not a replaceable EVM send" } as const
+        assert.deepStrictEqual(recipientChanged, expected)
+        assert.deepStrictEqual(nonceChanged, expected)
+        assert.deepStrictEqual(malformedMiddle, expected)
+        assert.deepStrictEqual(mutatedMiddle, expected)
+        assert.strictEqual(rpc.counts.head, 0)
+        assert.strictEqual(quoteCalls(), 0)
+        assert.strictEqual(claimChecks, 0)
+      })
+    })
+  },
+)
+
+it.effect(
+  `replaceSend and replacementPlan refuse nonce, gasLimit, and recorded network mismatches against the journal row before invoking FeeWallet.sign (spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps")`,
+  () => effect {
+    const raw = try signApproveTx({
+      nonce: 4,
+      gas: 100_000n,
+      maxFeePerGas: 4_000_000_000n,
+      maxPriorityFeePerGas: 2_000_000_000n,
+    })
+    const approveOnEthereum: FirstEvmIntent = {
+      kind: "KyberApprove",
+      network: "Ethereum",
+      token: tokenAddress,
+      amount: 7n * unit,
+      nonceFloor: 0n,
+      valueMicro: 500_000_000n,
+    }
+    const approveOnBase: FirstEvmIntent = {
+      ...approveOnEthereum,
+      network: "Base",
+    }
+
+    try withHarness({ network: "Ethereum", clockMs: 180_000 }, ({ rpc, signCalls }) => effect {
+      let journalCalls = 0
+      const recordJournal = () => effect {
+        journalCalls += 1
+      }
+
+      const wrongRowNonce = try replaceSend(
+        {
+          fee: baseFeeState(180_000, baseRow({ nonce: 3, gasLimit: 100_000 })),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: approveOnEthereum,
+          attempts: [raw],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+        recordJournal,
+      )
+
+      const wrongRowGasLimit = try replaceSend(
+        {
+          fee: baseFeeState(180_000, baseRow({ nonce: 4, gasLimit: 80_000 })),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: approveOnEthereum,
+          attempts: [raw],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+        recordJournal,
+      )
+
+      const zeroRowGasLimit = try replaceSend(
+        {
+          fee: baseFeeState(180_000, baseRow({ nonce: 4, gasLimit: 0 })),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: approveOnEthereum,
+          attempts: [raw],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+        recordJournal,
+      )
+
+      const wrongRecordedNetwork = try replaceSend(
+        {
+          fee: baseFeeState(180_000, baseRow({ nonce: 4, gasLimit: 100_000 })),
+          epoch: 0,
+          runId: 1,
+          rowId: 1,
+          recorded: approveOnBase,
+          attempts: [raw],
+          preparation: [],
+        },
+        settingsFor("Ethereum"),
+        () => Effect.void,
+        recordJournal,
+      )
+
+      try Effect.try(() => {
+        const expected = { kind: "Wait", reason: "the journaled bytes are not a replaceable EVM send" } as const
+        assert.deepStrictEqual(wrongRowNonce, expected)
+        assert.deepStrictEqual(wrongRowGasLimit, expected)
+        assert.deepStrictEqual(zeroRowGasLimit, expected)
+        assert.deepStrictEqual(wrongRecordedNetwork, expected)
+        assert.strictEqual(signCalls(), 0)
+        assert.strictEqual(journalCalls, 0)
+        assert.strictEqual(rpc.counts.head, 0)
+        assert.strictEqual(rpc.counts.sendRaw, 0)
+      })
+    })
+  },
+)

@@ -3,7 +3,7 @@ import type { Address, Hex } from "@repo/platform/chain/evm"
 import { nextReplacement } from "@repo/settlement/kernels/feeReplacement"
 import { type Fee, type NetworkFeeObservation, type Row, canReplace, latestAttempt, pricedWithin, replacementDeadlineMarginMs, replacementFees, replacementWaitMs } from "../../gen/fees__conversion.effect.vibe"
 import { replacementSigns } from "../../gen/fees__runtime.effect.vibe"
-import { type EvmNetwork, exactNumber, parsedType2, wholeBig } from "../evm/abi.ts"
+import { type EvmNetwork, type Type2, exactNumber, parsedType2, sameFields, wholeBig } from "../evm/abi.ts"
 import { type Broadcast, baseFee, broadcast } from "../evm/client.vibe"
 import { type KyberSettings, nativeValue } from "../kyber/route.vibe"
 import type { NativeLimits } from "../runtime/config.vibe"
@@ -45,11 +45,33 @@ function withinUnit(target: bigint, units: number) {
 }
 
 export function unusedTx(fee: Fee) {
-  return Math.max(0, ...fee.rows.flatMap((row) => row.attempts.map((attempt) => attempt.tx)), ...fee.gas.map((entry) => entry.tx)) + 1
+  const fromRows = fee.rows.reduce(
+    (highest, row) => row.attempts.reduce((max, attempt) => Math.max(max, attempt.tx), highest),
+    0,
+  )
+  return fee.gas.reduce((highest, entry) => Math.max(highest, entry.tx), fromRows) + 1
+}
+
+function parsedHistory(attempts: ReadonlyArray<Hex>, row: Row): { readonly original: Type2; readonly previous: Type2 } | undefined {
+  const first = attempts[0]
+  if (first === undefined || row.gasLimit <= 0) return undefined
+  const original = parsedType2(first)
+  if (original === undefined || original.nonce !== row.nonce || original.gas <= 0n || wholeBig(row.gasLimit) !== original.gas) return undefined
+  let previous = original
+  for (const raw of attempts.slice(1)) {
+    const current = parsedType2(raw)
+    if (current === undefined || !sameFields(original, current)) return undefined
+    previous = current
+  }
+  return { original, previous }
+}
+
+function deadlineTooClose(clock: number, row: Row) {
+  return row.kind === "Conversion" && (!Number.isSafeInteger(clock + replacementDeadlineMarginMs) || clock + replacementDeadlineMarginMs >= row.deadline)
 }
 
 function refusedReason(fee: Fee, row: Row, networkFee: NetworkFeeObservation) {
-  if (row.kind === "Conversion" && fee.clock + replacementDeadlineMarginMs >= row.deadline) return "router deadline too close; a same-nonce replacement would revert"
+  if (deadlineTooClose(fee.clock, row)) return "router deadline too close; a same-nonce replacement would revert"
   if (row.valueMicro <= 0) return "the send has no recorded value to bound its fee"
   if (!pricedWithin(fee, networkFee.pricedFeeMicro, row.valueMicro)) return "Final prepared native fee exceeds the gas-cost multiple or cannot be priced"
   return "the replacement is outside the bounded fee step"
@@ -61,22 +83,29 @@ effect function claimVerified<E, R>(recorded: FirstEvmIntent, verifyClaim: Claim
 
 export effect function replacementPlan<E, R>(input: ReplacementInput, settings: ReplacementSettings, verifyClaim: ClaimCheck<E, R>) {
   const { fee, rowId, recorded, attempts, preparation } = input
+  if (!Number.isSafeInteger(rowId) || rowId < 1) return wait("the row is not an EVM send of this journal")
   const row = fee.rows[rowId - 1]
   if (row === undefined || row.id !== rowId || fee.network === "Solana") return wait("the row is not an EVM send of this journal")
   const network: EvmNetwork = fee.network
   if (!replacementSigns(fee.runtime, network)) return wait("same-nonce replacement is not activated for this network")
-  if (row.attempts.length !== attempts.length) return wait("the journaled attempts differ from the row's attempts")
+  if (row.attempts.length === 0 || row.attempts.length !== attempts.length) return wait("the journaled attempts differ from the row's attempts")
   const latest = latestAttempt(row)
+  if (!Number.isSafeInteger(fee.clock) || !Number.isSafeInteger(latest.at)) return wait("the current clock is outside the journal's exact range")
   if (fee.clock - latest.at < replacementWaitMs) return wait("the latest attempt has waited less than three minutes")
-  if (row.kind === "Conversion" && fee.clock + replacementDeadlineMarginMs >= row.deadline) return wait("router deadline too close; a same-nonce replacement would revert")
-  const original = parsedType2(attempts[0])
-  const previous = parsedType2(attempts[attempts.length - 1] ?? attempts[0])
-  if (original === undefined || previous === undefined) return wait("the journaled bytes are not a replaceable EVM send")
+  if (deadlineTooClose(fee.clock, row)) return wait("router deadline too close; a same-nonce replacement would revert")
+  const history = parsedHistory(attempts, row)
+  if (history === undefined || recorded.network !== network) return wait("the journaled bytes are not a replaceable EVM send")
+  const { original, previous } = history
+  const tx = unusedTx(fee)
+  if (!Number.isSafeInteger(tx) || tx < 1) return wait("the current transaction identifier is outside the journal's exact range")
+  if (!Number.isSafeInteger(input.runId) || input.runId < 1) return wait("the replacement is outside the bounded fee step")
   const current = baseFee() catch effect (error) => {
     if (error._tag === "ChainRefused") return undefined
     throw error
   }
-  const observedAt = (try Clock.currentTimeMillis) - input.epoch
+  const elapsed = (try Clock.currentTimeMillis) - input.epoch
+  const observedAt = Number.isFinite(input.epoch) && Number.isFinite(elapsed) ? Math.floor(elapsed) : Number.NaN
+  if (!Number.isSafeInteger(observedAt)) return wait("the current clock is outside the journal's exact range")
   if (current === undefined) return wait("the current network base fee is unavailable")
   if (current <= previous.maxFeePerGas) return wait("the signed fee covers the current network fee")
   const maxFeeNeeded = exactNumber(megaweiCeiling(current))
@@ -94,7 +123,8 @@ export effect function replacementPlan<E, R>(input: ReplacementInput, settings: 
   const priced = nativeValue(network, original.gas * maxFeePerGas + settings.limits.additionalFeeReserve, settings.kyber) catch () => undefined
   const networkFee = { maxFeeNeeded, observedAt, pricedFeeMicro: priced === undefined ? -1 : exactNumber(priced) ?? -1 } satisfies NetworkFeeObservation
   const observed = { ...fee, clock: Math.max(fee.clock, observedAt) }
-  if (!canReplace(observed, input.runId, rowId, unusedTx(fee), networkFee, "Worker")) return wait(refusedReason(observed, row, networkFee))
+  if (deadlineTooClose(observed.clock, row)) return wait("router deadline too close; a same-nonce replacement would revert")
+  if (!canReplace(observed, input.runId, rowId, tx, networkFee, "Worker")) return wait(refusedReason(observed, row, networkFee))
   try claimVerified(recorded, verifyClaim)
   return {
     kind: "Replace",
