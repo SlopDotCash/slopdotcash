@@ -1,3 +1,4 @@
+import { Request, Response } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import { internet } from "../src/testing/internet.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
