@@ -45,10 +45,9 @@ describe("cloudflareApi deployments (spec/operations/release.md, \"Workers publi
   it("refuses percentages outside 0-100 and a version named twice, even when they total 100", async () => {
     const api = cloudflareApi();
     const headers = { authorization: "Bearer test" };
-    const form = new FormData();
-    form.set("metadata", JSON.stringify({ bindings: [] }));
-    form.set("worker.js", new File(["export default {};"], "worker.js"));
-    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/app/versions", { method: "POST", headers, body: form }));
+    const boundary = "slop-test-boundary";
+    const form = `--${boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n{"bindings":[]}\r\n--${boundary}\r\nContent-Disposition: form-data; name="worker.js"; filename="worker.js"\r\nContent-Type: application/javascript\r\n\r\nexport default {};\r\n--${boundary}--\r\n`;
+    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/app/versions", { method: "POST", headers: { ...headers, "content-type": `multipart/form-data; boundary=${boundary}` }, body: form }));
     const versionId = ((await uploaded.json()) as { result: { id: string } }).result.id;
     const deploy = (versions: ReadonlyArray<{ version_id: string; percentage: number }>) =>
       api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/app/deployments", {
