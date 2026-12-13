@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { githubFake } from "../src/testing/github.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
@@ -36,5 +37,27 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("GitHub fake GraphQL string escapes", () => {
+  it('reports an invalid escape in a query string as a parse error instead of throwing (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900014, login: "maintainer" });
+    const ask = async (query: string) => {
+      const response = await fake.fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as { readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const invalid = await ask('query { user(login: "\\x") { login } }');
+    expect(invalid.errors?.[0]?.message).toContain("Parse error");
+    const shortUnicode = await ask('query { user(login: "\\u12") { login } }');
+    expect(shortUnicode.errors?.[0]?.message).toContain("Parse error");
+    const escaped = await ask('query { user(login: "a\\"b") { login } }');
+    expect(escaped.errors?.[0]?.message).toContain("Could not resolve to a User");
   });
 });
