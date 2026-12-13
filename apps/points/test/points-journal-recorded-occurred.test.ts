@@ -32,3 +32,8 @@ it('reads a journal revision recorded no earlier than its award occurred (spec/p
 it('refuses a journal revision recorded before its award occurred (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(PointRevision)(revisionOf({ recordedAt: "2026-11-30T23:59:59.999Z" }))).toBe(false);
 });
+
+it('refuses a journal revision timestamp spelled with an offset (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
+  expect(Schema.is(PointRevision)(revisionOf({ recordedAt: "2026-12-02T07:00:00.000+07:00" }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: { ...revisionOf({}).award, occurredAt: "2026-12-01T07:00:00.000+07:00" } }))).toBe(false);
+});
