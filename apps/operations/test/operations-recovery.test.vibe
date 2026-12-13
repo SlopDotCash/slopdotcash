@@ -124,7 +124,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       "workers/services/slop-vetting-backup/environments/production/routes": [],
       "workers/domains/records": [],
       queues: [{ queue_id: queue, queue_name: "slop-vetting-backup" }],
-      [`queues/${queue}`]: { queue_id: queue, queue_name: "slop-vetting-backup", consumers: [{ type: "worker", script_name: "slop-vetting-backup" }], settings: {} },
+      [`queues/${queue}`]: { queue_id: queue, queue_name: "slop-vetting-backup", consumers: [{ type: "worker", script_name: "slop-vetting-backup", settings: { max_concurrency: 1, batch_size: 1 } }], settings: {} },
     }))
     const enqueued: unknown[] = []
     let unavailable = 1
