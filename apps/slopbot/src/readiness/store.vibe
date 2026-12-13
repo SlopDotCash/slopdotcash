@@ -38,6 +38,20 @@ const readFailures: Readonly<Record<ReadKind, Failure>> = {
 }
 
 const storedId = /^[1-9][0-9]{0,15}$/u
+const nodeIdPattern = /^[A-Za-z0-9_=-]{4,256}$/u
+const maxIsoMillis = 253_402_300_799_999
+
+function positiveSafeId(text: string): number {
+  if (!storedId.test(text)) return 0
+  const id = Number(text)
+  return Number.isSafeInteger(id) && id > 0 ? id : 0
+}
+
+function normalizedMillis(at: number): number {
+  if (!Number.isFinite(at)) return 0
+  const millis = Math.floor(at)
+  return Number.isSafeInteger(millis) && millis > 0 && millis <= maxIsoMillis ? millis : 0
+}
 
 function scope(target: Target) {
   return sql`project_id = ${target.projectId} AND project_revision = ${target.revision} AND repository_key = ${target.repositoryKey}`
@@ -46,7 +60,7 @@ function scope(target: Target) {
 effect function instant(text: string | null, label: string) {
   if (text === null) return 0
   const millis = millisOf(text)
-  if (!Number.isFinite(millis) || millis <= 0) throw new RowMismatch({ text: label, issue: "a reporting time is not an instant" })
+  if (!Number.isSafeInteger(millis) || millis <= 0 || millis > maxIsoMillis) throw new RowMismatch({ text: label, issue: "a reporting time is not an instant" })
   return millis
 }
 
@@ -54,14 +68,22 @@ effect function storedOf([found]: ReadonlyArray<Rows>) {
   const label = "repository_reporting_status"
   const [row] = try decoded(StatusRow, found ?? [], label)
   if (row === undefined) return undefined
-  if (row.repository_id !== null && !storedId.test(row.repository_id)) throw new RowMismatch({ text: label, issue: "a repository ID is not a positive integer" })
+  const repositoryId = row.repository_id === null ? 0 : positiveSafeId(row.repository_id)
+  if (row.repository_id !== null && repositoryId === 0) throw new RowMismatch({ text: label, issue: "a repository ID is not a positive integer" })
+  const nodeId = row.repository_node_id ?? ""
+  if (row.repository_node_id !== null && !nodeIdPattern.test(row.repository_node_id)) throw new RowMismatch({ text: label, issue: "a repository node ID is invalid" })
+  if ((repositoryId > 0) !== (nodeId !== "")) throw new RowMismatch({ text: label, issue: "a repository identity is incomplete" })
   const verifiedAt = try instant(row.verified_at, label)
+  const attemptedAt = try instant(row.attempted_at, label)
+  if (verifiedAt > attemptedAt) throw new RowMismatch({ text: label, issue: "a verification time cannot follow its attempt" })
+  if (verifiedAt > 0 && (repositoryId === 0 || (row.enabled !== 0 && row.enabled !== 1))) throw new RowMismatch({ text: label, issue: "a verified observation requires identity and enabled state" })
+  if (verifiedAt === 0 && (row.enabled !== null || row.failure === null)) throw new RowMismatch({ text: label, issue: "an unverified observation must record its failure" })
   return {
-    repositoryId: row.repository_id === null ? 0 : Number(row.repository_id),
-    nodeId: row.repository_node_id ?? "",
+    repositoryId,
+    nodeId,
     enabled: verifiedAt > 0 && row.enabled === 1,
     verifiedAt,
-    attemptedAt: try instant(row.attempted_at, label),
+    attemptedAt,
     failure: row.failure === null ? "NoFailure" : failures[row.failure],
   } satisfies Stored
 }
@@ -90,15 +112,20 @@ effect function writeOf(target: Target, observation: ReadinessObservation, read:
     VALUES (${target.projectId}, ${target.revision}, ${target.repositoryKey}, ${observation.repositoryId > 0 ? String(observation.repositoryId) : null}, ${nodeId === "" ? null : nodeId}, ${verified ? (observation.enabled ? 1 : 0) : null}, ${verified ? try isoAt(observation.verifiedAt) : null}, ${try isoAt(observation.attemptedAt)}, ${failure})
     ON CONFLICT(project_id, project_revision, repository_key) DO UPDATE SET
       repository_id = excluded.repository_id, repository_node_id = excluded.repository_node_id, enabled = excluded.enabled,
-      verified_at = excluded.verified_at, attempted_at = excluded.attempted_at, failure = excluded.failure`
+      verified_at = excluded.verified_at, attempted_at = excluded.attempted_at, failure = excluded.failure
+    WHERE excluded.attempted_at > coalesce(strftime('%Y-%m-%dT%H:%M:%fZ', repository_reporting_status.attempted_at), repository_reporting_status.attempted_at)
+      AND (repository_reporting_status.repository_id IS NULL
+        OR (excluded.repository_id = repository_reporting_status.repository_id
+          AND excluded.repository_node_id = repository_reporting_status.repository_node_id))`
 }
 
 effect function decide(target: Target, stored: Stored | undefined, fetched: Fetched, at: number) {
+  const attemptedAt = normalizedMillis(at)
   const nodes = nodeIds([target.expectedNodeId, stored?.nodeId ?? "", fetched.nodeId])
   const prior = observationOf(target, stored, nodes)
   const state = try decodeState({ observations: stored === undefined ? [] : [prior] })
-  const event = { type: "refresh" as const, target: modelTarget(target, nodes), read: modelRead(fetched, nodes), attemptedAt: at }
-  const failure = written(prior, event.target, event.read, at).failure
+  const event = { type: "refresh" as const, target: modelTarget(target, nodes), read: modelRead(fetched, nodes), attemptedAt }
+  const failure = written(prior, event.target, event.read, attemptedAt).failure
   const [observation] = enabled(state, event) ? (try apply(state, event)).observations : []
   if (observation === undefined) return { value: failure, writes: [] } satisfies Decision<ReadFailure>
   return { value: failure, writes: [try writeOf(target, observation, fetched.kind, nodes)] } satisfies Decision<ReadFailure>

@@ -8,6 +8,7 @@ const Fields = Schema.Record(Schema.String, Schema.Unknown)
 
 const limitBytes = 64 * 1024
 const nodeIdPattern = /^[A-Za-z0-9_=-]{4,256}$/u
+const fullNamePattern = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/u
 
 function unread(kind: ReadKind): Fetched {
   return { kind, repositoryId: 0, nodeId: "", enabled: false }
@@ -20,9 +21,11 @@ function idOf(value: unknown) {
 function identityOf(target: Target, facts: Readonly<Record<string, unknown>>): Fetched {
   const fullName = facts["full_name"]
   const node = facts["node_id"]
-  const sameName = typeof fullName === "string" && fullName.toLowerCase() === target.repository.toLowerCase()
+  const repositoryId = idOf(facts["id"])
   const nodeId = typeof node === "string" && nodeIdPattern.test(node) ? node : ""
-  return sameName ? { kind: "Verified", repositoryId: idOf(facts["id"]), nodeId, enabled: false } : { kind: "Verified", repositoryId: 0, nodeId: "", enabled: false }
+  if (typeof fullName !== "string" || !fullNamePattern.test(fullName) || repositoryId === 0 || nodeId === "") return unread("ReadUnavailable")
+  const sameName = fullName.toLowerCase() === target.repository.toLowerCase()
+  return sameName ? { kind: "Verified", repositoryId, nodeId, enabled: false } : { kind: "Verified", repositoryId: 0, nodeId: "", enabled: false }
 }
 
 effect function installationOf(target: Target) {

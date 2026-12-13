@@ -1,0 +1,375 @@
+// spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/slopbot/reportingReadiness.md, "A paused project without the App installed is a recorded state, never a refresh failure"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, RowMismatch, d1, first, sql } from "@repo/platform/d1"
+import { GitHubApp, githubApp } from "@repo/platform/github/app"
+import { outboundVia } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { githubFake } from "@repo/platform/testing/github"
+import { internet } from "@repo/platform/testing/internet"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { ReportingReadiness } from "@repo/ports/slopbot"
+import { ReportingReadinessLive } from "../src/readiness/port.vibe"
+import { reportingRead } from "../src/readiness/reader.vibe"
+import { refreshReportingReadiness } from "../src/readiness/reporting.vibe"
+import { recordObservation, storedObservation } from "../src/readiness/store.vibe"
+import { type Fetched, type Target, currentTarget, registeredProjects } from "../src/readiness/targets.vibe"
+
+type Fake = ReturnType<typeof githubFake>
+
+schema RawStatusRow {
+  readonly repository_id: string | null
+  readonly repository_node_id: string | null
+  readonly enabled: number | null
+  readonly verified_at: string | null
+  readonly attempted_at: string
+  readonly failure: string | null
+}
+
+service ReadinessBoundsWorld {
+  readonly db: D1Database
+  readonly fake: Fake
+  setTime(iso: string): void!!
+  setRepoOverride(path: string, body: unknown): void!!
+  clearRepoOverrides(): void!!
+}
+
+error MigrationFailed { file: string }
+
+const sha = "a".repeat(64)
+const seededAt = "2026-11-01T00:00:00.000Z"
+
+function jsonReply<R extends { readonly constructor: unknown }>(template: R, payload: unknown): R {
+  const Ctor = template.constructor as new (body: string, init: { readonly status: number; readonly headers: Readonly<Record<string, string>> }) => R
+  return new Ctor(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } })
+}
+
+effect function seedProject(db: D1Database, id: string, status: "active" | "paused", manifestObject: Readonly<Record<string, unknown>>, revision = 1) {
+  const manifest = JSON.stringify({ id, status, ...manifestObject })
+  try promise(() => db.batch([
+    db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, ?, ?, ?, 'seed', ?) ON CONFLICT(project_id, revision) DO NOTHING").bind(id, revision, manifest, sha, seededAt),
+    db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, revision = excluded.revision, manifest = excluded.manifest, manifest_sha256 = excluded.manifest_sha256, updated_at = excluded.updated_at").bind(id, status, revision, manifest, sha, seededAt, seededAt),
+  ]))
+}
+
+effect function retireAllProjects(db: D1Database) {
+  try promise(() => db.batch([
+    db.prepare("DELETE FROM repository_reporting_status"),
+    db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) SELECT id, revision + 1, json_set(manifest, '$.listingTier', 'retired'), manifest_sha256, 'retire', updated_at FROM projects WHERE json_extract(manifest, '$.listingTier') <> 'retired'"),
+    db.prepare("UPDATE projects SET revision = revision + 1, manifest = json_set(manifest, '$.listingTier', 'retired') WHERE json_extract(manifest, '$.listingTier') <> 'retired'"),
+  ]))
+}
+
+effect function expectRowMismatch<A>(program: A!unknown!(D1 | ReportingReadiness | GitHubApp)) {
+  const outcome = try exit(program)
+  if (Exit.isSuccess(outcome)) return "succeeded"
+  const failure = Cause.squash(outcome.cause)
+  return failure instanceof RowMismatch ? "RowMismatch" : String(failure)
+}
+
+const WorldLive = Layer.unwrap(effect {
+  const clock = settableClock(Date.now())
+  const fake = try orDie(Effect.try(() => githubFake()))
+  const overrides = new Map<string, unknown>()
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "reporting-readiness-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) return try die(new MigrationFailed({ file: failed.file }))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const databaseLayer = d1(db)
+  const net = internet({
+    github: async (request) => {
+      const url = new URL(request.url)
+      if (request.method === "GET" && overrides.has(url.pathname)) {
+        const template = await fake.handler(request)
+        return jsonReply(template, overrides.get(url.pathname))
+      }
+      return fake.handler(request)
+    },
+  })
+  const http = outboundVia({ fetch: (request) => asFetch(net.handler)(request) })
+  const app = Layer.provide(
+    githubApp({
+      appId: fake.app.id,
+      privateKey: Redacted.make(fake.app.privateKeyPem),
+      authority: fake.authority,
+      userAgent: "slopbot",
+    }),
+    Layer.mergeAll(http, clock.layer, webCrypto),
+  )
+  const readinessPort = Layer.provide(ReportingReadinessLive, databaseLayer)
+  const world = Layer.succeed(ReadinessBoundsWorld, {
+    db,
+    fake,
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    setRepoOverride: (path, body) => sync(() => { overrides.set(path, body) }),
+    clearRepoOverrides: () => sync(() => { overrides.clear() }),
+  } satisfies ReadinessBoundsWorld.Shape)
+  return Layer.mergeAll(databaseLayer, clock.layer, webCrypto, http, app, readinessPort, world)
+})
+
+layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect("Target resolution enforces appended repository identities, exact id and current-path precedence over historical aliases, and strict https github.com repository bounds", () => effect {
+    const world = try ReadinessBoundsWorld
+    try retireAllProjects(world.db)
+
+    try seedProject(world.db, "appended-intake", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7101", repositoryNodeId: "R_core7101" },
+      repositories: [
+        { id: "ada/core", aliases: ["ada/docs-intake"] },
+        { id: "ada/docs-intake", githubUrl: "https://github.com/ada/docs-current", githubId: "7102", nodeId: "R_docs7102" },
+      ],
+      securityBounty: { intake: { repository: "ada/docs-intake" } },
+    })
+
+    try seedProject(world.db, "renamed-intake", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7101", repositoryNodeId: "R_core7101" },
+      repositories: [
+        { id: "ada/core" },
+        { id: "ada/old-security", githubUrl: "https://github.com/ada/new-security/", githubId: 7103, nodeId: "R_sec7103" },
+      ],
+      securityBounty: { intake: { repository: "ada/new-security" } },
+    })
+
+    const appended = try currentTarget("appended-intake")
+    assert.notStrictEqual(appended, undefined)
+    if (appended === undefined) return
+    assert.deepStrictEqual({
+      repository: appended.repository,
+      repositoryKey: appended.repositoryKey,
+      owner: appended.owner,
+      name: appended.name,
+      expectedRepositoryId: appended.expectedRepositoryId,
+      expectedNodeId: appended.expectedNodeId,
+    }, {
+      repository: "ada/docs-current",
+      repositoryKey: "ada/docs-current",
+      owner: "ada",
+      name: "docs-current",
+      expectedRepositoryId: 7102,
+      expectedNodeId: "R_docs7102",
+    })
+
+    const renamed = try currentTarget("renamed-intake")
+    const allTargets = try registeredProjects()
+
+    assert.notStrictEqual(renamed, undefined)
+    if (renamed === undefined) return
+    assert.deepStrictEqual({
+      repository: renamed.repository,
+      expectedRepositoryId: renamed.expectedRepositoryId,
+      expectedNodeId: renamed.expectedNodeId,
+    }, {
+      repository: "ada/new-security",
+      expectedRepositoryId: 7103,
+      expectedNodeId: "R_sec7103",
+    })
+    assert.strictEqual(allTargets.length, 2)
+
+    const impostorFailure = try recordObservation(appended, { kind: "Verified", repositoryId: 9999, nodeId: "R_impostor9", enabled: true }, 1_700_000_005_000)
+    assert.strictEqual(impostorFailure, "IdentityMismatch")
+    const portRead = try (try ReportingReadiness).current("appended-intake")
+    assert.deepStrictEqual(portRead?.target, {
+      revision: 1,
+      repositoryKey: "ada/docs-current",
+      repositoryId: "7102",
+      repositoryNodeId: "R_docs7102",
+    })
+    assert.strictEqual(portRead?.observation?.failure, "IdentityMismatch")
+    assert.strictEqual(portRead?.observation?.enabled, false)
+
+    const invalidManifests: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
+      ["bad-host", {
+        listingTier: "community",
+        authority: { repositoryId: "7110", repositoryNodeId: "R_valid7110" },
+        repositories: [{ id: "ada/alpha", githubUrl: "https://evil.example/ada/alpha" }],
+      }],
+      ["bad-scheme", {
+        listingTier: "community",
+        authority: { repositoryId: "7111", repositoryNodeId: "R_valid7111" },
+        repositories: [{ id: "ada/alpha", githubUrl: "http://github.com/ada/alpha" }],
+      }],
+      ["bad-query", {
+        listingTier: "community",
+        authority: { repositoryId: "7112", repositoryNodeId: "R_valid7112" },
+        repositories: [{ id: "ada/alpha", githubUrl: "https://github.com/ada/alpha?next=1" }],
+      }],
+      ["bad-dot", {
+        listingTier: "community",
+        authority: { repositoryId: "7113", repositoryNodeId: "R_valid7113" },
+        repositories: [{ id: "ada/.." }],
+      }],
+      ["bad-segment", {
+        listingTier: "community",
+        authority: { repositoryId: "7114", repositoryNodeId: "R_valid7114" },
+        repositories: [{ id: `${"a".repeat(120)}/alpha` }],
+      }],
+      ["bad-safe-id", {
+        listingTier: "community",
+        authority: { repositoryId: "9007199254740993", repositoryNodeId: "R_valid7115" },
+        repositories: [{ id: "ada/alpha" }],
+      }],
+      ["bad-node-id", {
+        listingTier: "community",
+        authority: { repositoryId: "7116", repositoryNodeId: "   " },
+        repositories: [{ id: "ada/alpha" }],
+      }],
+      ["bad-appended-id", {
+        listingTier: "community",
+        authority: { repositoryId: "7117", repositoryNodeId: "R_valid7117" },
+        repositories: [
+          { id: "ada/core" },
+          { id: "ada/docs", githubId: "0", nodeId: "R_docs7117" },
+        ],
+        securityBounty: { intake: { repository: "ada/docs" } },
+      }],
+    ]
+
+    for (const [id, manifest] of invalidManifests) {
+      try seedProject(world.db, id, "active", manifest)
+      const outcome = try expectRowMismatch(currentTarget(id))
+      assert.strictEqual(outcome, "RowMismatch", `expected RowMismatch for ${id}`)
+    }
+  })
+
+  it.effect("Observation storage normalizes sub-millisecond and out-of-range clocks, guards conflict updates across ISO formats, and fails closed with RowMismatch on corrupt rows", () => effect {
+    const world = try ReadinessBoundsWorld
+    try retireAllProjects(world.db)
+
+    try seedProject(world.db, "clock-bounds", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7201", repositoryNodeId: "R_clock7201" },
+      repositories: [{ id: "ada/clock" }],
+    })
+
+    const target: Target = {
+      projectId: "clock-bounds",
+      revision: 1,
+      owner: "ada",
+      name: "clock",
+      repository: "ada/clock",
+      repositoryKey: "ada/clock",
+      listing: "Active",
+      expectedRepositoryId: 7201,
+      expectedNodeId: "R_clock7201",
+    }
+    const verified: Fetched = { kind: "Verified", repositoryId: 7201, nodeId: "R_clock7201", enabled: true }
+    const unavailable: Fetched = { kind: "ReadUnavailable", repositoryId: 0, nodeId: "", enabled: false }
+
+    try recordObservation(target, verified, 0.5)
+    assert.strictEqual(try storedObservation(target), undefined)
+
+    const infOutcome = try recordObservation(target, unavailable, Number.POSITIVE_INFINITY)
+    const nanOutcome = try recordObservation(target, unavailable, Number.NaN)
+    assert.deepStrictEqual([infOutcome, nanOutcome, try storedObservation(target)], ["ReadFailed", "ReadFailed", undefined])
+
+    const baseAt = 1_700_000_000_000
+    assert.strictEqual(try recordObservation(target, verified, baseAt), "NoFailure")
+    assert.strictEqual(try recordObservation(target, unavailable, baseAt + 0.7), "ReadFailed")
+    assert.deepStrictEqual(try storedObservation(target), {
+      repositoryId: 7201,
+      nodeId: "R_clock7201",
+      enabled: true,
+      verifiedAt: baseAt,
+      attemptedAt: baseAt,
+      failure: "NoFailure",
+    })
+
+    try promise(() => world.db.prepare(
+      "UPDATE repository_reporting_status SET verified_at = '2026-11-01T00:00:00Z', attempted_at = '2026-11-01T00:00:00Z', failure = NULL WHERE project_id = 'clock-bounds'",
+    ).run())
+    const halfSecondLater = Date.parse("2026-11-01T00:00:00.500Z")
+    assert.strictEqual(try recordObservation(target, unavailable, halfSecondLater), "ReadFailed")
+    const advancedRow = try first(RawStatusRow, sql`SELECT repository_id, repository_node_id, enabled, verified_at, attempted_at, failure FROM repository_reporting_status WHERE project_id = 'clock-bounds'`)
+    assert.deepStrictEqual(advancedRow, {
+      repository_id: "7201",
+      repository_node_id: "R_clock7201",
+      enabled: 1,
+      verified_at: "2026-11-01T00:00:00.000Z",
+      attempted_at: "2026-11-01T00:00:00.500Z",
+      failure: "unavailable",
+    })
+
+    try promise(() => world.db.prepare(
+      "UPDATE repository_reporting_status SET verified_at = '2026-11-01T00:05:00.000Z', attempted_at = '2026-11-01T00:01:00.000Z', failure = NULL WHERE project_id = 'clock-bounds'",
+    ).run())
+    assert.strictEqual(try expectRowMismatch(storedObservation(target)), "RowMismatch")
+    assert.strictEqual(try expectRowMismatch(recordObservation(target, verified, Date.parse("2026-11-01T00:10:00.000Z"))), "RowMismatch")
+
+    try promise(() => world.db.prepare(
+      "UPDATE repository_reporting_status SET repository_id = '9007199254740993', repository_node_id = 'R_clock7201', enabled = 1, verified_at = '2026-11-01T00:01:00.000Z', attempted_at = '2026-11-01T00:01:00.000Z', failure = NULL WHERE project_id = 'clock-bounds'",
+    ).run())
+    assert.strictEqual(try expectRowMismatch(storedObservation(target)), "RowMismatch")
+
+    try promise(() => world.db.prepare(
+      "UPDATE repository_reporting_status SET repository_id = '7201', repository_node_id = NULL, enabled = NULL, verified_at = NULL, attempted_at = '2026-11-01T00:01:00.000Z', failure = 'unavailable' WHERE project_id = 'clock-bounds'",
+    ).run())
+    assert.strictEqual(try expectRowMismatch(storedObservation(target)), "RowMismatch")
+
+    try promise(() => world.db.prepare(
+      "UPDATE repository_reporting_status SET repository_id = NULL, repository_node_id = NULL, enabled = NULL, verified_at = NULL, attempted_at = '2026-11-01T00:01:00.000Z', failure = NULL WHERE project_id = 'clock-bounds'",
+    ).run())
+    assert.strictEqual(try expectRowMismatch(storedObservation(target)), "RowMismatch")
+  })
+
+  it.effect("Live GitHub readiness refresh classifies malformed repository payloads as ReadUnavailable and detects appended intake repository takeovers", () => effect {
+    const world = try ReadinessBoundsWorld
+    try retireAllProjects(world.db)
+    try world.clearRepoOverrides()
+
+    try orDie(Effect.try(() => {
+      world.fake.world.addUser({ id: 901, login: "ada", nodeId: "U_ada901" })
+      world.fake.world.addRepo({ id: 7301, owner: "ada", name: "malformed-repo", nodeId: "R_mal7301" })
+      world.fake.world.addRepo({ id: 7302, owner: "ada", name: "core-repo", nodeId: "R_core7302" })
+      world.fake.world.addRepo({ id: 9999, owner: "ada", name: "appended-live", nodeId: "R_takeover9" })
+      world.fake.world.setPrivateReporting("ada/appended-live", true)
+      world.fake.world.addInstallation({
+        id: 951,
+        account: "ada",
+        repositories: ["malformed-repo", "core-repo", "appended-live"],
+        permissions: { metadata: "read", repository_advisories: "read" },
+      })
+    }))
+
+    try seedProject(world.db, "malformed-project", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7301", repositoryNodeId: "R_mal7301" },
+      repositories: [{ id: "ada/malformed-repo" }],
+    })
+
+    try seedProject(world.db, "appended-project", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7302", repositoryNodeId: "R_core7302" },
+      repositories: [
+        { id: "ada/core-repo" },
+        { id: "ada/appended-live", githubUrl: "https://github.com/ada/appended-live", githubId: "7303", nodeId: "R_expected7303" },
+      ],
+      securityBounty: { intake: { repository: "ada/appended-live" } },
+    })
+
+    try world.setRepoOverride("/repos/ada/malformed-repo", { full_name: "ada/malformed-repo", id: "not-a-number", node_id: null })
+    const malformedTarget = try currentTarget("malformed-project")
+    assert.notStrictEqual(malformedTarget, undefined)
+    if (malformedTarget === undefined) return
+    const directRead = try reportingRead(malformedTarget)
+    assert.deepStrictEqual(directRead, { kind: "ReadUnavailable", repositoryId: 0, nodeId: "", enabled: false })
+
+    try world.setTime(new Date(Date.now() + 60_000).toISOString())
+    const tally = try refreshReportingReadiness()
+    assert.deepStrictEqual(tally, { checked: 2, failed: 2 })
+
+    const malformedRow = try first(RawStatusRow, sql`SELECT repository_id, repository_node_id, enabled, verified_at, attempted_at, failure FROM repository_reporting_status WHERE project_id = 'malformed-project'`)
+    const appendedRow = try first(RawStatusRow, sql`SELECT repository_id, repository_node_id, enabled, verified_at, attempted_at, failure FROM repository_reporting_status WHERE project_id = 'appended-project'`)
+    assert.strictEqual(malformedRow?.failure, "unavailable")
+    assert.strictEqual(appendedRow?.failure, "identity-mismatch")
+    assert.strictEqual(appendedRow?.enabled, null)
+  })
+})

@@ -5,7 +5,13 @@ import { noObservation, written } from "../../gen/security__reportingReadiness.e
 
 schema Intake { repository?: string }
 schema SecurityBounty { intake?: Intake | null }
-schema ManifestRepository { id: string; aliases?: ReadonlyArray<string> | null; githubUrl?: string | null }
+schema ManifestRepository {
+  id: string
+  aliases?: ReadonlyArray<string> | null
+  githubUrl?: string | null
+  githubId?: string | number | null
+  nodeId?: string | null
+}
 schema ManifestAuthority { repositoryId: string | number; repositoryNodeId: string }
 schema ReportingManifest {
   status: "active" | "paused"
@@ -40,9 +46,37 @@ export interface NodeIds {
   readonly text: (id: number) => string
 }
 
-const repositoryPath = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/u
+const repositoryPart = /^[A-Za-z0-9_.-]{1,100}$/u
 const repositoryId = /^[1-9][0-9]{0,15}$/u
+const nodeIdPattern = /^[A-Za-z0-9_=-]{4,256}$/u
+const canonicalGithubUrl = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/?$/iu
 const storedRepository = 1
+
+function validPart(part: string) {
+  return repositoryPart.test(part) && part !== "." && part !== ".."
+}
+
+function validRepositoryPath(path: string): readonly [string, string] | undefined {
+  const slash = path.indexOf("/")
+  if (slash <= 0 || path.indexOf("/", slash + 1) !== -1) return undefined
+  const owner = path.slice(0, slash)
+  const name = path.slice(slash + 1)
+  return validPart(owner) && validPart(name) ? [owner, name] : undefined
+}
+
+function positiveSafeId(text: string): number {
+  if (!repositoryId.test(text)) return 0
+  const id = Number(text)
+  return Number.isSafeInteger(id) && id > 0 ? id : 0
+}
+
+function parsedGithubUrlPath(githubUrl: string): string | undefined {
+  const matched = canonicalGithubUrl.exec(githubUrl)
+  if (matched === null) return undefined
+  const owner = matched[1] ?? ""
+  const name = matched[2] ?? ""
+  return validPart(owner) && validPart(name) ? `${owner}/${name}` : undefined
+}
 
 export function nodeIds(texts: ReadonlyArray<string>): NodeIds {
   const distinct = [...new Set(texts.filter((text) => text !== ""))]
@@ -71,8 +105,9 @@ effect function manifestOf(row: ProjectRow) {
 effect function pathOf(repository: ManifestRepository, label: string) {
   const githubUrl = repository.githubUrl ?? ""
   if (githubUrl === "") return repository.id
-  const url = try Effect.try({ try: () => new URL(githubUrl), catch: () => new RowMismatch({ text: label, issue: "Invalid reporting repository" }) })
-  return url.pathname.replace(/^\/|\/$/gu, "")
+  const parsed = parsedGithubUrlPath(githubUrl)
+  if (parsed === undefined) throw new RowMismatch({ text: label, issue: "Invalid reporting repository" })
+  return parsed
 }
 
 function listingOf(manifest: ReportingManifest): ProjectListing {
@@ -80,27 +115,53 @@ function listingOf(manifest: ReportingManifest): ProjectListing {
   return manifest.status === "paused" ? "Paused" : "Active"
 }
 
+function selectedIndex(manifest: ReportingManifest): number {
+  const selected = (manifest.securityBounty?.intake?.repository ?? manifest.repositories[0]?.id)?.toLowerCase()
+  if (selected === undefined || selected === "") return -1
+  const byId = manifest.repositories.findIndex((repository) => repository.id.toLowerCase() === selected)
+  if (byId >= 0) return byId
+  const byCurrentPath = manifest.repositories.findIndex((repository) => {
+    const githubUrl = repository.githubUrl ?? ""
+    return githubUrl !== "" && parsedGithubUrlPath(githubUrl)?.toLowerCase() === selected
+  })
+  if (byCurrentPath >= 0) return byCurrentPath
+  return manifest.repositories.findIndex((repository) => (repository.aliases ?? []).some((name) => name.toLowerCase() === selected))
+}
+
+effect function expectedIdentityOf(index: number, repository: ManifestRepository, authority: ManifestAuthority, label: string) {
+  if (index === 0) {
+    const expectedRepositoryId = positiveSafeId(String(authority.repositoryId))
+    if (expectedRepositoryId === 0) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
+    if (!nodeIdPattern.test(authority.repositoryNodeId)) throw new RowMismatch({ text: label, issue: "Registered repository node ID is invalid" })
+    return { expectedRepositoryId, expectedNodeId: authority.repositoryNodeId }
+  }
+  const rawId = repository.githubId === undefined || repository.githubId === null ? "" : String(repository.githubId)
+  const expectedRepositoryId = rawId === "" ? 0 : positiveSafeId(rawId)
+  if (rawId !== "" && expectedRepositoryId === 0) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
+  const rawNodeId = repository.nodeId ?? ""
+  if (rawNodeId !== "" && !nodeIdPattern.test(rawNodeId)) throw new RowMismatch({ text: label, issue: "Registered repository node ID is invalid" })
+  return { expectedRepositoryId, expectedNodeId: rawNodeId }
+}
+
 effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
   const label = `project ${row.id}`
-  const selected = (manifest.securityBounty?.intake?.repository ?? manifest.repositories[0]?.id)?.toLowerCase()
-  const index = manifest.repositories.findIndex((repository) => [repository.id, ...repository.aliases ?? []].some((name) => name.toLowerCase() === selected))
-  const repository = manifest.repositories[index]
+  const index = selectedIndex(manifest)
+  const repository = index >= 0 ? manifest.repositories[index] : undefined
   if (repository === undefined || !Number.isSafeInteger(row.revision) || row.revision < 1) throw new RowMismatch({ text: label, issue: "Reporting repository is not registered" })
   const path = try pathOf(repository, label)
-  const parts = repositoryPath.exec(path)
-  if (parts === null || path.length > 201) throw new RowMismatch({ text: label, issue: "Invalid reporting repository" })
-  const authorityId = String(manifest.authority.repositoryId)
-  if (index === 0 && !repositoryId.test(authorityId)) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
+  const parts = validRepositoryPath(path)
+  if (parts === undefined) throw new RowMismatch({ text: label, issue: "Invalid reporting repository" })
+  const { expectedRepositoryId, expectedNodeId } = try expectedIdentityOf(index, repository, manifest.authority, label)
   return {
     projectId: row.id,
     revision: row.revision,
-    owner: parts[1] ?? "",
-    name: parts[2] ?? "",
+    owner: parts[0],
+    name: parts[1],
     repository: path,
     repositoryKey: path.toLowerCase(),
     listing: listingOf(manifest),
-    expectedRepositoryId: index === 0 ? Number(authorityId) : 0,
-    expectedNodeId: index === 0 ? manifest.authority.repositoryNodeId : "",
+    expectedRepositoryId,
+    expectedNodeId,
   } satisfies Target
 }
 
