@@ -318,6 +318,31 @@ describe("config.ts, chromium.ts, doctor.ts, upgrade.ts, and worktrees.ts fixes"
     expect(files).toEqual([expectedShell]);
   });
 
+  it("falls back to another headless shell revision when the matching revision directory is empty", () => {
+    const cacheDir = makeTempDir("vibestack-pw-empty-");
+    const macExe = path.join(
+      cacheDir,
+      "chromium-1200",
+      "chrome-mac-arm64",
+      "Google Chrome for Testing.app",
+      "Contents",
+      "MacOS",
+      "Google Chrome for Testing",
+    );
+    const fallbackShell = path.join(
+      cacheDir,
+      "chromium_headless_shell-1199",
+      "chrome-headless-shell-mac-arm64",
+      "chrome-headless-shell",
+    );
+    writeTree(cacheDir, {
+      [path.relative(cacheDir, macExe)]: "#!/bin/sh\n",
+      "chromium_headless_shell-1200/.keep": "",
+      [path.relative(cacheDir, fallbackShell)]: "#!/bin/sh\n",
+    });
+    expect(chromiumVerificationFiles("shell", macExe)).toEqual([fallbackShell]);
+  });
+
   it("enforces SHA-256 verification, rejects tar-slip, and restores previous binary on failure in installQuintEvaluator", async () => {
     const home = makeTempDir("vibestack-quint-");
     const prevHome = process.env.QUINT_HOME;
