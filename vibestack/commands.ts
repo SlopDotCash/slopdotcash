@@ -93,8 +93,9 @@ export function parseInitArgs(args: string[]): { dir?: string; options: InitOpti
       options.mode = value as VibestackMode;
     } else if (arg === "--exclude" || arg.startsWith("--exclude=")) {
       const value = arg === "--exclude" ? args[++i] : arg.slice("--exclude=".length);
-      if (!value) throw new Error("init: --exclude requires one or more comma-separated directory names");
-      exclude.push(...value.split(",").map((part) => part.trim()).filter(Boolean));
+      const parts = value ? value.split(",").map((part) => part.trim()).filter(Boolean) : [];
+      if (!parts.length) throw new Error("init: --exclude requires one or more comma-separated directory names");
+      exclude.push(...parts);
     } else if (!arg.startsWith("-") && !dir) {
       dir = arg;
     } else {
