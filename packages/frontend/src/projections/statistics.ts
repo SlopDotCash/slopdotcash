@@ -73,10 +73,8 @@ function ago(iso: string, nowMs: number): string {
 /** @throws {never} */
 function duration(hours: number): string {
   if (hours < 1) return "under an hour";
-  if (hours < 48) {
-    const rounded = Math.round(hours);
-    return rounded === 1 ? "1 hour" : `${rounded} hours`;
-  }
+  const rounded = Math.round(hours);
+  if (rounded < 48) return rounded === 1 ? "1 hour" : `${rounded} hours`;
   return `${Math.round(hours / 24)} days`;
 }
 
