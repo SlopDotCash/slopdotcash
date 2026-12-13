@@ -94,9 +94,19 @@ const definedIn = (spec: string) => {
     const def = /^\s*(?:pure\s+def|pure\s+val|def|val|action|var|const|temporal|run|nondet)\s+(\w+)/.exec(line)
     if (type) {
       names.add(type[1])
-      sum = !type[2].trim().startsWith("{")
-      if (sum) for (const word of type[2].match(/\b[A-Z]\w*/g) ?? []) names.add(word)
-    } else if (sum && /^\s*\|/.test(line)) for (const word of line.match(/\b[A-Z]\w*/g) ?? []) names.add(word)
+      const rest = type[2].trim()
+      sum = !rest.startsWith("{")
+      if (sum) {
+        const parts = rest.split("|")
+        for (const part of parts) {
+          const ctor = /^\s*([A-Z]\w*)/.exec(part)
+          if (ctor && (parts.length > 1 || part.includes("("))) names.add(ctor[1])
+        }
+      }
+    } else if (sum && /^\s*\|/.test(line)) {
+      const ctor = /^\s*\|\s*([A-Z]\w*)/.exec(line)
+      if (ctor) names.add(ctor[1])
+    }
     else sum = false
     if (def) names.add(def[1])
   }
