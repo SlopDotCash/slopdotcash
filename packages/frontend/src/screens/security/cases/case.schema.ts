@@ -32,7 +32,7 @@ const AppealTriage = Schema.Struct({
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
   escalationReasons: Schema.Array(Schema.String),
-}).check(Schema.makeFilter((triage: { readonly state: string; readonly proposedOutcome: string | null; readonly rationale: string | null; readonly confidence: number | null; readonly escalationReasons: ReadonlyArray<string> }) => triage.state !== "complete" || (triage.proposedOutcome !== null && triage.rationale !== null && triage.confidence !== null && triage.escalationReasons.length >= 1), { expected: "a complete appeal triage carrying its draft" }));
+}).check(Schema.makeFilter((triage: { readonly state: string; readonly proposedOutcome: string | null; readonly rationale: string | null; readonly confidence: number | null; readonly escalationReasons: ReadonlyArray<string> }) => triage.state !== "complete" || (triage.proposedOutcome !== null && triage.rationale !== null && triage.rationale.trim().length > 0 && triage.confidence !== null && triage.escalationReasons.length >= 1 && triage.escalationReasons.every((reason) => reason.trim().length > 0)), { expected: "a complete appeal triage carrying its draft" }));
 
 const Recovery = Schema.Struct({
   generation: Schema.Number,
