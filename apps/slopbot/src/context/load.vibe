@@ -1,7 +1,7 @@
 // spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import * as Base64 from "effect/encoding/Base64"
 import { sha256Hex } from "@repo/platform/crypto"
-import { first, sql } from "@repo/platform/d1"
+import { rows, sql } from "@repo/platform/d1"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
 import type { ProjectContribution } from "@repo/ports/backend"
 import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
@@ -591,10 +591,12 @@ export effect function matchingOpenItem(context: ReviewContext, number: number, 
 }
 
 export effect function relatedOpenItem(target: ReviewTarget, context: ReviewContext) {
-  const prior = try first(PriorReview, sql`SELECT item_number, item_kind, item_node_id FROM slopbot_reviews WHERE repository_id = ${target.repositoryId} AND author_id = ${context.issue.user.id} AND content_digest = ${context.contentDigest} AND item_node_id != ${context.issue.node_id} ORDER BY created_at DESC LIMIT 1`)
-  if (prior === undefined) return undefined
-  const related = try matchingOpenItem(context, prior.item_number, prior.item_kind)
-  return related === undefined || related.nodeId !== prior.item_node_id ? undefined : related
+  const priors = try rows(PriorReview, sql`SELECT item_number, item_kind, item_node_id FROM slopbot_reviews WHERE repository_id = ${target.repositoryId} AND author_id = ${context.issue.user.id} AND content_digest = ${context.contentDigest} AND item_node_id != ${context.issue.node_id} GROUP BY item_node_id ORDER BY MIN(created_at), item_number LIMIT 25`)
+  for (const prior of priors) {
+    const related = try matchingOpenItem(context, prior.item_number, prior.item_kind)
+    if (related !== undefined && related.nodeId === prior.item_node_id) return related
+  }
+  return undefined
 }
 
 export effect function sameReviewEvidence(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext, related: RelatedOpenItem | undefined, allowPrivate: boolean = false) {

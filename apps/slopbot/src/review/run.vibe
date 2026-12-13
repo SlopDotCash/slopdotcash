@@ -10,7 +10,7 @@ import { monthlyReviewCapReason } from "../../gen/slopbot__reviewCap.effect.vibe
 import { type Route, reviews } from "../../gen/slopbot__routing.effect.vibe"
 import { rejectSlot } from "../closeCapacity/store.vibe"
 import { type ModeName } from "../context/policyFile.vibe"
-import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, loadContext, loadGateOnlyContext, matchingOpenItem, reviewKeyOf, reviewRowOf, sameEvidenceFast, sameGateOnlyEvidenceFast } from "../context/load.vibe"
+import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, loadContext, loadGateOnlyContext, relatedOpenItem, reviewKeyOf, reviewRowOf, sameEvidenceFast, sameGateOnlyEvidenceFast } from "../context/load.vibe"
 import type { VibestackFinding } from "../context/vibestack.vibe"
 import { type FeeTarget, type GateOnlyReviewOutcome, SubmissionFeeGateError, gateSubmissionFee, handleGateOnlyReview, releaseExemptFee, requireGateOnlyScope } from "../fee/gate.vibe"
 import { type PullRef, feeNeededReason } from "../fee/store.vibe"
@@ -297,20 +297,15 @@ export function prefilter(context: ReviewContext): Verdict | undefined {
   return undefined
 }
 
-schema PriorReview { readonly item_number: number; readonly item_kind: string; readonly item_node_id: string }
-
 effect function duplicateOf(target: ReviewTarget, context: ReviewContext) {
-  const prior: typeof PriorReview.Type | undefined = try first(PriorReview, sql`SELECT item_number, item_kind, item_node_id FROM slopbot_reviews WHERE repository_id = ${target.repositoryId} AND author_id = ${context.issue.user.id} AND content_digest = ${context.contentDigest}
-      AND item_node_id != ${context.issue.node_id} ORDER BY created_at DESC LIMIT 1`)
-  if (prior === undefined) return undefined
-  const related = try matchingOpenItem(context, prior.item_number, prior.item_kind)
-  if (related === undefined || related.nodeId !== prior.item_node_id) return undefined
+  const related = try relatedOpenItem(target, context)
+  if (related === undefined) return undefined
   const verdict: Verdict = {
     category: "duplicate",
     confidence: 1,
-    rule_refs: [{ source: "universal", quote: `identical content to open item #${prior.item_number}` }],
+    rule_refs: [{ source: "universal", quote: `identical content to open item #${related.number}` }],
     evidence: [],
-    summary: `This submission is identical to your open item #${prior.item_number}. Please continue there instead.`,
+    summary: `This submission is identical to your open item #${related.number}. Please continue there instead.`,
     limitations: [],
     objective_defect: null,
   }
