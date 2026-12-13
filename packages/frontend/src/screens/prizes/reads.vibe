@@ -5,11 +5,13 @@ import { call } from "../../platform/api.vibe"
 import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
 import { connectEvm } from "../../wallets/core/evm.vibe"
 import { type PrizeAwardEntry, commitPicksTx, createPrizeTx, depositPrize, objectSplitTx, prizeWalletMessages, PrizeWalletRefused, withdrawUnusedTx } from "../../wallets/prize/prizeVault.vibe"
+import { stepRefusedText } from "../../wallets/prize/solanaPrizePlan.ts"
 import { commitSolanaPicks, connectSolanaWallet, createSolanaVault, fundSolanaPot, objectSolanaSplit, onSolana, withdrawSolana } from "./solanaReads.vibe"
 
 export const prizeListLimitBytes = 1024 * 1024
 export const prizeLimitBytes = 64 * 1024
 export const prizeFollowMs = 15_000
+export const prizeStepWaitMs = 3_000
 
 export const potKey = (id: string) => `prize:${id}`
 export const eventPoolsKey = (projectId: string) => `event-pools:${projectId}`
@@ -82,11 +84,12 @@ export effect function createVault(walletId: number, actor: string, pot: PrizePo
   return try registerVault(actor, pot.id, hash)
 }
 
-export effect function followRegistration(actor: string, id: string, intervalMs: number, reload: () => void) {
+export effect function followRegistration(actor: string, id: string, intervalMs: number, reload: () => void, refused: (text: string) => void) {
   while (true) {
     try sleep(intervalMs)
-    const settled = registerVault(actor, id, undefined) catch (failure) => failure._tag === "Refused" && failure.status === 422
-    if (settled) {
+    const settled = registerVault(actor, id, undefined) catch (failure) => failure._tag === "Refused" && failure.status === 422 ? stepRefusedText(failure.error, failure.message) : false
+    if (typeof settled === "string") try Effect.sync(() => refused(settled))
+    if (settled !== false) {
       try Effect.sync(reload)
       return true
     }

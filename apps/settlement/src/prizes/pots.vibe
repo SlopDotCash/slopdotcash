@@ -371,8 +371,8 @@ effect function creationOf(row: PotRow, factory: ReviewedPrizeFactory, factories
   return read catch effect () => { throw unavailable }
 }
 
-effect function sponsorWallets(row: PotRow) {
-  const found = try rows(WalletRow, sql`SELECT wallet_address FROM effective_payment_wallet_claims WHERE github_user_id = ${String(row.sponsor_github_id)} AND chain = 'solana'`)
+export effect function sponsorSolanaWallets(sponsorGithubId: number) {
+  const found = try rows(WalletRow, sql`SELECT wallet_address FROM effective_payment_wallet_claims WHERE github_user_id = ${String(sponsorGithubId)} AND chain = 'solana'`)
   return new Set(found.map((wallet) => wallet.wallet_address))
 }
 
@@ -389,7 +389,7 @@ effect function solanaCreationAt(row: PotRow, program: ReviewedSolanaPrizeProgra
   const created = prizeCreationsIn(fetched, at).filter((creation) => creation.prizeId === row.prize_id)
   const [creation] = created
   if (creation === undefined || created.length !== 1) return mismatch satisfies Creation
-  if (!creation.signed || !(try sponsorWallets(row)).has(creation.owner)) return stranger satisfies Creation
+  if (!creation.signed || !(try sponsorSolanaWallets(row.sponsor_github_id)).has(creation.owner)) return stranger satisfies Creation
   const prize = try Effect.try(() => at.prize(creation.owner, creation.prizeId))
   if (prize !== creation.prize) return mismatch satisfies Creation
   const network = NETWORKS["solana-mainnet"]

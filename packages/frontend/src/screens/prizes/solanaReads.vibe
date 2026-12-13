@@ -4,6 +4,7 @@ import { connectSolana } from "../../wallets/core/solana.vibe"
 import { solanaChainOf } from "../../wallets/owner/solanaPlans.ts"
 import { PrizeWalletRefused, prizeWalletMessages } from "../../wallets/prize/prizeVault.vibe"
 import { solanaPicks, solanaPrizeStep } from "../../wallets/prize/solanaPrize.vibe"
+import { signedPickDigests } from "../../wallets/prize/solanaPrizePlan.ts"
 
 export const onSolana = (pot: PrizePot) => solanaChainOf(pot.network) !== undefined
 
@@ -37,6 +38,6 @@ function samePicks(list: PrizeSolanaAttestation, picks: ReadonlyArray<PrizeListe
 }
 
 export effect function commitSolanaPicks(walletId: number, pot: PrizePot, list: PrizeSolanaAttestation, picks: ReadonlyArray<PrizeListedPick>, spacingMs: number, onStep: () => void) {
-  if (!samePicks(list, picks)) throw new PrizeWalletRefused({ message: prizeWalletMessages.picksDiffer })
-  return try solanaPicks(walletId, pot, list.sequence, spacingMs, () => Effect.sync(onStep))
+  if (!samePicks(list, picks) || !signedPickDigests(pot, list)) throw new PrizeWalletRefused({ message: prizeWalletMessages.picksDiffer })
+  return try solanaPicks(walletId, pot, list, spacingMs, () => Effect.sync(onStep))
 }

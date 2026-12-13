@@ -35662,7 +35662,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "3e8c3f1825ec2b219c14c5b0eb0d72287d883a2f20281e89cae3eabb5a1da155",
+      "sha256": "899599f0280319cd0088b6b872778cb7f52ad5295af3ab04f35c8a770ccfd2ee",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35869,7 +35869,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
-          "line": 556,
+          "line": 558,
           "definitions": [
             "PicksStep",
             "stagedPerStep",
