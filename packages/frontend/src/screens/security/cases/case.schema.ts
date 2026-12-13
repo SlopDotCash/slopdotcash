@@ -45,7 +45,7 @@ const Recovery = Schema.Struct({
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
   retirementNonce: Schema.optional(Schema.String),
   role: Schema.optional(Schema.String),
-  legIndex: Schema.optional(Schema.Number),
+  legIndex: Schema.optional(Schema.Literals([0, 1])),
 });
 
 const Settlement = Schema.Struct({
