@@ -14,8 +14,10 @@ import { noticePorts } from "@repo/operations/live"
 import { Request as WebRequest } from "miniflare"
 import type { RevisionBody } from "../src/kernels/records/canonical.ts"
 import { pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { leaseSeconds } from "../gen/points__disputes.effect.vibe"
 import { type Triage, type TriageOutcome, disputeTriage, triageDispute } from "../src/disputes/port.vibe"
 import { disputeRoutes } from "../src/disputes/routes.vibe"
+import { heldDispute } from "../src/disputes/store.vibe"
 
 const context: ExecutionContext = { waitUntil: () => undefined }
 const ORIGIN = "http://localhost:8788"
@@ -45,6 +47,7 @@ service DisputeClockBoundsWorld {
   setTime(iso: string): void!!
   retainAward(sourceId: string, amount: number): string!!
   triage(appealKey: string, step: Triage): TriageOutcome!!
+  projectedLeaseRemaining(appealKey: string): number!!
   inspectTimes(appealKey: string): RawDisputeTimes!!
   call(method: "GET" | "POST", path: string, body?: unknown, githubId?: string): HttpAnswer!!
 }
@@ -128,6 +131,12 @@ const Started = Layer.effect(DisputeClockBoundsWorld, effect {
     triage: (appealKey, step) => effect {
       provide storeServices {
         return try orDie(triageDispute(appealKey, step))
+      }
+    },
+    projectedLeaseRemaining: (appealKey) => effect {
+      provide storeServices {
+        const loaded = try orDie(heldDispute(appealKey))
+        return loaded.dispute.claimUntil - loaded.dispute.now
       }
     },
     inspectTimes: (appealKey) => effect {
@@ -256,5 +265,34 @@ layer(Started)("points disputes timestamp monotonicity and sub-second bounds", (
 
     const moderatorView = try world.call("GET", path, undefined, MODERATOR_B)
     try same([moderatorView.status, fieldsOf(moderatorView.body).state, fieldsOf(moderatorView.body).mayDecide], [200, "review", true])
+  })
+
+  it.effect("floors post-claim clock step-backs at the claim issuance instant so projected leases never stretch and later writes never precede the claim", () => effect {
+    const world = try DisputeClockBoundsWorld
+    const revisionId = try world.retainAward("clock-award-3", 75)
+
+    try world.setTime("2026-12-01T12:00:10.000Z")
+    const opened = try world.call("POST", "/api/v1/points/disputes", { revisionId, reason: "Check post-claim clock step-back bounds." }, RECIPIENT_ID)
+    try same(opened.status, 201)
+    const key = String(fieldsOf(opened.body).id)
+
+    try world.setTime("2026-12-01T12:02:00.800Z")
+    const claimed = try world.triage(key, { type: "claim" })
+    try same(claimed.accepted, true)
+    const lease = { token: claimed.token ?? "", callsInFlight: false }
+    try same((try world.inspectTimes(key)).claim_until, "2026-12-01T12:12:00.800Z")
+
+    try world.setTime("2026-12-01T12:01:00.200Z")
+    const remaining = try world.projectedLeaseRemaining(key)
+    try same(remaining <= leaseSeconds, true)
+
+    const started = try world.triage(key, { type: "startCall", lease })
+    const drafted = try world.triage(key, { type: "draft", lease: { ...lease, callsInFlight: true }, uphold: false, confidenceHundredths: 82 })
+    const escalated = try world.triage(key, { type: "escalateDrafted", lease })
+    try same([started.accepted, drafted.accepted, escalated.accepted], [true, true, true])
+
+    const times = try world.inspectTimes(key)
+    try same(times.drafted_at, "2026-12-01T12:02:00.800Z")
+    try same(times.escalated_at, "2026-12-01T12:02:00.800Z")
   })
 })

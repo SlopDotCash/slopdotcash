@@ -97,9 +97,15 @@ function recordedMillisOf(iso: string | null) {
   return Number.isFinite(millis) && millis > 0 ? millis : 0
 }
 
+function claimIssuedMillisOf(row: DisputeRow) {
+  if (row.claim_until === null) return 0
+  return Math.max(0, recordedMillisOf(row.claim_until) - leaseSeconds * 1000)
+}
+
 function floorMillisOf(row: DisputeRow) {
   return Math.max(
     recordedMillisOf(row.opened_at),
+    claimIssuedMillisOf(row),
     recordedMillisOf(row.drafted_at),
     recordedMillisOf(row.escalated_at),
     recordedMillisOf(row.resolved_at),
