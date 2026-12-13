@@ -201,7 +201,19 @@ function parseScalar(raw: string): string | undefined {
     return match[1].replaceAll("''", "'");
   }
   const plain = trimmed.replace(/\s+#.*$/u, "").trim();
-  if (/^[\[\]{},#&*!|>%@`]/u.test(plain) || /^[-?:](?:\s|$)/u.test(plain) || plain.includes(": ") || plain.endsWith(":")) {
+  if (
+    /^[[\]{},#&*!|>%@`]/u.test(plain) ||
+    /^[-?:](?:\s|$)/u.test(plain) ||
+    /:[ \t]/u.test(plain) ||
+    plain.endsWith(":") ||
+    /^(?:true|false|null|~)$/iu.test(plain) ||
+    /^[-+]?(?:0|[1-9][0-9_]*)$/u.test(plain) ||
+    /^0o[0-7]+$/iu.test(plain) ||
+    /^0x[0-9a-f]+$/iu.test(plain) ||
+    /^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+]?[0-9]+)?$/u.test(plain) ||
+    /^[-+]?[0-9][0-9_]*(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/u.test(plain) ||
+    /^[-+]?\.(?:inf|nan)$/iu.test(plain)
+  ) {
     return undefined;
   }
   return plain;

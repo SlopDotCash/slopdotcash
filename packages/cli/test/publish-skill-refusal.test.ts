@@ -142,7 +142,7 @@ describe("publish-skill refusal side effects", () => {
       );
       execFileSync("git", ["add", "-A"], { cwd: scratch });
       execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
-      for (const description of ["Use: this skill", "[draft] skill", "*alias"]) {
+      for (const description of ["Use: this skill", "Use:\tthis skill", "[draft] skill", "*alias", "true", "123", "1.5", "null", "~"]) {
         fs.writeFileSync(
           path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
           `---\nname: slop-contributor\ndescription: ${description}\n---\n\n# Slop\n`,
