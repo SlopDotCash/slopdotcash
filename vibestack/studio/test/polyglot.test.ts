@@ -440,8 +440,8 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
   });
 });
 
-describe("spec outline tidy text (spec/outline.md, \"A story and its rules\")", () => {
-  it("ends a tidied outline with exactly one newline, even when the last body had none", () => {
+describe("spec outline tidy text", () => {
+  it('ends a tidied outline with exactly one newline, even when the last body had none (spec/outline.md, "Story: Shape the outline")', () => {
     expect(textOf(outlineOf("spec/x.md", "# Title\n\n## Story: One\nbody"), true)).toBe("# Title\n\n## Story: One\nbody\n");
     expect(textOf(outlineOf("spec/x.md", "# Title\n\n## Story: One\nbody\n\n\n"), true)).toBe("# Title\n\n## Story: One\nbody\n");
     expect(textOf(outlineOf("spec/x.md", ""), true)).toBe("");
