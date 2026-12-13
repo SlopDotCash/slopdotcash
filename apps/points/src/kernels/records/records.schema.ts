@@ -68,7 +68,11 @@ export const PointRevision = Schema.Struct({
   award: Award,
   penalty: Schema.optionalKey(Penalty),
   decision: Schema.optionalKey(Decision),
-});
+}).check(Schema.makeFilter(
+  (revision) => revision.award.category !== "trace-doubling"
+    || (revision.decision === undefined && revision.award.occurredAt >= "2026-12-01T00:00:00.000Z"),
+  { expected: "a trace-doubling revision with no decision, from December 2026" },
+));
 export type PointRevision = typeof PointRevision.Type;
 
 export const Coverage = Schema.Struct({
