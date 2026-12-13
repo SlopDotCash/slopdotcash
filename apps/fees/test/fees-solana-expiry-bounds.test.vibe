@@ -1,0 +1,567 @@
+// spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"; spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change"
+import { it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { type JsonRpc, RpcMalformed } from "@repo/platform/chain/rpc"
+import { base64Decode, base64Encode } from "@repo/platform/chain/solana"
+import { isoAt } from "@repo/platform/clock"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type Event, type Quote, type SignedSend, maximumSafeValue } from "../gen/fees__conversion.ts"
+import type { Sender, WorkerConfig } from "../gen/fees__runtime.ts"
+import type { Session } from "../src/conversion/session.vibe"
+import { type ExpiryProvider, ExpiryOperators, expiryOperators, recoveryOperator } from "../src/expiry/operators.vibe"
+import { type CoverageStore, expireUnlanded, proveExpiry } from "../src/expiry/prove.vibe"
+import { type CoverageBlock, type Cursor, type Target, advanced, evidenceOf, historyBlock, initialCursor, scanned } from "../src/expiry/scan.vibe"
+import type { Instance } from "../src/journal/codec.vibe"
+import { journaledAttempts } from "../src/journal/queries.vibe"
+import { type Facts, journal, send } from "../src/journal/store.vibe"
+import { solanaGenesis } from "../src/runtime/pins.ts"
+import { jsonText } from "../src/solana/bytes.ts"
+import { blockhashOf, parsedTransaction } from "../src/solana/wire.vibe"
+import { logged, same } from "./support/checks.vibe"
+import { type GenerationNames, factsFor, generationInstance, generationNames, solanaSend } from "./support/journal.ts"
+
+const localGenesis = "LocalExpiryGenesis11111111111111111111111111"
+const anchorSlot = 40
+const tipSlot = 46
+
+interface RecordedCall {
+  readonly method: string
+  readonly params: ReadonlyArray<unknown>
+}
+
+interface MockChain {
+  readonly genesis: string
+  readonly firstAvailable: number
+  readonly tipSlot: number
+  readonly anchor: string
+  readonly calls: Array<RecordedCall>
+  readonly blockOverride?: (slot: number) => unknown
+}
+
+function hashFor(anchor: string, slot: number): string {
+  return slot === anchorSlot ? anchor : `slot-hash-${slot}`
+}
+
+function defaultBlock(anchor: string, slot: number) {
+  if (slot < anchorSlot || slot > tipSlot) return null
+  return {
+    blockhash: hashFor(anchor, slot),
+    previousBlockhash: slot === anchorSlot ? "before-anchor-hash" : hashFor(anchor, slot - 1),
+    parentSlot: slot - 1,
+    signatures: [`sig-${slot}`],
+  }
+}
+
+function mockRpc(chain: MockChain): JsonRpc {
+  return {
+    endpoints: 1,
+    call: (method, params, schema) => effect {
+      chain.calls.push({ method, params })
+      const raw: unknown = (() => {
+        switch (method) {
+          case "getGenesisHash": return chain.genesis
+          case "getFirstAvailableBlock": return chain.firstAvailable
+          case "getBlock": {
+            const slot = Number(params[0])
+            return chain.blockOverride !== undefined ? chain.blockOverride(slot) : defaultBlock(chain.anchor, slot)
+          }
+          case "isBlockhashValid": return { context: { slot: chain.tipSlot }, value: false }
+          case "getSignatureStatuses": return { context: { slot: chain.tipSlot }, value: [null] }
+          case "getTransaction": return null
+          default: return undefined
+        }
+      })()
+      return Schema.decodeUnknownEffect(schema)(raw) catch effect () => {
+        throw new RpcMalformed({ method, issue: "unexpected mock rpc payload" })
+      }
+    },
+  }
+}
+
+function memoryStore(initial: ReadonlyArray<readonly [string, Cursor]> = []) {
+  const map = new Map<string, Cursor>(initial)
+  const saves: Array<{ readonly operator: string; readonly revision: number; readonly pages: number }> = []
+  const store: CoverageStore<never, never> = {
+    read: (operator) => map.get(operator),
+    save: (_previous, next, page) => effect {
+      map.set(next.operator, next)
+      saves.push({ operator: next.operator, revision: next.revision, pages: page.length })
+      return true
+    },
+  }
+  return { map, saves, store }
+}
+
+effect function configuredProviders(primary: string, recovery: string | undefined, genesis: string) {
+  const layer = Layer.provide(
+    expiryOperators({
+      primary: Redacted.make(primary),
+      recovery: recovery === undefined ? undefined : Redacted.make(recovery),
+      genesis,
+    }),
+    outbound,
+  )
+  provide layer {
+    return (try ExpiryOperators).providers.map((provider) => provider.operator)
+  }
+}
+
+interface World {
+  instance: Instance
+  readonly names: GenerationNames
+  readonly clock: SettableClock
+  readonly db: D1Database
+  anchor: string
+  txId: string
+  conversionId: string
+}
+
+const liveSolana = {
+  source: 1,
+  converterMode: "Live",
+  buybackMode: "Off",
+  networks: ["Solana"],
+  keys: ["Solana"],
+  nativeLimits: ["Solana"],
+  evmWallet: 1,
+  solanaWallet: 2,
+} satisfies WorkerConfig
+
+const quote: Quote = {
+  token: 1,
+  route: "Found",
+  amountIn: 500_000_000,
+  output: 450_000_000,
+  minimumOutput: 445_500_000,
+  gasValue: 1_000,
+  impactBps: 50,
+}
+
+const swap: SignedSend = {
+  kind: "Conversion",
+  tx: 11,
+  nonce: 0,
+  gasLimit: 1,
+  fees: { maxFee: 1, priority: 0 },
+  inspection: "Inspected",
+  outputToFeeWallet: true,
+  minimumOutput: 445_500_000,
+  deadline: maximumSafeValue,
+  blockhashSlot: anchorSlot,
+  toPinnedRouter: true,
+  approvedAmount: 0,
+  allowance: 0,
+  pricedFeeMicro: 1_000,
+}
+
+function worldLayer(world: World) {
+  return Layer.mergeAll(d1(world.db), webCrypto, world.clock.layer)
+}
+
+effect function dispatch(world: World, event: Event, by: Sender = "Worker") {
+  const facts: Facts = try orDie(Effect.tryPromise(() => factsFor(event, world.names, world.instance)))
+  provide worldLayer(world) {
+    const sent = try send(world.instance, world.names, event, by, facts)
+    world.instance = sent.instance
+    return sent.state
+  }
+}
+
+schema IdRow {
+  readonly id: string
+}
+
+effect function seededWorld(generation: number) {
+  const memory = try orDie(Effect.try(() => openMemoryD1(readMigrations())))
+  const instance = generationInstance(generation, "Solana")
+  const world: World = {
+    instance,
+    names: generationNames(generation),
+    clock: settableClock(instance.epoch),
+    db: memory.database,
+    anchor: "",
+    txId: "",
+    conversionId: "",
+  }
+  try dispatch(world, { type: "setReleaseVariable", variable: true }, "Owner")
+  try dispatch(world, { type: "publishWorker", config: liveSolana }, "ReleaseWorkflow")
+  try dispatch(world, { type: "verifyReadiness" }, "Owner")
+  try dispatch(world, { type: "addToken", asset: "ProjectToken" })
+  try dispatch(world, { type: "receiveFee", transfer: { receipt: 1, token: 1, amount: 1_000_000_000, toFeeWallet: true, sameAsset: true, finalized: true } })
+  try dispatch(world, { type: "acquireLease", runId: 1, trigger: "Recovery" })
+  try dispatch(world, { type: "evaluate", runId: 1, quote })
+  try dispatch(world, { type: "reserveGas", runId: 1, nonce: 0, maximum: 5_000_000 })
+  try dispatch(world, { type: "sign", runId: 1, send: swap })
+  try dispatch(world, { type: "broadcastFail", runId: 1, id: 1 })
+  const txId = world.names.text("tx", swap.tx) ?? ""
+  provide d1(world.db) {
+    const attempts = try journaledAttempts("solana")
+    const entry = attempts.find((item) => item.txId === txId)
+    const raw = base64Decode(entry?.rawTx ?? "") ?? new Uint8Array()
+    world.anchor = blockhashOf(raw, try parsedTransaction(raw))
+    world.txId = txId
+    const [conv] = try rows(IdRow, sql`SELECT id FROM fee_conversions WHERE tx_id = ${txId}`)
+    world.conversionId = conv?.id ?? ""
+  }
+  return world
+}
+
+effect function runExpiry(world: World, leased = true, runId = 1) {
+  const callsA: Array<RecordedCall> = []
+  const callsB: Array<RecordedCall> = []
+  const providers: ReadonlyArray<ExpiryProvider> = [
+    { operator: "solana-public", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: world.anchor, calls: callsA }) },
+    { operator: "solana-vibe-station", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: world.anchor, calls: callsB }) },
+  ]
+  const operatorsLayer = Layer.succeed(ExpiryOperators, { genesis: localGenesis, providers })
+  provide Layer.merge(worldLayer(world), operatorsLayer) {
+    const book = try journal(world.instance, world.names)
+    const session: Session = { instance: world.instance, state: book.state, renewedAt: world.clock.now(), leased, names: world.names, runId }
+    const captured = try logged(expireUnlanded(session, 1))
+    world.instance = session.instance
+    const warnings = captured.events
+      .filter((entry) => entry.event === "fee_solana_expiry_held")
+      .map((entry) => String(entry.error ?? ""))
+    return { outcome: captured.value, calls: [callsA.length, callsB.length], warnings }
+  }
+}
+
+effect function execSql(db: D1Database, statement: ReturnType<typeof sql>) {
+  provide d1(db) {
+    return try (try D1).run(statement)
+  }
+}
+
+it.effect("canonicalizes loopback operator aliases and rejects empty or untrimmed genesis pins, credentialed or fragmented URLs, and non-mainnet default recovery fallback", () => effect {
+  const ipv4 = recoveryOperator("http://127.0.0.1:8899", localGenesis)
+  const localhost = recoveryOperator("http://localhost:8899", localGenesis)
+  const upperLocalhost = recoveryOperator("http://LOCALHOST:8899", localGenesis)
+  const ipv6 = recoveryOperator("http://[::1]:8899", localGenesis)
+  const defaultPortA = recoveryOperator("http://127.0.0.1", localGenesis)
+  const defaultPortB = recoveryOperator("http://localhost:80", localGenesis)
+
+  const aliasedPair = try configuredProviders("http://127.0.0.1:8899", "http://localhost:8899", localGenesis)
+  const ipv6AliasedPair = try configuredProviders("http://127.0.0.1:8899", "http://[::1]:8899", localGenesis)
+  const distinctPortPair = try configuredProviders("http://127.0.0.1:8899", "http://localhost:8900", localGenesis)
+  const omittedNonMainnetRecovery = try configuredProviders("http://127.0.0.1:8899", undefined, localGenesis)
+  const blankGenesisPair = try configuredProviders("https://api.mainnet-beta.solana.com", "https://public.rpc.solanavibestation.com", "")
+  const paddedMainnetGenesisPair = try configuredProviders("http://127.0.0.1:8899", "http://127.0.0.1:8900", ` ${solanaGenesis} `)
+
+  const rejectedUrls = [
+    recoveryOperator("https://api.mainnet-beta.solana.com", ""),
+    recoveryOperator("https://api.mainnet-beta.solana.com", "   "),
+    recoveryOperator("http://127.0.0.1:8899", ` ${solanaGenesis} `),
+    recoveryOperator(" https://api.mainnet-beta.solana.com", solanaGenesis),
+    recoveryOperator("https://api.mainnet-beta.solana.com ", solanaGenesis),
+    recoveryOperator("https://user:secret@api.mainnet-beta.solana.com", solanaGenesis),
+    recoveryOperator("https://api.mainnet-beta.solana.com#fragment", solanaGenesis),
+    recoveryOperator("http://user:secret@127.0.0.1:8899", localGenesis),
+    recoveryOperator("http://127.0.0.1:8899#fragment", localGenesis),
+  ]
+
+  try same({
+    loopbackCanonical: [ipv4, localhost, upperLocalhost, ipv6, defaultPortA, defaultPortB],
+    aliasedPair,
+    ipv6AliasedPair,
+    distinctPortPair,
+    omittedNonMainnetRecovery,
+    blankGenesisPair,
+    paddedMainnetGenesisPair,
+    rejectedUrls,
+  }, {
+    loopbackCanonical: [
+      "local-validator:127.0.0.1:8899",
+      "local-validator:127.0.0.1:8899",
+      "local-validator:127.0.0.1:8899",
+      "local-validator:127.0.0.1:8899",
+      "local-validator:127.0.0.1:80",
+      "local-validator:127.0.0.1:80",
+    ],
+    aliasedPair: [],
+    ipv6AliasedPair: [],
+    distinctPortPair: ["local-validator:127.0.0.1:8899", "local-validator:127.0.0.1:8900"],
+    omittedNonMainnetRecovery: [],
+    blankGenesisPair: [],
+    paddedMainnetGenesisPair: [],
+    rejectedUrls: Array.from({ length: 9 }, () => undefined),
+  })
+})
+
+it.effect("enforces slot, parent-slot, hash, signature, and cursor invariants in historyBlock and scanned", () => effect {
+  const target: Target = { txId: "tx-anchor-40", blockhash: "anchor-hash-40", blockhashSlot: anchorSlot }
+  const calls: Array<RecordedCall> = []
+  const rpc = mockRpc({
+    genesis: localGenesis,
+    firstAvailable: 0,
+    tipSlot,
+    anchor: target.blockhash,
+    calls,
+    blockOverride: (slot) => {
+      if (slot === 40) return { blockhash: target.blockhash, previousBlockhash: "before-40", parentSlot: 40, signatures: ["sig-40"] }
+      if (slot === 41) return { blockhash: "same-hash", previousBlockhash: "same-hash", parentSlot: 40, signatures: ["sig-41"] }
+      if (slot === 42) return { blockhash: " block-42 ", previousBlockhash: "before-42", parentSlot: 41, signatures: ["sig-42"] }
+      if (slot === 43) return { blockhash: "block-43", previousBlockhash: "before-43", parentSlot: 42, signatures: ["sig-43", ""] }
+      if (slot === 44) return { blockhash: "block-44", previousBlockhash: "before-44", parentSlot: 43, signatures: [" sig-44 "] }
+      return defaultBlock(target.blockhash, slot)
+    },
+  })
+
+  const negativeSlot = try historyBlock(rpc, -1)
+  const floatSlot = try historyBlock(rpc, 40.5)
+  const callsAfterInvalidSlots = calls.length
+
+  const selfParentAtAnchor = try historyBlock(rpc, 40)
+  const cyclicHash = try historyBlock(rpc, 41)
+  const paddedHash = try historyBlock(rpc, 42)
+  const emptySignature = try historyBlock(rpc, 43)
+  const paddedSignature = try historyBlock(rpc, 44)
+  const validSlot = try historyBlock(rpc, 45)
+
+  const cleanCalls: Array<RecordedCall> = []
+  const cleanRpc = mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: target.blockhash, calls: cleanCalls })
+  const baseCursor = initialCursor(target, "solana-public", tipSlot, hashFor(target.blockhash, tipSlot))
+  const completedRun = try scanned(cleanRpc, target, baseCursor)
+  const validCompleted = completedRun?.cursor
+
+  const zeroAnchorTarget: Target = { ...target, blockhashSlot: 0 }
+  const zeroAnchorCursor = initialCursor(zeroAnchorTarget, "solana-public", tipSlot, hashFor(target.blockhash, tipSlot))
+
+  const invalidScans = [
+    try scanned(cleanRpc, zeroAnchorTarget, zeroAnchorCursor),
+    try scanned(cleanRpc, { ...target, txId: "" }, { ...baseCursor, txId: "" }),
+    try scanned(cleanRpc, target, { ...baseCursor, digest: "0".repeat(64) }),
+    try scanned(cleanRpc, target, { ...baseCursor, blocks: 1, revision: 0, nextSlot: tipSlot - 1 }),
+    try scanned(cleanRpc, target, { ...baseCursor, blocks: 5, revision: 1, nextSlot: tipSlot - 2 }),
+    validCompleted === undefined ? undefined : try scanned(cleanRpc, target, { ...validCompleted, nextSlot: anchorSlot + 1 }),
+    validCompleted === undefined ? undefined : try scanned(cleanRpc, target, { ...validCompleted, expectedHash: "wrong-hash" }),
+    validCompleted === undefined ? undefined : try scanned(cleanRpc, target, { ...validCompleted, blocks: 0 }),
+    validCompleted === undefined ? undefined : try scanned(cleanRpc, target, { ...validCompleted, revision: 0 }),
+    validCompleted === undefined ? undefined : try scanned(cleanRpc, target, { ...validCompleted, blocks: tipSlot - anchorSlot + 2 }),
+  ]
+
+  try same({
+    negativeSlot,
+    floatSlot,
+    callsAfterInvalidSlots,
+    malformedBlocks: [selfParentAtAnchor, cyclicHash, paddedHash, emptySignature, paddedSignature],
+    validBlockSlot: validSlot?.parentSlot,
+    completedBlocks: validCompleted?.blocks,
+    invalidScans,
+  }, {
+    negativeSlot: undefined,
+    floatSlot: undefined,
+    callsAfterInvalidSlots: 0,
+    malformedBlocks: [undefined, undefined, undefined, undefined, undefined],
+    validBlockSlot: 44,
+    completedBlocks: 7,
+    invalidScans: Array.from({ length: 10 }, () => undefined),
+  })
+})
+
+it.effect("refuses invalid targets, empty operators, corrupt retained cursors, and conflicting retained tip hashes in proveExpiry before writing partial pages", () => effect {
+  const target: Target = { txId: "tx-prove-40", blockhash: "anchor-prove-40", blockhashSlot: anchorSlot }
+  const makeProviders = (opA = "solana-public", opB = "solana-vibe-station") => {
+    const callsA: Array<RecordedCall> = []
+    const callsB: Array<RecordedCall> = []
+    const providers: ReadonlyArray<ExpiryProvider> = [
+      { operator: opA, rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: target.blockhash, calls: callsA }) },
+      { operator: opB, rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: target.blockhash, calls: callsB }) },
+    ]
+    return { providers, callsA, callsB }
+  }
+
+  const zeroSlotTarget: Target = { ...target, blockhashSlot: 0 }
+  const zeroSlotPair = makeProviders()
+  const zeroSlotStore = memoryStore()
+  const zeroSlotOutcome = try proveExpiry(zeroSlotTarget, zeroSlotPair.providers, localGenesis, zeroSlotStore.store)
+
+  const blankGenesisPair = makeProviders()
+  const blankGenesisOutcome = try proveExpiry(target, blankGenesisPair.providers, "", memoryStore().store)
+
+  const blankOperatorPair = makeProviders("", "solana-vibe-station")
+  const blankOperatorOutcome = try proveExpiry(target, blankOperatorPair.providers, localGenesis, memoryStore().store)
+
+  const validRunPair = makeProviders()
+  const validStore = memoryStore()
+  const validProven = try proveExpiry(target, validRunPair.providers, localGenesis, validStore.store)
+  const completedA = validProven?.providers[0].coverage
+  const completedB = validProven?.providers[1].coverage
+
+  const forgedCompletePair = makeProviders()
+  const forgedCompleteStore = memoryStore(
+    completedA !== undefined && completedB !== undefined
+      ? [
+        ["solana-public", { ...completedA, nextSlot: anchorSlot + 3 }],
+        ["solana-vibe-station", { ...completedB, nextSlot: anchorSlot + 3 }],
+      ]
+      : [],
+  )
+  const forgedCompleteOutcome = try proveExpiry(target, forgedCompletePair.providers, localGenesis, forgedCompleteStore.store)
+
+  const badSecondPair = makeProviders()
+  const badSecondCursor: Cursor = {
+    ...initialCursor(target, "solana-vibe-station", tipSlot, hashFor(target.blockhash, tipSlot)),
+    tipSlot: anchorSlot - 5,
+    nextSlot: anchorSlot - 5,
+  }
+  const badSecondStore = memoryStore([["solana-vibe-station", badSecondCursor]])
+  const badSecondOutcome = try proveExpiry(target, badSecondPair.providers, localGenesis, badSecondStore.store)
+
+  const forkPair = makeProviders()
+  const forkStore = memoryStore([
+    ["solana-public", initialCursor(target, "solana-public", tipSlot, hashFor(target.blockhash, tipSlot))],
+    ["solana-vibe-station", initialCursor(target, "solana-vibe-station", tipSlot, "conflicting-tip-hash")],
+  ])
+  const forkOutcome = try proveExpiry(target, forkPair.providers, localGenesis, forkStore.store)
+
+  try same({
+    zeroSlot: [zeroSlotOutcome, zeroSlotPair.callsA.length, zeroSlotStore.saves.length],
+    blankGenesis: [blankGenesisOutcome, blankGenesisPair.callsA.length],
+    blankOperator: [blankOperatorOutcome, blankOperatorPair.callsA.length],
+    validComplete: validProven !== undefined,
+    forgedComplete: [forgedCompleteOutcome, forgedCompletePair.callsA.length, forgedCompleteStore.saves.length],
+    badSecond: [badSecondOutcome, badSecondPair.callsA.length, badSecondStore.saves.length],
+    forkHorizon: [forkOutcome, forkPair.callsA.length, forkStore.saves.length],
+  }, {
+    zeroSlot: [undefined, 0, 0],
+    blankGenesis: [undefined, 0],
+    blankOperator: [undefined, 0],
+    validComplete: true,
+    forgedComplete: [undefined, 0, 0],
+    badSecond: [undefined, 0, 0],
+    forkHorizon: [undefined, 0, 0],
+  })
+})
+
+it.effect("validates D1 lease timestamps, signed Solana wire bytes, and retained expiry scan tables fail-closed with RowMismatch in expireUnlanded", () => effect {
+  const unleasedWorld = try seededWorld(901)
+  const unleased = try runExpiry(unleasedWorld, false)
+
+  const rolledLeaseWorld = try seededWorld(902)
+  const leaseYear902 = Number((try isoAt(rolledLeaseWorld.clock.now())).slice(0, 4)) + 1
+  try execSql(rolledLeaseWorld.db, sql`UPDATE fee_converter_locks SET expires_at = ${`${leaseYear902}-02-30T00:00:00.000Z`} WHERE network = 'solana'`)
+  const rolledLease = try runExpiry(rolledLeaseWorld, true)
+
+  const corruptBase64World = try seededWorld(903)
+  const now903 = try isoAt(corruptBase64World.clock.now())
+  const badId = "corrupt-b64-conversion"
+  const badTx = "CorruptBase64Tx11111111111111111111111111111"
+  const runText903 = "g903:g903-run-1:recovery"
+  const wallet903 = corruptBase64World.instance.held.wallets[1] ?? ""
+  const token903 = "0x0000038700000000000000000000000000000001"
+  try execSql(corruptBase64World.db, sql`UPDATE fee_conversions SET state = 'failed', reason = 'prepare: reset' WHERE id = ${corruptBase64World.conversionId}`)
+  try execSql(corruptBase64World.db, sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote_amount_out, min_amount_out, quote_value_micro, tx_id, raw_tx, expires_at, state, created_at, updated_at, submitted_at) VALUES ('conversion', ${badId}, ${runText903}, 'solana', 'live', ${wallet903}, ${token903}, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', '500000000', 'jupiter', '450000000', '445500000', 450000000, ${badTx}, '%%%not-base64%%%', 1000, 'unknown', ${now903}, ${now903}, ${now903})`)
+  try execSql(corruptBase64World.db, sql`INSERT INTO fee_native_gas (id, network, fee_wallet, nonce, intent_hash, run_id, maximum_wei, per_transaction_wei, per_day_wei, state, tx_id, conversion_id, created_at, solana_blockhash_slot, purpose) VALUES ('fee-gas-corrupt-b64', 'solana', ${wallet903}, 1, 'intent-b64', ${runText903}, '5000000', '50000000', '250000000', 'signed', ${badTx}, ${badId}, ${now903}, 40, 'fees')`)
+  try orDie(Effect.try(() => corruptBase64World.names.bind("tx", badTx, 99)))
+  const corruptBase64 = (() => effect {
+    const callsA: Array<RecordedCall> = []
+    const callsB: Array<RecordedCall> = []
+    const providers: ReadonlyArray<ExpiryProvider> = [
+      { operator: "solana-public", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: "anchor", calls: callsA }) },
+      { operator: "solana-vibe-station", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: "anchor", calls: callsB }) },
+    ]
+    provide Layer.merge(worldLayer(corruptBase64World), Layer.succeed(ExpiryOperators, { genesis: localGenesis, providers })) {
+      const book = try journal(corruptBase64World.instance, corruptBase64World.names)
+      const session: Session = { instance: corruptBase64World.instance, state: book.state, renewedAt: corruptBase64World.clock.now(), leased: true, names: corruptBase64World.names, runId: 1 }
+      const captured = try logged(expireUnlanded(session, 2))
+      const warnings = captured.events.filter((entry) => entry.event === "fee_solana_expiry_held").map((entry) => String(entry.error ?? ""))
+      return { outcome: captured.value, calls: [callsA.length, callsB.length], warnings }
+    }
+  })()
+  const b64Outcome = try corruptBase64
+
+  const forgedSignerWorld = try seededWorld(904)
+  const now904 = try isoAt(forgedSignerWorld.clock.now())
+  const foreignSigned = try orDie(Effect.try(() => solanaSend(generationInstance(999, "Solana"), 7)))
+  const forgedRawBytes = base64Decode(foreignSigned.rawTx) ?? new Uint8Array()
+  const forgedAnchor = blockhashOf(forgedRawBytes, try parsedTransaction(forgedRawBytes))
+  const forgedId = "forged-signer-conversion"
+  const runText904 = "g904:g904-run-1:recovery"
+  const wallet904 = forgedSignerWorld.instance.held.wallets[1] ?? ""
+  const token904 = "0x0000038800000000000000000000000000000001"
+  try execSql(forgedSignerWorld.db, sql`UPDATE fee_conversions SET state = 'failed', reason = 'prepare: reset' WHERE id = ${forgedSignerWorld.conversionId}`)
+  try execSql(forgedSignerWorld.db, sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote_amount_out, min_amount_out, quote_value_micro, tx_id, raw_tx, expires_at, state, created_at, updated_at, submitted_at) VALUES ('conversion', ${forgedId}, ${runText904}, 'solana', 'live', ${wallet904}, ${token904}, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913', '500000000', 'jupiter', '450000000', '445500000', 450000000, ${foreignSigned.txId}, ${base64Encode(forgedRawBytes)}, 1000, 'unknown', ${now904}, ${now904}, ${now904})`)
+  try execSql(forgedSignerWorld.db, sql`INSERT INTO fee_native_gas (id, network, fee_wallet, nonce, intent_hash, run_id, maximum_wei, per_transaction_wei, per_day_wei, state, tx_id, conversion_id, created_at, solana_blockhash_slot, purpose) VALUES ('fee-gas-forged-sig', 'solana', ${wallet904}, 1, ${foreignSigned.intentHash}, ${runText904}, '5000000', '50000000', '250000000', 'signed', ${foreignSigned.txId}, ${forgedId}, ${now904}, 40, 'fees')`)
+  try orDie(Effect.try(() => forgedSignerWorld.names.bind("tx", foreignSigned.txId, 98)))
+  const forgedOutcome = try (effect {
+    const callsA: Array<RecordedCall> = []
+    const callsB: Array<RecordedCall> = []
+    const providers: ReadonlyArray<ExpiryProvider> = [
+      { operator: "solana-public", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: forgedAnchor, calls: callsA }) },
+      { operator: "solana-vibe-station", rpc: mockRpc({ genesis: localGenesis, firstAvailable: 0, tipSlot, anchor: forgedAnchor, calls: callsB }) },
+    ]
+    provide Layer.merge(worldLayer(forgedSignerWorld), Layer.succeed(ExpiryOperators, { genesis: localGenesis, providers })) {
+      const book = try journal(forgedSignerWorld.instance, forgedSignerWorld.names)
+      const session: Session = { instance: forgedSignerWorld.instance, state: book.state, renewedAt: forgedSignerWorld.clock.now(), leased: true, names: forgedSignerWorld.names, runId: 1 }
+      const captured = try logged(expireUnlanded(session, 2))
+      const warnings = captured.events.filter((entry) => entry.event === "fee_solana_expiry_held").map((entry) => String(entry.error ?? ""))
+      return { outcome: captured.value, calls: [callsA.length, callsB.length], warnings }
+    }
+  })
+
+  const buildCompletedScan = (txId: string, anchor: string, operator: string) => {
+    const t: Target = { txId, blockhash: anchor, blockhashSlot: anchorSlot }
+    let cursor = initialCursor(t, operator, tipSlot, hashFor(anchor, tipSlot))
+    const page: Array<CoverageBlock> = []
+    for (let slot = tipSlot; slot >= anchorSlot; slot--) {
+      const block = defaultBlock(anchor, slot)
+      if (block !== null) {
+        const evidence = evidenceOf(slot, block)
+        page.push(evidence)
+        cursor = advanced(cursor, evidence, slot === anchorSlot, block.parentSlot, block.previousBlockhash)
+      }
+    }
+    return { cursor: { ...cursor, revision: 1 }, page }
+  }
+
+  const rolledStepWorld = try seededWorld(905)
+  const stepYear905 = Number((try isoAt(rolledStepWorld.clock.now())).slice(0, 4)) - 1
+  const built905 = buildCompletedScan(rolledStepWorld.txId, rolledStepWorld.anchor, "solana-public")
+  const wallet905 = rolledStepWorld.instance.held.wallets[1] ?? ""
+  try execSql(rolledStepWorld.db, sql`INSERT INTO fee_solana_expiry_scan_steps (tx_id, operator, prior_revision, revision, fee_wallet, run_id, scan_json, page_json, observed_at) VALUES (${rolledStepWorld.txId}, 'solana-public', 0, 1, ${wallet905}, 'g905:g905-run-1:recovery', ${jsonText(built905.cursor)}, ${jsonText(built905.page)}, ${`${stepYear905}-02-30T12:00:00.000Z`})`)
+  const rolledStep = try runExpiry(rolledStepWorld, true)
+
+  const tamperedPageWorld = try seededWorld(906)
+  const now906 = try isoAt(tamperedPageWorld.clock.now())
+  const built906 = buildCompletedScan(tamperedPageWorld.txId, tamperedPageWorld.anchor, "solana-public")
+  const wallet906 = tamperedPageWorld.instance.held.wallets[1] ?? ""
+  const wrongPage = built906.page.map((block, index) => index === 0 ? { ...block, signatureCount: 999 } : block)
+  try execSql(tamperedPageWorld.db, sql`INSERT INTO fee_solana_expiry_scan_steps (tx_id, operator, prior_revision, revision, fee_wallet, run_id, scan_json, page_json, observed_at) VALUES (${tamperedPageWorld.txId}, 'solana-public', 0, 1, ${wallet906}, 'g906:g906-run-1:recovery', ${jsonText(built906.cursor)}, ${jsonText(wrongPage)}, ${now906})`)
+  const tamperedPage = try runExpiry(tamperedPageWorld, true)
+
+  const desyncedLatestWorld = try seededWorld(907)
+  const now907 = try isoAt(desyncedLatestWorld.clock.now())
+  const built907 = buildCompletedScan(desyncedLatestWorld.txId, desyncedLatestWorld.anchor, "solana-public")
+  const wallet907 = desyncedLatestWorld.instance.held.wallets[1] ?? ""
+  try execSql(desyncedLatestWorld.db, sql`INSERT INTO fee_solana_expiry_scan_steps (tx_id, operator, prior_revision, revision, fee_wallet, run_id, scan_json, page_json, observed_at) VALUES (${desyncedLatestWorld.txId}, 'solana-public', 0, 1, ${wallet907}, 'g907:g907-run-1:recovery', ${jsonText(built907.cursor)}, ${jsonText(built907.page)}, ${now907})`)
+  try execSql(desyncedLatestWorld.db, sql`DELETE FROM fee_solana_expiry_scans WHERE tx_id = ${desyncedLatestWorld.txId}`)
+  const desyncedLatest = try runExpiry(desyncedLatestWorld, true)
+
+  const cleanWorld = try seededWorld(908)
+  const cleanResult = try runExpiry(cleanWorld, true)
+
+  try same({
+    unleased,
+    rolledLease,
+    b64Outcome,
+    forgedOutcome,
+    rolledStep,
+    tamperedPage,
+    desyncedLatest,
+    cleanResult,
+  }, {
+    unleased: { outcome: "held", calls: [0, 0], warnings: [] },
+    rolledLease: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    b64Outcome: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    forgedOutcome: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    rolledStep: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    tamperedPage: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    desyncedLatest: { outcome: "held", calls: [0, 0], warnings: ["RowMismatch"] },
+    cleanResult: { outcome: "expired", calls: [14, 14], warnings: [] },
+  })
+})

@@ -9,12 +9,21 @@ const expiryReadBytes = 8 * 1024 * 1024
 
 const loopback: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"])
 
+function cleanText(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !/\s/u.test(value)
+}
+
 export function recoveryOperator(endpoint: string, genesis: string): string | undefined {
+  if (!cleanText(genesis) || !cleanText(endpoint)) return undefined
+  const url = URL.parse(endpoint)
+  if (url === null || url.username !== "" || url.password !== "" || url.hash !== "") return undefined
   const hosted = hostedSolanaOperator(endpoint)
   if (hosted !== undefined) return hosted
-  const url = URL.parse(endpoint)
-  if (url === null) return undefined
-  if (genesis !== solanaGenesis && url.protocol === "http:" && loopback.has(url.hostname)) return `local-validator:${url.host}`
+  const host = url.hostname.toLowerCase()
+  if (genesis !== solanaGenesis && url.protocol === "http:" && loopback.has(host)) {
+    const port = url.port === "" ? "80" : url.port
+    return `local-validator:127.0.0.1:${port}`
+  }
   return undefined
 }
 
@@ -47,8 +56,11 @@ effect function labelled(url: Redacted.Redacted<string>, genesis: string) {
 
 export function expiryOperators(endpoints: ExpiryEndpoints) {
   return Layer.effect(ExpiryOperators, effect {
-    const primary = try labelled(endpoints.primary, endpoints.genesis)
-    const recovery = try labelled(endpoints.recovery ?? Redacted.make(publicNodeRpc), endpoints.genesis)
+    const validGenesis = cleanText(endpoints.genesis)
+    const primary = validGenesis ? try labelled(endpoints.primary, endpoints.genesis) : undefined
+    const fallbackRecovery = endpoints.genesis === solanaGenesis ? Redacted.make(publicNodeRpc) : undefined
+    const recoveryUrl = endpoints.recovery ?? fallbackRecovery
+    const recovery = validGenesis && recoveryUrl !== undefined ? try labelled(recoveryUrl, endpoints.genesis) : undefined
     const providers: ReadonlyArray<ExpiryProvider> = primary !== undefined && recovery !== undefined && primary.operator !== recovery.operator ? [primary, recovery] : []
     if (providers.length === 0) try Effect.logWarning("fee_solana_expiry_operators_held", { primary: primary?.operator ?? "unrecognized", recovery: recovery?.operator ?? "unrecognized" })
     return { genesis: endpoints.genesis, providers }

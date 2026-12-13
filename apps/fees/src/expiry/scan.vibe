@@ -33,9 +33,41 @@ export interface Scanned {
 }
 
 const blockOptions = { commitment: "finalized", transactionDetails: "signatures", rewards: false, maxSupportedTransactionVersion: 0 }
+const sha256Digest = /^[a-f0-9]{64}$/u
+
+function cleanToken(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !/\s/u.test(value)
+}
 
 export function slotNumber(value: number) {
   return Number.isSafeInteger(value) && value >= 0
+}
+
+function validTarget(target: Target): boolean {
+  return cleanToken(target.txId) && cleanToken(target.blockhash) && slotNumber(target.blockhashSlot) && target.blockhashSlot > 0
+}
+
+function validCursor(cursor: Cursor, target: Target): boolean {
+  if (!validTarget(target) || !cleanToken(cursor.operator)) return false
+  if (cursor.txId !== target.txId || cursor.blockhash !== target.blockhash || cursor.blockhashSlot !== target.blockhashSlot) return false
+  if (!slotNumber(cursor.tipSlot) || cursor.tipSlot < target.blockhashSlot || !cleanToken(cursor.tipHash)) return false
+  if (!slotNumber(cursor.nextSlot) || cursor.nextSlot < target.blockhashSlot || cursor.nextSlot > cursor.tipSlot || !cleanToken(cursor.expectedHash)) return false
+  if (!slotNumber(cursor.blocks) || !slotNumber(cursor.revision) || !sha256Digest.test(cursor.digest)) return false
+  if (cursor.complete) {
+    return cursor.blocks > 0
+      && cursor.revision > 0
+      && cursor.nextSlot === target.blockhashSlot
+      && cursor.expectedHash === target.blockhash
+      && cursor.blocks <= cursor.tipSlot - target.blockhashSlot + 1
+  }
+  if (cursor.blocks === 0) {
+    return cursor.nextSlot === cursor.tipSlot
+      && cursor.expectedHash === cursor.tipHash
+      && cursor.digest === initialCursor(target, cursor.operator, cursor.tipSlot, cursor.tipHash).digest
+  }
+  return cursor.revision > 0
+    && cursor.nextSlot < cursor.tipSlot
+    && cursor.blocks <= cursor.tipSlot - cursor.nextSlot
 }
 
 export function digestOf(value: unknown) {
@@ -75,12 +107,22 @@ export function advanced(cursor: Cursor, evidence: CoverageBlock, complete: bool
 }
 
 export effect function historyBlock(rpc: JsonRpc, slot: number) {
+  if (!slotNumber(slot)) return undefined
   const block = try rpc.call("getBlock", [slot, blockOptions], Schema.NullOr(HistoryBlock))
-  if (block === null || block.blockhash === "" || block.previousBlockhash === "" || !slotNumber(block.parentSlot)) return undefined
+  if (
+    block === null
+    || !cleanToken(block.blockhash)
+    || !cleanToken(block.previousBlockhash)
+    || block.blockhash === block.previousBlockhash
+    || !slotNumber(block.parentSlot)
+    || (slot === 0 ? block.parentSlot !== 0 : block.parentSlot >= slot)
+    || !block.signatures.every(cleanToken)
+  ) return undefined
   return block
 }
 
 export effect function scanned(rpc: JsonRpc, target: Target, from: Cursor) {
+  if (!validCursor(from, target)) return undefined
   let cursor = from
   const page: Array<CoverageBlock> = []
   for (let count = 0; !cursor.complete && count < expiryBlocksPerRun; count++) {

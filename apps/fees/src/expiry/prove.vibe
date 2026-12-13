@@ -1,14 +1,19 @@
 // spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"; spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change"
 import { base58Encode, base64Decode } from "@repo/platform/chain/solana"
-import { type Coverage, type ExpiryProof, type ExpiryScan, type ProviderFinding, signedSlot } from "../../gen/fees__conversion.effect.vibe"
+import { millisOf } from "@repo/platform/clock"
+import { RowMismatch, rows, sql } from "@repo/platform/d1"
+import { expiryBlocksPerRun } from "@repo/settlement/kernels/expiryCoverage"
+import { type Coverage, type ExpiryProof, type ExpiryScan, type ProviderFinding, leaseHeld, signedSlot, wallet } from "../../gen/fees__conversion.effect.vibe"
 import { type Session, renewed, step } from "../conversion/session.vibe"
 import { type Journal, type Names, ScanJson } from "../journal/codec.vibe"
 import { journaledAttempts } from "../journal/queries.vibe"
+import { verifiedSolanaSend } from "../journal/signedSend.ts"
 import { journal } from "../journal/store.vibe"
+import { releasedAt } from "../journal/writes.vibe"
 import { jsonText, jsonValue } from "../solana/bytes.ts"
 import { blockhashOf, firstSignature, parsedTransaction } from "../solana/wire.vibe"
 import { type ExpiryProvider, ExpiryOperators } from "./operators.vibe"
-import { type CoverageBlock, type Cursor, type Target, historyBlock, initialCursor, scanned, slotNumber } from "./scan.vibe"
+import { CoverageBlock, type Cursor, type Target, advanced, historyBlock, initialCursor, scanned, slotNumber } from "./scan.vibe"
 
 module verified {
   import { matchingExpiryCoverage } from "@repo/settlement/kernels/expiryCoverage"
@@ -24,9 +29,108 @@ schema Context { slot: number }
 schema Anchor { blockhash: string }
 schema Validity { context: Context; value: boolean }
 const Statuses = Schema.Struct({ context: Context, value: Schema.Array(Schema.Unknown) })
+const PageBlocks = Schema.Array(CoverageBlock)
+
+schema StoredLockRow {
+  readonly run_id: string
+  readonly expires_at: string
+}
+
+schema StoredScanStepRow {
+  readonly tx_id: string
+  readonly operator: string
+  readonly prior_revision: number
+  readonly revision: number
+  readonly fee_wallet: string
+  readonly run_id: string
+  readonly scan_json: string
+  readonly page_json: string
+  readonly observed_at: string
+}
+
+schema StoredLatestScanRow {
+  readonly tx_id: string
+  readonly operator: string
+  readonly revision: number
+  readonly scan_json: string
+}
 
 const anchorOptions = { commitment: "finalized", transactionDetails: "none", rewards: false, maxSupportedTransactionVersion: 0 }
 const transactionOptions = { commitment: "finalized", encoding: "base64", maxSupportedTransactionVersion: 0 }
+const sha256Digest = /^[a-f0-9]{64}$/u
+const maxTimestampMs = 8_640_000_000_000_000
+const rfc3339Timestamp = /^(\d{4}|\+\d{6})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
+
+function cleanToken(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !/\s/u.test(value)
+}
+
+function leapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return leapYear(year) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const yearText = matched[1] ?? ""
+  const year = Number(yearText)
+  if (yearText.startsWith("+") && year < 10_000) return Number.NaN
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const parsed = millisOf(raw)
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= maxTimestampMs ? parsed : Number.NaN
+}
+
+function validTarget(target: Target): boolean {
+  return cleanToken(target.txId) && cleanToken(target.blockhash) && slotNumber(target.blockhashSlot) && target.blockhashSlot > 0
+}
+
+function validRetainedCursor(cursor: Cursor, target: Target, operator: string): boolean {
+  if (!validTarget(target) || !cleanToken(operator) || cursor.operator !== operator) return false
+  if (cursor.txId !== target.txId || cursor.blockhash !== target.blockhash || cursor.blockhashSlot !== target.blockhashSlot) return false
+  if (!slotNumber(cursor.tipSlot) || cursor.tipSlot < target.blockhashSlot || !cleanToken(cursor.tipHash)) return false
+  if (!slotNumber(cursor.nextSlot) || cursor.nextSlot < target.blockhashSlot || cursor.nextSlot > cursor.tipSlot || !cleanToken(cursor.expectedHash)) return false
+  if (!slotNumber(cursor.blocks) || !slotNumber(cursor.revision) || !sha256Digest.test(cursor.digest)) return false
+  if (cursor.complete) {
+    return cursor.blocks > 0
+      && cursor.revision > 0
+      && cursor.nextSlot === target.blockhashSlot
+      && cursor.expectedHash === target.blockhash
+      && cursor.blocks <= cursor.tipSlot - target.blockhashSlot + 1
+  }
+  if (cursor.blocks === 0) {
+    return cursor.nextSlot === cursor.tipSlot
+      && cursor.expectedHash === cursor.tipHash
+      && cursor.digest === initialCursor(target, operator, cursor.tipSlot, cursor.tipHash).digest
+  }
+  return cursor.revision > 0
+    && cursor.nextSlot < cursor.tipSlot
+    && cursor.blocks <= cursor.tipSlot - cursor.nextSlot
+}
+
+function sameCursor(left: Cursor, right: Cursor): boolean {
+  return left.txId === right.txId
+    && left.operator === right.operator
+    && left.blockhash === right.blockhash
+    && left.blockhashSlot === right.blockhashSlot
+    && left.tipSlot === right.tipSlot
+    && left.tipHash === right.tipHash
+    && left.nextSlot === right.nextSlot
+    && left.expectedHash === right.expectedHash
+    && left.blocks === right.blocks
+    && left.digest === right.digest
+    && left.complete === right.complete
+    && left.revision === right.revision
+}
 
 export interface Observation {
   readonly operator: string
@@ -56,20 +160,20 @@ effect function observed<E, R>(provider: ExpiryProvider, target: Target, genesis
   const anchor = try rpc.call("getBlock", [target.blockhashSlot, anchorOptions], Schema.NullOr(Anchor))
   if (anchor?.blockhash !== target.blockhash) return undefined
   const expired = try rpc.call("isBlockhashValid", [target.blockhash, { commitment: "finalized", minContextSlot: target.blockhashSlot }], Validity)
-  if (expired.value !== false || !slotNumber(expired.context.slot) || expired.context.slot < target.blockhashSlot) return undefined
+  if (expired.value !== false || !slotNumber(expired.context.slot) || expired.context.slot < target.blockhashSlot || expired.context.slot < firstAvailableSlot) return undefined
   const signature = try rpc.call("getSignatureStatuses", [[target.txId], { searchTransactionHistory: true }], Statuses)
   if (!slotNumber(signature.context.slot) || signature.context.slot < expired.context.slot || signature.value.length !== 1 || signature.value[0] !== null) return undefined
   if ((try rpc.call("getTransaction", [target.txId, transactionOptions], Schema.Unknown)) !== null) return undefined
   const previous = store.read(provider.operator)
-  if (previous !== undefined && (previous.txId !== target.txId || previous.operator !== provider.operator || previous.blockhash !== target.blockhash || previous.blockhashSlot !== target.blockhashSlot)) return undefined
+  if (previous !== undefined && !validRetainedCursor(previous, target, provider.operator)) return undefined
   const horizonSlot = horizon.slot ?? previous?.tipSlot ?? expired.context.slot
+  if (!slotNumber(horizonSlot) || horizonSlot < target.blockhashSlot || expired.context.slot < horizonSlot) return undefined
   horizon.slot = horizonSlot
-  if (expired.context.slot < horizonSlot) return undefined
   const tip = try historyBlock(rpc, horizonSlot)
   if (tip === undefined) return undefined
   const horizonHash = horizon.hash ?? previous?.tipHash ?? tip.blockhash
+  if (!cleanToken(horizonHash) || tip.blockhash !== horizonHash || (previous !== undefined && previous.tipSlot === horizonSlot && previous.tipHash !== horizonHash)) return undefined
   horizon.hash = horizonHash
-  if (tip.blockhash !== horizonHash || (previous !== undefined && previous.tipSlot === horizonSlot && previous.tipHash !== horizonHash)) return undefined
   const from = previous === undefined ? initialCursor(target, provider.operator, horizonSlot, horizonHash)
     : previous.tipSlot !== horizonSlot ? { ...initialCursor(target, provider.operator, horizonSlot, horizonHash), revision: previous.revision }
     : previous
@@ -81,20 +185,41 @@ effect function observed<E, R>(provider: ExpiryProvider, target: Target, genesis
 
 export effect function proveExpiry<E, R>(target: Target, providers: ReadonlyArray<ExpiryProvider>, genesis: string, store: CoverageStore<E, R>) {
   const [first, second] = providers
-  if (!slotNumber(target.blockhashSlot) || first === undefined || second === undefined || providers.length !== 2 || first.operator === second.operator) return undefined
+  if (
+    !validTarget(target)
+    || !cleanToken(genesis)
+    || first === undefined
+    || second === undefined
+    || providers.length !== 2
+    || !cleanToken(first.operator)
+    || !cleanToken(second.operator)
+    || first.operator === second.operator
+  ) return undefined
   const horizon: Horizon = { slot: undefined, hash: undefined }
   for (const provider of providers) {
     const retained = store.read(provider.operator)
-    if (retained !== undefined && retained.txId === target.txId && retained.operator === provider.operator && retained.blockhash === target.blockhash && retained.blockhashSlot === target.blockhashSlot
-      && (horizon.slot === undefined || retained.tipSlot < horizon.slot)) {
-      horizon.slot = retained.tipSlot
-      horizon.hash = retained.tipHash
+    if (retained !== undefined) {
+      if (!validRetainedCursor(retained, target, provider.operator)) return undefined
+      if (horizon.slot === undefined || retained.tipSlot < horizon.slot) {
+        horizon.slot = retained.tipSlot
+        horizon.hash = retained.tipHash
+      } else if (retained.tipSlot === horizon.slot && retained.tipHash !== horizon.hash) {
+        return undefined
+      }
     }
   }
   const a = try observed(first, target, genesis, horizon, store)
   if (a === undefined) return undefined
   const b = try observed(second, target, genesis, horizon, store)
-  if (b === undefined || !a.coverage.complete || !b.coverage.complete || !matchingCoverage(a.coverage, b.coverage)) return undefined
+  if (
+    b === undefined
+    || !a.coverage.complete
+    || !b.coverage.complete
+    || a.coverage.nextSlot !== target.blockhashSlot
+    || b.coverage.nextSlot !== target.blockhashSlot
+    || a.coverage.tipSlot < target.blockhashSlot
+    || !matchingCoverage(a.coverage, b.coverage)
+  ) return undefined
   return { target, providers: [a, b] } satisfies Proven
 }
 
@@ -112,11 +237,111 @@ function contextOf(observation: Observation) {
   return { firstAvailableSlot: observation.firstAvailableSlot, finalizedContextSlot: observation.finalizedContextSlot, signatureContextSlot: observation.signatureContextSlot }
 }
 
-effect function retainedScans(book: Journal, txId: string, providers: ReadonlyArray<ExpiryProvider>) {
+effect function verifySolanaLockRow() {
+  const locks = try rows(StoredLockRow, sql`SELECT run_id, expires_at FROM fee_converter_locks WHERE network = 'solana'`)
+  for (const lock of locks) {
+    if (lock.run_id.trim().length === 0) throw new RowMismatch({ text: "fee lease solana", issue: "empty run_id" })
+    if (lock.expires_at !== releasedAt && Number.isNaN(strictTimestampMillis(lock.expires_at))) {
+      throw new RowMismatch({ text: "fee lease solana", issue: "invalid expires_at timestamp" })
+    }
+  }
+}
+
+effect function retainedScans(book: Journal, scope: string, feeWallet: string, target: Target, providers: ReadonlyArray<ExpiryProvider>) {
+  const label = `Solana expiry scan ${target.txId}`
+  const stepRows = try rows(StoredScanStepRow, sql`SELECT tx_id, operator, prior_revision, revision, fee_wallet, run_id, scan_json, page_json, observed_at FROM fee_solana_expiry_scan_steps WHERE tx_id = ${target.txId} ORDER BY operator, revision`)
+  const latestRows = try rows(StoredLatestScanRow, sql`SELECT tx_id, operator, revision, scan_json FROM fee_solana_expiry_scans WHERE tx_id = ${target.txId} ORDER BY operator`)
+  const byOperator = new Map<string, Cursor>()
+  const latestText = new Map<string, string>()
+
+  for (const stepRow of stepRows) {
+    if (
+      stepRow.tx_id !== target.txId
+      || !cleanToken(stepRow.operator)
+      || stepRow.fee_wallet !== feeWallet
+      || !stepRow.run_id.startsWith(scope)
+      || stepRow.run_id.length <= scope.length
+      || Number.isNaN(strictTimestampMillis(stepRow.observed_at))
+    ) {
+      throw new RowMismatch({ text: label, issue: "stored scan step metadata or observed_at is invalid" })
+    }
+    const prior = byOperator.get(stepRow.operator)
+    const expectedRevision = (prior?.revision ?? 0) + 1
+    if (!slotNumber(stepRow.revision) || stepRow.revision !== expectedRevision || stepRow.prior_revision !== expectedRevision - 1) {
+      throw new RowMismatch({ text: label, issue: "stored scan step revisions are not contiguous" })
+    }
+    const rawScan = jsonValue(stepRow.scan_json)
+    if (rawScan === undefined) throw new RowMismatch({ text: label, issue: "scan_json is not valid JSON" })
+    const decodedScan = Schema.decodeUnknownEffect(ScanJson)(rawScan) catch effect () => {
+      throw new RowMismatch({ text: label, issue: "scan_json does not match the expiry scan schema" })
+    }
+    if (decodedScan.revision !== stepRow.revision || !validRetainedCursor(decodedScan, target, stepRow.operator)) {
+      throw new RowMismatch({ text: label, issue: "scan_json violates retained cursor bounds" })
+    }
+    const rawPage = jsonValue(stepRow.page_json)
+    if (rawPage === undefined) throw new RowMismatch({ text: label, issue: "page_json is not valid JSON" })
+    const decodedPage = Schema.decodeUnknownEffect(PageBlocks)(rawPage) catch effect () => {
+      throw new RowMismatch({ text: label, issue: "page_json does not match the coverage page schema" })
+    }
+    if (decodedPage.length === 0 || decodedPage.length > expiryBlocksPerRun) {
+      throw new RowMismatch({ text: label, issue: "page_json block count is out of bounds" })
+    }
+    const startCursor: Cursor = prior === undefined
+      ? initialCursor(target, stepRow.operator, decodedScan.tipSlot, decodedScan.tipHash)
+      : prior.tipSlot !== decodedScan.tipSlot
+        ? { ...initialCursor(target, stepRow.operator, decodedScan.tipSlot, decodedScan.tipHash), revision: prior.revision }
+        : prior
+    if (startCursor.complete) throw new RowMismatch({ text: label, issue: "scan step appended after completed coverage" })
+    let replayed = startCursor
+    for (const block of decodedPage) {
+      if (
+        replayed.complete
+        || !slotNumber(block.slot)
+        || block.slot !== replayed.nextSlot
+        || block.slot < target.blockhashSlot
+        || block.blockhash !== replayed.expectedHash
+        || !cleanToken(block.previousBlockhash)
+        || block.blockhash === block.previousBlockhash
+        || !slotNumber(block.parentSlot)
+        || (block.slot === 0 ? block.parentSlot !== 0 : block.parentSlot >= block.slot)
+        || !slotNumber(block.signatureCount)
+        || !sha256Digest.test(block.signaturesSha256)
+      ) {
+        throw new RowMismatch({ text: label, issue: "page_json block does not follow cursor traversal" })
+      }
+      const complete = block.slot === target.blockhashSlot
+      if (complete ? block.blockhash !== target.blockhash : block.parentSlot < target.blockhashSlot) {
+        throw new RowMismatch({ text: label, issue: "page_json block violates anchor slot bounds" })
+      }
+      replayed = advanced(replayed, block, complete, block.parentSlot, block.previousBlockhash)
+    }
+    if (!sameCursor(decodedScan, { ...replayed, revision: startCursor.revision + 1 })) {
+      throw new RowMismatch({ text: label, issue: "page_json does not reconstruct scan_json" })
+    }
+    byOperator.set(stepRow.operator, decodedScan)
+    latestText.set(stepRow.operator, stepRow.scan_json)
+  }
+
+  if (latestRows.length !== byOperator.size) {
+    throw new RowMismatch({ text: label, issue: "fee_solana_expiry_scans diverges from scan steps" })
+  }
+  for (const latest of latestRows) {
+    const stepCursor = byOperator.get(latest.operator)
+    const stepJson = latestText.get(latest.operator)
+    const bookJson = book.scans.get(`${target.txId}\u0000${latest.operator}`)
+    if (stepCursor === undefined || stepJson === undefined || latest.tx_id !== target.txId || latest.revision !== stepCursor.revision || latest.scan_json !== stepJson || bookJson !== stepJson) {
+      throw new RowMismatch({ text: label, issue: "fee_solana_expiry_scans disagrees with retained scan steps" })
+    }
+  }
+
   const retained = new Map<string, Cursor>()
   for (const provider of providers) {
-    const text = book.scans.get(`${txId}\u0000${provider.operator}`)
-    if (text !== undefined) retained.set(provider.operator, try Schema.decodeUnknownEffect(ScanJson)(jsonValue(text)))
+    const bookJson = book.scans.get(`${target.txId}\u0000${provider.operator}`)
+    const cursor = byOperator.get(provider.operator)
+    if ((bookJson !== undefined) !== (cursor !== undefined)) {
+      throw new RowMismatch({ text: label, issue: "journal scans map disagrees with stored scan steps" })
+    }
+    if (cursor !== undefined) retained.set(provider.operator, cursor)
   }
   return retained
 }
@@ -136,33 +361,84 @@ effect function recorded(session: Session, target: Target, next: Cursor, page: R
   return kept !== undefined
 }
 
-function journalStore(session: Session, retained: ReadonlyMap<string, Cursor>, target: Target) {
+function journalStore(session: Session, retained: Map<string, Cursor>, target: Target) {
   return {
     read: (operator: string) => retained.get(operator),
-    save: (_previous: Cursor | undefined, next: Cursor, page: ReadonlyArray<CoverageBlock>) => recorded(session, target, next, page),
+    save: (_previous: Cursor | undefined, next: Cursor, page: ReadonlyArray<CoverageBlock>) => effect {
+      const saved = try recorded(session, target, next, page)
+      if (saved) retained.set(next.operator, next)
+      return saved
+    },
   }
 }
 
-effect function targetOf(session: Session, id: number) {
-  const row = session.state.rows[id - 1]
+effect function targetOf(book: Journal, names: Names, id: number) {
+  if (!Number.isSafeInteger(id) || id <= 0) return undefined
+  const row = book.state.rows[id - 1]
+  const sendRecord = book.sends[id - 1]
   const attempt = row?.attempts[0]
-  if (session.state.network !== "Solana" || row === undefined || attempt === undefined || row.attempts.length !== 1 || (row.state !== "Submitted" && row.state !== "Unknown")) return undefined
-  const txId = session.names.text("tx", attempt.tx)
-  const blockhashSlot = signedSlot(session.state, attempt.tx)
-  if (txId === undefined || blockhashSlot <= 0) return undefined
-  const rawTx = (try journaledAttempts("solana")).find((entry) => entry.txId === txId)?.rawTx
-  const raw = rawTx === undefined ? undefined : base64Decode(rawTx)
-  if (raw === undefined) return undefined
-  const parsed = try parsedTransaction(raw)
-  if (base58Encode(firstSignature(raw, parsed)) !== txId) return undefined
-  return { tx: attempt.tx, target: { txId, blockhash: blockhashOf(raw, parsed), blockhashSlot } satisfies Target }
+  if (
+    book.state.network !== "Solana"
+    || row === undefined
+    || sendRecord === undefined
+    || row.id !== id
+    || !row.live
+    || row.wallet !== wallet(book.state)
+    || attempt === undefined
+    || row.attempts.length !== 1
+    || (row.state !== "Submitted" && row.state !== "Unknown")
+  ) return undefined
+  const txId = names.text("tx", attempt.tx)
+  const blockhashSlot = signedSlot(book.state, attempt.tx)
+  if (txId === undefined || !cleanToken(txId) || !slotNumber(blockhashSlot) || blockhashSlot <= 0) return undefined
+  if (sendRecord.txs.length !== 1 || sendRecord.txs[0] !== txId) {
+    throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: "journaled attempts do not match conversion transaction" })
+  }
+  const gasIndex = book.state.gas.findIndex((entry) => entry.tx === attempt.tx && entry.state === "Signed" && !entry.settled && entry.blockhashSlot === blockhashSlot)
+  const heldGas = gasIndex < 0 ? undefined : book.gas[gasIndex]
+  if (heldGas === undefined) return undefined
+  if (heldGas.tx !== txId || heldGas.wallet !== sendRecord.wallet || heldGas.slot !== blockhashSlot) {
+    throw new RowMismatch({ text: `fee native gas ${heldGas.id}`, issue: "signed Solana gas reservation disagrees with conversion row" })
+  }
+  const matching = (try journaledAttempts("solana")).filter((entry) => entry.conversionId === sendRecord.id || entry.txId === txId)
+  if (matching.length === 0) return undefined
+  const [journaled] = matching
+  if (
+    matching.length !== 1
+    || journaled === undefined
+    || journaled.conversionId !== sendRecord.id
+    || journaled.txId !== txId
+    || journaled.attempt !== 0
+    || journaled.nonce !== null
+  ) {
+    throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: "journaled Solana attempt does not match conversion identity" })
+  }
+  const verified = verifiedSolanaSend({ txId, rawTx: journaled.rawTx, intentHash: heldGas.intent, wallet: sendRecord.wallet })
+  if (verified.kind === "refused") {
+    throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: verified.issue })
+  }
+  const raw = base64Decode(journaled.rawTx)
+  if (raw === undefined) throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: "the signed bytes are not base64" })
+  const parsed = parsedTransaction(raw) catch effect (error) => {
+    throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: error.issue })
+  }
+  if (parsed.signatureCount !== 1 || parsed.requiredSignatures !== 1 || base58Encode(firstSignature(raw, parsed)) !== txId) {
+    throw new RowMismatch({ text: `fee conversion ${sendRecord.id}`, issue: "the signature differs from its transaction identifier" })
+  }
+  return { tx: attempt.tx, wallet: sendRecord.wallet, target: { txId, blockhash: blockhashOf(raw, parsed), blockhashSlot } satisfies Target }
 }
 
 effect function attempted(session: Session, id: number) {
-  const found = try targetOf(session, id)
+  if (!session.leased || !Number.isSafeInteger(session.runId) || session.runId <= 0 || !Number.isSafeInteger(id) || id <= 0 || session.state.network !== "Solana") {
+    return "held" satisfies ExpiryOutcome
+  }
+  try verifySolanaLockRow()
+  const book = try journal(session.instance, session.names)
+  if (!leaseHeld(book.state, session.runId)) return "held" satisfies ExpiryOutcome
+  const found = try targetOf(book, session.names, id)
   if (found === undefined) return "held" satisfies ExpiryOutcome
   const operators = try ExpiryOperators
-  const retained = try retainedScans(try journal(session.instance, session.names), found.target.txId, operators.providers)
+  const retained = try retainedScans(book, session.instance.scope, found.wallet, found.target, operators.providers)
   const proven = try proveExpiry(found.target, operators.providers, operators.genesis, journalStore(session, retained, found.target))
   if (proven === undefined || !(try renewed(session, false))) return "held" satisfies ExpiryOutcome
   const [a, b] = proven.providers
