@@ -68,7 +68,14 @@ export const PointRevision = Schema.Struct({
   award: Award,
   penalty: Schema.optionalKey(Penalty),
   decision: Schema.optionalKey(Decision),
-});
+}).check(Schema.makeFilter(
+  (revision) => revision.award.category === "slopbot-penalty"
+    ? /^slopbot-penalties-v[1-9][0-9]*$/u.test(revision.sourceRule)
+    : revision.award.category === "payout-received"
+      ? revision.sourceRule === "verified-payout-v1"
+      : revision.sourceRule === "slop-score-v1" || revision.sourceRule === "slop-score-v2" || revision.sourceRule === "github-merged-history-v1",
+  { expected: "a recorded rule that fits the award category" },
+));
 export type PointRevision = typeof PointRevision.Type;
 
 export const Coverage = Schema.Struct({
