@@ -18,6 +18,7 @@ const awardWithSourceUrl = (sourceUrl: string) => ({
 it('reads a journal award naming its https source (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(Award)(awardWithSourceUrl("https://github.com/SlopDotCash/slopdotcash/pull/42"))).toBe(true);
   expect(Schema.is(Award)(awardWithSourceUrl("https://github.com./SlopDotCash/slopdotcash/pull/42"))).toBe(true);
+  expect(Schema.is(Award)(awardWithSourceUrl("https://[::1]/pull/42"))).toBe(true);
 });
 
 it('refuses a journal award source that is not a plain https address (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
@@ -28,6 +29,11 @@ it('refuses a journal award source that is not a plain https address (spec/point
     "https://exa mple.com/pull/42",
     "https://github.com\\SlopDotCash/slopdotcash/pull/42",
     "http://github.com/SlopDotCash/slopdotcash/pull/42",
+    "https://exa_mple.com/pull/42",
+    "https://%67ithub.com/SlopDotCash/slopdotcash/pull/42",
+    "\u0001https://github.com/SlopDotCash/slopdotcash/pull/42",
+    "https://github.com/SlopDotCash/slopdotcash/pull/42\u0001",
+    "https://github.com/SlopDotCash/slopdotcash/pull/42\u007f",
   ]) {
     expect(Schema.is(Award)(awardWithSourceUrl(sourceUrl))).toBe(false);
   }
