@@ -57,6 +57,12 @@ describe("treasuryReport deposit page totals", () => {
     assert.throws(() => report([first, second]), /the deposits of alpha changed while they were being read/);
   });
 
+  it(`refuses an impossible deposit time instead of rolling it into the next month (${citation})`, () => {
+    assert.throws(() => report([page([deposit("2027-02-30T12:00:00.000Z")], 1)]), /a deposit of alpha has no valid time/);
+    assert.throws(() => report([page([deposit("2027-01-20T24:00:00.000Z")], 1)]), /a deposit of alpha has no valid time/);
+    assert.throws(() => report([page([deposit("01/20/2027")], 1)]), /a deposit of alpha has no valid time/);
+  });
+
   it(`reports an honest short page and an honest walk that stops at the covered window (${citation})`, () => {
     const short = report([page([deposit("2027-01-20T12:00:00.000Z")], 1)]);
     assert.strictEqual(short.pools[0]?.outsideMicro, 1_000_000);
