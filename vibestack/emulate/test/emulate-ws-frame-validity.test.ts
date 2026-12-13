@@ -170,7 +170,7 @@ describe("emulate websocket frame validity", () => {
     expect(frame?.payload.readUInt16BE(0)).toBe(1002);
     sock.destroy();
 
-    const sent = { texts: [] as string[], closes: [] as Array<{ code: number; reason: string }> };
+    const sent: { texts: string[]; closes: Array<{ code: number; reason: string }>; handle?: EmulatorWebSocket } = { texts: [], closes: [] };
     const second = await openWs(sent);
     expect(() => sent.handle!.ping(Buffer.alloc(126))).toThrow(/125/);
     expect(() => sent.handle!.close(1006)).toThrow(/close code/);
