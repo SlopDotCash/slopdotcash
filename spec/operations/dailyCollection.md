@@ -23,9 +23,13 @@ Operator decision, 4 December 2026: the daily data source is the
 slop-data-runner pipeline on the slop-us-2 server, outside this repository,
 which collects from `main`'s head every day from 06:00 UTC and publishes
 through the operator data routes without a code release. The outside
-scheduler no longer starts this workflow on time; GitHub's own late schedule
-stays as a second daily refresh, and slop-oncall starts a collection here
-when the site's data is over 30 hours old. Do not restore an on-time start:
+scheduler no longer starts this workflow on time; GitHub's own late
+schedule was a second daily refresh until the operator disabled this
+workflow in GitHub on 13 December 2026 (two collectors sharing the
+collector App's GraphQL allowance kept failing each other); the cron line
+stays in the file and fires nothing while the workflow is disabled, and
+slop-oncall starts a collection here when the site's data is over 30 hours
+old. Do not restore an on-time start:
 two daily collections at once share one GitHub allowance and slow both.
 
 ## Story: Keep published contribution data fresh without a person watching it

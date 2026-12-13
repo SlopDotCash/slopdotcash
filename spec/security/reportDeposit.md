@@ -185,7 +185,8 @@ pure def sometimesPaidAndScreened(r: ReportDeposit): bool = r.deposit.paid and r
 ### Unpaid asks are released when the switch or the project turns the deposit off
 
 A bounded sweep runs behind security API requests, at most once every 30
-seconds per isolate, after the response (`sweepReportDeposits`), and its
+seconds per isolate, and on each run of the keyed security queue job, after
+the response (`sweepReportDeposits`), and its
 failure is logged by name and never reaches the response. It turns every
 unpaid asked row into a recorded one, with reason turned-off and the time
 and no outcome, when the mode is not `live`, and otherwise those of a project

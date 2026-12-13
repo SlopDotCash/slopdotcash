@@ -31,10 +31,14 @@ leaving out a referenced pull request that can never join (next rule).
 Its bounds are a collection limit, not a scoring cap: an unfinished group
 stays pending and is never published in part. A candidate other than the
 request's own pull request that has more than 100 commits also keeps the
-group pending, unless it was never merged or was merged after the request's
-source and is too large to read whole (later rules leave both out), and
+group pending, unless it was never merged or is a carrier too large to read
+whole, whenever it merged (later rules leave both out), and
 its evidence is not read, so one batch merge cannot run
-the value Worker out of memory (operator decision, 2 December 2026). Each claim names a
+the value Worker out of memory (operator decision, 2 December 2026; the
+carrier exception widened from "merged after the request's source" to any
+merge time by the operator decision of 6 December 2026). A group that
+reaches 32 sources (`groupSourceLimit`) stops collecting and stays pending
+with the limitation `group-too-large`. Each claim names a
 repository, commit and path. Every pull request that carries the same
 claim shares it. The group lists its sources in acceptance order, and a
 claim is credited to the earliest accepted source that carries it. A
