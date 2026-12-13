@@ -670,4 +670,14 @@ describe("explored() failure markers (run266)", () => {
       ...Array.from({ length: 50 }, (_, i) => `log ${i}`)].join("\n"), "", true);
     expect(diverged.kind).toBe("diverged");
   });
+
+  it("only calls a failure stalled when the marker is in the tail, not an earlier recovered stall", () => {
+    const early = explored(1, ["the browser stalled, retrying",
+      ...Array.from({ length: 50 }, (_, i) => `log ${i}`)].join("\n"), "", false);
+    expect(early.kind).toBe("failed");
+    if (early.kind === "failed") expect(early.why).toMatch(/could not explore the page \(exit 1\)$/);
+    const late = explored(1, "log 0\nthe browser stalled", "", false);
+    expect(late.kind).toBe("failed");
+    if (late.kind === "failed") expect(late.why).toBe("the browser stalled while Bombadil explored the page");
+  });
 });
