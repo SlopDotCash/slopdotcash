@@ -1,5 +1,6 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"
 import { describe, expect, it } from "vitest";
+import { forward } from "../src/local/dev/workers.ts";
 import { inboxMime, quotedPrintable } from "../src/notify/mime.ts";
 
 describe("inboxMime", () => {
@@ -69,5 +70,15 @@ describe("inboxMime", () => {
       unsubscribeUrl: "",
     });
     expect(raw).toContain("Subject: Slopbot: Surplus request failed\r\n");
+  });
+});
+
+describe('local worker forwarding (spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment")', () => {
+  it("forwards a bodiless 205 answer without handing the Response constructor a body", async () => {
+    const mf = { dispatchFetch: async () => new Response(null, { status: 205 }) } as never;
+    const answer = await forward(mf, new Request("http://127.0.0.1/"));
+    expect(answer.status).toBe(205);
+    const ok = { dispatchFetch: async () => new Response("hi", { status: 200 }) } as never;
+    expect(await (await forward(ok, new Request("http://127.0.0.1/"))).text()).toBe("hi");
   });
 });
