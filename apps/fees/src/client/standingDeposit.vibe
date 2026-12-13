@@ -65,7 +65,7 @@ export const standingDepositRead = route({
 export const standingDepositAsk = route({
   method: "POST",
   path: standingDepositPath,
-  access: "session",
+  access: "sessionWrite",
   limitKib: 1,
   request: EmptyStandingDepositRequest,
   answer: StandingDepositAnswer,
@@ -76,7 +76,7 @@ export const standingDepositAsk = route({
 export const standingDepositWithdraw = route({
   method: "POST",
   path: standingDepositWithdrawPath,
-  access: "session",
+  access: "sessionWrite",
   limitKib: 1,
   request: EmptyStandingDepositRequest,
   answer: StandingDepositAnswer,
