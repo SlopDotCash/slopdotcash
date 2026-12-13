@@ -48,3 +48,17 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake file contents", () => {
+  it('answers an empty file with empty base64 content, not a lone newline (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900011, login: "maintainer" });
+    fake.world.addRepo({ id: 4011, owner: "maintainer", name: "app", files: { "empty.txt": "", "hi.txt": "hi" } });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}` };
+    const empty = await fake.fetch(`${api}/repos/maintainer/app/contents/empty.txt`, { headers });
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toMatchObject({ size: 0, encoding: "base64", content: "" });
+    const hi = await fake.fetch(`${api}/repos/maintainer/app/contents/hi.txt`, { headers });
+    expect(await hi.json()).toMatchObject({ size: 2, content: "aGk=\n" });
+  });
+});

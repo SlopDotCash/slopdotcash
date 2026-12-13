@@ -545,7 +545,7 @@ function contents(ctx: Context, repo: Repository, path: string): Response {
       size: file.length,
       name: path.split("/").at(-1),
       path,
-      content: large ? "" : (Buffer.from(file).toString("base64").match(/.{1,60}/gu) ?? []).join("\n") + "\n",
+      content: large || file.length === 0 ? "" : (Buffer.from(file).toString("base64").match(/.{1,60}/gu) ?? []).join("\n") + "\n",
       sha: blobSha(file),
       url: `${base}/${path}?ref=${ref}`,
       download_url: `https://raw.githubusercontent.com/${fullName(repo)}/${commit.sha}/${path}`,
