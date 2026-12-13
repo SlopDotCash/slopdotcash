@@ -8,13 +8,22 @@ export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String, verifiedAt: Schema.String }),
 ]);
 
-export const ProgramAmount = Schema.Struct({
-  currency: Schema.String,
-  decimals: Schema.Number,
-  grossMinor: Schema.String,
-  network: Schema.NullOr(Schema.String),
-  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-}).check(Schema.makeFilter((amount: { readonly currency: string; readonly asset?: unknown }) => amount.asset !== undefined || amount.currency === "USD" || amount.currency === "USDC", { expected: "a legacy amount in USD or USDC" }));
+export const ProgramAmount = Schema.Union([
+  Schema.Struct({
+    currency: Schema.Literals(["USD", "USDC"]),
+    decimals: Schema.Number,
+    grossMinor: Schema.String,
+    network: Schema.NullOr(Schema.String),
+    asset: Schema.optional(Schema.Undefined),
+  }),
+  Schema.Struct({
+    currency: Schema.String,
+    decimals: Schema.Number,
+    grossMinor: Schema.String,
+    network: Schema.NullOr(Schema.String),
+    asset: Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }),
+  }),
+]);
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
