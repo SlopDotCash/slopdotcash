@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { jobKey as jobKeyOf } from "../client.ts";
-import { findWorktree } from "../machine.ts";
+import { findWorktree, loadMachine } from "../machine.ts";
 import { admitsRun, BOX_NODE, heldByRuns, oomAdvice, parseRemoteProject, requirementsFor, route, scriptOf, spareLimit, type Requirements } from "../project.ts";
 import { applyDelta, planDelta, safePath, snapshot } from "../tree.ts";
 import { decodeFromBox, decodeToBox, encode, lineReader, type RunRequest } from "../wire.ts";
@@ -358,5 +358,35 @@ describe("wire", () => {
     expect(overflowed).toBe(true);
     const strict = lineReader(() => undefined, { maxLength: 16 });
     expect(() => strict("x".repeat(32) + "\n")).toThrow(/16/);
+  });
+});
+
+describe("machine config (run279)", () => {
+  it("a remote.json that is not an object reads as the defaults, and non-string home files are dropped", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-machine-config-"));
+    const previous = process.env.XDG_CONFIG_HOME;
+    try {
+      process.env.XDG_CONFIG_HOME = scratch;
+      const dir = path.join(scratch, "vibestack");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "remote.json"), "null");
+      expect(loadMachine()).toEqual({
+        defaultProvider: "",
+        providers: {},
+        homeFiles: [".config/vibestack/turbo-cache.json"],
+        onUnavailable: "fail",
+      });
+      fs.writeFileSync(path.join(dir, "remote.json"), JSON.stringify({ defaultProvider: 42, providers: [], homeFiles: [42, ".npmrc", null], onUnavailable: "local" }));
+      expect(loadMachine()).toEqual({
+        defaultProvider: "",
+        providers: {},
+        homeFiles: [".npmrc"],
+        onUnavailable: "local",
+      });
+    } finally {
+      if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+      else process.env.XDG_CONFIG_HOME = previous;
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 });
