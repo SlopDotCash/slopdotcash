@@ -20,7 +20,7 @@ export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
   deployments: Schema.Array(Schema.Struct({ network: Schema.String, address: Schema.String, codeIdentity: Schema.NullOr(Schema.String) })),
   includedAssets: Schema.Array(Schema.String),
-  excludedDependencies: Schema.Array(Schema.String),
+  excludedDependencies: Schema.Array(Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(200))),
   excludedFindings: Schema.optional(Schema.Array(Schema.String)),
   testingPermission: Schema.String,
   severityRubric: Schema.String,
