@@ -47,11 +47,12 @@ function isStatus(value: string): boolean {
 }
 
 function parsePositiveInt(raw: string | undefined, flagName: string): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly message: string } {
-  if (raw === undefined || !/^[1-9]\d{0,15}$/u.test(raw.trim())) {
+  const trimmed = raw?.trim() ?? "";
+  if (!/^[1-9]\d{0,15}$/u.test(trimmed)) {
     return { ok: false, message: `Pass ${flagName} as a positive integer.` };
   }
-  const value = Number(raw.trim());
-  if (!Number.isSafeInteger(value) || value <= 0) {
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value) || value <= 0 || BigInt(trimmed) !== BigInt(value)) {
     return { ok: false, message: `${flagName} must be a safe positive integer.` };
   }
   return { ok: true, value };
