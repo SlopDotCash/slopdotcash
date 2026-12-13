@@ -79,8 +79,6 @@ const statusText: Readonly<Record<number, string>> = { 401: "Bad credentials", 4
 function matches(match: string | RegExp, method: string, url: URL): boolean {
   const target = `${method} ${url.pathname}${url.search}`;
   if (typeof match === "string") return target.includes(match);
-  // A global or sticky RegExp carries lastIndex between calls; a scripted
-  // matcher must answer the same way for the same request every time.
   match.lastIndex = 0;
   return match.test(target);
 }
