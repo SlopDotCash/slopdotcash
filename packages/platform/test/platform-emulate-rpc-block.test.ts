@@ -74,5 +74,27 @@ describe("GitHub fake commit time bounds", () => {
     };
     expect(await messages(`since=${encodeURIComponent("2026-01-01T02:00:00+02:00")}`)).toEqual(["timed"]);
     expect(await messages(`until=${encodeURIComponent("2026-01-01T02:30:00+02:00")}`)).toEqual(["Initial commit"]);
+    expect(await messages("since=garbage")).toEqual([]);
+  });
+
+  it("sorts issues by the instant their timestamps name, and a comment edited after a since bound is read", async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900015, login: "maintainer" });
+    fake.world.addRepo({ id: 4014, owner: "maintainer", name: "app", createdAt: "2025-12-31T00:00:00.000Z" });
+    const early = fake.world.addIssue({ repo: "maintainer/app", author: "maintainer", title: "early", createdAt: "2026-01-01T02:00:00+02:00" });
+    fake.world.addIssue({ repo: "maintainer/app", author: "maintainer", title: "later", createdAt: "2026-01-01T01:00:00.000Z" });
+    fake.world.addComment("maintainer/app", early, { author: "maintainer", body: "edited", createdAt: "2026-01-01T00:00:00.000Z" });
+    const comment = fake.world.item("maintainer/app", early).comments[0];
+    if (comment) comment.updatedAt = "2026-01-01T02:00:00.000Z";
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}` };
+    const read = async (path: string) => {
+      const answer = await fake.fetch(`https://api.github.com/repos/maintainer/app/${path}`, { headers });
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as ReadonlyArray<{ readonly title?: string; readonly body?: string }>;
+    };
+    expect((await read("issues?state=all&sort=created&direction=asc")).map((entry) => entry.title)).toEqual(["early", "later"]);
+    expect((await read(`issues/${early}/comments?since=${encodeURIComponent("2026-01-01T01:00:00.000Z")}`)).map((entry) => entry.body)).toEqual(["edited"]);
+    expect(await read("issues?state=all&since=garbage")).toEqual([]);
+    expect(await read(`issues/${early}/comments?since=garbage`)).toEqual([]);
   });
 });
