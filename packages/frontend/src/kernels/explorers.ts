@@ -15,13 +15,16 @@ const EVM_EXPLORER_ORIGIN = Object.freeze({
 } as const satisfies Record<Exclude<Chain, "solana">, string>);
 
 const TRANSACTION_PREFIX: Readonly<Record<string, string>> = Object.freeze({
+  base: `${EVM_EXPLORER_ORIGIN.base}/tx/`,
   "base-sepolia": "https://sepolia.basescan.org/tx/",
   "base-mainnet": `${EVM_EXPLORER_ORIGIN.base}/tx/`,
+  solana: "https://explorer.solana.com/tx/",
   "solana-mainnet": "https://explorer.solana.com/tx/",
   "solana-devnet": "https://explorer.solana.com/tx/",
   "solana-testnet": "https://explorer.solana.com/tx/",
   ethereum: `${EVM_EXPLORER_ORIGIN.ethereum}/tx/`,
   "ethereum-sepolia": "https://sepolia.etherscan.io/tx/",
+  robinhood: `${EVM_EXPLORER_ORIGIN.robinhood}/tx/`,
   "robinhood-mainnet": `${EVM_EXPLORER_ORIGIN.robinhood}/tx/`,
   "robinhood-testnet": "https://explorer.testnet.chain.robinhood.com/tx/",
 });
