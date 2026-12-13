@@ -21,7 +21,7 @@ function message(requiredSignatures: number, readonlySigned: number): Message {
     accountKeys: [SYSTEM_PROGRAM, TOKEN_PROGRAM],
     recentBlockhash: SYSTEM_PROGRAM as unknown as Blockhash,
     instructions: [],
-    addressTableLookups: [],
+
   };
 }
 
