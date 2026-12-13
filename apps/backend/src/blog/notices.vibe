@@ -1,0 +1,13 @@
+// spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import { D1 } from "@repo/platform/d1"
+import { BlogNotices } from "@repo/ports/backend"
+import { claimNotice, settleNotice, unannouncedPosts } from "./store.vibe"
+
+export const BlogNoticesLive = Layer.effect(BlogNotices, effect {
+  const db = try D1
+  return {
+    unannounced: () => provideService(unannouncedPosts(), D1, db),
+    claim: (id) => provideService(claimNotice(id), D1, db),
+    settle: (outcome) => provideService(settleNotice(outcome.id, outcome.everySent, outcome.sent), D1, db),
+  } satisfies BlogNotices.Shape
+})

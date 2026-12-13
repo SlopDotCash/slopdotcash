@@ -2496,6 +2496,22 @@
             "Story: Rank a season by accepted-work Points",
             "Story: Compare models and clients over a season"
           ]
+        },
+        {
+          "spec": "spec/backend/blog.md",
+          "rules": [
+            "Story: Write, publish and edit a post",
+            "Story: Schedule a post and hear when it is live",
+            "Story: Upload a video or image to R2 and attach it",
+            "Story: Share a post on X and embed it elsewhere"
+          ]
+        },
+        {
+          "spec": "spec/frontend/blog.md",
+          "rules": [
+            "Story: Read the blog",
+            "Story: Publish and edit posts"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",

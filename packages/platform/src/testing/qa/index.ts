@@ -643,7 +643,7 @@ function buildQaWorkerConfig(params: {
     script: artifacts.siteScript,
     assets: artifacts.assets,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "PUBLIC_DATA"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "PUBLIC_DATA", "BLOG_MEDIA"],
     services: {
       SLOPBOT_VALUE_IMPORT: { worker: "slopbot", entrypoint: "HistoricalValuePublisher" },
     },
