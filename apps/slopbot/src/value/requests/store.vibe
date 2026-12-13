@@ -340,7 +340,8 @@ export effect function dueRequests(limit: number, pausedInstallations: ReadonlyA
     let page = first[kind]
     open[kind] = page.filter(free(kind))
     for (;;) {
-      if (page.length < read || open[kind].length >= limit) break
+      const enough = kind === "unread" ? open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1).length : open[kind].length
+        if (page.length < read || enough >= limit) break
       const at = try nowSeconds()
       if (at >= until) break
       page = try rows(DueRow, dueRead(kind, now, read, paused, page[page.length - 1]))
