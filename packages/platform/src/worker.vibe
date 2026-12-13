@@ -48,7 +48,8 @@ function reasonsOf(error: unknown) {
 }
 
 export function failureOf(error: unknown) {
-  const tag = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : error instanceof Error ? error.name : "unknown"
+  const rawTag = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : error instanceof Error ? error.name : "unknown"
+  const tag = cleaned(rawTag) || "unknown"
   const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? cleaned(error.message) : ""
   const reasons = reasonsOf(error)
   return reasons === undefined ? { failure: tag, detail: message } : { failure: tag, detail: message, reasons }

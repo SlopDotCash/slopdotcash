@@ -1,0 +1,20 @@
+// spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"
+import { assert, it } from "@effect/vitest"
+import { failureOf } from "../src/worker.vibe"
+
+it('a failure tag carrying a url or a control character is cleaned like its message (spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end")', () => {
+  assert.deepStrictEqual(
+    {
+      carried: failureOf({ _tag: "Failed https://rpc.example/?api-key=x\nnext", message: "scan failed" }),
+      plain: failureOf({ _tag: "PaymentRunFailed", message: "scan failed" }),
+      empty: failureOf({ _tag: "", message: "scan failed" }),
+      named: failureOf(new Error("plain failure")),
+    },
+    {
+      carried: { failure: "Failed <url> next", detail: "scan failed" },
+      plain: { failure: "PaymentRunFailed", detail: "scan failed" },
+      empty: { failure: "unknown", detail: "scan failed" },
+      named: { failure: "Error", detail: "plain failure" },
+    },
+  )
+})
