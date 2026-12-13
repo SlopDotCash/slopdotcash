@@ -204,12 +204,15 @@ export function publicAddress(network: TailNetwork | undefined, value: unknown):
 
 /** @throws {never} */
 export function runResults(value: unknown): ReadonlyArray<RunResult> {
-  return listOf(value).flatMap((result) => {
+  const results: RunResult[] = [];
+  for (const result of listOf(value)) {
+    if (results.length >= runResultItems) break;
     const network = tailNetwork(fieldOf(result, "network"));
-    if (network === undefined) return [];
+    if (network === undefined) continue;
     const status = fieldOf(result, "status");
-    return [{ network, status: isOneOf(attemptStates, status) ? status : "unknown", claimed: countOf(fieldOf(result, "claimed")), reconciled: countOf(fieldOf(result, "reconciled")) }];
-  }).slice(0, runResultItems);
+    results.push({ network, status: isOneOf(attemptStates, status) ? status : "unknown", claimed: countOf(fieldOf(result, "claimed")), reconciled: countOf(fieldOf(result, "reconciled")) });
+  }
+  return results;
 }
 
 function buybackLeg(name: TailEvent, leg: unknown) {
