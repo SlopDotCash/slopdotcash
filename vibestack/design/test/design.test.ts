@@ -284,3 +284,11 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(escapedDoc).toContain("| `keyframes.fade` | 0% { opacity: 0; } 100% { opacity: 1; } |")
   expect(check(special, escapedDoc)).toEqual([])
 }, 60_000)
+
+test("syncDoc keeps a backslash-pipe token value inside its table cell", () => {
+  const special = parseTokens({ ...tokens, font: { ...tokens.font, sans: "Inter \\| sans-serif" } })
+  const doc = readFileSync(join(dir, "design.md"), "utf8")
+  const synced = syncDoc(doc, special)
+  expect(synced).toContain("Inter " + "\\".repeat(3) + "| sans-serif")
+  expect(check(special, synced)).toEqual([])
+})
