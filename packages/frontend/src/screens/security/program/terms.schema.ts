@@ -44,7 +44,7 @@ export const ProgramTerms = Schema.Struct({
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
-});
+}).check(Schema.makeFilter((terms: { readonly status: string; readonly fundingPolicy?: string; readonly split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }; readonly amount: { readonly grossMinor: string; readonly network: string | null; readonly asset?: unknown }; readonly funding: { readonly state: string } }) => !(terms.split.researcherBasisPoints === 10000 && terms.split.slopBasisPoints === 1500 && terms.amount.asset !== undefined && terms.amount.network === "solana") || (/^[0-9]+$/u.test(terms.amount.grossMinor) && (BigInt(terms.amount.grossMinor) + (BigInt(terms.amount.grossMinor) * 3n + 19n) / 20n) <= 18446744073709551615n), { expected: "a fee-on-top Solana gross and fee within u64" }));
 
 export const ProgramProject = Schema.Struct({
   id: Schema.String,
