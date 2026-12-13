@@ -50,7 +50,10 @@ export const Penalty = Schema.Struct({
   debit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   reversedAt: Schema.NullOr(timestamp),
   reversal: Schema.NullOr(Schema.Literals(["appeal_upheld", "maintainer_reopen"])),
-});
+}).check(Schema.makeFilter(
+  (penalty) => (penalty.reversedAt === null) === (penalty.reversal === null),
+  { expected: "a penalty reversal time and reason together, or neither" },
+));
 
 export const Decision = Schema.Struct({
   sourceId: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9_=-]{4,256}|value:[a-f0-9]{64})$/u)),
