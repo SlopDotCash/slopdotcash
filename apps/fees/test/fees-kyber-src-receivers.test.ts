@@ -9,8 +9,8 @@ const citation =
 const request = {
   token: "0x1111111111111111111111111111111111111111",
   wallet: "0x3333333333333333333333333333333333333333",
-  amount: 1_000n,
-  minReturn: 900n,
+  amountIn: 1_000n,
+  minReturn: 900n, target: "0x2222222222222222222222222222222222222222",
 };
 
 function description(overrides: Partial<SwapDescription>): SwapDescription {
@@ -22,7 +22,7 @@ function description(overrides: Partial<SwapDescription>): SwapDescription {
     feeReceivers: 0,
     feeAmounts: 0,
     dstReceiver: request.wallet,
-    amount: request.amount,
+    amount: request.amountIn,
     minReturnAmount: request.minReturn,
     entry: "swap",
     ...overrides,
