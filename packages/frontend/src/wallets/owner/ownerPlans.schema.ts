@@ -9,6 +9,7 @@ const hash = Schema.String.check(Schema.isPattern(/^(?:0x[0-9a-f]{64})?$/u));
 const awardDigest = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{64}$/u));
 const snapshotDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
+const solanaActor = units.check(Schema.makeFilter((value: string) => BigInt(value) <= 18446744073709551615n, { expected: "a Solana actor inside u64" }));
 const awardAmount = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,38}$/u));
 const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
@@ -54,7 +55,7 @@ export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFun
 export const SolanaCommitmentPlan = Schema.Struct({
   kind: Schema.Literal("solanaCommitment"),
   sourceDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
-  githubUserId: units,
+  githubUserId: solanaActor,
   gross: units,
   blockhash,
 });
