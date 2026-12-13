@@ -306,6 +306,7 @@ function scanReviewOf(value: unknown, name: string): ScanReview {
   if (!completed && (item.verdict !== null || item.risk !== null)) reject(`${name}.verdict and risk must be null when the review did not run`);
   const verdict = completed ? oneOf(item.verdict, `${name}.verdict`, reviewVerdicts) : null;
   const findingCount = count(item.findingCount, `${name}.findingCount`);
+  if (!completed && findingCount !== 0) reject(`${name}.findingCount must be 0 when the review did not run`);
   if (completed && (verdict === "no-findings") !== (findingCount === 0)) reject(`${name}.findingCount must match its verdict`);
   return {
     provider: label(item.provider, `${name}.provider`),
@@ -406,6 +407,7 @@ function modelReviewOf(item: unknown, name: string): ModelReview {
   const status = oneOf(review.status, `${name}.status`, reviewStatuses);
   const verdict = status === "completed" ? oneOf(review.verdict, `${name}.verdict`, reviewVerdicts) : review.verdict === null ? null : reject(`${name}.verdict must be null when the review did not run`);
   const findingCount = count(review.findingCount, `${name}.findingCount`);
+  if (status !== "completed" && findingCount !== 0) reject(`${name}.findingCount must be 0 when the review did not run`);
   if (status === "completed" && (verdict === "no-findings") !== (findingCount === 0)) reject(`${name}.findingCount must match its verdict`);
   return {
     reviewer: oneOf(review.reviewer, `${name}.reviewer`, reviewers),

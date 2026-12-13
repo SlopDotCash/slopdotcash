@@ -5,7 +5,7 @@ const digest = "a".repeat(64);
 const surfaces = ["source", "manifests", "dependencies", "installScripts", "downloads", "agentInstructions"];
 const threats = ["wallet-drainer", "credential-theft", "secret-exfiltration", "unsafe-execution", "prompt-injection"];
 
-const resultWithReview = (verdict: string, findingCount: number) => ({
+const resultWithReview = (verdict: string | null, findingCount: number, status = "completed", risk: string | null = "low") => ({
   schemaVersion: "slop-vetting-result-v2",
   assessmentId: `vet_${"c".repeat(32)}`,
   projectId: "test-proj",
@@ -26,9 +26,9 @@ const resultWithReview = (verdict: string, findingCount: number) => ({
     promptPolicyRevision: "slop-scan-review-4",
     inputManifestSha256: digest,
     runId: "run-primary",
-    status: "completed",
+    status,
     verdict,
-    risk: "low",
+    risk,
     findingCount,
   },
   specialistReview: null,
@@ -47,4 +47,6 @@ it('refuses a scan result whose review finding count contradicts its verdict (sp
   expect(parseResult(resultWithReview("no-findings", 5)).kind).toBe("invalid");
   expect(parseResult(resultWithReview("findings", 0)).kind).toBe("invalid");
   expect(parseResult(resultWithReview("malicious-suspected", 0)).kind).toBe("invalid");
+  expect(parseResult(resultWithReview(null, 5, "failed", null)).kind).toBe("invalid");
+  expect(parseResult(resultWithReview(null, 0, "failed", null)).kind).toBe("parsed");
 });
