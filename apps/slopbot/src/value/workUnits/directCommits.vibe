@@ -340,7 +340,10 @@ export effect function fetchDirectPushCommits(repository: string, shas: Readonly
       return entry
     }, { concurrency: 4 })
     for (const entry of fetched) {
-      if (entry === undefined) continue
+      if (entry === undefined) {
+        candidates += 1
+        continue
+      }
       commits.push(entry)
       if (!isMergeCommit(entry)) candidates += 1
     }

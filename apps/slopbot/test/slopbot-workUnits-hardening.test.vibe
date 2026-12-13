@@ -335,7 +335,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     const fakeGitHub = Layer.succeed(GitHub, {
       json: (path: string, schema) => effect {
         const sha = path.replace("/repos/ada/core/commits/", "")
-        if (sha === path || !/^[a-f0-9]{40}$/u.test(sha)) throw new NotFound({ path })
+        if (sha === path || !/^[a-f0-9]{40}$/u.test(sha) || sha === "e".repeat(40)) throw new NotFound({ path })
         fetched.count += 1
         const parents = sha.startsWith("f") ? [{ sha: "0".repeat(40) }, { sha: "1".repeat(40) }] : [{ sha: "0".repeat(40) }]
         return try decoded(schema, {
@@ -363,6 +363,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     const mergesFirst = try read([...merges, ...direct])
     const duplicates = try read([...direct, ...direct.slice(0, 10).map((sha) => sha.toUpperCase()), "not-a-sha"])
     const pastLimit = try read([...direct, directShaOf(64)])
+    const pastLimitUnreadable = try read([...direct, "e".repeat(40)])
     fetched.count = 0
     const farPastLimit = try read(Array.from({ length: 200 }, (_, index) => directShaOf(index)))
     try Effect.try(() => assert.deepStrictEqual({
@@ -371,6 +372,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       mergesFirstDirect: mergesFirst?.filter((commit) => commit.parentShas.length === 1).length,
       duplicates: duplicates?.length,
       pastLimit,
+      pastLimitUnreadable,
       farPastLimit,
       farPastLimitFetched: fetched.count < 200,
     }, {
@@ -379,6 +381,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       mergesFirstDirect: 64,
       duplicates: 64,
       pastLimit: undefined,
+      pastLimitUnreadable: undefined,
       farPastLimit: undefined,
       farPastLimitFetched: true,
     }))
