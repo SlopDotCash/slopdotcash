@@ -1,6 +1,7 @@
 // spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"
 import { describe, expect, it } from "vitest";
 import { base64Bytes, openedFrame, sameBytes, sealedFrame } from "../src/corrections/reviewed/bytes.ts";
+import { isArchivedOrdinarySummary } from "../src/corrections/reviewed/replay/archivedOrdinary.ts";
 
 describe("reviewed packet frame and base64 integrity", () => {
   const key = new Uint8Array(32).fill(7);
@@ -38,5 +39,24 @@ describe("reviewed packet frame and base64 integrity", () => {
     expect(base64Bytes("")).not.toBeNull();
     expect(base64Bytes("AB==")).toBeNull();
     expect(base64Bytes("AAB=")).toBeNull();
+  });
+});
+
+describe("isArchivedOrdinarySummary merged time", () => {
+  it("refuses a merged time that is shaped like an instant but is not one", () => {
+    const summary = (mergedAt: string) => ({
+      evidenceSha256: "a".repeat(64),
+      sources: [{
+        id: "PR_abc",
+        number: 1,
+        headSha: "b".repeat(40),
+        mergedAt,
+        acceptedSha: "c".repeat(40),
+        winners: [{ key: "d".repeat(64), revisionId: "e".repeat(64) }],
+      }],
+    });
+    expect(isArchivedOrdinarySummary(summary("2026-10-15T12:00:00.000Z"))).toBe(true);
+    expect(isArchivedOrdinarySummary(summary("2026-10-99T99:99:99.999Z"))).toBe(false);
+    expect(isArchivedOrdinarySummary(summary("2026-09-31T00:00:00.000Z"))).toBe(false);
   });
 });
