@@ -19,9 +19,7 @@ describe("useAction", () => {
       root.render(<Probe />);
     });
     act(() => {
-      action?.run(async () => {
-        throw new Error("boom");
-      });
+      action?.run(() => Promise.reject(new Error("boom")));
     });
     await act(async () => {
       await Promise.resolve();
@@ -31,7 +29,7 @@ describe("useAction", () => {
     expect(action?.error).toBe("The wallet request failed.");
     let done = false;
     act(() => {
-      action?.run(async () => ({ ok: true as const, value: 1 }), () => {
+      action?.run(() => Promise.resolve({ ok: true as const, value: 1 }), () => {
         done = true;
       });
     });
