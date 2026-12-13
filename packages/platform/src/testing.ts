@@ -399,6 +399,15 @@ export function workerOptions(options: WorkerOptions, outboundErrors: string[]):
   const compatibility = options.compatibilityDate ?? compatibilityDate;
   const namespaces = { next: 1001 };
   const extras = Object.entries(options.workers ?? {});
+  const mailerOwners: ReadonlyArray<readonly [string, Bindings]> = [["worker", options], ...extras.map(([, extra]): readonly [string, Bindings] => [extra.name, extra])];
+  const mailerNames = mailerOwners.flatMap(([worker, bindings]) => Object.entries(bindings.email ?? {})
+    .filter(([, option]) => typeof option === "function" || (option !== true && option.sink !== undefined))
+    .map(([binding]) => `mail-${worker}-${binding}`));
+  const workerNames = new Set(["worker", "migrator", ...extras.map(([, extra]) => extra.name)]);
+  for (const name of mailerNames) {
+    if (workerNames.has(name)) throw new Error(`mail worker name ${name} is already used by another worker`);
+    workerNames.add(name);
+  }
   const services = Object.fromEntries(extras.map(([binding, extra]) => [binding, { type: "worker" as const, worker: extra.name }]));
   const main = workerConfig("worker", sourceOf(options), options, compatibility, namespaces, options.outbound, outboundErrors).map((config, index) =>
     index === 0 ? { ...config, config: { ...config.config, env: { ...config.config.env, ...services } } } : config);
