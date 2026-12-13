@@ -279,7 +279,7 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
 
 /** The highest major version a dependency range allows; undefined when it is not a plain semver range or has no upper bound. */
 export function highestMajor(range: string): number | undefined {
-  const spec = range.replace(/^npm:(?:@[^/]+\/)?[^@]+@/, "");
+  const spec = range.replace(/^npm:(?:@[^/]+\/)?[^@]+@/, "").replace(/^workspace:/, "");
   if (/[:/]/.test(spec) || /^\s*(?:\*|x|latest|next)?\s*$/i.test(spec)) return undefined;
   const majors = spec.split("||").map((branch) => {
     const bounds = branch.trim();
