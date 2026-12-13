@@ -158,6 +158,6 @@ export function inventoryBinds(source: unknown, final: unknown, result: Pick<Sca
   const listed = sourceArtifacts as ReadonlyArray<unknown>;
   if (listed.some((artifact, index) => !isRecord(artifact) || artifactFields.some((field) => artifact[field] !== result.artifacts[index]?.[field]))) return false;
   if (JSON.stringify(sourceArtifacts) !== JSON.stringify(final.artifacts)) return false;
-  if (!Array.isArray(source.visibilityGaps) || !Array.isArray(final.visibilityGaps) || final.visibilityGaps.length !== 0) return false;
+  if (!Array.isArray(source.visibilityGaps) || !Array.isArray(final.visibilityGaps) || final.visibilityGaps.length < source.visibilityGaps.length) return false;
   return JSON.stringify((final.visibilityGaps as ReadonlyArray<unknown>).slice(0, source.visibilityGaps.length)) === JSON.stringify(source.visibilityGaps);
 }

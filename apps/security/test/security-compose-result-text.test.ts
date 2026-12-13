@@ -159,3 +159,15 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
     assert.strictEqual(truncateVisibilityGap(`${"x".repeat(299)}😀`), "x".repeat(299));
   });
 });
+
+describe("inventoryBinds visibility gaps", () => {
+  it('binds an inventory with visibility gaps to itself and to a final inventory that only appends gaps, never to one that drops or rewrites them (spec/security/admission.md, "Evidence durability precedes a clean or malicious publication")', () => {
+    const inventory = (visibilityGaps: ReadonlyArray<string>) => ({ schemaVersion: "slop-scan-inventory-v2", items: [], artifacts: [], visibilityGaps });
+    const source = inventory(["gzip payload could not be read completely: fixture/bomb.js.gz"]);
+    assert.strictEqual(inventoryBinds(source, source, { artifacts: [] }, []), true);
+    assert.strictEqual(inventoryBinds(source, inventory([...source.visibilityGaps, "execution item appended"]), { artifacts: [] }, []), true);
+    assert.strictEqual(inventoryBinds(source, inventory([]), { artifacts: [] }, []), false);
+    assert.strictEqual(inventoryBinds(source, inventory(["a different gap"]), { artifacts: [] }, []), false);
+    assert.strictEqual(inventoryBinds(inventory([]), inventory([]), { artifacts: [] }, []), true);
+  });
+});
