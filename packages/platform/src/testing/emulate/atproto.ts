@@ -267,7 +267,8 @@ function findByHandle(state: AtprotoState, handle: string): AtprotoIdentity | un
 function handleDnsQuery(state: AtprotoState, req: ParsedRequest, res: ServerResponse): void {
   const name = (ownGet(req.query, "name") ?? "").replace(/\.$/u, "").toLowerCase();
   const handle = name.startsWith("_atproto.") ? name.slice("_atproto.".length) : "";
-  const identity = handle ? findByHandle(state, handle) : undefined;
+  const type = ownGet(req.query, "type");
+  const identity = handle && (type === undefined || type.toUpperCase() === "TXT" || type === "16") ? findByHandle(state, handle) : undefined;
   if (!identity || identity.dnsTxt !== true) {
     sendJson(res, 200, { Status: 0 });
     return;

@@ -2,6 +2,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
+import { createAtprotoEmulator } from "../src/testing/emulate/atproto.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
@@ -56,5 +57,26 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("atproto emulator DNS query type", () => {
+  it('answers the handle TXT record to a TXT query and no record to another type (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")', async () => {
+    const service = (await createAtprotoEmulator()) as unknown as { readonly origin: string; stop(): Promise<void> };
+    try {
+      const ask = async (type: string) => {
+        const answer = await fetch(`${service.origin}/dns-query?name=_atproto.alice.bsky.social&type=${type}`);
+        expect(answer.status).toBe(200);
+        return (await answer.json()) as { readonly Answer?: ReadonlyArray<{ readonly type: number; readonly data: string }> };
+      };
+      expect((await ask("A")).Answer).toBeUndefined();
+      expect((await ask("AAAA")).Answer).toBeUndefined();
+      const txt = await ask("TXT");
+      expect(txt.Answer?.[0]?.type).toBe(16);
+      expect(txt.Answer?.[0]?.data).toContain("did=did:plc:");
+      expect((await ask("16")).Answer?.[0]?.type).toBe(16);
+    } finally {
+      await service.stop();
+    }
   });
 });
