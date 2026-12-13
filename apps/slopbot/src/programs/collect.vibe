@@ -1,10 +1,11 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
-import { isoAt } from "@repo/platform/clock"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { temporaryFailure } from "@repo/platform/program"
-import { Graphql, actionsToken, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
-import { collectValueInputs } from "../value/collect/inputs.vibe"
+import { type CollectRun, type CollectionMode, type DecodedBase, Graphql, type ValueLoad, actionsToken, baseSaved, baseUsable, chainedMemo, collectRun, collectionBaseFormat, collectionPlan, collectionRulesDigest, deltaBaseProblem, dirtyList, newestEventSeq, readBaseFromEnv, scoredComparison, writeBaseToEnv, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, finalizedTracesLayer, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, valueRepositories, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { ValueEvidenceRefused } from "@repo/ports/points"
+import { collectValueInputs, valueLoad } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
 import { valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
@@ -13,6 +14,7 @@ import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
 
 export error DeploymentTierInvalid { message: string }
 export error RegistrySnapshotMissing { message: string }
+export error CollectionModeInvalid { message: string }
 
 const deferredTags: ReadonlyArray<string> = ["ValueFeedUnavailable", "CollectDeferred"]
 
@@ -83,12 +85,75 @@ function messageOf(error: { readonly _tag: string }) {
   return error._tag
 }
 
+type Requested = "strict" | "full" | "delta" | "verify"
+
+const askedAs = { strict: "AskStrict", full: "AskFull", delta: "AskDelta", verify: "AskVerify" } as const
+
+effect function requestedMode() {
+  const raw = try setting("SLOP_COLLECTION_MODE")
+  const known = (["strict", "full", "delta", "verify"] as const).find((mode) => mode === (raw === "" ? "strict" : raw))
+  if (known === undefined) throw new CollectionModeInvalid({ message: "SLOP_COLLECTION_MODE must be strict, full, delta or verify" })
+  return known satisfies Requested
+}
+
+effect function basePaths() {
+  const files = try Path.Path
+  const input = try setting("SLOP_COLLECTION_BASE")
+  const output = try setting("SLOP_COLLECTION_BASE_OUT")
+  if (input !== "" && output !== "" && files.resolve(input) === files.resolve(output)) throw new CollectionModeInvalid({ message: "SLOP_COLLECTION_BASE_OUT may not name the base the run reads" })
+  return { input, output }
+}
+
+interface BaseDigests {
+  readonly codeDigest: string
+  readonly rulesDigest: string
+  readonly registryDigest: string
+}
+
+type BaseChoice = { readonly base: DecodedBase } | { readonly reason: string }
+
+effect function chosenBase(digests: BaseDigests, nowMs: number, needsAcceptance: boolean) {
+  const read: DecodedBase | string | undefined = readBaseFromEnv() catch (error) => messageOf(error)
+  if (typeof read === "string") return { reason: `the base cannot be read: ${read}` } satisfies BaseChoice
+  if (read === undefined) return { reason: "there is no base file" } satisfies BaseChoice
+  const use = baseUsable(read, { now: nowMs, ...digests })
+  if (!use.usable) return { reason: `the base is ${use.reason}` } satisfies BaseChoice
+  const problem = deltaBaseProblem(read, needsAcceptance)
+  if (problem !== undefined) return { reason: `the base cannot serve a delta: ${problem}` } satisfies BaseChoice
+  return { base: read } satisfies BaseChoice
+}
+
+interface PhaseTime {
+  readonly phase: string
+  readonly ms: number
+}
+
+function sourceCounts(run: CollectRun<unknown>) {
+  const changed = run.changed
+  if (changed === undefined) return "everything read"
+  const total = changed.search + changed.log + changed.open + changed.dirty + changed.units
+  return `changed ${total} (search ${changed.search}, log ${changed.log}${changed.logRead ? "" : " unread"}, open ${changed.open}, dirty ${changed.dirty}, related ${changed.units}); read again ${run.reread.size}`
+}
+
+function reuseCounts(run: CollectRun<unknown>) {
+  const reused = run.collection.value.reused
+  const outcomes = run.collection.work.outcomes.length
+  const acceptance = run.mode === "delta" ? outcomes - run.collection.work.outcomes.filter((outcome) => run.reread.has(outcome.id)).length : 0
+  return `reused: acceptance ${acceptance}, attributions trusted ${reused?.attributionsTrusted ?? 0}, value decisions ${reused?.decisionsReused ?? 0}, joint decisions ${reused?.jointDecisionsReused ?? 0}`
+}
+
 effect function written(args: ReadonlyArray<string>) {
   const options = try collectArguments(args)
   const snapshotPath = try setting("SLOP_REGISTRY_SNAPSHOT")
   if (snapshotPath === "") throw new RegistrySnapshotMissing({ message: "SLOP_REGISTRY_SNAPSHOT names no registry snapshot" })
+  const requested = try requestedMode()
+  const paths = try basePaths()
+  const startedMs = try Clock.currentTimeMillis
+  const startedAt = try isoAt(startedMs)
   const manifests = registrySnapshotManifests(snapshotPath)
-  const opened = try openMemoFromEnv(try attributionCodeDigest())
+  const codeDigest = try attributionCodeDigest()
+  const digests: BaseDigests = { codeDigest, rulesDigest: try collectionRulesDigest(), registryDigest: try fileDigest(options.registryPath) }
+  const opened = try openMemoFromEnv(codeDigest)
   const implementationDigest = opened === undefined ? undefined : try implementationCodeDigest()
   const implementationMemo = implementationDigest === undefined ? undefined : try openImplementationMemo(implementationDigest)
   const checkpoint = try discussionCheckpoint()
@@ -105,16 +170,22 @@ effect function written(args: ReadonlyArray<string>) {
   const keptNodes = tier === "production" ? try keptNodeOptions(repositories.map((target) => `${target.owner}/${target.name}`), (try setting("SLOP_COLLECTION_FULL")) === "true") : undefined
   if (keptNodes !== undefined) try Console.error(`[slop.cash] kept node answers: ${keptNodes.verifying ? "verifying every node against GitHub" : "reusing unchanged answers"}; event log ${keptNodes.logComplete ? "read to its end" : "incomplete, so nothing is reused"}, ${keptNodes.events.length} events in the last seven days`)
   if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
-  const cutoffMs = options.cutoffMs ?? (try Clock.currentTimeMillis)
+  const cutoffMs = options.cutoffMs ?? startedMs
   const cutoffAt = try isoAt(cutoffMs)
+  const choice: BaseChoice | undefined = requested === "delta" || requested === "verify" ? try chosenBase(digests, startedMs, true) : undefined
+  const plan = collectionPlan(askedAs[requested], choice === undefined ? "BaseMissing" : "base" in choice ? "BaseServes" : "BaseCannotServe")
+  if (choice !== undefined && "reason" in choice) try Console.error(`[slop.cash] delta: reading everything instead: ${choice.reason}`)
+  const base = choice !== undefined && "base" in choice ? choice.base : undefined
+  const logSeq = paths.output === "" ? 0 : try newestEventSeq()
   const everySeconds = try progressSeconds()
-  const startedMs = try Clock.currentTimeMillis
   const progress = try Ref.make<Progress>({ phase: "starting", since: startedMs })
+  const phases: PhaseTime[] = []
   const onPhase = (phase: string) => effect {
     const now = try Clock.currentTimeMillis
     const previous = try Ref.get(progress)
     try Ref.set(progress, { phase, since: now })
-    try Console.error(`[slop.cash] phase: ${phase} (${span(now - startedMs)} in; "${previous.phase}" took ${span(now - previous.since)})`)
+    phases.push({ phase: previous.phase, ms: now - previous.since })
+    if (everySeconds !== 0) try Console.error(`[slop.cash] phase: ${phase} (${span(now - startedMs)} in; "${previous.phase}" took ${span(now - previous.since)})`)
   }
   provide systemGit {
     try scoped(effect {
@@ -128,65 +199,130 @@ effect function written(args: ReadonlyArray<string>) {
         ...(checkpoint.confirmedDirectory === undefined ? {} : { confirmedDirectory: checkpoint.confirmedDirectory }),
         repositories: kept.repositories,
       })
-      const rest = ingestionGitHub({
-        token,
-        ...(checkpoint === undefined ? {} : { deadlineMs: checkpoint.deadlineMs }),
-        ...(discussions === undefined ? {} : { discussions }),
-        ...(local === undefined ? {} : { localGitObjects: local }),
-      })
-      const graph = keptNodes === undefined ? graphqlClient({ token }) : Layer.provide(keptGraphql(keptNodes), graphqlClient({ token }))
-      const reads = Layer.mergeAll(rest, graph, acceptanceWith(collectRetainedMergeReferences))
-      const inputs = Layer.provide(collectValueInputs({
+      const valueOptions = {
         repositories: try valueRepositories(registered),
         feedConcurrency,
         journalCopy,
         deferRetainedAttribution,
         ...(checkpoint === undefined ? {} : { discussionDeadlineMs: checkpoint.deadlineMs }),
-        ...(opened === undefined ? {} : { memo: { session: opened.session, cutoffAt } }),
-      }), reads)
-      const collected = effect {
+      }
+      effect function attempt(mode: CollectionMode, from: DecodedBase | undefined, output: string | undefined, memo: typeof opened, lines: typeof implementationMemo, keptAnswers: boolean) {
+        const rest = ingestionGitHub({
+          token,
+          ...(checkpoint === undefined ? {} : { deadlineMs: checkpoint.deadlineMs }),
+          ...(discussions === undefined || !keptAnswers ? {} : { discussions }),
+          ...(local === undefined ? {} : { localGitObjects: local }),
+        })
+        const graph = keptNodes === undefined || !keptAnswers ? graphqlClient({ token }) : Layer.provide(keptGraphql(keptNodes), graphqlClient({ token }))
+        const reads = Layer.mergeAll(rest, graph, acceptanceWith(collectRetainedMergeReferences))
+        const inputs = Layer.provide(collectValueInputs({ ...valueOptions, ...(memo === undefined ? {} : { memo: { session: memo.session, cutoffAt } }) }), reads)
         provide collectorRenewal() {
           provide Layer.mergeAll(rest, graph, inputs, manifests, jointEvidence, Layer.provide(snapshotAssembly, Layer.mergeAll(manifests, jointEvidence, finalizedTraces))) {
+            const auditValues: ValueLoad | undefined = mode === "delta" ? try Effect.provide(valueLoad(valueOptions, () => effect {
+              if (memo === undefined) return undefined
+              const chained = chainedMemo(memo, cutoffAt) catch effect (error) => {
+                throw new ValueEvidenceRefused({ message: `the delta audit could not reopen the collection memo: ${messageOf(error)}` })
+              }
+              return { session: chained, cutoffAt }
+            }), reads) : undefined
             const beat = everySeconds === 0 ? undefined : try Effect.forkChild(effect {
               const graphql = try Graphql
               while (true) {
                 try sleep(Duration.seconds(everySeconds))
                 const now = try Clock.currentTimeMillis
                 const current = try Ref.get(progress)
-                const answers = opened === undefined ? "" : `; attribution answers recorded ${opened.session.next.size} (${opened.session.stats.reused} reused, ${opened.session.stats.live} computed live)`
+                const answers = memo === undefined ? "" : `; attribution answers recorded ${memo.session.next.size} (${memo.session.stats.reused} reused, ${memo.session.stats.live} computed live)`
                 const git = local === undefined ? undefined : try local.stats()
                 const objects = git === undefined ? "" : `; local git objects ${git.served} served, ${git.declined} read from GitHub`
                 const answered = discussions?.stats()
-                const keptAnswers = answered === undefined ? "" : `; kept answers ${answered.saved} saved, ${answered.reused} reused`
-                try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left${answers}${objects}${keptAnswers}`)
+                const keptCounts = answered === undefined ? "" : `; kept answers ${answered.saved} saved, ${answered.reused} reused`
+                try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left${answers}${objects}${keptCounts}`)
               }
             })
-            return try Effect.ensuring(collectSnapshot({
+            return try Effect.ensuring(collectRun({
               ...options,
               cutoffMs,
               registryOrigin: origin,
               evidenceToken: token,
-              implementation: { proofs, readLines, journal, memo: implementationMemo },
+              implementation: { proofs, readLines, journal, memo: lines },
+              mode,
+              dirty: dirtyList(),
+              ...(from === undefined ? {} : { base: from }),
+              ...(output === undefined ? {} : { output }),
+              ...(auditValues === undefined ? {} : { auditValues }),
               ...(checkpoint === undefined ? {} : { discussionCheckpoint: checkpoint }),
-              ...(opened === undefined ? {} : { memo: opened.session }),
-              ...(everySeconds === 0 ? {} : { onPhase }),
+              ...(memo === undefined ? {} : { memo: memo.session }),
+              onPhase,
             }), beat === undefined ? Effect.void : Fiber.interrupt(beat))
           }
         }
+      }
+      effect function fellBack<A, E extends { readonly _tag: string }, R>(run: A!E!R) {
+        return run catch effect (error) => {
+          if (error._tag !== "DeltaRefused") throw error
+          try Console.error(`[slop.cash] delta: reading everything instead: ${messageOf(error)}`)
+          return undefined
+        }
+      }
+      effect function verifyHalf(from: DecodedBase) {
+        const fs = try FileSystem.FileSystem
+        const side = try fs.makeTempDirectory()
+        const freshMemo = opened === undefined ? undefined : try openMemoFromEnv(codeDigest)
+        const freshLines = implementationDigest === undefined ? undefined : try openImplementationMemo(implementationDigest)
+        return try attempt("delta", from, `${side}/leaderboard.delta.json`, freshMemo, freshLines, false)
+      }
+      const deltaHalf = plan === "PlanVerify" && base !== undefined ? verifyHalf(base) catch effect (error) => {
+        try Console.error(`[slop.cash] delta compare: the delta half did not finish (${messageOf(error)}); publishing the full read only`)
+        return undefined
+      } : undefined
+      const main = effect {
+        if (plan === "PlanDelta") {
+          const delta = try fellBack(attempt("delta", base, undefined, opened, implementationMemo, true))
+          if (delta !== undefined) return delta
+        }
+        return try attempt(plan === "PlanStrict" ? "strict" : "full", undefined, undefined, opened, implementationMemo, true)
       }
       const keepPartial = effect {
         const partial = opened !== undefined && (try writePartialMemo(opened, cutoffAt))
         if (partial && opened?.output !== undefined && implementationDigest !== undefined && implementationMemo !== undefined) try writeImplementationMemo(implementationMemo, implementationDigest, opened.output)
       }
-      const snapshot = try Effect.ensuring(Effect.tapError(collected, () => keepPartial), local === undefined ? Effect.void : local.close())
+      const run = try Effect.ensuring(Effect.tapError(main, () => keepPartial), local === undefined ? Effect.void : local.close())
       if (local !== undefined) try Console.error(localGitSummary(try local.stats()))
       if (discussions !== undefined) try Console.error(`[slop.cash] kept GitHub answers: ${discussions.stats().saved} saved, ${discussions.stats().reused} reused`)
       if (keptNodes !== undefined) {
         try Console.error(keptNodeSummary(keptNodes.stats))
         try recordVerification(keptNodes, keptNodes.stats)
       }
-      if (opened !== undefined) try writeMemo(opened, snapshot.source.cutoffAt)
+      if (opened !== undefined) try writeMemo(opened, run.snapshot.source.cutoffAt)
       if (opened?.output !== undefined && implementationDigest !== undefined && implementationMemo !== undefined) try writeImplementationMemo(implementationMemo, implementationDigest, opened.output)
+      if (deltaHalf !== undefined) {
+        const excused = new Set([...deltaHalf.dirty, ...run.dirty])
+        const comparison = scoredComparison(deltaHalf.raw, run.raw, excused)
+        try Console.error(`[slop.cash] delta compare: ${comparison.differences.length} differences, ${comparison.excused.length} excused`)
+        for (const difference of comparison.differences.slice(0, 20)) try Console.error(`[slop.cash] delta compare difference: ${difference.section} ${difference.nodeId}`)
+      }
+      const audit = run.audit
+      if (audit !== undefined) {
+        try Console.error(`[slop.cash] delta audit: sampled ${audit.sampled}, mismatches ${audit.mismatches.length}, excused ${audit.excused}`)
+        for (const mismatch of audit.mismatches) try Console.error(`[slop.cash] delta audit mismatch: ${mismatch.nodeId} (${mismatch.paths.join(", ")})`)
+      }
+      const finishedMs = try Clock.currentTimeMillis
+      phases.push({ phase: (try Ref.get(progress)).phase, ms: finishedMs - (try Ref.get(progress)).since })
+      const baseAge = base === undefined ? "none" : span(startedMs - millisOf(base.producedAt))
+      try Console.error(`[slop.cash] collection summary: mode ${run.mode} (asked ${requested}); base age ${baseAge}; ${sourceCounts(run)}; ${reuseCounts(run)}; dirty ${run.dirty.length}; GitHub requests ${run.snapshot.source.requestCount}; elapsed ${span(finishedMs - startedMs)} (${phases.filter((entry) => entry.phase !== "starting" || entry.ms > 0).map((entry) => `${entry.phase} ${span(entry.ms)}`).join("; ")})`)
+      if (paths.output === "") return
+      const mismatch = (audit?.mismatches.length ?? 0) > 0
+      if (!baseSaved(true, mismatch)) {
+        try Console.error("[slop.cash] no base written: the delta audit found a mismatch, so the next run reads everything")
+        return
+      }
+      const lastFullAt = run.mode === "delta" ? base?.lastFullAt ?? startedAt : startedAt
+      const eventLogSeq = run.mode === "delta" ? run.logSeq ?? base?.eventLogSeq ?? 0 : logSeq
+      const saved = writeBaseToEnv({ format: collectionBaseFormat, producedAt: startedAt, cutoffAt: run.snapshot.source.cutoffAt, lastFullAt, mode: run.mode, ...digests, eventLogSeq, dirty: run.dirty, collection: run.collection }) catch effect (error) => {
+        try Console.error(`[slop.cash] no base written: ${messageOf(error)}`)
+        return false
+      }
+      if (saved !== false) try Console.error(`[slop.cash] base written for the next run: mode ${run.mode}, ${run.dirty.length} dirty`)
     })
   }
 }

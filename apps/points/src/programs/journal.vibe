@@ -20,7 +20,7 @@ import { registryOf } from "../client/snapshot/checks.vibe"
 import { validatePublishable } from "../client/snapshot/validate.vibe"
 import type { CensusPhase } from "../../gen/points__census.ts"
 import { historicalHolds, publicationHeld } from "../historicalImport/hold.vibe"
-import { collectionModeOf, importJournal } from "../publication/import.vibe"
+import { collectionModeOf, importJournal, snapshotModeOf } from "../publication/import.vibe"
 import { storeEventStandings } from "../rewardWeights/eventStanding.vibe"
 import { repairRecognitions } from "./recognitionRepair.vibe"
 import { publishable } from "../publication/publish.vibe"
@@ -248,7 +248,9 @@ effect function publishedSnapshot(directory: string, registryPath: string) {
     return undefined
   }
   const censusPhase: CensusPhase = ready === undefined ? "Collecting" : "ReadyForPublication"
-  return { censusPhase, holds: try heldAtAssembly(path, value) }
+  const label = snapshotModeOf(value)
+  if (label === undefined) throw new JournalInputInvalid({ path, message: `${path} records an unknown collection mode` })
+  return { censusPhase, holds: try heldAtAssembly(path, value), label }
 }
 
 effect function importInto(args: ReadonlyArray<string>) {
@@ -258,12 +260,12 @@ effect function importInto(args: ReadonlyArray<string>) {
   const modeNamed = extra.length === 2 && extra[0] === "--mode"
   if (directory === undefined || registry === undefined || flag !== "--current-origin" || origin === undefined || (extra.length > 0 && !modeNamed) || flags.length - extra.length > 1) throw refused(`Usage: ${usage}`)
   if (origin !== origins.Production) throw refused("Only the production Points origin is supported")
-  const mode = collectionModeOf(modeNamed ? extra[1] : undefined, (try Config.withDefault(Config.String("SLOP_COLLECTION_MODE"), "")).trim())
-  if (mode === undefined) throw refused("The collection mode must be strict, full or delta")
+  const snapshot = try publishedSnapshot(directory, registry)
+  const mode = collectionModeOf(snapshot.label, modeNamed ? extra[1] : undefined, (try Config.withDefault(Config.String("SLOP_COLLECTION_MODE"), "")).trim())
+  if (mode === undefined) throw refused(`The snapshot was collected in ${snapshot.label} mode; a named collection mode must agree with it (strict, full or delta, or verify for a full read)`)
   const candidate = try readProjection(directory)
   const current = try recoverPublished({ environment: "Production", bootstrap: false, wait: waitFor })
   if (current === null) throw new JournalInputInvalid({ path: origin, message: "Production Points history is unavailable" })
-  const snapshot = try publishedSnapshot(directory, registry)
   try publishable(current, candidate, { censusPhase: snapshot.censusPhase, historicalHold: publicationHeld(try historicalHolds(current)) })
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")

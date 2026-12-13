@@ -1060,9 +1060,15 @@ pure def alwaysFrozenPeriodsValid(l: Ledger): bool = l.frozen.every(f => f.proje
 
 Operator decision, 12 December 2026: month-end stays strict. Every imported
 batch records the mode of the collection that produced it, `strict`, `full`
-or `delta` (`points_batches.collection_mode`; the import's `--mode` flag or
-`SLOP_COLLECTION_MODE`, `strict` when neither names one, and any other value
-is refused). A batch recorded before modes existed is `strict`. A recorded
+or `delta` (`points_batches.collection_mode`). The mode travels with the data
+(operator decision, 12 December 2026): the import takes it from the
+`source.collectionMode` label of the snapshot it imports, and a snapshot with
+no label is `strict`, since only collectors from before modes existed write
+one. The import's `--mode` flag, or else `SLOP_COLLECTION_MODE`, may name a
+mode only to confirm the label: a named mode that differs from the label is
+refused, `verify` confirms only a `full` label (a verify run publishes its full
+read), and any other value is refused. A batch recorded before modes existed
+is `strict`. A recorded
 batch keeps its mode, and a payout-recognition repair batch takes the mode
 of the batch it extends. Every reader that feeds money or a payout decision
 takes the newest `strict` batch and only the revisions inside that batch's
@@ -1077,6 +1083,13 @@ type BatchMode = StrictBatch | FullBatch | DeltaBatch
 pure def payoutReadable(mode: BatchMode): bool = mode == StrictBatch
 pure def lawOnlyStrictBatchesFeedPayouts(mode: BatchMode): bool = payoutReadable(mode) == (mode == StrictBatch)
 pure def lawDeltaBatchNeverFeedsAPayout(mode: BatchMode): bool = (mode == DeltaBatch or mode == FullBatch) implies not(payoutReadable(mode))
+pure def importAccepted(label: BatchMode, named: bool, namedVerify: bool, namedMode: BatchMode): bool =
+  not(named) or (if (namedVerify) label == FullBatch else namedMode == label)
+pure def lawNamedModeMustMatchTheLabel(label: BatchMode, namedMode: BatchMode): bool =
+  importAccepted(label, true, false, namedMode) == (namedMode == label)
+pure def lawUnnamedImportTakesTheLabel(label: BatchMode, namedMode: BatchMode): bool = importAccepted(label, false, false, namedMode)
+pure def lawVerifyConfirmsOnlyAFullLabel(label: BatchMode, namedMode: BatchMode): bool =
+  importAccepted(label, true, true, namedMode) == (label == FullBatch)
 ```
 
 ### An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal

@@ -1,10 +1,10 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
-import { type CensusOutcome, type HistoricalClosedContext, ValueEvidenceRefused, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
+import { type CensusOutcome, type HistoricalClosedContext, type ValueCensus, ValueEvidenceRefused, type ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import type { WorkUnitHistoryRow } from "@repo/ports/slopbot"
-import { type ProjectView } from "../../../gen/points__census.effect.vibe"
+import { type Census, type ProjectView, changedSinceMs } from "../../../gen/points__census.effect.vibe"
 import { type Identities, NotCollected, type OpenCensus, OpenSetChanged, type Relisting, collectOpen, identities, openEvidenceCurrent, openSource, tolerantPass } from "../../census/collect.vibe"
 import { type CollectedTarget, collectedTargets, defaultRegistryOrigin, fetchRegistry } from "../../census/projects.vibe"
 import { type Recollection, recollectedOnce } from "../../census/reviews.vibe"
@@ -12,6 +12,7 @@ import type { PenaltyHistoryRecord, RepositoryRegistry, SourceMetadata, Unavaila
 import { validatePublishable } from "../../client/snapshot/validate.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlPageSize, type UnavailableSource as ProbedSource } from "../../ingestion/graphql.vibe"
 import { checkpointMessage } from "../../ingestion/read.vibe"
+import type { PointsJournal } from "../../kernels/records/records.schema.ts"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { type Actor, traceDoublingFromMs } from "../../score/facts.vibe"
 import { parseDirectCommitWorkUnitRecord } from "../../score/merges.vibe"
@@ -28,14 +29,15 @@ import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
-import { type ImplementationCollected, type ImplementationRequest, implementationFacts } from "../implementation/facts.vibe"
+import { type ImplementationCollected, type ImplementationRequest, type JournalReader, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
 import { type CollectionMode, type DecodedBase, deltaBaseProblem } from "../base/base.vibe"
-import { type ChangedSet, changedSince } from "../delta/changed.vibe"
+import { type ChangedSet, type ChangedSources, changedSince } from "../delta/changed.vibe"
+import { type DeltaAudit, auditSampleOf, auditVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
-import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
+import { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -66,6 +68,21 @@ export interface CollectRequest extends CollectOptions {
   readonly mode?: CollectionMode
   readonly base?: DecodedBase
   readonly dirty?: DirtyList
+  readonly auditValues?: ValueLoad
+}
+
+export type ValueLoad = (census: ValueCensus) => ValueInputsRead!(ValueFeedUnavailable | ValueEvidenceRefused)
+
+export interface CollectRun<S> {
+  readonly snapshot: S
+  readonly collection: Collection
+  readonly raw: unknown
+  readonly mode: CollectionMode
+  readonly logSeq?: number
+  readonly reread: ReadonlySet<string>
+  readonly changed?: ChangedSources
+  readonly dirty: ReadonlyArray<string>
+  readonly audit?: DeltaAudit
 }
 
 export interface OpenCollection {
@@ -285,7 +302,7 @@ export interface HistoricalValue {
   readonly closedContexts: ReadonlyMap<string, HistoricalClosedContext>
 }
 
-export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue, reuse?: DeltaReuse, dirty?: DirtyList) {
+export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue, reuse?: DeltaReuse, dirty?: DirtyList, load?: ValueLoad, live?: ReadonlySet<string>) {
   const graphql = try Graphql
   const held: ProbedSource[] = []
   const unconfirmed: SourceNodeUnavailable[] = []
@@ -297,13 +314,16 @@ export effect function valueInputs(work: MergedWork<OpenCollection>, recollectio
     held.push(...probed)
     return probed.map((source) => source.nodeId)
   }
-  const value = (try ValueInputs).load({
+  const service = try ValueInputs
+  const reader = load ?? service.load
+  const value = reader({
     value: [...work.outcomes.map(mergedCensusOutcome), ...work.closedUnmergedPullRequests.map(closedCensusOutcome)].filter((source) => underValuePolicy(source.mergedAt ?? source.closedAt, historical?.valuePolicyFromMs ?? valuePolicyAt)),
     attribution: work.outcomes.map(mergedCensusOutcome),
     unavailableJointSources,
     ...(historical === undefined ? {} : { historicalClosedContexts: historical.closedContexts }),
     ...(reuse === undefined ? {} : { prior: { read: reuse.base.value, unchanged: reuse.unchanged } }),
     ...(dirty === undefined ? {} : { dirty }),
+    ...(live === undefined ? {} : { live }),
   }) catch effect (error) => {
     const [first] = unconfirmed
     if (first !== undefined) throw first
@@ -318,6 +338,7 @@ export effect function collectSourceMetadata(
   heldWorkUnits: ValueInputsRead["heldWorkUnits"],
   cutoff: string,
   verificationFromMs: number,
+  mode: CollectionMode = "strict",
 ) {
   const openIssues = dedupedById(work.collections.flatMap((collection) => [...collection.open.records.issues.values()]))
   const openPullRequests = dedupedById(work.collections.flatMap((collection) => [...collection.open.records.pullRequests.values()]))
@@ -354,6 +375,7 @@ export effect function collectSourceMetadata(
       openPullRequests: openPullRequests.length,
     },
     verificationWindow: { days: verificationWindowDays, from: verificationWindowFrom, to: cutoff },
+    ...(mode === "strict" ? {} : { collectionMode: mode }),
   }
   return { openIssues, openPullRequests, generatedAt, verificationWindowFrom, latestPreflightUpdate, source }
 }
@@ -461,7 +483,18 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     ...(rereads === undefined ? {} : { rereads }),
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views, rereads), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(collected, request.dirty)
-  return try completedGeneration(request, bounds, registry, recollection, setup, ids, collected)
+  const generated: Generated = try completedGeneration(request, bounds, registry, recollection, setup, ids, collected, (try modeOf(request)) === "strict" ? "strict" : "full")
+  return generated
+}
+
+interface Generated {
+  readonly censuses: ReadonlyArray<Census>
+  readonly collection: Collection
+  readonly raw: unknown
+  readonly reread: ReadonlySet<string>
+  readonly changed?: ChangedSources
+  readonly logSeq?: number
+  readonly audit?: DeltaAudit
 }
 
 effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, base: DecodedBase, changed: ChangedSet) {
@@ -478,15 +511,33 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
     ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }),
   })
-  return try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, deltaReuse(base.collection, delta.reread))
+  const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt)))
+  const result: Generated = { ...generated, reread: delta.reread, changed: changed.sources, logSeq: changed.logSeq }
+  return result
 }
 
-effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, reuse?: DeltaReuse) {
+effect function modeOf(request: CollectRequest) {
+  return request.mode ?? "strict"
+}
+
+function cachedJournal(implementation: ImplementationRequest | undefined) {
+  if (implementation === undefined) return undefined
+  const read = implementation.journal
+  let held: PointsJournal | null | undefined = undefined
+  const journal: JournalReader = () => effect {
+    if (held === undefined) held = try read()
+    return held
+  }
+  return { ...implementation, journal } satisfies ImplementationRequest
+}
+
+effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number) {
   const { origin, historyProjects, targets, views, verificationFromMs } = setup
+  const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
   if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
   const acceptance = reuse?.base.implementation?.acceptanceNodes
   const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
-  const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation, ...saved })
+  const implementation = implementationRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: implementationRequest, ...saved })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }) }, registry.targets.map((target) => target.id), request.evidenceToken)
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
@@ -508,7 +559,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   const root = request.dataRoot ?? "."
   const reviewHistory = try acceptedReviewHistory(root)
   const evaluated = try evaluatedContributions(root)
-  const { openIssues, openPullRequests, generatedAt, verificationWindowFrom, latestPreflightUpdate, source } = try collectSourceMetadata(work, held, value.heldWorkUnits, cutoff, verificationFromMs)
+  const { openIssues, openPullRequests, generatedAt, verificationWindowFrom, latestPreflightUpdate, source } = try collectSourceMetadata(work, held, value.heldWorkUnits, cutoff, verificationFromMs, mode)
   const collection: Collection = {
     bounds,
     generatedAt,
@@ -538,7 +589,40 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census])
-  return { censuses, collection, raw }
+  const audit = reuse === undefined || auditSinceMs === undefined ? undefined : try auditPass(request, implementationRequest, bounds, recollection, collected, work, collection, raw, reuse, auditSinceMs)
+  return { censuses, collection, raw, reread: new Set<string>() as ReadonlySet<string>, ...(audit === undefined ? {} : { audit }) }
+}
+
+effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
+  const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
+  if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
+  if (request.onPhase !== undefined) try request.onPhase(`reading ${sample.size} sampled unchanged pull requests live`)
+  const known = baseItemIds(first)
+  const unchanged = (id: string) => known.has(id) && !sample.has(id)
+  const liveRequest = implementationRequest === undefined ? undefined : { ...implementationRequest, memo: readingOnly(implementationRequest.memo, sample), onAuditMismatch: () => Effect.void } satisfies ImplementationRequest
+  const acceptance = first.implementation?.acceptanceNodes
+  const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
+  const auditDirty = dirtyList()
+  const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged }, auditDirty, request.auditValues, sample)
+  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
+  const directCommits = try collectDirectCommitInputs(work, value, bounds)
+  const metadata = try collectSourceMetadata(work, held, value.heldWorkUnits, bounds.to, millisOf(first.verificationWindowFrom), "delta")
+  const { directCommitRecords: _records, directCommitActors: _actors, evaluationPulls: firstPulls, ...carried } = first
+  const sameContexts = JSON.stringify(contexts) === JSON.stringify(first.valueContextPullRequests)
+  const evaluationPulls = sameContexts ? firstPulls : try evaluationExclusions(work, contexts, request.registryOrigin ?? defaultRegistryOrigin)
+  const live: Collection = {
+    ...carried,
+    value,
+    valueContextPullRequests: contexts,
+    source: metadata.source,
+    ...(implementation === undefined ? {} : { implementation }),
+    ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
+    ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
+    ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
+  }
+  const liveRaw = try (try SnapshotAssembly).assemble(live)
+  for (const id of auditDirty.ids()) request.dirty?.add(id, "changed while the delta audit read it")
+  return try auditVerdicts(firstRaw, liveRaw, first, live, sample, sinceMs, new Set(auditDirty.ids()))
 }
 
 effect function written(path: string, raw: unknown, registry: RepositoryRegistry) {
@@ -551,16 +635,17 @@ effect function written(path: string, raw: unknown, registry: RepositoryRegistry
   return snapshot
 }
 
-export effect function collectSnapshot(given: CollectRequest) {
+export effect function collectRun(given: CollectRequest) {
   const { dirty: _given, ...rest } = given
   const dirty = churnList(given.mode, given.dirty)
   const request: CollectRequest = dirty === undefined ? rest : { ...rest, dirty }
+  const mode = try modeOf(request)
   const clockMs = try Clock.currentTimeMillis
   const nowMs = request.cutoffMs ?? clockMs
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
-  const base = (request.mode ?? "strict") === "delta" ? request.base : undefined
-  if (request.mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
+  const base = mode === "delta" ? request.base : undefined
+  if (mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
   const unusable = base === undefined ? undefined : deltaBaseProblem(base, request.implementation !== undefined)
   if (unusable !== undefined) throw new CollectUsage({ message: `A delta collection cannot use this base: ${unusable}; read everything instead` })
   const window = try windowRun()
@@ -571,8 +656,23 @@ export effect function collectSnapshot(given: CollectRequest) {
     const changed = try changedSince(base, bounds, registry, request.dirty ?? dirtyList())
     return try recollectedOnce((recollection) => deltaGeneration(request, bounds, registry, recollection, base, changed))
   }
-  const snapshot = try publishRefresh(window, refresh, (refreshed) => written(output, refreshed.raw, registry))
+  const published = try publishRefresh(window, refresh, (done) => Effect.map(written(output, done.raw, registry), (snapshot) => ({ snapshot, done })))
+  const { snapshot, done } = published
   const { source } = snapshot
   try Console.log(`[slop.cash] wrote ${output} (${snapshot.leaders.length} leaders, ${snapshot.ledger.length} score events, ${source.requestCount} GitHub requests, ${source.rateLimit.remaining}/${source.rateLimit.limit} GraphQL points remaining)`)
-  return snapshot
+  return {
+    snapshot,
+    collection: done.collection,
+    raw: done.raw,
+    mode,
+    reread: done.reread,
+    dirty: request.dirty?.ids() ?? [],
+    ...(done.changed === undefined ? {} : { changed: done.changed }),
+    ...(done.logSeq === undefined ? {} : { logSeq: done.logSeq }),
+    ...(done.audit === undefined ? {} : { audit: done.audit }),
+  } satisfies CollectRun<typeof snapshot>
+}
+
+export effect function collectSnapshot(given: CollectRequest) {
+  return (try collectRun(given)).snapshot
 }

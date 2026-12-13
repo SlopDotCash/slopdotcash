@@ -362,6 +362,7 @@ export schema SourceMetadata {
   readonly counts: SourceCounts
   readonly verificationWindow: SnapshotWindow
   readonly evidenceVerification: EvidenceVerification
+  readonly collectionMode?: string
 }
 
 export schema AllocationWeight { readonly actorNodeId: string; readonly actorLogin: string; readonly changedLines: string }

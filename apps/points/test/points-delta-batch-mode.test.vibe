@@ -14,7 +14,7 @@ import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { ClosedMonthLive, currentPointsBatch, currentStrictPointsBatch } from "../src/rewardWeights/live.vibe"
 import { WindowLedgerLive } from "../src/rewardWeights/window.vibe"
 import { closeoutLedger } from "../src/rewardWeights/closeout.vibe"
-import { collectionModeOf, importJournal } from "../src/publication/import.vibe"
+import { collectionModeOf, importJournal, snapshotModeOf } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
 service Bench { readonly db: D1Database }
@@ -105,7 +105,8 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
 
     const before = try imported({ ...journal, generatedAt: "2026-11-30T23:00:00.000Z", coverage: [{ ...coverage[0], to: "2026-11-30T23:00:00.000Z" }] })
     assert.equal(before.mode, "strict")
-    const deltaOnly = try imported(journal, "delta")
+    const deltaLabel = snapshotModeOf({ source: { collectionMode: "delta" } }) ?? "strict"
+    const deltaOnly = try imported(journal, collectionModeOf(deltaLabel, undefined, ""))
     assert.equal(deltaOnly.mode, "delta")
     assert.deepStrictEqual(try batches(), { newest: deltaOnly.digest, strict: before.digest })
     assert.equal(try ledger(), undefined)
@@ -137,10 +138,18 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.deepStrictEqual(((try ledger())?.weights ?? []).toSorted((a, b) => a.githubId.localeCompare(b.githubId)), [{ githubId: "1101", login: "ada", points: 45 }, { githubId: "1102", login: "grace", points: 30 }])
   })
 
-  it.effect(`A journal import takes its collection mode from the flag or the environment, strict when neither names one, and refuses any other value (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {
+  it.effect(`A journal import takes its collection mode from the snapshot's label, strict when the snapshot has none; a named mode must agree with the label, verify confirms only a full label, and any other value is refused (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {
     assert.deepStrictEqual(
-      [collectionModeOf(undefined, ""), collectionModeOf("delta", ""), collectionModeOf(undefined, "full"), collectionModeOf("strict", "delta"), collectionModeOf("verify", ""), collectionModeOf(undefined, "verify"), collectionModeOf("", "")],
-      ["strict", "delta", "full", "strict", undefined, undefined, undefined],
+      [snapshotModeOf({ source: {} }), snapshotModeOf({ source: { collectionMode: "delta" } }), snapshotModeOf({ source: { collectionMode: "full" } }), snapshotModeOf({ source: { collectionMode: "verify" } })],
+      ["strict", "delta", "full", undefined],
+    )
+    assert.deepStrictEqual(
+      [
+        collectionModeOf("strict", undefined, ""), collectionModeOf("delta", undefined, ""), collectionModeOf("delta", "strict", ""), collectionModeOf("delta", undefined, "strict"),
+        collectionModeOf("delta", "delta", ""), collectionModeOf("full", undefined, "full"), collectionModeOf("full", "verify", ""), collectionModeOf("delta", undefined, "verify"),
+        collectionModeOf("strict", "verify", ""), collectionModeOf("strict", "bogus", ""), collectionModeOf("strict", "", ""), collectionModeOf("full", "full", "delta"),
+      ],
+      ["strict", "delta", undefined, undefined, "delta", "full", "full", undefined, undefined, undefined, undefined, "full"],
     )
   })
 })

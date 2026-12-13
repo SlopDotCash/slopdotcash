@@ -131,6 +131,7 @@ export interface ValueCensus {
   readonly historicalClosedContexts?: ReadonlyMap<string, HistoricalClosedContext>
   readonly prior?: ValuePrior
   readonly dirty?: { add(nodeId: string, reason: string): void }
+  readonly live?: ReadonlySet<string>
 }
 
 export interface SourceDecision {
