@@ -124,14 +124,27 @@ export effect function read<S extends Schema.ConstraintDecoder<unknown>>(path: s
   return try decoded(schema, raw, path)
 }
 
+// A full page that repeats an earlier page of the same walk means the list
+// is not advancing (the page parameter was ignored, or pages cycle A-B-A):
+// following it would re-read the same items forever. Distinct pages of
+// files, reviews, comments or commits never carry identical items.
+export function repeatedEvidencePage(batch: ReadonlyArray<unknown>, seen: Set<string>): boolean {
+  const fingerprint = JSON.stringify(batch)
+  if (seen.has(fingerprint)) return true
+  seen.add(fingerprint)
+  return false
+}
+
 export effect function pages<S extends Schema.ConstraintDecoder<unknown>>(path: string, item: S) {
   const items: Array<S["Type"]> = []
   const pageSizes: number[] = []
+  const seenPages = new Set<string>()
   const list = Schema.Array(item)
   for (let page = 1; ; page += 1) {
     const location = `${path}?per_page=${evidencePageSize}&page=${page}`
     const batch = try fetched(location, listingLimitBytes)
     if (!Array.isArray(batch)) throw new EvidenceRefused({ reason: `Evidence unavailable: ${path}` })
+    if (batch.length === evidencePageSize && repeatedEvidencePage(batch, seenPages)) throw new EvidenceRefused({ reason: `Evidence pagination repeated a page: ${path}` })
     items.push(...(try decoded(list, batch, location)))
     pageSizes.push(batch.length)
     if (batch.length < evidencePageSize) return { items, pageSizes } satisfies Listed<S["Type"]>

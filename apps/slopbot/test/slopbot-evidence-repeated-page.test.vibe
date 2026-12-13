@@ -1,0 +1,18 @@
+// spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedEvidencePage } from "../src/value/evidence/collect.vibe"
+
+describe("evidence pagination page repeat", () => {
+  it("refuses a full page that repeats an earlier page of the same walk", () => {
+    const pageA = Array.from({ length: 100 }, (_, index) => ({ id: index }))
+    const pageB = Array.from({ length: 100 }, (_, index) => ({ id: index + 100 }))
+    const seen = new Set<string>()
+    assert.strictEqual(repeatedEvidencePage(pageA, seen), false)
+    assert.strictEqual(repeatedEvidencePage(pageB, seen), false)
+    // Immediate repeat and an A-B-A cycle are both a walk that is not advancing.
+    assert.strictEqual(repeatedEvidencePage(pageB, seen), true)
+    assert.strictEqual(repeatedEvidencePage(pageA, seen), true)
+    // A distinct page after the refusal is still accepted on a fresh walk.
+    assert.strictEqual(repeatedEvidencePage(pageA, new Set<string>()), false)
+  })
+})

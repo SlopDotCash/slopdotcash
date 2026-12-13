@@ -4,7 +4,7 @@ import { GitHub } from "@repo/platform/github"
 import { sameRepositoryCommitHints } from "@repo/points/corrections"
 import { type Discovery, joins, largeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
-import { collectEvidence } from "../evidence/collect.vibe"
+import { collectEvidence, repeatedEvidencePage } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { type Evidence, type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { HistoryUnreadable, parsedJson, recordByDigest, verifiedLegacyHead } from "../history/read.vibe"
@@ -70,9 +70,11 @@ function carrierMatches(pull: CommitPull, evidence: Evidence, current: string) {
 
 effect function commitCarriers(evidence: Evidence, current: string, sha: string) {
   const matches: Selection[] = []
+  const seenPages = new Set<string>()
   for (let page = 1; ; page += 1) {
     const pulls = try answer(`/repos/${current}/commits/${sha}/pulls?per_page=100&page=${page}`, Schema.Array(CommitPull))
     if (pulls === undefined) return undefined
+    if (pulls.length === 100 && repeatedEvidencePage(pulls, seenPages)) return undefined
     for (const pull of pulls) {
       if (pull.state !== "closed" || pull.merged_at === null) continue
       if (!carrierMatches(pull, evidence, current)) return undefined
