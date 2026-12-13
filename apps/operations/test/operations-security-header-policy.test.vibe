@@ -36,5 +36,30 @@ it(`a longer header value must not contain the required policy as a substring (s
     ].map((value) => ["public", "max-age=31536000", "immutable"].every((directive) => headerPolicyPresent(value, directive))),
     [true, false, false],
   )
-  assert.deepStrictEqual(headerPolicyPresent("same-origin-allow-popups, same-origin", "same-origin"), true)
+  assert.deepStrictEqual(
+    [
+      { ...valid, "cross-origin-opener-policy": 'unsafe-none; report-to="same-origin"' },
+      { ...valid, "cross-origin-opener-policy": "same-origin-allow-popups, same-origin" },
+      { ...valid, "cross-origin-opener-policy": 'same-origin; report-to="coop"' },
+      { ...valid, "strict-transport-security": 'max-age=0; report-to="max-age=31536000"; includeSubDomains' },
+      { ...valid, "content-security-policy": "default-src 'self' 'unsafe-inline' https://evil.example; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests" },
+    ].map((headers) => securityHeaderIssue(headers)),
+    [
+      "the production cross-origin-opener-policy omitted the required policy same-origin",
+      "the production cross-origin-opener-policy omitted the required policy same-origin",
+      undefined,
+      "the production strict-transport-security omitted the required policy max-age=31536000",
+      "the production content-security-policy omitted the required policy default-src 'self'",
+    ],
+  )
+  assert.deepStrictEqual(
+    [
+      "not_public",
+      'private, no-store, x="public, max-age=31536000, immutable"',
+    ].map((value) => ["public", "max-age=31536000", "immutable"].map((directive) => headerPolicyPresent(value, directive))),
+    [
+      [false, false, false],
+      [false, false, false],
+    ],
+  )
 })

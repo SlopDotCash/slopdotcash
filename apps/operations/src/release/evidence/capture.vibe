@@ -85,24 +85,55 @@ export function contentTypeOf(path: string) {
   return undefined
 }
 
-export function headerPolicyPresent(value: string, policy: string) {
-  const text = value.toLowerCase()
-  const required = policy.toLowerCase()
-  let at = text.indexOf(required)
-  while (at >= 0) {
-    const before = at === 0 ? "" : text.charAt(at - 1)
-    const after = text.charAt(at + required.length)
-    if (!/[a-z0-9-]/u.test(before) && !/[a-z0-9-]/u.test(after)) return true
-    at = text.indexOf(required, at + 1)
+function splitDirectives(value: string, separator: string) {
+  const parts: string[] = []
+  let current = ""
+  let quoted = false
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value.charAt(index)
+    if (quoted && character === "\\") {
+      current += character
+      index += 1
+      current += value.charAt(index)
+    } else if (character === '"') {
+      quoted = !quoted
+      current += character
+    } else if (character === separator && !quoted) {
+      parts.push(current)
+      current = ""
+    } else {
+      current += character
+    }
   }
-  return false
+  parts.push(current)
+  return parts
+}
+
+function normalizedDirective(directive: string) {
+  return directive.trim().toLowerCase().replace(/\s+/gu, " ").replace(/\s*=\s*/gu, "=")
+}
+
+export function headerPolicyPresent(value: string, policy: string) {
+  return splitDirectives(value, ",").map(normalizedDirective).includes(normalizedDirective(policy))
+}
+
+function headerPolicyMatches(name: string, value: string, policy: string) {
+  if (name === "content-security-policy" || name === "strict-transport-security") {
+    return splitDirectives(value, ";").map(normalizedDirective).includes(normalizedDirective(policy))
+  }
+  if (name === "permissions-policy") return headerPolicyPresent(value, policy)
+  if (name === "cross-origin-opener-policy") {
+    const [primary = ""] = splitDirectives(value, ";")
+    return normalizedDirective(primary) === normalizedDirective(policy)
+  }
+  return normalizedDirective(value) === normalizedDirective(policy)
 }
 
 export function securityHeaderIssue(headers: Readonly<Record<string, string | undefined>>) {
   for (const [name, required] of requiredSecurityHeaders) {
     const value = headers[name]
     if (value === undefined || value === "") return `the production response omitted ${name}`
-    const missing = required.find((policy) => !headerPolicyPresent(value, policy))
+    const missing = required.find((policy) => !headerPolicyMatches(name, value, policy))
     if (missing !== undefined) return `the production ${name} omitted the required policy ${missing}`
   }
   return undefined
