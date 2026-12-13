@@ -196,8 +196,9 @@ export effect function completeOutcomeCommits(reference: NodeReference, reposito
     cursors.add(cursor)
     const data = try (try Graphql).execute(moreOutcomeCommitsQuery, { id: outcome.id, after: cursor })
     const node = try decoded(MoreCommitsNode, (try recordAt(data, "data")).node, "data.node")
-    if (node.id !== outcome.id || node.state !== "MERGED" || node.mergedAt !== outcome.mergedAt || node.baseRefName !== outcome.baseRefName || node.baseRefOid !== firstPage.baseRefOid || node.headRefOid !== firstPage.headRefOid || node.commits.totalCount !== firstPage.totalCount) {
-      throw new MergedRecordInvalid({ message: `PR #${outcome.number} changed during commit collection` })
+    if (node.id !== outcome.id || node.state !== "MERGED" || node.mergedAt !== outcome.mergedAt) throw new MergedRecordInvalid({ message: `PR #${outcome.number} changed during commit collection` })
+    if (node.baseRefName !== outcome.baseRefName || node.baseRefOid !== firstPage.baseRefOid || node.headRefOid !== firstPage.headRefOid || node.commits.totalCount !== firstPage.totalCount) {
+      throw new MergedRecordInvalid({ message: `PR #${outcome.number} changed during commit collection`, churn: true })
     }
     commits.push(...try outcomeCommitsOf(node.commits.nodes, "data.node.commits"))
     pageInfo = node.commits.pageInfo
