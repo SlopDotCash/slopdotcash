@@ -42,7 +42,7 @@ export const ProgramTerms = Schema.Struct({
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
   dispute: Schema.Struct({ process: Schema.String }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
-  disclosure: Schema.String,
+  disclosure: Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(2000)),
   safeHarbor: Schema.String,
 });
 
