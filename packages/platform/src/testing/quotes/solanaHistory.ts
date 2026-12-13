@@ -76,9 +76,10 @@ export function solanaHistory(rpcUrl: string | undefined) {
   };
 
   function page(id: string | number | null, items: ReadonlyArray<SignatureItem>, options: unknown) {
-    const parsed = Schema.decodeUnknownOption(PageOptions)(options ?? {});
+    const parsed = Schema.decodeUnknownOption(PageOptions)(options === undefined ? {} : options);
     if (Option.isNone(parsed)) return rpcError(id, -32602, "Invalid params: invalid getSignaturesForAddress configuration");
-    const { commitment = "finalized", limit = 1000, before, until } = parsed.value;
+    const { commitment = "finalized", limit = 1000, before, until, minContextSlot } = parsed.value;
+    if (minContextSlot !== undefined && (!Number.isInteger(minContextSlot) || minContextSlot < 0)) return rpcError(id, -32602, "Invalid params: invalid minContextSlot");
     if (commitment === "processed") return rpcError(id, -32602, "Method does not support commitment below `confirmed`");
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000) return rpcError(id, -32602, "Invalid limit; max 1000");
     const visible = items.filter((item) => rank[item.confirmationStatus ?? "finalized"] >= rank[commitment]);
