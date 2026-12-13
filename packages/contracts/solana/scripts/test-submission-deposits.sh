@@ -106,7 +106,7 @@ start_validator() {
   fi
   # A new receipt per stage cannot reuse the first validator's stopped state.
   validator_receipt=$(mktemp "$PWD/.local/submission-deposits-receipt.XXXXXX")
-  SLOP_SOLANA_CONTAINER_RECEIPT="$validator_receipt" node ../../scripts/local-solana-validator.mjs "${mounts[@]}" -- --reset --quiet --ledger "$PWD/.local/submission-deposits-ledger" --rpc-port "$rpc_port" --faucet-port "$faucet_port" --dynamic-port-range "$dynamic_ports" "${arguments[@]}" >.local/submission-deposits-validator.log 2>&1 &
+  SLOP_SOLANA_CONTAINER_RECEIPT="$validator_receipt" node ../../../scripts/local-solana-validator.mjs "${mounts[@]}" -- --reset --quiet --ledger "$PWD/.local/submission-deposits-ledger" --rpc-port "$rpc_port" --faucet-port "$faucet_port" --dynamic-port-range "$dynamic_ports" "${arguments[@]}" >.local/submission-deposits-validator.log 2>&1 &
   validator_pid=$!
   for attempt in $(seq 1 120); do
     if ! kill -0 "$validator_pid" 2>/dev/null; then
