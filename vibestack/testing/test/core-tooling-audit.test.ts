@@ -680,10 +680,10 @@ describe("vite.ts HMR guard custom-query loads (run265)", () => {
     };
     guard.configResolved({ plugins: [vibePlugin] });
     guard.configureServer({ environments: { client: { moduleGraph: graph } } });
-    const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
+    const load = vibePlugin.load as unknown as (this: unknown, id: string) => Promise<unknown>;
     await load.call({}, entry);
     await load.call({}, `${entry}?custom=1`);
-    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    const hotUpdate = vibePlugin.hotUpdate as unknown as (this: unknown, ctx: unknown) => Promise<unknown>;
     const result = await hotUpdate.call(
       { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } },
       { file: helper, modules: [helperMod], server: { ws: { send: () => undefined } } },
@@ -722,8 +722,8 @@ describe("vite.ts HMR guard custom-query failure flag (run266)", () => {
     };
     guard.configResolved({ plugins: [vibePlugin] });
     guard.configureServer({ environments: { client: { moduleGraph: graph } } });
-    const load = vibePlugin.load as (this: unknown, id: string) => Promise<unknown>;
-    const hotUpdate = vibePlugin.hotUpdate as (this: unknown, ctx: unknown) => Promise<unknown>;
+    const load = vibePlugin.load as unknown as (this: unknown, id: string) => Promise<unknown>;
+    const hotUpdate = vibePlugin.hotUpdate as unknown as (this: unknown, ctx: unknown) => Promise<unknown>;
     const ctx = { environment: { name: "client", moduleGraph: graph, hot: { send: () => undefined } } };
     const unrelatedCtx = { file: unrelated, modules: [unrelatedMod], server: { ws: { send: () => undefined } } };
     await load.call({}, entry);
