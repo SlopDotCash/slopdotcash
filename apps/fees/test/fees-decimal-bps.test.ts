@@ -1,5 +1,6 @@
 // spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"
 import { describe, expect, it } from "vitest";
+import { usdMicro } from "../src/kyber/swap.ts";
 import { decimalBps } from "../src/solana/bytes.ts";
 
 describe("decimalBps Jupiter priceImpactPct parsing", () => {
@@ -37,5 +38,14 @@ describe("decimalBps Jupiter priceImpactPct parsing", () => {
     expect(decimalBps("")).toBeUndefined();
     expect(decimalBps(null)).toBeUndefined();
     expect(decimalBps(undefined)).toBeUndefined();
+  });
+});
+
+describe('usdMicro exponent notation (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => {
+  it("converts positive-exponent amounts instead of reading them as unknown", () => {
+    expect(usdMicro("1.5e3")).toBe(1_500_000_000n);
+    expect(usdMicro("2e3")).toBe(2_000_000_000n);
+    expect(usdMicro("1.5e-3")).toBe(1_500n);
+    expect(usdMicro("12.34")).toBe(12_340_000n);
   });
 });
