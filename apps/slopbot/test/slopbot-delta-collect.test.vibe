@@ -251,13 +251,13 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
       const marker: Record<string, unknown> = readJson(`${first}.discard`) catch () => ({})
       try same({
         broken: broken.outcome,
-        couldNotFinish: matching(broken.lines, /^\[slop\.cash\] delta audit: could not finish \([A-Za-z]+\)$/u).length,
+        couldNotFinish: matching(broken.lines, /delta audit: could not finish/u).length,
         counted: matching(broken.lines, /^\[slop\.cash\] delta audit: sampled [1-9][0-9]*, mismatches 1, excused 0$/u).length,
         named: matching(broken.lines, new RegExp(`delta audit mismatch: ${id} \\(acceptance answer`, "u")).length,
         saved: try exists(second),
         markerNode: JSON.stringify(marker["mismatches"] ?? []).includes(id),
         noBase: matching(broken.lines, /no base written: the delta audit found a mismatch/u).length,
-      }, { broken: "completed", couldNotFinish: 1, counted: 1, named: 1, saved: false, markerNode: true, noBase: 1 })
+      }, { broken: "completed", couldNotFinish: 0, counted: 1, named: 1, saved: false, markerNode: true, noBase: 1 })
     }
   })
 

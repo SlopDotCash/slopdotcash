@@ -1116,7 +1116,31 @@ runs read are therefore not covered: a strict batch whose own window starts
 after those days does not complete the month, however many full or delta
 batches came before it.
 
+Operator decision, 12 December 2026: a strict range also stops counting
+once a full or delta snapshot has read the same days after it. Between two
+strict runs the non-strict runs append revisions for those days, and a later
+strict snapshot re-scores only its own window, so the earlier strict range
+no longer says the journal holds a strict reading of them. In a batch's own
+coverage list a strict range therefore counts toward a period only when it
+stands after the last marker whose window overlaps that period. "After" is
+the position in that batch's stored list, which is the order snapshots were
+applied in: the journal only appends to the list, and a stored batch row,
+its coverage included, can never be replaced, so no later import can
+reorder it. A marker recorded after a strict batch is in a later batch's
+list, not in that batch's, and cannot un-cover it. With no marker
+overlapping the period, a history of strict snapshots or markers that never
+touch it, coverage is as it was, ranges chaining one into the next. The
+closed-month ledger, a complete prize or event window, the closeout ledger
+and the closeout guard all apply it.
+
 ```quint
+pure def rangeCounts(rangeAt: int, lastOverlappingMarkerAt: int): bool = rangeAt > lastOverlappingMarkerAt
+pure def lawRangeBeforeAnOverlappingMarkerNeverCounts(rangeAt: int, markerAt: int): bool =
+  rangeAt < markerAt implies not(rangeCounts(rangeAt, markerAt))
+pure def lawNoOverlappingMarkerCountsEveryRange(rangeAt: int): bool =
+  rangeAt >= 0 implies rangeCounts(rangeAt, -1)
+pure val rangeAtValues = Set(0, 1, 5)
+pure val markerAtValues = Set(-1, 0, 3, 9)
 pure val fullCollectionMarker = "_collection/full"
 pure val deltaCollectionMarker = "_collection/delta"
 pure def collectionMarker(mode: BatchMode): str =

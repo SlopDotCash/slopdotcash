@@ -22226,7 +22226,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "1baa619940bcbf64e789bbc4a9fed0d3c0d43b86bc12d48e7227454276d03929",
+      "sha256": "f7a933aefeebd0f89ab6557c01479c3d62bcc5216666c666c3d62f6bbace952d",
       "module": "points__journal",
       "stories": [
         {
@@ -22580,6 +22580,11 @@
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
           "line": 1098,
           "definitions": [
+            "rangeCounts",
+            "lawRangeBeforeAnOverlappingMarkerNeverCounts",
+            "lawNoOverlappingMarkerCountsEveryRange",
+            "rangeAtValues",
+            "markerAtValues",
             "fullCollectionMarker",
             "deltaCollectionMarker",
             "collectionMarker",
@@ -22592,7 +22597,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
-          "line": 1138,
+          "line": 1162,
           "definitions": [
             "extendsBy",
             "stagedRevisions",
@@ -22604,7 +22609,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1176,
+          "line": 1200,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -22632,7 +22637,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1242,
+          "line": 1266,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -22656,7 +22661,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1268,
+          "line": 1292,
           "definitions": [
             "gValues",
             "unitValues",
@@ -32580,7 +32585,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "220bd9a9600b1d959001e4a75491fffbab53f40701aeb1c6c5ee9b84e65a9817",
+      "sha256": "e40a1b0a5fcab9726b06a28b5edb6543993c847355acc8f5c25612aeca7e0921",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -32589,23 +32594,23 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 398
+          "line": 409
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 519
+          "line": 530
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 602
+          "line": 613
         },
         {
           "heading": "Story: Know when a month is due to be paid",
-          "line": 688
+          "line": 699
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 723
+          "line": 734
         }
       ],
       "rules": [
@@ -32719,12 +32724,14 @@
             "strictLedgerComplete",
             "lawNonStrictBatchNeverCompletesALedger",
             "monthCovered",
-            "lawNonStrictRangesNeverCoverAMonth"
+            "lawNonStrictRangesNeverCoverAMonth",
+            "lawStrictRangeBeforeANonStrictReadNeverCoversAMonth",
+            "lawStrictRangesAfterEveryNonStrictReadCoverTheMonth"
           ]
         },
         {
           "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
-          "line": 369,
+          "line": 380,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -32735,7 +32742,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 400,
+          "line": 411,
           "definitions": [
             "manages",
             "replaceShare",
@@ -32752,7 +32759,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 462,
+          "line": 473,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -32763,7 +32770,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 497,
+          "line": 508,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -32773,7 +32780,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 521,
+          "line": 532,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -32790,7 +32797,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 569,
+          "line": 580,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -32802,7 +32809,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 604,
+          "line": 615,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -32820,7 +32827,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 645,
+          "line": 656,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -32840,7 +32847,7 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
-          "line": 693,
+          "line": 704,
           "definitions": [
             "payDayOfMonth",
             "shortestMonthDays",
@@ -32850,7 +32857,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 725,
+          "line": 736,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -32861,21 +32868,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 765,
+          "line": 776,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 780,
+          "line": 791,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 790,
+          "line": 801,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -32884,7 +32891,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 809,
+          "line": 820,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -32895,7 +32902,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 824,
+          "line": 835,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -32910,7 +32917,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 861,
+          "line": 872,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -33027,23 +33034,23 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 504
+          "line": 515
         },
         {
           "target": "./monthPledges.md",
-          "line": 573
+          "line": 584
         },
         {
           "target": "./monthPledges.md",
-          "line": 612
+          "line": 623
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 701
+          "line": 712
         },
         {
           "target": "./octoberImport.md",
-          "line": 727
+          "line": 738
         }
       ]
     },

@@ -354,16 +354,27 @@ coverage; a full or delta snapshot records one marker"), so the month is
 covered only by intervals strict collections read. A strict batch collected
 so late that its own window no longer reaches the month's first days does
 not complete the ledger through days that only full or delta runs read, and
-the month waits like any month without complete coverage.
+the month waits like any month without complete coverage. A strict range
+also stops covering its days once a full or delta snapshot has read them
+after it (operator decision, 12 December 2026): only strict ranges recorded
+after the last non-strict snapshot that read days of the month count. So
+once a non-strict snapshot has read days of a month, the month closes only
+through strict collections made after it, and the strict collection made
+after the month's end must itself reach back to the month's start: its
+cutoff is no later than the month's start plus 35 days.
 
 ```quint
 pure def strictLedgerComplete(strictBatch: bool, generatedAfterMonthEnd: bool, covered: bool): bool =
   strictBatch and generatedAfterMonthEnd and covered
 pure def lawNonStrictBatchNeverCompletesALedger(generatedAfterMonthEnd: bool, covered: bool): bool =
   not(strictLedgerComplete(false, generatedAfterMonthEnd, covered))
-pure def monthCovered(strictRanges: bool, nonStrictRanges: bool): bool = strictRanges
-pure def lawNonStrictRangesNeverCoverAMonth(nonStrictRanges: bool): bool =
-  not(strictLedgerComplete(true, true, monthCovered(false, nonStrictRanges)))
+pure def monthCovered(strictRanges: bool, nonStrictReadAfter: bool): bool = strictRanges and not(nonStrictReadAfter)
+pure def lawNonStrictRangesNeverCoverAMonth(nonStrictReadAfter: bool): bool =
+  not(strictLedgerComplete(true, true, monthCovered(false, nonStrictReadAfter)))
+pure def lawStrictRangeBeforeANonStrictReadNeverCoversAMonth(strictRanges: bool): bool =
+  not(strictLedgerComplete(true, true, monthCovered(strictRanges, true)))
+pure def lawStrictRangesAfterEveryNonStrictReadCoverTheMonth(strictRanges: bool): bool =
+  monthCovered(strictRanges, false) == strictRanges
 ```
 
 ### A month proposed neither in its window nor late gets no proposal
