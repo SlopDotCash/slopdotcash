@@ -379,6 +379,10 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
   }
   if (req.pathname === "/oauth/token" && req.method === "POST") {
     const grantType = asString(ownGet(req.params, "grant_type"));
+    if (grantType !== "refresh_token" && grantType !== "authorization_code") {
+      sendJson(res, 400, { error: "unsupported_grant_type" });
+      return;
+    }
     if (grantType === "refresh_token") {
       const refresh = asString(ownGet(req.params, "refresh_token"));
       const sub = ownGet(state.refreshTokens, refresh);
