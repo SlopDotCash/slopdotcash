@@ -10,7 +10,7 @@ export const ProgramFunding = Schema.Union([
 
 export const ProgramAmount = Schema.Struct({
   currency: Schema.String,
-  decimals: Schema.Number,
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 })),
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
