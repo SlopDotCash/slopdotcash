@@ -176,8 +176,27 @@ function seasonMonths(season: Season): ReadonlyArray<number> {
   return months;
 }
 
+const instantPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/u;
+
 /** @throws {RangeError} */
 function instantMs(iso: string, field: string): number {
+  // Date.parse rolls impossible calendar dates over (2026-02-30 becomes
+  // 2026-03-02) and accepts non-ISO text, which would bucket a corrupt
+  // instant into the wrong season month instead of refusing it. Validate
+  // the ISO components first; offsets stay accepted and bucket by UTC.
+  const match = instantPattern.exec(iso);
+  if (match === null) throw new RangeError(`${field} is not an instant`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (daysInMonth === undefined || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59) {
+    throw new RangeError(`${field} is not an instant`);
+  }
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) throw new RangeError(`${field} is not an instant`);
   return ms;
