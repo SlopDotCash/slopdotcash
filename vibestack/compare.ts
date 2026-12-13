@@ -363,6 +363,21 @@ function resolveEquivPredicate(equiv: string | undefined, cwd: string): string |
   return equiv.trim();
 }
 
+function parentDepth(text: string): number {
+  let depth = 0;
+  for (const m of text.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
+    const target = m[1]!;
+    if (isStd(target) || target.startsWith("std/")) continue;
+    let climb = 0;
+    for (const seg of target.split("/")) {
+      if (seg === "..") climb++;
+      else if (seg !== ".") break;
+    }
+    depth = Math.max(depth, climb);
+  }
+  return depth;
+}
+
 export async function compareSpecs(specAPath: string, specBPath: string, opts: CompareOptions = {}): Promise<CompareResult> {
   const cwd = opts.cwd ?? process.cwd();
   const runSim = opts.simulate ?? true;
@@ -378,11 +393,13 @@ export async function compareSpecs(specAPath: string, specBPath: string, opts: C
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-compare-"));
   try {
     const specDir = path.join(scratch, "spec");
-    fs.mkdirSync(specDir, { recursive: true });
-    copyLocalImports(srcA.text, srcA.dir, specDir);
-    copyLocalImports(srcB.text, srcB.dir, specDir);
-    fs.writeFileSync(path.join(specDir, "v1.md"), srcA.text);
-    fs.writeFileSync(path.join(specDir, "v2.md"), srcB.text);
+    const depth = Math.max(parentDepth(srcA.text), parentDepth(srcB.text));
+    const destDir = path.join(specDir, ...Array.from({ length: depth }, () => "sub"));
+    fs.mkdirSync(destDir, { recursive: true });
+    copyLocalImports(srcA.text, srcA.dir, destDir, new Set(), specDir);
+    copyLocalImports(srcB.text, srcB.dir, destDir, new Set(), specDir);
+    fs.writeFileSync(path.join(destDir, "v1.md"), srcA.text);
+    fs.writeFileSync(path.join(destDir, "v2.md"), srcB.text);
 
     const { specs, models, memory } = await compileScratchSpecs(scratch);
 
