@@ -19,7 +19,7 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     } catch {
       return undefined;
     }
-    if (!(index === 0 ? /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u : /^[A-Za-z0-9._-]+$/u).test(decoded)) return undefined;
+    if (!(index === 0 ? /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u : /^[A-Za-z0-9._-]+$/u).test(decoded)) return undefined;
     segments.push(decoded);
   }
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
