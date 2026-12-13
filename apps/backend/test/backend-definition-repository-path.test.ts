@@ -121,3 +121,11 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('refuses project text that is only whitespace, however long (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  expect(definitionProblem({ ...base, name: "  " }, {})).toMatch(/project\.name is invalid/);
+  expect(definitionProblem({ ...base, headline: " ".repeat(8) }, {})).toMatch(/project\.headline is invalid/);
+  expect(definitionProblem({ ...base, description: " ".repeat(24) }, {})).toMatch(/project\.description is invalid/);
+  expect(definitionProblem({ ...base, name: "  Project escrow-demo  " }, {})).toBeUndefined();
+});
