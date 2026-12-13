@@ -22,7 +22,10 @@ function headersOf(raw: string): Readonly<Record<string, string>> {
     if (/^[ \t]/u.test(line) && last !== "") headers[last] = `${headers[last] ?? ""} ${line.trim()}`;
     else {
       const colon = line.indexOf(":");
-      if (colon <= 0) continue;
+      if (colon <= 0) {
+        last = "";
+        continue;
+      }
       last = line.slice(0, colon).trim().toLowerCase();
       headers[last] = line.slice(colon + 1).trim();
     }
