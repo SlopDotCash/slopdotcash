@@ -104,7 +104,7 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 });
 
 describe('revisionsToRead published rows (spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in")', () => {
-  it("refuses a revision list naming one revision twice and reads each named revision once", () => {
+  test("refuses a revision list naming one revision twice and reads each named revision once", () => {
     const season = parseSeasons({
       schemaVersion: "1",
       seasons: [
