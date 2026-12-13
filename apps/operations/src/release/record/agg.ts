@@ -94,7 +94,7 @@ function modelKey(provider: unknown, model: unknown): string {
       break;
     }
   }
-  m = m.replaceAll(/(^|[a-z]-|[a-z])(\d)-(\d)(?!\d)/gu, "$1$2.$3");
+  m = m.replaceAll(/(^|[a-z]-|[a-z])(\d)-(\d)(?!\d|[a-z]|\.\d+b\b)/gu, "$1$2.$3");
   return `${p}/${m}`;
 }
 
