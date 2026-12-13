@@ -20,7 +20,8 @@ export const probeTimeoutMs = 5_000
 const probeBytes = 1024 * 1024
 const blockHash = /^0x[0-9a-f]{64}$/u
 const canonicalQuantity = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/u
-const decimalHeight = /^(?:0|[1-9][0-9]*)$/u
+const decimalHeight = /^(?:0|[1-9][0-9]{0,77})$/u
+const maxUint256Decimal = "115792089237316195423570985008687907853269984665640564039457584007913129639935"
 const noRetries: JsonRpcSchedule = { run: (_request, exchange) => exchange }
 
 const WireBlock = Schema.NullOr(Schema.Struct({ number: Schema.String, hash: Schema.String }))
@@ -110,12 +111,16 @@ export effect function readinessModel(start: Readiness = readinessInitial) {
   return try readinessMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }
 
+function validDecimalHeight(height: string) {
+  return decimalHeight.test(height) && (height.length < maxUint256Decimal.length || height <= maxUint256Decimal)
+}
+
 export function observationWire(observation: RpcObservation): FinalizedRpcWire | undefined {
   switch (observation.tag) {
     case "Omitted": return undefined
     case "Unavailable": return { status: "unavailable" }
     case "Verified":
-      return observation.chainId === robinhoodChainId && decimalHeight.test(observation.height) && blockHash.test(observation.hash)
+      return observation.chainId === robinhoodChainId && validDecimalHeight(observation.height) && blockHash.test(observation.hash)
         ? { status: "verified", chainId: observation.chainId, blockNumber: observation.height, blockHash: observation.hash }
         : { status: "unavailable" }
     default: {
