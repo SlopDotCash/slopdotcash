@@ -1,0 +1,41 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { LeaderboardSnapshot, ScoreEvent } from "../src/client/snapshot/schema.vibe"
+import { decodeSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import { registry, snapshotFile } from "./support/u9/fixtures.ts"
+
+layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect(`A direct-commit score event ID binds its source, work unit and actor (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")`, () => effect {
+    const file = try promise(() => snapshotFile())
+    const snapshot = try decodeSnapshot(file.value)
+    const { paymentReviewBasis: _basis, paymentReviewBasisOmitted: _omitted, ...base } = snapshot
+    const actor = { id: "MDQ6VXNlcjEwMQ==", login: "alice", avatarUrl: "https://avatars.githubusercontent.com/u/101?v=4", url: "https://github.com/alice", kind: "User" as const }
+    const direct: ScoreEvent = {
+      id: "direct-push:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:direct:wu_direct:merged:MDQ6VXNlcjEwMQ==",
+      actor,
+      category: "merged-pull-request",
+      points: 1,
+      scoreThirds: 3,
+      workUnitId: "wu_direct",
+      scoreDecisionSourceId: `value:${"b".repeat(64)}`,
+      scoreDecisionAt: "2026-12-06T11:00:00.000Z",
+      acceptanceKind: "direct-commit",
+      occurredAt: "2026-12-06T10:00:00.000Z",
+      repository: "elizaOS/eliza",
+      source: { id: "direct-push:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", kind: "commit", number: 0, title: "Direct commit", url: `https://github.com/elizaOS/eliza/commit/${"a".repeat(40)}` },
+      reason: "Provisional direct-commit value assessment (small): a direct commit.",
+    }
+    const withEvent = (event: ScoreEvent): LeaderboardSnapshot => ({
+      ...base,
+      repositories: base.repositories.filter((entry) => entry.id === "elizaOS/eliza"),
+      source: { ...base.source, repositories: base.source.repositories.filter((entry) => entry.id === "elizaOS/eliza") },
+      ledger: [event],
+    })
+    const forged = Effect.as(validateSnapshot(withEvent({ ...direct, id: "direct-push:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:direct:wu_other:merged:MDQ6VXNlcjEwMg==" }), registry), "") catch (error) => error.message
+    const bound = Effect.as(validateSnapshot(withEvent(direct), registry), "") catch (error) => error.message
+    try Effect.try(() => assert.deepStrictEqual({
+      forged,
+      boundBinds: bound.includes("must bind the source, work unit and actor"),
+    }, { forged: "snapshot.ledger[0].id must bind the source, work unit and actor IDs", boundBinds: false }))
+  })
+})

@@ -304,6 +304,7 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
       if (event.category !== "merged-pull-request" || !valueDecision.test(event.scoreDecisionSourceId ?? "") || event.source.kind !== "commit" || millis(event.occurredAt) < millis(traceDoublingEffectiveAt)) {
         return "Direct commit acceptance requires a December 2026+ commit value award"
       }
+      if (event.id !== `${event.source.id}:direct:${event.workUnitId}:merged:${event.actor.id}`) return `${path}.id must bind the source, work unit and actor IDs`
     } else {
       return "Indirect acceptance requires a joint value award"
     }
