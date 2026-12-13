@@ -1058,6 +1058,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
 
     const stagedInOrder = try staged(inOrder)
     const stagedSkipped = try staged([{ sha: tested }, { sha: newer, workflow: controller }])
+    const stagedMonthlySkipped = try staged([{ sha: tested }, { sha: newer, workflow: ".github/workflows/monthly-rewards.yml" }])
     const stagedLegacyPreCutover = try staged([
       { sha: tested },
       { sha: divergent, ref: "development", createdAt: "2026-11-24T12:00:00Z" },
@@ -1185,6 +1186,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       stagingManifested,
       stagedInOrder: stagedInOrder.step,
       stagedSkipped: stagedSkipped.step,
+      stagedMonthlySkipped: stagedMonthlySkipped.step,
       stagedLegacyPreCutover: stagedLegacyPreCutover.step,
       stagedLegacyPostCutover: stagedLegacyPostCutover.step,
       stagedStagingPostCutover: stagedStagingPostCutover.step,
@@ -1297,6 +1299,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         stagingManifested: "ok",
         stagedInOrder: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history"], calls: ["prepare"], rereadSamePage: false },
         stagedSkipped: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "statuses", "run"], calls: ["prepare"], rereadSamePage: false },
+        stagedMonthlySkipped: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "statuses", "run"], calls: ["prepare"], rereadSamePage: false },
         stagedLegacyPreCutover: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history"], calls: ["prepare"], rereadSamePage: false },
         stagedLegacyPostCutover: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },
         stagedStagingPostCutover: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },
