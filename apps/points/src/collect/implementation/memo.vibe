@@ -68,12 +68,15 @@ type Row = Readonly<Record<string, unknown>>
 
 export const implementationMemoFormat = "slop-accepted-implementation-memo-v4"
 export const implementationMemoFile = "accepted-implementation-memo.json"
-export const implementationMemoRulesDigest = "082fc46accc0f58869db605a55b94ee94d80c450ce5bfc5b321a94a170f5d129"
+export const implementationMemoRulesDigest = "12f607e4c660a58123d60904adecebb9302dd004f19232faa4ea674ed65afd56"
 export const implementationMemoRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/points/src/collect/implementation/acceptedLines.vibe" },
+  { path: "apps/points/src/collect/implementation/lineage.vibe" },
   { path: "apps/points/src/collect/implementation/native.vibe" },
   { path: "apps/points/src/collect/implementation/previous.vibe" },
   { path: "apps/points/src/collect/implementation/sources.vibe" },
+  { path: "apps/points/src/kernels/scoring/lines.ts" },
+  { path: "packages/platform/src/git/bytes.ts" },
 ]
 
 const maxBytes = 512 * 1024 * 1024

@@ -714,32 +714,36 @@ pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWin
 Operator decision, 12 December 2026. An item is unchanged in a delta when the
 base holds it and the delta did not read it again; in a strict or full
 collection no item is unchanged. For an unchanged merged pull request the
-delta makes no GitHub request after its read: it takes from the base the
-saved acceptance answer of its merge, the verdict of its run evidence while
-its body, head, update time and merge time are the base's, and its value
-decision while the Slopbot journal rows for it are exactly the base's rows. A
-joint decision is taken from the base only while its own journal rows, the
-latest record of every member's value history and the availability of every
-member outside the window are what the base saw and no member was read again;
+delta takes from the base the saved acceptance answer of its merge, and its
+value decision while the Slopbot journal rows for it are exactly the base's
+rows and every pull request its evidence relates to, including a carrier
+that merged it, is unchanged too. A decision whose evidence named a reference
+that could not be read, or rests on an observed branch state, is never taken
+from the base. A joint decision is taken from the base only while its own
+journal rows, the latest record of every member's value history and the
+availability of every member outside the window are what the base saw, and
+no member and no pull request a member's evidence relates to was read again;
 one member read again recomputes the decision for every member. A saved
 attribution answer is reused without checking its fences again only when its
 pull request, every pull request it read and every reference it resolved in a
 registered repository are unchanged and it recorded no other read; any other
 saved answer is checked as before. The authors of a reused answer, the
 implementation actors of a reused decision and every credited account are
-still read live. The Slopbot value, joint and work-unit journals, the
-registry, bans, penalties, trace qualifications and evaluation feeds are read
-fresh every run. A base that holds no saved acceptance answers cannot serve a
-delta, and the run reads everything instead. Line proofs, the accepted line
-counts of a pull request with several commits, are kept in the accepted
-implementation memo under the exact commits and trees they read, so every
-mode reuses them; a proof is saved only when it was read, and a proof that
-could not be read is read again next run. A delta can differ from a full read
-at the same cutoff in four known ways, each corrected by the weekly full
-read: a mention of an unchanged pull request from outside the window that does
-not change its update time; a commit email that GitHub links to another
-account; an item that changed but that search, the event log and the open list
-all missed; and attachment content changed behind the same URL.
+still read live. Run evidence is verified fresh every run. The Slopbot value,
+joint and work-unit journals, the registry, bans, penalties, trace
+qualifications and evaluation feeds are read fresh every run. A base that
+holds no saved acceptance answers cannot serve a delta, and the run reads
+everything instead. Line proofs, the accepted line counts of a pull request
+with several commits, are kept in the accepted implementation memo under the
+exact commits and trees they read, so every mode reuses them; a proof is
+saved only when it was read, and a proof that could not be read is read again
+next run. A delta can differ from a full read at the same cutoff in four
+known ways, each corrected by the weekly full read: a mention of an unchanged
+pull request from outside the window that does not change its update time; a
+commit email that GitHub links to another account; an item that changed but
+that search, the event log and the open list all missed; and a reused value
+decision whose context file or recovery source, read at a pinned commit,
+would no longer be readable or would read differently.
 
 ```quint
 pure def reusesSaved(delta: bool, inBase: bool, readAgain: bool): bool = delta and inBase and not(readAgain)
