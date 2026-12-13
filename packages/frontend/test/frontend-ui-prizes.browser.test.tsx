@@ -11,6 +11,7 @@ import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
 import { EventPools, NewPrize, PrizeView, PrizesPage } from "../src/screens/prizes/index.ts";
 import { PrizesLead } from "../src/screens/prizes/intro.tsx";
+import { payoutDaysOf } from "../src/screens/prizes/NewPrizePage.tsx";
 import { accessible, named, shown, site } from "./support/ui/browser.ts";
 
 interface Account {
@@ -571,5 +572,17 @@ describe("Anyone sees a split pot's standings and its proposed split", () => {
   it("a pot whose data is not complete says when the split is written", async () => {
     await openPot(fakeBackend({ pots: [potOf({ windowEnd: now - day })], standings: { view: "not_scored", standings: [], waiting: "waiting:not_covered", backstopAt: now + 89 * day } }));
     await expect.element(text("The split is written once the data for the window is complete.")).toBeVisible();
+  });
+});
+
+describe("new prize payout days (run277)", () => {
+  it("a cleared or out-of-range payout-days field is refused, not sent as zero", () => {
+    expect(payoutDaysOf("")).toBeUndefined();
+    expect(payoutDaysOf("  ")).toBeUndefined();
+    expect(payoutDaysOf("13")).toBeUndefined();
+    expect(payoutDaysOf("91")).toBeUndefined();
+    expect(payoutDaysOf("14.5")).toBeUndefined();
+    expect(payoutDaysOf("14")).toBe(14);
+    expect(payoutDaysOf(" 90 ")).toBe(90);
   });
 });

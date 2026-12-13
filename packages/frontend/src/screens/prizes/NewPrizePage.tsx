@@ -41,6 +41,13 @@ function eventProjectOf(boot: RegistryBoot, projectId: string | undefined): (Sho
 
 const secondsOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / 1000;
 
+export function payoutDaysOf(text: string): number | undefined {
+  const trimmed = text.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const days = Number(trimmed);
+  return days >= 14 && days <= 90 ? days : undefined;
+}
+
 function RepositoryPicker({ names, picked, onChange }: { names: ReadonlyArray<string>; picked: ReadonlyArray<string>; onChange: (picked: ReadonlyArray<string>) => void }) {
   const id = useId();
   const [search, setSearch] = useState("");
@@ -110,6 +117,8 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
       if (parsed.kind === "Refused") return setProblem("Enter the amount as a positive number.");
       if (!Number.isFinite(windowStart) || !Number.isFinite(windowEnd)) return setProblem("Enter the start and end dates of the window.");
       if (repositories.length === 0) return setProblem("Pick at least one repo.");
+      const days = payoutDaysOf(payoutDays);
+      if (days === undefined) return setProblem("Enter payout days as a whole number from 14 to 90.");
       setProblem("");
       act(
         createPot(actor, {
@@ -122,7 +131,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
           statedAmount: parsed.amount.toString(),
           windowStart,
           windowEnd,
-          payoutDays: Number(payoutDays),
+          payoutDays: days,
           excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
           requestKey,
         }),
