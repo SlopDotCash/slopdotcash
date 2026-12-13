@@ -113,6 +113,7 @@ function stepBody(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: 
     case "create": {
       const owner = key(plan.owner);
       if (owner !== payer) throw new Unbuildable();
+      if (whole(plan.statedAmount) === 0n) throw new Unbuildable();
       return [value(createPrize({
         program, owner, mint, tokenProgram, prizeId: word(plan.prizeId),
         windowStart: signed(plan.windowStart), windowEnd: signed(plan.windowEnd), payoutDeadline: signed(plan.payoutDeadline),
