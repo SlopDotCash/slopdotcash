@@ -1,5 +1,6 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
-import { type CycleSnapshotCounts, type JsonFetcher, type RecordSources, SOURCES, assembleLeaderboardManifest, discover, loadAll } from "./agg.ts"
+import { boundedBytes } from "@repo/platform/browser"
+import { type CycleSnapshotCounts, type JsonFetcher, MAX_LEADERBOARD_BYTES, MAX_LEADERBOARD_PART_BYTES, type RecordSources, SOURCES, assembleLeaderboardManifest, discover, loadAll } from "./agg.ts"
 import { RECEIPTS_PAGE, type ReceiptItem, type ReceiptsBundle, type RpcCaller, heldOnLatest, loadReceipts } from "./receipts.ts"
 
 export const recordFile = "data/record.json"
@@ -10,6 +11,10 @@ export const previousRecords: ReadonlyArray<string> = [
 ]
 
 const userAgent = "slop-record-build"
+const recordRequestInit: globalThis.RequestInit = { redirect: "manual", cache: "no-store" }
+const maxJsonBytes = MAX_LEADERBOARD_BYTES
+const maxPartBytes = MAX_LEADERBOARD_PART_BYTES
+const maxRpcBytes = 4 * 1024 * 1024
 const fetchTimeoutMs = 30_000
 const bytesTimeoutMs = 120_000
 export const runDeadlineMs = 8 * 60_000
@@ -178,47 +183,61 @@ function httpFetchers(
   run: <A, E>(program: A!E) => Promise<A>,
   token: string,
 ) {
-  const read = async (url: string, timeoutMs: number) => {
+  const boundedRead = (
+    request: HttpClientRequest.HttpClientRequest,
+    url: string,
+    timeoutMs: number,
+    limitBytes: number,
+    verb: "reading" | "calling",
+  ) => Effect.timeoutOrElse(
+    effect {
+      provide FetchHttpClient.RequestInit = recordRequestInit {
+        const response = try http.execute(request)
+        if (response.status < 200 || response.status >= 300) {
+          throw new RecordBuildError({ message: `${response.status} ${url}` })
+        }
+        return try boundedBytes(response, limitBytes, `record ${verb} ${url}`)
+      }
+    },
+    {
+      duration: Duration.millis(timeoutMs),
+      orElse: () => Effect.fail(new RecordBuildError({ message: `timeout ${verb} ${url}` })),
+    },
+  )
+  const readJson = (
+    request: HttpClientRequest.HttpClientRequest,
+    url: string,
+    timeoutMs: number,
+    limitBytes: number,
+    verb: "reading" | "calling",
+  ) => run(
+    effect {
+      const bytes = try boundedRead(request, url, timeoutMs, limitBytes, verb)
+      return try Effect.try({
+        try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown,
+        catch: (error) => new RecordBuildError({ message: errorMessage(error) }),
+      })
+    },
+  )
+  const getRequest = (url: string) => {
     const headers: Record<string, string> = { "user-agent": userAgent }
-    if (token !== "" && url.startsWith("https://api.github.com/")) {
+    const parsed = URL.parse(url)
+    if (token !== "" && parsed !== null && parsed.origin === "https://api.github.com" && parsed.username === "" && parsed.password === "") {
       headers.authorization = `Bearer ${token}`
     }
-    const request = HttpClientRequest.get(url, { headers })
-    const response = await run(
-      Effect.timeoutOrElse(http.execute(request), {
-        duration: Duration.millis(timeoutMs),
-        orElse: () => Effect.fail(new RecordBuildError({ message: `timeout reading ${url}` })),
-      }),
-    )
-    if (response.status < 200 || response.status >= 300) {
-      throw new Error(`${response.status} ${url}`)
-    }
-    return response
+    return HttpClientRequest.get(url, { headers })
   }
   return {
-    fetchJson: async (url: string): Promise<unknown> => {
-      const response = await read(url, fetchTimeoutMs)
-      return run(response.json)
-    },
-    fetchBytes: async (url: string): Promise<Uint8Array> => {
-      const response = await read(url, bytesTimeoutMs)
-      return new Uint8Array(await run(response.arrayBuffer))
-    },
+    fetchJson: (url: string): Promise<unknown> =>
+      readJson(getRequest(url), url, fetchTimeoutMs, maxJsonBytes, "reading"),
+    fetchBytes: (url: string): Promise<Uint8Array> =>
+      run(boundedRead(getRequest(url), url, bytesTimeoutMs, maxPartBytes, "reading")),
     rpcCall: async (url: string, method: string, params: ReadonlyArray<unknown>): Promise<unknown> => {
       const request = HttpClientRequest.bodyJsonUnsafe(
         HttpClientRequest.post(url, { headers: { "user-agent": userAgent } }),
         { jsonrpc: "2.0", id: 1, method, params },
       )
-      const response = await run(
-        Effect.timeoutOrElse(http.execute(request), {
-          duration: Duration.millis(fetchTimeoutMs),
-          orElse: () => Effect.fail(new RecordBuildError({ message: `timeout calling ${url}` })),
-        }),
-      )
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(`${response.status} ${url}`)
-      }
-      const body = await run(response.json)
+      const body = await readJson(request, url, fetchTimeoutMs, maxRpcBytes, "calling")
       return body !== null && typeof body === "object" && "result" in body ? body.result : undefined
     },
   }
