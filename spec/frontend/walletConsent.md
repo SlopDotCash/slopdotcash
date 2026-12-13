@@ -132,7 +132,12 @@ typed data for an EVM network, the Solana transaction with its attester slot
 empty and the attester signature beside it, which the dialog verifies over
 the message before the wallet signs. The
 dialog rebuilds it from the claim, network, vault, version and expiry it
-expects and continues only when the two are identical byte for byte. The
+expects and continues only when the two are identical byte for byte. For a
+Solana prize the server names the registered deployment's kind with the
+context, and the dialog rebuilds the prize program's wallet binding for the
+prize that deployment names, only when its program is the reviewed Solana
+prize program; a prize binding never matches an escrow rebuild, or the
+reverse. The
 wallet signs exactly those bytes for the connected wallet and the server's
 current intent. On an EVM network the dialog re-checks the wallet's account
 and chain. A wallet on another chain is asked to switch to the payment's

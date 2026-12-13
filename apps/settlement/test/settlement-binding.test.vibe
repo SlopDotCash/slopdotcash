@@ -230,8 +230,8 @@ layer(Layer.mergeAll(Site, webCrypto, BindingAttemptsLive), { excludeTestService
       attested: attested.map((call) => [call.path, call.key, call.body]),
     }, {
       wallet: [200, null],
-      created: [200, { transactionId: "binding-transaction-1", transaction: attesterPlan.transaction, bindingContext: { vault, programId, projectPda, networkDomain, githubUserId: "401", destination: firstWallet.address, claimDigest } }],
-      reused: [200, { transactionId: "binding-transaction-1", transaction: attesterPlan.transaction, bindingContext: { vault, programId, projectPda, networkDomain, githubUserId: "401", destination: firstWallet.address, claimDigest } }],
+      created: [200, { transactionId: "binding-transaction-1", transaction: attesterPlan.transaction, bindingContext: { vault, programId, projectPda, networkDomain, kind: "escrow", githubUserId: "401", destination: firstWallet.address, claimDigest } }],
+      reused: [200, { transactionId: "binding-transaction-1", transaction: attesterPlan.transaction, bindingContext: { vault, programId, projectPda, networkDomain, kind: "escrow", githubUserId: "401", destination: firstWallet.address, claimDigest } }],
       completed: [200, { transactionId: "binding-transaction-1" }],
       attempts: [[{ id: key, claim_id: wallet.claimId, state: "prepared" }], [{ id: key, claim_id: wallet.claimId, state: "prepared" }]],
       attested: [["/v1/pay", key, payment(first, key)], ["/v1/pay", key, payment(first, key)], ["/v1/complete-bind", key, { ...payment(first, key), transaction: signed }]],
