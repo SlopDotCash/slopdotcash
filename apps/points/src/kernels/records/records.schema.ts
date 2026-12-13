@@ -84,5 +84,16 @@ export const PointsJournal = Schema.Struct({
   generatedAt: timestamp,
   coverage: Schema.Array(Coverage),
   revisions: Schema.Array(PointRevision).check(Schema.isMaxLength(250000)),
-});
+}).check(Schema.makeFilter(
+  (journal) => {
+    const occurred = new Map<string, string>();
+    for (const revision of journal.revisions) {
+      const kept = occurred.get(revision.award.key);
+      if (kept !== undefined && kept !== revision.award.occurredAt) return false;
+      occurred.set(revision.award.key, revision.award.occurredAt);
+    }
+    return true;
+  },
+  { expected: "revisions of one key keeping its occurrence time" },
+));
 export type PointsJournal = typeof PointsJournal.Type;
