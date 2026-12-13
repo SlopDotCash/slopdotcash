@@ -229,6 +229,9 @@ test(
       parseTodoSqlStrict(undefined, [{ client: "a", seq: 1, op: "{}", ok: 1 }]),
     ).toThrow(CorruptStateError);
     expect(() => parseLegacyTodoStrict({ version: -1, todos: [], log: [] })).toThrow(CorruptStateError);
+    expect(() =>
+      parseTodoSqlStrict({ version: 1, todos: "[]" }, [{ client: "a", seq: 1, op: "{}", ok: 2 }]),
+    ).toThrow(CorruptStateError);
     expect(isJsonContentType("Application/JSON; charset=utf-8")).toBe(true);
     expect(isJsonContentType("application/jsonl")).toBe(false);
   }),
