@@ -150,7 +150,11 @@ function formatOverflow(findings: readonly QaOverflowFinding[]): string {
 function errorText(value: unknown): string {
   if (value instanceof Error) return value.message;
   if (typeof value === "string") return value;
-  return JSON.stringify(value) ?? "unknown error";
+  try {
+    return JSON.stringify(value) ?? "unknown error";
+  } catch {
+    return "unknown error";
+  }
 }
 
 export async function runQaStoryFlow<TContext extends { readonly page: QaBrowserPage }>(
