@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"
 import { parseRunReceipt } from "@repo/contributor/client"
 import { sha256Hex } from "@repo/platform/crypto"
 import { allocatedBeforeSnapshot } from "../../../gen/points__journal.effect.vibe"
@@ -570,6 +570,7 @@ function sourceProblem(snapshot: LeaderboardSnapshot, raw: unknown): Problem {
     ?? positiveInteger(source.rateLimit.limit, `${path}.rateLimit.limit`) ?? nonNegativeInteger(source.rateLimit.remaining, `${path}.rateLimit.remaining`)
     ?? (source.rateLimit.remaining > source.rateLimit.limit ? `${path}.rateLimit.remaining cannot exceed its limit` : undefined)
     ?? iso(source.rateLimit.resetAt, `${path}.rateLimit.resetAt`)
+    ?? (source.collectionMode === undefined || ["strict", "full", "delta"].includes(source.collectionMode) ? undefined : `${path}.collectionMode must be strict, full or delta`)
   if (requests !== undefined) return requests
   const counts = source.counts
   const unavailable = new Set<string>()

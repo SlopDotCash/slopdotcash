@@ -10,6 +10,7 @@ import { enterDirectory } from "./workingDirectory.ts"
 export interface Feed {
   readonly asked: string[]
   readonly failing: Map<string, number>
+  readonly passing: Map<string, number>
   readonly journals: boolean
   readonly journal: ((url: URL) => WebResponse | undefined) | undefined
   inFlight: number
@@ -43,7 +44,7 @@ const pendingReceiptTerms = {
 }
 
 export function feedOf(journals = false, journal?: Feed["journal"]): Feed {
-  return { asked: [], failing: new Map(), journals, journal, inFlight: 0, peak: 0 }
+  return { asked: [], failing: new Map(), passing: new Map(), journals, journal, inFlight: 0, peak: 0 }
 }
 
 export function recordedConsole(errors: string[]): Console.Console {
@@ -82,7 +83,9 @@ export function emptyHistory(feed: Feed): Handler {
     feed.peak = Math.max(feed.peak, feed.inFlight)
     for (let turn = 0; turn < 8; turn += 1) await Promise.resolve()
     feed.inFlight -= 1
-    const failures = feed.failing.get(key) ?? 0
+    const passes = feed.passing.get(key)
+    if (passes !== undefined && passes > 0) feed.passing.set(key, passes - 1)
+    const failures = passes === 0 ? 1 : feed.failing.get(key) ?? 0
     if (failures > 0) {
       feed.failing.set(key, failures - 1)
       return new WebResponse("missing", { status: 404 })

@@ -210,10 +210,14 @@ export effect function ensureEstimatedBudget(estimate: number, reservedCost = 0)
   if (estimate + reservedCost > available) try client.ensureBudget(estimate + reservedCost)
 }
 
+export function startsShort(rateLimit: RateLimitSnapshot) {
+  return rateLimit.remaining < Math.min(minimumStartingRateLimit, rateLimit.limit - rateLimitReserve)
+}
+
 export effect function ensureStartingBudget() {
   const rateLimit = try (try Graphql).rateLimit()
   const requiredRemaining = Math.min(minimumStartingRateLimit, rateLimit.limit - rateLimitReserve)
-  if (rateLimit.remaining < requiredRemaining) throw new BudgetExceeded({ message: `GitHub GraphQL has only ${rateLimit.remaining} points remaining; at least ${requiredRemaining} are required to start a complete snapshot` })
+  if (startsShort(rateLimit)) throw new BudgetExceeded({ message: `GitHub GraphQL has only ${rateLimit.remaining} points remaining; at least ${requiredRemaining} are required to start a complete snapshot` })
 }
 
 export effect function availableBudget() {
