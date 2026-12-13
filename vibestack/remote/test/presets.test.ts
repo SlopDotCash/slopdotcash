@@ -446,3 +446,12 @@ describe("polyglot toolchainFingerprint and gen-fast v3", () => {
     expect(tryFastCheck(root)).toBeUndefined();
   });
 });
+
+describe("mergePresetLayers sizing (run271)", () => {
+  it("a non-finite or non-positive size does not poison the merged size", () => {
+    expect(mergePresetLayers([{ memoryGb: Number.NaN }, { memoryGb: 4 }]).memoryGb).toBe(4);
+    expect(mergePresetLayers([{ memoryGb: Number.POSITIVE_INFINITY }, { memoryGb: 6 }]).memoryGb).toBe(6);
+    expect(mergePresetLayers([{ cpus: -2 }]).cpus).toBeUndefined();
+    expect(mergePresetLayers([{ memoryGb: 0 }, { memoryGb: 8 }]).memoryGb).toBe(8);
+  });
+});
