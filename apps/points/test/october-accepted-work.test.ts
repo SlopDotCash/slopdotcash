@@ -105,3 +105,11 @@ test("Slop October refuses all seven paying winners omitted from the live merged
   assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners,
     { ...authenticated, sources: [{ ...authenticated.sources[0], acceptedSha: "c".repeat(40) }, ...authenticated.sources.slice(1)] }), augmented);
 });
+
+test("October census archive sources cannot reuse a live merge number (spec/points/rewardWeights.md, \"A month's net weight is its accepted-work credit less its applied debits\")", () => {
+  const official = [{ id: "PR_live", number: 7, headSha: "a".repeat(40), mergedAt: "2026-10-15T00:00:00.000Z", acceptedSha: "b".repeat(40) }];
+  const source = (number: number) => ({ id: "PR_archived", number, headSha: "c".repeat(40), mergedAt: "2026-10-16T00:00:00.000Z", acceptedSha: "d".repeat(40), winners: [] });
+  const archive = (number: number) => ({ evidenceSha256: "e".repeat(64), sources: [source(number)] });
+  assert.throws(() => slopOctoberCensusText("acme/widget", "R_1", from, "2026-11-01T00:00:00.000Z", official, [], archive(7)), /overlaps/);
+  assert.match(slopOctoberCensusText("acme/widget", "R_1", from, "2026-11-01T00:00:00.000Z", official, [], archive(8)), /PR_live/);
+});
