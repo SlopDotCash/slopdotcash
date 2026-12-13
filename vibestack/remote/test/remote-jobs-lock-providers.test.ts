@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
 import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
-import { withLock, withLockBy } from "../lock.ts";
+import { appendJsonlRotated, withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
@@ -390,5 +390,19 @@ esac`);
     expect(normalizeOrigin("git@github.com:lalalune/vibestack.git")).toEqual({ key: "github.com/lalalune/vibestack", https: "https://github.com/lalalune/vibestack" });
     expect(normalizeOrigin("https://x-access-token:abc@github.com/a/b.git")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
+  });
+});
+
+describe("appendJsonlRotated", () => {
+  it("rotating with keepLines 0 empties the log instead of keeping every line", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-jsonl-"));
+    dirs.push(dir);
+    const file = path.join(dir, "events.jsonl");
+    fs.writeFileSync(file, "{\"run\":1}\n{\"run\":2}\n{\"run\":3}\n");
+    await appendJsonlRotated(file, { run: 4 }, path.join(dir, "lock"), 10, 0);
+    expect(fs.readFileSync(file, "utf8")).toBe("");
+    fs.writeFileSync(file, "{\"run\":1}\n{\"run\":2}\n");
+    await appendJsonlRotated(file, { run: 3 }, path.join(dir, "lock"), 10, -1);
+    expect(fs.readFileSync(file, "utf8")).toBe("");
   });
 });
