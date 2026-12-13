@@ -13,6 +13,7 @@ import { type Journal, type RevisionBody } from "../src/kernels/records/canonica
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { ClosedMonthLive, currentPointsBatch, currentStrictPointsBatch } from "../src/rewardWeights/live.vibe"
 import { WindowLedgerLive } from "../src/rewardWeights/window.vibe"
+import { closeoutLedger } from "../src/rewardWeights/closeout.vibe"
 import { collectionModeOf, importJournal } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
@@ -58,6 +59,14 @@ effect function window(complete: boolean) {
   const clock = settableClock(Date.parse(observed))
   provide Layer.provide(WindowLedgerLive, try services()), clock.layer {
     return try (try WindowLedger).weights({ repositories: [{ projectId, fullName: repository }], from: starts, until, complete })
+  }
+}
+
+effect function closeout() {
+  const clock = settableClock(Date.parse(observed))
+  provide try services(), clock.layer {
+    const found = try closeoutLedger({ projectId, period: "2026-11", before: until, snapshotSha256: "c".repeat(64), repositories: [repository] })
+    return found === undefined ? undefined : { pointsBatch: found.pointsBatch, weights: found.weights }
   }
 }
 
@@ -111,6 +120,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const delta = try imported({ ...journal, generatedAt: "2026-12-01T01:00:00.000Z", revisions: [ada, corrected, grace] }, "delta")
     assert.deepStrictEqual(try batches(), { newest: delta.digest, strict: strict.digest })
     assert.deepStrictEqual((try ledger())?.weights, [{ githubId: "1101", login: "ada", points: 30 }])
+    assert.deepStrictEqual(try closeout(), { pointsBatch: strict.digest, weights: [{ githubId: "1101", login: "ada", points: 30 }] })
     const completeWindow = try window(true)
     assert.deepStrictEqual(completeWindow.kind === "weights" ? completeWindow.weights : completeWindow, [{ githubId: "1101", login: "ada", points: 30 }])
     const openWindow = try window(false)

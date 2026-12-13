@@ -1,4 +1,4 @@
-// spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal"
 import { D1, type NonEmpty, type Statement, first, maxParameters, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
@@ -15,6 +15,7 @@ export interface ImportOptions {
   readonly holds?: ReadonlyArray<AssemblyHold>
   readonly log?: (line: string) => void!!
   readonly mode?: CollectionMode
+  readonly full?: boolean
 }
 
 export interface Imported {
@@ -24,7 +25,9 @@ export interface Imported {
   readonly recordedAfterError: boolean
 }
 
-schema RecordedBatch { revision_count: number; staged: number }
+schema RecordedBatch { revision_count: number; staged: number; collection_mode: string }
+schema StoredBatch { digest: string; revision_count: number }
+schema StoredPrefix { revisions: number; first: number; second: number }
 schema PublishedDigest { digest: string }
 schema RecognitionHolds { matches: number }
 
@@ -99,42 +102,101 @@ function activateBatch(digest: string, journal: Journal, mode: Statement, condit
   return sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count, collection_mode) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} AND (${condition}) THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length}, ${mode} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`
 }
 
+function activateExtension(digest: string, journal: Journal, mode: Statement, base: ExtendedBatch) {
+  const [first, second] = prefixFingerprint(journal.revisions.slice(0, base.revisions).map((row) => row.id))
+  const proven = sql`(SELECT revisions, first, second FROM (${storedPrefix})) = (${base.revisions}, ${first}, ${second})`
+  return sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count, collection_mode, extends_digest) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} AND (${proven}) THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length}, ${mode}, ${base.digest} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`
+}
+
+export interface ExtendedBatch { readonly digest: string; readonly revisions: number }
+
+const fingerprintModulus = 2_147_483_647
+const hexDigits = "0123456789abcdef"
+
+function idChunk(id: string, start: number) {
+  let value = 0
+  for (let offset = 0; offset < 8; offset++) value = value * 16 + hexDigits.indexOf(id.charAt(start + offset))
+  return value
+}
+
+function prefixFingerprint(ids: ReadonlyArray<string>): readonly [number, number] {
+  let first = 0
+  let second = 0
+  for (const [index, id] of ids.entries()) {
+    first = (first + ((index + 1) * (idChunk(id, 0) % fingerprintModulus)) % fingerprintModulus) % fingerprintModulus
+    second = (second + ((index + 1) * (idChunk(id, 8) % fingerprintModulus)) % fingerprintModulus) % fingerprintModulus
+  }
+  return [first, second]
+}
+
+function sqlChunk(start: number) {
+  const digits = Array.from({ length: 8 }, (_, offset) => `(instr('${hexDigits}', substr(id, ${start + offset + 1}, 1)) - 1) * ${16 ** (7 - offset)}`)
+  return `(${digits.join(" + ")})`
+}
+
+function fingerprintColumn(start: number) {
+  return `COALESCE(SUM((position * (${sqlChunk(start)} % ${fingerprintModulus})) % ${fingerprintModulus}) % ${fingerprintModulus}, 0)`
+}
+
+const storedPrefix = { text: `SELECT COUNT(*) AS revisions, ${fingerprintColumn(0)} AS first, ${fingerprintColumn(8)} AS second FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY rowid) AS position FROM points_revisions)`, params: [] } satisfies Statement
+
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
   return importPlan(digest, journal, holds, "strict").statements
 }
 
 interface ImportStep { readonly name: string; readonly end: number }
 
-function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode) {
-  const revisions = stagedRows(digest, journal.revisions.map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
+function stagingStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, from: number) {
+  const revisions = stagedRows(digest, journal.revisions.slice(from).map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`, from)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
-  const held = heldStatements(digest, holds)
+  return { revisions, coverage, held: heldStatements(digest, holds) }
+}
+
+function planOf(digest: string, staging: ReturnType<typeof stagingStatements>, activation: Statement) {
+  const { revisions, coverage, held } = staging
   const statements = [
     ...revisions,
     ...coverage,
     ...held,
-    activateBatch(digest, journal, sql`${mode}`),
+    activation,
     sql`DELETE FROM points_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_coverage_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
   ]
+  const activating = revisions.length + coverage.length + held.length
   const steps: ReadonlyArray<ImportStep> = [
     { name: "staging revisions", end: revisions.length },
     { name: "staging coverage", end: revisions.length + coverage.length },
-    { name: "recording held pull requests", end: revisions.length + coverage.length + held.length },
-    { name: "activating the batch", end: revisions.length + coverage.length + held.length + 1 },
+    { name: "recording held pull requests", end: activating },
+    { name: "activating the batch", end: activating + 1 },
     { name: "clearing staging", end: statements.length },
   ]
-  return { statements, steps }
+  return { statements, steps, activating }
+}
+
+function importPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode) {
+  return planOf(digest, stagingStatements(digest, journal, holds, 0), activateBatch(digest, journal, sql`${mode}`))
+}
+
+function extensionPlan(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, mode: CollectionMode, base: ExtendedBatch) {
+  return planOf(digest, stagingStatements(digest, journal, holds, base.revisions), activateExtension(digest, journal, sql`${mode}`, base))
+}
+
+export function extendingStatements(digest: string, journal: Journal, base: ExtendedBatch, holds: ReadonlyArray<AssemblyHold> = []) {
+  return extensionPlan(digest, journal, holds, "strict", base).statements
 }
 
 const reasonLimit = 300
 
-function failureReason(steps: ReadonlyArray<ImportStep>, total: number, index: number, error: unknown) {
-  const step = steps.find((candidate) => index < candidate.end)?.name ?? "unknown step"
+function described(error: unknown) {
   const tag = typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "Error"
   const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : String(error)
   const text = message.replace(/\s+/gu, " ").trim()
-  return `${step}, statement ${index + 1} of ${total}: ${tag}: ${text.length > reasonLimit ? `${text.slice(0, reasonLimit)}...` : text}`
+  return `${tag}: ${text.length > reasonLimit ? `${text.slice(0, reasonLimit)}...` : text}`
+}
+
+function failureReason(steps: ReadonlyArray<ImportStep>, total: number, index: number, error: unknown) {
+  const step = steps.find((candidate) => index < candidate.end)?.name ?? "unknown step"
+  return `${step}, statement ${index + 1} of ${total}: ${described(error)}`
 }
 
 effect function applied(statements: ReadonlyArray<Statement>) {
@@ -142,34 +204,78 @@ effect function applied(statements: ReadonlyArray<Statement>) {
   for (const statement of statements) try database.run(statement)
 }
 
+interface Failure { readonly index: number; readonly reason: string }
+
 effect function firstFailure(statements: ReadonlyArray<Statement>, steps: ReadonlyArray<ImportStep>) {
   const database = try D1
   for (const [index, statement] of statements.entries()) {
-    const failed: string | undefined = Effect.as(database.run(statement), undefined) catch (error) => failureReason(steps, statements.length, index, error)
+    const failed: Failure | undefined = Effect.as(database.run(statement), undefined) catch (error) => ({ index, reason: failureReason(steps, statements.length, index, error) })
     if (failed !== undefined) return failed
   }
   return undefined
 }
 
-effect function recorded(digest: string, revisions: number) {
-  const found = rows(RecordedBatch, sql`SELECT revision_count, (SELECT COUNT(*) FROM points_staging WHERE batch_id=${digest}) AS staged FROM points_batches WHERE digest=${digest}`) catch () => []
-  const [batch] = found
-  return found.length === 1 && batch?.revision_count === revisions && batch.staged === 0
+effect function recorded(digest: string) {
+  const found = rows(RecordedBatch, sql`SELECT revision_count, (SELECT COUNT(*) FROM points_staging WHERE batch_id=${digest}) AS staged, collection_mode FROM points_batches WHERE digest=${digest}`) catch () => undefined
+  return found === undefined || found.length > 1 ? undefined : found[0] ?? null
+}
+
+effect function extendable(journal: Journal) {
+  const latest = try first(StoredBatch, latestBatch)
+  return latest === undefined || latest.revision_count > journal.revisions.length ? undefined : { digest: latest.digest, revisions: latest.revision_count } satisfies ExtendedBatch
+}
+
+effect function stillExtends(journal: Journal, base: ExtendedBatch) {
+  const latest = try extendable(journal)
+  if (latest?.digest !== base.digest || latest.revisions !== base.revisions) return false
+  const stored = try first(StoredPrefix, storedPrefix)
+  const [expectedFirst, expectedSecond] = prefixFingerprint(journal.revisions.slice(0, base.revisions).map((row) => row.id))
+  return stored?.revisions === base.revisions && stored.first === expectedFirst && stored.second === expectedSecond
 }
 
 export effect function importJournal(journal: Journal, options: ImportOptions) {
   const digest = try batchDigest(journal)
-  const { statements, steps } = importPlan(digest, journal, options.holds ?? [], options.mode ?? "strict")
+  const holds = options.holds ?? []
+  const mode = options.mode ?? "strict"
+  const whole = importPlan(digest, journal, holds, mode)
   const revisions = journal.revisions.length
+  let extending = options.full !== true
   let reason = "no attempt ran"
   for (let attempt = 1; attempt <= importAttempts; attempt++) {
     const started = try Clock.currentTimeMillis
-    const failed = try firstFailure(statements, steps)
-    if (failed === undefined) return { digest, revisions, attempt, recordedAfterError: false } satisfies Imported
-    reason = failed
-    if (try recorded(digest, revisions)) return { digest, revisions, attempt, recordedAfterError: true } satisfies Imported
+    let base: ExtendedBatch | undefined = undefined
+    let failed: Failure | undefined = undefined
+    if (extending) {
+      const found: ExtendedBatch | undefined | Failure = extendable(journal) catch (error) => ({ index: 0, reason: `reading the stored batch: ${described(error)}` })
+      if (found !== undefined && "reason" in found) failed = found
+      else if (found === undefined) extending = false
+      else base = found
+    }
+    if (failed === undefined && base !== undefined) {
+      const extended = base
+      const extension = extensionPlan(digest, journal, holds, mode, extended)
+      failed = try firstFailure(extension.statements, extension.steps)
+      if (failed !== undefined && failed.index === extension.activating) {
+        const prefixHolds: boolean | undefined = stillExtends(journal, extended) catch () => undefined
+        if (prefixHolds === false) {
+          extending = false
+          if (options.log !== undefined) try options.log(`[points] import cannot extend batch ${extended.digest}: its revisions are not a prefix of this journal; staging every revision`)
+          base = undefined
+          failed = undefined
+        }
+      }
+    }
+    if (failed === undefined && !extending) failed = try firstFailure(whole.statements, whole.steps)
+    const stored = try recorded(digest)
+    if (stored !== undefined && stored !== null && stored.revision_count === revisions && stored.staged === 0) {
+      if (stored.collection_mode !== mode) throw new ImportFailed({ attempts: attempt, message: `Points batch ${digest} is already recorded as ${stored.collection_mode}` })
+      if (failed === undefined && base !== undefined && base.digest !== digest && options.log !== undefined) try options.log(`[points] import staged ${revisions - base.revisions} new revisions on top of batch ${base.digest}`)
+      return { digest, revisions, attempt, recordedAfterError: failed !== undefined } satisfies Imported
+    }
+    const why = failed?.reason ?? `reading back the batch: ${stored === null ? "it is not recorded" : "the read failed"}`
+    reason = why
     const seconds = Math.round(((try Clock.currentTimeMillis) - started) / 1000)
-    if (options.log !== undefined) try options.log(`[points] import attempt ${attempt} of ${importAttempts} failed after ${seconds}s at ${failed}`)
+    if (options.log !== undefined) try options.log(`[points] import attempt ${attempt} of ${importAttempts} failed after ${seconds}s at ${why}`)
     if (attempt < importAttempts) try options.wait(attempt * retryStepMs)
   }
   throw new ImportFailed({ attempts: importAttempts, message: `Points import failed after ${importAttempts} attempts. Last failure: ${reason}` })
