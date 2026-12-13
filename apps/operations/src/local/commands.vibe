@@ -75,13 +75,13 @@ export function parsedStages(args: ReadonlyArray<string>, cwd: string) {
   const groups: string[][] = [[]]
   let separatorSeen = false
   let commandSeen = false
-  for (const arg of rest) {
-    if (arg === stageFlag && commandSeen) {
+  for (let index = 0; index < rest.length; index++) { const arg = rest[index] ?? ""; const next = rest[index + 1];
+    if (arg === stageFlag && commandSeen && next !== "--account") {
       groups[groups.length - 1]?.push(arg)
       continue
     }
     if (arg === stageFlag) {
-      if (separatorSeen) return undefined
+      if (separatorSeen && !commandSeen) return undefined
       const current = groups[groups.length - 1] ?? []
       const complete = groups.length === 1 ? fixtures(current, "--program") !== undefined : stageOf(current, cwd) !== undefined
       if (!complete) return undefined
