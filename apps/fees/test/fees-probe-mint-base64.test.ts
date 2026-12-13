@@ -6,7 +6,7 @@ const tokenProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const mint82 = Buffer.from(new Uint8Array(82)).toString("base64");
 
 function rpcFetch(accountData: unknown) {
-  return vi.fn(async (_url: unknown, init?: { body?: string }) => {
+  return vi.fn((_url: unknown, init?: { body?: string }) => {
     const { method } = JSON.parse(init?.body ?? "{}") as { method: string };
     const result =
       method === "getGenesisHash"
@@ -18,7 +18,7 @@ function rpcFetch(accountData: unknown) {
             : method === "getAccountInfo"
               ? { value: { owner: tokenProgram, executable: false, data: accountData } }
               : 0;
-    return Response.json({ jsonrpc: "2.0", id: 1, result });
+    return Promise.resolve(Response.json({ jsonrpc: "2.0", id: 1, result }));
   });
 }
 
