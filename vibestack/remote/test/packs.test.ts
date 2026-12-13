@@ -473,6 +473,19 @@ describe("packs", () => {
     expect(a.lines.join("")).not.toContain("failed");
   }, 120_000);
 
+  it("drops a pack dated far in the future instead of listing and importing it forever", async () => {
+    const a = box(idFor(11));
+    const future = { sha256: "ff".padEnd(64, "0"), bytes: 100, entries: 1, at: new Date(Date.now() + 365 * DAY_MS).toISOString() };
+    const skewed = { sha256: "ee".padEnd(64, "0"), bytes: 100, entries: 1, at: new Date(Date.now() + 60_000).toISOString() };
+    cache.objects.set(slotObject(a.repo, 11), Buffer.from(JSON.stringify({ v: 1, packs: [future, skewed] })));
+    const before = cache.log.length;
+    await a.exchange(computed(a.pool, ".spec-cache", 1));
+    expect(listed(a.repo, 11)).toContain(a.ledger.published[0]!.sha256);
+    expect(listed(a.repo, 11)).not.toContain(future.sha256);
+    expect(packRequests(before, "GET", [future])).toEqual([]);
+    expect(a.lines.join("")).not.toContain("failed");
+  });
+
   it("republishes the results still in use when their pack ages out, so they stay shared past 30 days", async () => {
     const a = box(idFor(2));
     const items = computed(a.pool, ".spec-cache", 3);
