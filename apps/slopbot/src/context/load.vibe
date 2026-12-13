@@ -591,12 +591,16 @@ export effect function matchingOpenItem(context: ReviewContext, number: number, 
 }
 
 export effect function relatedOpenItem(target: ReviewTarget, context: ReviewContext) {
-  const priors = try rows(PriorReview, sql`SELECT item_number, item_kind, item_node_id FROM slopbot_reviews WHERE repository_id = ${target.repositoryId} AND author_id = ${context.issue.user.id} AND content_digest = ${context.contentDigest} AND item_node_id != ${context.issue.node_id} GROUP BY item_node_id ORDER BY MIN(created_at), item_number LIMIT 25`)
-  for (const prior of priors) {
-    const related = try matchingOpenItem(context, prior.item_number, prior.item_kind)
-    if (related !== undefined && related.nodeId === prior.item_node_id) return related
+  let offset = 0
+  while (true) {
+    const priors = try rows(PriorReview, sql`SELECT item_number, item_kind, item_node_id FROM slopbot_reviews WHERE repository_id = ${target.repositoryId} AND author_id = ${context.issue.user.id} AND content_digest = ${context.contentDigest} AND item_node_id != ${context.issue.node_id} GROUP BY item_node_id ORDER BY MIN(created_at), item_number LIMIT 25 OFFSET ${offset}`)
+    for (const prior of priors) {
+      const related = try matchingOpenItem(context, prior.item_number, prior.item_kind)
+      if (related !== undefined && related.nodeId === prior.item_node_id) return related
+    }
+    if (priors.length < 25) return undefined
+    offset += priors.length
   }
-  return undefined
 }
 
 export effect function sameReviewEvidence(target: ReviewTarget, fresh: ReviewContext | undefined, original: ReviewContext, related: RelatedOpenItem | undefined, allowPrivate: boolean = false) {
