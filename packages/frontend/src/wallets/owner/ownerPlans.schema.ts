@@ -61,7 +61,7 @@ export const SolanaCommitmentPlan = Schema.Struct({
 
 export const EvmReleasePlan = Schema.Struct({ kind: Schema.Literal("evmRelease"), planId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)), call: Schema.optional(EvmCallPlan) });
 
-export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting"), from: address, cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,38})$/u)), enabled: Schema.Boolean });
+export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting"), from: address, cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,38})$/u)).check(Schema.makeFilter((value: string) => BigInt(value) <= 340282366920938463463374607431768211455n, { expected: "an EVM monthly cap inside uint128" })), enabled: Schema.Boolean });
 
 export const SolanaSettingPlan = Schema.Struct({
   kind: Schema.Literal("solanaSetting"),
