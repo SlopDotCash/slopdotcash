@@ -68,6 +68,8 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://user:pass@example.org", false],
   ["https://example.org/#about", false],
   ["https://localhost", false],
+  ["https://example.org:0/docs", false],
+  ["example.org:000", false],
   ["https://127.0.0.1/admin", false],
   ["127.1", false],
   ["https://10.0.0.5", false],
