@@ -13,7 +13,7 @@ export const ProgramAmount = Schema.Struct({
   decimals: Schema.Number,
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
-  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
+  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.Literals(["native", "stablecoin", "token"])), symbol: Schema.String })),
 });
 
 export const ProgramScope = Schema.Struct({
