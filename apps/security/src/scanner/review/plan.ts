@@ -29,7 +29,7 @@ export function fittedAliasCount(base: number, aliasPrefix: number[], limit: num
     //@ invariant 0 <= fitted && fitted < aliasPrefix.length
     //@ invariant forall(n, 1 <= n && n <= fitted ==> base + aliasPrefix[n] + n - 1 <= limit)
     //@ decreases aliasPrefix.length - fitted
-    if (base + aliasPrefix[fitted + 1] + fitted > limit) {
+    if (!(base + aliasPrefix[fitted + 1] + fitted <= limit)) {
       return fitted;
     }
     fitted = fitted + 1;
@@ -62,7 +62,7 @@ export function spanStarts(prefix: number[], standalone: boolean[], overhead: nu
     //@ invariant forall(k, start <= k && k < i ==> starts[k] === start)
     //@ invariant i > 0 && standalone[i - 1] ==> start === i
     //@ decreases standalone.length - i
-    if (standalone[i] || (start < i && (overhead + prefix[i + 1] - prefix[start] > limit || i - start >= maximumItems))) {
+    if (standalone[i] || (start < i && (!(overhead + prefix[i + 1] - prefix[start] <= limit) || !(i - start < maximumItems)))) {
       start = i;
     }
     starts.push(start);
