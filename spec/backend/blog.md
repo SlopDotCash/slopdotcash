@@ -164,7 +164,7 @@ pure def blockVerdict(block: BlockFacts): FieldsVerdict =
         and b.items.every(i => filled(i, maxItemLength)), "A list needs 1 to 60 items of 1 to 1000 characters.")
     | QuoteBlock(b) => checked(filled(b.text, maxTextLength) and within(b.cite, maxCiteLength),
         "A quote needs its text, and a source of at most 200 characters.")
-    | CodeBlock(b) => checked(b.text.units >= 1 and within(b.text, maxTextLength) and b.languageShaped,
+    | CodeBlock(b) => checked(filled(b.text, maxTextLength) and b.languageShaped,
         "A code block needs its code and a short language name.")
     | ImageBlock(b) => checked(b.mediaShaped and filled(b.alt, maxAltLength) and within(b.caption, maxCaptionLength),
         "An image needs an uploaded image and its alt text.")
