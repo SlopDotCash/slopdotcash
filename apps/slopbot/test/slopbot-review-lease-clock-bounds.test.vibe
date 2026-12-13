@@ -1,0 +1,218 @@
+// spec/slopbot/reviewLease.md, "Story: Claim a review and allow only its current owner to finish"; spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"; spec/slopbot/reviewLease.md, "A late worker cannot publish a failed, skipped or complete review"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { assertCallClaim, assertReviewClaim, claimReview, finishReview, leaseView } from "../src/lease/store.vibe"
+import type { ReviewRow } from "../src/lease/writes.vibe"
+
+schema StoredReviewRow {
+  readonly status: string
+  readonly claim_token: string | null
+  readonly created_at: string
+  readonly completed_at: string | null
+  readonly lease_expires_at: string | null
+}
+
+service ReviewLeaseClockWorld {
+  setTime(iso: string): void!!
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-review-lease-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:00.850Z"))
+
+  return Layer.mergeAll(
+    Layer.succeed(ReviewLeaseClockWorld, {
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+  )
+})
+
+function reviewRow(reviewKey: string, repositoryId: number, authorId: number, itemNumber = 1): ReviewRow {
+  return {
+    reviewKey,
+    installationId: 1,
+    repositoryId,
+    itemKind: "pull_request",
+    itemNumber,
+    itemNodeId: `PR_${reviewKey}`,
+    authorId,
+    revision: `rev-${reviewKey}`,
+    contentDigest: "c",
+    policyDigest: "p",
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function tagOf<A, E, R>(step: A!E!R) {
+  const ok = Effect.as(step, "ok") catch effect (error) => {
+    return typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "Error"
+  }
+  return ok
+}
+
+layer(Started)("slopbot review lease sub-second expiry, author-slot windows, and clock bounds", (it) => {
+  it.effect("preserves the full 1200-second millisecond default lease and refuses late sub-second finalization or takeover blocking", () => effect {
+    const world = try ReviewLeaseClockWorld
+    const db = try D1
+    const repositoryId = 920_101
+
+    try world.setTime("2026-12-01T12:00:00.850Z")
+    const first = try claimReview(reviewRow("lease-subsec-default", repositoryId, 801), {
+      token: "tok-default-a",
+      route: "AdvisoryReview",
+    })
+    try same(first.kind, "claimed")
+    if (first.kind !== "claimed") return
+
+    try world.setTime("2026-12-01T12:20:00.400Z")
+    try same(try tagOf(assertReviewClaim(first.claim)), "ok")
+    try same(try tagOf(assertCallClaim(first.claim)), "ok")
+    try same(try tagOf(claimReview(reviewRow("lease-subsec-default", repositoryId, 801), {
+      token: "tok-default-b",
+      route: "AdvisoryReview",
+    })), "ReviewBusy")
+
+    try finishReview(first.claim, "completed", { action: "comment" })
+    const [defaultRow] = try rows(
+      StoredReviewRow,
+      sql`SELECT status, claim_token, created_at, completed_at, lease_expires_at FROM slopbot_reviews WHERE review_key = 'lease-subsec-default'`,
+    )
+    try same(defaultRow?.status, "completed")
+    try same(defaultRow?.completed_at, "2026-12-01T12:20:00.400Z")
+
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+      VALUES ('lease-subsec-expired', 1, ${repositoryId}, 'pull_request', 2, 'PR_lease-subsec-expired', 802, 'rev-lease-subsec-expired', 'c', 'p', 'running', '2026-12-01T12:00:00.200Z', 'tok-exp-a', '2026-12-01T12:20:00.200Z')`)
+    const expiredClaim = { reviewKey: "lease-subsec-expired", token: "tok-exp-a", start: "First" as const }
+
+    try world.setTime("2026-12-01T12:20:00.500Z")
+    try same(try tagOf(assertReviewClaim(expiredClaim)), "ReviewLeaseLost")
+    try same(try tagOf(assertCallClaim(expiredClaim)), "ReviewLeaseLost")
+    try same(try tagOf(finishReview(expiredClaim, "completed", { action: "comment" })), "ReviewLeaseLost")
+
+    const takeover = try claimReview(reviewRow("lease-subsec-expired", repositoryId, 802, 2), {
+      token: "tok-exp-b",
+      route: "AdvisoryReview",
+    })
+    try same(takeover, {
+      kind: "claimed",
+      claim: { reviewKey: "lease-subsec-expired", token: "tok-exp-b", start: "Retry" },
+    })
+  })
+
+  it.effect("releases expired sub-second running leases and 86400-second author-slot holds without rounding past the boundary", () => effect {
+    const world = try ReviewLeaseClockWorld
+    const db = try D1
+    const repositoryId = 920_202
+    const authorId = 803
+
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, completed_at, claim_token, lease_expires_at)
+      VALUES
+        ('slot-running-subsec', 1, ${repositoryId}, 'pull_request', 1, 'PR_slot_1', ${authorId}, 'r1', 'c', 'p', 'running', '2026-12-01T12:00:00.200Z', NULL, 'slot-tok-1', '2026-12-01T12:20:00.200Z'),
+        ('slot-completed-subsec', 1, ${repositoryId}, 'pull_request', 2, 'PR_slot_2', ${authorId}, 'r2', 'c', 'p', 'completed', '2026-11-30T12:15:00.000Z', '2026-11-30T12:20:00.200Z', NULL, NULL),
+        ('slot-closed-subsec', 1, ${repositoryId}, 'pull_request', 3, 'PR_slot_3', ${authorId}, 'r3', 'c', 'p', 'failed', '2026-11-30T12:15:00.000Z', '2026-11-30T12:19:00.000Z', NULL, NULL)`)
+    try db.run(sql`INSERT INTO slopbot_close_attempts (attempt_id, review_key, repository_id, project_id, item_node_id, author_id, revision, recovery_json, penalty_eligible, state, created_at, closed_at)
+      VALUES ('att-slot-3', 'slot-closed-subsec', ${repositoryId}, 'lease-bounds-proj', 'PR_slot_3', ${authorId}, 'r3', '{}', 0, 'confirmed', '2026-11-30T12:18:00.000Z', '2026-11-30T12:20:00.800Z')`)
+
+    try world.setTime("2026-12-01T12:20:00.100Z")
+    const whileAllThreeHold = try claimReview(reviewRow("slot-candidate-4", repositoryId, authorId, 4), {
+      token: "slot-tok-4a",
+      route: "AdvisoryReview",
+    })
+    try same(whileAllThreeHold, { kind: "limited" })
+
+    try world.setTime("2026-12-01T12:20:00.500Z")
+    const fourthAfterTwoExpire = try claimReview(reviewRow("slot-candidate-4", repositoryId, authorId, 4), {
+      token: "slot-tok-4b",
+      route: "AdvisoryReview",
+    })
+    try same(fourthAfterTwoExpire.kind, "claimed")
+
+    const fifth = try claimReview(reviewRow("slot-candidate-5", repositoryId, authorId, 5), {
+      token: "slot-tok-5a",
+      route: "AdvisoryReview",
+    })
+    try same(fifth.kind, "claimed")
+
+    const sixthWhileCloseHolds = try claimReview(reviewRow("slot-candidate-6", repositoryId, authorId, 6), {
+      token: "slot-tok-6a",
+      route: "AdvisoryReview",
+    })
+    try same(sixthWhileCloseHolds, { kind: "limited" })
+
+    try world.setTime("2026-12-01T12:20:00.800Z")
+    const sixthAtCloseBoundary = try claimReview(reviewRow("slot-candidate-6", repositoryId, authorId, 6), {
+      token: "slot-tok-6b",
+      route: "AdvisoryReview",
+    })
+    try same(sixthAtCloseBoundary.kind, "claimed")
+  })
+
+  it.effect("clamps logical lease time and persisted timestamps monotonically across skewed isolates", () => effect {
+    const world = try ReviewLeaseClockWorld
+    const db = try D1
+    const repositoryId = 920_303
+
+    try world.setTime("2026-12-01T15:00:15.400Z")
+    const first = try claimReview(reviewRow("lease-skew-finish", repositoryId, 804, 1), {
+      token: "tok-skew-1",
+      route: "AdvisoryReview",
+    })
+    try same(first.kind, "claimed")
+    if (first.kind !== "claimed") return
+    const beforeSkewNow = (try leaseView("lease-skew-finish")).lease.now
+
+    try world.setTime("2026-12-01T15:00:12.100Z")
+    const duringSkewNow = (try leaseView("lease-skew-finish")).lease.now
+    try same(duringSkewNow >= beforeSkewNow, true)
+    try finishReview(first.claim, "completed", { action: "comment" })
+
+    const [finishedRow] = try rows(
+      StoredReviewRow,
+      sql`SELECT status, claim_token, created_at, completed_at, lease_expires_at FROM slopbot_reviews WHERE review_key = 'lease-skew-finish'`,
+    )
+    try same(finishedRow?.status, "completed")
+    try same(finishedRow?.completed_at, "2026-12-01T15:00:15.400Z")
+
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+      VALUES ('lease-skew-expired-cost', 1, ${repositoryId}, 'pull_request', 2, 'PR_lease-skew-expired-cost', 805, 'rev-lease-skew-expired-cost', 'c', 'p', 'running', '2026-12-01T15:00:10.000Z', 'tok-cost-a', '2026-12-01T15:00:20.200Z')`)
+    try db.run(sql`INSERT INTO slopbot_costs (review_key, installation_id, call_kind, route_step, provider, requested_model, served_model, outcome, failure, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, price_version, cost_micro_usd, billed_micro_usdc, reconciliation, created_at)
+      VALUES ('lease-skew-expired-cost', 1, 'triage', 1, 'orbio', 'anthropic/claude-sonnet-5.5', NULL, 'ok', NULL, 10, 0, 0, 5, 'v1', 100, 0, 'list-price', '2026-12-01T15:00:20.600Z')`)
+
+    try world.setTime("2026-12-01T15:00:18.900Z")
+    const lateClaim = { reviewKey: "lease-skew-expired-cost", token: "tok-cost-a", start: "First" as const }
+    try same(try tagOf(finishReview(lateClaim, "completed", { action: "comment" })), "ReviewLeaseLost")
+
+    const takeover = try claimReview(reviewRow("lease-skew-expired-cost", repositoryId, 805, 2), {
+      token: "tok-cost-b",
+      route: "AdvisoryReview",
+    })
+    try same(takeover, {
+      kind: "claimed",
+      claim: { reviewKey: "lease-skew-expired-cost", token: "tok-cost-b", start: "Retry" },
+    })
+
+    const [reclaimedRow] = try rows(
+      StoredReviewRow,
+      sql`SELECT status, claim_token, created_at, completed_at, lease_expires_at FROM slopbot_reviews WHERE review_key = 'lease-skew-expired-cost'`,
+    )
+    try same(reclaimedRow?.status, "running")
+    try same(reclaimedRow?.claim_token, "tok-cost-b")
+    try same(reclaimedRow?.lease_expires_at, "2026-12-01T15:20:20.600Z")
+  })
+})

@@ -1,11 +1,11 @@
-// spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"; spec/slopbot/reviewLease.md, "A late worker cannot publish a failed, skipped or complete review"
-import { isoAt } from "@repo/platform/clock"
+// spec/slopbot/reviewLease.md, "An expired claim can be replaced and cannot finalize while waiting for takeover"; spec/slopbot/reviewLease.md, "A late worker cannot publish a failed, skipped or complete review"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
-import { type Aggregate, type Decision, load, update } from "@repo/platform/stored"
-import { type ClaimClose, type ClaimStatus, type PriorStart, type ReviewLease, canFinish, canRecordCall, decodeState, enabled, leaseSeconds, ownsClaim, apply } from "../../gen/slopbot__reviewLease.effect.vibe"
-import { type MergeHistory, NotAState as SlotsNotAState, Rejected as SlotsRejected, type Route } from "../../gen/slopbot__routing.effect.vibe"
+import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
+import { type ClaimClose, type ClaimStatus, type PriorStart, type ReviewLease, apply, canFinish, canRecordCall, decodeState, enabled, leaseSeconds, ownSlot, ownsClaim } from "../../gen/slopbot__reviewLease.effect.vibe"
+import { type AuthorSlots, type CloseMark, type MergeHistory, NotAState as SlotsNotAState, Rejected as SlotsRejected, type Route, type Slot, type SlotStatus, apply as applySlots, day, decodeState as decodeSlots } from "../../gen/slopbot__routing.effect.vibe"
 import { ReviewBusy } from "../jobs/retry.vibe"
-import { type AuthorScope, type Instant, type SlotsLoaded, authorScope, instant, latestClose, secondsUntil, slotsAggregate, slotsVersion } from "../routing/capacity.vibe"
+import { type AuthorScope, type Instant, SlotRow, authorScope, latestClose, slotsRead, slotsVersion } from "../routing/capacity.vibe"
 import { type FinishDetail, type Finished, type ReviewRow, claimWrite, finishWrite } from "./writes.vibe"
 
 export error ReviewLeaseLost { reviewKey: string }
@@ -35,33 +35,106 @@ export schema LeaseRow {
   readonly status: string
   readonly claim_token: string | null
   readonly lease_expires_at: string | null
+  readonly created_at: string
+  readonly completed_at: string | null
   readonly close_state: string | null
   readonly called: number
+  readonly max_cost_at: string | null
 }
 
 const statuses: Readonly<Record<string, ClaimStatus>> = { running: "Running", completed: "Completed", failed: "Failed", skipped: "Skipped" }
 const closes: Readonly<Record<string, ClaimClose>> = { pending: "PendingClose", confirmed: "ConfirmedClose", rejected: "RejectedClose" }
 const finishedStatus: Readonly<Record<Finished, ClaimStatus>> = { completed: "Completed", failed: "Failed", skipped: "Skipped" }
+const slotStatuses: Readonly<Record<string, SlotStatus>> = { running: "SlotRunning", completed: "SlotCompleted", failed: "SlotFailed", skipped: "SlotSkipped" }
+const slotCloses: Readonly<Record<string, CloseMark>> = { pending: "ClosePending", confirmed: "CloseConfirmed", rejected: "CloseRejected" }
 const ownKey = sql`r.review_key`
+const dayMillis = day * 1000
+const leaseMillis = leaseSeconds * 1000
+
+function recordedMillisOf(iso: string | null | undefined) {
+  if (iso == null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+function floorMillisOf(row: typeof LeaseRow.Type | undefined) {
+  if (row === undefined) return 0
+  return Math.max(
+    recordedMillisOf(row.created_at),
+    recordedMillisOf(row.completed_at),
+    recordedMillisOf(row.max_cost_at),
+  )
+}
+
+function leaseExpiresSecondsAt(iso: string | null, millis: number) {
+  if (iso === null) return Number.NaN
+  const expiresMillis = millisOf(iso)
+  if (!Number.isFinite(expiresMillis)) return Number.NaN
+  const base = Math.floor(expiresMillis / 1000)
+  const now = Math.floor(millis / 1000)
+  return Math.max(1, expiresMillis > millis ? Math.max(base, now + 1) : Math.min(base, now))
+}
+
+function slotLeaseUntilSecondsAt(iso: string | null, millis: number, slotsNow: number) {
+  if (iso === null) return Number.NaN
+  const expiresMillis = millisOf(iso)
+  if (!Number.isFinite(expiresMillis)) return Number.NaN
+  const base = Math.floor(expiresMillis / 1000)
+  return Math.max(1, expiresMillis > millis ? Math.max(base, slotsNow + 1) : Math.min(base, slotsNow))
+}
+
+function slotDayHoldSecondsAt(iso: string | null, millis: number, slotsNow: number) {
+  if (iso === null) return Number.NaN
+  const holdMillis = millisOf(iso)
+  if (!Number.isFinite(holdMillis)) return Number.NaN
+  const base = Math.floor(holdMillis / 1000)
+  return holdMillis + dayMillis > millis
+    ? Math.max(1, base, slotsNow - day + 1)
+    : Math.max(1, Math.min(base, slotsNow - day))
+}
+
+function otherKey(index: number) {
+  return index + 1 < ownSlot ? index + 1 : index + 2
+}
+
+function slotOfRowAt(row: typeof SlotRow.Type, key: number, millis: number, slotsNow: number): Slot {
+  const status = slotStatuses[row.status] ?? "SlotSkipped"
+  const close = row.close_state === null ? "NoClose" : slotCloses[row.close_state] ?? "NoClose"
+  return {
+    key,
+    status,
+    leaseUntil: status === "SlotRunning" ? slotLeaseUntilSecondsAt(row.lease_expires_at, millis, slotsNow) : 0,
+    completedAt: status === "SlotCompleted" ? slotDayHoldSecondsAt(row.completed_at, millis, slotsNow) : 0,
+    close,
+    closedAt: close === "CloseConfirmed" ? slotDayHoldSecondsAt(row.closed_at, millis, slotsNow) : 0,
+    limited: false,
+  }
+}
 
 function leaseRead(reviewKey: string): Statement {
   return sql`SELECT r.review_key, r.repository_id, r.item_node_id, r.author_id, r.revision, r.status, r.claim_token, r.lease_expires_at,
-      ${latestClose(ownKey, "state")} AS close_state, EXISTS (SELECT 1 FROM slopbot_costs WHERE review_key = r.review_key) AS called
+      r.created_at, r.completed_at, ${latestClose(ownKey, "state")} AS close_state,
+      EXISTS (SELECT 1 FROM slopbot_costs WHERE review_key = r.review_key) AS called,
+      (SELECT max(created_at) FROM slopbot_costs WHERE review_key = r.review_key) AS max_cost_at
     FROM slopbot_reviews r WHERE r.review_key = ${reviewKey}`
 }
 
 function leaseVersion(reviewKey: string): Statement {
-  return sql`coalesce((SELECT review_key || ':' || status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(close_state, '-') || ':' || called FROM (${leaseRead(reviewKey)})), '')`
+  return sql`coalesce((SELECT review_key || ':' || repository_id || ':' || item_node_id || ':' || author_id || ':' || revision || ':' || status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || created_at || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || called || ':' || coalesce(max_cost_at, '-') FROM (${leaseRead(reviewKey)})), '')`
 }
 
 export interface LeaseLoaded {
   readonly row: typeof LeaseRow.Type | undefined
   readonly at: Instant
+  readonly millis: number
 }
 
 effect function leaseOf(rows: ReadonlyArray<Record<string, unknown>>) {
   const [row] = try decoded(LeaseRow, rows, "review lease")
-  return { row, at: try instant() } satisfies LeaseLoaded
+  const rawMillis = try Clock.currentTimeMillis
+  const millis = Math.max(0, rawMillis, floorMillisOf(row))
+  const at: Instant = { seconds: Math.floor(millis / 1000), iso: try isoAt(millis) }
+  return { row, at, millis } satisfies LeaseLoaded
 }
 
 function leaseAggregate(reviewKey: string): Aggregate<LeaseLoaded, RowMismatch, never> {
@@ -75,17 +148,35 @@ function leaseAggregate(reviewKey: string): Aggregate<LeaseLoaded, RowMismatch, 
 
 interface ClaimLoaded {
   readonly lease: LeaseLoaded
-  readonly author: SlotsLoaded
+  readonly slots: AuthorSlots
+}
+
+effect function claimSlotsOf(scope: AuthorScope, rows: Rows, millis: number, history: MergeHistory | undefined) {
+  const found = try decoded(SlotRow, rows, "author slots")
+  const others = found.filter((row) => row.review_key !== scope.reviewKey)
+  const own = found.filter((row) => row.review_key === scope.reviewKey)
+  const slotsNow = Math.max(1, Math.floor(millis / 1000))
+  const loaded = try decodeSlots({
+    now: slotsNow,
+    repository: scope.repositoryId,
+    author: scope.authorId,
+    established: false,
+    slots: [
+      ...others.map((row, index) => slotOfRowAt(row, otherKey(index), millis, slotsNow)),
+      ...own.map((row) => slotOfRowAt(row, ownSlot, millis, slotsNow)),
+    ],
+  } satisfies AuthorSlots)
+  return history === undefined ? loaded : try applySlots(loaded, { type: "observeMerges", history })
 }
 
 function claimAggregate(scope: AuthorScope, history: MergeHistory | undefined): Aggregate<ClaimLoaded, RowMismatch | SlotsNotAState | SlotsRejected, never> {
-  const slots = slotsAggregate(scope, history)
   return {
     name: `review claim ${scope.reviewKey}`,
     version: sql`SELECT ${leaseVersion(scope.reviewKey)} || '|' || ${slotsVersion(scope)} AS version`,
-    reads: [leaseRead(scope.reviewKey), ...slots.reads],
-    decode: ([leaseRows, ...slotRows]) => effect {
-      return { lease: try leaseOf(leaseRows ?? []), author: try slots.decode(slotRows) }
+    reads: [leaseRead(scope.reviewKey), slotsRead(scope)],
+    decode: ([leaseRows, slotRows]) => effect {
+      const lease = try leaseOf(leaseRows ?? [])
+      return { lease, slots: try claimSlotsOf(scope, slotRows ?? [], lease.millis, history) }
     },
   }
 }
@@ -98,7 +189,7 @@ export effect function leaseState(loaded: LeaseLoaded, held: ReviewClaim | undef
     status,
     token: row === undefined ? 0 : 1,
     now: loaded.at.seconds,
-    expires: status === "Running" ? secondsUntil(row?.lease_expires_at ?? null) : 0,
+    expires: status === "Running" ? leaseExpiresSecondsAt(row?.lease_expires_at ?? null, loaded.millis) : 0,
     completedToken: terminal ? 1 : 0,
     callRecorded: row?.called === 1,
     currentCalled: false,
@@ -128,13 +219,14 @@ export effect function claimReview(row: ReviewRow, request: ClaimRequest) {
     if (found !== undefined && !sameIdentity(found, row)) throw new ReviewIdentityChanged({ reviewKey: row.reviewKey })
     const lease = try leaseState(loaded.lease, undefined)
     const expires = request.expiresAt ?? lease.now + leaseSeconds
-    const event = { type: "claim" as const, token: request.token === "" ? 0 : lease.token + 1, expires, slots: loaded.author.slots, route: request.route }
+    const event = { type: "claim" as const, token: request.token === "" ? 0 : lease.token + 1, expires, slots: loaded.slots, route: request.route }
     if (!enabled(lease, event)) return { value: try refusedClaim(lease), writes: [] } satisfies Decision<ClaimOutcome>
     const next = try apply(lease, event)
+    const expiresMillis = request.expiresAt === undefined ? loaded.lease.millis + leaseMillis : request.expiresAt * 1000
     const claimed: ClaimOutcome = { kind: "claimed", claim: { reviewKey: row.reviewKey, token: request.token, start: next.kind } }
     return {
       value: claimed,
-      writes: [claimWrite({ row, token: request.token, expiresAt: try isoAt(expires * 1000), at: loaded.lease.at.iso, prior: found === undefined ? "absent" : found.status === "skipped" ? "skipped" : "retryable" })],
+      writes: [claimWrite({ row, token: request.token, expiresAt: try isoAt(expiresMillis), at: loaded.lease.at.iso, prior: found === undefined ? "absent" : found.status === "skipped" ? "skipped" : "retryable" })],
     } satisfies Decision<ClaimOutcome>
   })
 }
