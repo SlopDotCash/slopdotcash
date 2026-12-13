@@ -1,0 +1,375 @@
+// spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/repositoryScope.md, "Scope follows registration, status, retirement and restriction in a fixed order"
+import { assert, it } from "@effect/vitest"
+import { RegistryLive, RegistryManifestsLive, RestrictionsLive } from "@repo/backend/ports"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProjectRepository, type ProjectView, Registry, type RepositoryLookup, Restrictions } from "@repo/ports/backend"
+import { Enforcement, EnforcementRows } from "@repo/ports/security"
+import { Schemas, identityMatches, lawAliasNeverIdentifies, lawReusedNameIsUnregistered, slopbotScope } from "../gen/slopbot__repositoryScope.effect.vibe"
+import { readySetting } from "../src/ready/facts.vibe"
+import { type RepositoryRef, atCurrentPath, observe } from "../src/scope/facts.vibe"
+
+interface Counters {
+  byPathCalls: number
+  restrictionCalls: number
+  enforcementCalls: number
+}
+
+const seededAt = "2026-11-01T00:00:00.000Z"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function makeRegistryLayer(db: D1Database, counters: Counters) {
+  const enforcementLayer = Layer.mergeAll(
+    Layer.succeed(Enforcement, {
+      project: () => effect {
+        counters.enforcementCalls += 1
+        return { restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }
+      },
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(EnforcementRows, {
+      scope: () => Effect.succeed({ version: sql`'0'`, reads: [] }),
+      decode: () => Effect.succeed(undefined),
+      writes: () => Effect.succeed([]),
+      generation: () => Effect.succeed(sql`0`),
+      restrictions: () => Effect.succeed([]),
+      recordedAt: () => Effect.succeed(undefined),
+      reinstatement: () => Effect.succeed({ pins: [], evidence: [] }),
+    }),
+  )
+  const baseRestrictions = Layer.provide(RestrictionsLive, Layer.mergeAll(d1(db), enforcementLayer))
+  const countedRestrictions = Layer.effect(Restrictions, effect {
+    const inner = try Restrictions
+    return {
+      ...inner,
+      project: (projectId) => effect {
+        counters.restrictionCalls += 1
+        return try inner.project(projectId)
+      },
+    } satisfies Restrictions.Shape
+  })
+  const baseRegistry = Layer.provide(RegistryLive, d1(db))
+  const countedRegistry = Layer.effect(Registry, effect {
+    const inner = try Registry
+    return {
+      ...inner,
+      byPath: (fullName) => effect {
+        counters.byPathCalls += 1
+        return try inner.byPath(fullName)
+      },
+    } satisfies Registry.Shape
+  })
+  return Layer.mergeAll(
+    d1(db),
+    webCrypto,
+    enforcementLayer,
+    Layer.provide(RegistryManifestsLive, d1(db)),
+    Layer.provide(countedRestrictions, baseRestrictions),
+    Layer.provide(countedRegistry, baseRegistry),
+  )
+}
+
+effect function seedProject(input: {
+  readonly id: string
+  readonly status?: "active" | "paused"
+  readonly authorityId: string
+  readonly authorityNodeId: string
+  readonly repositories: ReadonlyArray<Readonly<Record<string, unknown>>>
+  readonly keys: ReadonlyArray<string>
+  readonly slopbot?: Readonly<Record<string, unknown>>
+}) {
+  const manifest = JSON.stringify({
+    id: input.id,
+    name: input.id,
+    status: input.status ?? "active",
+    listingTier: "community",
+    steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
+    authority: { repositoryId: input.authorityId, repositoryNodeId: input.authorityNodeId },
+    terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
+    repositories: input.repositories,
+    reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
+    funding: {},
+    ...(input.slopbot === undefined ? {} : { slopbot: input.slopbot }),
+  })
+  const digest = try sha256Hex(manifest)
+  const rowStatus = input.status ?? "active"
+  const statements: Statement[] = [
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${input.id}, 1, ${manifest}, ${digest}, 'Created', ${seededAt})`,
+    sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (${input.id}, 1, 'Created')`,
+    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${input.id}, ${rowStatus}, 1, ${manifest}, ${digest}, ${seededAt}, ${seededAt})`,
+    ...input.keys.map((key) => sql`INSERT INTO project_repositories (repository_key, project_id) VALUES (${key.toLowerCase()}, ${input.id})`),
+  ]
+  try (try D1).batch(statements)
+}
+
+function syntheticPorts(lookupFor: (fullName: string) => RepositoryLookup | undefined) {
+  return Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: () => Effect.succeed(undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: (fullName) => Effect.succeed(lookupFor(fullName)),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+}
+
+function syntheticProject(projectId: string, repositories: ReadonlyArray<ProjectRepository>): ProjectView {
+  return {
+    projectId,
+    revision: 1,
+    manifestSha256: "0".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "101",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories,
+    closureConsent: false,
+  }
+}
+
+effect function withRegistry<A>(run: (counters: Counters) => A!unknown!(D1 | Registry | Restrictions | Enforcement | EnforcementRows | Experimental.Crypto.Crypto | Effect.Services<ReturnType<typeof readySetting>>)) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const counters: Counters = { byPathCalls: 0, restrictionCalls: 0, enforcementCalls: 0 }
+  return try ensuring(
+    effect {
+      provide makeRegistryLayer(memory.database, counters) {
+        return try run(counters)
+      }
+    },
+    effect { memory.close() },
+  )
+}
+
+it.effect(`16-digit safe permanent GitHub repository IDs resolve renamed aliases and contributor scope (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/repositoryScope.md, "Scope follows registration, status, retirement and restriction in a fixed order")`, () => effect {
+  try withRegistry(() => effect {
+    const primarySixteen = 1_000_000_000_000_000
+    const maxSafeSixteen = Number.MAX_SAFE_INTEGER
+    try seedProject({
+      id: "sixteen",
+      authorityId: String(primarySixteen),
+      authorityNodeId: "R_sixteen01",
+      repositories: [
+        { id: "ada/sixteen-former", githubUrl: "https://github.com/ada/sixteen-current" },
+        { id: "ada/sixteen-extra", githubUrl: "https://github.com/ada/sixteen-extra", githubId: String(maxSafeSixteen), nodeId: "R_sixteen02" },
+      ],
+      keys: ["ada/sixteen-former", "ada/sixteen-current", "ada/sixteen-extra"],
+    })
+
+    const rewritten = try atCurrentPath({ owner: "ada", repo: "sixteen-former", repositoryId: primarySixteen })
+    try same(rewritten, { owner: "ada", repo: "sixteen-current", repositoryId: primarySixteen })
+
+    const primaryObserved = try observe(rewritten)
+    try same(primaryObserved.projectId, "sixteen")
+    try same(primaryObserved.observation.registeredId, primarySixteen)
+    try same(primaryObserved.observation.observedId, primarySixteen)
+    try same(identityMatches(primaryObserved.observation), true)
+    try same(slopbotScope(primaryObserved.observation), "Contributor")
+
+    const appendedObserved = try observe({ owner: "ada", repo: "sixteen-extra", repositoryId: maxSafeSixteen })
+    try same(appendedObserved.projectId, "sixteen")
+    try same(appendedObserved.observation.registeredId, maxSafeSixteen)
+    try same(slopbotScope(appendedObserved.observation), "Contributor")
+  })
+})
+
+it.effect(`Historical aliases and reused repository names never attribute the registered project ID or ready-label manifest settings (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")`, () => effect {
+  try withRegistry((counters) => effect {
+    try seedProject({
+      id: "victim",
+      authorityId: "7001",
+      authorityNodeId: "R_victim01",
+      repositories: [{ id: "ada/victim-former", githubUrl: "https://github.com/ada/victim-current" }],
+      keys: ["ada/victim-former", "ada/victim-current"],
+      slopbot: {
+        readyLabel: {
+          enabled: true,
+          approvals: 2,
+          maxChangedLines: 250,
+          maxChangedFiles: 10,
+          protectedPaths: ["secrets/**"],
+        },
+      },
+    })
+
+    counters.restrictionCalls = 0
+    counters.enforcementCalls = 0
+
+    const aliasSameId = try observe({ owner: "ada", repo: "victim-former", repositoryId: 7001 })
+    try same(aliasSameId.projectId, undefined)
+    try same(aliasSameId.observation.lookup, "AliasOnly")
+    try same(lawAliasNeverIdentifies(aliasSameId.observation), true)
+    try same(slopbotScope(aliasSameId.observation), "Unregistered")
+    try same(aliasSameId.observation.rowActive, false)
+    try same(aliasSameId.observation.manifestActive, false)
+
+    const aliasSquatter = try observe({ owner: "ada", repo: "victim-former", repositoryId: 9999 })
+    try same(aliasSquatter.projectId, undefined)
+    try same(slopbotScope(aliasSquatter.observation), "Unregistered")
+
+    const reusedNameSquatter = try observe({ owner: "ada", repo: "victim-current", repositoryId: 9999 })
+    try same(reusedNameSquatter.projectId, undefined)
+    try same(reusedNameSquatter.observation.lookup, "CurrentPath")
+    try same(lawReusedNameIsUnregistered(reusedNameSquatter.observation), true)
+    try same(slopbotScope(reusedNameSquatter.observation), "Unregistered")
+    try same(reusedNameSquatter.observation.rowActive, false)
+    try same(reusedNameSquatter.observation.manifestActive, false)
+    try same(counters.restrictionCalls, 0)
+    try same(counters.enforcementCalls, 0)
+
+    const squatterReady = try readySetting({ owner: "ada", repo: "victim-current", repositoryId: 9999 })
+    try same(squatterReady.saved, false)
+    try same(squatterReady.settings.enabled, false)
+    try same(squatterReady.settings.protectedPaths, [])
+    try same(squatterReady.labelOn, false)
+
+    const aliasReady = try readySetting({ owner: "ada", repo: "victim-former", repositoryId: 9999 })
+    try same(aliasReady.saved, false)
+    try same(aliasReady.labelOn, false)
+
+    const legitimateReady = try readySetting({ owner: "ada", repo: "victim-current", repositoryId: 7001 })
+    try same(legitimateReady.saved, true)
+    try same(legitimateReady.settings.approvals, 2)
+    try same(legitimateReady.labelOn, true)
+    try same(counters.restrictionCalls, 1)
+    try same(counters.enforcementCalls, 1)
+  })
+})
+
+it.effect(`Non-positive, non-integer, and unsafe repository IDs normalize to schema-valid observations and invalid path segments short-circuit lookups (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")`, () => effect {
+  try withRegistry((counters) => effect {
+    try seedProject({
+      id: "bounded",
+      authorityId: "8101",
+      authorityNodeId: "R_bounded01",
+      repositories: [{ id: "ada/bounded-former", githubUrl: "https://github.com/ada/bounded-current" }],
+      keys: ["ada/bounded-former", "ada/bounded-current"],
+    })
+
+    const decodeObservation = Schema.decodeUnknownEffect(Schemas.RegistryObservation)
+    for (const invalidId of [0, -7, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      const observed = try observe({ owner: "ada", repo: "bounded-current", repositoryId: invalidId })
+      const decoded = try decodeObservation(observed.observation)
+      try same(decoded.observedId, 0)
+      try same(observed.projectId, undefined)
+      try same(slopbotScope(decoded), "Unregistered")
+    }
+
+    counters.byPathCalls = 0
+    const badRefs: ReadonlyArray<RepositoryRef> = [
+      { owner: "", repo: "bounded-current", repositoryId: 8101 },
+      { owner: "ada", repo: "", repositoryId: 8101 },
+      { owner: ".", repo: "bounded-current", repositoryId: 8101 },
+      { owner: "ada", repo: "..", repositoryId: 8101 },
+      { owner: "ada/bounded-current", repo: "extra", repositoryId: 8101 },
+      { owner: "ada", repo: "bounded-former/extra", repositoryId: 8101 },
+      { owner: "ada", repo: "bad space", repositoryId: 8101 },
+      { owner: "ada", repo: "r".repeat(101), repositoryId: 8101 },
+    ]
+    for (const bad of badRefs) {
+      const untouched = try atCurrentPath(bad)
+      try same(untouched, bad)
+      const observed = try observe(bad)
+      try same(observed.projectId, undefined)
+      try same(observed.observation.lookup, "NoRow")
+      try same(observed.observation.observedId, 8101)
+    }
+    try same(counters.byPathCalls, 0)
+  })
+})
+
+it.effect(`atCurrentPath refuses unsafe repository IDs and malformed target paths while selecting the exact alias-bearing repository (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")`, () => effect {
+  const unsafeId = Number.MAX_SAFE_INTEGER + 1
+  const overlong = "r".repeat(101)
+  const lookups = new Map<string, RepositoryLookup>([
+    [
+      "ada/unsafe-old",
+      {
+        match: "AliasOnly",
+        registeredRepositoryId: String(unsafeId),
+        project: syntheticProject("unsafe-proj", [
+          { id: String(unsafeId), nodeId: "R_unsafe", fullName: "ada/unsafe-new", integrationBranch: "main", aliases: ["ada/unsafe-old"] },
+        ]),
+      },
+    ],
+    [
+      "ada/extra-segment",
+      {
+        match: "AliasOnly",
+        registeredRepositoryId: "7701",
+        project: syntheticProject("seg-proj", [
+          { id: "7701", nodeId: "R_7701", fullName: "ada/alpha-next/extra", integrationBranch: "main", aliases: ["ada/extra-segment"] },
+        ]),
+      },
+    ],
+    [
+      "ada/dot-repo",
+      {
+        match: "AliasOnly",
+        registeredRepositoryId: "7702",
+        project: syntheticProject("dot-proj", [
+          { id: "7702", nodeId: "R_7702", fullName: "ada/..", integrationBranch: "main", aliases: ["ada/dot-repo"] },
+        ]),
+      },
+    ],
+    [
+      "ada/overlong-repo",
+      {
+        match: "AliasOnly",
+        registeredRepositoryId: "7703",
+        project: syntheticProject("long-proj", [
+          { id: "7703", nodeId: "R_7703", fullName: `ada/${overlong}`, integrationBranch: "main", aliases: ["ada/overlong-repo"] },
+        ]),
+      },
+    ],
+    [
+      "ada/target-old",
+      {
+        match: "AliasOnly",
+        registeredRepositoryId: "7704",
+        project: syntheticProject("multi-proj", [
+          { id: "7704", nodeId: "R_other", fullName: "ada/wrong-current", integrationBranch: "main", aliases: ["ada/other-old"] },
+          { id: "7704", nodeId: "R_target", fullName: "ada/target-current", integrationBranch: "main", aliases: ["ADA/Target-Old"] },
+        ]),
+      },
+    ],
+  ])
+
+  provide syntheticPorts((fullName) => lookups.get(fullName.toLowerCase())) {
+    const unsafeRef: RepositoryRef = { owner: "ada", repo: "unsafe-old", repositoryId: unsafeId }
+    try same(try atCurrentPath(unsafeRef), unsafeRef)
+    const unsafeObserved = try observe(unsafeRef)
+    try same(unsafeObserved.observation.registeredId, 0)
+    try same(unsafeObserved.observation.observedId, 0)
+    try same(unsafeObserved.projectId, undefined)
+
+    for (const [repo, repositoryId] of [["extra-segment", 7701], ["dot-repo", 7702], ["overlong-repo", 7703]] as const) {
+      const ref: RepositoryRef = { owner: "ada", repo, repositoryId }
+      try same(try atCurrentPath(ref), ref)
+    }
+
+    const matched = try atCurrentPath({ owner: "ada", repo: "target-old", repositoryId: 7704 })
+    try same(matched, { owner: "ada", repo: "target-current", repositoryId: 7704 })
+  }
+})
