@@ -1401,6 +1401,9 @@ describe("writeEvidenceBundle slug collisions (run270)", () => {
     const slashed = writeEvidenceBundle(root, "a/b", bundle);
     const dashed = writeEvidenceBundle(root, "a-b", { ...bundle, storyId: "a-b" });
     expect(slashed.evidenceDir).not.toBe(dashed.evidenceDir);
+    const aliasSlug = path.basename(slashed.evidenceDir);
+    const alias = writeEvidenceBundle(root, aliasSlug, { ...bundle, storyId: aliasSlug });
+    expect(alias.evidenceDir).not.toBe(slashed.evidenceDir);
     expect(fs.existsSync(slashed.summaryPath)).toBe(true);
     expect(fs.existsSync(dashed.summaryPath)).toBe(true);
   });
