@@ -13,7 +13,7 @@ export const ProgramAmount = Schema.Struct({
   decimals: Schema.Number,
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
-  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
+  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9$._-]{1,16}$/u)) })),
 });
 
 export const ProgramScope = Schema.Struct({
