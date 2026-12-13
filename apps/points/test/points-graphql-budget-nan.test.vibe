@@ -1,0 +1,15 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { ensureEstimatedBudget, estimateBatchedConnectionCost } from "../src/ingestion/graphql.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A NaN budget estimate is refused instead of bypassing the budget check (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+    const nanEstimate = try exit(ensureEstimatedBudget(Number.NaN))
+    try Effect.try(() => assert.strictEqual(Exit.isFailure(nanEstimate), true))
+    const nanReserved = try exit(ensureEstimatedBudget(10, Number.NaN))
+    try Effect.try(() => assert.strictEqual(Exit.isFailure(nanReserved), true))
+    try Effect.try(() => assert.throws(() => estimateBatchedConnectionCost(Number.NaN, 6)))
+    try Effect.try(() => assert.throws(() => estimateBatchedConnectionCost(50, Number.NaN)))
+    try Effect.try(() => assert.strictEqual(estimateBatchedConnectionCost(50, 6), 4))
+  })
+})

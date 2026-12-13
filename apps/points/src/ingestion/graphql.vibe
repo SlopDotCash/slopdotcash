@@ -188,6 +188,7 @@ export function parsedRateLimit(value: unknown): Omit<RateLimitSnapshot, "consum
 }
 
 export function estimateBatchedConnectionCost(count: number, connectionsPerNode: number) {
+  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(connectionsPerNode) || connectionsPerNode < 0) throw new GraphqlFailed({ message: "Batched connection cost inputs must be non-negative integers" })
   let total = 0
   for (let start = 0; start < count; start += detailBatchSize) total += Math.max(1, Math.round((Math.min(detailBatchSize, count - start) * connectionsPerNode) / 100))
   return total
@@ -204,6 +205,7 @@ export effect function estimateReviewFirstPageDetailCost(pullRequestCount: numbe
 }
 
 export effect function ensureEstimatedBudget(estimate: number, reservedCost = 0) {
+  if (!Number.isInteger(estimate) || estimate < 0 || !Number.isInteger(reservedCost) || reservedCost < 0) throw new GraphqlFailed({ message: "Estimated budget must be a non-negative integer" })
   const client = try Graphql
   try client.rateLimit()
   const available = try client.availableBudget()
