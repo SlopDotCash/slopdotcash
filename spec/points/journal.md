@@ -1107,7 +1107,13 @@ it was. Staging rows left by an earlier attempt
 never change what is applied. The ledger is identical either way: the
 stored revisions followed by the journal's later revisions are the journal.
 After either path the import reads back the batch, and a batch already
-recorded under another collection mode refuses the import.
+recorded under another collection mode refuses the import. The prefix
+check lives only in the importer's activating statement, not in the
+database trigger, so any other writer of an extending batch must repeat it.
+Operator decision, 12 December 2026: every attempt first reads whether the
+batch is already recorded, and then only clears its staging rows instead of
+staging again; and a database that does not yet have the
+`extends_digest` column stages every revision instead of failing.
 
 ```quint
 pure def extendsBy(stored: List[str], journal: List[str], added: List[str]): bool = stored.concat(added) == journal

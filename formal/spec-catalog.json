@@ -22218,7 +22218,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "87b0f3059c7ccd3a4486c9afc014aca74033039de0fc7ef0e86697be4bdb7286",
+      "sha256": "eaddb2ff69082141daebe24b301082d64394a60e10a5d82169f0dfb5226d47ed",
       "module": "points__journal",
       "stories": [
         {
@@ -22582,7 +22582,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1126,
+          "line": 1132,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -22610,7 +22610,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1192,
+          "line": 1198,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -22634,7 +22634,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1218,
+          "line": 1224,
           "definitions": [
             "gValues",
             "unitValues",

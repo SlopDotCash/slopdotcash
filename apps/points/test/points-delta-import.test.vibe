@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { D1, type Statement, d1, first, rows, sql } from "@repo/platform/d1"
+import { D1, type Statement, classified, d1, first, rows, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { CollectionMode } from "../src/collect/base/base.vibe"
@@ -11,14 +11,18 @@ import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/i
 import { extendingStatements, importJournal, importStatements } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
-service Bench { readonly suffix: D1Database; readonly full: D1Database; readonly suffixWorker: ReturnType<typeof startWorker> }
+service Bench { readonly suffix: D1Database; readonly full: D1Database; readonly unmigrated: D1Database; readonly retried: D1Database; readonly suffixWorker: ReturnType<typeof startWorker> }
 const Started = Layer.effect(Bench, effect {
-  const worker = try acquireRelease(sync(() => startWorker({ d1: { SUFFIX_DB: "delta-import-suffix", FULL_DB: "delta-import-full" } })), (started) => promise(() => started.dispose()))
-  const before = (try promise(() => migrate(worker, "SUFFIX_DB", migrationsDir, (file) => file < "0254"))).find((applied) => applied.error !== undefined)
-  if (before !== undefined) return try die(new Error(`migration ${before.file}: ${before.error}`))
-  const full = (try promise(() => migrate(worker, "FULL_DB", migrationsDir))).find((applied) => applied.error !== undefined)
-  if (full !== undefined) return try die(new Error(`migration ${full.file}: ${full.error}`))
-  return { suffix: try promise(() => database(worker, "SUFFIX_DB")), full: try promise(() => database(worker, "FULL_DB")), suffixWorker: worker }
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SUFFIX_DB: "delta-import-suffix", FULL_DB: "delta-import-full", UNMIGRATED_DB: "delta-import-unmigrated", RETRIED_DB: "delta-import-retried" } })), (started) => promise(() => started.dispose()))
+  for (const name of ["SUFFIX_DB", "UNMIGRATED_DB"]) {
+    const before = (try promise(() => migrate(worker, name, migrationsDir, (file) => file < "0254"))).find((applied) => applied.error !== undefined)
+    if (before !== undefined) return try die(new Error(`migration ${before.file}: ${before.error}`))
+  }
+  for (const name of ["FULL_DB", "RETRIED_DB"]) {
+    const full = (try promise(() => migrate(worker, name, migrationsDir))).find((applied) => applied.error !== undefined)
+    if (full !== undefined) return try die(new Error(`migration ${full.file}: ${full.error}`))
+  }
+  return { suffix: try promise(() => database(worker, "SUFFIX_DB")), full: try promise(() => database(worker, "FULL_DB")), unmigrated: try promise(() => database(worker, "UNMIGRATED_DB")), retried: try promise(() => database(worker, "RETRIED_DB")), suffixWorker: worker }
 })
 
 schema RevisionRow { readonly rowid: number; readonly id: string; readonly source_key: string; readonly previous: string | null; readonly recorded_at: string; readonly payload: string }
@@ -52,12 +56,17 @@ function journalOf(generatedAt: string, list: ReadonlyArray<Revision>): Journal 
 
 interface Counted { readonly statements: number; readonly stagedRevisions: number; readonly log: ReadonlyArray<string> }
 
-effect function counted(db: D1Database, journal: Journal, options: { readonly full?: boolean; readonly mode?: CollectionMode } = {}) {
+effect function counted(db: D1Database, journal: Journal, options: { readonly full?: boolean; readonly mode?: CollectionMode; readonly failRead?: number } = {}) {
   const seen: Statement[] = []
   const log: string[] = []
+  let reads = 0
   const counting = Layer.effect(D1, effect {
     const inner = try D1
-    return { all: inner.all, batch: inner.batch, run: (statement: Statement) => Effect.flatMap(sync(() => { seen.push(statement) }), () => inner.run(statement)) }
+    const all: typeof inner.all = (statement) => {
+      if (statement.text.startsWith("SELECT revision_count")) reads += 1
+      return reads === options.failRead && statement.text.startsWith("SELECT revision_count") ? Effect.fail(classified("all", "D1 HTTP API answered 429")) : inner.all(statement)
+    }
+    return { all, batch: inner.batch, run: (statement: Statement) => Effect.flatMap(sync(() => { seen.push(statement) }), () => inner.run(statement)) }
   })
   provide Layer.provide(counting, d1(db)) {
     const outcome = try Effect.result(importJournal(journal, { wait: () => Effect.void, log: (line) => sync(() => { log.push(line) }), ...options }))
@@ -148,7 +157,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.isTrue(fallback.outcome._tag === "Failure" && fallback.outcome.failure._tag === "ImportFailed" && fallback.outcome.failure.message.includes("divergent points batch"))
     assert.equal(fallback.tally.log[0], `[points] import cannot extend batch ${digestB}: its revisions are not a prefix of this journal; staging every revision`)
     assert.equal(fallback.tally.log.filter((line) => line.startsWith("[points] import attempt ")).length, 5)
-    assert.isTrue(fallback.tally.stagedRevisions >= 1 + rewritten.length)
+    assert.equal(fallback.tally.stagedRevisions, 1 + 5 * rewritten.length)
     assert.deepStrictEqual({ ledger: try ledger(suffix), batches: try batches(suffix) }, before)
 
     const three = try revisions(3, 300)
@@ -181,5 +190,24 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     provide d1(suffix) {
       assert.equal((try first(StagedRow, sql`SELECT batch_id, sequence FROM points_staging WHERE batch_id NOT IN ('other', ${forgedDigest}) LIMIT 1`)), undefined)
     }
+  })
+  it.effect(`A retried import first reads whether its batch is recorded and stages nothing again, and a database without the extends_digest column stages every revision instead of failing (spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")`, () => effect {
+    const { unmigrated, retried } = try Bench
+    const first100 = try revisions(100)
+    const a = journalOf("2026-12-01T00:00:00.000Z", first100)
+    const b = journalOf("2026-12-01T01:00:00.000Z", [...first100, ...(try revisions(5, 100))])
+
+    const readBackLost = try counted(retried, b, { full: true, failRead: 2 })
+    assert.isTrue(readBackLost.outcome._tag === "Success" && readBackLost.outcome.success.attempt === 2 && readBackLost.outcome.success.recordedAfterError)
+    assert.equal(readBackLost.tally.stagedRevisions, 105)
+    assert.equal(readBackLost.tally.log.filter((line) => line.startsWith("[points] import attempt 1 of 5 failed")).length, 1)
+    assert.deepStrictEqual((try ledger(retried)).map((row) => row.id), b.revisions.map((row) => row.id))
+
+    assert.isTrue((try counted(unmigrated, a)).outcome._tag === "Success")
+    const noColumn = try counted(unmigrated, b)
+    assert.isTrue(noColumn.outcome._tag === "Success" && noColumn.outcome.success.attempt === 1)
+    assert.deepStrictEqual(noColumn.tally.log, [`[points] import cannot extend batch ${try batchDigest(a)}: points_batches has no extends_digest column yet; staging every revision`])
+    assert.equal(noColumn.tally.stagedRevisions, 5 + 105)
+    assert.deepStrictEqual((try ledger(unmigrated)).map((row) => row.id), b.revisions.map((row) => row.id))
   })
 })

@@ -8,14 +8,14 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { pointsRule } from "../src/client/journal.vibe"
 import { type Coverage, type Journal, type Revision, type RevisionBody, journalText } from "../src/kernels/records/canonical.ts"
 import { journalFile, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
-import { holdProtected } from "../src/journal/hold.vibe"
+import { heldRevisionIds, holdProtected } from "../src/journal/hold.vibe"
 import { journalOf, storeOf } from "../src/journal/ledger.vibe"
 import { importJournal } from "../src/publication/import.vibe"
 import { projectionFiles } from "../src/publication/projections.vibe"
 import { type ProtectionEnvironment, resolveProtection } from "../src/publication/protectedMonths.vibe"
 import { ProtectedMonthsRoutes, protectedMonthsAccess } from "../src/publication/protectedRoute.vibe"
 import { recoverPublished } from "../src/recovery/published.vibe"
-import type { Protection } from "../gen/points__protectedMonths.ts"
+import { type CandidateRevision, type PoolKey, type Protection, heldRevisions } from "../gen/points__protectedMonths.ts"
 import { type Answer, type WebHandler, listing, resetSite, routeRequest, routedFetch, site } from "./support/catchup5/web.ts"
 import { november2026, october2026 } from "../gen/points__periods.ts"
 
@@ -150,6 +150,32 @@ effect function resetScenario(scenario: string, journal: Journal) {
   return { outcome, attempts: reset.attempts(), waits, indexReads: reset.indexReads() }
 }
 
+function candidateFixture(size: number, seed: number, dense: boolean) {
+  let state = seed
+  const random = () => {
+    state = (state * 1103515245 + 12345) % 2147483648
+    return state / 2147483648
+  }
+  const pick = <T,>(items: ReadonlyArray<T>) => items[Math.floor(random() * items.length)] as T
+  const projects = ["alpha", "beta", "gamma", "delta"]
+  const instants = [october2026 * 100 + 10, november2026 * 100 + 15, november2026 * 100 + 28, (november2026 + 1) * 100 + 3]
+  const published: CandidateRevision[] = []
+  for (let index = 0; index < Math.ceil(size * 0.6); index++) published.push({ id: 1 + index, previous: 0, payoutReceived: false, economic: `known-${index}`, project: pick(projects), occurredAt: pick(instants), pools: [] })
+  const shared = Math.max(2, Math.floor(size * (dense ? 0.1 : 0.9)))
+  const candidates: CandidateRevision[] = []
+  for (let index = 0; index < size; index++) {
+    const project = pick(projects)
+    const prior = random() < 0.35 ? pick(published) : undefined
+    const earlier = prior === undefined && candidates.length > 0 && random() < (dense ? 0.3 : 0.05) ? pick(candidates) : undefined
+    const merged = random() < 0.7
+    const pools: PoolKey[] = merged ? [{ project, kind: "PullPool", id: `pull-${dense ? Math.floor(random() * shared) : index}`, snapshot: "" }, { project, kind: "WorkUnitPool", id: `unit-${Math.floor(random() * shared)}`, snapshot: "" }] : []
+    if (merged && random() < 0.1) pools.push({ project, kind: "GroupPool", id: `group-${Math.floor(random() * 5)}`, snapshot: "s" })
+    candidates.push({ id: 1000 + index, previous: prior?.id ?? earlier?.id ?? 0, payoutReceived: random() < 0.05, economic: prior !== undefined && random() < 0.3 ? prior.economic : `fresh-${index}`, project, occurredAt: pick(instants), pools })
+  }
+  const protection: Protection = { months: [{ project: "alpha", period: october2026 }, { project: "beta", period: november2026 }, { project: "gamma", period: november2026 }], everyMonthProjects: random() < 0.5 ? [] : ["delta"] }
+  return { published, protection, candidates }
+}
+
 layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Hold candidate revisions in protected project months (spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month")', () => effect {
     const paid = try revision({ project: "alpha", source: "issue-1", amount: 30, occurredAt: october })
@@ -177,6 +203,22 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
       everyMonthProject: { count: 2, kept: ["paid"] },
       unprotected: { count: 0, kept: ["paid", "changed", "chained"] },
     })
+  })
+
+  it.effect('Holding candidates group by group leaves exactly the revisions the whole list holds (spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month")', () => effect {
+    const results: Array<{ readonly whole: ReadonlyArray<number>; readonly grouped: ReadonlyArray<number> }> = []
+    let heldSomewhere = 0
+    for (const dense of [false, true]) {
+      for (let seed = 1; seed <= 12; seed++) {
+        const { published, protection, candidates } = candidateFixture(20 + seed * 9, seed * 7919 + (dense ? 1 : 0), dense)
+        const whole = [...new Set(heldRevisions(published, protection, candidates))].sort((left, right) => left - right)
+        const grouped = [...heldRevisionIds(published, protection, candidates)].sort((left, right) => left - right)
+        if (whole.length > 0 && whole.length < candidates.length) heldSomewhere += 1
+        results.push({ whole, grouped })
+      }
+    }
+    assert.isAbove(heldSomewhere, 20)
+    for (const { whole, grouped } of results) assert.deepStrictEqual(grouped, whole)
   })
 
   it.effect('Retain a production-sized published journal without reconsidering its awards (spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month")', () => effect {
