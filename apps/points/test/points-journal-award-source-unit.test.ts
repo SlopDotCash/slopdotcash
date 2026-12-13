@@ -20,7 +20,7 @@ it('reads a journal award naming its source and work unit (spec/points/journal.m
 });
 
 it('refuses a journal award naming no source or no work unit (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
-  for (const [sourceId, workUnitId] of [["", "wu_42"], ["   ", "wu_42"], ["PR_42", ""], ["PR_42", " \t"]]) {
+  for (const [sourceId, workUnitId] of [["", "wu_42"], ["   ", "wu_42"], ["\u200b", "wu_42"], ["\u2060", "wu_42"], ["\u0000", "wu_42"], ["PR_42", ""], ["PR_42", " \t"], ["PR_42", "\u200b"], ["PR_42", "\u2060"], ["PR_42", "\u0000"]]) {
     expect(Schema.is(Award)(awardWith(sourceId, workUnitId))).toBe(false);
   }
 });

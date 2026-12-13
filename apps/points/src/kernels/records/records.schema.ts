@@ -9,7 +9,7 @@ const timestamp = Schema.String.check(
   Schema.isPattern(new RegExp(`^(?:${commonDay}|${leapDay})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{3}Z$`, "u")),
   Schema.makeFilter((text: string) => instantOf(text) !== null),
 );
-const named = (maximum: number) => Schema.String.check(Schema.isPattern(/\S/u), Schema.isBetweenLength(1, maximum));
+const named = (maximum: number) => Schema.String.check(Schema.isPattern(/[\p{L}\p{N}]/u), Schema.isBetweenLength(1, maximum));
 const amount = Schema.Int;
 
 export const Category = Schema.Literals([
