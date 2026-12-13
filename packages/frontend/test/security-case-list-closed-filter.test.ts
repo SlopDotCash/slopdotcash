@@ -35,7 +35,7 @@ function record(patch: Patch, id: string): SecurityCase {
     terms: { currency: "USD", decimals: 2 },
     awardState: patch.awardState,
     award: patch.award,
-    relatedParty: "not-applicable",
+    relatedParty: "not-assessed",
     relatedPartyReview: patch.relatedPartyReview,
     paymentState: patch.paymentState,
     paymentRail: "direct",
