@@ -46,9 +46,9 @@ describe("fetchVia", () => {
   it('rejects a malformed request address the way fetch does, instead of throwing before a promise exists (spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")', async () => {
     const seen: string[] = [];
     const via = fetchVia({
-      fetch: async (request: Request) => {
+      fetch: (request: Request) => {
         seen.push(request.url);
-        return new Response("ok");
+        return Promise.resolve(new Response("ok"));
       },
     });
     const malformed = via("::not-a-url");
