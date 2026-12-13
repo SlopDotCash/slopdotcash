@@ -131,3 +131,42 @@ describe("publish-skill refusal side effects", () => {
   });
 
 });
+
+describe("publish-skill frontmatter mapping colon", () => {
+  test("refuses a key written without the space YAML puts after its colon", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-publish-colon-"));
+    try {
+      fs.mkdirSync(path.join(scratch, "skills", "slop-contributor"), { recursive: true });
+      execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: scratch });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: scratch });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: scratch });
+      const skillPath = path.join(scratch, "skills", "slop-contributor", "SKILL.md");
+      fs.writeFileSync(
+        skillPath,
+        '---\nname: slop-contributor\ndescription: "Valid contributor skill"\n---\n\n# Slop\n',
+      );
+      execFileSync("git", ["add", "-A"], { cwd: scratch });
+      execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
+
+      for (const content of [
+        '---\nname:slop-contributor\ndescription: "Valid contributor skill"\n---\n\n# Slop\n',
+        '---\nname: slop-contributor\ndescription: "Valid contributor skill"\nmetadata:\n  author:slop\n---\n\n# Slop\n',
+      ]) {
+        fs.writeFileSync(skillPath, content);
+        const recorder = createRecorder();
+        expect(
+          await runCli({
+            argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+            commands,
+            rootDir: scratch,
+            cwd: scratch,
+            io: recorder.io,
+          }),
+        ).not.toBe(0);
+        expect(recorder.out() + recorder.err()).toContain("Invalid");
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});

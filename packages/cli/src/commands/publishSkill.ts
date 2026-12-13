@@ -238,7 +238,7 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     if (isIndented) {
       if (!inMetadata) return { ok: false, message: `Unexpected indented frontmatter line: ${rawLine.trim()}` };
       const sep = rawLine.indexOf(":");
-      if (sep < 0) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
+      if (sep < 0 || (rawLine[sep + 1] !== undefined && rawLine[sep + 1] !== " " && rawLine[sep + 1] !== "\t")) return { ok: false, message: `Invalid metadata entry: ${rawLine.trim()}` };
       const key = rawLine.slice(0, sep).trim();
       const parsed = parseScalar(rawLine.slice(sep + 1));
       if (key === "" || parsed === undefined) return { ok: false, message: `Invalid metadata value for "${key}".` };
@@ -248,7 +248,7 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     }
     inMetadata = false;
     const sep = rawLine.indexOf(":");
-    if (sep < 0) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
+    if (sep < 0 || (rawLine[sep + 1] !== undefined && rawLine[sep + 1] !== " " && rawLine[sep + 1] !== "\t")) return { ok: false, message: `Invalid frontmatter line: ${rawLine.trim()}` };
     const key = rawLine.slice(0, sep).trim();
     if (!ALLOWED_FRONTMATTER_KEYS.has(key)) {
       return {
