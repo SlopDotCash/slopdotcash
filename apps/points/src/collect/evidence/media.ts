@@ -66,6 +66,11 @@ export const maximumSafe = 9007199254740991;
 const ihdr = 1229472850;
 const idat = 1229209940;
 const iend = 1229278788;
+const chrm = 1665684045;
+const gama = 1732332865;
+const phys = 1883789683;
+const srgb = 1934772034;
+const time = 1950960965;
 const riff = 1380533830;
 const webp = 1464156752;
 const vp8x = 1448097880;
@@ -218,6 +223,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       width = declaredWidth;
       height = declaredHeight;
     } else if (tag === ihdr) {
+      return none();
+    } else if ((tag === chrm && length !== 32) || (tag === gama && length !== 4) || (tag === phys && length !== 9) || (tag === srgb && length !== 1) || (tag === time && length !== 7)) {
       return none();
     } else if (tag === idat) {
       if (length > 0) hasIdat = true;
