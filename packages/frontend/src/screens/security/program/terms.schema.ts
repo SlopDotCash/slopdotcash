@@ -40,7 +40,7 @@ export const ProgramTerms = Schema.Struct({
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
-  dispute: Schema.Struct({ process: Schema.String }),
+  dispute: Schema.Struct({ process: Schema.String.check(Schema.makeFilter((text: string) => text.trim() === text, { expected: "unpadded text" })) }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
