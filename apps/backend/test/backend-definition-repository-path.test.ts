@@ -93,6 +93,13 @@ it('rejects the EVM router native sentinel as a token reward asset (spec/backend
   expect(definitionProblem({ ...project, reward, rewardAsset: { ...sentinel, address: "0x1111111111111111111111111111111111111111" } }, {})).toBeUndefined();
 });
 
+it('rejects the Solana native sentinel as a funding address, like the EVM zero address (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const project = projectWithAlias(undefined);
+  const route = (address: string) => ({ ...project, funding: { ...project.funding, addresses: [{ address, asset: "USDC", effectiveAt: "2026-11-01T00:00:00.000Z", network: "solana", replacedAt: null }] } });
+  expect(definitionProblem(route("11111111111111111111111111111111"), {})).toMatch(/project\.funding\.addresses\[0\]\.address is invalid/);
+  expect(definitionProblem(route("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), {})).toBeUndefined();
+});
+
 it('rejects NUL-joined field names in project.rewardAsset and project.repositories (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
   expect(definitionProblem({
     ...projectWithAlias(undefined),
