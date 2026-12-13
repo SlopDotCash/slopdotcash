@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type ExpectedStep, reviewedStep } from "../src/wallets/prize/solanaPrizePlan.ts";
 
 const prepares = 'spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"';
-const resumes = 'spec/settlement/prizePots.md, "Picks resume from the sponsor\'s staging account"';
+const resumes = `spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"`;
 
 const key = (fill: number) => base58Encode(new Uint8Array(32).fill(fill)) as Address;
 const program = key(7);
