@@ -158,10 +158,17 @@ export interface EmulatedBox extends AsyncDisposable {
 
 const cloudflareHosts = ["api.cloudflare.com"] as const;
 
+function rebasedUrl(pathname: string, search: string, targetOrigin: string): URL {
+  const url = new URL(targetOrigin);
+  url.pathname = pathname;
+  url.search = search;
+  return url;
+}
+
 function rewrittenRequest(request: Request, targetOrigin: string, rewritePathname?: (pathname: string) => string): Request {
   const parsed = new URL(request.url);
   const pathname = rewritePathname ? rewritePathname(parsed.pathname) : parsed.pathname;
-  const nextUrl = new URL(`${pathname}${parsed.search}`, targetOrigin);
+  const nextUrl = rebasedUrl(pathname, parsed.search, targetOrigin);
   const headers = new Headers(request.headers);
   headers.delete("x-emulate-origin");
   headers.delete("x-emulate-host");
@@ -480,10 +487,10 @@ export async function startEmulatedBox(options: EmulatedBoxOptions = {}): Promis
     const lowerHost = url.host.toLowerCase();
     const mapped = hostMap.get(lowerHost);
     if (mapped) {
-      return { service: mapped.service, targetUrl: new URL(`${url.pathname}${url.search}`, mapped.origin).toString() };
+      return { service: mapped.service, targetUrl: rebasedUrl(url.pathname, url.search, mapped.origin).toString() };
     }
     if (isAtprotoDynamicHost(lowerHost)) {
-      return { service: "atproto", targetUrl: new URL(`${url.pathname}${url.search}`, atproto.origin).toString() };
+      return { service: "atproto", targetUrl: rebasedUrl(url.pathname, url.search, atproto.origin).toString() };
     }
     return undefined;
   }

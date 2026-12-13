@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { startStandaloneEmulator } from "../src/testing/emulate/serve.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
   let emulator: RpcEmulator | undefined;
@@ -36,5 +37,20 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("standalone emulator double-slash path", () => {
+  it('keeps a path starting // on the emulated GitHub origin instead of naming a new host (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', async () => {
+    const emulator = await startStandaloneEmulator({ service: "github" });
+    try {
+      const escaped = await fetch(`${emulator.origin}//evil.example/rate_limit`);
+      expect(escaped.status).toBe(404);
+      expect(await escaped.text()).not.toContain("evil.example");
+      const plain = await fetch(`${emulator.origin}/rate_limit`);
+      expect(plain.status).toBe(200);
+    } finally {
+      await emulator.stop();
+    }
   });
 });
