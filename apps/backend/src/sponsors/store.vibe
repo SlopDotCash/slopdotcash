@@ -201,8 +201,8 @@ export effect function syncRotationState(row: ProgrammeRow, nowMs: number) {
 
 export effect function listProgrammes(projectId: string | undefined, nowMs: number) {
   const found = projectId === undefined
-    ? try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes ORDER BY created_at DESC, id ASC LIMIT 100`)
-    : try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE project_id = ${projectId} ORDER BY created_at DESC, id ASC LIMIT 100`)
+    ? try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes ORDER BY created_at DESC, id ASC`)
+    : try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE project_id = ${projectId} ORDER BY created_at DESC, id ASC`)
   const summaries: SponsorProgrammeSummary[] = []
   for (const row of found) {
     const synced = try syncRotationState(row, nowMs)
@@ -218,11 +218,11 @@ export effect function loadProgrammeRow(programmeId: string, nowMs: number) {
 }
 
 export effect function listReceipts(programmeId: string) {
-  return (try rows(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} ORDER BY recorded_at ASC, id ASC LIMIT 500`)).map(receiptOfRow)
+  return (try rows(ReceiptRow, sql`SELECT ${receiptColumns} FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} ORDER BY recorded_at ASC, id ASC`)).map(receiptOfRow)
 }
 
 export effect function listIntents(programmeId: string) {
-  return (try rows(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} ORDER BY created_at DESC, id DESC LIMIT 100`)).map(intentOfRow)
+  return (try rows(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} ORDER BY created_at DESC, id DESC`)).map(intentOfRow)
 }
 
 schema TxReceiptRow { readonly found: number }
