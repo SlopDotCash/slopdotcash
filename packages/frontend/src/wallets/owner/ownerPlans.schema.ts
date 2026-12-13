@@ -47,7 +47,10 @@ export const EvmAwardBatchPlan = Schema.Struct({
     .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
-});
+}).check(Schema.makeFilter(
+  (plan) => ["id", "actor", "source"].every((field) => new Set(plan.awards.map((award) => award[field])).size === plan.awards.length),
+  { expected: "no actor, award id or source twice in the batch" },
+));
 
 export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: units, blockhash });
 
