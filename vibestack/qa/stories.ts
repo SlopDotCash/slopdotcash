@@ -139,18 +139,67 @@ function expandDirGlob(root: string, pattern: string): string[] {
   return out;
 }
 
+/** Gradle settings with comments blanked out, string literals kept: a commented-out `include` names no module. */
+function stripGradleComments(text: string): string {
+  let out = "", i = 0;
+  while (i < text.length) {
+    const c = text[i]!, next = text[i + 1];
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c && text[j] !== "\n") { if (text[j] === "\\") j++; j++; }
+      out += text.slice(i, Math.min(j + 1, text.length));
+      i = Math.min(j + 1, text.length);
+      continue;
+    }
+    if (c === "/" && next === "/") {
+      const end = text.indexOf("\n", i);
+      const stop = end < 0 ? text.length : end;
+      out += " ".repeat(stop - i);
+      i = stop;
+      continue;
+    }
+    if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop;
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 function parseGradleModules(root: string): string[] {
   const modules: string[] = [];
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
     const file = path.join(root, name);
     if (!fs.existsSync(file)) continue;
     try {
-      const text = fs.readFileSync(file, "utf8");
-      for (const callMatch of text.matchAll(/\binclude\s*(?:\(([^)]*)\)|([^\r\n]+))/g)) {
+      const text = stripGradleComments(fs.readFileSync(file, "utf8"));
+      // `project(":app").projectDir = file("apps/android")` (or Groovy `new File(rootDir, "apps/android")`)
+      // moves the module: QA reads the code where Gradle builds it, not at the conventional path.
+      const remaps = new Map<string, string>();
+      for (const m of text.matchAll(/\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*\.\s*projectDir\s*=\s*(?:file\s*\(\s*["']([^"']+)["']\s*\)|new\s+File\s*\(\s*(?:(?:rootDir|settingsDir)\s*,\s*)?["']([^"']+)["']\s*\))/g)) {
+        remaps.set(m[1]!.trim().replace(/^:+/, "").replaceAll(":", "/"), (m[2] ?? m[3])!.replaceAll("\\", "/").replace(/\/+$/, ""));
+      }
+      // `include` only: `includeBuild` names a composite build and `includeFlat` a sibling directory, neither a module here.
+      for (const callMatch of text.matchAll(/\binclude(?![A-Za-z0-9_])\s*(?:\(([^)]*)\)|((?:[^\r\n]*,[ \t]*\r?\n)*[^\r\n]*))/g)) {
         const argList = callMatch[1] ?? callMatch[2] ?? "";
         for (const strMatch of argList.matchAll(/["']([^"']+)["']/g)) {
-          const raw = strMatch[1]!.trim().replace(/^:+/, "").replaceAll(":", "/");
-          if (raw && !raw.startsWith("..")) modules.push(raw);
+          const mod = strMatch[1]!.trim().replace(/^:+/, "").replaceAll(":", "/");
+          if (!mod) continue;
+          let dir = remaps.get(mod);
+          if (!dir) {
+            const parts = mod.split("/");
+            for (let k = parts.length - 1; k >= 1 && !dir; k--) {
+              const parent = remaps.get(parts.slice(0, k).join("/"));
+              if (parent) dir = `${parent}/${parts.slice(k).join("/")}`;
+            }
+          }
+          const rel = dir ?? mod;
+          if (rel && !rel.startsWith("/") && !rel.split("/").includes("..")) modules.push(rel);
         }
       }
     } catch { /* ignore */ }
