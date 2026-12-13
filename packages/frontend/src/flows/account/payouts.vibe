@@ -45,7 +45,7 @@ export function accountValid(account: PaymentsAccount): boolean {
     && account.payments.every((payment) => (payment.state !== "paid" || (payment.transactionId ?? "") !== "") && (payment.contributionMonth === null || period.test(payment.contributionMonth)) && asset(payment) && feeSplit(payment))
     && account.monthlyAwards.every((award) => period.test(award.period) && asset(award) && feeSplit(award))
     && account.balances.every((balance) => networkAgrees(balance.network, balance.chain) && asset(balance) && parseBaseUnits(balance.netBase) !== undefined)
-    && account.directTransfers.every(directValid)
+    && account.directTransfers.every((row) => directValid(row, { kind: "actor", githubUserId: account.githubUserId }))
     && account.walletObservations.every((observation) => githubSource.test(observation.sourceUrl) && Number.isFinite(millisOf(observation.observedAt)))
 }
 
