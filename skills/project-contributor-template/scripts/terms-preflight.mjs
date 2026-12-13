@@ -281,6 +281,15 @@ export async function preflight(projectId, options = {}) {
   if (policy.schemaVersion !== "1" || policy.projectId !== projectId) {
     fail("project policy identity is invalid");
   }
+  const record = (value) =>
+    value !== null && typeof value === "object" && !Array.isArray(value);
+  if (
+    !record(policy.terms) ||
+    !record(policy.terms.inbound) ||
+    !record(policy.terms.repositoryLicense)
+  ) {
+    fail("project policy terms is invalid");
+  }
   if (policy.authority?.state === "verified") {
     if (policy.authority.proof?.policyRevision !== policy.terms?.revision) {
       fail("repository proof does not bind the current terms revision");

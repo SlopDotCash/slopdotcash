@@ -220,6 +220,11 @@ export async function termsPreflightAcknowledgesTheServedTerms(): Promise<void> 
       { error: "prize rules authority is not allowed", reads: [policyUrl] },
     ]);
 
+    const malformed = join(f.root, "malformed");
+    mkdirSync(join(malformed, "projects", projectId), { recursive: true });
+    writeFileSync(join(malformed, "projects", projectId, "terms.json"), JSON.stringify({ ...policy, terms: null }));
+    await expect(module.preflight(projectId, { testAuthority: pathToFileURL(malformed).href })).rejects.toThrow("project policy terms is invalid");
+
     const paused = { ...policy, status: "paused" };
     const pausedProbe = `
       import { pathToFileURL } from 'node:url';
