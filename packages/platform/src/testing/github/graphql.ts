@@ -19,7 +19,11 @@ type Selection =
   | { readonly kind: "inline"; readonly on: string | undefined; readonly directives: ReadonlyArray<Directive>; readonly selections: ReadonlyArray<Selection>; readonly at: Location }
   | { readonly kind: "spread"; readonly name: string; readonly directives: ReadonlyArray<Directive>; readonly at: Location };
 
-interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<{ readonly name: string; readonly fallback: Value | undefined }>; readonly selections: ReadonlyArray<Selection> }
+type TypeRef =
+  | { readonly kind: "named"; readonly name: string; readonly required: boolean }
+  | { readonly kind: "list"; readonly of: TypeRef; readonly required: boolean };
+
+interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<{ readonly name: string; readonly fallback: Value | undefined; readonly declared: TypeRef }>; readonly selections: ReadonlyArray<Selection> }
 interface Fragment { readonly on: string; readonly selections: ReadonlyArray<Selection> }
 interface Document { readonly operations: ReadonlyArray<Operation>; readonly fragments: ReadonlyMap<string, Fragment> }
 
@@ -129,21 +133,21 @@ class Parser {
   #operation(): Operation {
     const type = this.#name();
     const name = this.#peek()?.kind === "name" ? this.#name() : undefined;
-    const variables: Array<{ name: string; fallback: Value | undefined }> = [];
+    const variables: Array<{ name: string; fallback: Value | undefined; declared: TypeRef }> = [];
     if (this.#is("(")) {
       this.#take("(");
       while (!this.#is(")")) {
         this.#take("$");
         const variable = this.#name();
         this.#take(":");
-        this.#type();
+        const declared = this.#type();
         let fallback: Value | undefined;
         if (this.#is("=")) {
           this.#take("=");
           fallback = this.#value();
         }
         this.#directives();
-        variables.push({ name: variable, fallback });
+        variables.push({ name: variable, fallback, declared });
       }
       this.#take(")");
     }
@@ -151,13 +155,17 @@ class Parser {
     return { name, type, variables, selections: this.#selections() };
   }
 
-  #type(): void {
+  #type(): TypeRef {
+    let declared: TypeRef;
     if (this.#is("[")) {
       this.#take("[");
-      this.#type();
+      const of = this.#type();
       this.#take("]");
-    } else this.#name();
-    if (this.#is("!")) this.#take("!");
+      declared = { kind: "list", of, required: false };
+    } else declared = { kind: "named", name: this.#name(), required: false };
+    if (!this.#is("!")) return declared;
+    this.#take("!");
+    return { ...declared, required: true };
   }
 
   #value(): Value {
@@ -1171,6 +1179,19 @@ class Execution {
   }
 }
 
+function mistyped(declared: TypeRef, value: unknown): boolean {
+  if (value === null || value === undefined) return declared.required && value === null;
+  if (declared.kind === "list") return (Array.isArray(value) ? value : [value]).some((entry) => mistyped(declared.of, entry));
+  switch (declared.name) {
+    case "String": return typeof value !== "string";
+    case "Boolean": return typeof value !== "boolean";
+    case "Int": return typeof value !== "number" || !Number.isInteger(value) || value < -2147483648 || value > 2147483647;
+    case "Float": return typeof value !== "number" || !Number.isFinite(value);
+    case "ID": return typeof value !== "string" && !(typeof value === "number" && Number.isInteger(value));
+    default: return false;
+  }
+}
+
 /** @throws {never} */
 export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?: unknown; readonly errors?: ReadonlyArray<GraphQLError> } {
   const body = typeof request === "object" && request !== null ? request as Record<string, unknown> : {};
@@ -1187,6 +1208,8 @@ export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?
   if (operation === undefined || (name === undefined && document.operations.length > 1)) return { errors: [{ message: "An operation name is required" }] };
   if (operation.type !== "query") return { errors: [{ message: `The GitHub fake answers queries only, not ${operation.type}.`, extensions: { code: "unsupportedOperation" } }] };
   const variables = typeof body.variables === "object" && body.variables !== null ? body.variables as Record<string, unknown> : {};
+  const wrong = operation.variables.filter((declared) => declared.name in variables && variables[declared.name] !== null && mistyped(declared.declared, variables[declared.name]));
+  if (wrong.length > 0) return { errors: wrong.map((declared) => ({ message: `Variable $${declared.name} has an invalid value.` })) };
   const execution = new Execution(document, ctx, variables, operation);
   execution.validate(operation.selections, "Query", ["query"]);
   if (execution.errors.length > 0) return { errors: execution.errors };
