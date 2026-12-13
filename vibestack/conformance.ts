@@ -872,7 +872,7 @@ const lines = <E>(trace: Trace<E>) => trace.map(([k, e]) => `  ${k} ${show(e)}`)
 function runner<S, E, V>(oracle: Oracle<S, E>, found: Found<E>, driver: Driver<E, V>, options: Options<S, V, E>) {
   const { view, keys = ["a", "b"], walks = 1, steps = 20, seed = 1 } = options;
   if (!found.events.length) throw new Error(`the simulator found no events of ${found.source}`);
-  if (!keys.length || keys.some((key) => typeof key !== "string" || !key) || new Set(keys).size !== keys.length) throw new Error("conformance keys must be distinct nonempty strings");
+  if (!keys.length || keys.some((key) => typeof key !== "string" || !key.trim()) || new Set(keys.map((key) => key.trim())).size !== keys.length) throw new Error("conformance keys must be distinct nonempty strings");
   for (const [name, count] of Object.entries({ walks, steps, seed })) if (!Number.isSafeInteger(count) || count < 0) throw new Error(`conformance ${name} must be a nonnegative safe integer`);
   const wanted: Readonly<Record<string, readonly string[] | undefined>> | undefined = options.receipts;
   if (wanted && !driver.observeReceipts) throw new Error("conformance receipts needs a driver with observeReceipts");

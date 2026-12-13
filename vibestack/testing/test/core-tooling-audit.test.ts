@@ -16,7 +16,7 @@ import {
 import { chromiumVerificationFiles } from "../../chromium.ts";
 import { loadConfig, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs } from "../../config.ts";
 import { shelled } from "../../conform.ts";
-import { canonical } from "../../conformance.ts";
+import { canonical, check } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
 import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
@@ -513,6 +513,14 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     fs.writeFileSync(entry, 'export const a = 1;\nimport "./side.vibe";\n');
     const plugin = vibelangHmrGuard();
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
+  });
+
+  it("refuses blank or padding-duplicated conformance keys", async () => {
+    const oracle = { initial: 0, enabled: () => true, step: (state: number) => state, parseState: (raw: unknown) => typeof raw === "number" ? raw : undefined, parseEvent: (raw: unknown) => raw as { type: string } };
+    const found = { spec: "spec/demo.md", source: "gen/demo.ts", sender: false, events: [{ type: "go" }], journeys: [], shape: "scalar" as const };
+    const driver = { reset: () => {}, dispatch: () => "accepted" as const, observe: () => 0 };
+    await expect(check(oracle, found, driver, { keys: ["  "], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
+    await expect(check(oracle, found, driver, { keys: ["a", " a"], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
   });
 
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
