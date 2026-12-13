@@ -24,7 +24,7 @@ export const ProgramScope = Schema.Struct({
   excludedFindings: Schema.optional(Schema.Array(Schema.String)),
   testingPermission: Schema.String,
   severityRubric: Schema.String,
-  lossDefinition: Schema.String,
+  lossDefinition: Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(2000)),
 });
 
 export const ProgramTerms = Schema.Struct({
