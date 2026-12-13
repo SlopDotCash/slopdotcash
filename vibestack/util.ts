@@ -555,7 +555,10 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (!line) continue;
     if (line.startsWith("[")) {
       if (collecting) break;
-      inSection = sectionHeaderRe.test(line);
+      // TOML allows whitespace around the dotted key in a table header
+      // (`[ workspace ]`, `[ tool . hatch ]`); callers match the compact form.
+      const header = line.startsWith("[[") ? line : line.replace(/^\[\s*/, "[").replace(/\s*\]$/, "]").replace(/\s*\.\s*/g, ".");
+      inSection = sectionHeaderRe.test(header);
       continue;
     }
     if (!inSection) continue;
