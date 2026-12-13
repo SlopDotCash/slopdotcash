@@ -40,7 +40,7 @@ export const IdentityRecord = Schema.Struct({
   finalAcceptedLegacyReleaseLabelEvent: Schema.Null,
   identifiers: Identifiers,
   paymentMode: Schema.Literal("disabled"),
-});
+}).check(Schema.makeFilter((record) => record.activationCode.commit !== record.activationCode.tree, { expected: "an activation commit distinct from its tree" }));
 
 export type IdentityRecord = typeof IdentityRecord.Type;
 
