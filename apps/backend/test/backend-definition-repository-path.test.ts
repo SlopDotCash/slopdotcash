@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -138,4 +138,20 @@ it('rejects a second repository whose id repeats the first repository alias, and
   const repeatedAlias = projectWithAlias("owner/renamed-demo");
   repeatedAlias.repositories[0].aliases = ["owner/renamed-demo", "Owner/Renamed-Demo"];
   expect(definitionProblem(repeatedAlias, {})).toMatch(/contains duplicate repository identities/);
+});
+
+it('a stored definition whose second repository id repeats the first alias still reads historically, and is refused fresh (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const second = {
+    id: "owner/renamed-demo",
+    displayName: "owner/renamed-demo",
+    githubUrl: "https://github.com/owner/renamed-demo",
+    description: "Second research tooling repository.",
+    integrationBranch: "main",
+  };
+  const aliased = projectWithAlias("owner/renamed-demo");
+  const stored = { ...aliased, repositories: [...aliased.repositories, second] };
+  expect(historicalDefinitionProblem(stored, {})).toBeUndefined();
+  expect(definitionProblem(stored, {})).toMatch(/project\.repositories contains duplicates/);
+  const duplicateIds = { ...aliased, repositories: [...aliased.repositories, { ...second, id: "Owner/Escrow-Demo", githubUrl: "https://github.com/Owner/Escrow-Demo" }] };
+  expect(historicalDefinitionProblem(duplicateIds, {})).toMatch(/project\.repositories contains duplicates/);
 });

@@ -854,7 +854,9 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   }
   if (!Array.isArray(project.repositories) || project.repositories.length === 0 || project.repositories.length > 20) fail("project.repositories must contain 1 to 20 repositories");
   const repositories = project.repositories.map((entry: unknown, index: number) => validateRepository(entry, index));
-  const allRepositoryIdentities = repositories.flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
+  const allRepositoryIdentities = historical
+    ? repositories.map((repository) => String(repository.id).toLowerCase())
+    : repositories.flatMap((repository) => repositoryIdentities(repository).map((path) => path.toLowerCase()));
   if (new Set(allRepositoryIdentities).size !== allRepositoryIdentities.length) fail("project.repositories contains duplicates");
   const skill = validateSkill(project.skill, "project.skill", `contribute-to-${id}`, `/projects/${id}/skill.md`, historical);
   const reviewSkill = validateSkill(project.reviewSkill, "project.reviewSkill", `review-${id}-contributions`, undefined, historical);
