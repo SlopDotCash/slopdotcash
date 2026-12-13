@@ -7,6 +7,8 @@ describe("parseTomlStringArray section headers", () => {
     expect(parseTomlStringArray(cargo, /^\[workspace\]$/i, "members")).toEqual(["crates/a", "crates/b"]);
     const hatch = "[ tool . hatch . build . targets . wheel ]\npackages = [\"src/foo\"]\n";
     expect(parseTomlStringArray(hatch, /^\[tool\.hatch\.build\.targets\.wheel\]$/i, "packages")).toEqual(["src/foo"]);
+    const commented = "[ workspace ] # members below\nmembers = [\"crates/a\"]\n";
+    expect(parseTomlStringArray(commented, /^\[workspace\]$/i, "members")).toEqual(["crates/a"]);
   });
 
   it("keeps the normal cases unchanged", () => {
