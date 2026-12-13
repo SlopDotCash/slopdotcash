@@ -92,6 +92,7 @@ const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
 function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
   const result = text(value, field, { max: 500 });
+  if (/[\u0000-\u0020\u007f]/u.test(result)) fail(`${field} is not an allowed HTTPS URL`);
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
