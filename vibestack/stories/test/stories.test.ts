@@ -509,4 +509,12 @@ it("names a story that would collide with an earlier story's export instead of d
   }, 12);
   expect(planned.stories.map((s) => s.export)).toEqual(["Default"]);
   expect(planned.diagnostics.join("\n")).toContain('story "default" would also be exported as Default');
+  const authored = plan({
+    name: "Chip", file: "src/Chip.tsx", line: 1, description: "", package: "@fixture/kit",
+    props: [{ name: "label", kind: "string", required: true }],
+    meta: { file: "src/Chip.meta.tsx", args: {}, examples: { Empty: { label: "" } }, states: {}, bounds: {}, open: false, decorator: false, play: [], extra: [] },
+    design: [], inherited: [],
+  }, 12);
+  expect(authored.stories.map((s) => s.export)).toContain("Empty");
+  expect(authored.diagnostics).toEqual([]);
 });
