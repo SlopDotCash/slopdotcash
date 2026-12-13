@@ -72,7 +72,15 @@ matches. This is `strict` mode, the mode of a month-end collection. In `full` an
 a second time, or whose last page leaves fewer unique items than its count, is
 listed once more through to its last page whatever the counts say, each item
 it names is hydrated once, the census holds exactly those items, and every
-item listed goes on the dirty list.
+item listed goes on the dirty list. An item missed by that listing is found by
+the next run, which lists the open set in full again. In `full` and `delta`
+modes a single issue or pull request whose own pages change while it is read
+(its nested totals, its head during review pagination, its references, its
+state, its commits, or a hydration that returns fewer items than were
+listed) is read again from scratch, alone, at most twice; one complete read
+is kept and two reads are never combined. If it still changes, a `delta`
+keeps the base's version when the base holds the item and otherwise leaves it
+out, a `full` read leaves it out, and in both the item goes on the dirty list.
 
 For the exact Slop historical replay, GitHub Search can omit a merged
 pull request that still belongs to the repository. The canonical census
@@ -97,6 +105,15 @@ pure def canRecordPage(c: Census, page: Page): bool =
 type ChurnVerdict = ChurnStopsRun | ChurnGoesDirty
 pure def churnVerdict(strictMode: bool): ChurnVerdict = if (strictMode) ChurnStopsRun else ChurnGoesDirty
 pure def lawOnlyStrictChurnStopsTheRun(strictMode: bool): bool = (churnVerdict(strictMode) == ChurnStopsRun) == strictMode
+pure val itemRereads = 2
+type ItemReadOutcome = ItemKept | ItemReadAgain | ItemFromBase | ItemLeftOut
+pure def itemReadOutcome(rereads: int, consistent: bool, delta: bool, baseHolds: bool): ItemReadOutcome =
+  if (consistent) ItemKept else if (rereads < itemRereads) ItemReadAgain else if (delta and baseHolds) ItemFromBase else ItemLeftOut
+pure def lawItemReadAtMostTwiceMore(rereads: int, consistent: bool, delta: bool, baseHolds: bool): bool =
+  rereads >= itemRereads implies itemReadOutcome(rereads, consistent, delta, baseHolds) != ItemReadAgain
+pure def lawFullNeverKeepsAnInconsistentItem(rereads: int, baseHolds: bool): bool =
+  rereads >= itemRereads implies itemReadOutcome(rereads, false, false, baseHolds) == ItemLeftOut
+pure val rereadsValues = Set(0, 1, 2)
 pure def addItem(items: List[Item], i: Item): List[Item] = if (items.some(o => o.id == i.id)) items else items.append(i)
 pure def recordPage(c: Census, page: Page): Census =
   { ...c, cursorsSeen: c.cursorsSeen.append(page.cursor), expectedCursor: page.next, totalCount: page.totalCount,
@@ -419,9 +436,14 @@ cutoff and completeness checks carry over). A mismatch in the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
 that changes between the cursor pages of one range refuses the snapshot in
-`strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There the range keeps the unique
-references its cursor pages read, is not split for the count change, and
-every reference read goes on the dirty list.
+`strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There a range whose
+count changes is read once more from scratch; if it changes again, the range
+keeps the unique references that second read returned, is not split for the
+count change, every reference read goes on the dirty list, and so does a
+marker naming the repository, the qualifiers and the range. The next delta
+lists every marked range in full again and reads every item it finds that
+the base does not hold, so a reference that slid past a page boundary is
+missing for at most one run; a full read lists every range anyway.
 
 ```quint
 pure val searchSafeResultLimit = 950
@@ -661,7 +683,11 @@ requests merged and items closed since that time and up to the run's
 cutoff are listed as new, and base items merged or closed before the
 window's start leave it. A count that changes while the open list or a
 search is read is read once more; if it changes again, the ids read are
-kept and the repository's open set goes on the dirty list for the next run.
+kept and the repository's open set goes on the dirty list for the next run;
+a search that changes again also puts a marker for its range on the dirty
+list. Every search-range marker on the base's dirty list is listed again in
+full, and every item it finds that the base does not hold is read (operator
+decision, 12 December 2026).
 
 ```quint
 pure val deltaLookbackMs = 900000

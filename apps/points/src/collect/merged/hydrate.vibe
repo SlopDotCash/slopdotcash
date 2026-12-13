@@ -3,11 +3,12 @@ import { OpenSetChanged } from "../../census/collect.vibe"
 import { currentHeadReviewDecision } from "../../census/reviews.vibe"
 import { Graphql, detailBatchSize, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import type { Actor } from "../../score/facts.vibe"
+import type { Rereads } from "../delta/dirty.vibe"
 import { type FileTarget, recoverPullRequestFiles } from "./files.vibe"
 import {
   ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
-  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, decoded, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
+  actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, decoded, eachItem, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
   moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
   moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
@@ -399,7 +400,11 @@ effect function withRecoveredFiles(nodes: ReadonlyArray<unknown>, ids: ReadonlyA
   return patched
 }
 
-export effect function hydratePullRequests(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string) {
+export effect function hydratePullRequests(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string, rereads?: Rereads) {
+  return try eachItem(references, (reference) => reference.id, (part) => pullRequestsOnce(part, state, target, repositoryId), rereads, `pull request changed while it was read as ${state}`)
+}
+
+effect function pullRequestsOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState, target: FileTarget, repositoryId: string) {
   const pending: PendingPull[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const hydrated = try retryOpenBatch(state, () => effect {
@@ -429,7 +434,11 @@ export effect function hydratePullRequests(references: ReadonlyArray<NodeReferen
   }) satisfies PullRequestRecord)
 }
 
-export effect function hydrateReviewedPullRequests(references: ReadonlyArray<NodeReference>, allReviews = false, state: "merged" | "closed" = "merged") {
+export effect function hydrateReviewedPullRequests(references: ReadonlyArray<NodeReference>, allReviews = false, state: "merged" | "closed" = "merged", rereads?: Rereads) {
+  return try eachItem(references, (reference) => reference.id, (part) => reviewedOnce(part, allReviews, state), rereads, `pull request changed while its reviews were read as ${state}`)
+}
+
+effect function reviewedOnce(references: ReadonlyArray<NodeReference>, allReviews: boolean, state: "merged" | "closed") {
   const pending: PendingReviewed[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const ids = batch.map((reference) => reference.id)
@@ -526,7 +535,11 @@ effect function completeIssue(node: IssueNode, path: string) {
   } satisfies IssueRecord
 }
 
-export effect function hydrateIssues(references: ReadonlyArray<NodeReference>, state: ExpectedState) {
+export effect function hydrateIssues(references: ReadonlyArray<NodeReference>, state: ExpectedState, rereads?: Rereads) {
+  return try eachItem(references, (reference) => reference.id, (part) => issuesOnce(part, state), rereads, `issue changed while it was read as ${state}`)
+}
+
+effect function issuesOnce(references: ReadonlyArray<NodeReference>, state: ExpectedState) {
   const issues: IssueRecord[] = []
   for (const batch of chunks(references, detailBatchSize)) {
     const hydrated = try retryOpenBatch(state, (attempt) => effect {

@@ -165,9 +165,11 @@ effect function failing<A, E, R>(run: Machine.Shape, work: A!E!R) {
   }
 }
 
+const hydratedFewer = "GitHub returned"
+
 effect function matched(run: Machine.Shape, source: { readonly label: string; readonly kind: ItemKind }, references: ReadonlyArray<OpenReference>, hydrated: ReadonlyArray<Hydrated>) {
   if (hydrated.length !== references.length || hydrated.some((entry, index) => entry.nodeId !== references[index]?.nodeId || entry.facts.kind !== source.kind)) {
-    try broken(run, `GitHub returned ${hydrated.length} ${source.label} for ${references.length} requested IDs`)
+    try broken(run, `${hydratedFewer} ${hydrated.length} ${source.label} for ${references.length} requested IDs`)
   }
   return hydrated
 }
@@ -268,7 +270,7 @@ effect function relistedPass<E, R>(input: CensusInput, source: CensusSource<E, R
 export effect function tolerantPass<E, R>(input: CensusInput, source: CensusSource<E, R>, relisting?: Relisting) {
   if (relisting === undefined) return try censusPass(input, source)
   return censusPass(input, source) catch effect (error) => {
-    if (!(error instanceof OpenSetChanged)) throw error
+    if (!(error instanceof OpenSetChanged) && !(error instanceof CensusBroken && error.message.startsWith(hydratedFewer))) throw error
     return try relistedPass(input, source, relisting)
   }
 }

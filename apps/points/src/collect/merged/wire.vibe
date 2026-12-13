@@ -1,7 +1,51 @@
 // spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
+import type { Rereads } from "../delta/dirty.vibe"
 
 export error MergedRecordInvalid { message: string }
+
+const readChangedMarks: ReadonlyArray<string> = [
+  "changed during collection; review connection totals no longer match",
+  "changed during collection; nested connection totals no longer match",
+  "inline comments, received",
+  "changed head during review pagination",
+  "references changed during collection",
+  "changed state during collection",
+  "Open work batch changed during",
+  "changed during commit collection",
+]
+
+export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
+  if (rereads === undefined) return try read(items)
+  const whole: ReadonlyArray<A> | undefined = read(items) catch effect (error) => {
+    if (!readChanged(error)) throw error
+    return undefined
+  }
+  if (whole !== undefined) return whole
+  const kept: A[] = []
+  for (const item of items) {
+    let done: ReadonlyArray<A> | undefined = undefined
+    for (let reread = 0; done === undefined && itemReadOutcome(reread, false, false, false) === "ItemReadAgain"; reread += 1) {
+      done = read([item]) catch effect (error) => {
+        if (!readChanged(error)) throw error
+        return undefined
+      }
+    }
+    if (done !== undefined) kept.push(...done)
+    else {
+      rereads.failed.add(id(item))
+      rereads.dirty.add(id(item), reason)
+    }
+  }
+  return kept
+}
+
+export function readChanged(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("_tag" in error) || !("message" in error) || typeof error.message !== "string") return false
+  const message = error.message
+  return (error._tag === "MergedRecordInvalid" || error._tag === "OpenSetChanged") && readChangedMarks.some((mark) => message.includes(mark))
+}
 
 export const actorFragment = `
   fragment LeaderboardActor on Actor {
