@@ -12,16 +12,23 @@ import { worker } from "@repo/platform/worker"
 import { Request as WebRequest } from "miniflare"
 import { identityHoldRoutes } from "../src/identityHold/routes.vibe"
 import {
+  cancelPayoutHold,
   evaluatePayoutHold,
   operatorProgrammeConfig,
   operatorVerificationStatus,
   publicPayoutProjection,
+  recordIdentityVerification,
+  releasePayoutHold,
+  revokeIdentityVerification,
+  setProgrammePayerEntity,
+  setProgrammeThreshold,
 } from "../src/identityHold/store.vibe"
 
 const context: ExecutionContext = { waitUntil: () => undefined }
 const OPERATOR_ID = "9201"
 const PAYEE_HOLD_ID = "7001"
 const PAYEE_CONFIG_ID = "7002"
+const PAYEE_MIXED_ID = "7003"
 
 interface HttpAnswer {
   readonly status: number
@@ -277,6 +284,142 @@ layer(Started)("settlement payout identity hold timestamp monotonicity", (it) =>
         caller: "settlement",
       })
       try same(cleared.status, "Cleared")
+    }
+  })
+
+  it.effect("canonicalizes mixed-precision and offset ISO timestamps so app and SQL monotonicity guards never diverge between .800Z and whole-second Z", () => effect {
+    const world = try HoldClockBoundsWorld
+
+    provide world.base {
+      try setProgrammeThreshold({
+        programme: "security-bounty",
+        thresholdMicro: 500_000_000,
+        reason: "Enable security bounty hold threshold",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:20:00.800Z",
+      })
+
+      const invalidIsoTag = setProgrammeThreshold({
+        programme: "security-bounty",
+        thresholdMicro: 500_000_000,
+        reason: "Malformed timestamp",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "not-an-iso-timestamp",
+      }) catch effect (error) => error._tag
+      try same(invalidIsoTag, "IdentityHoldInputInvalid")
+
+      const rolloverIsoTag = setProgrammeThreshold({
+        programme: "security-bounty",
+        thresholdMicro: 500_000_000,
+        reason: "Calendar rollover timestamp",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-02-31T00:00:00Z",
+      }) catch effect (error) => error._tag
+      try same(rolloverIsoTag, "IdentityHoldInputInvalid")
+
+      const regressedWholeSecondThreshold = setProgrammeThreshold({
+        programme: "security-bounty",
+        thresholdMicro: null,
+        reason: "Whole-second Z 800ms earlier than .800Z",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:20:00Z",
+      }) catch effect (error) => error._tag
+      try same(regressedWholeSecondThreshold, "Rejected")
+
+      const regressedOffsetPayer = setProgrammePayerEntity({
+        programme: "security-bounty",
+        payer: "slop-entity",
+        reason: "Offset +01:00 800ms earlier than .800Z",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T01:20:00+01:00",
+      }) catch effect (error) => error._tag
+      try same(regressedOffsetPayer, "Rejected")
+
+      try setProgrammePayerEntity({
+        programme: "security-bounty",
+        payer: "slop-entity",
+        reason: "Whole-second Z after .800Z canonicalizes cleanly",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:20:01Z",
+      })
+      const savedConfig = try operatorProgrammeConfig("security-bounty")
+      try same(savedConfig.thresholdMicro, 500_000_000)
+      try same(savedConfig.payerEntity, "slop-entity")
+      try same(savedConfig.updatedAt, "2026-12-06T00:20:01.000Z")
+
+      const held = try evaluatePayoutHold({
+        obligationId: 503,
+        githubUserId: PAYEE_MIXED_ID,
+        programme: "security-bounty",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T00:22:00.8Z",
+        caller: "settlement",
+      })
+      try same(held.status, "Held")
+
+      const regressedWholeSecondCancel = try exit(cancelPayoutHold({
+        obligationId: 503,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:22:00Z",
+      }))
+      try same(regressedWholeSecondCancel._tag, "Failure")
+
+      try recordIdentityVerification({
+        githubUserId: PAYEE_MIXED_ID,
+        formKind: "W9",
+        evidenceRef: "kyc-ref-7003-mixed",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T01:23:00.8+01:00",
+      })
+      const verifiedStatus = try operatorVerificationStatus(PAYEE_MIXED_ID)
+      try same(verifiedStatus.verifiedAt, "2026-12-06T00:23:00.800Z")
+
+      const regressedWholeSecondRevoke = try exit(revokeIdentityVerification({
+        githubUserId: PAYEE_MIXED_ID,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:23:00Z",
+      }))
+      try same(regressedWholeSecondRevoke._tag, "Failure")
+
+      const regressedWholeSecondRelease = try exit(releasePayoutHold({
+        obligationId: 503,
+        resolvedByGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:23:00Z",
+        caller: "operator",
+      }))
+      try same(regressedWholeSecondRelease._tag, "Failure")
+
+      const concurrentThresholdAttempts = try Effect.all([
+        exit(setProgrammeThreshold({
+          programme: "security-bounty",
+          thresholdMicro: 700_000_000,
+          reason: "Later .800Z update",
+          operatorGithubId: OPERATOR_ID,
+          nowIso: "2026-12-06T00:24:00.800Z",
+        })),
+        exit(setProgrammeThreshold({
+          programme: "security-bounty",
+          thresholdMicro: null,
+          reason: "Earlier whole-second Z update in same UTC second",
+          operatorGithubId: OPERATOR_ID,
+          nowIso: "2026-12-06T00:24:00Z",
+        })),
+      ], { concurrency: "unbounded" })
+      try same(concurrentThresholdAttempts[0]._tag, "Success")
+      const afterConcurrent = try operatorProgrammeConfig("security-bounty")
+      try same(afterConcurrent.thresholdMicro, 700_000_000)
+      try same(afterConcurrent.updatedAt, "2026-12-06T00:24:00.800Z")
+
+      const releasedWholeSecond = try releasePayoutHold({
+        obligationId: 503,
+        resolvedByGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:25:00Z",
+        caller: "operator",
+      })
+      try same(releasedWholeSecond.status, "Released")
+
+      const projection = try publicPayoutProjection("2026-12-06T00:25:01Z")
+      try same(projection.some((item) => item.obligation === 503), true)
     }
   })
 })
