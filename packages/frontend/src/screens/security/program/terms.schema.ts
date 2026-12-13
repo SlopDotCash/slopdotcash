@@ -35,7 +35,7 @@ export const ProgramTerms = Schema.Struct({
   split: Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }),
   amount: ProgramAmount,
   funding: ProgramFunding,
-  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
+  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String.check(Schema.isMinLength(12), Schema.isMaxLength(1000)) }),
   scope: ProgramScope,
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),
