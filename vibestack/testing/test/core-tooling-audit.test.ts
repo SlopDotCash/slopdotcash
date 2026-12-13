@@ -27,7 +27,7 @@ import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
-import { worktreesCommand } from "../../worktrees.ts";
+import { formatBytes, worktreesCommand } from "../../worktrees.ts";
 
 const tempDirs: string[] = [];
 
@@ -656,5 +656,14 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("worktree size formatting (run274)", () => {
+  it("promotes a size that rounds up to the next unit", () => {
+    expect(formatBytes(1048575)).toBe("1.0 MB");
+    expect(formatBytes(1024)).toBe("1.0 KB");
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1536)).toBe("1.5 KB");
   });
 });
