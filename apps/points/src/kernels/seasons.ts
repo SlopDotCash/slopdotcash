@@ -266,8 +266,11 @@ export async function journalRevisions(index: JournalIndex, shardTexts: Readonly
     rows.push(...decoded);
   }
   rows.sort((left, right) => left.sequence - right.sequence);
+  const ids = new Set<string>();
   rows.forEach((row, position) => {
     if (row.sequence !== position) throw new RangeError(`the journal sequence breaks at ${String(position)}`);
+    if (ids.has(row.revision.id)) throw new RangeError(`the journal names revision ${row.revision.id} twice`);
+    ids.add(row.revision.id);
   });
   return rows.map((row) => row.revision);
 }

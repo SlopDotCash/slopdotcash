@@ -1,6 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, journalRevisions, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -100,5 +100,39 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
+  });
+});
+
+describe(`journal revision identity (spec/points/seasons.md, "A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month")`, () => {
+  const revision = (id: string) => ({
+    id,
+    previous: null,
+    recordedAt: "2026-12-01T00:00:00.000Z",
+    sourceDigest: "b".repeat(64),
+    sourceRule: "slop-score-v1",
+    award: {
+      key: "c".repeat(64),
+      actor: { id: "actor-1", login: "actor" },
+      projectId: "alpha",
+      category: "merged-pull-request",
+      amount: 10,
+      occurredAt: "2026-12-01T00:00:00.000Z",
+      sourceId: "pr-1",
+      sourceUrl: "https://github.com/acme/a/pull/1",
+      workUnitId: "pr-1",
+      provisional: false,
+    },
+  });
+  const journal = async (ids: ReadonlyArray<string>) => {
+    const text = JSON.stringify(ids.map((id, sequence) => ({ sequence, revision: revision(id) })));
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+    const sha256 = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    const index = { generatedAt: "2027-01-02T00:00:00.000Z", revisionCount: ids.length, shards: [{ path: "/data/points/0.json", sha256, count: ids.length }] };
+    return journalRevisions(index, [text]);
+  };
+
+  test("refuses a shard set that repeats a revision id", async () => {
+    await expect(journal(["a".repeat(64), "a".repeat(64)])).rejects.toThrow(RangeError);
+    expect(await journal(["a".repeat(64), "d".repeat(64)])).toHaveLength(2);
   });
 });
