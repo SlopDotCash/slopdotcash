@@ -33,7 +33,7 @@ const markerComment = /^<!--\s*evidence-row:[a-z0-9-]+\s*-->$/i;
 // marker itself is a comment and stays. Comments inside fenced or inline code are
 // rendered as text, so code segments are left alone.
 export function visibleEvidenceText(text: string): string {
-  return text.split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]*`)/g).map((segment, index) => index % 2 === 1 ? segment : segment.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => markerComment.test(comment) ? comment : "")).join("");
+  return text.split(/(<!--[\s\S]*?(?:-->|$)|```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]*`)/g).map((segment, index) => index % 2 === 1 ? (segment.startsWith("<!--") && !markerComment.test(segment) ? "" : segment) : segment.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => markerComment.test(comment) ? comment : "")).join("");
 }
 
 export const trustedDownloadHosts: ReadonlySet<string> = new Set([
