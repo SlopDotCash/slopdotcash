@@ -120,9 +120,12 @@ export function chromiumVerificationFiles(mode: BrowserInstall, fullExecutable?:
     if (baseDir && fs.existsSync(baseDir)) {
       const entries = fs.readdirSync(baseDir);
       const preferred = located?.revision ? `chromium_headless_shell-${located.revision}` : undefined;
-      const headlessDir = (preferred && entries.includes(preferred) ? preferred : undefined)
-        ?? entries.filter((name) => name.startsWith("chromium_headless_shell-")).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
-      if (headlessDir) {
+      // The matching revision first, then the newest others: an empty or half-installed preferred
+      // directory must not hide a usable shell from another revision.
+      const headlessDirs = entries
+        .filter((name) => name.startsWith("chromium_headless_shell-"))
+        .sort((a, b) => (a === preferred ? -1 : b === preferred ? 1 : b.localeCompare(a, undefined, { numeric: true })));
+      for (const headlessDir of headlessDirs) {
         const shellRoot = path.join(baseDir, headlessDir);
         const candidates = [
           path.join(shellRoot, "chrome-linux", "headless_shell"),
