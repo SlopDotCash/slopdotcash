@@ -70,7 +70,7 @@ const CaseEvent = Schema.Struct({
   detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
 });
 
-const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
+const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}$/u)), revokedAt: Schema.NullOr(Schema.String) });
 
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
