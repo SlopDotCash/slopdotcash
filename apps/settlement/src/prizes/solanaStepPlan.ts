@@ -109,6 +109,7 @@ function stepBody(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: 
   const mint = key(plan.mint);
   const tokenProgram = key(plan.tokenProgram);
   const at = prizeAddresses(program);
+  if (plan.batch !== undefined && !step.startsWith("picks-")) throw new Unbuildable();
   switch (step) {
     case "create": {
       const owner = key(plan.owner);
