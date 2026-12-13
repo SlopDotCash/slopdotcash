@@ -40,3 +40,41 @@ describe("mergeResolutionLineCounts", () => {
     );
   });
 });
+
+describe("mergeResolutionLineCounts section headers (run272)", () => {
+  it('refuses a section whose only --- and +++ lines are inside its hunk (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+    const patch = `diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n@@ -1 +1 @@\n--- a/witness.txt\n+++ b/witness.txt\n`;
+    const counted = mergeResolutionLineCounts(
+      {
+        commitSha: oid("a"),
+        parents: [oid("b"), oid("c")],
+        gitVersion: "git version 2.56.0",
+        automaticTree: oid("d"),
+        resolvedTree: oid("e"),
+        hadConflicts: false,
+        patch,
+        patchSha256: sha256Of(patch),
+        paths: ["witness.txt"],
+      },
+      commit,
+    );
+    assert.strictEqual(counted, null);
+    assert.deepStrictEqual(countedPatch(), [{ path: "witness.txt", additions: 1, deletions: 1 }]);
+    function countedPatch() {
+      return mergeResolutionLineCounts(
+        {
+          commitSha: oid("a"),
+          parents: [oid("b"), oid("c")],
+          gitVersion: "git version 2.56.0",
+          automaticTree: oid("d"),
+          resolvedTree: oid("e"),
+          hadConflicts: false,
+          patch: `diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n--- a/witness.txt\n+++ b/witness.txt\n@@ -1 +1 @@\n-old\n+new\n`,
+          patchSha256: sha256Of(`diff --git a/witness.txt b/witness.txt\nindex ${oid("1")}..${oid("2")} 100644\n--- a/witness.txt\n+++ b/witness.txt\n@@ -1 +1 @@\n-old\n+new\n`),
+          paths: ["witness.txt"],
+        },
+        commit,
+      );
+    }
+  });
+});

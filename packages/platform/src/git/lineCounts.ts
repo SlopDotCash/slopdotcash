@@ -185,8 +185,12 @@ function exactPath(value: string | undefined, path: string): boolean {
 
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
-  const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
-  const newPath = headerPath(lines.find((line) => line.startsWith("+++ ")), "+++", "b", true);
+  // The headers precede the first hunk; a `--- `/`+++ ` line inside one is a deleted or added
+  // line of the file itself, not a header, and a section with no headers is not a git patch.
+  const firstHunk = lines.findIndex((line) => line.startsWith("@@ "));
+  const head = firstHunk === -1 ? lines : lines.slice(0, firstHunk);
+  const oldPath = headerPath(head.find((line) => line.startsWith("--- ")), "---", "a", true);
+  const newPath = headerPath(head.find((line) => line.startsWith("+++ ")), "+++", "b", true);
   const path = newPath === "/dev/null" ? oldPath : newPath;
   if (
     !path ||
