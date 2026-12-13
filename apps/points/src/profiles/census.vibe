@@ -78,6 +78,7 @@ effect function pullRequests(target: CollectedTarget, people: Map<string, Person
       else if (pull.state === "OPEN") row.open += 1
       else row.closed += 1
     }
+    if (connection.pageInfo.hasNextPage && connection.nodes.length === 0) throw new ProfileCensusFailed({ message: "PR pagination returned an empty page that claims another page" })
     const next = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null
     if (connection.pageInfo.hasNextPage && (next === null || next === "" || next === cursor)) throw new ProfileCensusFailed({ message: "Incomplete PR pagination" })
     cursor = next

@@ -1,0 +1,72 @@
+// spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
+import { assert, it } from "@effect/vitest"
+import { collectProfileCensus } from "../src/profiles/census.vibe"
+import { repositoryIdentity } from "../src/profiles/identity.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const author = { __typename: "User", id: "U_1001", login: "alice", avatarUrl: "https://avatars.githubusercontent.com/u/1001" }
+const pullPage = (nodes: ReadonlyArray<unknown>, hasNextPage: boolean, endCursor: string | null) => ({
+  repository: { id: "R_1", pullRequests: { totalCount: 1, pageInfo: { hasNextPage, endCursor }, nodes } },
+})
+const issueNode = (timelineItems: unknown) => ({
+  id: "I_1", number: 1, createdAt: "2026-01-01T00:00:00Z", state: "OPEN", stateReason: null, author: null, timelineItems,
+})
+const emptyTimeline = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
+const issuePage = (nodes: ReadonlyArray<unknown>, hasNextPage: boolean, endCursor: string | null) => ({
+  repository: { id: "R_1", issues: { totalCount: 1, pageInfo: { hasNextPage, endCursor }, nodes } },
+})
+const honestPulls = () => pullPage([{ id: "PR_1", state: "OPEN", author }], false, null)
+
+function graphOf(read: (kind: string, reads: number) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  const counts = new Map<string, number>()
+  return {
+    counts,
+    layer: Layer.succeed(Graphql, {
+      compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+      tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+      execute: (query) => effect {
+        const kind = query.includes("timelineItems(first:100") ? "timeline" : query.includes("issues(first:100") ? "issues" : "pulls"
+        const reads = (counts.get(kind) ?? 0) + 1
+        counts.set(kind, reads)
+        return read(kind, reads)
+      },
+    }),
+  }
+}
+
+effect function checked(read: (kind: string, reads: number) => unknown) {
+  const graph = graphOf(read)
+  provide graph.layer {
+    const outcome = collectProfileCensus({
+      previous: { schemaVersion: "2", startedAt: "2026-01-01T00:00:00Z", generatedAt: "2026-01-01T00:00:00Z", repositories: [], people: [] },
+      targets: [{
+        projectId: "project", id: "owner/repo", owner: "owner", name: "repo", displayName: "repo",
+        githubUrl: "https://github.com/owner/repo", description: "", integrationBranch: "develop",
+        aliases: [], expectedNodeId: "R_1", countsFrom: null, role: "primary",
+      }],
+      identity: repositoryIdentity([{ repositories: [{ id: "owner/repo", aliases: [] }] }]),
+    }) catch (error) => `${error._tag}: ${error.message}`
+    return { outcome: typeof outcome === "string" ? outcome : "ok", counts: Object.fromEntries(graph.counts) }
+  }
+}
+
+it.effect('Profile census refuses an empty page that claims another page instead of paging on fresh cursors (spec/points/profiles.md, "A profile census carries the counts of removed repositories forward")', () => effect {
+  const emptyPulls = try checked((_kind, reads) => pullPage([], reads < 8, `pulls-${reads}`))
+  const emptyIssues = try checked((kind, reads) => kind === "pulls" ? honestPulls() : issuePage([], reads < 8, `issues-${reads}`))
+  const emptyTimelinePage = try checked((kind, reads) => kind === "pulls"
+    ? honestPulls()
+    : kind === "issues"
+      ? issuePage([issueNode({ totalCount: 1, pageInfo: { hasNextPage: true, endCursor: "timeline-0" }, nodes: [] })], false, null)
+      : { node: { timelineItems: { totalCount: 1, pageInfo: { hasNextPage: reads < 8, endCursor: `timeline-${reads}` }, nodes: [] } } })
+  const honest = try checked((kind) => kind === "pulls" ? honestPulls() : issuePage([issueNode(emptyTimeline)], false, null))
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPulls, emptyIssues, emptyTimelinePage, honest },
+    {
+      emptyPulls: { outcome: "ProfileCensusFailed: PR pagination returned an empty page that claims another page", counts: { pulls: 1 } },
+      emptyIssues: { outcome: "ProfileCensusFailed: Issue pagination returned an empty page that claims another page", counts: { pulls: 1, issues: 1 } },
+      emptyTimelinePage: { outcome: "ProfileCensusFailed: Issue history pagination returned a page with no new events that claims another page", counts: { pulls: 1, issues: 1, timeline: 1 } },
+      honest: { outcome: "ok", counts: { pulls: 1, issues: 1 } },
+    },
+  ))
+})

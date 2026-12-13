@@ -37,7 +37,9 @@ effect function issueHistory(source: IssueNode) {
     const continuation = try timelinePage(source.id, cursor)
     if (continuation === null) throw failure("Issue became inaccessible during census")
     timeline = continuation.timelineItems
+    const known = new Set(history.map((event) => event.id))
     history.push(...timeline.nodes)
+    if (timeline.pageInfo.hasNextPage && timeline.nodes.every((event) => known.has(event.id))) throw failure("Issue history pagination returned a page with no new events that claims another page")
     if (timeline.pageInfo.hasNextPage && timeline.pageInfo.endCursor === cursor) throw failure("Issue history pagination did not advance")
     cursor = timeline.pageInfo.endCursor
   }
@@ -107,6 +109,7 @@ effect function repositoryIssues(census: IssueCensus, target: CollectedTarget, p
       }
       items.push(item)
     }
+    if (issues.pageInfo.hasNextPage && issues.nodes.length === 0) throw failure("Issue pagination returned an empty page that claims another page")
     const next = issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null
     if (issues.pageInfo.hasNextPage && (next === null || next === "" || next === after)) throw failure("Issue pagination did not advance")
     after = next
