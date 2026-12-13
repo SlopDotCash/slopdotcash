@@ -27,7 +27,7 @@ export type ImportNote = { readonly note: string | null; readonly error: string 
 
 export const importMessages = { unavailable: "GitHub read failed. Retry.", none: "Up to date" } as const;
 
-const ghsa = "GHSA-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}-[2-9cfghjmpqrvwx]{4}";
+const ghsa = "[Gg][Hh][Ss][Aa]-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}-[2-9cfghjmpqrvwxCFGHJMPQRVWX]{4}";
 
 function ProjectField({ projects, value, onChange }: { projects: ReadonlyArray<ProgramChoice>; value: string; onChange: (projectId: string) => void }) {
   return (
@@ -61,7 +61,7 @@ function DirectVerifyForm({ projects, onVerify, onUnavailable }: { projects: Rea
     if (busy) return;
     setBusy(true);
     setError(null);
-    void onVerify(projectId, advisory, key).then((sent) => {
+    void onVerify(projectId, advisory.trim().toLowerCase(), key).then((sent) => {
       setBusy(false);
       setKey(sent.key);
       if (sent.error === null) return;
