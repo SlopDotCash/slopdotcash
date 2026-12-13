@@ -1175,6 +1175,7 @@ class Execution {
 export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?: unknown; readonly errors?: ReadonlyArray<GraphQLError> } {
   const body = typeof request === "object" && request !== null ? request as Record<string, unknown> : {};
   if (typeof body.query !== "string") return { errors: [{ message: "A query attribute must be specified and must be a string." }] };
+  if (body.operationName !== undefined && body.operationName !== null && typeof body.operationName !== "string") return { errors: [{ message: "An operationName attribute must be a string." }] };
   let document: Document;
   try {
     document = new Parser(tokenize(body.query)).document();
