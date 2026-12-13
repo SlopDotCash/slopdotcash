@@ -31,6 +31,7 @@ it('reads a security case where security case recovery leg names its role (spec/
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: { state: "awaiting-external-payment", network: "ethereum", recovery: { generation: 0, mode: "resume-original", legIndex: 0, role: "researcher" } } }))).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: { state: "awaiting-external-payment", network: "ethereum", recovery: { generation: 0, mode: "fee-pending", legIndex: 1, role: "fee" } } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "awaiting-external-payment", network: "ethereum", recovery: { generation: 0, mode: "wallet-required" } } }))).toBeDefined();
 });
 
 it('refuses a security case where security case recovery leg names its role does not hold (spec/settlement/directBounty.md, "A recovered request changes only an unpaid leg after exact retirement")', () => {
