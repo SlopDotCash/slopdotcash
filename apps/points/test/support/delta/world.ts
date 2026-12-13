@@ -91,3 +91,20 @@ export function editBody(world: Seeded, number: number, body: string, at: string
   item.body = body;
   world.fake.world.touch(world.fake.world.item(repository, number), at);
 }
+
+/** @throws {never} */
+export function recordingProbes(inner: Fetcher): { readonly fetcher: Fetcher; readonly probes: Array<ReadonlyArray<string>> } {
+  const probes: Array<ReadonlyArray<string>> = [];
+  return {
+    probes,
+    fetcher: {
+      fetch: async (request) => {
+        if (request.method === "POST" && new URL(request.url).pathname.endsWith("/graphql")) {
+          const body = (await request.clone().json()) as { readonly query: string; readonly variables?: { readonly ids?: ReadonlyArray<string> } };
+          if (body.query.includes("LeaderboardDeltaNodeStates")) probes.push([...(body.variables?.ids ?? [])]);
+        }
+        return inner.fetch(request);
+      },
+    },
+  };
+}

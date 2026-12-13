@@ -669,9 +669,17 @@ merged set, with the base's review counts for carried pull requests and new
 counts for those read again; a carried pull request whose kind of record
 changes is read again, and so is a closed issue a merged pull request newly
 closes. The relation closure is applied again to the merged records, and
-every item it newly reaches is read too, until nothing new is reached. The
-open list read this run decides which items are open. Merging the same
-records read again a second time gives the same result. Implementation
+every item it newly reaches is read too, until nothing new is reached. Each
+later round reads only the items newly reached, and those read earlier whose
+kind of record changed, and adds them to what was already read. A delta reads
+at most six rounds and at most 5,000 items again; past either limit it stops
+and the run reads everything instead. Which pull requests get full detail is
+decided from the review counts known at that point, as a full read decides it
+before hydration; the two can differ only when a review count changes while
+the delta reads it, and the pull request whose kind then changes is read
+again in the next round. The open list read this run decides which items are
+open. Merging the same records read again a second time gives the same
+result. Implementation
 evidence, run evidence, value inputs and the feeds are then gathered over the
 merged window as a full read gathers them, and assembly, scoring, attribution
 and value rules are unchanged.
@@ -685,6 +693,17 @@ pure def lawReadAgainNeverKeepsTheBase(inWindow: bool): bool = not(baseKept(true
 pure def lawUntouchedInWindowIsCarried(baseHas: bool): bool = presentAfterMerge(baseHas, false, false, true) == baseHas
 pure def lawLeftTheWindowIsDropped(baseHas: bool, reread: bool, freshHas: bool): bool =
   not(presentAfterMerge(baseHas, reread, freshHas, false))
+pure val deltaMaxRounds = 6
+pure val deltaMaxItems = 5000
+type DeltaRound = DeltaReadOn | DeltaTooManyRounds | DeltaTooManyItems
+pure def deltaRound(deltaRoundNumber: int, rereadCount: int, maxRounds: int, maxItems: int): DeltaRound =
+  if (rereadCount > maxItems) DeltaTooManyItems else if (deltaRoundNumber > maxRounds) DeltaTooManyRounds else DeltaReadOn
+pure def lawDeltaReadsAtMostSixRounds(deltaRoundNumber: int, rereadCount: int): bool =
+  deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies deltaRoundNumber <= deltaMaxRounds
+pure def lawDeltaReadsAtMostFiveThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
+  deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies rereadCount <= deltaMaxItems
+pure val deltaRoundNumberValues = Set(1, 6, 7)
+pure val rereadCountValues = Set(0, 5000, 5001)
 pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
   presentAfterMerge(presentAfterMerge(baseHas, reread, freshHas, inWindow), reread, freshHas, inWindow) ==
     presentAfterMerge(baseHas, reread, freshHas, inWindow)

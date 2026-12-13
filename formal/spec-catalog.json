@@ -21424,7 +21424,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "85021669399b8b2bbe3f111d5709a86bf51b47de7cb26db7a3cfb94eed15f194",
+      "sha256": "ba2552cda8a3f8feadde68fc631a91e41ec6b070ca52a90cb2692767a23eed14",
       "module": "points__census",
       "stories": [
         {
@@ -21709,6 +21709,14 @@
             "lawReadAgainNeverKeepsTheBase",
             "lawUntouchedInWindowIsCarried",
             "lawLeftTheWindowIsDropped",
+            "deltaMaxRounds",
+            "deltaMaxItems",
+            "DeltaRound",
+            "deltaRound",
+            "lawDeltaReadsAtMostSixRounds",
+            "lawDeltaReadsAtMostFiveThousandItems",
+            "deltaRoundNumberValues",
+            "rereadCountValues",
             "lawMergeIsIdempotent"
           ]
         }
