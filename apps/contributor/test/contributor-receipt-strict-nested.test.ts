@@ -6,8 +6,8 @@ import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
 const SHA_C = "c".repeat(64);
-const PUBKEY = "A".repeat(59);
-const SIG = "B".repeat(86);
+const PUBKEY = `MCowBQYDK2VwAyEA${"A".repeat(43)}`;
+const SIG = `${"B".repeat(82)}BBBA`;
 
 const REGISTRY: ReceiptRegistry = [
   {

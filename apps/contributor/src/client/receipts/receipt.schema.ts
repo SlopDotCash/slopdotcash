@@ -1,7 +1,7 @@
 // spec/contributor/evidence.md, "A signed receipt binds the exact disclosure and either no trace or the stored trace"; spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { Schema } from "effect";
 import { ClientIdentifier, ModelIdentifier, ProviderIdentifier } from "../identity/model.schema.ts";
-import { CanonicalUint, Count, ExactUtc, Sha256, base64url, concreteIdentifier } from "./formats.schema.ts";
+import { CanonicalUint, Count, ExactUtc, Sha256, concreteIdentifier } from "./formats.schema.ts";
 
 export const TRACE_AUTHORITY = "https://api.slop.cash";
 
@@ -21,9 +21,9 @@ export const ServerRunId = concreteIdentifier(160);
 
 export const TraceObjectId = Schema.String.check(Schema.isPattern(/^sha256:[0-9a-f]{64}$/));
 
-export const DevicePublicKey = base64url(59, 59);
+export const DevicePublicKey = Schema.String.check(Schema.isPattern(/^MCowBQYDK2VwAyEA[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/));
 
-export const DeviceSignature = base64url(86, 86);
+export const DeviceSignature = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{85}[AQgw]$/));
 
 export const RunUsage = Schema.Struct({
   source: UsageSource,
