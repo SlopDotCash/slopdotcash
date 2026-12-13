@@ -12,7 +12,7 @@ const timestamp = Schema.String.check(
 const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
 const hostLabel = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
 const sourceUrl = Schema.String.check(
-  Schema.isPattern(new RegExp(`^https://(?:\\[[0-9A-Fa-f:]+\\]|${hostLabel}(?:\\.${hostLabel})*\\.?)(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\\\p{Cc}]*)?$`, "u")),
+  Schema.isPattern(new RegExp(`^https://(?:\\[[0-9A-Fa-f:]+\\]|${hostLabel}(?:\\.${hostLabel})*\\.?)(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\]*)?$`, "u")),
   Schema.isMaxLength(2048),
   Schema.makeFilter((value: string) => {
     if (/[\s\\\p{Cc}]/u.test(value)) return false;
