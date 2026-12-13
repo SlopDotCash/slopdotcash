@@ -37,7 +37,7 @@ afterAll(() => {
   environment.IS_REACT_ACT_ENVIRONMENT = previous;
 });
 
-it("shows the shape's own count when the count asked for is not finite", () => {
+it('shows the shape\'s own count when the count asked for is not finite (spec/ui/index.md, "Story: One look for every control")', () => {
   for (const count of [Number.POSITIVE_INFINITY, Number.NaN]) {
     const host = show(<Skeleton shape="lines" count={count} label="Loading" />);
     expect(host.querySelectorAll("span[aria-hidden]")).toHaveLength(3);
