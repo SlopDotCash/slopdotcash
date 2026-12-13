@@ -117,8 +117,8 @@ function isWildcardHost(host: string): boolean {
 }
 
 function isLoopbackHost(host: string): boolean {
-  const bare = unbracketHost(host).toLowerCase();
-  if (bare === "localhost" || bare === "localhost.") return true;
+  const bare = unbracketHost(host).toLowerCase().replace(/\.$/u, "");
+  if (bare === "localhost") return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
   return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
