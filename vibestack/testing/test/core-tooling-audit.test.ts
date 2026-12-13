@@ -658,3 +658,32 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(isFreshDist(root)).toBe(false);
   });
 });
+
+describe("redact incoming webhook URLs", () => {
+  it("redacts and flags Slack, Discord, Zapier, and Telegram webhook credentials in URL paths", () => {
+    const hook = (prefix: string, ...parts: string[]) => `https://${prefix}/${parts.join("/")}`;
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      [hook("hooks.slack.com/services", "T0123456789", "B0123456789", "abcdefghijklmnopqrstuvwx"), "abcdefghijklmnopqrstuvwx"],
+      [hook("hooks.slack.com/workflows", "T0123456789", "A0123456789", "0123456789abcdef0123456789abcdef"), "0123456789abcdef0123456789abcdef"],
+      [hook("hooks.slack.com/triggers", "1234567890123", "1234567890123abcdef"), "1234567890123abcdef"],
+      [hook("discord.com/api/webhooks", "123456789012345678", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"],
+      [hook("discord.com/api/v10/webhooks", "234567890123456789", "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "abcdefghijklmnopqrstuvwxyz0123456789-_ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
+      [hook("canary.discord.com/api/webhooks", "123456789012345678", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"],
+      [hook("discordapp.com/api/webhooks", "123456789012345678", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
+      [hook("hooks.zapier.com/hooks/catch", "123456", "abcdef"), "abcdef"],
+      [hook("api.telegram.org", "bot123456789:AAabcdefghijklmnopqrstuvwxyz0123456789", "sendMessage"), "AAabcdefghijklmnopqrstuvwxyz0123456789"],
+    ];
+    for (const [url, secret] of cases) {
+      const redacted = redactUrl(url);
+      expect(redacted).toContain("[REDACTED]");
+      expect(redacted).not.toContain(secret);
+      expect(findSecrets({ callback: url }).length).toBeGreaterThan(0);
+      expect(findSecrets({ callback: redacted })).toEqual([]);
+      expect(redactStringSecrets(`notify ${url} done`)).not.toContain(secret);
+      expect(redactPayload({ callback: url }).callback).toBe(redacted);
+    }
+    const docs = "See https://api.slack.com/messaging/webhooks and https://discord.com/developers/docs/resources/webhook";
+    expect(redactStringSecrets(docs)).toBe(docs);
+    expect(findSecrets({ note: docs })).toEqual([]);
+  });
+});

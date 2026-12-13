@@ -110,6 +110,12 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     name: "private-key-pem",
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
+  {
+    name: "incoming-webhook-url",
+    regex:
+      /\b(?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/[A-Za-z0-9/_-]+/gi,
+  },
+  { name: "telegram-bot-token", regex: /\b(?:bot)?\d{8,}:[A-Za-z0-9_-]{35,}(?![A-Za-z0-9_-])/g },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
   {
@@ -405,6 +411,15 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     }
     if (isAbsolute && parsed.hostname === "rpc.ankr.com") {
       pathname = pathname.replace(ANKR_PATH_KEY_RE, `$1${REDACTED}`);
+    }
+    if (isAbsolute && parsed.hostname === "hooks.slack.com") {
+      pathname = pathname.replace(/^(\/(?:actions|services|triggers|workflows)\/).+$/, `$1${REDACTED}`);
+    }
+    if (isAbsolute && /^(?:canary\.|ptb\.)?(?:discord|discordapp)\.com$/.test(parsed.hostname)) {
+      pathname = pathname.replace(/^(\/api(?:\/v\d+)?\/webhooks\/).+$/, `$1${REDACTED}`);
+    }
+    if (isAbsolute && parsed.hostname === "hooks.zapier.com") {
+      pathname = pathname.replace(/^(\/hooks\/catch\/).+$/, `$1${REDACTED}`);
     }
     parsed.pathname = pathname;
     const full = parsed.toString();
