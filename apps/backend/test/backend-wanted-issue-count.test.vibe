@@ -1,0 +1,29 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, it } from "@effect/vitest"
+import { wantedOf } from "../src/projects/mergeActivity/github.vibe"
+
+const repository = "owner/repo"
+const node = (number: number, totalCount?: number) => ({
+  number,
+  title: "Wanted",
+  url: `https://github.com/${repository}/issues/${number}`,
+  closedByPullRequestsReferences: totalCount === undefined ? null : { totalCount },
+})
+
+it('a wanted issue needs a positive number and a whole open-pull count (spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once")', () => {
+  assert.deepStrictEqual(wantedOf(repository, node(7, 2)), { number: 7, title: "Wanted", url: "https://github.com/owner/repo/issues/7", openPullRequests: 2 })
+  assert.deepStrictEqual(
+    [
+      wantedOf(repository, node(7, 2))?.openPullRequests,
+      wantedOf(repository, { number: 7, title: "Wanted", url: "https://github.com/owner/repo/issues/7" })?.openPullRequests,
+      wantedOf(repository, node(7))?.openPullRequests,
+      wantedOf(repository, node(0, 0))?.openPullRequests,
+      wantedOf(repository, node(-1, 0))?.openPullRequests,
+      wantedOf(repository, node(7, -1))?.openPullRequests,
+      wantedOf(repository, node(7, 1.5))?.openPullRequests,
+      wantedOf(repository, node(7, Number.NaN))?.openPullRequests,
+      wantedOf(repository, node(7, Number.POSITIVE_INFINITY))?.openPullRequests,
+    ],
+    [2, 0, 0, undefined, undefined, undefined, undefined, undefined, undefined],
+  )
+})

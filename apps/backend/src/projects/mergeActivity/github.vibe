@@ -141,10 +141,11 @@ export function ownIssue(repository: string, number: number, url: string) {
   return url.toLowerCase() === `https://github.com/${repository}/issues/${number}`.toLowerCase()
 }
 
-function wantedOf(repository: string, node: typeof WantedNode.Type): WantedIssue | undefined {
+export function wantedOf(repository: string, node: typeof WantedNode.Type): WantedIssue | undefined {
   const { number, title, url } = node
-  if (typeof number !== "number" || !Number.isSafeInteger(number) || typeof title !== "string" || typeof url !== "string" || !ownIssue(repository, number, url)) return undefined
-  return { number, title: [...title].slice(0, wantedTitleLength).join(""), url, openPullRequests: Math.max(0, node.closedByPullRequestsReferences?.totalCount ?? 0) }
+  const totalCount = node.closedByPullRequestsReferences?.totalCount
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1 || typeof title !== "string" || typeof url !== "string" || !ownIssue(repository, number, url) || (totalCount !== undefined && (!Number.isSafeInteger(totalCount) || totalCount < 0))) return undefined
+  return { number, title: [...title].slice(0, wantedTitleLength).join(""), url, openPullRequests: totalCount ?? 0 }
 }
 
 function mergedOf(node: MergedNode, createdAt: string, mergedAt: string): MergedPull {
