@@ -129,7 +129,13 @@ function extractPath(req: unknown): string | undefined {
   if (!obj) return undefined;
   if (typeof obj.pathname === "string") return obj.pathname;
   if (typeof obj.path === "string") return obj.path;
-  if (typeof obj.url === "string") return obj.url;
+  if (typeof obj.url === "string") {
+    try {
+      return new URL(obj.url).pathname;
+    } catch {
+      return obj.url;
+    }
+  }
   return undefined;
 }
 
