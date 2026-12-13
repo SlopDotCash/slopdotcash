@@ -173,11 +173,18 @@ const DEFAULT_MACHINE: MachineConfig = {
 export function loadMachine(): MachineConfig {
   const file = machineConfigFile();
   if (!fs.existsSync(file)) return structuredClone(DEFAULT_MACHINE);
-  const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    parsed = {};
+  }
   const raw = (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}) as Partial<MachineConfig>;
   return {
     defaultProvider: typeof raw.defaultProvider === "string" ? raw.defaultProvider : "",
-    providers: raw.providers && typeof raw.providers === "object" && !Array.isArray(raw.providers) ? raw.providers : {},
+    providers: raw.providers && typeof raw.providers === "object" && !Array.isArray(raw.providers)
+      ? Object.fromEntries(Object.entries(raw.providers).filter(([, provider]) => provider !== null && typeof provider === "object" && !Array.isArray(provider) && (provider.kind === "ssh" || provider.kind === "boat")))
+      : {},
     homeFiles: Array.isArray(raw.homeFiles) ? raw.homeFiles.filter((entry): entry is string => typeof entry === "string") : [...DEFAULT_MACHINE.homeFiles],
     onUnavailable: raw.onUnavailable === "local" ? "local" : "fail",
     ...sharedCacheOf(raw.sharedCache, file),
