@@ -75,7 +75,7 @@ export function parsedStages(args: ReadonlyArray<string>, cwd: string) {
   const groups: string[][] = [[]]
   let separatorSeen = false
   let commandSeen = false
-  for (let index = 0; index < rest.length; index++) { const arg = rest[index] ?? ""; let scan = index + 1; while (rest[scan] === "--account") scan += 2; const nextIsStageHeader = rest[scan] === "--" && rest[scan + 1] !== undefined && groups.length - 1 < stageCount(mode);
+  for (let index = 0; index < rest.length; index++) { const arg = rest[index] ?? ""; let scan = index + 1; while (rest[scan] === "--account") scan += 2; const nextIsStageHeader = rest[scan] === "--" && rest[scan + 1] !== undefined && mode !== undefined && groups.length - 1 < stageCount(mode);
     if (arg === stageFlag && commandSeen && !nextIsStageHeader) {
       groups[groups.length - 1]?.push(arg)
       continue
