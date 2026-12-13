@@ -77,6 +77,12 @@ function small(text: string | undefined): number {
   return value;
 }
 
+function positiveCount(text: string | undefined): number {
+  const value = small(text);
+  if (value === 0) throw new Unbuildable();
+  return value;
+}
+
 function word(text: string): Bytes32 {
   if (!bytes32Pattern.test(text)) throw new Unbuildable();
   return text as Bytes32;
@@ -97,7 +103,7 @@ function picksCommit(plan: PrizeSolanaStepFacts, program: Address, prize: Addres
     networkDomain: word(attestation.networkDomain),
     root: word(attestation.root),
     total: whole(attestation.total),
-    count: small(attestation.count),
+    count: positiveCount(attestation.count),
     batch,
   });
   return [ed25519Verification(key(attestation.signer), hexToBytes(attestation.signature), message), value(commitPicks({ program, prize, owner: payer, batch }))];
