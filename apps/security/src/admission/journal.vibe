@@ -7,6 +7,11 @@ import { assessment, completeReceipt, hasIntent, reserveIntent } from "./store.v
 const journalSchema = "slop-vetting-journal-v1"
 const outcomes = ["accepted", "rejected", "unknown"]
 const journalId = /^[A-Za-z0-9._-]{1,128}$/u
+
+export function journalHttpStatus(value: unknown): number | null | undefined {
+  if (value === null || value === undefined) return null
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 100 && value <= 599 ? value : undefined
+}
 const digest = /^[a-f0-9]{64}$/u
 
 interface Row {
@@ -54,9 +59,8 @@ export effect function journal(body: Uint8Array) {
   }
   const outcome = value.outcome
   if (typeof outcome !== "string" || !outcomes.includes(outcome)) throw refused(rows.invalidRequestTheJournalOutcomeIs)
-  const httpStatus = value.httpStatus
-  const status = typeof httpStatus === "number" && Number.isSafeInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? httpStatus : null
-  if (httpStatus !== null && status === null) throw refused(rows.invalidRequestTheJournalHTTPStatus)
+  const status = journalHttpStatus(value.httpStatus)
+  if (status === undefined) throw refused(rows.invalidRequestTheJournalHTTPStatus)
   const recorded = try completeReceipt(intent, outcome, status)
   if (recorded === "missing") throw refused(rows.noMatchingIntent)
   if (recorded === "duplicate") throw refused(rows.alreadyRecordedThisPublicationAlreadyHas)

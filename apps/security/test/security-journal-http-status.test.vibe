@@ -1,0 +1,10 @@
+// spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"
+import { assert, it } from "@effect/vitest"
+import { journalHttpStatus } from "../src/admission/journal.vibe"
+
+it('an omitted journal httpStatus is the same no-status as null (spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once")', () => {
+  assert.deepStrictEqual(
+    [undefined, null, 200, 99, 600, "200"].map((value) => journalHttpStatus(value)),
+    [null, null, 200, undefined, undefined, undefined],
+  )
+})
