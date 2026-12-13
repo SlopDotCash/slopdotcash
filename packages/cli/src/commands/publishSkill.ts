@@ -625,7 +625,7 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
-    const rawSkill = flags.skill ?? "slop-contributor";
+    const rawSkill = (flags.skill ?? "slop-contributor").trim();
     if (!isSkillSelection(rawSkill)) {
       return {
         ok: false,
@@ -667,7 +667,7 @@ export const publishSkillCommand = defineCommand({
       if (!flags.out && !flags["dry-run"]) {
         return { ok: false, message: "Pass --out <dir> (or --dry-run) to package skills.", exitCode: 2 };
       }
-      const outDir = flags.out ? path.resolve(ctx.cwd, flags.out) : undefined;
+      const outDir = flags.out ? path.resolve(ctx.cwd, flags.out.trim()) : undefined;
       const files = outDir && !flags["dry-run"] ? writePackages(outDir, validated) : [];
       return {
         ok: true,
@@ -686,13 +686,13 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
-    const resolved = resolveRegistry(flags.registry, flags["token-env"]);
+    const resolved = resolveRegistry(flags.registry, flags["token-env"]?.trim());
     if (!resolved.ok) {
       return { ok: false, message: resolved.message, exitCode: 2 };
     }
     const registry = resolved.registry;
 
-    const outDir = flags.out ? path.resolve(ctx.cwd, flags.out) : undefined;
+    const outDir = flags.out ? path.resolve(ctx.cwd, flags.out.trim()) : undefined;
     const token = process.env[registry.tokenEnv]?.trim() ?? "";
     const tokenPresent = token.length > 0;
 
