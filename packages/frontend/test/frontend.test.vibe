@@ -37,7 +37,7 @@ import { type Request as MiniflareRequest, Response as MiniflareResponse } from 
 import { Machine as EmailActions } from "../gen/frontend__emailAction.effect.vibe"
 import { readEntry } from "../gen/frontend__snapshotCache.effect.vibe"
 import { decideDispute, listDisputes, openDispute, readDispute } from "../src/flows/account/disputes.vibe"
-import { emailLayer, emailMessages, EmailPreferences } from "../src/flows/account/email.vibe"
+import { emailLayer, emailMessages, EmailPreferences, retryText } from "../src/flows/account/email.vibe"
 import { Inbox, inboxLayer, inboxMessages, type InboxView } from "../src/flows/account/inbox.vibe"
 import { referralLayer, referralMessages, ReferralName } from "../src/flows/account/referral.vibe"
 import { discardManifestDraft, restoredManifestDraft, saveManifestDraft, submitManifest } from "../src/flows/projects/admin.vibe"
@@ -4045,3 +4045,13 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     })
   })
 }
+
+describe('email retry wait (spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key")', () => {
+  it("names a one-second or one-minute wait in the singular", () => {
+    const refused = (retryAfter: number) => ({ _tag: "Refused", status: 429, error: "rate_limited", message: "", fields: { retryAfter } }) as never
+    assert.strictEqual(retryText(refused(0.2)), "Try again in 1 second.")
+    assert.strictEqual(retryText(refused(30)), "Try again in 30 seconds.")
+    assert.strictEqual(retryText(refused(59.5)), "Try again in 1 minute.")
+    assert.strictEqual(retryText(refused(119.5)), "Try again in 2 minutes.")
+  })
+})

@@ -76,11 +76,13 @@ function statusOf(failure: CallFailure): number {
   }
 }
 
-function retryText(failure: CallFailure): string {
+export function retryText(failure: CallFailure): string {
   const retryAfter = failure._tag === "Refused" ? failure.fields.retryAfter : undefined
   if (typeof retryAfter !== "number" || !Number.isFinite(retryAfter) || retryAfter <= 0) return emailMessages.rateLimited
   const seconds = Math.ceil(retryAfter)
-  return `Try again in ${seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`
+  if (seconds < 60) return `Try again in ${seconds} second${seconds === 1 ? "" : "s"}.`
+  const minutes = Math.ceil(seconds / 60)
+  return `Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`
 }
 
 function halted(failure: CallFailure, refused: string): Halted {
