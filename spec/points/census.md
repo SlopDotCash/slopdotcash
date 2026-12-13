@@ -813,7 +813,11 @@ collection run is asked to do: `strict` (the default when unset), `full`,
 A `strict` or `full` run never reads a base. A `delta` or `verify` run reads
 the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
 `full` mode, saying why in one line, when there is no base file, when the
-base cannot be decoded, when the base is not usable (older than 8 days, a
+base cannot be decoded, when a discard marker lies beside it (the file named
+like the base with `.discard` appended, which a run writes after an audit
+mismatch; the run says "discarded after an audit mismatch" and never removes
+the marker itself, the runner does when it makes a new base current), when
+the base is not usable (older than 8 days, a
 last full read in the future, or another code, rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
@@ -827,7 +831,9 @@ makes it the current base after the batch is imported and published, so a
 base saved by a run that never published is never used. The new base records
 the mode actually used, the time the run started (its `producedAt`, from which
 the next delta's search looks back), the event-log sequence read up to before
-the listing began, the time of its last full read (this run's start for a
+the listing began (0 when the log could not be read, said in one line, so the
+next delta reads the log from its start and still has its search and open
+list), the time of its last full read (this run's start for a
 `strict` or `full` run, carried from the base for a delta) and the run's own
 dirty list: every item and every search-range marker that changed while it
 was read, which the next run reads first. A `strict` run behaves exactly as
@@ -862,7 +868,10 @@ from the base to a side file that is never published, then a full read at
 the same cutoff. The delta half opens its own copies of the collection and
 accepted-implementation memos from their files and never writes them, and
 reads no kept GitHub answers, so nothing it records changes what the full
-half reads. The run compares the two snapshots' scored sections (leaders,
+half reads; it runs no audit of its own. Both halves spend the same GitHub
+allowance: when the delta half leaves fewer GraphQL points than a full read
+needs to start, the full half waits for the window to reset, saying so in one
+line, instead of stopping. The run compares the two snapshots' scored sections (leaders,
 ledger, attributions, attribution coverage, value-assessment coverage,
 review exclusions and penalties; never opportunities, the work queue, times
 or source metadata) item by item, prints `delta compare: N differences` with
@@ -892,8 +901,13 @@ entry, the single and joint value decisions and the saved line proof. It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
 excused; any other difference is an audit mismatch: the run logs the node id
-and the paths whose answers differ, publishes the first pass as usual and
-saves no base, so the next run reads everything. The run logs one line,
+and the paths whose answers differ, publishes the first pass as usual, saves
+no base and writes a discard marker beside the base it read, holding the node
+ids, the paths and the time, so the next run refuses that base and reads
+everything. When the second pass itself cannot finish (a read failed), the
+run logs `delta audit: could not finish (<error>)`, publishes the first pass,
+saves no base and writes no marker, so the old base stays and the next run is
+a larger delta. The run logs one line,
 `delta audit: sampled N, mismatches M, excused K`. The memos' own one-in-fifty
 audits are unchanged.
 
@@ -903,4 +917,10 @@ pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
 pure def lawAuditMismatchSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, true))
 pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure val sampleValues = Set(0, 1, 49, 50, 100)
+type AuditOutcome = AuditClean | AuditMismatched | AuditUnfinished
+type BaseAfterRun = SaveNewBase | KeepOldBase | DiscardOldBase
+pure def baseAfterAudit(audit: AuditOutcome): BaseAfterRun =
+  if (audit == AuditClean) SaveNewBase else if (audit == AuditMismatched) DiscardOldBase else KeepOldBase
+pure def lawUnfinishedAuditKeepsTheOldBase(audit: AuditOutcome): bool = (audit == AuditUnfinished) implies baseAfterAudit(audit) == KeepOldBase
+pure def lawMismatchDiscardsTheOldBase(audit: AuditOutcome): bool = (audit == AuditMismatched) implies baseAfterAudit(audit) == DiscardOldBase
 ```
