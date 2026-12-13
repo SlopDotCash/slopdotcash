@@ -116,9 +116,9 @@ describe('journalIndex counts (spec/points/seasons.md, "A season is a span of wh
         count,
       })),
     });
-    expect(() => journalIndex(indexWith([-5, 5, ...Array(14).fill(0)], 0))).toThrow(RangeError);
-    expect(() => journalIndex(indexWith([0, ...Array(15).fill(0)], -1))).toThrow(RangeError);
-    expect(journalIndex(indexWith(Array(16).fill(0), 0)).revisionCount).toBe(0);
-    expect(journalIndex(indexWith([1, 2, ...Array(14).fill(0)], 3)).revisionCount).toBe(3);
+    expect(() => journalIndex(indexWith([-5, 5, ...Array.from({ length: 14 }, () => 0)], 0))).toThrow(RangeError);
+    expect(() => journalIndex(indexWith([0, ...Array.from({ length: 15 }, () => 0)], -1))).toThrow(RangeError);
+    expect(journalIndex(indexWith(Array.from({ length: 16 }, () => 0), 0)).revisionCount).toBe(0);
+    expect(journalIndex(indexWith([1, 2, ...Array.from({ length: 14 }, () => 0)], 3)).revisionCount).toBe(3);
   });
 });
