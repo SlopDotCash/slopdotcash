@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RegistryGate } from "../src/app/RegistryGate.tsx";
+import { animatedHeading, campaignTick, firstFrameOf } from "../src/screens/home/campaign.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 environment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,5 +58,17 @@ describe("Home during a registry outage", () => {
     const shown = await renderBlockedHome("2026-12-07T00:00:00.000Z");
     expect(shown.textContent).toContain("Projects are unavailable");
     expect(shown.textContent).not.toContain("Entries close 11 December");
+  });
+});
+
+describe("campaign heading animation (spec/frontend/presentation.md, \"The campaign keeps one stable accessible heading and respects reduced motion\") (run274)", () => {
+  it("types whole graphemes, never half of one", () => {
+    const campaign = { lead: "We", actions: ["ship \u{1F680} now"] } as unknown as Parameters<typeof animatedHeading>[0];
+    const first = firstFrameOf(campaign);
+    expect(first.characters).toBe(10);
+    expect(animatedHeading(campaign, { action: 0, characters: 6, phase: "typing" })).toBe("We ship \u{1F680}");
+    const tick = campaignTick(campaign, { action: 0, characters: 9, phase: "typing" });
+    expect(tick.next.characters).toBe(10);
+    expect(campaignTick(campaign, { action: 0, characters: 10, phase: "typing" }).next.phase).toBe("holding");
   });
 });
