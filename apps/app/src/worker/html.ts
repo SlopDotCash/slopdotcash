@@ -18,5 +18,6 @@ export function documentHeaders(response: Response, perHost: boolean): Headers {
 
 /** @throws {never} */
 export function document(response: Response, headers: Headers, html?: string): Response {
-  return new Response(html ?? response.body, { status: response.status, statusText: response.statusText, headers });
+  const body = response.status === 204 || response.status === 205 || response.status === 304 ? null : (html ?? response.body);
+  return new Response(body, { status: response.status, statusText: response.statusText, headers });
 }
