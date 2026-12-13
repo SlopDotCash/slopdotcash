@@ -110,7 +110,7 @@ export const SecurityCase = Schema.Struct({
   appealTriage: Schema.optional(Schema.NullOr(AppealTriage)),
   rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)),
   duplicateOf: Schema.optional(Schema.NullOr(Schema.String)),
-  triagers: Schema.optional(Schema.Array(Triager)),
+  triagers: Schema.optional(Schema.Array(Triager).check(Schema.makeFilter((triagers: ReadonlyArray<{ readonly githubId: string }>) => new Set(triagers.map((triager) => triager.githubId)).size === triagers.length, { expected: "each triager once" }))),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
 });
