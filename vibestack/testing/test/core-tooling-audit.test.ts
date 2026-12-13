@@ -20,7 +20,7 @@ import { canonical } from "../../conformance.ts";
 import { appDirAt, APP_DIR_PATH } from "../../device.ts";
 import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
-import { explored, isFreshDist } from "../../explore.ts";
+import { explored, isExploreExcludedPath, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
@@ -656,5 +656,15 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("isExploreExcludedPath test locations (run269)", () => {
+  it("excludes __tests__ directories and pytest files wherever they sit", () => {
+    expect(isExploreExcludedPath("src/__tests__/foo.ts")).toBe(true);
+    expect(isExploreExcludedPath("src/test_foo.py")).toBe(true);
+    expect(isExploreExcludedPath("foo_test.py")).toBe(true);
+    expect(isExploreExcludedPath("src/app.py")).toBe(false);
+    expect(isExploreExcludedPath("src/contest_foo.py")).toBe(false);
   });
 });
