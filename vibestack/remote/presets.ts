@@ -107,7 +107,7 @@ export function mergePresetLayers(layers: readonly RemoteProject[]): RemoteProje
     if (combined !== undefined) merged[key] = combined;
   }
 
-  const commands: Record<string, CommandOverride> = {};
+  const commands: Record<string, CommandOverride> = Object.create(null) as Record<string, CommandOverride>;
   for (const layer of layers) {
     for (const [name, override] of Object.entries(layer.commands ?? {})) {
       commands[name] = { ...commands[name], ...override };
