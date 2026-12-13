@@ -38,4 +38,6 @@ it('refuses a security case where a complete security case appeal triage carries
   expect(caseOf(caseRecordOf({ appealState: "open", appealTriage: { state: "complete", proposedOutcome: "return", rationale: null, confidence: 0.62, escalationReasons: ["private-security-case"] } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealState: "open", appealTriage: { state: "complete", proposedOutcome: "return", rationale: "The decision did not consider the loss path.", confidence: null, escalationReasons: ["private-security-case"] } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealState: "open", appealTriage: { state: "complete", proposedOutcome: "return", rationale: "The decision did not consider the loss path.", confidence: 0.62, escalationReasons: [] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealState: "open", appealTriage: { state: "complete", proposedOutcome: "return", rationale: "", confidence: 0.62, escalationReasons: ["private-security-case"] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealState: "open", appealTriage: { state: "complete", proposedOutcome: "return", rationale: "The decision did not consider the loss path.", confidence: 0.62, escalationReasons: [""] } }))).toBeUndefined();
 });
