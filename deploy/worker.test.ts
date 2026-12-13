@@ -321,6 +321,43 @@ describe("staging route isolation", () => {
       expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
     }
   });
+
+  it("refuses a staging route that overlaps a production route on the same host", () => {
+    const config = (environment: "Production" | "Staging", name: string, pattern: string) => ({
+      path: `apps/x/wrangler/${name}.jsonc`,
+      app: "x",
+      worker: name,
+      template: false,
+      environment,
+      file: { name, workers_dev: false, preview_urls: false, routes: [{ pattern }] },
+    });
+    const overlapping: readonly (readonly [string, string])[] = [
+      ["identity.slop.cash", "identity.slop.cash/api/*"],
+      ["identity.slop.cash/api/*", "identity.slop.cash"],
+      ["identity.slop.cash/api/*", "identity.slop.cash/api/v1/*"],
+      ["identity.slop.cash/api/*", "identity.slop.cash/api/health"],
+    ];
+    for (const [production, staging] of overlapping) {
+      const issue = findConfigIsolationIssue([
+        config("Production", "prod", production),
+        config("Staging", "stag", staging),
+      ]);
+      expect(issue).toContain("share route:identity.slop.cash");
+    }
+    const separate: readonly (readonly [string, string])[] = [
+      ["identity.slop.cash", "identity-staging.slop.cash/api/*"],
+      ["identity.slop.cash/api/*", "identity.slop.cash/web/*"],
+      ["identity.slop.cash/api/*", "identity.slop.cash/apix/*"],
+      ["identity.slop.cash/API/*", "identity.slop.cash/api/*"],
+    ];
+    for (const [production, staging] of separate) {
+      const issue = findConfigIsolationIssue([
+        config("Production", "prod", production),
+        config("Staging", "stag", staging),
+      ]);
+      expect(issue).toBeUndefined();
+    }
+  });
 });
 
 describe("reviewed config loading", () => {

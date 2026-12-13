@@ -313,11 +313,31 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
   return configs;
 }
 
-function routeKey(pattern: string): string {
-  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
+interface RoutePattern {
+  readonly host: string;
+  readonly path: string;
+  readonly prefix: boolean;
+}
+
+function parseRoute(pattern: string): RoutePattern {
+  const bare = pattern.trim().replace(/^https?:\/\//iu, "");
   const slash = bare.indexOf("/");
-  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/\.$/u, "");
-  return slash === -1 ? host : `${host}${bare.slice(slash)}`;
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).toLowerCase().replace(/\.$/u, "");
+  const rawPath = slash === -1 ? "" : bare.slice(slash);
+  if (rawPath === "" || rawPath === "/") return { host, path: "", prefix: true };
+  if (rawPath.endsWith("/*")) return { host, path: rawPath.slice(0, -2), prefix: true };
+  return { host, path: rawPath.replace(/\/$/u, ""), prefix: false };
+}
+
+function routePathsOverlap(left: RoutePattern, right: RoutePattern): boolean {
+  if (left.path === "" || right.path === "") return true;
+  if (left.path === right.path) return true;
+  if (left.prefix && right.path.startsWith(`${left.path}/`)) return true;
+  return right.prefix && left.path.startsWith(`${right.path}/`);
+}
+
+function routesOverlap(left: RoutePattern, right: RoutePattern): boolean {
+  return left.host === right.host && routePathsOverlap(left, right);
 }
 
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
@@ -334,7 +354,6 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
     ...(file.durable_objects?.bindings ?? []).flatMap((binding) =>
       binding.script_name ? [`worker:${binding.script_name}`] : [],
     ),
-    ...(file.routes ?? []).map((route) => `route:${routeKey(route.pattern)}`),
     ...(file.ratelimits ?? []).map((limit) => `ratelimit:${limit.namespace_id}`),
   ];
 }
@@ -374,14 +393,23 @@ export function findConfigIsolationIssue(reviewed: readonly ReviewedConfig[]): s
   if (homeless) return `${homeless.path} declares no environment`;
 
   const productionOwners = new Map<string, ReviewedConfig>();
+  const productionRoutes: { readonly entry: ReviewedConfig; readonly route: RoutePattern }[] = [];
   for (const entry of deployable.filter((item) => item.environment === "Production")) {
     for (const key of resourceKeys(entry.file)) productionOwners.set(key, entry);
+    for (const route of entry.file.routes ?? []) productionRoutes.push({ entry, route: parseRoute(route.pattern) });
   }
   for (const entry of deployable.filter((item) => item.environment === "Staging")) {
     for (const key of resourceKeys(entry.file)) {
       const owner = productionOwners.get(key);
       if (owner) {
         return `${entry.path} and ${owner.path} share ${key}: staging and production must never share a resource`;
+      }
+    }
+    for (const route of entry.file.routes ?? []) {
+      const parsed = parseRoute(route.pattern);
+      const owner = productionRoutes.find((candidate) => routesOverlap(candidate.route, parsed));
+      if (owner) {
+        return `${entry.path} and ${owner.entry.path} share route:${parsed.host}${parsed.path}: staging and production must never share a resource`;
       }
     }
     const issue = stagingViolation(entry);
