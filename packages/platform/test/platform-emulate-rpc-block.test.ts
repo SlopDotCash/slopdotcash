@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { githubFake } from "../src/testing/github.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +57,22 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("GitHub fake commit time bounds", () => {
+  it('reads a since bound with a UTC offset as the instant it names, not as a string to sort against (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900013, login: "maintainer" });
+    fake.world.addRepo({ id: 4013, owner: "maintainer", name: "app", createdAt: "2025-12-31T00:00:00.000Z" });
+    fake.world.addCommit("maintainer/app", { message: "timed", author: "maintainer", date: "2026-01-01T01:00:00.000Z", files: { "timed.txt": "timed" } });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}` };
+    const messages = async (query: string) => {
+      const answer = await fake.fetch(`https://api.github.com/repos/maintainer/app/commits?${query}`, { headers });
+      expect(answer.status).toBe(200);
+      return ((await answer.json()) as ReadonlyArray<{ readonly commit: { readonly message: string } }>).map((entry) => entry.commit.message);
+    };
+    expect(await messages(`since=${encodeURIComponent("2026-01-01T02:00:00+02:00")}`)).toEqual(["timed"]);
+    expect(await messages(`until=${encodeURIComponent("2026-01-01T02:30:00+02:00")}`)).toEqual(["Initial commit"]);
   });
 });

@@ -732,7 +732,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const list = history(repo, sha).filter((commit) =>
         (path === null || blobOf(commit, path) !== blobOf(repo.commits.get(commit.parents[0] ?? ""), path)) &&
         (author === undefined || commit.author?.login.toLowerCase() === author) &&
-        (since === null || commit.date >= since) && (until === null || commit.date <= until));
+        (since === null || Date.parse(commit.date) >= Date.parse(since)) && (until === null || Date.parse(commit.date) <= Date.parse(until)));
       return page(ctx, list, (commit) => commitJson(ctx.authority, ctx.world, repo, commit, false));
     },
   },
@@ -986,7 +986,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       const key = ctx.url.searchParams.get("sort") === "updated" ? "updatedAt" : "createdAt";
       const list = [...repo.items.values()]
         .filter((item) => (state === "all" || item.state === state) && (creator === undefined || item.author.login.toLowerCase() === creator) &&
-          labels.every((name) => item.labels.some((label) => label.name.toLowerCase() === name)) && (since === null || item.updatedAt >= since))
+          labels.every((name) => item.labels.some((label) => label.name.toLowerCase() === name)) && (since === null || Date.parse(item.updatedAt) >= Date.parse(since)))
         .sort((a, b) => (direction === "asc" ? 1 : -1) * (a[key].localeCompare(b[key]) || a.number - b.number));
       return page(ctx, list, (item) => issueJson(ctx.authority, ctx.world, item));
     },
@@ -1036,7 +1036,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
   },
   { method: "GET", path: "/issues/:number", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => reply(200, issueJson(ctx.authority, ctx.world, item))) },
   { method: "PATCH", path: "/issues/:number", need: write(items), run: (ctx, repo, params) => withItem(repo, params, (item) => setState(ctx, item, fields(ctx.body)) ?? reply(200, issueJson(ctx.authority, ctx.world, item))) },
-  { method: "GET", path: "/issues/:number/comments", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, sortedByTime(item.comments).filter((comment) => comment.createdAt >= (ctx.url.searchParams.get("since") ?? "")), (comment) => commentJson(ctx.authority, ctx.world, item, comment))) },
+  { method: "GET", path: "/issues/:number/comments", need: read(items), run: (ctx, repo, params) => withItem(repo, params, (item) => page(ctx, sortedByTime(item.comments).filter((comment) => { const since = ctx.url.searchParams.get("since"); return since === null || Date.parse(comment.createdAt) >= Date.parse(since); }), (comment) => commentJson(ctx.authority, ctx.world, item, comment))) },
   {
     method: "POST", path: "/issues/:number/comments", need: write(items),
     run: (ctx, repo, params) => withItem(repo, params, (item) => {
