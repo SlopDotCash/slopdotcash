@@ -1,8 +1,9 @@
 // spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet"
+import { isSignature } from "@repo/platform/chain/solana"
 import { millisOf } from "@repo/platform/clock"
 import { RowMismatch, decodedJson, rows, sql, wholeNumber } from "@repo/platform/d1"
 import { type DirectBounty, type Intent, type Terms, type Transfer, type Wallet, initial, noIntent, noTransfer } from "../../gen/settlement__directBounty.effect.vibe"
-import { zero } from "../../gen/settlement__money.effect.vibe"
+import { addAmounts, equalAmounts, validAmount, zero } from "../../gen/settlement__money.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import type { EnabledNetwork } from "../runtime/config.vibe"
 import { type DirectAward, canonical } from "./store.vibe"
@@ -16,6 +17,8 @@ schema StoredTransaction { readonly nonce?: string }
 schema StoredSolana { readonly transaction: string }
 
 schema StoredIntent {
+  readonly chain?: string
+  readonly network?: string
   readonly afterBlock: string
   readonly afterBlocks?: ReadonlyArray<string>
   readonly asset: StoredAsset
@@ -30,16 +33,120 @@ schema StoredIntent {
 
 schema StoredLeg { readonly transactionId: string; readonly blockNumber: string; readonly message?: string }
 
-schema PaymentRow { case_id: string; intent: string; prepared_at: string; verified_at: string | null }
-schema RevisionRow { case_id: string; generation: number; intent: string }
-schema LegRow { case_id: string; leg_index: number; evidence: string }
+schema PaymentRow { case_id: string; network: string; intent: string; prepared_at: string; verified_at: string | null }
+schema RevisionRow { case_id: string; generation: number; prior_generation: number; intent: string; created_at: string }
+schema LegRow { case_id: string; leg_index: number; network: string; transaction_id: string; evidence: string; verified_at: string }
 
 const decimal = /^(?:0|[1-9]\d*)$/u
+const safeDecimalInt = /^(?:0|[1-9]\d{0,15})$/u
+const positiveDecimalInt = /^[1-9]\d{0,15}$/u
+const evmHash = /^0x[0-9a-f]{64}$/u
+const maxTimestampMs = 8_640_000_000_000_000
+const rfc3339Timestamp = /^(\d{4}|\+\d{6})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
 
-effect function checkedFee(intent: typeof StoredIntent.Type, label: string) {
-  if (!decimal.test(intent.feeBase)) throw new RowMismatch({ text: label, issue: "Direct fee has an invalid amount" })
+function cleanToken(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !/\s/u.test(value)
+}
+
+function leapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return leapYear(year) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const yearText = matched[1] ?? ""
+  const year = Number(yearText)
+  if (yearText.startsWith("+") && year < 10_000) return Number.NaN
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const parsed = millisOf(raw)
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= maxTimestampMs ? parsed : Number.NaN
+}
+
+function decimalSafeInt(text: string | undefined): number {
+  if (text === undefined || !safeDecimalInt.test(text)) return -1
+  const parsed = Number(text)
+  return Number.isSafeInteger(parsed) ? parsed : -1
+}
+
+function positiveDecimalSafeInt(text: string): number {
+  if (!positiveDecimalInt.test(text)) return -1
+  const parsed = Number(text)
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1
+}
+
+function validStoredWallet(wallet: typeof StoredWallet.Type): boolean {
+  return cleanToken(wallet.id) && cleanToken(wallet.address) && cleanToken(wallet.digest)
+}
+
+effect function checkedTimestamp(raw: string, label: string, field: string) {
+  const parsed = strictTimestampMillis(raw)
+  if (Number.isNaN(parsed)) throw new RowMismatch({ text: label, issue: `invalid ${field} timestamp` })
+  return parsed
+}
+
+effect function checkedIntent(model: Network, chain: string, paymentNetwork: string, intent: typeof StoredIntent.Type, label: string) {
+  if (intent.chain !== undefined && intent.chain !== chain) throw new RowMismatch({ text: label, issue: "Direct payment chain does not match query chain" })
+  if (intent.network !== undefined && intent.network !== paymentNetwork) throw new RowMismatch({ text: label, issue: "Direct payment intent network does not match row network" })
+  if (!cleanToken(intent.asset.address) || !validStoredWallet(intent.payer) || !validStoredWallet(intent.recipient)) {
+    throw new RowMismatch({ text: label, issue: "Direct payment asset or wallet fields are malformed" })
+  }
+  if (!decimal.test(intent.grossBase) || !decimal.test(intent.feeBase)) throw new RowMismatch({ text: label, issue: "Direct fee has an invalid amount" })
+  const gross = amountOfDecimal(intent.grossBase)
+  const fee = amountOfDecimal(intent.feeBase)
+  if (!validAmount(gross) || !validAmount(fee)) throw new RowMismatch({ text: label, issue: "Direct payment amount overflows uint128 bounds" })
+  const toResearcher = intent.transfers[0]
   const toFees = intent.transfers[1]
-  if (intent.feeBase !== "0" && (!toFees?.recipient || toFees.amountBase !== intent.feeBase)) throw new RowMismatch({ text: label, issue: "Direct fee differs from its immutable transfers" })
+  if (toResearcher === undefined || !cleanToken(toResearcher.recipient) || !decimal.test(toResearcher.amountBase)) {
+    throw new RowMismatch({ text: label, issue: "Direct researcher transfer is malformed" })
+  }
+  if (intent.feeBase === "0") {
+    if ((intent.transfers.length !== 1 && intent.transfers.length !== 2) || (toFees !== undefined && (toFees.amountBase !== "0" || (toFees.recipient !== "" && !cleanToken(toFees.recipient))))) {
+      throw new RowMismatch({ text: label, issue: "Zero-fee direct award has invalid fee transfer" })
+    }
+  } else if (intent.transfers.length !== 2 || toFees === undefined || !cleanToken(toFees.recipient) || toFees.amountBase !== intent.feeBase) {
+    throw new RowMismatch({ text: label, issue: "Direct fee differs from its immutable transfers" })
+  }
+  const principal = amountOfDecimal(toResearcher.amountBase)
+  if (!validAmount(principal) || !equalAmounts(addAmounts(principal, fee), gross)) {
+    throw new RowMismatch({ text: label, issue: "Direct payment transfers do not sum to grossBase" })
+  }
+  if (decimalSafeInt(intent.afterBlock) < 0) throw new RowMismatch({ text: label, issue: "Direct payment afterBlock is invalid" })
+  if (intent.afterBlocks !== undefined && (intent.afterBlocks.length !== 2 || decimalSafeInt(intent.afterBlocks[0]) < 0 || decimalSafeInt(intent.afterBlocks[1]) < 0)) {
+    throw new RowMismatch({ text: label, issue: "Direct payment afterBlocks are invalid" })
+  }
+  if (model === "Solana") {
+    if (!cleanToken(intent.solana?.transaction ?? "")) throw new RowMismatch({ text: label, issue: "Solana direct payment plan transaction is missing" })
+  } else {
+    const firstNonceText = intent.transactions?.[0]?.nonce
+    const secondNonceText = intent.transactions?.[1]?.nonce
+    const rNonce = wholeNumber(firstNonceText)
+    const fNonce = wholeNumber(secondNonceText)
+    if (intent.transactions?.length !== 2 || !cleanToken(firstNonceText ?? "") || !cleanToken(secondNonceText ?? "") || rNonce < 0 || fNonce < 0 || rNonce === fNonce) {
+      throw new RowMismatch({ text: label, issue: "EVM direct payment nonces are malformed" })
+    }
+  }
+}
+
+effect function checkedImmutableTerms(model: Network, original: typeof StoredIntent.Type, successor: typeof StoredIntent.Type, label: string) {
+  const sameAsset = canonical(model, original.asset.address) === canonical(model, successor.asset.address)
+  const samePayer = original.payer.id === successor.payer.id && canonical(model, original.payer.address) === canonical(model, successor.payer.address) && original.payer.digest === successor.payer.digest
+  const sameAmounts = original.grossBase === successor.grossBase && original.feeBase === successor.feeBase && original.transfers[0]?.amountBase === successor.transfers[0]?.amountBase
+  const sameFeeTransfer = canonical(model, original.transfers[1]?.recipient ?? "") === canonical(model, successor.transfers[1]?.recipient ?? "")
+    && (original.transfers[1]?.amountBase ?? "0") === (successor.transfers[1]?.amountBase ?? "0")
+  if (!sameAsset || !samePayer || !sameAmounts || !sameFeeTransfer) {
+    throw new RowMismatch({ text: label, issue: "Direct payment successor changed immutable award terms" })
+  }
 }
 
 function walletOf(network: Network, claims: ReadonlyArray<string>, wallet: typeof StoredWallet.Type): Wallet {
@@ -58,13 +165,13 @@ function intentOf(network: Network, stored: typeof StoredIntent.Type, generation
     reporter: walletOf(network, claims, stored.recipient),
     researcherNonce: solana ? -1 : wholeNumber(stored.transactions?.[0]?.nonce),
     feeNonce: solana ? -1 : wholeNumber(stored.transactions?.[1]?.nonce),
-    researcherAnchor: wholeNumber(solana ? stored.afterBlock : anchors[0] ?? stored.afterBlock),
-    feeAnchor: wholeNumber(solana ? stored.afterBlock : anchors[1] ?? stored.afterBlock),
+    researcherAnchor: decimalSafeInt(solana ? stored.afterBlock : anchors[0] ?? stored.afterBlock),
+    feeAnchor: decimalSafeInt(solana ? stored.afterBlock : anchors[1] ?? stored.afterBlock),
     message: stored.solana?.transaction ?? "",
   }
 }
 
-function transferOf(network: Network, stored: typeof StoredIntent.Type, intent: Intent, legIndex: number, leg: typeof StoredLeg.Type): Transfer {
+function transferOf(network: Network, stored: typeof StoredIntent.Type, intent: Intent, legIndex: number, leg: typeof StoredLeg.Type, height: number): Transfer {
   const both = network === "Solana"
   const researcher = !both && legIndex === 0
   const toResearcher = stored.transfers[0]
@@ -82,7 +189,7 @@ function transferOf(network: Network, stored: typeof StoredIntent.Type, intent: 
     transaction: canonical(network, leg.transactionId),
     nonce: both ? -1 : researcher ? intent.researcherNonce : intent.feeNonce,
     message: both ? leg.message ?? "" : "",
-    height: wholeNumber(leg.blockNumber),
+    height,
     finalized: true,
     succeeded: true,
     exact: true,
@@ -104,27 +211,85 @@ function termsOf(network: Network, caseId: number, stored: typeof StoredIntent.T
   }
 }
 
-effect function legOf(network: Network, stored: typeof StoredIntent.Type, intent: Intent, found: typeof LegRow.Type | undefined, label: string) {
+effect function legOf(network: Network, stored: typeof StoredIntent.Type, intent: Intent, found: typeof LegRow.Type | undefined, seenTransactions: Set<string>, label: string) {
   if (found === undefined) return noTransfer
-  return transferOf(network, stored, intent, found.leg_index, try decodedJson(StoredLeg, found.evidence, `${label} receipt`))
+  const leg = try decodedJson(StoredLeg, found.evidence, `${label} receipt`)
+  if (!cleanToken(found.transaction_id) || !cleanToken(leg.transactionId)) {
+    throw new RowMismatch({ text: label, issue: "Direct transfer receipt transactionId is empty or whitespace-padded" })
+  }
+  const txId = canonical(network, leg.transactionId)
+  if (canonical(network, found.transaction_id) !== txId) {
+    throw new RowMismatch({ text: label, issue: "Direct transfer receipt transaction_id column differs from evidence" })
+  }
+  if (network === "Solana" ? !isSignature(txId) : !evmHash.test(txId)) {
+    throw new RowMismatch({ text: label, issue: "Direct transfer receipt transactionId is not a canonical chain hash" })
+  }
+  if (leg.message !== undefined && leg.message.trim() !== leg.message) {
+    throw new RowMismatch({ text: label, issue: "Direct transfer receipt message has leading or trailing whitespace" })
+  }
+  const height = positiveDecimalSafeInt(leg.blockNumber)
+  if (height <= 0) throw new RowMismatch({ text: label, issue: "Direct transfer receipt blockNumber is not a positive decimal integer" })
+  if (seenTransactions.has(txId)) throw new RowMismatch({ text: label, issue: "Direct transfer receipt reuses a canonical transactionId" })
+  seenTransactions.add(txId)
+  return transferOf(network, stored, intent, found.leg_index, leg, height)
 }
 
 export effect function directAwards(network: EnabledNetwork) {
   const chain = network.definition.name
   const model = network.network
-  const payments = try rows(PaymentRow, sql`SELECT p.case_id, p.intent, p.prepared_at, r.verified_at FROM security_direct_payments p LEFT JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} AND EXISTS (SELECT 1 FROM security_direct_transfer_receipts t WHERE t.case_id = p.case_id) ORDER BY p.case_id`)
-  const revisions = try rows(RevisionRow, sql`SELECT v.case_id, v.generation, v.intent FROM security_direct_payment_revisions v JOIN security_direct_payments p ON p.case_id = v.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY v.case_id, v.generation`)
-  const legs = try rows(LegRow, sql`SELECT t.case_id, t.leg_index, t.evidence FROM security_direct_transfer_receipts t JOIN security_direct_payments p ON p.case_id = t.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY t.case_id, t.leg_index`)
+  const allowedNetworks = network.definition.escrowNetworks
+  const payments = try rows(PaymentRow, sql`SELECT p.case_id, p.network, p.intent, p.prepared_at, r.verified_at FROM security_direct_payments p LEFT JOIN security_direct_payment_receipts r ON r.case_id = p.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} AND EXISTS (SELECT 1 FROM security_direct_transfer_receipts t WHERE t.case_id = p.case_id) ORDER BY p.case_id`)
+  const revisions = try rows(RevisionRow, sql`SELECT v.case_id, v.generation, v.prior_generation, v.intent, v.created_at FROM security_direct_payment_revisions v JOIN security_direct_payments p ON p.case_id = v.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY v.case_id, v.generation`)
+  const legs = try rows(LegRow, sql`SELECT t.case_id, t.leg_index, t.network, t.transaction_id, t.evidence, t.verified_at FROM security_direct_transfer_receipts t JOIN security_direct_payments p ON p.case_id = t.case_id WHERE json_extract(p.intent, '$.chain') = ${chain} ORDER BY t.case_id, t.leg_index`)
   const awards: Array<DirectAward> = []
+  const seenTransactions = new Set<string>()
   for (const [index, payment] of payments.entries()) {
     const label = `direct payment ${payment.case_id}`
+    if (!cleanToken(payment.case_id) || !allowedNetworks.includes(payment.network)) {
+      throw new RowMismatch({ text: label, issue: "Direct payment case_id or network is invalid for this chain" })
+    }
+    const originalPreparedAt = try checkedTimestamp(payment.prepared_at, label, "prepared_at")
+    const aggregateVerifiedAt = payment.verified_at === null ? 0 : try checkedTimestamp(payment.verified_at, label, "verified_at")
+    if (payment.verified_at !== null && aggregateVerifiedAt < originalPreparedAt) {
+      throw new RowMismatch({ text: label, issue: "Direct payment verified_at precedes prepared_at" })
+    }
     const original = try decodedJson(StoredIntent, payment.intent, label)
-    if (payment.verified_at !== null) try checkedFee(original, label)
-    const latest = revisions.filter((row) => row.case_id === payment.case_id).at(-1)
-    const stored = latest === undefined ? original : try decodedJson(StoredIntent, latest.intent, `${label} successor`)
-    const intent = intentOf(model, stored, latest?.generation ?? 0)
+    try checkedIntent(model, chain, payment.network, original, label)
+    const caseRevisions = revisions.filter((row) => row.case_id === payment.case_id)
+    let stored = original
+    let generation = 0
+    for (const [revIndex, rev] of caseRevisions.entries()) {
+      const expectedGen = revIndex + 1
+      const revLabel = `${label} successor ${rev.generation}`
+      if (rev.generation !== expectedGen || rev.prior_generation !== expectedGen - 1) {
+        throw new RowMismatch({ text: revLabel, issue: "Direct payment revisions are non-contiguous" })
+      }
+      const createdAt = try checkedTimestamp(rev.created_at, revLabel, "created_at")
+      if (createdAt < originalPreparedAt) {
+        throw new RowMismatch({ text: revLabel, issue: "Direct payment revision created_at precedes prepared_at" })
+      }
+      const next = try decodedJson(StoredIntent, rev.intent, revLabel)
+      try checkedIntent(model, chain, payment.network, next, revLabel)
+      try checkedImmutableTerms(model, original, next, revLabel)
+      stored = next
+      generation = rev.generation
+    }
+    const intent = intentOf(model, stored, generation)
     const paidLegs = legs.filter((row) => row.case_id === payment.case_id)
-    const researcherReceipt = try legOf(model, stored, intent, paidLegs.find((row) => row.leg_index === 0), label)
+    for (const paidLeg of paidLegs) {
+      if (paidLeg.network !== payment.network) {
+        throw new RowMismatch({ text: label, issue: "Direct transfer receipt network differs from payment network" })
+      }
+      try checkedTimestamp(paidLeg.verified_at, label, "leg verified_at")
+      if (model === "Solana" ? paidLeg.leg_index !== 0 : paidLeg.leg_index !== 0 && paidLeg.leg_index !== 1) {
+        throw new RowMismatch({ text: label, issue: "Direct transfer receipt has an invalid leg_index" })
+      }
+    }
+    if (payment.verified_at !== null && paidLegs.length !== (model === "Solana" ? 1 : 2)) {
+      throw new RowMismatch({ text: label, issue: "Completed direct payment receipt is missing required transfer legs" })
+    }
+    const researcherReceipt = try legOf(model, stored, intent, paidLegs.find((row) => row.leg_index === 0), seenTransactions, label)
+    const feeReceipt = model === "Solana" ? researcherReceipt : try legOf(model, stored, intent, paidLegs.find((row) => row.leg_index === 1), seenTransactions, label)
     const bounty: DirectBounty = {
       ...initial,
       admitted: true,
@@ -133,9 +298,9 @@ export effect function directAwards(network: EnabledNetwork) {
       reporterWallet: intent.reporter,
       intent,
       researcherReceipt,
-      feeReceipt: model === "Solana" ? researcherReceipt : try legOf(model, stored, intent, paidLegs.find((row) => row.leg_index === 1), label),
+      feeReceipt,
     }
-    awards.push({ bounty, originalPreparedAt: millisOf(payment.prepared_at), aggregateVerifiedAt: payment.verified_at === null ? 0 : millisOf(payment.verified_at) })
+    awards.push({ bounty, originalPreparedAt, aggregateVerifiedAt })
   }
   return awards
 }

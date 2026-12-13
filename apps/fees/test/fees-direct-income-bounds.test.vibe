@@ -1,0 +1,625 @@
+// spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet"
+import { it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { type Block, EvmRpc, type Hex, type Receipt } from "@repo/platform/chain/evm"
+import { RpcMalformed } from "@repo/platform/chain/rpc"
+import { type SignatureStatus, SolanaRpc, base58Encode } from "@repo/platform/chain/solana"
+import { d1 } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { buybackStart } from "../gen/fees__buyback.ts"
+import { type FeeJournal, bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
+import type { Transfer } from "../gen/settlement__directBounty.ts"
+import { directAwards } from "../src/directIncome/reads.vibe"
+import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
+import { evmReceiptTime, receiptTime, solanaReceiptTime, unauthenticated } from "../src/directIncome/times.vibe"
+import type { EnabledNetwork } from "../src/runtime/config.vibe"
+import { definitions } from "../src/runtime/networks.vibe"
+import { same } from "./support/checks.vibe"
+
+const cutoverSec = Math.floor(buybackStart / 1000)
+const validEvmTxA = `0x${"a1".repeat(32)}` as Hex
+const validEvmTxB = `0x${"b2".repeat(32)}` as Hex
+const validBlockHash = `0x${"c3".repeat(32)}` as Hex
+const validPayer = `0x${"11".repeat(20)}`
+const validReporter = `0x${"22".repeat(20)}`
+const validReporter2 = `0x${"33".repeat(20)}`
+const validFeeWallet = `0x${"44".repeat(20)}`
+const validAsset = `0x${"55".repeat(20)}`
+const validSolanaSig = base58Encode(new Uint8Array(64).fill(9))
+const validSolanaPayer = base58Encode(new Uint8Array(32).fill(2))
+const validSolanaReporter = base58Encode(new Uint8Array(32).fill(3))
+const validSolanaFeeWallet = base58Encode(new Uint8Array(32).fill(4))
+const validSolanaAsset = base58Encode(new Uint8Array(32).fill(5))
+
+const baseEnabled: EnabledNetwork = {
+  network: "Base",
+  definition: definitions.Base,
+  feeWallet: validFeeWallet,
+  allowlist: [],
+  nativeLimits: undefined,
+}
+
+const solanaEnabled: EnabledNetwork = {
+  network: "Solana",
+  definition: definitions.Solana,
+  feeWallet: validSolanaFeeWallet,
+  allowlist: [],
+  nativeLimits: undefined,
+}
+
+function evmReceiptFixture(overrides: Partial<Receipt> = {}): Receipt {
+  return {
+    transactionHash: validEvmTxA,
+    blockHash: validBlockHash,
+    blockNumber: 12n,
+    transactionIndex: 0,
+    status: "success",
+    from: validPayer as `0x${string}`,
+    to: validFeeWallet as `0x${string}`,
+    contractAddress: undefined,
+    gasUsed: 21_000n,
+    effectiveGasPrice: 1_000_000_000n,
+    logs: [],
+    ...overrides,
+  }
+}
+
+function evmBlockFixture(overrides: Partial<Block> = {}): Block {
+  return {
+    number: 12n,
+    hash: validBlockHash,
+    parentHash: `0x${"d4".repeat(32)}` as Hex,
+    timestamp: cutoverSec + 30,
+    transactions: [validEvmTxA],
+    baseFeePerGas: 1_000_000_000n,
+    ...overrides,
+  }
+}
+
+async function seedDirectParent(db: D1Database, caseId: string) {
+  const at = "2026-11-20T00:00:00.000Z"
+  const manifest = JSON.stringify({ id: "direct-bounds", status: "active" })
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('direct-bounds', 1, ?, ?, 'seed', ?)")
+      .bind(manifest, "a".repeat(64), at),
+    db.prepare("INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('direct-bounds', 'active', 1, ?, ?, ?, ?)")
+      .bind(manifest, "a".repeat(64), at, at),
+    db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at, root_cause_key) VALUES (?, 'direct-bounds', 'owner/repo', '202', 'reporter', 'verified', ?, ?, '7', 1, '{}', 'confirmed', 'resolved', 'approved', 'not-applicable', 'embargoed', 'private', 'none', 3, ?, ?, ?)")
+      .bind(caseId, at, at, at, at, `root-${caseId}`),
+    db.prepare("INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at) VALUES (?, 'direct-bounds', ?, '{}', '100', ?)")
+      .bind(caseId, `root-${caseId}`, at),
+  ])
+}
+
+function baseIntentJson(overrides: Readonly<Record<string, unknown>> = {}) {
+  return JSON.stringify({
+    chain: "base",
+    network: "base-mainnet",
+    afterBlock: "10",
+    afterBlocks: ["10", "10"],
+    asset: { address: validAsset },
+    payer: { id: "payer-claim", address: validPayer, digest: "1".repeat(64) },
+    recipient: { id: "reporter-claim", address: validReporter, digest: "2".repeat(64) },
+    grossBase: "100",
+    feeBase: "25",
+    netBase: "75",
+    transfers: [
+      { recipient: validReporter, amountBase: "75" },
+      { recipient: validFeeWallet, amountBase: "25" },
+    ],
+    transactions: [{ nonce: "0x0" }, { nonce: "0x1" }],
+    ...overrides,
+  })
+}
+
+function solanaIntentJson(overrides: Readonly<Record<string, unknown>> = {}) {
+  return JSON.stringify({
+    chain: "solana",
+    network: "solana-mainnet",
+    afterBlock: "400",
+    asset: { address: validSolanaAsset },
+    payer: { id: "sol-payer", address: validSolanaPayer, digest: "3".repeat(64) },
+    recipient: { id: "sol-reporter", address: validSolanaReporter, digest: "4".repeat(64) },
+    grossBase: "100",
+    feeBase: "25",
+    netBase: "75",
+    transfers: [
+      { recipient: validSolanaReporter, amountBase: "75" },
+      { recipient: validSolanaFeeWallet, amountBase: "25" },
+    ],
+    solana: { transaction: "bundle-message-1" },
+    ...overrides,
+  })
+}
+
+it.effect('solanaReceiptTime, receiptTime, and evmReceiptTime reject mismatched networks, non-positive or fractional heights, extra signature status entries, mismatched receipt or block fields, and out-of-range epoch timestamps before authenticating (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps")', () => effect {
+  const solanaCalls: string[] = []
+  let solanaStatuses: ReadonlyArray<SignatureStatus | undefined> = [{ slot: 50, confirmations: undefined, err: false, confirmationStatus: "finalized" }]
+  let solanaBlockSeconds: number | undefined = cutoverSec + 15
+
+  const mockSolana = Layer.succeed(SolanaRpc, {
+    genesisHash: () => Effect.succeed("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"),
+    slot: () => Effect.succeed(50),
+    blockHeight: () => Effect.succeed(50),
+    blockhash: () => Effect.fail(new RpcMalformed({ method: "getLatestBlockhash", issue: "unused" })),
+    blockhashValid: () => Effect.succeed({ slot: 50, value: true }),
+    firstAvailableBlock: () => Effect.succeed(0),
+    block: () => Effect.succeed(undefined),
+    blockTime: (slot) => Effect.sync(() => {
+      solanaCalls.push(`blockTime:${slot}`)
+      return solanaBlockSeconds
+    }),
+    account: () => Effect.succeed(undefined),
+    accounts: () => Effect.succeed({ slot: 50, value: [] }),
+    programAccounts: () => Effect.succeed([]),
+    rentExemption: () => Effect.succeed(0n),
+    signatures: () => Effect.succeed([]),
+    transaction: () => Effect.succeed(undefined),
+    signatureStatuses: (sigs) => Effect.sync(() => {
+      solanaCalls.push(`signatureStatuses:${sigs.length}`)
+      return solanaStatuses
+    }),
+    feeForMessage: () => Effect.succeed(undefined),
+    simulate: () => Effect.fail(new RpcMalformed({ method: "simulateTransaction", issue: "unused" })),
+    sendRaw: () => Effect.fail(new RpcMalformed({ method: "sendTransaction", issue: "unused" })),
+  })
+
+  const evmCalls: string[] = []
+  let currentReceipt: Receipt | undefined = evmReceiptFixture()
+  let currentBlock: Block | undefined = evmBlockFixture()
+
+  const mockEvm = Layer.succeed(EvmRpc, {
+    chainId: () => Effect.succeed(8453n),
+    head: () => Effect.succeed(evmBlockFixture()),
+    blockByNumber: (num) => Effect.sync(() => {
+      evmCalls.push(`blockByNumber:${num.toString()}`)
+      return currentBlock
+    }),
+    receipt: () => Effect.succeed(currentReceipt),
+    finalizedReceipt: (hash) => Effect.sync(() => {
+      evmCalls.push(`finalizedReceipt:${hash}`)
+      return currentReceipt
+    }),
+    transaction: () => Effect.succeed(undefined),
+    logs: () => Effect.succeed([]),
+    call: () => Effect.succeed("0x" as Hex),
+    balance: () => Effect.succeed(0n),
+    nonce: () => Effect.succeed(0n),
+    code: () => Effect.succeed("0x" as Hex),
+    storageAt: () => Effect.succeed("0x" as Hex),
+    estimateGas: () => Effect.succeed(0n),
+    gasPrice: () => Effect.succeed(0n),
+    feeHistory: () => Effect.succeed({ oldestBlock: 0n, baseFeePerGas: [], gasUsedRatio: [], reward: [] }),
+    maxPriorityFee: () => Effect.succeed(0n),
+    sendRaw: () => Effect.succeed(validEvmTxA),
+  })
+
+  const solTransfer: Transfer = { ...bundledPaid.feeReceipt, transaction: validSolanaSig, height: 50 }
+  const evmTransfer: Transfer = { ...separatePaid.feeReceipt, transaction: validEvmTxA, height: 12 }
+
+  provide Layer.merge(mockSolana, mockEvm) {
+    const wrongNetwork = try solanaReceiptTime({ ...solTransfer, network: "Base" })
+    const zeroSolHeight = try solanaReceiptTime({ ...solTransfer, height: 0 })
+    const floatSolHeight = try solanaReceiptTime({ ...solTransfer, height: 50.5 })
+    const unfinalizedSol = try solanaReceiptTime({ ...solTransfer, finalized: false })
+    const preRpcSolCalls = solanaCalls.length
+
+    solanaStatuses = [
+      { slot: 50, confirmations: undefined, err: false, confirmationStatus: "finalized" },
+      { slot: 50, confirmations: undefined, err: false, confirmationStatus: "finalized" },
+    ]
+    const extraStatuses = try solanaReceiptTime(solTransfer)
+
+    solanaStatuses = [{ slot: 50, confirmations: undefined, err: false, confirmationStatus: "finalized" }]
+    solanaBlockSeconds = 9_000_000_000_000
+    const overflowSolTime = try solanaReceiptTime(solTransfer)
+
+    solanaBlockSeconds = cutoverSec + 15
+    const validSol = try solanaReceiptTime(solTransfer)
+
+    const zeroEvmHeight = try evmReceiptTime({ ...evmTransfer, height: 0 })
+    const floatEvmHeight = try receiptTime({ ...evmTransfer, height: 12.25 })
+    const failedEvmFlag = try receiptTime({ ...evmTransfer, succeeded: false })
+    const preRpcEvmCalls = evmCalls.length
+
+    currentReceipt = evmReceiptFixture({ transactionHash: validEvmTxB })
+    const mismatchedTxHash = try receiptTime(evmTransfer)
+
+    currentReceipt = evmReceiptFixture({ blockHash: "0x1234" as Hex })
+    const malformedBlockHash = try receiptTime(evmTransfer)
+
+    currentReceipt = evmReceiptFixture()
+    currentBlock = evmBlockFixture({ number: 13n })
+    const mismatchedBlockNum = try receiptTime(evmTransfer)
+
+    currentBlock = evmBlockFixture({ timestamp: 9_000_000_000_000 })
+    const overflowEvmTime = try receiptTime(evmTransfer)
+
+    currentBlock = evmBlockFixture({ hash: validBlockHash.toUpperCase() as Hex })
+    const validEvm = try receiptTime(evmTransfer)
+
+    try same({
+      preRpcSolCalls,
+      preRpcEvmCalls,
+      rejectedSol: [wrongNetwork, zeroSolHeight, floatSolHeight, unfinalizedSol, extraStatuses, overflowSolTime].map((entry) => entry.authenticated),
+      validSol,
+      rejectedEvm: [zeroEvmHeight, floatEvmHeight, failedEvmFlag, mismatchedTxHash, malformedBlockHash, mismatchedBlockNum, overflowEvmTime].map((entry) => entry.authenticated),
+      validEvm,
+    }, {
+      preRpcSolCalls: 0,
+      preRpcEvmCalls: 0,
+      rejectedSol: [false, false, false, false, false, false],
+      validSol: { network: "Solana", transaction: validSolanaSig, height: 50, chainTime: (cutoverSec + 15) * 1000, authenticated: true },
+      rejectedEvm: [false, false, false, false, false, false, false],
+      validEvm: { network: "Base", transaction: validEvmTxA, height: 12, chainTime: (cutoverSec + 30) * 1000, authenticated: true },
+    })
+  }
+})
+
+it.effect('recognized flags conflicting duplicate receipts in unknownCases, short-circuits invalid timestamp or numeric bounds before observing chain times, and bookedDirectFees / receivedDirectFees enforce clean non-empty queries and backed journal invariants (spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet")', () => effect {
+  const preparedAt = buybackStart - 60_000
+  const verifiedAt = buybackStart + 60_000
+
+  const validComplete: DirectAward = {
+    bounty: {
+      ...separatePaid,
+      terms: { ...separatePaid.terms, caseId: 1 },
+      feeReceipt: { ...separatePaid.feeReceipt, transaction: validEvmTxA, height: 10 },
+      researcherReceipt: { ...separatePaid.researcherReceipt, transaction: validEvmTxB, height: 11 },
+    },
+    originalPreparedAt: preparedAt,
+    aggregateVerifiedAt: verifiedAt,
+  }
+
+  const idempotentReadback: DirectAward = { ...validComplete }
+
+  const conflictingSameTxOtherCase: DirectAward = {
+    ...validComplete,
+    bounty: {
+      ...validComplete.bounty,
+      terms: { ...validComplete.bounty.terms, caseId: 2 },
+    },
+  }
+
+  const conflictingSameCaseDifferentHeight: DirectAward = {
+    ...validComplete,
+    bounty: {
+      ...validComplete.bounty,
+      feeReceipt: { ...validComplete.bounty.feeReceipt, transaction: `0x${"e5".repeat(32)}`, height: 99 },
+    },
+  }
+
+  const floatPrepared: DirectAward = {
+    bounty: {
+      ...separatePaid,
+      terms: { ...separatePaid.terms, caseId: 3 },
+      feeReceipt: { ...separatePaid.feeReceipt, transaction: `0x${"f6".repeat(32)}`, height: 12 },
+      researcherReceipt: { ...separatePaid.researcherReceipt, transaction: `0x${"a7".repeat(32)}`, height: 13 },
+    },
+    originalPreparedAt: preparedAt + 0.5,
+    aggregateVerifiedAt: verifiedAt,
+  }
+
+  const unverifiedAggregate: DirectAward = {
+    bounty: {
+      ...separatePaid,
+      terms: { ...separatePaid.terms, caseId: 4 },
+      feeReceipt: { ...separatePaid.feeReceipt, transaction: `0x${"b8".repeat(32)}`, height: 14 },
+      researcherReceipt: { ...separatePaid.researcherReceipt, transaction: `0x${"c9".repeat(32)}`, height: 15 },
+    },
+    originalPreparedAt: preparedAt,
+    aggregateVerifiedAt: 0,
+  }
+
+  const paddedAssetAward: DirectAward = {
+    bounty: {
+      ...feeOnly,
+      terms: { ...feeOnly.terms, caseId: 5, asset: " asset " },
+      feeReceipt: { ...feeOnly.feeReceipt, asset: " asset ", transaction: `0x${"da".repeat(32)}`, height: 16 },
+    },
+    originalPreparedAt: preparedAt,
+    aggregateVerifiedAt: 0,
+  }
+
+  const observedTxs: string[] = []
+  const outcome = try recognized("Base", [
+    validComplete,
+    idempotentReadback,
+    conflictingSameTxOtherCase,
+    conflictingSameCaseDifferentHeight,
+    floatPrepared,
+    unverifiedAggregate,
+    paddedAssetAward,
+  ], (transfer) => Effect.sync(() => {
+    observedTxs.push(transfer.transaction)
+    if (transfer.transaction === validEvmTxA) return { network: transfer.network, transaction: transfer.transaction, height: transfer.height, chainTime: buybackStart + 10_000, authenticated: true }
+    if (transfer.transaction === validEvmTxB) return { network: transfer.network, transaction: transfer.transaction, height: transfer.height, chainTime: buybackStart + 20_000, authenticated: true }
+    return unauthenticated(transfer)
+  }))
+
+  const forgedJournal: FeeJournal = {
+    received: [
+      ...outcome.journal.received,
+      { status: "FeeReceived", sourceKey: { network: "Base", transaction: "zero-tx" }, caseId: 77, asset: "asset", wallet: "fees", amount: [0], height: 5 },
+      { status: "FeeReceived", sourceKey: { network: "Base", transaction: "" }, caseId: 78, asset: "", wallet: "", amount: [25], height: 0 },
+    ],
+    entries: [
+      ...outcome.journal.entries,
+      {
+        sourceKey: { network: "Base", transaction: "unbacked-tx" },
+        caseId: 99,
+        asset: "asset",
+        wallet: "fees",
+        amount: [25],
+        researcherTx: "res-99",
+        feeHeight: 10,
+        feeChainTime: buybackStart + 1_000,
+        researcherChainTime: buybackStart + 2_000,
+        completeAt: buybackStart + 2_000,
+        originalPreparedAt: preparedAt,
+        aggregateVerifiedAt: verifiedAt,
+      },
+      {
+        sourceKey: { network: "Base", transaction: `0x${"f6".repeat(32)}` },
+        caseId: 3,
+        asset: "asset",
+        wallet: "fees",
+        amount: [25],
+        researcherTx: `0x${"a7".repeat(32)}`,
+        feeHeight: 12,
+        feeChainTime: buybackStart - 1_000,
+        researcherChainTime: buybackStart + 2_000,
+        completeAt: buybackStart + 2_000,
+        originalPreparedAt: preparedAt,
+        aggregateVerifiedAt: verifiedAt,
+      },
+    ],
+  }
+
+  try same({
+    observedTxs,
+    receivedCases: outcome.journal.received.map((row) => row.caseId),
+    bookedCases: outcome.journal.entries.map((row) => row.caseId),
+    unknownCases: outcome.unknownCases,
+    blankAssetQuery: bookedDirectFees(forgedJournal, "Base", "", "fees"),
+    paddedWalletQuery: bookedDirectFees(forgedJournal, "Base", "asset", " fees "),
+    paddedReceivedQuery: receivedDirectFees(forgedJournal, "Base", " fees "),
+    forgedBooked: bookedDirectFees(forgedJournal, "Base", "asset", "fees"),
+    forgedReceived: receivedDirectFees(forgedJournal, "Base", "fees").map((entry) => entry.receipt),
+  }, {
+    observedTxs: [validEvmTxA, validEvmTxB],
+    receivedCases: [1, 3, 4],
+    bookedCases: [1],
+    unknownCases: [2, 1, 5],
+    blankAssetQuery: [],
+    paddedWalletQuery: [],
+    paddedReceivedQuery: [],
+    forgedBooked: [{ receipt: validEvmTxA, amount: 25n, chainTime: buybackStart + 20_000 }],
+    forgedReceived: [validEvmTxA, `0x${"f6".repeat(32)}`, `0x${"b8".repeat(32)}`],
+  })
+})
+
+it.effect('directAwards validates unverified partial fee intents, strict non-rollover RFC-3339 timestamps, network membership, and every revision in security_direct_payment_revisions (spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  try ensuring(
+    effect {
+      provide d1(db) {
+        try promise(async () => {
+          await seedDirectParent(db, "sc_direct_partial_01")
+          await seedDirectParent(db, "sc_direct_recov_0001")
+          await db.batch([
+            db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_partial_01', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()),
+            db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_partial_01', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })),
+            db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_recov_0001', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()),
+            db.prepare("INSERT INTO security_direct_payment_revisions (case_id, generation, prior_generation, intent, retirement, actor_github_id, created_at) VALUES ('sc_direct_recov_0001', 1, 0, ?, '{}', '101', '2026-11-20T00:03:00.000Z')")
+              .bind(baseIntentJson({
+                recipient: { id: "reporter-claim-2", address: validReporter2, digest: "9".repeat(64) },
+                transfers: [
+                  { recipient: validReporter2, amountBase: "75" },
+                  { recipient: validFeeWallet, amountBase: "25" },
+                ],
+                transactions: [{ nonce: "0x2" }, { nonce: "0x1" }],
+                afterBlocks: ["12", "10"],
+              })),
+            db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_recov_0001', 0, 'base-mainnet', ?, ?, '2026-11-20T00:08:00.000Z')")
+              .bind(`0x${"d4".repeat(32)}`, JSON.stringify({ transactionId: `0x${"d4".repeat(32)}`, blockNumber: "20" })),
+            db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_recov_0001', 1, 'base-mainnet', ?, ?, '2026-11-20T00:09:00.000Z')")
+              .bind(validEvmTxB, JSON.stringify({ transactionId: validEvmTxB, blockNumber: "18" })),
+            db.prepare("INSERT INTO security_direct_payment_receipts (case_id, evidence, verified_at) VALUES ('sc_direct_recov_0001', '[]', '2026-11-20T00:10:00.000Z')"),
+          ])
+        })
+
+        const validLoaded = try directAwards(baseEnabled)
+
+        const badCases: ReadonlyArray<readonly [string, () => Promise<void>]> = [
+          ["unverifiedFeeMismatch", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c01")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c01', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson({ transfers: [{ recipient: validReporter, amountBase: "75" }, { recipient: validFeeWallet, amountBase: "20" }] })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c01', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["grossSumMismatch", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c02")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c02', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson({ grossBase: "200" })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c02', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["wrongPaymentNetwork", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c03")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c03', 'ethereum', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson({ network: "ethereum" })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c03', 1, 'ethereum', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["emptyPayerId", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c04")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c04', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson({ payer: { id: "", address: validPayer, digest: "1".repeat(64) } })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c04', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["rolledPreparedAt", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c05")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c05', 'base-mainnet', ?, '2026-02-30T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c05', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["verifiedBeforePrepared", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c06")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c06', 'base-mainnet', ?, '2026-11-20T00:10:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c06', 0, 'base-mainnet', ?, ?, '2026-11-20T00:11:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c06', 1, 'base-mainnet', ?, ?, '2026-11-20T00:11:00.000Z')")
+              .bind(validEvmTxB, JSON.stringify({ transactionId: validEvmTxB, blockNumber: "16" })).run()
+            await db.prepare("INSERT INTO security_direct_payment_receipts (case_id, evidence, verified_at) VALUES ('sc_direct_bad_c06', '[]', '2026-11-20T00:05:00.000Z')").run()
+          }],
+          ["corruptIntermediateRevision", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c07")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c07', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_payment_revisions (case_id, generation, prior_generation, intent, retirement, actor_github_id, created_at) VALUES ('sc_direct_bad_c07', 1, 0, ?, '{}', '101', '2026-11-20T00:02:00.000Z')")
+              .bind(baseIntentJson({ afterBlock: "not-a-block" })).run()
+            await db.prepare("INSERT INTO security_direct_payment_revisions (case_id, generation, prior_generation, intent, retirement, actor_github_id, created_at) VALUES ('sc_direct_bad_c07', 2, 1, ?, '{}', '101', '2026-11-20T00:04:00.000Z')")
+              .bind(baseIntentJson({ afterBlock: "12", afterBlocks: ["12", "10"] })).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c07', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["rolledRevisionCreatedAt", async () => {
+            await seedDirectParent(db, "sc_direct_bad_c08")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_c08', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_payment_revisions (case_id, generation, prior_generation, intent, retirement, actor_github_id, created_at) VALUES ('sc_direct_bad_c08', 1, 0, ?, '{}', '101', '2026-02-29T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_c08', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+        ]
+
+        const tags: Array<readonly [string, string]> = []
+        for (const [label, setup] of badCases) {
+          try Effect.try(() => memory.reset())
+          try promise(setup)
+          const tag = Effect.as(directAwards(baseEnabled), "ok") catch (error) => error._tag
+          tags.push([label, tag])
+        }
+
+        try same({
+          loadedCount: validLoaded.length,
+          generations: validLoaded.map((entry) => entry.bounty.intent.generation),
+          tags,
+        }, {
+          loadedCount: 2,
+          generations: [0, 1],
+          tags: badCases.map(([label]) => [label, "RowMismatch"] as const),
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect('directAwards enforces transfer-leg transaction_id, network, blockNumber, timestamp, Solana single-leg, and aggregate-completion parity invariants (spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  try ensuring(
+    effect {
+      provide d1(db) {
+        try promise(async () => {
+          await seedDirectParent(db, "sc_direct_sol_ok_01")
+          await db.batch([
+            db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_sol_ok_01', 'solana-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(solanaIntentJson()),
+            db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_sol_ok_01', 0, 'solana-mainnet', ?, ?, '2026-11-20T00:04:00.000Z')")
+              .bind(validSolanaSig, JSON.stringify({ transactionId: validSolanaSig, blockNumber: "450", message: "bundle-message-1" })),
+            db.prepare("INSERT INTO security_direct_payment_receipts (case_id, evidence, verified_at) VALUES ('sc_direct_sol_ok_01', '[]', '2026-11-20T00:05:00.000Z')"),
+          ])
+        })
+
+        const validSolana = try directAwards(solanaEnabled)
+
+        const badCases: ReadonlyArray<readonly [string, EnabledNetwork, () => Promise<void>]> = [
+          ["legTxIdColumnMismatch", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l01")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l01', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l01', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxB, blockNumber: "15" })).run()
+          }],
+          ["legNetworkColumnMismatch", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l02")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l02', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l02', 1, 'ethereum', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["hexLegBlockNumber", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l03")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l03', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l03', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "0x10" })).run()
+          }],
+          ["malformedEvmTxHash", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l04")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l04', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l04', 1, 'base-mainnet', 'not-a-hash', ?, '2026-11-20T00:05:00.000Z')")
+              .bind(JSON.stringify({ transactionId: "not-a-hash", blockNumber: "15" })).run()
+          }],
+          ["rolledLegVerifiedAt", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l05")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l05', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l05', 1, 'base-mainnet', ?, ?, '2026-04-31T00:00:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+          }],
+          ["aggregateReceiptMissingLegZero", baseEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l06")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l06', 'base-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(baseIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l06', 1, 'base-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validEvmTxA, JSON.stringify({ transactionId: validEvmTxA, blockNumber: "15" })).run()
+            await db.prepare("INSERT INTO security_direct_payment_receipts (case_id, evidence, verified_at) VALUES ('sc_direct_bad_l06', '[]', '2026-11-20T00:10:00.000Z')").run()
+          }],
+          ["solanaIllegalLegOne", solanaEnabled, async () => {
+            await seedDirectParent(db, "sc_direct_bad_l07")
+            await db.prepare("INSERT INTO security_direct_payments (case_id, network, intent, prepared_at) VALUES ('sc_direct_bad_l07', 'solana-mainnet', ?, '2026-11-20T00:00:00.000Z')")
+              .bind(solanaIntentJson()).run()
+            await db.prepare("INSERT INTO security_direct_transfer_receipts (case_id, leg_index, network, transaction_id, evidence, verified_at) VALUES ('sc_direct_bad_l07', 1, 'solana-mainnet', ?, ?, '2026-11-20T00:05:00.000Z')")
+              .bind(validSolanaSig, JSON.stringify({ transactionId: validSolanaSig, blockNumber: "450", message: "bundle-message-1" })).run()
+          }],
+        ]
+
+        const tags: Array<readonly [string, string]> = []
+        for (const [label, targetNetwork, setup] of badCases) {
+          try Effect.try(() => memory.reset())
+          try promise(setup)
+          const tag = Effect.as(directAwards(targetNetwork), "ok") catch (error) => error._tag
+          tags.push([label, tag])
+        }
+
+        try same({
+          solanaLoaded: validSolana.map((entry) => [entry.bounty.feeReceipt.transaction, entry.bounty.feeReceipt.transaction === entry.bounty.researcherReceipt.transaction]),
+          tags,
+        }, {
+          solanaLoaded: [[validSolanaSig, true]],
+          tags: badCases.map(([label]) => [label, "RowMismatch"] as const),
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})

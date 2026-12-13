@@ -1,6 +1,6 @@
 // spec/fees/directBountyIncome.md, "Only an exact durable journal receipt identifies received cash"; spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/directBountyIncome.md, "One immutable receipt contributes its full amount to only its original asset and wallet"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
-import { type AwardTimes, type FeeJournal, type JournalRead, type Reader, type TimedReceipt, canBook, canRecordCash, cashFact, exactAwardComplete, initial, machineOver } from "../../gen/fees__directBountyIncome.effect.vibe"
+import { type AwardTimes, type FeeFact, type FeeJournal, type JournalRead, type Reader, type Recognition, type TimedReceipt, canBook, canRecordCash, cashFact, cashFromRecognition, exactAwardComplete, initial, machineOver, sameCash, validCash, validRecognition } from "../../gen/fees__directBountyIncome.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import type { DirectBounty, Transfer as Receipt } from "../../gen/settlement__directBounty.ts"
 import type { BookedDirectFee } from "../buyback/income.vibe"
@@ -21,6 +21,69 @@ interface Recognized {
 }
 
 const settlementJournal: Reader = "SettlementJournal"
+const maxTimestampMs = 8_640_000_000_000_000
+
+function cleanToken(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !/\s/u.test(value)
+}
+
+function positiveSafeInt(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0
+}
+
+function nonNegativeSafeInt(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function validEpochMillis(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0 && value <= maxTimestampMs
+}
+
+function validReceiptBounds(network: Network, receipt: Receipt): boolean {
+  if (receipt.transaction === "") return true
+  return cleanToken(receipt.transaction)
+    && receipt.transaction === canonical(network, receipt.transaction)
+    && positiveSafeInt(receipt.height)
+}
+
+function validBountyBounds(bounty: DirectBounty): boolean {
+  const { network } = bounty.terms
+  return positiveSafeInt(bounty.terms.caseId)
+    && cleanToken(bounty.terms.asset)
+    && cleanToken(bounty.terms.feeWallet)
+    && bounty.terms.asset === canonical(network, bounty.terms.asset)
+    && bounty.terms.feeWallet === canonical(network, bounty.terms.feeWallet)
+    && nonNegativeSafeInt(bounty.intent.generation)
+    && nonNegativeSafeInt(bounty.intent.researcherAnchor)
+    && nonNegativeSafeInt(bounty.intent.feeAnchor)
+    && validReceiptBounds(network, bounty.feeReceipt)
+    && validReceiptBounds(network, bounty.researcherReceipt)
+}
+
+function validCashRow(row: FeeFact): boolean {
+  return validCash(row)
+    && positiveSafeInt(row.caseId)
+    && positiveSafeInt(row.height)
+    && cleanToken(row.asset)
+    && cleanToken(row.wallet)
+    && cleanToken(row.sourceKey.transaction)
+}
+
+function validRecognitionRow(journal: FeeJournal, row: Recognition): boolean {
+  return validRecognition(row)
+    && positiveSafeInt(row.caseId)
+    && positiveSafeInt(row.feeHeight)
+    && validEpochMillis(row.feeChainTime)
+    && validEpochMillis(row.researcherChainTime)
+    && validEpochMillis(row.completeAt)
+    && validEpochMillis(row.originalPreparedAt)
+    && validEpochMillis(row.aggregateVerifiedAt)
+    && cleanToken(row.asset)
+    && cleanToken(row.wallet)
+    && cleanToken(row.sourceKey.transaction)
+    && cleanToken(row.researcherTx)
+    && journal.received.some((receipt) => validCashRow(receipt) && sameCash(receipt, cashFromRecognition(row)))
+}
 
 export effect function feeJournal(start: FeeJournal = initial) {
   const held = try Ref.make(start)
@@ -40,10 +103,31 @@ export effect function recognized<E, R>(network: Network, awards: ReadonlyArray<
   for (const award of awards) {
     const { bounty } = award
     if (bounty.terms.network !== network) continue
-    if (canRecordCash(try journal.get(), bounty, read, settlementJournal)) try journal.send({ type: "recordCash", bounty, read }, signedIn(settlementJournal))
-    else if (cashFact(bounty, read).status === "UnknownCash") unknownCases.push(bounty.terms.caseId)
-    if (!exactAwardComplete(bounty)) continue
+    if (!validBountyBounds(bounty)) {
+      if (bounty.feeReceipt.transaction !== "") unknownCases.push(bounty.terms.caseId)
+      continue
+    }
+    const beforeCash = try journal.get()
+    const fact = cashFact(bounty, read)
+    if (canRecordCash(beforeCash, bounty, read, settlementJournal)) {
+      try journal.send({ type: "recordCash", bounty, read }, signedIn(settlementJournal))
+    } else if (fact.status === "UnknownCash" || (fact.status === "FeeReceived" && !beforeCash.received.some((row) => sameCash(row, fact)))) {
+      unknownCases.push(bounty.terms.caseId)
+      continue
+    }
+    if (
+      !exactAwardComplete(bounty)
+      || !validEpochMillis(award.originalPreparedAt)
+      || !validEpochMillis(award.aggregateVerifiedAt)
+      || award.aggregateVerifiedAt < award.originalPreparedAt
+    ) continue
+    const beforeBook = try journal.get()
+    if (
+      !beforeBook.received.some((row) => sameCash(row, fact))
+      || beforeBook.entries.some((row) => row.caseId === bounty.terms.caseId || (row.sourceKey.network === network && row.sourceKey.transaction === bounty.feeReceipt.transaction))
+    ) continue
     const timing = try timesOf(award, observe)
+    if (!validEpochMillis(timing.feeTime.chainTime) || !validEpochMillis(timing.researcherTime.chainTime)) continue
     if (canBook(try journal.get(), bounty, timing, read, settlementJournal)) try journal.send({ type: "book", bounty, timing, read }, signedIn(settlementJournal))
   }
   return { journal: try journal.get(), unknownCases } satisfies Recognized
@@ -54,13 +138,15 @@ export function canonical(network: Network, text: string) {
 }
 
 export function bookedDirectFees(journal: FeeJournal, network: Network, asset: string, wallet: string): ReadonlyArray<BookedDirectFee> {
+  if (!cleanToken(asset) || !cleanToken(wallet)) return []
   return journal.entries
-    .filter((row) => row.sourceKey.network === network && row.asset === canonical(network, asset) && row.wallet === canonical(network, wallet))
+    .filter((row) => validRecognitionRow(journal, row) && row.sourceKey.network === network && row.asset === canonical(network, asset) && row.wallet === canonical(network, wallet))
     .map((row) => ({ receipt: row.sourceKey.transaction, amount: fromAmount(row.amount), chainTime: row.completeAt }))
 }
 
 export function receivedDirectFees(journal: FeeJournal, network: Network, wallet: string): ReadonlyArray<Transfer> {
+  if (!cleanToken(wallet)) return []
   return journal.received
-    .filter((row) => row.status === "FeeReceived" && row.sourceKey.network === network && row.wallet === canonical(network, wallet))
+    .filter((row) => validCashRow(row) && row.sourceKey.network === network && row.wallet === canonical(network, wallet))
     .map((row) => ({ receipt: row.sourceKey.transaction, token: row.asset, amount: fromAmount(row.amount) }))
 }

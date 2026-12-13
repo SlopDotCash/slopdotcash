@@ -5,6 +5,8 @@ import type { TimedReceipt } from "../../gen/fees__directBountyIncome.effect.vib
 import type { Transfer } from "../../gen/settlement__directBounty.ts"
 
 const evmHash = /^0x[0-9a-f]{64}$/u
+const maxTimestampMs = 8_640_000_000_000_000
+const maxSafeBigInt = 9_007_199_254_740_991n
 
 export function unauthenticated(transfer: Transfer): TimedReceipt {
   return { network: transfer.network, transaction: transfer.transaction, height: transfer.height, chainTime: 0, authenticated: false }
@@ -15,17 +17,22 @@ function observed(transfer: Transfer, seconds: number): TimedReceipt {
 }
 
 function validSeconds(seconds: number | undefined): seconds is number {
-  return seconds !== undefined && Number.isSafeInteger(seconds) && seconds > 0 && Number.isSafeInteger(seconds * 1000)
+  return seconds !== undefined && Number.isSafeInteger(seconds) && seconds > 0 && seconds * 1000 <= maxTimestampMs
+}
+
+function validTransferHeight(transfer: Transfer): boolean {
+  return transfer.finalized && transfer.succeeded && transfer.exact && Number.isSafeInteger(transfer.height) && transfer.height > 0
 }
 
 export effect function solanaReceiptTime(transfer: Transfer) {
   const signature = transfer.transaction
-  if (!isSignature(signature)) return unauthenticated(transfer)
+  if (transfer.network !== "Solana" || !validTransferHeight(transfer) || !isSignature(signature)) return unauthenticated(transfer)
   const rpc = try Effect.serviceOption(SolanaRpc)
   if (Option.isNone(rpc)) return unauthenticated(transfer)
   const read = effect {
-    const [status] = try rpc.value.signatureStatuses([signature])
-    if (status === undefined || status.err || status.confirmationStatus !== "finalized" || status.slot !== transfer.height) return unauthenticated(transfer)
+    const statuses = try rpc.value.signatureStatuses([signature])
+    const [status] = statuses
+    if (statuses.length !== 1 || status === undefined || status.err || status.confirmationStatus !== "finalized" || status.slot !== transfer.height) return unauthenticated(transfer)
     const seconds = try rpc.value.blockTime(status.slot)
     if (!validSeconds(seconds)) return unauthenticated(transfer)
     return observed(transfer, seconds)
@@ -35,14 +42,28 @@ export effect function solanaReceiptTime(transfer: Transfer) {
 
 export effect function receiptTime(transfer: Transfer) {
   if (transfer.network === "Solana") return try solanaReceiptTime(transfer)
+  if (!validTransferHeight(transfer) || !evmHash.test(transfer.transaction)) return unauthenticated(transfer)
   const evm = try Effect.serviceOption(EvmRpc)
   if (Option.isNone(evm)) return unauthenticated(transfer)
-  if (!evmHash.test(transfer.transaction)) return unauthenticated(transfer)
   const read = effect {
     const receipt = try evm.value.finalizedReceipt(transfer.transaction as Hex)
-    if (receipt === undefined || receipt.status !== "success" || Number(receipt.blockNumber) !== transfer.height) return unauthenticated(transfer)
+    if (
+      receipt === undefined
+      || receipt.status !== "success"
+      || receipt.transactionHash.toLowerCase() !== transfer.transaction
+      || receipt.blockNumber <= 0n
+      || receipt.blockNumber > maxSafeBigInt
+      || Number(receipt.blockNumber) !== transfer.height
+    ) return unauthenticated(transfer)
+    const expectedHash = receipt.blockHash.toLowerCase()
+    if (!evmHash.test(expectedHash)) return unauthenticated(transfer)
     const block = try evm.value.blockByNumber(receipt.blockNumber)
-    if (block === undefined || block.hash !== receipt.blockHash || !validSeconds(block.timestamp)) return unauthenticated(transfer)
+    if (
+      block === undefined
+      || block.number !== receipt.blockNumber
+      || block.hash.toLowerCase() !== expectedHash
+      || !validSeconds(block.timestamp)
+    ) return unauthenticated(transfer)
     return observed(transfer, block.timestamp)
   }
   return read catch () => unauthenticated(transfer)
