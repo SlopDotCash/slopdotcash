@@ -266,7 +266,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
     const marker = byteAt(bytes, markerAt);
     const segmentAt = markerAt + 1;
     if (marker === 216 || (marker >= 208 && marker <= 215)) {
-      offset = segmentAt;
+      return none();
     } else {
       if (marker === 217 || segmentAt + 2 > bytes.length) return none();
       const segmentLength = be16(bytes, segmentAt);
