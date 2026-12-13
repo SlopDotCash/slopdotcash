@@ -2181,7 +2181,7 @@ describe("emulate/cli value flags (run276)", () => {
     const root = makeTempDir("vs-emu-flag-");
     const swallowed = await runCliAt(root, ["capture", "--service", "--json", "--url", "https://example.invalid/ok"]);
     expect(swallowed.code).toBe(2);
-    expect(swallowed.stderr).toContain("--service requires a value");
+    expect(swallowed.stdout).toContain("--service requires a value");
     const normal = await runCliAt(root, ["status", "--json"]);
     expect(normal.code).toBe(0);
   });
