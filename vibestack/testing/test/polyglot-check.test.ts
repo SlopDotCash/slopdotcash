@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerConfigFor } from "../../config.ts";
 import { readSpecs } from "../../parse.ts";
 import { createTempTracker } from "../../targets/test/_helpers.ts";
-import { checkPolyglotTestFiles } from "../check.ts";
+import { checkPolyglotTestFiles, staticTestFindings } from "../check.ts";
 
 const cite = (spec: string, heading: string): string => `${spec}, "${heading}"`;
 const temps = createTempTracker();
@@ -109,5 +109,18 @@ describe("checkPolyglotTestFiles on Cargo workspaces", () => {
     expect(result.problems).toEqual([]);
     expect(result.notes).toEqual([]);
     expect(result.citations.some((c) => c.at.startsWith("crates/vaultbound/tests/gameplay.rs:"))).toBe(true);
+  });
+});
+
+describe("staticTestFindings driver require (run270)", () => {
+  it("flags a driver that reaches gen/ through require or import-equals", () => {
+    const root = makeProject({
+      "vibestack.json": JSON.stringify({ defaults: { lang: "rust" } }),
+      "test/drivers/required.ts": 'const gen = require("../../gen/game.ts");\nexport { gen };',
+      "test/drivers/equals.ts": 'import gen = require("../../gen/other.ts");\nexport { gen };',
+    });
+    const found = staticTestFindings(root, "", [], ["test/drivers/required.ts", "test/drivers/equals.ts"]);
+    expect(found.driverImports.join("\n")).toContain("test/drivers/required.ts:1: ../../gen/game.ts");
+    expect(found.driverImports.join("\n")).toContain("test/drivers/equals.ts:1: ../../gen/other.ts");
   });
 });
