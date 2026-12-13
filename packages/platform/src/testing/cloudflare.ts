@@ -289,8 +289,8 @@ function pagesApi({ next, createdOn }: Sequence) {
     if (resource === "deployments" && request.method === "GET") {
       const query = new URL(request.url).searchParams;
       const environment = query.get("env");
-      const perPage = Math.min(Math.max(Number(query.get("per_page") ?? 25) || 25, 1), 100);
-      const page = Math.max(Number(query.get("page") ?? 1) || 1, 1);
+      const perPage = Math.min(100, Math.max(1, Math.floor(Number(query.get("per_page") ?? 25) || 25)));
+      const page = Math.max(1, Math.floor(Number(query.get("page") ?? 1) || 1));
       const listed = [...pagesDeployments[project] ?? []].reverse().filter((deployment) => environment === null || deployment.environment === environment);
       return pagedEnvelope(listed.slice((page - 1) * perPage, page * perPage).map((deployment) => pagesView(project, deployment)), { page, per_page: perPage, count: Math.min(perPage, Math.max(listed.length - (page - 1) * perPage, 0)), total_count: listed.length, total_pages: Math.ceil(listed.length / perPage) });
     }
