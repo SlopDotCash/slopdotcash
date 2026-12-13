@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, JUST_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,63 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function justStringValue(raw: string, quote: string): string {
+  return quote === '"' ? raw.replace(/\\(.)/gu, "$1") : raw;
+}
+
+/** @throws {never} */
+function justIncludeSpecifiers(text: string): string[][] {
+  const groups: string[][] = [];
+  for (const line of text.split(/\r\n|\r|\n/u)) {
+    const imported = /^import\??[ \t]+x?(['"])((?:\\.|(?!\1)[^\\])*)\1[ \t]*(?:#.*)?$/u.exec(line);
+    if (imported) {
+      const path = justStringValue(imported[2] ?? "", imported[1] ?? "'");
+      if (path !== "" && !path.startsWith("~/") && !path.includes("$") && !path.includes("{{")) groups.push([path]);
+      continue;
+    }
+    const declared = /^mod\??[ \t]+([A-Za-z_][A-Za-z0-9_-]*)(?:[ \t]+x?(['"])((?:\\.|(?!\2)[^\\])*)\2)?[ \t]*(?:#.*)?$/u.exec(line);
+    if (!declared) continue;
+    const name = declared[1] ?? "";
+    if (declared[3] === undefined) {
+      groups.push([`${name}.just`, `${name}/mod.just`, `${name}/justfile`, `${name}/.justfile`]);
+      continue;
+    }
+    const path = justStringValue(declared[3], declared[2] ?? "'");
+    if (path === "" || path.startsWith("~/") || path.includes("$") || path.includes("{{")) continue;
+    const trimmed = path.replace(/\/+$/u, "");
+    groups.push([trimmed, `${trimmed}/mod.just`, `${trimmed}/justfile`, `${trimmed}/.justfile`]);
+  }
+  return groups;
+}
+
+/** @throws {never} */
+export function justIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => JUST_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const candidates of justIncludeSpecifiers(text)) {
+      for (const specifier of candidates) {
+        const resolved = resolveBuildInclude(path, specifier);
+        if (resolved === null || !byPath.has(resolved)) continue;
+        included.add(resolved);
+        if (!seen.has(resolved)) queue.push(resolved);
+        break;
+      }
     }
   }
   return included;

@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, justIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,59 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("follows just import and mod statements transitively", () => {
+    const included = justIncludedPaths([
+      {
+        path: "justfile",
+        bytes: bytes(
+          [
+            "import 'just/common.just'",
+            'import? "just/optional.just"',
+            "mod docker",
+            "mod ci 'tools/ci'",
+            "# import 'just/commented.just'",
+            "note := \"import 'just/quoted.just'\"",
+            "build:",
+            "    import 'just/recipe-body.just'",
+          ].join("\n"),
+        ),
+      },
+      { path: "just/common.just", bytes: bytes("import '../shared/base.just'\n") },
+      { path: "just/optional.just", bytes: bytes("") },
+      { path: "shared/base.just", bytes: bytes("") },
+      { path: "docker.just", bytes: bytes("") },
+      { path: "tools/ci/mod.just", bytes: bytes("") },
+      { path: "just/commented.just", bytes: bytes("") },
+      { path: "just/quoted.just", bytes: bytes("") },
+      { path: "just/recipe-body.just", bytes: bytes("") },
+      { path: "just/unrelated.just", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["docker.just", "just/common.just", "just/optional.just", "shared/base.just", "tools/ci/mod.just"]);
+  });
+  it("does not resolve just imports outside the repository or pick a shadowed module file", () => {
+    const included = justIncludedPaths([
+      {
+        path: "justfile",
+        bytes: bytes(
+          [
+            "import '~/home.just'",
+            "import '/abs/absolute.just'",
+            "import 'missing.just'",
+            "import? 'also-missing.just'",
+            "import x'$HOME/expanded.just'",
+            "mod absent",
+            "mod pick",
+            "import 'justfile'",
+          ].join("\n"),
+        ),
+      },
+      { path: "home.just", bytes: bytes("") },
+      { path: "abs/absolute.just", bytes: bytes("") },
+      { path: "expanded.just", bytes: bytes("") },
+      { path: "pick.just", bytes: bytes("") },
+      { path: "pick/justfile", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["justfile", "pick.just"]);
   });
 });
