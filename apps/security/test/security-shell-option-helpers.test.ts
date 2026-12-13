@@ -1,5 +1,5 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
-import { assert, describe, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { localInstallHelpers } from "../src/scanner/inspect/helpers.ts";
 import { inspectRepository, textParts } from "../src/scanner/inspect/inspection.ts";
 
