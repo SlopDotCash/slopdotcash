@@ -1,0 +1,218 @@
+// spec/slopbot/budgetBlocks.md, "Story: Block a review on a Surplus spending denial and resume it once"; spec/slopbot/budgetBlocks.md, "Only the current claim owner records an immutable block"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"; spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Denial } from "../gen/slopbot__budgetBlocks.effect.vibe"
+import { activeRegistry, canRetry, noVerdict } from "../gen/slopbot__review.effect.vibe"
+import { budgetBlockedUntil, recordBudgetBlock, recordBudgetDispatch, resumeBudgetBlocks, sendBudgetResume } from "../src/budget/store.vibe"
+import { type Job, JobQueue, type ReviewJob } from "../src/jobs/job.vibe"
+import { claimReview } from "../src/lease/store.vibe"
+import type { ReviewRow } from "../src/lease/writes.vibe"
+import { admitAttempt, bindAttempt, blockAttempt, keepCalls, openAttempt, recheckAttempt, recordAttemptCall, skipAttemptStep, startCalls, storedReview } from "../src/review/store.vibe"
+import { recordCalls } from "../src/route/calls.vibe"
+import { type CallRecord, budgetExhausted, stepOf } from "../src/route/route.vibe"
+
+const INSTALLATION_ID = 7801
+const REPOSITORY_ID = 9801
+
+schema StoredBlockRow {
+  readonly blocked_at: string
+  readonly retry_at: string
+  readonly queued_at: string | null
+}
+
+schema StoredReviewTimestampsRow {
+  readonly status: string
+  readonly created_at: string
+  readonly completed_at: string | null
+}
+
+service BudgetClockWorld {
+  readonly queuedJobs: Array<Job>
+  setTime(iso: string): void!!
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-budget-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:10.900Z"))
+  const queuedJobs: Array<Job> = []
+
+  return Layer.mergeAll(
+    Layer.succeed(BudgetClockWorld, {
+      queuedJobs,
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    Layer.succeed(JobQueue, {
+      send: (job) => sync(() => { queuedJobs.push(job) }),
+    }),
+  )
+})
+
+function reviewTargetOf(suffix: string, itemNumber: number): { readonly row: ReviewRow; readonly job: ReviewJob } {
+  const reviewKey = `budget-clock-${suffix}`
+  return {
+    row: {
+      reviewKey,
+      installationId: INSTALLATION_ID,
+      repositoryId: REPOSITORY_ID,
+      itemKind: "pull_request",
+      itemNumber,
+      itemNodeId: `PR_kwDOBudget_${suffix}`,
+      authorId: 5800 + itemNumber,
+      revision: suffix.repeat(8).slice(0, 40),
+      contentDigest: `content-${suffix}`,
+      policyDigest: `policy-${suffix}`,
+    },
+    job: {
+      kind: "review",
+      deliveryId: `delivery-${reviewKey}`,
+      installationId: INSTALLATION_ID,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "widgets",
+      itemKind: "pull_request",
+      number: itemNumber,
+    },
+  }
+}
+
+function deniedSurplusCall(): CallRecord {
+  const step = stepOf("SurplusSol")
+  return {
+    routeStep: 1,
+    gateway: step.gateway,
+    requestedModel: step.model,
+    servedModel: null,
+    priceKey: step.priceKey,
+    outcome: "failed",
+    failure: budgetExhausted,
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    providerCostMicroUsd: 0,
+    providerRequestId: null,
+  }
+}
+
+effect function ensureActiveInstallation() {
+  try (try D1).run(sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at)
+    VALUES (${INSTALLATION_ID}, 101, 'ada', 'User', '2026-12-01T00:00:00.000Z')`)
+}
+
+effect function recordBlockedAttempt(row: ReviewRow, job: ReviewJob, token: string, resetIso: string) {
+  try ensureActiveInstallation()
+  const opened = try openAttempt(row, job, { token, route: "AdvisoryReview" })
+  if (opened.kind !== "claimed") return try die(new Error(`expected claimed review, got ${opened.kind}`))
+  const { attempt } = opened
+  try bindAttempt(attempt, "AdvisoryReview", { requested: row.revision, fetched: row.revision, isolation: "ApprovedIsolation" })
+  try admitAttempt(attempt, { alreadyAdmitted: false, usedThisMonth: 0 }, { paused: false, outsidePull: false, reviewedBefore: false, feeWaits: false })
+  try startCalls(attempt, "Triage")
+  try recheckAttempt(attempt, activeRegistry)
+  const denial: Denial = { source: "SurplusSpendingDenial", resetAt: Date.parse(resetIso), orbioServed: false }
+  const call = deniedSurplusCall()
+  try recordAttemptCall(attempt, "Triage", "SurplusSol", call, noVerdict, denial)
+  try keepCalls(attempt, "Triage", [call])
+  const finalStatus = try skipAttemptStep(attempt)
+  try same(finalStatus, "BudgetBlocked")
+  return try blockAttempt(attempt, denial)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot budget block timestamp bounds and sub-second resets", (it) => {
+  it.effect("admits single-dispatch resumed budget blocks on skewed consumer isolates and restores prior block counts on storedReview", () => effect {
+    const world = try BudgetClockWorld
+    const { row, job } = reviewTargetOf("resumed1", 11)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    const retryUntil = try recordBlockedAttempt(row, job, "claim-resumed1-1", "2026-12-01T12:05:00.800Z")
+    try same(retryUntil, "2026-12-01T12:05:00.800Z")
+
+    try world.setTime("2026-12-01T12:05:00.850Z")
+    const resumedCount = try resumeBudgetBlocks()
+    try same(resumedCount, 1)
+
+    const queued = world.queuedJobs.find((entry) => entry.kind === "review" && entry.deliveryId === job.deliveryId)
+    try same(queued !== undefined, true)
+
+    try world.setTime("2026-12-01T12:04:59.950Z")
+    const reopened = try openAttempt(row, job, { token: "claim-resumed1-2", route: "AdvisoryReview" })
+    try same(reopened.kind, "claimed")
+    if (reopened.kind === "claimed") {
+      const state = try reopened.attempt.review.get()
+      try same(state.blocks, 1)
+    }
+  })
+
+  it.effect("withholds storedReview and openAttempt retries in the sub-second window before retry_at and admits at exact retry_at", () => effect {
+    const world = try BudgetClockWorld
+    const { row, job } = reviewTargetOf("subsec02", 12)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try recordBlockedAttempt(row, job, "claim-subsec02-1", "2026-12-01T12:05:00.800Z")
+
+    try world.setTime("2026-12-01T12:05:00.100Z")
+    const beforeReset = try storedReview(row.reviewKey, "AdvisoryReview")
+    try same(canRetry(beforeReset), false)
+    try same(beforeReset.blocks, 1)
+
+    const earlyOpen = try openAttempt(row, job, { token: "claim-subsec02-early", route: "AdvisoryReview" })
+    try same(earlyOpen, { kind: "blocked", until: "2026-12-01T12:05:00.800Z" })
+
+    try world.setTime("2026-12-01T12:05:00.800Z")
+    const atReset = try storedReview(row.reviewKey, "AdvisoryReview")
+    try same(canRetry(atReset), true)
+
+    const readyOpen = try openAttempt(row, job, { token: "claim-subsec02-2", route: "AdvisoryReview" })
+    try same(readyOpen.kind, "claimed")
+  })
+
+  it.effect("clamps cross-isolate clock skew across recordBudgetBlock, past-reset budgetBlockedUntil, and recordBudgetDispatch without persisting regressed timestamps", () => effect {
+    const world = try BudgetClockWorld
+    const { row, job } = reviewTargetOf("skewed03", 13)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try ensureActiveInstallation()
+    const claimed = try claimReview(row, { token: "claim-skewed03-1", route: "AdvisoryReview" })
+    try same(claimed.kind, "claimed")
+
+    try world.setTime("2026-12-01T12:00:11.400Z")
+    try recordCalls(row.reviewKey, INSTALLATION_ID, "triage", [deniedSurplusCall()])
+
+    try world.setTime("2026-12-01T12:00:09.850Z")
+    const denial: Denial = { source: "SurplusSpendingDenial", resetAt: Date.parse("2026-12-01T12:00:10.500Z"), orbioServed: false }
+    const retryAt = try recordBudgetBlock({ reviewKey: row.reviewKey, token: "claim-skewed03-1" }, job, denial)
+    try same(retryAt, "2026-12-01T12:00:10.500Z")
+
+    const blockedUntil = try budgetBlockedUntil(row.reviewKey)
+    try same(blockedUntil, undefined)
+
+    try sendBudgetResume(row.reviewKey)
+    const queuedAt = try recordBudgetDispatch(row.reviewKey)
+    try same(queuedAt, "2026-12-01T12:00:11.400Z")
+
+    const [storedReviewRow] = try rows(StoredReviewTimestampsRow, sql`SELECT status, created_at, completed_at FROM slopbot_reviews WHERE review_key = ${row.reviewKey}`)
+    const [storedBlockRow] = try rows(StoredBlockRow, sql`SELECT b.blocked_at, b.retry_at, d.queued_at
+      FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id
+      WHERE b.review_key = ${row.reviewKey}`)
+
+    try same(storedReviewRow?.status, "failed")
+    try same(storedReviewRow?.created_at, "2026-12-01T12:00:10.900Z")
+    try same(storedReviewRow?.completed_at, "2026-12-01T12:00:11.400Z")
+    try same(storedBlockRow?.blocked_at, "2026-12-01T12:00:11.400Z")
+    try same(storedBlockRow?.retry_at, "2026-12-01T12:00:10.500Z")
+    try same(storedBlockRow?.queued_at, "2026-12-01T12:00:11.400Z")
+  })
+})

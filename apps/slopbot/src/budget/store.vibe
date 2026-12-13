@@ -7,9 +7,25 @@ import { type BudgetState, type Denial, NotAState, apply, decodeState, heldBack,
 import { installationOf } from "../installation/store.vibe"
 import { type ReviewJob, parseJob, send } from "../jobs/job.vibe"
 
-schema ClaimRow { status: string; claim_token: string | null; lease_expires_at: string | null; installation_id: number }
+schema ClaimRow {
+  status: string
+  claim_token: string | null
+  lease_expires_at: string | null
+  installation_id: number
+  created_at: string
+  completed_at: string | null
+  latest_cost_at: string | null
+}
 
-schema BlockRow { id: number; claim_token: string; job_json: string; retry_at: string; dispatched: number }
+schema BlockRow {
+  id: number
+  claim_token: string
+  job_json: string
+  blocked_at: string
+  retry_at: string
+  dispatched: number
+  queued_at: string | null
+}
 
 schema DueRow { review_key: string }
 
@@ -38,11 +54,30 @@ function statusOf(status: string) {
   }
 }
 
+function recordedMillisOf(iso: string | null | undefined) {
+  if (iso == null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+function floorMillisOf(review: typeof ClaimRow.Type | undefined, blocks: ReadonlyArray<typeof BlockRow.Type>) {
+  let floor = Math.max(
+    recordedMillisOf(review?.created_at),
+    recordedMillisOf(review?.completed_at),
+    recordedMillisOf(review?.latest_cost_at),
+  )
+  for (const block of blocks) {
+    floor = Math.max(floor, recordedMillisOf(block.blocked_at), recordedMillisOf(block.queued_at))
+  }
+  return floor
+}
+
 effect function budgetOf([claimRows, blockRows, installationRows]: ReadonlyArray<Rows>) {
-  const now = try Clock.currentTimeMillis
+  const rawNow = try Clock.currentTimeMillis
   const [review] = try decoded(ClaimRow, claimRows ?? [], "slopbot review claim")
   const blocks = try decoded(BlockRow, blockRows ?? [], "slopbot budget blocks")
   const install = try installationOf([installationRows ?? []], [])
+  const now = Math.max(1, rawNow, floorMillisOf(review, blocks))
   const claimToken = review?.claim_token ?? undefined
   const current = claimToken === undefined ? undefined : blocks.find((block) => block.claim_token === claimToken)
   const status = review === undefined ? "NoRow" : statusOf(review.status)
@@ -63,12 +98,13 @@ function budget(reviewKey: string): Aggregate<Budget, NotAState | RowMismatch, n
   const installation = sql`installation_id = (SELECT installation_id FROM slopbot_reviews WHERE review_key = ${reviewKey})`
   return {
     name: `slopbot budget blocks of ${reviewKey}`,
-    version: sql`SELECT coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || installation_id FROM slopbot_reviews WHERE review_key = ${reviewKey}), '')
-      || '|' || (SELECT count(*) || ':' || coalesce(max(b.id), 0) || ':' || count(d.block_id) || ':' || coalesce(max(d.block_id), 0) FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey})
+    version: sql`SELECT coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || installation_id || ':' || created_at || ':' || coalesce(completed_at, '-') FROM slopbot_reviews WHERE review_key = ${reviewKey}), '')
+      || '|' || coalesce((SELECT max(created_at) FROM slopbot_costs WHERE review_key = ${reviewKey}), '-')
+      || '|' || (SELECT count(*) || ':' || coalesce(max(b.id), 0) || ':' || coalesce(max(b.blocked_at), '-') || ':' || coalesce(max(b.retry_at), '-') || ':' || count(d.block_id) || ':' || coalesce(max(d.block_id), 0) || ':' || coalesce(max(d.queued_at), '-') FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey})
       || '|' || coalesce((SELECT account_login || ':' || coalesce(suspended_at, '-') || ':' || coalesce(removed_at, '-') || ':' || coalesce(source_updated_at, '-') FROM slopbot_installations WHERE ${installation}), '') AS version`,
     reads: [
-      sql`SELECT status, claim_token, lease_expires_at, installation_id FROM slopbot_reviews WHERE review_key = ${reviewKey}`,
-      sql`SELECT b.id, b.claim_token, b.job_json, b.retry_at, (d.block_id IS NOT NULL) AS dispatched FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey} ORDER BY b.id`,
+      sql`SELECT status, claim_token, lease_expires_at, installation_id, created_at, completed_at, (SELECT max(created_at) FROM slopbot_costs WHERE review_key = ${reviewKey}) AS latest_cost_at FROM slopbot_reviews WHERE review_key = ${reviewKey}`,
+      sql`SELECT b.id, b.claim_token, b.job_json, b.blocked_at, b.retry_at, (d.block_id IS NOT NULL) AS dispatched, d.queued_at FROM slopbot_budget_blocks b LEFT JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = ${reviewKey} ORDER BY b.id`,
       sql`SELECT installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at FROM slopbot_installations WHERE ${installation}`,
     ],
     decode: budgetOf,

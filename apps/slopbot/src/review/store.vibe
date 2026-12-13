@@ -54,12 +54,27 @@ schema CostRow {
 
 schema StatusRow { readonly status: string; readonly blocked: number }
 
-schema PriorRow { readonly status: string; readonly retry_at: string | null }
+schema PriorRow {
+  readonly status: string
+  readonly created_at: string
+  readonly completed_at: string | null
+  readonly latest_cost_at: string | null
+  readonly block_count: number
+  readonly blocked_at: string | null
+  readonly retry_at: string | null
+  readonly queued_at: string | null
+}
 
 const callKinds: Readonly<Record<string, CallKind>> = { triage: "Triage", confirm: "Confirm" }
 const lowerKinds: Readonly<Record<CallKind, "triage" | "confirm">> = { Triage: "triage", Confirm: "confirm" }
 
 const formerFirstStep = { gateway: "surplus", model: "claude-sonnet-5.5", provider: "SurplusSol" } as const
+
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
 
 function providerNamed(gateway: string, model: string) {
   if (gateway === formerFirstStep.gateway && model === formerFirstStep.model) return formerFirstStep.provider
@@ -98,20 +113,63 @@ export effect function storedCalls(reviewKey: string) {
   return found.flatMap(storedCall)
 }
 
-export effect function storedReview(reviewKey: string, route: Route) {
-  const now = try nowSeconds()
-  const prior: typeof PriorRow.Type | undefined = try first(PriorRow, sql`SELECT r.status, (SELECT b.retry_at FROM slopbot_budget_blocks b WHERE b.review_key = r.review_key AND b.claim_token = r.claim_token) AS retry_at
+effect function priorReview(reviewKey: string) {
+  return try first(PriorRow, sql`SELECT r.status, r.created_at, r.completed_at,
+      (SELECT max(c.created_at) FROM slopbot_costs c WHERE c.review_key = r.review_key) AS latest_cost_at,
+      (SELECT count(*) FROM slopbot_budget_blocks b WHERE b.review_key = r.review_key) AS block_count,
+      (SELECT b.blocked_at FROM slopbot_budget_blocks b WHERE b.review_key = r.review_key AND b.claim_token = r.claim_token) AS blocked_at,
+      (SELECT b.retry_at FROM slopbot_budget_blocks b WHERE b.review_key = r.review_key AND b.claim_token = r.claim_token) AS retry_at,
+      (SELECT d.queued_at FROM slopbot_budget_blocks b JOIN slopbot_budget_dispatches d ON d.block_id = b.id WHERE b.review_key = r.review_key AND b.claim_token = r.claim_token) AS queued_at
     FROM slopbot_reviews r WHERE r.review_key = ${reviewKey}`)
-  if (prior === undefined || (prior.status !== "failed" && prior.status !== "running")) return try decodeState({ ...initial, now })
-  const retryAt = prior.retry_at === null ? 0 : Math.floor(millisOf(prior.retry_at) / 1000)
-  return try decodeState({ ...initial, status: retryAt > 0 ? "BudgetBlocked" : "RetryableFailure", bound: true, scope: routeScope(route), calls: try storedCalls(reviewKey), attempts: 1, now, retryAt, capAdmitted: true } satisfies Review)
+}
+
+effect function storedReviewFrom(prior: typeof PriorRow.Type | undefined, reviewKey: string, route: Route) {
+  const rawMillis = try Clock.currentTimeMillis
+  if (prior === undefined || (prior.status !== "failed" && prior.status !== "running")) {
+    return try decodeState({ ...initial, now: Math.max(1, Math.floor(rawMillis / 1000)) })
+  }
+  const floorMillis = Math.max(
+    recordedMillisOf(prior.created_at),
+    recordedMillisOf(prior.completed_at),
+    recordedMillisOf(prior.latest_cost_at),
+    recordedMillisOf(prior.blocked_at),
+    recordedMillisOf(prior.queued_at),
+  )
+  const millis = Math.max(1000, rawMillis, floorMillis)
+  const now = Math.max(1, Math.floor(millis / 1000))
+  const retryMillis = recordedMillisOf(prior.retry_at)
+  const hasRetry = prior.retry_at !== null && retryMillis > 0
+  const retryAt = !hasRetry
+    ? 0
+    : millis < retryMillis
+      ? Math.max(now + 1, Math.ceil(retryMillis / 1000))
+      : Math.max(1, Math.min(now, Math.floor(retryMillis / 1000)))
+  return try decodeState({
+    ...initial,
+    status: retryAt > 0 ? "BudgetBlocked" : "RetryableFailure",
+    bound: true,
+    scope: routeScope(route),
+    calls: try storedCalls(reviewKey),
+    attempts: 1,
+    now,
+    retryAt,
+    capAdmitted: true,
+    blocks: Math.max(0, prior.block_count),
+  } satisfies Review)
+}
+
+export effect function storedReview(reviewKey: string, route: Route) {
+  return try storedReviewFrom(try priorReview(reviewKey), reviewKey, route)
 }
 
 export effect function openAttempt(row: ReviewRow, job: ReviewJob, request: ClaimRequest) {
   const until = try budgetBlockedUntil(row.reviewKey)
   if (until !== undefined) return { kind: "blocked", until } satisfies Opened
-  const stored = try storedReview(row.reviewKey, request.route)
-  if (stored.status !== "Queued" && !canRetry(stored)) return { kind: "blocked", until: try isoAt(stored.retryAt * 1000) } satisfies Opened
+  const prior = try priorReview(row.reviewKey)
+  const stored = try storedReviewFrom(prior, row.reviewKey, request.route)
+  if (stored.status !== "Queued" && !canRetry(stored)) {
+    return { kind: "blocked", until: prior?.retry_at ?? (try isoAt(stored.retryAt * 1000)) } satisfies Opened
+  }
   const claimed = try claimReview(row, request)
   if (claimed.kind !== "claimed") return claimed satisfies Opened
   const held = try Ref.make(stored)
