@@ -204,3 +204,35 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 });
+
+describe("device network urls for a repeated LAN address", () => {
+  test("lists each network address once", async () => {
+    const ws = makeWorkspace();
+    try {
+      const result = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: undefined,
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        makeCtx(ws.rootDir),
+        makeOps({ lanAddresses: () => ["192.168.1.42", "192.168.1.42", "10.0.0.5"] }),
+      );
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.data).toMatchObject({
+          networkUrls: ["http://192.168.1.42:5173/", "http://10.0.0.5:5173/"],
+        });
+      }
+    } finally {
+      ws.cleanup();
+    }
+  });
+});
