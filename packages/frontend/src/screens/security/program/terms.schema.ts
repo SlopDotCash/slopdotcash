@@ -35,7 +35,7 @@ export const ProgramTerms = Schema.Struct({
   split: Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }),
   amount: ProgramAmount,
   funding: ProgramFunding,
-  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
+  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u)).check(Schema.makeFilter((text: string) => Number.isFinite(Date.parse(text)) && new Date(text).toISOString() === text, { expected: "an exact UTC timestamp" }))), exhaustionRule: Schema.String }),
   scope: ProgramScope,
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),
