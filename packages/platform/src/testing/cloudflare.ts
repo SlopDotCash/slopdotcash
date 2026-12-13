@@ -539,7 +539,7 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     handler: async (request) => {
       const url = new URL(request.url);
       const path = url.pathname.replace(/^\/client\/v4/u, "");
-      const authorized = /^Bearer \S+$/u.test(request.headers.get("authorization") ?? "");
+      const authorized = /^Bearer \S+$/iu.test(request.headers.get("authorization") ?? "");
       const response = authorized
         ? await route(request, path.split("/").filter((segment) => segment !== "")).catch((error: unknown) => {
           if (error instanceof Refusal) return failure(error);
