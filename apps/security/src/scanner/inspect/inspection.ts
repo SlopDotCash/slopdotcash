@@ -183,19 +183,17 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       media.push({ path: file.path.slice(0, 500), sha256: sha256Of(file.bytes), bytes: file.bytes.byteLength, format: image });
       continue;
     }
-    if (surfaces.length > 0) classifications.push({ path: file.path, surfaces: [...surfaces].sort() });
     const digest = sha256Of(file.bytes);
     if (opaqueArtifact(file.path, file.bytes)) {
+      if (surfaces.length > 0) classifications.push({ path: file.path, surfaces: [...surfaces].sort() });
       artifacts.push(quarantined(file, digest, artifactType(file.path)));
       counts.downloads += 1;
       continue;
     }
     const text = texts.get(file.path) ?? null;
     if (text !== null && /<project(?=[\t\n\r />])/u.test(text)) withSurface(surfaces, "installScripts", "source");
-    if (unclassified) {
-      withSurface(surfaces, "source");
-      classifications.push({ path: file.path, surfaces: [...surfaces].sort() });
-    }
+    if (unclassified) withSurface(surfaces, "source");
+    classifications.push({ path: file.path, surfaces: [...surfaces].sort() });
     for (const surface of surfaces) counts[surface] += 1;
     if (surfaces.includes("dependencies")) dependencyLocks.push({ path: file.path.slice(0, 500), sha256: digest });
     if (text === null) {
