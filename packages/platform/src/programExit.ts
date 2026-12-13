@@ -22,11 +22,11 @@ function messageOf(tag: string, error: unknown): string {
     return fields
       .flatMap((field) => {
         const value: unknown = Reflect.get(error, field);
-        return typeof value === "string" ? [`${field}=${value}`] : [];
+        return typeof value === "string" && value.trim() !== "" ? [`${field}=${value}`] : [];
       })
       .join(", ");
   }
-  return "message" in error && typeof error.message === "string" ? error.message : "";
+  return "message" in error && typeof error.message === "string" && error.message.trim() !== "" ? error.message : "";
 }
 
 /** @throws {never} */
