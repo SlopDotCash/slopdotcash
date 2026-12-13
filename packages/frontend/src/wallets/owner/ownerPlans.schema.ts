@@ -81,7 +81,7 @@ export const VaultCreationPlan = Schema.Struct({
   owner: Schema.String,
   asset: Schema.String,
   capDisplay: Schema.String,
-});
+}).check(Schema.makeFilter((plan) => plan.payoutPolicy !== "security-bounty" || !plan.automatic, { expected: "a security-bounty vault creation that is not automatic" }));
 
 export const OwnerPlan = Schema.Union([EvmCallPlan, EvmDepositPlan, EvmBatchPlan, EvmAwardBatchPlan, SolanaFundingPlan, SolanaCommitmentPlan, EvmReleasePlan, EvmSettingPlan, SolanaSettingPlan, VaultCreationPlan]);
 
