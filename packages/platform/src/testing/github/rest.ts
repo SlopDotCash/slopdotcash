@@ -907,6 +907,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       if (actor === undefined) return failure(401, "Requires authentication");
       const body = fields(ctx.body);
       const event = typeof body.event === "string" ? body.event.toUpperCase() : undefined;
+      if (body.event !== undefined && event !== "APPROVE" && event !== "REQUEST_CHANGES" && event !== "COMMENT") return failure(422, "Validation Failed");
       const state = event === "APPROVE" ? "APPROVED" : event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : event === "COMMENT" ? "COMMENTED" : "PENDING";
       const id = ctx.world.addReview(fullName(repo), pull.number, {
         author: actor.login,
@@ -966,6 +967,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
         return failure(409, "Head branch was modified. Review and try the merge again.");
       }
       const rawMethod = body.merge_method;
+      if (rawMethod !== undefined && rawMethod !== "merge" && rawMethod !== "squash" && rawMethod !== "rebase") return failure(422, "Validation Failed");
       const method = rawMethod === "squash" || rawMethod === "rebase" ? rawMethod : "merge";
       const sha = ctx.world.mergePull(fullName(repo), pull.number, {
         by: actor.login,
