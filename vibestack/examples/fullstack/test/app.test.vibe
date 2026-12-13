@@ -4,7 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { type Client, machine, view } from "../gen/client.effect.vibe"
 import { type Event, Machine, initial, snapshotRoute } from "../gen/server.effect.vibe"
 import type { Op } from "../gen/todo.ts"
-import { NotAStateFile } from "../src/server.vibe"
+import { isJsonContentType, NotAStateFile } from "../src/server.vibe"
 import { type SyncOptions, type Tab, newId, open, parseSseFrameData } from "../src/web/sync.vibe"
 import { Served, dropConnections, post, send, served, stallNextEvent } from "./served.vibe"
 
@@ -260,4 +260,12 @@ it.live("a lone user's queued edits reach the server in order, and none is refus
       { pending: 0, refusals: 0, list: [["oat milk", true]] },
     ))
   }
+})
+
+it('a JSON content type may carry space before its parameters (spec/server.md, "Story: Reach the server over HTTP")', () => {
+  assert.strictEqual(isJsonContentType("application/json ; charset=utf-8"), true)
+  assert.strictEqual(isJsonContentType("Application/JSON; charset=utf-8"), true)
+  assert.strictEqual(isJsonContentType("application/jsonl"), false)
+  assert.strictEqual(isJsonContentType("text/plain"), false)
+  assert.strictEqual(isJsonContentType(undefined), false)
 })
