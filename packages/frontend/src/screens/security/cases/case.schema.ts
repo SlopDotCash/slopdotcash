@@ -8,7 +8,7 @@ const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoi
 export const CaseTerms = Schema.Struct({
   grossMinor: Schema.optional(Schema.String),
   currency: Schema.String,
-  decimals: Schema.Number,
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 })),
   fundingPolicy: Schema.optional(Schema.String),
   split: Schema.optional(Schema.NullOr(Split)),
   asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
