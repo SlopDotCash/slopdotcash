@@ -16,6 +16,9 @@ describe("mail capture message identity", () => {
     expect(send(" not-an-id")).toBe("invalid message-id");
     expect(send(" <>")).toBe("invalid message-id");
     expect(send(" <two words@slop.cash>")).toBe("invalid message-id");
+    expect(send(" <@slop.cash>")).toBe("invalid message-id");
+    expect(send(" <notice@>")).toBe("invalid message-id");
+    expect(send(" <a@b@c>")).toBe("invalid message-id");
     expect(capture.messages()).toEqual([]);
     expect(send(" <slop-notice-1-1@slop.cash>")).toBeUndefined();
     expect(capture.messages()).toHaveLength(1);

@@ -41,7 +41,7 @@ export function mailCapture(options: { readonly allowed?: ReadonlyArray<string> 
   return {
     binding: onlyTo(options.allowed, (mail) => {
       const headers = headersOf(mail.raw);
-      if (!/^<[^<>\s]+>$/u.test(headers["message-id"] ?? "")) return "invalid message-id";
+      if (!/^<[^<>\s@]+@[^<>\s@]+>$/u.test(headers["message-id"] ?? "")) return "invalid message-id";
       if (addressOf(headers.from) !== mail.from) return "From: header does not match mail from";
       if (refusals > 0) {
         refusals -= 1;
