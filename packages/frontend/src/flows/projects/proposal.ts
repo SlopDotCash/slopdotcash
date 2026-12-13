@@ -150,7 +150,7 @@ function parsedUrl(value: string): URL | undefined {
 export function safeProposalHttpsUrl(value: string): boolean {
   if (value.length === 0 || value.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(value)) return false;
   const parsed = parsedUrl(value);
-  return parsed !== undefined && parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password && !parsed.hash;
+  return parsed !== undefined && parsed.protocol === "https:" && parsed.hostname.length > 0 && !parsed.username && !parsed.password && parsed.port !== "0" && !parsed.hash;
 }
 
 /** @throws {never} */
