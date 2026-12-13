@@ -44,4 +44,6 @@ it('reads a security program where verified security program funding evidence fi
 it('refuses a security program where verified security program funding evidence fits its bound does not hold (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
   expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: "short", verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
   expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: "x".repeat(501), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: " ".repeat(8), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ funding: { state: "verified-available", evidence: " ".repeat(500), verifiedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
 });
