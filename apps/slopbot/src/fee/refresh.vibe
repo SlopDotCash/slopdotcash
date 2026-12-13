@@ -40,7 +40,7 @@ function done(outcome: string, review: boolean = false): FeeRefresh {
 
 function pullFactsOf(read: FeePullRead, contributorScope: boolean): PullFacts {
   const merged = read.merged === true
-  const keepMarked = keepMarkedOf((read.labels ?? []).map((label) => label.name))
+  const keepMarked = keepMarkedOf((read.labels ?? []).map((label) => label.name.toLowerCase()))
   return { readable: true, open: read.state === "open" && !merged, merged, draft: read.draft === true, closedAt: secondsOf(read.closed_at), appealOpen: false, appealUpheldAt: 0, contributorScope, installationActive: true, invited: "NotInvited", keepMarked, keepMarkedAt: 0 }
 }
 

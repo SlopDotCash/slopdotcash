@@ -137,7 +137,7 @@ export function coverMarkTimeNeeded(
   const windowEnds = Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs;
   const closedAt = Date.parse(pull.closed_at ?? "");
   const closedInWindow = pull.merged !== true && pull.state !== "open" && isValidDateMs(windowEnds) && closedAt <= windowEnds;
-  const labelled = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
+  const labelled = (pull.labels ?? []).some((label) => label.name.toLowerCase() === keepFeeLabel);
   return closedInWindow && labelled && (cover.state === "pending" || (cover.state === "watch" && nowMillis > windowEnds));
 }
 
@@ -164,7 +164,7 @@ export function coverReading(
   const merged = pull.merged === true;
   const open = pull.state === "open" && !merged;
   const closed = !open && !merged;
-  const keepMarked = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
+  const keepMarked = (pull.labels ?? []).some((label) => label.name.toLowerCase() === keepFeeLabel);
   const windowStart = Date.parse(cover.window_start);
   const windowEnds = windowStart + standingDepositStrikeWindowDays * dayMs;
   const validWindow = isValidDateMs(windowStart) && isValidDateMs(windowEnds);

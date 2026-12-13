@@ -188,7 +188,7 @@ effect function keepMarkedAtOf(cover: typeof WatchedCoverRow.Type) {
     if (page === undefined) return 0
     const events = page.nodes.flatMap((event): LabelEvent[] => {
       const at = secondsOf(event.createdAt)
-      return event.label?.name === keepFeeLabel && at > 0 ? [{ label: keepFeeLabel, added: event.__typename === "LabeledEvent", at }] : []
+      return event.label?.name.toLowerCase() === keepFeeLabel && at > 0 ? [{ label: keepFeeLabel, added: event.__typename === "LabeledEvent", at }] : []
     })
     const older = page.pageInfo.startCursor
     if (events.length > 0 || !page.pageInfo.hasPreviousPage || older === null || older === before) return keepMarkAt(events)
