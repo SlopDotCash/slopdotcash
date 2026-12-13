@@ -177,6 +177,10 @@ function validPngDepth(colorType: number, bitDepth: number): boolean {
   return false;
 }
 
+function pngHeaderTag(tag: number): boolean {
+  return tag === 1347179589 || tag === 1665684045 || tag === 1732332865 || tag === 1766015824 || tag === 1933723988 || tag === 1934772034 || tag === 1649100612 || tag === 1749635924 || tag === 1883789683 || tag === 1934642260;
+}
+
 function pngSignature(bytes: Uint8Array): boolean {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -194,6 +198,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let width = 0;
   let height = 0;
   let hasIdat = false;
+  let seenIdat = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -219,7 +224,10 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       height = declaredHeight;
     } else if (tag === ihdr) {
       return none();
+    } else if (seenIdat && pngHeaderTag(tag)) {
+      return none();
     } else if (tag === idat) {
+      seenIdat = true;
       if (length > 0) hasIdat = true;
     } else if (tag === iend) {
       if (length !== 0 || !hasIdat || chunkEnd !== bytes.length || width === 0) return none();

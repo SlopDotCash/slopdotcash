@@ -16,6 +16,8 @@ const at = (bytes: Uint8Array, index: number): number => bytes[index] ?? 0;
 const uint32 = (bytes: Uint8Array, index: number) => ((at(bytes, index) << 24) | (at(bytes, index + 1) << 16) | (at(bytes, index + 2) << 8) | at(bytes, index + 3)) >>> 0;
 const ascii = (bytes: Uint8Array, start: number, length: number) => String.fromCharCode(...bytes.subarray(start, start + length));
 
+const PNG_BEFORE_IDAT = new Set(["PLTE", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "hIST", "pHYs", "sPLT"]);
+
 function wellFormedPng(bytes: Uint8Array): boolean {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (!signature.every((value, index) => bytes[index] === value)) return false;
@@ -31,6 +33,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first && (type !== "IHDR" || length !== 13)) return false;
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    if (data && PNG_BEFORE_IDAT.has(type)) return false;
     offset = end;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
