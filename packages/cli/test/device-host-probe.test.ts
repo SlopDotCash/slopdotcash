@@ -221,6 +221,10 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
       expect(loopback.ok).toBe(true);
       expect(loopback.data).toMatchObject({ host: "localhost.", localUrl: "http://localhost.:5173/", networkUrls: [] });
       expect(loopback.data).not.toHaveProperty("exposureWarning");
+      const numeric = await runDeviceWith({ flags: { ...flags, host: "127.0.0.1." } }, ctx, makeOps());
+      expect(numeric.ok).toBe(true);
+      expect(numeric.data).toMatchObject({ host: "127.0.0.1.", networkUrls: [] });
+      expect(numeric.data).not.toHaveProperty("exposureWarning");
       const named = await runDeviceWith({ flags: { ...flags, host: "myhost.local." } }, ctx, makeOps());
       expect(named.ok).toBe(true);
       expect(named.data).toMatchObject({ host: "myhost.local.", networkUrls: ["http://myhost.local.:5173/"] });
