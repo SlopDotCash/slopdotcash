@@ -1,8 +1,8 @@
-// spec/backend/recruitingOptIn.md, "An introduction from an eligible sender to an opted-in public member reaches only their inbox"
+// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in, sends, and my introductions"
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-const citation = 'spec/backend/recruitingOptIn.md, "An introduction from an eligible sender to an opted-in public member reaches only their inbox"';
+const citation = 'spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in, sends, and my introductions"';
 
 function deliver(optedIn: number, closedAt: string | null, isPublic: number): number {
   const db = new DatabaseSync(":memory:");
