@@ -10,6 +10,7 @@ const awardDigest = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{64}$/u));
 const snapshotDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
 const awardAmount = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,38}$/u));
+const solanaUnits = units.check(Schema.makeFilter((value: string) => BigInt(value) <= 18446744073709551615n, { expected: "a Solana amount inside u64" }));
 const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
 export const PlannedCall = Schema.Struct({ to: address, data, value: quantity });
@@ -49,13 +50,13 @@ export const EvmAwardBatchPlan = Schema.Struct({
   prePromptBlock: units,
 });
 
-export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: units, blockhash });
+export const SolanaFundingPlan = Schema.Struct({ kind: Schema.Literal("solanaFunding"), operation: Schema.Literals(["deposit", "withdraw"]), gross: solanaUnits, blockhash });
 
 export const SolanaCommitmentPlan = Schema.Struct({
   kind: Schema.Literal("solanaCommitment"),
   sourceDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
   githubUserId: units,
-  gross: units,
+  gross: solanaUnits,
   blockhash,
 });
 
