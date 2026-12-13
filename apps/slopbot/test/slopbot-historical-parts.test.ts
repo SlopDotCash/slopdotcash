@@ -54,3 +54,17 @@ describe("historicalParts envelope media type handling", () => {
     });
   });
 });
+
+describe("historicalParts envelope media type parameters", () => {
+  it('rejects a malformed media-type parameter instead of reading the envelope as JSON (spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start")', async () => {
+    for (const envelopeType of ["application/json; foo", "application/json;", "application/json; =utf-8", "application/json; charset="]) {
+      const malformed = await encodeMultipart(envelopeType);
+      expect(await historicalParts(malformed.bytes, malformed.contentType)).toBeUndefined();
+    }
+    const plain = await encodeMultipart("application/json; charset=utf-8");
+    expect(await historicalParts(plain.bytes, plain.contentType)).toEqual({
+      envelope: JSON.stringify({ ok: true }),
+      bundle: new Uint8Array([1, 2, 3]),
+    });
+  });
+});

@@ -8,14 +8,16 @@ export interface HistoricalParts {
 function isJsonMediaType(value: string): boolean {
   const [mediaType, ...params] = value.split(";");
   if ((mediaType ?? "").trim().toLowerCase() !== "application/json") return false;
+  const token = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
   for (const param of params) {
     const equals = param.indexOf("=");
-    const rawKey = equals === -1 ? param : param.slice(0, equals);
-    if (rawKey.trim().toLowerCase() === "charset") {
-      const rawValue = equals === -1 ? "" : param.slice(equals + 1).trim();
-      const charset = (rawValue.length >= 2 && rawValue.startsWith("\"") && rawValue.endsWith("\"") ? rawValue.slice(1, -1) : rawValue).toLowerCase();
-      if (charset !== "utf-8") return false;
-    }
+    if (equals === -1) return false;
+    const rawKey = param.slice(0, equals).trim().toLowerCase();
+    const rawValue = param.slice(equals + 1).trim();
+    const quoted = rawValue.length >= 2 && rawValue.startsWith("\"") && rawValue.endsWith("\"");
+    const value = quoted ? rawValue.slice(1, -1) : rawValue;
+    if (!token.test(rawKey) || value === "" || (!quoted && !token.test(rawValue))) return false;
+    if (rawKey === "charset" && value.toLowerCase() !== "utf-8") return false;
   }
   return true;
 }
