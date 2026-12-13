@@ -10,7 +10,7 @@ import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
 import { SPONSOR_PROGRAMME_TERMS } from "../src/reads/sponsorProgrammes.vibe";
 import { BrowserSession } from "../src/session/browserSession.vibe";
-import { SponsorProgrammePage } from "../src/screens/public/SponsorProgrammePage.tsx";
+import { SponsorProgrammePage, safeHttps } from "../src/screens/public/SponsorProgrammePage.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -172,5 +172,17 @@ describe("sponsor programme setup account isolation", () => {
     } finally {
       await page.close();
     }
+  });
+});
+
+describe("sponsor programme links (run278)", () => {
+  it('a rules or website address with no host or with embedded credentials is not linked (spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules")', () => {
+    expect(safeHttps("https:///")).toBeNull();
+    expect(safeHttps("https://?x")).toBeNull();
+    expect(safeHttps("https://user:pass@example.com/rules")).toBeNull();
+    expect(safeHttps("https://user@example.com/")).toBeNull();
+    expect(safeHttps("https://example.com/rules?x=1")).toBe("https://example.com/rules?x=1");
+    expect(safeHttps("http://example.com/")).toBeNull();
+    expect(safeHttps(null)).toBeNull();
   });
 });

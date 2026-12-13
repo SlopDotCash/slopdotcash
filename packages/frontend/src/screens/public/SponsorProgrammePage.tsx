@@ -19,8 +19,10 @@ import { SponsorProgrammeSetup } from "./SponsorProgrammeSetup.tsx";
 
 const link = "text-primary underline underline-offset-4";
 
-function safeHttps(url: string | null): string | null {
-  return url !== null && /^https:\/\/[^\s"'<>]+$/u.test(url) ? url : null;
+export function safeHttps(url: string | null): string | null {
+  if (url === null || !/^https:\/\/[^\s"'<>]+$/u.test(url)) return null;
+  const parsed = URL.parse(url);
+  return parsed !== null && parsed.hostname !== "" && parsed.username === "" && parsed.password === "" ? url : null;
 }
 
 function statusTone(status: SponsorProgrammeSummary["status"]): "Positive" | "Neutral" | "Caution" {
