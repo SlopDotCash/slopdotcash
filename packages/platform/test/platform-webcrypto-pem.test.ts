@@ -35,5 +35,7 @@ describe("failureLine (spec/operations/paymentRun.md, \"Each step of a payments 
   it("keeps the tag and message on one line when the error carries line breaks", () => {
     const error = Object.assign(new Error("first\nsecond"), { _tag: "Boom\r\nForged" });
     expect(failureLine(Cause.fail(error))).toBe("Boom Forged: first second");
+    const unicode = Object.assign(new Error("first\u2028second"), { _tag: "Boom\u2029Forged" });
+    expect(failureLine(Cause.fail(unicode))).toBe("Boom Forged: first second");
   });
 });
