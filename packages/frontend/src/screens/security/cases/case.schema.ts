@@ -84,7 +84,7 @@ export const SecurityCase = Schema.Struct({
   submissionState: Schema.String,
   receivedAt: Schema.NullOr(Schema.String),
   receivedAtSource: Schema.NullOr(Schema.String),
-  policyRevision: Schema.NullOr(Schema.Number),
+  policyRevision: Schema.NullOr(Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0))),
   terms: Schema.NullOr(CaseTerms),
   awardState: Schema.String,
   award: Schema.NullOr(Shares),
