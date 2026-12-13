@@ -15,7 +15,7 @@ function logWith(topics: ReadonlyArray<Hex>): Log {
     address,
     topics,
     data: "0x",
-    blockNumber: 10n,
+    blockNumber: 10n, blockHash: `0x${"22".repeat(32)}`,
     transactionHash: `0x${"11".repeat(32)}`,
     transactionIndex: 0,
     logIndex: 0,
@@ -25,7 +25,7 @@ function logWith(topics: ReadonlyArray<Hex>): Log {
 
 async function scan(topics: ScanRequest["topics"], logs: ReadonlyArray<Log>) {
   return Effect.runPromiseExit(
-    scanWith({ address, topics, cursor: 10n, pageBlocks: 1n, finalizedHead: 10n }, () => logs),
+    scanWith({ address, topics, cursor: 10n, pageBlocks: 1n, finalizedHead: 10n }, () => ({ head: 10n, logs })),
   )
 }
 
