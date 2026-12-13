@@ -628,6 +628,7 @@ export const specLabel = (file: string) => {
 };
 /** `text` cut to at most `max` characters, the last an ellipsis, and never between the halves of a surrogate pair. */
 export function clip(text: string, max: number): string {
+  if (max <= 0) return "";
   const chars = Array.from(text);
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
 }
