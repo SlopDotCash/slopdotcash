@@ -173,12 +173,15 @@ export const contrastIssues = (tokens: Tokens) =>
 export function applyChanges(tokens: Tokens, input: unknown): { tokens: Tokens; diff: string } {
   if (!Array.isArray(input)) throw new Error("changes: expected an array of { path, value, reason }")
   const next = structuredClone(tokens), current = new Map(leaves(tokens))
+  const seen = new Set<string>()
   const diff = input.map((change: unknown, index) => {
     const fields = isRecord(change) ? Object.keys(change).sort().join() : ""
     if (!isRecord(change) || fields !== "path,reason,value" || !Object.values(change).every((field) => typeof field === "string" && /\S/.test(field)))
       throw new Error(`changes[${index}]: expected exactly non-empty strings path, value and reason`)
     const { path, value, reason } = change as unknown as TokenChange
     if (!current.has(path)) throw new Error(`unknown token path: ${path}`)
+    if (seen.has(path)) throw new Error(`duplicate token change: ${path}`)
+    seen.add(path)
     const keys = path.split("."), leaf = keys.pop()!
     const parent = keys.reduce<any>((at, key) => at[key], next)
     const line = `# ${reason}\n- ${path}: ${parent[leaf]}\n+ ${path}: ${value}`
