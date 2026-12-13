@@ -104,7 +104,7 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 });
 
 describe('journalIndex counts (spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in")', () => {
-  it("refuses negative shard counts that happen to add up, and reads an honest empty index", () => {
+  test("refuses negative shard counts that happen to add up, and reads an honest empty index", () => {
     const indexWith = (counts: ReadonlyArray<number>, revisionCount: number) => ({
       schemaVersion: "1",
       ruleVersion: "slop-points-v1",
