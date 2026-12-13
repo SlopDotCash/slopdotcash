@@ -91,4 +91,20 @@ describe("status with an unreadable workspace file (run278)", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+
+  test("a pnpm-workspace.yaml that cannot be read for permission reasons is an error, not a fallback", async () => {
+    if (process.getuid?.() === 0) return;
+    const scratch = createWorkspace();
+    const manifest = path.join(scratch, "pnpm-workspace.yaml");
+    try {
+      fs.writeFileSync(manifest, "packages:\n  - 'libs/*'\n");
+      fs.chmodSync(manifest, 0o000);
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(1);
+      expect(rec.out()).toContain("EACCES");
+    } finally {
+      fs.chmodSync(manifest, 0o644);
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
