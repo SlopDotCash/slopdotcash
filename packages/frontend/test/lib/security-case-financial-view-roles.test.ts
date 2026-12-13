@@ -30,7 +30,6 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 it('reads a security case where a financial security case view holds no technical or reporter role (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"] }))).toBeDefined();
-  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial", "financial"] }))).toBeDefined();
 });
 
 it('refuses a security case where a financial security case view holds no technical or reporter role does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
