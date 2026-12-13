@@ -41,7 +41,9 @@ const noLiteralColors = {
       const holder = node.parent?.type === "TemplateLiteral" ? node.parent.parent : node.parent
       const keyName = holder?.key?.name ?? (typeof holder?.key?.value === "string" ? holder.key.value : "")
       const style = within === "style" || holder?.type === "Property" && colored.test(keyName)
-      if (style ? (hasHexOrFn ? inStyle.test(trimmed) : true) : (hasHexOrFn && anywhere.test(trimmed))) {
+      // Inside url(...) is a reference, not a color: url(red.png) names a file.
+      const checked = style ? trimmed.replace(/url\([^)]*\)/gi, "url()") : trimmed
+      if (style ? (hasHexOrFn ? inStyle.test(checked) : true) : (hasHexOrFn && anywhere.test(trimmed))) {
         context.report({ node, messageId: "literal", data: { value } })
       }
     }
