@@ -425,7 +425,8 @@ no HTTP input). Do these steps in order.
    transaction creates.
 6. A split left uncommitted 24 hours after its 72-hour review fails the
    keeper run on purpose (`split_uncommitted`), so the run pages until it is
-   committed.
+   committed. A signed split still not proposed 24 hours after the window
+   ended fails the run the same way (`split_unproposed`) until it is proposed.
 
 ### Token-2022 owner vault setup upgrade (28 October 2026)
 

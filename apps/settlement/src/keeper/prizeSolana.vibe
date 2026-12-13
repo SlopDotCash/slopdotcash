@@ -177,6 +177,10 @@ effect function staged(served: Served, list: SignedList, round: number, from: nu
   return { ...served.item, operation: "prize-split", state: served.execute ? "split_staging" : "split_ready", transactionIds } satisfies KeeperResult
 }
 
+function overdue(result: KeeperResult, late: boolean) {
+  return late ? { ...result, state: "unavailable", error: "split_unproposed" } satisfies KeeperResult : result
+}
+
 effect function propose(served: Served, split: SplitAccount | undefined, staging: StagingAccount | undefined, now: bigint) {
   const { scope, facts, at, entry, item } = served
   const halted = { ...item, operation: "prize-split", state: split?.objected === true ? "split_objected" : split?.voided === true ? "split_voided" : "split_waiting" } satisfies KeeperResult
@@ -186,15 +190,17 @@ effect function propose(served: Served, split: SplitAccount | undefined, staging
   if (list === undefined || list.signer !== facts.splitSigner) return halted
   const message = try splitMessage(served, list, round)
   try signedBySplitSigner(served, list, message)
-  if (staging === undefined) return try staged(served, list, round, 0, true)
+  const reviewed = split === undefined || split.round === 0 ? facts.windowEnd : split.proposedAt + scope.config.prizeReviewSeconds
+  const late = now >= (reviewed > facts.windowEnd ? reviewed : facts.windowEnd) + scope.config.prizeCommitGraceSeconds
+  if (staging === undefined) return overdue(try staged(served, list, round, 0, true), late)
   if (!(try isPrefix(staging, list.entries))) {
     const id = try act(served, "close", `${round}:${staging.count}:${staging.lastSource}`, [try instruction(closeStaging(at, { stager: scope.config.signer, prize: entry.prize }))])
-    return { ...item, operation: "prize-split", state: served.execute ? "split_restaging" : "split_ready", transactionIds: id === undefined ? [] : [id] } satisfies KeeperResult
+    return overdue({ ...item, operation: "prize-split", state: served.execute ? "split_restaging" : "split_ready", transactionIds: id === undefined ? [] : [id] }, late)
   }
-  if (staging.count < list.entries.length) return try staged(served, list, round, staging.count, false)
+  if (staging.count < list.entries.length) return overdue(try staged(served, list, round, staging.count, false), late)
   const proposal = [ed25519Verification(facts.splitSigner, list.signature, message), try instruction(proposeSplit(at, { proposer: scope.config.signer, prize: entry.prize }))]
   const id = try act(served, "propose", `${round}:${list.root}`, proposal)
-  return { ...item, operation: "prize-split", state: served.execute ? "split_proposed" : "split_ready", ...id === undefined ? {} : { transactionId: id } } satisfies KeeperResult
+  return overdue({ ...item, operation: "prize-split", state: served.execute ? "split_proposed" : "split_ready", ...id === undefined ? {} : { transactionId: id } }, late)
 }
 
 effect function commit(served: Served, split: SplitAccount, now: bigint) {
