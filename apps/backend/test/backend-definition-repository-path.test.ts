@@ -121,3 +121,17 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('rejects a second repository whose id repeats the first repository alias, and accepts a distinct second repository (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  const second = (id: string) => ({
+    id,
+    displayName: id,
+    githubUrl: `https://github.com/${id}`,
+    description: "Second research tooling repository.",
+    integrationBranch: "main",
+  });
+  const aliased = projectWithAlias("owner/renamed-demo");
+  expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("owner/renamed-demo")] }, {})).toMatch(/project\.repositories contains duplicates/);
+  expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("Owner/Renamed-Demo")] }, {})).toMatch(/project\.repositories contains duplicates/);
+  expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("owner/other-demo")] }, {})).toBeUndefined();
+});
