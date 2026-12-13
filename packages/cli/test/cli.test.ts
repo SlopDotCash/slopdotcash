@@ -834,7 +834,7 @@ describe("project CLI", () => {
           recordedAt: "2027-03-02T00:00:00.000Z",
           sourceDigest: hex("source"),
           sourceRule: category === "slopbot-penalty" ? "slopbot-penalties-v1" : "slop-score-v2",
-          award: { key: hex(`${login}:${projectId}:${category}:${sourceId}`), actor: { id: members[login], login }, projectId, category, amount, occurredAt, sourceId, sourceUrl: extra.sourceUrl ?? `https://github.com/o/${projectId}/pull/${String(sequence + 1)}`, workUnitId: `wu_${sourceId}`, provisional: false },
+          award: { key: hex(`${login}:${projectId}:${category}:${sourceId}`), actor: { id: members[login], login }, projectId, category, amount, occurredAt, sourceId, sourceUrl: extra.sourceUrl ?? (category === "payout-received" ? `https://slop.cash/cycles/${projectId}/${sourceId.slice(7, 14)}` : `https://github.com/o/${projectId}/pull/${String(sequence + 1)}`), workUnitId: category === "payout-received" ? sourceId : `wu_${sourceId}`, provisional: false },
           ...(extra.debit === undefined ? {} : { penalty: { category: "low_value", debit: extra.debit, reversedAt: extra.reversedAt ?? null, reversal: extra.reversedAt === undefined ? null : "appeal_upheld" } }),
         },
       });
@@ -848,7 +848,7 @@ describe("project CLI", () => {
     award("ada", "alpha", "substantive-review", 10, "2027-02-06T00:00:00.000Z", "PRR_b1", review(11, 5));
     award("ada", "alpha", "substantive-review", 15, "2027-02-07T00:00:00.000Z", "PRR_b2", transferredReview(11, 6));
     award("ada", "alpha", "slopbot-penalty", -20, "2027-02-08T00:00:00.000Z", "PEN_a1", { debit: 20 });
-    award("ada", "alpha", "payout-received", 25, "2027-01-20T00:00:00.000Z", "PAY_a1");
+    award("ada", "alpha", "payout-received", 25, "2027-01-20T00:00:00.000Z", "payout:2027-01:U_ada1");
     award("bob", "alpha", "merged-pull-request", 50, "2027-01-12T00:00:00.000Z", "PR_a2");
     award("bob", "alpha", "slopbot-penalty", -50, "2027-01-15T00:00:00.000Z", "PEN_b1", { debit: 80 });
     award("bob", "alpha", "merged-pull-request", 100, "2027-03-01T00:00:00.000Z", "PR_a3");
