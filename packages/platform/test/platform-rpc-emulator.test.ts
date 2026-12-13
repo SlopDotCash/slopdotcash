@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { Request } from "miniflare";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { providerFake } from "../src/testing/providers.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
   let emulator: RpcEmulator | undefined;
@@ -36,5 +38,21 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("provider fake request validation", () => {
+  it('refuses a fractional or non-positive token limit or an empty conversation without consuming the scripted reply, and answers a well-formed call (spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route")', async () => {
+    const fake = providerFake();
+    fake.reply(() => true, { text: "ok" });
+    const ask = (path: string, body: Record<string, unknown>) =>
+      fake.handler(new Request(`https://api.surplusintelligence.ai${path}`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer test" }, body: JSON.stringify(body) }));
+    const messages = [{ role: "user", content: "hi" }];
+    expect((await ask("/anthropic/v1/messages", { model: "m", max_tokens: 1.5, messages })).status).toBe(400);
+    expect((await ask("/anthropic/v1/messages", { model: "m", max_tokens: 0, messages })).status).toBe(400);
+    expect((await ask("/anthropic/v1/messages", { model: "m", max_tokens: 100, messages: [] })).status).toBe(400);
+    expect((await ask("/v1/responses", { model: "m", max_output_tokens: -1, input: "hi" })).status).toBe(400);
+    expect((await ask("/v1/responses", { model: "m", input: [] })).status).toBe(400);
+    expect((await ask("/anthropic/v1/messages", { model: "m", max_tokens: 100, messages })).status).toBe(200);
   });
 });
