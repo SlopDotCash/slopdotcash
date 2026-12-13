@@ -1233,7 +1233,7 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
 
     const sitemapIndex = { schemaVersion: "1", generatedAt: fixedGeneratedAt, cycles: [sitemapCycle] }
     const sitemapWritten = try sitemapRun(sitemapIndex)
-    const repeatedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [sitemapCycle, sitemapCycle] })).ran
+    const repeatedCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [sitemapCycle, sitemapCycle] })).ran; const missingProjectRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, projectId: undefined }] })).ran; const missingCycleRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, cycleId: undefined }] })).ran; assert.deepEqual({ missingProjectRun, missingCycleRun }, { missingProjectRun: { code: 1, refusal: "SiteRefused: [Slop] the cycle index entry does not name a project cycle" }, missingCycleRun: { code: 1, refusal: "SiteRefused: [Slop] the cycle index entry does not name a project cycle" } })
     const unexpectedFieldRun = (try sitemapRun({ ...sitemapIndex, cycles: [{ ...sitemapCycle, extra: true }] })).ran
     const withoutRegistry = try sitemapRemoved()
 
