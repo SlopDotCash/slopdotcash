@@ -216,11 +216,11 @@ export effect function recordPage() {
   }
 }
 function uniqueKeys(keys: ReadonlyArray<string>): boolean {
-  return keys.every((key) => key.length > 0) && new Set(keys).size === keys.length;
+  const trimmed = keys.map((key) => key.trim()); return trimmed.every((key) => key.length > 0) && new Set(trimmed).size === trimmed.length;
 }
 
 function pairKey(first: string, second: string): string {
-  return first.length > 0 && second.length > 0 ? JSON.stringify([first, second]) : "";
+  return first.trim().length > 0 && second.trim().length > 0 ? JSON.stringify([first.trim(), second.trim()]) : "";
 }
 
 function recordValid(record: PublicRecord): boolean {
