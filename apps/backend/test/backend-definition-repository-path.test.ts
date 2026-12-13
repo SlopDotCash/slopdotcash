@@ -134,4 +134,8 @@ it('rejects a second repository whose id repeats the first repository alias, and
   expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("owner/renamed-demo")] }, {})).toMatch(/project\.repositories contains duplicates/);
   expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("Owner/Renamed-Demo")] }, {})).toMatch(/project\.repositories contains duplicates/);
   expect(definitionProblem({ ...aliased, repositories: [...aliased.repositories, second("owner/other-demo")] }, {})).toBeUndefined();
+  expect(definitionProblem(projectWithAlias("owner/escrow-demo"), {})).toMatch(/contains duplicate repository identities/);
+  const repeatedAlias = projectWithAlias("owner/renamed-demo");
+  repeatedAlias.repositories[0].aliases = ["owner/renamed-demo", "Owner/Renamed-Demo"];
+  expect(definitionProblem(repeatedAlias, {})).toMatch(/contains duplicate repository identities/);
 });
