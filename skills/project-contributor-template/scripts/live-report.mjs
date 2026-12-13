@@ -145,7 +145,7 @@ const markerComment = /^<!--\s*evidence-row:[a-z0-9-]+\s*-->$/i;
 // evidence-row marker itself is a comment and stays; comments inside fenced or
 // inline code are rendered as text, so code segments are left alone.
 function visibleEvidenceText(text) {
-  return text.split(/(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]*`)/g).map((segment, index) => index % 2 === 1 ? segment : segment.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => markerComment.test(comment) ? comment : "")).join("");
+  return text.split(/(<!--[\s\S]*?(?:-->|$)|```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]*`)/g).map((segment, index) => index % 2 === 1 ? (segment.startsWith("<!--") && !markerComment.test(segment) ? "" : segment) : segment.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => markerComment.test(comment) ? comment : "")).join("");
 }
 const NA_WITH_REASON_RE =
   /\bN\/?A\b\s*[-:\u2013\u2014]\s*(?!<[^>]+>)(?!\[[^\]]+\])([^\r\n]+)/i;
