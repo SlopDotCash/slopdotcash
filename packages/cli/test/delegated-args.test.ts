@@ -48,18 +48,18 @@ describe("runDelegatedTool failure message", () => {
   };
 
   test("an empty delegated error string does not hide the failure", async () => {
-    const result = await runDelegatedTool("qa", ["plan"], [], ctx, async (_argv, _rootDir, io) => {
+    const result = await runDelegatedTool("qa", ["plan"], [], ctx, (_argv, _rootDir, io) => {
       io.stdout(JSON.stringify({ error: "" }));
-      return 1;
+      return Promise.resolve(1);
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toBe("qa plan exited with code 1");
   });
 
   test("a real delegated error string still wins", async () => {
-    const result = await runDelegatedTool("qa", ["plan"], [], ctx, async (_argv, _rootDir, io) => {
+    const result = await runDelegatedTool("qa", ["plan"], [], ctx, (_argv, _rootDir, io) => {
       io.stdout(JSON.stringify({ error: "story missing" }));
-      return 1;
+      return Promise.resolve(1);
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toBe("story missing");
