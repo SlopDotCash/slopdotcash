@@ -3,7 +3,7 @@ import { Result, Schema } from "effect";
 
 const Login = Schema.Struct({ githubLogin: Schema.String });
 
-const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number });
+const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Literals([0, 1500, 2500]) });
 
 export const CaseTerms = Schema.Struct({
   grossMinor: Schema.optional(Schema.String),
