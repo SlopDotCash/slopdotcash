@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { suggestedWork } from "../src/screens/projects/summary.ts";
 
 describe("suggestedWork", () => {
-  it("matches a work item by repository alias or differing case, like the wanted read", () => {
+  it('matches a work item by repository alias or differing case, like the wanted read (spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before")', () => {
     const item = (repository: string, url: string) => ({ repository, url, selection: { status: "candidate" } });
     const queue = {
       issues: [
