@@ -37,13 +37,19 @@ export function useAction(onStart?: () => void): Action {
       running.current = true;
       onStart?.();
       setState({ busy: true, error: null, stale: false });
-      void work().then((result) => {
-        running.current = false;
-        if (result.ok) {
-          setState({ busy: false, error: null, stale: false });
-          done?.(result.value);
-        } else setState({ busy: false, error: result.message, stale: result.stale });
-      });
+      void work().then(
+        (result) => {
+          running.current = false;
+          if (result.ok) {
+            setState({ busy: false, error: null, stale: false });
+            done?.(result.value);
+          } else setState({ busy: false, error: result.message, stale: result.stale });
+        },
+        () => {
+          running.current = false;
+          setState({ busy: false, error: fallback, stale: false });
+        },
+      );
     },
   };
 }
