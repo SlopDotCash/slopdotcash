@@ -76,7 +76,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       code(try area.request(managePosts, { method: "GET", as: reader })),
       code(try area.request(managePosts, { json: { post: fields("manage", body), revision: 0 }, as: admin })),
       code(try area.request(managePosts, { json: { post: fields("how-slop-works", [{ kind: "xpost", url: "https://example.com/a/status/1", author: "a", text: "b" }]), revision: 0 }, as: admin })),
-    ], [[401, "unauthorized"], [403, "admin_required"], [403, "origin_forbidden"], [403, "admin_required"], [400, "invalid_post"], [400, "invalid_post"]])
+      code(try area.request(managePosts, { json: { post: fields("how-slop-works", [{ kind: "code", text: "   ", language: "ts" }]), revision: 0 }, as: admin })),
+    ], [[401, "unauthorized"], [403, "admin_required"], [403, "origin_forbidden"], [403, "admin_required"], [400, "invalid_post"], [400, "invalid_post"], [400, "invalid_post"]])
 
     const created = try area.request(managePosts, { json: { post: fields("how-slop-works", body), revision: 0 }, as: admin })
     const id = String(post(created).id)
@@ -95,12 +96,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     try same([
       code(try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", []), revision: 3 }, as: admin })),
+      code(try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", [{ kind: "code", text: " \n ", language: "ts" }]), revision: 3 }, as: admin })),
       code(try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("new-address", body), revision: 3 }, as: admin })),
-    ], [[400, "invalid_post"], [409, "slug_fixed"]])
-    const edited = try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", [...body, { kind: "list", ordered: false, items: ["Find work", "Ship it"] }]), revision: 3 }, as: admin })
+    ], [[400, "invalid_post"], [400, "invalid_post"], [409, "slug_fixed"]])
+    const edited = try area.request(`${managePosts}/${id}`, { method: "PUT", json: { post: fields("agents-explained", [...body, { kind: "list", ordered: false, items: ["Find work", "Ship it"] }, { kind: "code", text: "const ready = true", language: "ts" }]), revision: 3 }, as: admin })
     try same([edited.status, post(edited).status, post(edited).revision], [200, "published", 4])
     const reread = try area.request(`${publicPosts}/agents-explained`, {})
-    try same([(post(reread).body as ReadonlyArray<unknown>).length, reread.headers["cache-control"], (try area.request(publicPosts, {})).headers["cache-control"]], [3, "no-store", "no-store"])
+    try same([(post(reread).body as ReadonlyArray<unknown>).length, reread.headers["cache-control"], (try area.request(publicPosts, {})).headers["cache-control"]], [4, "no-store", "no-store"])
 
     const withdrawn = try area.request(`${managePosts}/${id}/actions`, { json: { action: "withdraw", revision: 4, publishAt: null }, as: admin })
     try same([withdrawn.status, post(withdrawn).status, code(try area.request(`${publicPosts}/agents-explained`, {}))], [200, "withdrawn", [404, "not_found"]])
