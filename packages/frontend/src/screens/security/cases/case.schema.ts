@@ -9,7 +9,7 @@ export const CaseTerms = Schema.Struct({
   grossMinor: Schema.optional(Schema.String),
   currency: Schema.String,
   decimals: Schema.Number,
-  fundingPolicy: Schema.optional(Schema.String),
+  fundingPolicy: Schema.optional(Schema.Literal("after-approval")),
   split: Schema.optional(Schema.NullOr(Split)),
   asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
 });
