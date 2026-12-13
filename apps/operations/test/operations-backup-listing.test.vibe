@@ -1,0 +1,34 @@
+// spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"
+import { assert, it } from "@effect/vitest"
+import type { RetentionR2Bucket } from "@repo/platform/r2"
+import { listedKeys } from "../src/backup/store.vibe"
+
+function bucketOf(cursors: ReadonlyArray<string | undefined>, calls: Array<string | undefined>) {
+  let served = 0
+  const list = (options: { readonly prefix: string; readonly limit: number; readonly cursor?: string }) => {
+    calls.push(options.cursor)
+    const cursor = cursors[Math.min(served, cursors.length - 1)]
+    served += 1
+    return Promise.resolve({
+      objects: [{ key: `${options.prefix}page-${served}`, size: 1, uploaded: new Date(0) }],
+      truncated: cursor !== undefined,
+      ...(cursor === undefined ? {} : { cursor }),
+    })
+  }
+  return { list } as unknown as RetentionR2Bucket
+}
+
+it.effect('A backup listing cycling between two cursors refuses instead of paging forever (spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest")', () => effect {
+  const cyclingCalls: Array<string | undefined> = []
+  const cycling = bucketOf(["cursor-a", "cursor-b", "cursor-a", "cursor-b", "cursor-a", "cursor-b", "cursor-a", undefined], cyclingCalls)
+  const refused = listedKeys(cycling, "queued/") catch (error) => error._tag
+  const normalCalls: Array<string | undefined> = []
+  const normal = bucketOf(["cursor-a", "cursor-b", undefined], normalCalls)
+  const keys = try listedKeys(normal, "queued/")
+  try Effect.try(() => {
+    assert.equal(refused, "BackupRefused")
+    assert.deepEqual(cyclingCalls, [undefined, "cursor-a", "cursor-b"])
+    assert.deepEqual(keys, ["queued/page-1", "queued/page-2", "queued/page-3"])
+    assert.deepEqual(normalCalls, [undefined, "cursor-a", "cursor-b"])
+  })
+})
