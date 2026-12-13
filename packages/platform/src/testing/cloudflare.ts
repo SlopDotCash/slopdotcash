@@ -467,6 +467,7 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     }
     if (resource === "secrets" && method === "PUT" && item === undefined) {
       const body = await decoded(SecretBody, request);
+      if (body.type !== "secret_text") throw new Refusal(400, 10021, `secret type must be secret_text: ${body.type}`);
       const names = secrets[script] ??= [];
       if (!names.includes(body.name)) names.push(body.name);
       secretVersion(script, body.name, { name: body.name, type: "secret_text" });
@@ -474,6 +475,7 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     }
     if (resource === "secrets" && method === "GET") return envelope((secrets[script] ?? []).map((name) => ({ name, type: "secret_text" })));
     if (resource === "secrets" && method === "DELETE" && item !== undefined) {
+      if (!(secrets[script] ?? []).includes(item)) throw new Refusal(404, 10007, `secret ${item} does not exist for ${script}`);
       secrets[script] = (secrets[script] ?? []).filter((name) => name !== item);
       secretVersion(script, item, undefined);
       return envelope(null);

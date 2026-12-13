@@ -2,6 +2,8 @@ import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
+import { Request } from "miniflare";
+import { cloudflareApi } from "../src/testing/cloudflare.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
@@ -56,5 +58,22 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("Cloudflare fake worker secrets", () => {
+  it('refuses deleting a secret that does not exist and a secret typed as anything but secret_text, and keeps a well-formed put and delete (spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider")', async () => {
+    const api = cloudflareApi();
+    const call = (method: string, path: string, body?: Record<string, unknown>) =>
+      api.handler(new Request(`https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/demo${path}`, {
+        method,
+        headers: { authorization: "Bearer test", "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      }));
+    expect((await call("DELETE", "/secrets/MISSING")).status).toBe(404);
+    expect((await call("PUT", "/secrets", { name: "TOKEN", text: "value", type: "plain_text" })).status).toBe(400);
+    expect((await call("PUT", "/secrets", { name: "TOKEN", text: "value", type: "secret_text" })).status).toBe(200);
+    expect((await call("DELETE", "/secrets/TOKEN")).status).toBe(200);
+    expect((await call("DELETE", "/secrets/TOKEN")).status).toBe(404);
   });
 });
