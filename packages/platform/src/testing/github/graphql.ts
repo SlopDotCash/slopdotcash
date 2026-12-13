@@ -116,7 +116,9 @@ class Parser {
       if (this.#is("{")) operations.push({ name: undefined, type: "query", variables: [], selections: this.#selections() });
       else if (this.#is("fragment")) {
         this.#take();
+        const at = this.#peek()?.at ?? { line: 0, column: 0 };
         const name = this.#name();
+        if (name === "on") throw new Syntax(`Parse error on "on" (expected a fragment name) at [${at.line}, ${at.column}]`);
         this.#take("on");
         const on = this.#name();
         this.#directives();
@@ -127,7 +129,9 @@ class Parser {
   }
 
   #operation(): Operation {
+    const at = this.#peek()?.at ?? { line: 0, column: 0 };
     const type = this.#name();
+    if (type !== "query" && type !== "mutation" && type !== "subscription") throw new Syntax(`Parse error on "${type}" (expected an operation or fragment definition) at [${at.line}, ${at.column}]`);
     const name = this.#peek()?.kind === "name" ? this.#name() : undefined;
     const variables: Array<{ name: string; fallback: Value | undefined }> = [];
     if (this.#is("(")) {
