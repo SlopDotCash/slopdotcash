@@ -55,7 +55,7 @@ const Settlement = Schema.Struct({
   transactionId: Schema.optional(Schema.NullOr(Schema.String)),
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
   confirmedTransactionIds: Schema.optional(Schema.Array(Schema.String)),
-  remainingTransfers: Schema.optional(Schema.Array(Schema.Struct({ recipient: Schema.String, amountBase: Schema.String, role: Schema.String }))),
+  remainingTransfers: Schema.optional(Schema.Array(Schema.Struct({ recipient: Schema.String, amountBase: Schema.String, role: Schema.Literals(["researcher", "fee"]) }))),
   recovery: Schema.optional(Schema.NullOr(Recovery)),
   privacyNotice: Schema.optional(Schema.String),
   ownerRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
