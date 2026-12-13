@@ -97,7 +97,7 @@ export const SecurityCase = Schema.Struct({
   paymentDeadline: Schema.NullOr(Schema.String),
   awardFunds: Schema.optional(Schema.NullOr(Schema.Struct({ currency: Schema.String, decimals: Schema.Number, availableMinor: Schema.String }))),
   advisory: Schema.optional(Schema.NullOr(Schema.Struct({ repository: Schema.String, ghsa: Schema.String, url: Schema.String, githubState: Schema.optional(Schema.NullOr(Schema.String)) }))),
-  receiptState: Schema.optional(Schema.String),
+  receiptState: Schema.optional(Schema.Literals(["received", "needs-information", "triaging", "confirmed", "duplicate", "out-of-scope", "rejected", "disputed"])),
   remediationState: Schema.optional(Schema.String),
   disclosureState: Schema.optional(Schema.String),
   recognition: Schema.optional(Schema.String),
