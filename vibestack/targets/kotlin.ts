@@ -57,7 +57,17 @@ function ktIdent(name: string): string {
 }
 
 export function kotlinStrLit(value: string): string {
-  return JSON.stringify(value).replaceAll("$", "\\$");
+  const json = JSON.stringify(value);
+  let out = "";
+  for (let i = 0; i < json.length; i++) {
+    const ch = json[i] ?? "";
+    if (ch === "\\") {
+      const next = json[i + 1] ?? "";
+      out += next === "f" ? "\\u000c" : ch + next;
+      i++;
+    } else out += ch === "$" ? "\\$" : ch;
+  }
+  return out;
 }
 
 function ktTypeStr(t: NativeType): string {
