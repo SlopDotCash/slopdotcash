@@ -26,6 +26,7 @@ import {
   gradleRunner,
   parseCargoArtifactExecutables,
   parseCargoNextestJson,
+  parseCargoNextestJsonWithTargets,
   parseCargoTestOutput,
   parseFoundryTestJson,
   parseJunitXml,
@@ -108,6 +109,17 @@ describe("qa/runners parsers and selection", () => {
     expect(nextestAssertions[1]).toMatchObject({ fullName: "auth::test_reject", status: "failed", durationMs: 34 });
     expect(nextestAssertions[1]!.failureMessages[0]).toContain("assertion failed");
     expect(nextestAssertions[2]!.status).toBe("skipped");
+
+    const targeted = parseCargoNextestJsonWithTargets([
+      JSON.stringify({ type: "suite", event: "started", test_count: 1, nextest: { crate: "app", test_binary: "app", kind: "lib" } }),
+      JSON.stringify({ type: "test", event: "ok", name: "app::app$tests::adds", exec_time: 0.004 }),
+      JSON.stringify({ type: "suite", event: "started", test_count: 1, nextest: { crate: "app", test_binary: "flow", kind: "test" } }),
+      JSON.stringify({ type: "test", event: "failed", name: "app::flow$rejects", exec_time: 0.01, stdout: "boom" }),
+      JSON.stringify({ type: "suite", event: "started", test_count: 1, nextest: { crate: "macros", test_binary: "macros", kind: "proc-macro" } }),
+      JSON.stringify({ type: "test", event: "ok", name: "macros::macros@stress-0$tests::expands", exec_time: 0.002 }),
+    ].join("\n"));
+    expect(targeted.map((event) => event.binaryTarget)).toEqual(["lib", "flow", "lib"]);
+    expect(targeted.map((event) => event.assertion.fullName)).toEqual(["tests::adds", "rejects", "tests::expands"]);
 
     const cargoStd = [
       "running 3 tests",

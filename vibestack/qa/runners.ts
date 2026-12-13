@@ -820,16 +820,35 @@ interface NextestParsedEvent {
   readonly assertion: QaAssertionResult;
 }
 
-function extractNextestBinaryTarget(rawName: string): { readonly binaryTarget?: string; readonly testName: string } {
+function extractNextestBinaryTarget(
+  rawName: string,
+  suiteKinds: ReadonlyMap<string, string>,
+): { readonly binaryTarget?: string; readonly testName: string } {
   const dollar = rawName.indexOf("$");
   if (dollar <= 0) return { testName: rawName };
-  const binaryId = rawName.slice(0, dollar);
+  const binaryId = rawName.slice(0, dollar).replace(/@stress-\d+$/u, "");
   const testName = rawName.slice(dollar + 1) || rawName;
+  const kind = suiteKinds.get(binaryId);
+  if (kind === "lib" || kind === "proc-macro") return { binaryTarget: "lib", testName };
   const sep = binaryId.lastIndexOf("::");
   return {
     binaryTarget: sep >= 0 ? binaryId.slice(sep + 2) : "lib",
     testName,
   };
+}
+
+function nextestSuiteKinds(records: readonly Record<string, unknown>[]): Map<string, string> {
+  const kinds = new Map<string, string>();
+  for (const evt of records) {
+    if (evt.type !== "suite") continue;
+    const nextest = evt.nextest;
+    if (!nextest || typeof nextest !== "object" || Array.isArray(nextest)) continue;
+    const { crate, test_binary: testBinary, kind } = nextest as Record<string, unknown>;
+    if (typeof crate === "string" && typeof testBinary === "string" && typeof kind === "string") {
+      kinds.set(`${crate}::${testBinary}`, kind);
+    }
+  }
+  return kinds;
 }
 
 function parseJsonLines(stdout: string): Record<string, unknown>[] {
@@ -846,14 +865,16 @@ function parseJsonLines(stdout: string): Record<string, unknown>[] {
   return records;
 }
 
-function parseCargoNextestJsonWithTargets(stdout: string): NextestParsedEvent[] {
+export function parseCargoNextestJsonWithTargets(stdout: string): NextestParsedEvent[] {
+  const records = parseJsonLines(stdout);
+  const suiteKinds = nextestSuiteKinds(records);
   const events: NextestParsedEvent[] = [];
-  for (const evt of parseJsonLines(stdout)) {
+  for (const evt of records) {
     if (evt.type !== "test") continue;
     const eventKind = evt.event;
     if (eventKind !== "ok" && eventKind !== "failed" && eventKind !== "ignored") continue;
     const rawName = typeof evt.name === "string" ? evt.name : "test";
-    const { binaryTarget, testName } = extractNextestBinaryTarget(rawName);
+    const { binaryTarget, testName } = extractNextestBinaryTarget(rawName, suiteKinds);
     const fullName = testName;
     const title = fullName.split("::").at(-1) ?? fullName;
     const status: "passed" | "failed" | "skipped" =
