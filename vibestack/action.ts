@@ -17,6 +17,10 @@ export interface Input { text: string; key: string; sharedKey?: string; binaryFr
 
 export interface ActOptions { maxCores?: number }
 
+/** The Dafny core slots one verify run may hold: a non-finite request holds one, so `--cores` is rewritten to the granted count. */
+export const maxCoresOf = (options?: ActOptions): number =>
+  Number.isFinite(options?.maxCores) ? Math.max(1, Math.floor(options?.maxCores ?? 1)) : 1;
+
 const isolatedEnv = (() => {
   let baseKeys: string[] = [];
   let baseVals: (string | undefined)[] = [];
@@ -210,7 +214,7 @@ export async function act(memory: Memory, tool: keyof typeof TOOLS, args: string
     const env = isolated ? isolatedEnv() : undefined;
     const priority = tool === "quint" || tool === "simulator" ? 0 : 2;
     const flags = isolated ? ["--no-global-search-paths"] : [];
-    const maxCores = tool === "dafny" && args[0] === "verify" ? Math.max(1, options?.maxCores ?? 1) : 1;
+    const maxCores = tool === "dafny" && args[0] === "verify" ? maxCoresOf(options) : 1;
     const coresIdx = maxCores > 1 ? args.indexOf("--cores") : -1;
     const execArgs = selected
       ? [...flags, selected, ...args]
