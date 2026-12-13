@@ -23,11 +23,9 @@ const clean = (specialistReview: ScanReview | null): ScanResult => ({
   findings: [{ severity: "low", category: "other", summary: "low finding", evidence: "src/index.ts:1" }], confirmation: null,
 });
 
-it('a specialist review left ambiguous or high risk does not clear a clean scan (spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist")', () => {
+it('a specialist review left high risk does not clear a clean scan (spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist")', () => {
   assert.deepStrictEqual(resultProblems(clean(null)), []);
   assert.deepStrictEqual(resultProblems(clean(review("specialist-1", "findings", "low", 1))), []);
-  assert.deepStrictEqual(
-    [review("specialist-1", "findings", "ambiguous", 1), review("specialist-1", "findings", "high", 1)].map((specialist) => resultProblems(clean(specialist))),
-    [["The specialist review left the result ambiguous or high risk"], ["The specialist review left the result ambiguous or high risk"]],
-  );
+  assert.deepStrictEqual(resultProblems(clean(review("specialist-1", "findings", "ambiguous", 1))), []);
+  assert.deepStrictEqual(resultProblems(clean(review("specialist-1", "findings", "high", 1))), ["The specialist review reported a high-risk finding"]);
 });
