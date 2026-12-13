@@ -37,10 +37,10 @@ effect function chosen<K extends string>(table: Readonly<Record<K, string>>, val
 }
 
 export function remediationAllowed(observed: Observed, journal: Journal | undefined, viewer: number): ReadonlyArray<string> {
-  if (journal === undefined || observed.model.submission !== "Verified") return []
+  if (journal === undefined || !observed.record.valid || observed.record.row.submission_state !== "verified" || observed.model.submission !== "Verified") return []
   return [
-    ...observed.roles.has("reporter") ? ["recognition"] : [],
-    ...remediator(journal.state, viewer, observed.epoch) ? ["remediation"] : [],
+    ...observed.roles.has("reporter") && viewer > 0 && viewer === journal.state.privateCase.reporter ? ["recognition"] : [],
+    ...(observed.roles.has("security-maintainer") || observed.roles.has("triager")) && remediator(journal.state, viewer, observed.epoch) ? ["remediation"] : [],
     ...observed.roles.has("security-maintainer") && technicalNow(observed.model, viewer, observed.epoch) && journal.state.disclosure !== "Disclosed" ? ["disclosure"] : [],
   ]
 }
@@ -92,25 +92,28 @@ effect function disclosurePlan(input: CaseActionInput, journal: Journal) {
   const digestText = typeof supplied === "string" ? supplied : null
   if (target !== "Embargoed" && digestText === null) throw refused(actionRows.evidenceRequiredBindTheExactApproved)
   if (target === "Embargoed" && digestText !== null) throw refused(actionRows.invalidRequestInvalidRedactedContentDigest)
-  const embargoSupplied = body.embargoChange !== undefined && body.embargoChange !== null && body.embargoChange !== ""
+  const reason = try trimmed(body, "reason", 8, 2000, actionRows.invalidRequestInvalidReason, actionRows.invalidRequestReasonMustBe8)
+  const evidenceReference = try trimmed(body, "evidenceReference", 3, 500, actionRows.invalidRequestInvalidEvidenceReference, actionRows.invalidRequestEvidenceReferenceMustBe3)
+  const embargoChange = try optional(body, "embargoChange", 2000, actionRows.invalidRequestInvalidEmbargoChange, actionRows.invalidRequestEmbargoChangeMustBe1)
+  const approvalRevision = journal.approvalRevision
+  if (target === "Disclosed" && (approvalRevision === null || !Number.isSafeInteger(approvalRevision) || approvalRevision <= 0)) {
+    throw refused(actionRows.disclosureApprovalRequired)
+  }
   const event: Event = {
     type: "decideDisclosure",
     checkedEpoch: observed.epoch,
     target,
     digest: digestText === null ? 0 : digestFor(journal, digestText),
-    embargoChange: embargoSupplied ? journal.state.embargoHistory.length + 1 : 0,
+    embargoChange: embargoChange !== null ? journal.state.embargoHistory.length + 1 : 0,
   }
   try stepped(journal, event, by, target === "Disclosed" ? actionRows.disclosureApprovalRequired : undefined, "disclosure")
-  const reason = try trimmed(body, "reason", 8, 2000, actionRows.invalidRequestInvalidReason, actionRows.invalidRequestReasonMustBe8)
-  const evidenceReference = try trimmed(body, "evidenceReference", 3, 500, actionRows.invalidRequestInvalidEvidenceReference, actionRows.invalidRequestEvidenceReferenceMustBe3)
-  const embargoChange = try optional(body, "embargoChange", 2000, actionRows.invalidRequestInvalidEmbargoChange, actionRows.invalidRequestEmbargoChangeMustBe1)
   const text = disclosureText[target]
   return {
     kind: "disclosure",
     role: "security-maintainer",
     reason,
     evidenceReference,
-    detail: { disclosureState: text, redactedContentDigest: digestText, approvalRevision: target === "Disclosed" ? journal.approvalRevision : null, embargoChange },
+    detail: { disclosureState: text, redactedContentDigest: digestText, approvalRevision: target === "Disclosed" ? approvalRevision : null, embargoChange },
     column: sql`disclosure_state = ${text}`,
     event,
   } satisfies Recorded

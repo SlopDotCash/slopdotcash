@@ -1,11 +1,13 @@
 // spec/security/remediation.md, "Remediation acts under the case's current roles"; spec/security/remediation.md, "The exact patch is reviewed independently before it resolves, and mitigation is verified separately"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { ConstraintViolation, D1, type Statement, sql } from "@repo/platform/d1"
 import type { Json } from "@repo/ports/backend"
 import type { Disclosure, Event, Recognition, Remediation, Stage } from "../../gen/security__remediation.ts"
 import { NotAState, Rejected, apply, decodeState, initial } from "../../gen/security__remediation.effect.vibe"
 import type { PrivateCase } from "../../gen/security__cases.ts"
-import { type CaseRecord, type EventRow, detailOf } from "../cases/rows.vibe"
-import { type Observed, type Refusal, accessLog, caseNotices, notAllowed, refused } from "../cases/store.vibe"
+import { jsonValue } from "../analysis/prompts.ts"
+import type { CaseRecord, EventRow } from "../cases/rows.vibe"
+import { type Observed, type Refusal, caseNotices, notAllowed, refused, roleText } from "../cases/store.vibe"
 import { postSecurityCasesByIdActions as actionRows } from "../client/refusals.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { type CaseRole, caseEvent } from "../receipt/statements.vibe"
@@ -16,6 +18,10 @@ export const disclosureText = { Embargoed: "embargoed", RedactionApproved: "reda
 export const recognitionText = { PrivateRecognition: "private", OptIn: "opt-in" } as const satisfies Readonly<Record<Recognition, string>>
 
 export const exactStages: ReadonlyArray<Stage> = ["Retest", "Resolved", "MitigationVerified"]
+
+const sha256 = /^[0-9a-f]{64}$/u
+const trackedKinds: ReadonlySet<string> = new Set(["remediation", "disclosure", "recognition"])
+const maxTimestampMs = 253_402_300_799_999
 
 export interface Journal {
   readonly state: Remediation
@@ -33,12 +39,23 @@ export interface Recorded {
   readonly event: Event
 }
 
+interface Folded {
+  readonly state: Remediation
+  readonly approvalRevision: number | null
+  readonly pendingLegacyStage: Stage | null
+}
+
 export function lookup<K extends string>(table: Readonly<Record<K, string>>, text: unknown): K | undefined {
   return (Object.keys(table) as K[]).find((key) => table[key] === text)
 }
 
+function strictDetailOf(event: EventRow): Readonly<Record<string, unknown>> | undefined {
+  const parsed = jsonValue(event.detail)
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? (parsed as Readonly<Record<string, unknown>>) : undefined
+}
+
 function digestNumber(digests: Map<string, number>, value: unknown) {
-  if (typeof value !== "string" || value === "") return 0
+  if (typeof value !== "string" || !sha256.test(value)) return 0
   const known = digests.get(value)
   if (known !== undefined) return known
   const next = digests.size + 1
@@ -46,63 +63,102 @@ function digestNumber(digests: Map<string, number>, value: unknown) {
   return next
 }
 
-function folded(r: Remediation, event: EventRow, digests: Map<string, number>): Remediation {
-  const detail = detailOf(event)
+function folded(current: Folded, event: EventRow, digests: Map<string, number>): Folded | undefined {
+  if (!trackedKinds.has(event.kind)) return current
+  const detail = strictDetailOf(event)
   const by = githubNumber(event.actor_github_id)
+  if (detail === undefined || by <= 0) return undefined
+  const r = current.state
   if (event.kind === "recognition") {
     const choice = lookup(recognitionText, detail.recognition)
-    return choice === undefined ? r : { ...r, recognition: choice, revision: r.revision + 1 }
+    if (choice === undefined || by !== r.privateCase.reporter || choice === r.recognition) return undefined
+    return { ...current, state: { ...r, recognition: choice, revision: r.revision + 1 } }
   }
   if (event.kind === "disclosure") {
     const target = lookup(disclosureText, detail.disclosureState)
-    if (target === undefined) return r
-    const digest = digestNumber(digests, detail.redactedContentDigest)
-    const embargoed = typeof detail.embargoChange === "string" && detail.embargoChange !== ""
+    if (target === undefined || r.disclosure === "Disclosed") return undefined
+    const rawDigest = detail.redactedContentDigest
+    if (target === "Embargoed" && rawDigest !== undefined && rawDigest !== null) return undefined
+    const digest = target === "Embargoed" ? 0 : digestNumber(digests, rawDigest)
+    if (target !== "Embargoed" && digest === 0) return undefined
+    if (target === "Disclosed") {
+      if (r.disclosure !== "RedactionApproved" || digest !== r.approvedDigest || current.approvalRevision === null) return undefined
+      if (detail.approvalRevision !== undefined && detail.approvalRevision !== null && detail.approvalRevision !== current.approvalRevision) return undefined
+    }
+    const rawEmbargo = detail.embargoChange
+    if (rawEmbargo !== undefined && rawEmbargo !== null && typeof rawEmbargo !== "string") return undefined
+    const embargoed = typeof rawEmbargo === "string" && rawEmbargo.trim() !== ""
+    const approvalRevision = target === "Embargoed" ? null : target === "RedactionApproved" ? event.case_revision : current.approvalRevision
     return {
-      ...r,
-      disclosure: target,
-      approvedDigest: target === "Embargoed" ? 0 : target === "RedactionApproved" ? digest : r.approvedDigest,
-      publishedDigest: target === "Disclosed" ? digest : 0,
-      embargoHistory: embargoed ? [...r.embargoHistory, r.embargoHistory.length + 1] : r.embargoHistory,
-      revision: r.revision + 1,
+      ...current,
+      approvalRevision,
+      state: {
+        ...r,
+        disclosure: target,
+        approvedDigest: target === "Embargoed" ? 0 : target === "RedactionApproved" ? digest : r.approvedDigest,
+        publishedDigest: target === "Disclosed" ? digest : 0,
+        embargoHistory: embargoed ? [...r.embargoHistory, r.embargoHistory.length + 1] : r.embargoHistory,
+        revision: r.revision + 1,
+      },
     }
   }
-  if (event.kind !== "remediation") return r
   const stage = lookup(stageText, detail.remediationState)
-  if (stage === undefined) return r
-  const digest = digestNumber(digests, detail.patchDigest)
+  if (stage === undefined || stage === "NotStarted") return undefined
+  const rawPatch = detail.patchDigest
   const revision = r.revision + 1
-  if (digest === 0 && exactStages.includes(stage)) return { ...r, stage: "Fixing", revision }
-  switch (stage) {
-    case "Retest": return { ...r, stage, patchDigest: digest, patchAuthor: by, verifiedPatch: 0, patchReviewer: 0, mitigatedDigest: 0, revision }
-    case "Resolved": return { ...r, stage, verifiedPatch: digest, patchReviewer: by, verifiedPatches: r.verifiedPatches.includes(digest) ? r.verifiedPatches : [...r.verifiedPatches, digest], revision }
-    case "MitigationVerified": return { ...r, stage, mitigatedDigest: digest, revision }
-    case "Reopened": return { ...r, stage, verifiedPatch: 0, patchReviewer: 0, mitigatedDigest: 0, revision }
-    case "NotStarted":
-    case "Investigating":
-    case "Fixing":
-      return { ...r, stage, revision }
-    default: {
-      const _exhaustive: never = stage
-      return _exhaustive
+  if (!exactStages.includes(stage)) {
+    if (rawPatch !== undefined && rawPatch !== null) return undefined
+    if (stage === "Reopened") {
+      if (r.stage !== "Resolved" && r.stage !== "MitigationVerified") return undefined
+      return { ...current, pendingLegacyStage: null, state: { ...r, stage, verifiedPatch: 0, patchReviewer: 0, mitigatedDigest: 0, revision } }
     }
+    if (r.stage === "Resolved" || r.stage === "MitigationVerified") return undefined
+    return { ...current, pendingLegacyStage: null, state: { ...r, stage, revision } }
   }
+  if (rawPatch === undefined || rawPatch === null) {
+    if (r.stage === "Resolved" || r.stage === "MitigationVerified") return undefined
+    return { ...current, pendingLegacyStage: stage, state: { ...r, stage: "Fixing", verifiedPatch: 0, patchReviewer: 0, mitigatedDigest: 0, revision } }
+  }
+  const digest = digestNumber(digests, rawPatch)
+  if (digest === 0) return undefined
+  if (stage === "Retest") {
+    if (r.stage === "Resolved" || r.stage === "MitigationVerified" || r.verifiedPatches.includes(digest)) return undefined
+    return { ...current, pendingLegacyStage: null, state: { ...r, stage, patchDigest: digest, patchAuthor: by, verifiedPatch: 0, patchReviewer: 0, mitigatedDigest: 0, revision } }
+  }
+  if (stage === "Resolved") {
+    if (r.stage !== "Retest" || digest !== r.patchDigest || by === r.patchAuthor) return undefined
+    return { ...current, pendingLegacyStage: null, state: { ...r, stage, verifiedPatch: digest, patchReviewer: by, verifiedPatches: r.verifiedPatches.includes(digest) ? r.verifiedPatches : [...r.verifiedPatches, digest], revision } }
+  }
+  if (r.stage !== "Resolved" || digest !== r.verifiedPatch) return undefined
+  return { ...current, pendingLegacyStage: null, state: { ...r, stage, mitigatedDigest: digest, revision } }
 }
 
 export effect function journalOf(record: CaseRecord, model: PrivateCase) {
   const digests = new Map<string, number>()
-  let state: Remediation = { ...initial, privateCase: model }
-  for (const event of record.events) state = folded(state, event, digests)
-  const approval = record.events.filter((event) => event.kind === "disclosure").at(-1)
-  const decoded = decodeState(state) catch effect (error) => {
+  let current: Folded = { state: { ...initial, privateCase: model }, approvalRevision: null, pendingLegacyStage: null }
+  let lastRevision = 0
+  for (const event of record.events) {
+    if (!trackedKinds.has(event.kind)) continue
+    if (!Number.isSafeInteger(event.case_revision) || event.case_revision <= lastRevision || event.case_revision > record.row.revision) return undefined
+    lastRevision = event.case_revision
+    const next = folded(current, event, digests)
+    if (next === undefined) return undefined
+    current = next
+  }
+  const decoded = decodeState(current.state) catch effect (error) => {
     if (error instanceof NotAState) return undefined
     throw error
   }
   if (decoded === undefined) return undefined
-  return { state: decoded, digests, approvalRevision: approval?.case_revision ?? null } satisfies Journal
+  if (disclosureText[decoded.disclosure] !== record.row.disclosure_state) return undefined
+  if (recognitionText[decoded.recognition] !== record.row.recognition) return undefined
+  const expectedStage = current.pendingLegacyStage ?? decoded.stage
+  if (stageText[expectedStage] !== record.row.remediation_state) return undefined
+  return { state: decoded, digests, approvalRevision: current.approvalRevision } satisfies Journal
 }
 
 export function digestFor(journal: Journal, hex: string) {
+  if (!sha256.test(hex)) return 0
   return journal.digests.get(hex) ?? journal.digests.size + 1
 }
 
@@ -121,21 +177,33 @@ export interface Commit {
   readonly recorded: Recorded
 }
 
+function guardedWriteLog(caseId: string, revision: number, idempotencyKey: string, actorGithubId: string, roles: ReadonlySet<CaseRole>, at: string): Statement {
+  return sql`INSERT INTO security_case_access_log (case_id, actor_github_id, actor_role, action, at)
+    SELECT ${caseId}, ${actorGithubId}, ${roleText(roles)}, 'write', ${at}
+    WHERE EXISTS (SELECT 1 FROM security_case_events WHERE case_id = ${caseId} AND case_revision = ${revision} AND idempotency_key = ${idempotencyKey})`
+}
+
 export effect function recordedChange(input: Commit) {
-  const { observed, recorded, at } = input
+  const { observed, recorded } = input
   const { row } = observed.record
+  if (row.submission_state !== "verified") throw refused(actionRows.notVerified)
+  if (!Number.isSafeInteger(row.revision) || row.revision < 1 || githubNumber(input.actorGithubId) <= 0) throw refused(actionRows.invalidRequestInvalidExpectedRevision)
+  const atMs = millisOf(input.at)
+  if (!Number.isSafeInteger(atMs) || atMs < 0 || atMs > maxTimestampMs) throw refused(actionRows.invalidRequestRequestBodyHasUnexpected)
+  const at = try isoAt(atMs)
   const revision = row.revision + 1
   const notices = try caseNotices({ caseId: row.id, revision, kind: recorded.kind, idempotencyKey: input.idempotencyKey, actorGithubId: input.actorGithubId, reporterGithubId: row.reporter_github_id, detail: recorded.detail, program: observed.program, relatedReview: false, at })
+  const disclosureFence = recorded.kind === "disclosure" ? sql` AND disclosure_state <> 'disclosed'` : sql``
   const statements = [
-    sql`UPDATE security_cases SET ${recorded.column}, revision = revision + 1, updated_at = ${at} WHERE id = ${row.id} AND revision = ${row.revision}`,
+    sql`UPDATE security_cases SET ${recorded.column}, revision = revision + 1, updated_at = ${at} WHERE id = ${row.id} AND revision = ${row.revision} AND submission_state = 'verified'${disclosureFence}`,
     caseEvent({ caseId: row.id, revision, kind: recorded.kind, actorGithubId: input.actorGithubId, role: recorded.role, idempotencyKey: input.idempotencyKey, reason: recorded.reason, evidenceReference: recorded.evidenceReference, detail: recorded.detail, at, guard: true }),
-    accessLog(row.id, input.actorGithubId, observed.roles, "write", at),
+    guardedWriteLog(row.id, revision, input.idempotencyKey, input.actorGithubId, observed.roles, at),
     ...notices,
   ]
   const results = (try D1).batch(statements) catch effect (error) => {
     if (error instanceof ConstraintViolation && /UNIQUE/iu.test(error.message)) throw refused(actionRows.staleRevision)
     throw error
   }
-  if (results[0]?.changes !== 1) throw refused(actionRows.staleRevision)
+  if (results[0]?.changes !== 1 || results[1]?.changes !== 1) throw refused(actionRows.staleRevision)
   return revision
 }

@@ -1,0 +1,542 @@
+// spec/security/remediation.md, "Remediation acts under the case's current roles"; spec/security/remediation.md, "The exact patch is reviewed independently before it resolves, and mitigation is verified separately"; spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { Refused } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { Authority as RepositoryAuthority, type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
+import { caseRecord, detailOf, shownRecord } from "../src/cases/rows.vibe"
+import { observedAs } from "../src/cases/store.vibe"
+import { reportDepositSettings } from "../src/deposit/settings.vibe"
+import { githubNumber } from "../src/privacy/reads.vibe"
+import { ReportingPrograms } from "../src/receipt/program.vibe"
+import { remediationAct, remediationAllowed } from "../src/remediation/routes.vibe"
+import { digestFor, journalOf, recordedChange } from "../src/remediation/store.vibe"
+import { receiptNotices } from "./support/intake/notices.vibe"
+
+const projectId = "proj-remediation"
+const repository = "owner/proj-remediation"
+const reporterId = "810001"
+const maintainerA = "810002"
+const maintainerB = "810003"
+const patchA = "a1".repeat(32)
+const patchB = "b2".repeat(32)
+const redactedA = "c3".repeat(32)
+const redactedB = "d4".repeat(32)
+const manifestSha = "e5".repeat(32)
+
+schema EventDetailRow {
+  case_revision: number
+  kind: string
+  detail: string
+}
+
+schema WriteAuditRow {
+  count: number
+}
+
+const projectFixture: ProjectView = {
+  projectId,
+  revision: 1,
+  manifestSha256: manifestSha,
+  rowStatus: "Active",
+  manifestStatus: "Active",
+  listingTier: "Community",
+  retirement: "NotRetired",
+  stewardGithubId: maintainerA,
+  stewardAccount: "UserSteward",
+  listing: { fromApplication: false },
+  repositories: [{ id: "4001", nodeId: "R_remediation_test", fullName: repository, integrationBranch: "main", aliases: [] }],
+  closureConsent: false,
+}
+
+const standardTerms = {
+  grossMinor: "1000000",
+  researcherMinor: "750000",
+  slopMinor: "250000",
+  currency: "USDC",
+  decimals: 6,
+  network: "base",
+  capacityAwards: 3,
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+}
+
+let keyCounter = 0
+
+function nextKey(tag: string) {
+  keyCounter += 1
+  return `rem-test-${tag}-${String(keyCounter).padStart(6, "0")}`
+}
+
+function actorOf(githubId: string) {
+  return { githubId, login: `user-${githubId}`, actorId: `actor-${githubId}` }
+}
+
+function ghsaOf(seed: number) {
+  const digits = "23456789cfghjmpqrvwx"
+  const block = (n: number) => Array.from({ length: 4 }, (_, pos) => digits[Math.floor(n / 20 ** pos) % 20]).join("")
+  return `GHSA-${block(seed + 11)}-${block(seed + 311)}-${block(seed + 711)}`
+}
+
+function remediationEnv(db: ReturnType<typeof openMemoryD1>["database"], clockMs = Date.UTC(2026, 11, 13, 13, 0, 0)) {
+  const clock = settableClock(clockMs)
+  const ports = Layer.mergeAll(
+    d1(db),
+    webCrypto,
+    clock.layer,
+    receiptNotices,
+    reportDepositSettings("off"),
+    Layer.succeed(Registry, {
+      project: () => succeed(projectFixture),
+      byRepository: () => succeed(undefined),
+      byPath: () => succeed(undefined),
+      active: () => succeed([projectFixture]),
+      pausedProjects: () => succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("no vault registration")),
+      fence: () => succeed(sql`1`),
+    } satisfies Registry.Shape),
+    Layer.succeed(RepositoryAuthority, {
+      repository: (read) => succeed({ ...read, permission: "PermissionDenied" as const, installation: "Installed" as const }),
+    } satisfies RepositoryAuthority.Shape),
+    Layer.succeed(Restrictions, {
+      account: () => succeed({ banned: false }),
+      project: () => succeed({ restricted: false }),
+      fence: () => succeed(sql`SELECT 1`),
+      unbanned: () => succeed(sql`1`),
+    } satisfies Restrictions.Shape),
+    Layer.succeed(Roles, {
+      has: () => succeed(false),
+      isTeam: () => succeed(false),
+      snapshot: () => succeed([]),
+      ownerSession: () => succeed(undefined),
+    } satisfies Roles.Shape),
+    Layer.succeed(ReportingPrograms, {
+      current: () => succeed({
+        repository,
+        approvers: { technical: [maintainerA, maintainerB], financial: [maintainerA], dispute: [], sponsor: [] },
+        status: "open",
+        closesAt: undefined,
+        acknowledgeHours: 0,
+      }),
+      atReceipt: () => succeed(undefined),
+      unbanned: () => succeed(sql`1`),
+    } satisfies ReportingPrograms.Shape),
+  )
+  return ports
+}
+
+effect function seedProject(createdAt = "2026-12-01T00:00:00.000Z") {
+  const db = try D1
+  const manifest = JSON.stringify({ id: projectId })
+  try db.batch([
+    sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at)
+      VALUES (${projectId}, 1, ${manifest}, ${manifestSha}, 'seed', ${createdAt})`,
+    sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at)
+      VALUES (${projectId}, 'active', 1, ${manifest}, ${manifestSha}, ${createdAt}, ${createdAt})`,
+  ])
+}
+
+effect function seedVerifiedCase(id: string, seed: number, receivedAt = "2026-12-13T12:00:00.000Z") {
+  const db = try D1
+  try db.batch([
+    sql`INSERT INTO security_cases (
+      id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login,
+      submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms,
+      receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition,
+      appeal_state, received_at_source, revision, created_at, updated_at
+    ) VALUES (
+      ${id}, ${projectId}, ${repository}, ${ghsaOf(seed)}, ${reporterId}, ${`user-${reporterId}`},
+      'verified', ${receivedAt}, ${receivedAt}, ${maintainerA}, 1, ${JSON.stringify(standardTerms)},
+      'received', 'not-started', 'pending', 'not-applicable', 'embargoed', 'private',
+      'none', 'slop-received', 1, ${receivedAt}, ${receivedAt}
+    )`,
+    sql`INSERT INTO security_case_events (
+      case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at
+    ) VALUES (
+      ${id}, 1, 'submit', ${reporterId}, 'reporter', ${nextKey(`submit-${id}`)}, NULL, NULL,
+      ${JSON.stringify({ receivedAt, receivedAtSource: "slop-received" })}, ${receivedAt}
+    )`,
+  ])
+}
+
+effect function actOn(as: string, caseId: string, action: string, fields: Readonly<Record<string, unknown>>) {
+  const current = try caseRecord(caseId)
+  if (current === undefined) return "404:not_found"
+  const unavailable = { status: 503, error: "github_unavailable", message: "GitHub unavailable" }
+  const observed = try observedAs(current, as, unavailable)
+  const idempotencyKey = nextKey(action)
+  const outcome = try exit(remediationAct(action, {
+    observed,
+    actor: actorOf(as),
+    body: {
+      action,
+      expectedRevision: current.row.revision,
+      idempotencyKey,
+      ...fields,
+    },
+    idempotencyKey,
+    at: "2026-12-13T12:15:00.000Z",
+  }))
+  if (Exit.isSuccess(outcome)) return "accepted"
+  const err = Cause.squash(outcome.cause)
+  if (err instanceof Refused) return `${err.status}:${err.code}`
+  return String(err)
+}
+
+effect function loadedJournal(caseId: string) {
+  const record = try caseRecord(caseId)
+  if (record === undefined) return undefined
+  const unavailable = { status: 503, error: "github_unavailable", message: "GitHub unavailable" }
+  const observed = try observedAs(record, maintainerA, unavailable)
+  return try journalOf(observed.record, observed.model)
+}
+
+it.effect('approvalRevision tracks active redaction approvals across embargo resets and disclosure, digestFor rejects non-sha256 inputs, and disclosurePlan validates inputs before stepping (spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide remediationEnv(memory.database) {
+        try seedProject()
+        const caseId = "sc_rem_approval_cycle01"
+        try seedVerifiedCase(caseId, 1)
+
+        const initialJournal = try loadedJournal(caseId)
+        if (initialJournal === undefined) return try die(new Error("missing initial journal"))
+        const emptyDigest = digestFor(initialJournal, "")
+        const invalidHexDigest = digestFor(initialJournal, "NOT-A-LOWERCASE-SHA256")
+        const validHexDigest = digestFor(initialJournal, redactedA)
+
+        const whitespaceEmbargoBeforeApproval = try actOn(maintainerA, caseId, "disclosure", {
+          disclosureState: "disclosed",
+          reason: "Coordinated advisory text ready.",
+          evidenceReference: "review-ref-1",
+          redactedContentDigest: redactedA,
+          embargoChange: "    ",
+        })
+
+        const approveFirst = try actOn(maintainerA, caseId, "disclosure", {
+          disclosureState: "redaction-approved",
+          reason: "First redacted draft approved.",
+          evidenceReference: "review-ref-2",
+          redactedContentDigest: redactedA,
+        })
+        const afterFirstApproval = (try loadedJournal(caseId))?.approvalRevision ?? null
+
+        const returnToEmbargo = try actOn(maintainerA, caseId, "disclosure", {
+          disclosureState: "embargoed",
+          reason: "Embargo extended while downstream patches ship.",
+          evidenceReference: "review-ref-3",
+          embargoChange: "Extended embargo by 14 days.",
+        })
+        const afterEmbargoReset = (try loadedJournal(caseId))?.approvalRevision ?? null
+
+        const approveSecond = try actOn(maintainerB, caseId, "disclosure", {
+          disclosureState: "redaction-approved",
+          reason: "Updated redacted advisory bytes approved.",
+          evidenceReference: "review-ref-4",
+          redactedContentDigest: redactedB,
+        })
+        const afterSecondApproval = (try loadedJournal(caseId))?.approvalRevision ?? null
+
+        const publishDisclosure = try actOn(maintainerA, caseId, "disclosure", {
+          disclosureState: "disclosed",
+          reason: "Coordinated release published.",
+          evidenceReference: "review-ref-5",
+          redactedContentDigest: redactedB,
+        })
+        const afterDisclosed = (try loadedJournal(caseId))?.approvalRevision ?? null
+
+        const storedEvents = try rows(EventDetailRow, sql`SELECT case_revision, kind, detail FROM security_case_events WHERE case_id = ${caseId} AND kind = 'disclosure' ORDER BY case_revision`)
+        const lastDisclosed = storedEvents.at(-1)
+        const disclosedDetail = lastDisclosed === undefined ? {} : detailOf({ ...lastDisclosed, actor_github_id: maintainerA, actor_role: "security-maintainer", reason: null, evidence_reference: null, at: "2026-12-13T12:15:00.000Z", idempotency_key: "k" })
+
+        assert.deepStrictEqual({
+          emptyDigest,
+          invalidHexDigest,
+          validHexDigest,
+          whitespaceEmbargoBeforeApproval,
+          approveFirst,
+          afterFirstApproval,
+          returnToEmbargo,
+          afterEmbargoReset,
+          approveSecond,
+          afterSecondApproval,
+          publishDisclosure,
+          disclosedEventApprovalRevision: disclosedDetail.approvalRevision,
+          afterDisclosed,
+        }, {
+          emptyDigest: 0,
+          invalidHexDigest: 0,
+          validHexDigest: 1,
+          whitespaceEmbargoBeforeApproval: "400:invalid_request",
+          approveFirst: "accepted",
+          afterFirstApproval: 2,
+          returnToEmbargo: "accepted",
+          afterEmbargoReset: null,
+          approveSecond: "accepted",
+          afterSecondApproval: 4,
+          publishDisclosure: "accepted",
+          disclosedEventApprovalRevision: 4,
+          afterDisclosed: 4,
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('journalOf fails closed on post-disclosure tampering, non-sha256 redacted digests, malformed event JSON, and case-row disclosure/recognition drift (spec/security/remediation.md, "Only separately approved exact redacted content is disclosed, with embargo history")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide remediationEnv(memory.database) {
+        const db = try D1
+        try seedProject()
+
+        const reopenedDisclosed = "sc_rem_reopen_disclosed"
+        try seedVerifiedCase(reopenedDisclosed, 10)
+        try actOn(maintainerA, reopenedDisclosed, "disclosure", {
+          disclosureState: "redaction-approved",
+          reason: "Approved exact redacted advisory.",
+          evidenceReference: "ref-10a",
+          redactedContentDigest: redactedA,
+        })
+        try actOn(maintainerB, reopenedDisclosed, "disclosure", {
+          disclosureState: "disclosed",
+          reason: "Published exact redacted advisory.",
+          evidenceReference: "ref-10b",
+          redactedContentDigest: redactedA,
+        })
+        try db.batch([
+          sql`UPDATE security_cases SET disclosure_state = 'embargoed', revision = 4 WHERE id = ${reopenedDisclosed}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${reopenedDisclosed}, 4, 'disclosure', ${maintainerA}, 'security-maintainer', ${nextKey("tamper-embargo")}, 'Tampered rollback', 'ref-10c', ${JSON.stringify({ disclosureState: "embargoed" })}, '2026-12-13T12:30:00.000Z')`,
+        ])
+        const postDisclosedJournal = try loadedJournal(reopenedDisclosed)
+
+        const nonHexDisclosure = "sc_rem_nonhex_disclose0"
+        try seedVerifiedCase(nonHexDisclosure, 11)
+        try db.batch([
+          sql`UPDATE security_cases SET disclosure_state = 'redaction-approved', revision = 2 WHERE id = ${nonHexDisclosure}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${nonHexDisclosure}, 2, 'disclosure', ${maintainerA}, 'security-maintainer', ${nextKey("bad-hex")}, 'Bad digest', 'ref-11', ${JSON.stringify({ disclosureState: "redaction-approved", redactedContentDigest: "not-a-sha256-digest" })}, '2026-12-13T12:31:00.000Z')`,
+        ])
+        const nonHexDisclosureJournal = try loadedJournal(nonHexDisclosure)
+
+        const malformedJsonCase = "sc_rem_corrupt_json_evt"
+        try seedVerifiedCase(malformedJsonCase, 12)
+        try db.batch([
+          sql`UPDATE security_cases SET revision = 2 WHERE id = ${malformedJsonCase}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${malformedJsonCase}, 2, 'disclosure', ${maintainerA}, 'security-maintainer', ${nextKey("bad-json")}, 'Non-object json', 'ref-12', '[1,2,3]', '2026-12-13T12:32:00.000Z')`,
+        ])
+        const malformedJsonJournal = try loadedJournal(malformedJsonCase)
+
+        const driftedRowCase = "sc_rem_drifted_row_disc"
+        try seedVerifiedCase(driftedRowCase, 13)
+        try db.run(sql`UPDATE security_cases SET disclosure_state = 'disclosed' WHERE id = ${driftedRowCase}`)
+        const driftedRowJournal = try loadedJournal(driftedRowCase)
+
+        assert.deepStrictEqual({
+          postDisclosedJournal,
+          nonHexDisclosureJournal,
+          malformedJsonJournal,
+          driftedRowJournal,
+        }, {
+          postDisclosedJournal: undefined,
+          nonHexDisclosureJournal: undefined,
+          malformedJsonJournal: undefined,
+          driftedRowJournal: undefined,
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect('journalOf fails closed on invalid actor ids, malformed or post-resolution missing patch digests, and re-recorded verified patches while preserving pre-resolution legacy omitted-digest rows (spec/security/remediation.md, "The exact patch is reviewed independently before it resolves, and mitigation is verified separately")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide remediationEnv(memory.database) {
+        const db = try D1
+        try seedProject()
+
+        const zeroActorCase = "sc_rem_zero_actor_patch"
+        try seedVerifiedCase(zeroActorCase, 20)
+        try db.batch([
+          sql`UPDATE security_cases SET remediation_state = 'retest', revision = 2 WHERE id = ${zeroActorCase}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${zeroActorCase}, 2, 'remediation', '0', 'security-maintainer', ${nextKey("zero-actor")}, NULL, NULL, ${JSON.stringify({ remediationState: "retest", patchDigest: patchA })}, '2026-12-13T12:20:00.000Z')`,
+        ])
+        const zeroActorJournal = try loadedJournal(zeroActorCase)
+
+        const malformedPatchCase = "sc_rem_bad_patch_digest"
+        try seedVerifiedCase(malformedPatchCase, 21)
+        try db.batch([
+          sql`UPDATE security_cases SET remediation_state = 'retest', revision = 2 WHERE id = ${malformedPatchCase}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${malformedPatchCase}, 2, 'remediation', ${maintainerA}, 'security-maintainer', ${nextKey("bad-patch")}, NULL, NULL, ${JSON.stringify({ remediationState: "retest", patchDigest: "UPPERCASE_OR_SHORT" })}, '2026-12-13T12:21:00.000Z')`,
+        ])
+        const malformedPatchJournal = try loadedJournal(malformedPatchCase)
+
+        const postResolvedDowngrade = "sc_rem_post_res_downgrd"
+        try seedVerifiedCase(postResolvedDowngrade, 22)
+        try actOn(maintainerA, postResolvedDowngrade, "remediation", { remediationState: "retest", patchDigest: patchA })
+        try actOn(maintainerB, postResolvedDowngrade, "remediation", { remediationState: "resolved", patchDigest: patchA, evidenceReference: "exact-head-ci-run-1" })
+        try db.batch([
+          sql`UPDATE security_cases SET remediation_state = 'fixing', revision = 4 WHERE id = ${postResolvedDowngrade}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${postResolvedDowngrade}, 4, 'remediation', ${maintainerA}, 'security-maintainer', ${nextKey("downgrade")}, NULL, 'legacy', ${JSON.stringify({ remediationState: "resolved" })}, '2026-12-13T12:25:00.000Z')`,
+        ])
+        const postResolvedDowngradeJournal = try loadedJournal(postResolvedDowngrade)
+
+        const reusedVerifiedCase = "sc_rem_reuse_verified00"
+        try seedVerifiedCase(reusedVerifiedCase, 23)
+        try actOn(maintainerA, reusedVerifiedCase, "remediation", { remediationState: "retest", patchDigest: patchA })
+        try actOn(maintainerB, reusedVerifiedCase, "remediation", { remediationState: "resolved", patchDigest: patchA, evidenceReference: "exact-head-ci-run-2" })
+        try actOn(maintainerA, reusedVerifiedCase, "remediation", { remediationState: "reopened" })
+        try db.batch([
+          sql`UPDATE security_cases SET remediation_state = 'retest', revision = 5 WHERE id = ${reusedVerifiedCase}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${reusedVerifiedCase}, 5, 'remediation', ${maintainerB}, 'security-maintainer', ${nextKey("reuse-patch")}, NULL, NULL, ${JSON.stringify({ remediationState: "retest", patchDigest: patchA })}, '2026-12-13T12:26:00.000Z')`,
+        ])
+        const reusedVerifiedJournal = try loadedJournal(reusedVerifiedCase)
+
+        const legacyPreDigestCase = "sc_rem_legacy_predigest"
+        try seedVerifiedCase(legacyPreDigestCase, 24)
+        try db.batch([
+          sql`UPDATE security_cases SET remediation_state = 'resolved', revision = 2 WHERE id = ${legacyPreDigestCase}`,
+          sql`INSERT INTO security_case_events (case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at)
+            VALUES (${legacyPreDigestCase}, 2, 'remediation', ${maintainerA}, 'security-maintainer', ${nextKey("legacy-pre")}, NULL, 'legacy-run', ${JSON.stringify({ remediationState: "resolved" })}, '2026-12-13T12:27:00.000Z')`,
+        ])
+        const legacyResolveRefused = try actOn(maintainerB, legacyPreDigestCase, "remediation", { remediationState: "resolved", patchDigest: patchB, evidenceReference: "exact-head-ci-run-3" })
+        const legacyRetestAccepted = try actOn(maintainerA, legacyPreDigestCase, "remediation", { remediationState: "retest", patchDigest: patchB })
+
+        assert.deepStrictEqual({
+          zeroActorJournal,
+          malformedPatchJournal,
+          postResolvedDowngradeJournal,
+          reusedVerifiedJournal,
+          legacyResolveRefused,
+          legacyRetestAccepted,
+        }, {
+          zeroActorJournal: undefined,
+          malformedPatchJournal: undefined,
+          postResolvedDowngradeJournal: undefined,
+          reusedVerifiedJournal: undefined,
+          legacyResolveRefused: "409:action_not_allowed",
+          legacyRetestAccepted: "accepted",
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
+
+it.effect(`remediationAllowed gates invalid records and mismatched reporter viewer ids, and recordedChange writes no phantom write-audit rows on stale revisions or invalid timestamps (spec/security/remediation.md, "Remediation acts under the case's current roles"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  try ensuring(
+    effect {
+      provide remediationEnv(memory.database) {
+        const db = try D1
+        try seedProject()
+
+        const validCaseId = "sc_rem_allowed_and_audit"
+        try seedVerifiedCase(validCaseId, 30)
+        const record = try caseRecord(validCaseId)
+        if (record === undefined) return try die(new Error("missing seeded case"))
+        const unavailable = { status: 503, error: "github_unavailable", message: "GitHub unavailable" }
+        const asMaintainer = try observedAs(record, maintainerA, unavailable)
+        const asReporter = try observedAs(record, reporterId, unavailable)
+        const journal = try journalOf(asMaintainer.record, asMaintainer.model)
+
+        const mismatchedReporterAllowed = remediationAllowed(asReporter, journal, githubNumber(maintainerA))
+        const invalidRecordObserved = { ...asMaintainer, record: { ...asMaintainer.record, valid: false } }
+        const invalidRecordAllowed = remediationAllowed(invalidRecordObserved, journal, githubNumber(maintainerA))
+
+        const corruptCaseId = "sc_rem_corrupt_case_row"
+        try db.batch([
+          sql`INSERT INTO security_cases (
+            id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login,
+            submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms,
+            receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition,
+            appeal_state, received_at_source, revision, created_at, updated_at
+          ) VALUES (
+            ${corruptCaseId}, ${projectId}, ${repository}, ${ghsaOf(31)}, ${reporterId}, ${`user-${reporterId}`},
+            'verified', '2026-12-13T12:00:00.000Z', '2026-12-13T12:00:00.000Z', ${maintainerA}, 1, ${JSON.stringify(standardTerms)},
+            'confirmed', 'not-started', 'pending', 'not-applicable', 'embargoed', 'private',
+            'none', 'slop-received', 1, '2026-12-13T12:00:00.000Z', '2026-12-13T12:00:00.000Z'
+          )`,
+        ])
+        const shownCorrupt = try shownRecord(corruptCaseId)
+        if (shownCorrupt === undefined) return try die(new Error("missing corrupt shownRecord"))
+        const observedCorrupt = try observedAs(shownCorrupt, maintainerA, unavailable)
+        const corruptJournal = try journalOf(observedCorrupt.record, observedCorrupt.model)
+        const corruptAllowed = remediationAllowed(observedCorrupt, corruptJournal, githubNumber(maintainerA))
+
+        try db.run(sql`UPDATE security_cases SET revision = 3 WHERE id = ${validCaseId}`)
+        const staleOutcome = try exit(recordedChange({
+          observed: asMaintainer,
+          actorGithubId: maintainerA,
+          idempotencyKey: nextKey("stale-write"),
+          at: "2026-12-13T12:45:00.000Z",
+          recorded: {
+            kind: "remediation",
+            role: "security-maintainer",
+            reason: null,
+            evidenceReference: null,
+            detail: { remediationState: "investigating" },
+            column: sql`remediation_state = 'investigating'`,
+            event: { type: "progressRemediation", checkedEpoch: asMaintainer.epoch, stage: "Investigating" },
+          },
+        }))
+        const staleStatus = Exit.isSuccess(staleOutcome) ? "accepted" : (Cause.squash(staleOutcome.cause) instanceof Refused ? `${(Cause.squash(staleOutcome.cause) as Refused).status}:${(Cause.squash(staleOutcome.cause) as Refused).code}` : "other")
+        const [writeAudits] = try rows(WriteAuditRow, sql`SELECT COUNT(*) AS count FROM security_case_access_log WHERE case_id = ${validCaseId} AND action = 'write'`)
+
+        const freshRecord = try caseRecord(validCaseId)
+        if (freshRecord === undefined) return try die(new Error("missing fresh record"))
+        const freshObserved = try observedAs(freshRecord, maintainerA, unavailable)
+        const badTimestampOutcome = try exit(recordedChange({
+          observed: freshObserved,
+          actorGithubId: maintainerA,
+          idempotencyKey: nextKey("bad-at"),
+          at: "not-an-iso-timestamp",
+          recorded: {
+            kind: "remediation",
+            role: "security-maintainer",
+            reason: null,
+            evidenceReference: null,
+            detail: { remediationState: "investigating" },
+            column: sql`remediation_state = 'investigating'`,
+            event: { type: "progressRemediation", checkedEpoch: freshObserved.epoch, stage: "Investigating" },
+          },
+        }))
+        const badTimestampRefused = !Exit.isSuccess(badTimestampOutcome) && Cause.squash(badTimestampOutcome.cause) instanceof Refused
+
+        assert.deepStrictEqual({
+          mismatchedReporterAllowed,
+          invalidRecordAllowed,
+          corruptRecordValid: shownCorrupt.valid,
+          corruptAllowed,
+          staleStatus,
+          phantomWriteAuditCount: writeAudits?.count ?? -1,
+          badTimestampRefused,
+        }, {
+          mismatchedReporterAllowed: [],
+          invalidRecordAllowed: [],
+          corruptRecordValid: false,
+          corruptAllowed: [],
+          staleStatus: "409:stale_revision",
+          phantomWriteAuditCount: 0,
+          badTimestampRefused: true,
+        })
+      }
+    },
+    effect { memory.close() },
+  )
+})
