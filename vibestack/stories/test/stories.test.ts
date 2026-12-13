@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import { type Component, generator, listener, watched } from "../emit.ts";
+import { plan } from "../variants.ts";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "stories-fixtures-"));
 cpSync(join(import.meta.dirname, "fixtures"), root, { recursive: true });
@@ -497,4 +498,15 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   const fnTextStory = readFileSync(join(workspace, "generated/stories/audit-fn-text.stories.tsx"), "utf8");
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
+});
+
+it("a negative story cap keeps no stories, not all but the last (run272)", () => {
+  const planned = plan({
+    name: "Chip", file: "src/Chip.tsx", line: 1, description: "", package: "@fixture/kit",
+    props: [{ name: "label", kind: "string", required: true }],
+    meta: { file: "src/Chip.meta.tsx", args: {}, examples: {}, states: {}, bounds: {}, open: false, decorator: false, play: [], extra: [] },
+    design: [], inherited: [],
+  }, -1);
+  expect(planned.stories).toEqual([]);
+  expect(planned.catalog).toEqual([]);
 });

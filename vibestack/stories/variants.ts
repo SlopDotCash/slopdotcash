@@ -126,7 +126,7 @@ export function plan(c: Found, cap: number): Plan {
   if (c.unlinked) diagnostics.push(`${c.name}: ${c.unlinked}`);
   for (const key of meta?.extra ?? []) diagnostics.push(`${c.name}: \`${key}\` is no field of ComponentMeta (vibestack/stories/meta.ts) and is not read; remove it from ${basename(meta!.file)}`);
   const manual = c.manual;
-  const kept = all.filter((s) => !manual?.exports.includes(s.name)).slice(0, cap);
+  const kept = all.filter((s) => !manual?.exports.includes(s.name)).slice(0, Math.max(0, cap));
   for (const key of meta?.play ?? []) {
     if (kept.some((s) => s.name === pascal(key))) continue;
     const why = !all.some((s) => s.name === pascal(key)) ? "is no story of it" : manual?.exports.includes(pascal(key)) ? `${basename(manual.file)} writes by hand` : `is past the cap of ${cap} stories`;
