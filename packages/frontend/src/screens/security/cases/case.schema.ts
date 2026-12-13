@@ -78,7 +78,7 @@ export const SecurityCase = Schema.Struct({
   revision: Schema.Number,
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
-  allowedActions: Schema.Array(Schema.String),
+  allowedActions: Schema.Array(Schema.Literals(["check-receipt", "verify-link", "reject-link", "appeal", "request-information", "decide", "award", "assign-triager", "revoke-triager", "decide-appeal", "decide-related-party", "analyze", "triage-appeal", "consent-payment", "prepare-payment", "verify-payment", "recover-payment", "remediation", "disclosure", "recognition"])),
   nextStep: Schema.String,
   nextStepDueAt: Schema.NullOr(Schema.String),
   submissionState: Schema.String,
