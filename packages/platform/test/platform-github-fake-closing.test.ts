@@ -53,12 +53,15 @@ describe("GitHub fake closing keywords", () => {
 describe("perKey concurrent starts (run272)", () => {
   it('two callers racing one key share one start, and a failed start is retried (spec/backend/identity.md, "At most one poll receives the flow\'s identity")', async () => {
     let starts = 0;
-    const per = perKey(async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const per = perKey(() => {
       const mine = ++starts;
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      return { mine };
+      return gate.then(() => ({ mine }));
     });
-    const [a, b] = await Promise.all([per.get("k"), per.get("k")]);
+    const both = Promise.all([per.get("k"), per.get("k")]);
+    release();
+    const [a, b] = await both;
     expect(a).toBe(b);
     expect(starts).toBe(1);
     per.clear();
