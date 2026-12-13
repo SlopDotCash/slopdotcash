@@ -2144,7 +2144,7 @@ import { seededGithub, slopbotFake } from fakes
         amount: seed.amount,
         occurredAt: seed.occurredAt,
         sourceId: seed.source,
-        sourceUrl: `https://github.com/acme/${projectId}/pull/${seed.source}`,
+        sourceUrl: seed.category === "payout-received" ? `https://slop.cash/cycles/${projectId}/${seed.source.slice(7, 14)}` : `https://github.com/acme/${projectId}/pull/${seed.source}`,
         workUnitId: seed.source,
         provisional: false,
       },
@@ -2238,7 +2238,7 @@ import { seededGithub, slopbotFake } from fakes
       const first = [
         try revision({ actor: ada, login: "ada", category: "merged-pull-request", source: "101", amount: 30, occurredAt: "2026-10-03T10:00:00.000Z", recordedAt: october }),
         try revision({ actor: grace, login: "grace", category: "substantive-review", source: "102", amount: 90, occurredAt: "2026-10-05T10:00:00.000Z", recordedAt: october }),
-        try revision({ actor: ada, login: "ada", category: "payout-received", source: "payout:2026-09:ada", amount: 25, occurredAt: "2026-10-04T10:00:00.000Z", recordedAt: october, rule: "verified-payout-v1" }),
+        try revision({ actor: ada, login: "ada", category: "payout-received", source: `payout:2026-09:${userNodeId(ada)}`, amount: 25, occurredAt: "2026-10-04T10:00:00.000Z", recordedAt: october, rule: "verified-payout-v1" }),
         try revision({ actor: owner, login: "owner", category: "merged-pull-request", source: "103", amount: 40, occurredAt: "2026-10-06T10:00:00.000Z", recordedAt: october }),
         try revision({ actor: visitor, login: "visitor", category: "evidence", source: "104", amount: 5, occurredAt: "2026-10-07T10:00:00.000Z", recordedAt: october }),
         issue,
