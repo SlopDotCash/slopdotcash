@@ -75,10 +75,17 @@ its box; files the command writes come back; ports are forwarded to localhost.
 Set VIBESTACK_REMOTE=off to run one command locally.`;
 
 const option = (args: string[], name: string) => {
+  const attached = args.findIndex((arg) => arg.startsWith(`${name}=`));
+  if (attached >= 0) {
+    const [arg] = args.splice(attached, 1);
+    const value = arg!.slice(name.length + 1);
+    if (!value) throw new Error(`${name} needs a value`);
+    return value;
+  }
   const index = args.indexOf(name);
   if (index < 0) return undefined;
   const [, value] = args.splice(index, 2);
-  if (value === undefined) throw new Error(`${name} needs a value`);
+  if (value === undefined || value.startsWith("--")) throw new Error(`${name} needs a value`);
   return value;
 };
 

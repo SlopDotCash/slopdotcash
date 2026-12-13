@@ -135,4 +135,38 @@ describe("main argument validation", () => {
     expect(await main(["gc", "--stoppedd"], "/tmp")).toBe(2);
     expect(await main(["template", "--if-stalee"], "/tmp")).toBe(2);
   });
+
+  it("reads an attached --provider=NAME value instead of enabling the default provider", async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-cli-home-"));
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-cli-repo-"));
+    const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME };
+    try {
+      spawnSync("git", ["init", "-q", repo]);
+      fs.mkdirSync(path.join(home, ".config", "vibestack"), { recursive: true });
+      fs.writeFileSync(path.join(home, ".config", "vibestack", "remote.json"), JSON.stringify({
+        defaultProvider: "boat",
+        providers: { boat: { kind: "boat" }, sshpool: { kind: "ssh", boxes: [{ name: "b1", host: "example.com" }] } },
+        homeFiles: [],
+        onUnavailable: "fail",
+      }));
+      process.env.HOME = home;
+      delete process.env.XDG_CONFIG_HOME;
+      delete process.env.XDG_CACHE_HOME;
+      const marker = () => JSON.parse(fs.readFileSync(path.join(repo, ".git", "vibestack-remote.json"), "utf8")) as { provider?: string; box?: string };
+      expect(await main(["enable", "--provider=sshpool", "--box=b1"], repo)).toBe(0);
+      expect(marker()).toEqual({ provider: "sshpool", box: "b1" });
+      expect(await main(["enable", "--provider="], repo)).toBe(1);
+      expect(await main(["enable", "--provider", "--box", "b1"], repo)).toBe(1);
+      expect(marker()).toEqual({ provider: "sshpool", box: "b1" });
+      expect(await main(["enable", "--provider", "boat"], repo)).toBe(0);
+      expect(marker().provider).toBe("boat");
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
