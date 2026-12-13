@@ -36,4 +36,5 @@ it('reads a security case where a non-restricted security case view carries no r
 it('refuses a security case where a non-restricted security case view carries no root cause key does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], rootCauseKey: "withdrawal-rounding" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, rootCauseKey: "withdrawal-rounding" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: [], rootCauseKey: "root-cause-1", remediation: null } }))).toBeUndefined();
 });
