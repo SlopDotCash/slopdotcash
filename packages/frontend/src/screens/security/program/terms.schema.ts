@@ -44,7 +44,7 @@ export const ProgramTerms = Schema.Struct({
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
-});
+}).check(Schema.makeFilter((terms: { readonly status: string; readonly fundingPolicy?: string; readonly split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }; readonly amount: { readonly grossMinor: string; readonly network: string | null; readonly asset?: unknown }; readonly funding: { readonly state: string } }) => !(terms.split.researcherBasisPoints === 10000 && terms.split.slopBasisPoints === 0) || terms.fundingPolicy === "after-approval", { expected: "a full-award program funding after approval" }));
 
 export const ProgramProject = Schema.Struct({
   id: Schema.String,
