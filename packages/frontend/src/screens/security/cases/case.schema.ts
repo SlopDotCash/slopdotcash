@@ -81,7 +81,7 @@ export const SecurityCase = Schema.Struct({
   allowedActions: Schema.Array(Schema.String),
   nextStep: Schema.String,
   nextStepDueAt: Schema.NullOr(Schema.String),
-  submissionState: Schema.String,
+  submissionState: Schema.Literals(["claimed", "verified", "link-rejected"]),
   receivedAt: Schema.NullOr(Schema.String),
   receivedAtSource: Schema.NullOr(Schema.String),
   policyRevision: Schema.NullOr(Schema.Number),
