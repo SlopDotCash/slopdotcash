@@ -34,7 +34,7 @@ export async function historicalParts(bytes: Uint8Array<ArrayBuffer>, contentTyp
   if (keys.length !== 2 || keys[0] !== "bundle" || keys[1] !== "envelope") return undefined;
   const envelope = form.get("envelope");
   const bundle = form.get("bundle");
-  if (!(envelope instanceof File) || !isJsonMediaType(envelope.type) || !(bundle instanceof File) || bundle.size === 0) return undefined;
+  if (!(envelope instanceof File) || envelope.size === 0 || !isJsonMediaType(envelope.type) || !(bundle instanceof File) || bundle.size === 0) return undefined;
   const envelopeBytes = await envelope.arrayBuffer().catch(() => undefined);
   const bundleBytes = await bundle.arrayBuffer().catch(() => undefined);
   if (envelopeBytes === undefined || bundleBytes === undefined) return undefined;

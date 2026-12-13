@@ -54,3 +54,14 @@ describe("historicalParts envelope media type handling", () => {
     });
   });
 });
+
+describe('historicalParts envelope presence (spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start")', () => {
+  it("refuses an empty envelope file just as it refuses an empty bundle", async () => {
+    const form = new FormData();
+    form.append("envelope", new File([], "envelope.json", { type: "application/json" }));
+    form.append("bundle", new File([new Uint8Array([1, 2, 3])], "bundle.bin", { type: "application/octet-stream" }));
+    const response = new Response(form);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(await historicalParts(bytes, response.headers.get("content-type") ?? "")).toBeUndefined();
+  });
+});
