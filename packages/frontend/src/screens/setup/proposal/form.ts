@@ -129,7 +129,24 @@ function parsed(text: string | null): Readonly<Record<string, unknown>> | null {
 }
 
 /** @throws {never} */
+export function linkedRepository(search: string): string | null {
+  const repository = normalizeRepositoryInput(new URLSearchParams(search).get("repo") ?? "");
+  return validRepositoryPath(repository) ? repository : null;
+}
+
+/** @throws {never} */
+export function withLinkedRepository(wizard: Wizard, search: string): Wizard {
+  const repository = linkedRepository(search);
+  if (repository === null || wizard.proposal.repository.trim() !== "") return wizard;
+  return withRepository(wizard, repository);
+}
+
+/** @throws {never} */
 export function restoredWizard(saved: string | null, search: string): Wizard {
+  return withLinkedRepository(savedWizard(saved, search), search);
+}
+
+function savedWizard(saved: string | null, search: string): Wizard {
   const record = parsed(saved);
   const proposal = proposalOf(record?.proposal ?? null) ?? { ...emptyProposal };
   return {
@@ -146,7 +163,7 @@ export function restoredWizard(saved: string | null, search: string): Wizard {
 /** @throws {never} */
 export function withReferrer(wizard: Wizard, search: string): Wizard {
   const referrer = referrerOf(search, wizard.referrer);
-  return referrer === wizard.referrer ? wizard : { ...wizard, referrer };
+  return withLinkedRepository(referrer === wizard.referrer ? wizard : { ...wizard, referrer }, search);
 }
 
 /** @throws {never} */
