@@ -1,5 +1,5 @@
 // spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"
-import { assert, layer } from "@effect/vitest"
+import { assert, it, layer } from "@effect/vitest"
 import { Area, areaLayer } from "@repo/platform/testing/area"
 import { createLocalMergeVerifier, createLocalNotifyRecorder } from "@repo/platform/testing/emulate"
 import { githubFake } from "@repo/platform/testing/github"
@@ -18,12 +18,15 @@ import { wranglerText } from node
 
 schema Database { binding: string; database_name: string }
 
+schema Consumer { queue: string; max_retries: number; retry_delay?: number; dead_letter_queue?: string }
+
 schema Wrangler {
   name: string
   main: string
   triggers?: { crons: string[] }
   vars?: Record<string, string>
   d1_databases: Database[]
+  queues?: { consumers: Consumer[] }
 }
 
 effect function wrangler(file: string) {
@@ -72,6 +75,15 @@ const Production = Layer.unwrap(effect {
     },
     internet: internet({ github: github.handler }),
   }))
+})
+
+it.effect('A dead-letter recording that fails is delivered again after a bounded delay instead of dropping the only copy (spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay")', () => effect {
+  const production = (try wrangler("slopbot.production.jsonc")).config
+  const consumers = (production.queues?.consumers ?? []).map((consumer) => [consumer.queue, consumer.max_retries, consumer.retry_delay ?? 0, consumer.dead_letter_queue ?? null])
+  assert.deepStrictEqual(consumers, [
+    ["slopbot-jobs", maxRetries, 60, "slopbot-jobs-dlq"],
+    ["slopbot-jobs-dlq", maxRetries, 60, null],
+  ])
 })
 
 layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
