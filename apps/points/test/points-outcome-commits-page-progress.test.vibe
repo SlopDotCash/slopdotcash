@@ -1,0 +1,75 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { completeOutcomeCommits } from "../src/collect/merged/commits.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const mergedAt = "2026-12-01T00:00:00Z"
+const baseRefOid = "0".repeat(40)
+const firstOid = "a".repeat(40)
+const secondOid = "b".repeat(40)
+const thirdOid = "c".repeat(40)
+const edge = (oid: string) => ({ commit: { id: `C_${oid[0]}`, oid, parents: { totalCount: 1 }, author: null } })
+const reference = {
+  id: "PR_1",
+  kind: "PullRequest" as const,
+  outcome: {
+    id: "PR_1", number: 7, title: "Merged", url: "https://github.com/owner/repo/pull/7", body: "",
+    createdAt: mergedAt, updatedAt: mergedAt, mergedAt, headRefOid: secondOid, author: null,
+    additions: 1, deletions: 0, baseRefName: "main", commits: null,
+  },
+  commitPage: {
+    totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, baseRefOid, headRefOid: secondOid,
+    commits: [{ id: "C_a", oid: firstOid, parentCount: 1, author: null }],
+  },
+}
+
+function graphOf(read: (reads: number) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  let reads = 0
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(reads), rateLimit: unsupported,
+    execute: () => effect {
+      reads += 1
+      return { node: { id: "PR_1", state: "MERGED", mergedAt, baseRefName: "main", baseRefOid, headRefOid: secondOid, commits: read(reads) } }
+    },
+  })
+}
+
+effect function checked(read: (reads: number) => unknown) {
+  provide graphOf(read) {
+    const result = completeOutcomeCommits(reference, { owner: "owner", name: "repo" }) catch (error) => `${error._tag}: ${error.message}`
+    return typeof result === "string" ? result : (result ?? []).map((commit) => commit.oid).join(",")
+  }
+}
+
+it.effect('Outcome commit collection refuses a page with no new commits that claims another page instead of paging on fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  let emptyReads = 0
+  const empty = try checked((reads) => {
+    emptyReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] }
+  })
+  let duplicateReads = 0
+  const duplicate = try checked((reads) => {
+    duplicateReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }, nodes: [edge(firstOid)] }
+  })
+  let endlessReads = 0
+  const endless = try checked((reads) => {
+    endlessReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `new-${reads}` }, nodes: [edge(reads === 1 ? secondOid : thirdOid)] }
+  })
+  const honest = try checked(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [edge(secondOid)] }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { empty, emptyReads, duplicate, duplicateReads, endless, endlessReads, honest },
+    {
+      empty: "MergedRecordInvalid: PR #7 commits page added no new commits but claims another page",
+      emptyReads: 1,
+      duplicate: "MergedRecordInvalid: PR #7 commits page added no new commits but claims another page",
+      duplicateReads: 1,
+      endless: "MergedRecordInvalid: PR #7 commits page exceeds the reported commit total",
+      endlessReads: 2,
+      honest: `${firstOid},${secondOid}`,
+    },
+  ))
+})
