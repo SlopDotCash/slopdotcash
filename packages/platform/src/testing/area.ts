@@ -234,7 +234,6 @@ export function perKey<R>(start: () => Promise<R>): PerKey<R> {
     get: (key) => {
       let started = made.get(key);
       if (started === undefined) {
-        // Cache the promise, not the value: two callers racing one key share one start.
         started = Promise.resolve().then(start);
         made.set(key, started);
         started.catch(() => { if (made.get(key) === started) made.delete(key); });
