@@ -1,9 +1,10 @@
-// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/projectComposition.md, "The composed state keeps the two machines' shared facts equal"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/repoRequests.md, "Story: Flag a repository a member would work on"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/projectComposition.md, "The composed state keeps the two machines' shared facts equal"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/repoRequests.md, "Story: Flag a repository a member would work on"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/blog.md, "Story: Write, publish and edit a post"
 import { area } from "@repo/platform/worker"
 import { AccountRoutes } from "./accounts/routes/index.vibe"
 import { MembersLive } from "./accounts/members.vibe"
 import { AuthorityLive } from "./authority/live.vibe"
 import { BindingRoutes } from "./bindingConsent/routes.vibe"
+import { BlogRoutes } from "./blog/routes.vibe"
 import { BlueskyRoutes } from "./bluesky/routes.vibe"
 import { CallerLive } from "./caller/live.vibe"
 import { api } from "./client/index.vibe"
@@ -26,6 +27,7 @@ import { TangledLinkRoutes } from "./tangled/routes.vibe"
 import { WalletsLive } from "./wallets/live.vibe"
 import { WalletRoutes } from "./wallets/routes.vibe"
 
+export { type BlogPostHead, blogFeed, blogPostHead, blogSitemap } from "./blog/head.vibe"
 export { slopbotAccess } from "./authority/live.vibe"
 export { backlogNotices, sendBacklogNotices } from "./projects/backlogNotices.vibe"
 export { refreshMergeActivity } from "./projects/mergeActivity/job.vibe"
@@ -35,6 +37,6 @@ export { type BackendVars, backendServices } from "./services.vibe"
 export const backend = area({
   name: "backend",
   api,
-  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes),
+  routes: Layer.mergeAll(AccountRoutes, RegistryReadRoutes, OwnerProjectRoutes, EnforcementRoutes, WalletRoutes, BindingRoutes, ReferralRoutes, RepoRequestRoutes, WantedItemRoutes, BlueskyRoutes, TangledLinkRoutes, SponsorProgrammeRoutes, RecruitingRoutes, BlogRoutes),
   provides: Layer.mergeAll(CallerLive, MembersLive, ProjectAudienceLive, RegistryLive, RegistryManifestsLive, RestrictionsLive, WalletsLive, AuthorityLive, EmailConsentLive, EmailEnrollmentLive, ReferralAttributionsLive, Layer.provideMerge(IntakePauseLive, IntakeCountsLive), SubmissionFeeSettingLive, SubmissionFeeRatesLive, ProjectParticipationLive),
 })
