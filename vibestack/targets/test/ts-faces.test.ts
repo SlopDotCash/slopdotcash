@@ -679,5 +679,10 @@ describe("effect adapter reserved runtime names (run271)", () => {
       .toThrow(/`Stream` is a name of the generated Effect adapter/);
     expect(() => effectAdapterVibe("ledger", "spec/ledger.md", `${LEDGER_TS}\nexport const Layer: number = 1;\n`, "pkg-run271"))
       .toThrow(/`Layer` is a name of the generated Effect adapter/);
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", `${LEDGER_TS}\nexport const Ref: number = 1;\n`, "pkg-run271"))
+      .toThrow(/`Ref` is a name of the generated Effect adapter/);
+    // A type named Ref (as in spec/security/scanController.md) sits in the type space beside Ref.make.
+    expect(effectAdapterVibe("ledger", "spec/ledger.md", `${LEDGER_TS}\nexport type Ref = "Main" | "Development";\n`, "pkg-run271"))
+      .toContain("Ref.make");
   });
 });
