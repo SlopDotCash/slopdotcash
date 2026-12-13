@@ -1,0 +1,14 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { assessmentTimeoutMs } from "../src/assessment/routes.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A non-finite assessment timeout reads as the background budget (spec/security/assessment.md, "Attempts are permanent, version-bound and finish once")', () => effect {
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(Number.NaN), 25_000))
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(Number.POSITIVE_INFINITY), 25_000))
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(0), 25_000))
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(undefined), 25_000))
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(5_000), 5_000))
+    try Effect.try(() => assert.strictEqual(assessmentTimeoutMs(99_000), 25_000))
+  })
+})

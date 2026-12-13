@@ -123,6 +123,10 @@ export effect function analyze(input: { readonly caseId: string; readonly actor:
   return viewOf(finished, try Clock.currentTimeMillis)
 }
 
+export function assessmentTimeoutMs(timeoutMs: number | undefined) {
+  return Number.isFinite(timeoutMs) && (timeoutMs ?? 0) > 0 ? Math.min(timeoutMs ?? backgroundBudgetMs, backgroundBudgetMs) : backgroundBudgetMs
+}
+
 export effect function assessQualified(input: { readonly caseId: string; readonly version: number; readonly timeoutMs?: number }) {
   const nowMs = try Clock.currentTimeMillis
   const run = Effect.flatMap(caseExclusions(input.caseId), (exclusions) => started(input.caseId, { type: "startAutomatic", nowMs, exclusions }, 0, initial.authority, input.version)) catch effect (error) => {
@@ -130,7 +134,7 @@ export effect function assessQualified(input: { readonly caseId: string; readonl
     throw error
   }
   if (run === undefined) return { kind: "skipped" } satisfies Automatic
-  const finished = try attempted(run, Math.min(input.timeoutMs ?? backgroundBudgetMs, backgroundBudgetMs))
+  const finished = try attempted(run, assessmentTimeoutMs(input.timeoutMs))
   return { kind: "finished", analysis: viewOf(finished, try Clock.currentTimeMillis) } satisfies Automatic
 }
 
