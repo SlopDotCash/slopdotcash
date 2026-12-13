@@ -1,6 +1,15 @@
-import { REVIEWED_PRIZE_FACTORIES, type ReviewedPrizeFactory } from "@repo/platform/chain/reviewed";
-import type { PrizeAttestation, PrizePicksList, PrizePot, PrizeStandings } from "@repo/settlement/client";
+import { REVIEWED_PRIZE_FACTORIES, REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedPrizeFactory, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed";
+import { type Address, type Blockhash, TOKEN_PROGRAM, base58Encode, base64Encode } from "@repo/platform/chain/solanaWire";
+import type { Bytes32 } from "@repo/settlement/chain/evm/abi";
+import { prizeAddresses } from "@repo/settlement/chain/solana/prize/addresses";
+import { pickSourceDigestSolana } from "@repo/settlement/chain/solana/prize/tree";
+import { compileLegacy, unsignedTransaction } from "@repo/settlement/chain/solana/transactions";
+import type { PrizeAttestation, PrizePicksList, PrizePot, PrizeSolanaAttestation, PrizeSolanaStep, PrizeStandings } from "@repo/settlement/client";
 import { NETWORKS } from "@repo/settlement/kernels/networks";
+import { prizeTokensOf } from "@repo/settlement/kernels/prizeTokens";
+import { type PrizeSolanaStepFacts, type PrizeSolanaStepName, stepInstructions } from "@repo/settlement/prizes/solanaStepPlan";
+import { getWallets } from "@wallet-standard/app";
+import type { Wallet } from "@wallet-standard/base";
 import { Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { act } from "react";
@@ -9,6 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Route } from "../gen/app.ts";
 import { type PageRuntime, pageServices } from "../src/app/runtime.vibe";
+import { openPrizeNetworks } from "../src/screens/prizes/gate.ts";
 import { EventPools, NewPrize, PrizeView, PrizesPage } from "../src/screens/prizes/index.ts";
 import { PrizesLead } from "../src/screens/prizes/intro.tsx";
 import { payoutDaysOf } from "../src/screens/prizes/NewPrizePage.tsx";
@@ -19,7 +29,7 @@ interface Account {
   readonly login: string;
 }
 
-type Registration = "sent" | "registered";
+type Registration = "sent" | "registered" | "lost";
 
 interface Posted {
   readonly method: string;
@@ -41,6 +51,14 @@ const previous = environment.IS_REACT_ACT_ENVIRONMENT;
 const opened: Array<{ root: Root; runtime: PageRuntime }> = [];
 const announced: Array<() => void> = [];
 const reviewed = REVIEWED_PRIZE_FACTORIES as ReviewedPrizeFactory[];
+const solanaReviewed = REVIEWED_SOLANA_PRIZE_PROGRAMS as ReviewedSolanaPrizeProgram[];
+const keyOf = (fill: number) => base58Encode(new Uint8Array(32).fill(fill)) as Address;
+const program = keyOf(7);
+const picksSigner = keyOf(23);
+const networkDomain = "9".repeat(64);
+const solanaReview: ReviewedSolanaPrizeProgram = { network: "solana-mainnet", sourceCommit: "0".repeat(40), programId: program, codeSha256: "0".repeat(64), registrar: keyOf(40), identityAuthority: keyOf(41), splitSigner: picksSigner, feeRecipient: keyOf(42), networkDomain, bindingDelaySeconds: 0n };
+const solanaMint = prizeTokensOf("solana-mainnet")[0]?.address ?? "";
+const blockhash = keyOf(30) as unknown as Blockhash;
 const baseFactory = { network: "base-mainnet", sourceCommit: "0".repeat(40), factory, factoryCodeSha256: "0".repeat(64), deployerCodeSha256: "0".repeat(64), vaultCodeSha256: "0".repeat(64) } as ReviewedPrizeFactory;
 
 const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
@@ -69,7 +87,14 @@ const potOf = (fields: Partial<PrizePot> = {}): PrizePot => ({
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<Registration | Promise<Registration>>; attestation?: PrizeAttestation; picksList?: PrizePicksList; standings?: PrizeStandings; projects?: ReadonlyArray<object>; pools?: Readonly<Record<string, ReadonlyArray<PrizePot>>> }) {
+interface StepBody {
+  readonly wallet: string;
+  readonly action: string;
+  readonly amount?: string;
+  readonly batch?: number;
+}
+
+function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations?: Array<Registration | Promise<Registration>>; registered?: Partial<PrizePot>; attestation?: PrizeAttestation | PrizeSolanaAttestation; picksList?: PrizePicksList; standings?: PrizeStandings; projects?: ReadonlyArray<object>; pools?: Readonly<Record<string, ReadonlyArray<PrizePot>>>; step?: (body: StepBody) => PrizeSolanaStep }) {
   const posted: Posted[] = [];
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
@@ -84,16 +109,21 @@ function fakeBackend(state: { account?: Account; pots: PrizePot[]; registrations
     if (path === "/api/v1/prizes" && project !== null) return json(200, { pots: state.pools?.[project] ?? [] });
     if (path === "/api/v1/prizes" && request.method === "GET") return json(200, { pots: state.pots.filter((pot) => pot.chain?.funded === true) });
     if (path === "/api/v1/prizes" && request.method === "POST") return json(201, potOf({ id: "pz_new", status: "draft", vault: undefined, owner: undefined, chain: undefined }));
-    const attestation = /^\/api\/v1\/prizes\/(0x[0-9a-f]{40})\/attestation\/[a-z-]+$/u.exec(path);
+    const attestation = /^\/api\/v1\/prizes\/([^/]+)\/attestation\/[a-z-]+$/u.exec(path);
     if (attestation) return state.attestation === undefined ? json(404, { error: "prize_attestation_unavailable", message: "No signed list yet." }) : json(200, state.attestation);
     if (/^\/api\/v1\/prizes\/[^/]+\/standings$/u.test(path)) return json(200, state.standings ?? { view: "live", standings: [], backstopAt: now + 97 * day });
     if (/^\/api\/v1\/prizes\/[^/]+\/picks\/\d+$/u.test(path)) return state.picksList === undefined ? json(404, { error: "not_found", message: "No list." }) : json(200, state.picksList);
+    if (/^\/api\/v1\/prizes\/[^/]+\/solana\/step$/u.test(path)) return state.step === undefined ? json(409, { error: "prizes_not_open", message: "Prize pots are not open on this network yet." }) : json(200, state.step(body as StepBody));
     const match = /^\/api\/v1\/prizes\/([^/]+)(?:\/(vault|picks))?$/u.exec(path);
     const pot = state.pots.find((entry) => entry.id === match?.[1]);
     if (match && match[2] === undefined) return pot === undefined ? json(404, { error: "not_found", message: "Not found." }) : json(200, pot);
     if (match?.[2] === "vault" && pot !== undefined) {
       const next = (body as { transactionHash?: string }).transactionHash !== undefined ? "sent" : await (state.registrations?.shift() ?? "sent");
-      state.pots = state.pots.map((entry) => (entry.id === pot.id ? { ...entry, status: next, createCall: undefined, ...(next === "registered" ? { vault, owner: walletAddress, chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } } : {}) } : entry));
+      if (next === "lost") {
+        state.pots = state.pots.map((entry) => (entry.id === pot.id ? { ...entry, status: "draft" } : entry));
+        return json(422, { error: "transaction_unknown", message: "The network does not know this creation transaction. Enter the hash of the transaction that created the vault." });
+      }
+      state.pots = state.pots.map((entry) => (entry.id === pot.id ? { ...entry, status: next, createCall: undefined, ...(next === "registered" ? { vault, owner: walletAddress, chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false }, ...state.registered } : {}) } : entry));
       return next === "sent" ? json(202, { status: "sent" }) : json(200, state.pots.find((entry) => entry.id === pot.id));
     }
     if (match?.[2] === "picks") return json(201, { listId: "pl_1", status: "ready" });
@@ -134,6 +164,94 @@ function fakeWallet() {
   return { sent };
 }
 
+async function fakeSolanaWallet(name = "Sol wallet", addsInstructions = false) {
+  const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const address = base58Encode(publicKey) as Address;
+  const sent: Uint8Array[] = [];
+  const signatures: string[] = [];
+  let gate: Promise<void> | undefined;
+  const chains = ["solana:mainnet"] as const;
+  const account = Object.freeze({ address, publicKey, chains, features: ["solana:signMessage", "solana:signAndSendTransaction"] as const });
+  const wallet = {
+    version: "1.0.0" as const,
+    name,
+    icon: "data:image/svg+xml,<svg/>" as const,
+    chains,
+    accounts: [] as ReadonlyArray<typeof account>,
+    features: {
+      "standard:connect": { version: "1.0.0" as const, connect: () => {
+        wallet.accounts = [account];
+        return Promise.resolve({ accounts: wallet.accounts });
+      } },
+      "standard:events": { version: "1.0.0" as const, on: () => () => undefined },
+      "solana:signMessage": { version: "1.0.0" as const, signMessage: () => Promise.reject(new Error("not used")) },
+      "solana:signAndSendTransaction": {
+        version: "1.0.0" as const,
+        supportedTransactionVersions: ["legacy"] as const,
+        signAndSendTransaction: (...inputs: ReadonlyArray<{ readonly transaction: Uint8Array }>) =>
+          Promise.all(inputs.map(async ({ transaction }) => {
+            await gate;
+            sent.push(transaction);
+            const unsigned = transaction.slice(1 + 64 * (transaction[0] ?? 0));
+            const message = addsInstructions ? Uint8Array.from([...unsigned, 1]) : unsigned;
+            const signature = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, message));
+            signatures.push(base58Encode(signature));
+            return { signature };
+          })),
+      },
+    },
+  };
+  announced.push(getWallets().register(wallet as unknown as Wallet));
+  const hold = () => {
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    gate = held;
+    return () => {
+      if (gate === held) gate = undefined;
+      release();
+    };
+  };
+  return { address, sent, signatures, hold };
+}
+
+const solanaPotOf = (owner: string | undefined, fields: Partial<PrizePot> = {}): PrizePot => {
+  const prizeId = `0x${"55".repeat(32)}`;
+  return potOf({
+    network: "solana-mainnet",
+    token: solanaMint,
+    prizeId,
+    owner,
+    vault: owner === undefined ? undefined : prizeAddresses(program).prize(owner as Address, prizeId as Bytes32),
+    ...fields,
+  });
+};
+
+const planOf = (pot: PrizePot, owner: string, fields: Partial<PrizeSolanaStepFacts> = {}): PrizeSolanaStepFacts => ({
+  program,
+  prize: prizeAddresses(program).prize(owner as Address, pot.prizeId as Bytes32),
+  owner,
+  mint: pot.token,
+  tokenProgram: TOKEN_PROGRAM,
+  prizeId: pot.prizeId,
+  windowStart: String(pot.windowStart),
+  windowEnd: String(pot.windowEnd),
+  payoutDeadline: String(pot.payoutDeadline),
+  rule: pot.rule,
+  statedAmount: pot.statedAmount,
+  ...fields,
+});
+
+function preparedStep(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: string): PrizeSolanaStep {
+  const instructions = stepInstructions(step, plan, payer);
+  if (instructions === undefined) throw new Error(`no instructions for ${step}`);
+  const compiled = compileLegacy({ payer: payer as Address, blockhash, instructions });
+  if (compiled.kind !== "compiled") throw new Error("not compiled");
+  const wire = unsignedTransaction(compiled.message);
+  if (wire === undefined) throw new Error("no wire");
+  return { payer, blockhash, transaction: base64Encode(wire), step, plan };
+}
+
 async function render(route: Route, backend: ReturnType<typeof fakeBackend>, view: (runtime: PageRuntime) => React.ReactNode) {
   const runtime: PageRuntime = ManagedRuntime.make(Layer.provideMerge(pageServices(route), Layer.succeed(FetchHttpClient.Fetch, backend.fetch)));
   const root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -141,7 +259,7 @@ async function render(route: Route, backend: ReturnType<typeof fakeBackend>, vie
   await act(() => Promise.resolve(root.render(view(runtime))));
 }
 
-const openPot = (backend: ReturnType<typeof fakeBackend>, id = "pz_1") => render(prizeRoute(id), backend, (runtime) => <PrizeView runtime={runtime} route={prizeRoute(id)} followMs={20} />);
+const openPot = (backend: ReturnType<typeof fakeBackend>, id = "pz_1") => render(prizeRoute(id), backend, (runtime) => <PrizeView runtime={runtime} route={prizeRoute(id)} followMs={20} stepWaitMs={20} />);
 const text = (value: string) => page.getByText(value, { exact: true });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const linkHref = (name: string) => page.getByRole("link", { name, exact: true }).element().getAttribute("href");
@@ -156,6 +274,7 @@ afterEach(async () => {
   }
   document.body.replaceChildren();
   reviewed.splice(0);
+  solanaReviewed.splice(0);
   for (const stop of announced.splice(0)) stop();
 });
 afterAll(() => {
@@ -295,6 +414,19 @@ describe("Register the vault of a prize pot", () => {
     await expect.element(text("Not funded yet: 0 USDC of 100 USDC")).toBeVisible();
     expect(document.body.textContent).not.toContain("Waiting for the network");
     expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: `0x${"1".padStart(64, "c")}` }, {}, {}]);
+  });
+
+  it("an unlanded creation returns the pot to draft and says why", async () => {
+    reviewed.push(baseFactory);
+    fakeWallet();
+    const sent = potOf({ status: "sent", vault: undefined, owner: undefined, chain: undefined, createCall: { to: factory, data: "0x1234" } });
+    const backend = fakeBackend({ account: sponsor, pots: [sent], registrations: ["lost"] });
+    await openPot(backend);
+    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    await expect.element(button("Create the vault")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Waiting for the network");
+    await expect.element(text("The network does not know this creation transaction. Enter the hash of the transaction that created the vault.")).toBeVisible();
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{}]);
   });
 
   it("the sponsor enters a creation hash by hand, and a draft whose window has ended asks for a new pot", async () => {
@@ -572,6 +704,207 @@ describe("Anyone sees a split pot's standings and its proposed split", () => {
   it("a pot whose data is not complete says when the split is written", async () => {
     await openPot(fakeBackend({ pots: [potOf({ windowEnd: now - day })], standings: { view: "not_scored", standings: [], waiting: "waiting:not_covered", backstopAt: now + 89 * day } }));
     await expect.element(text("The split is written once the data for the window is complete.")).toBeVisible();
+  });
+});
+
+const close = async () => {
+  for (const entry of opened.splice(0)) {
+    await act(() => Promise.resolve(entry.root.unmount()));
+    await entry.runtime.dispose();
+  }
+};
+
+// spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/frontend/wallets.md, "A prize offers only wallets of its network's family"
+describe("Solana prize steps", () => {
+  it("Solana is offered only while reviewed", async () => {
+    expect(openPrizeNetworks()).not.toContain("solana-mainnet");
+    solanaReviewed.push(solanaReview);
+    expect(openPrizeNetworks()).toContain("solana-mainnet");
+    await render(blank, fakeBackend({ pots: [] }), () => <PrizesLead />);
+    expect(linkHref("Start a prize")).toBe("/prizes/new");
+    await close();
+    const created: string[] = [];
+    const backend = fakeBackend({ account: sponsor, pots: [] });
+    await render({ ...blank, kind: "PrizeNew" }, backend, (runtime) => <NewPrize runtime={runtime} open={openPrizeNetworks()} onCreated={(id) => created.push(id)} />);
+    await userEvent.click(page.getByRole("radio", { name: "Solana", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
+    await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");
+    await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
+    await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
+    await userEvent.click(button("Create the prize"));
+    await expect.poll(() => created).toEqual(["pz_new"]);
+    expect(backend.posted.at(-1)?.body).toMatchObject({ network: "solana-mainnet", token: solanaMint, statedAmount: "100000000" });
+  });
+
+  it("create prompts once and registers the signature", async () => {
+    solanaReviewed.push(solanaReview);
+    const wallet = await fakeSolanaWallet();
+    const draft = solanaPotOf(undefined, { status: "draft", chain: undefined });
+    const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["registered"], registered: { vault: prizeAddresses(program).prize(wallet.address, draft.prizeId as Bytes32), owner: wallet.address } });
+    backend.state.step = (body) => preparedStep("create", planOf(draft, body.wallet), body.wallet);
+    await openPot(backend);
+    await expect.element(text("Use the Solana wallet registered to your account in Settings.")).toBeVisible();
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.click(button("Create the vault"));
+    await expect.element(button("Fund this prize")).toBeVisible();
+    expect(wallet.sent).toHaveLength(1);
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/solana/step").map((entry) => entry.body)).toEqual([{ wallet: wallet.address, action: "create" }]);
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: wallet.signatures[0] }, {}]);
+  });
+
+  it("an unlanded creation returns the pot to draft", async () => {
+    solanaReviewed.push(solanaReview);
+    await fakeSolanaWallet();
+    const sent = solanaPotOf(undefined, { status: "sent", chain: undefined });
+    const backend = fakeBackend({ account: sponsor, pots: [sent], registrations: ["sent", "lost"] });
+    await openPot(backend);
+    await expect.element(text("Waiting for the network to finalize the vault.")).toBeVisible();
+    await expect.element(button("Create the vault")).toBeVisible();
+    expect(document.body.textContent).not.toContain("Waiting for the network");
+    await expect.element(text("The network does not know this creation transaction. Enter the hash of the transaction that created the vault.")).toBeVisible();
+  });
+
+  it("a wallet that adds its own instructions before signing still registers the creation and sends the deposit", async () => {
+    solanaReviewed.push(solanaReview);
+    const wallet = await fakeSolanaWallet("Sol wallet", true);
+    const draft = solanaPotOf(undefined, { status: "draft", chain: undefined });
+    const vaultOf = prizeAddresses(program).prize(wallet.address, draft.prizeId as Bytes32);
+    const backend = fakeBackend({ account: sponsor, pots: [draft], registrations: ["registered"], registered: { vault: vaultOf, owner: wallet.address } });
+    backend.state.step = (body) => preparedStep("create", planOf(draft, body.wallet), body.wallet);
+    await openPot(backend);
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.click(button("Create the vault"));
+    await expect.element(button("Fund this prize")).toBeVisible();
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/vault").map((entry) => entry.body)).toEqual([{ transactionHash: wallet.signatures[0] }, {}]);
+    const funded = solanaPotOf(wallet.address, { chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } });
+    backend.state.pots = [funded];
+    backend.state.step = (body) => preparedStep("deposit", planOf(funded, wallet.address, { amount: body.amount }), body.wallet);
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
+    await userEvent.click(button("Fund this prize"));
+    await expect.element(text("Deposit sent. The prize shows it once the network confirms it.")).toBeVisible();
+    expect(wallet.sent).toHaveLength(2);
+  });
+
+  it("only wallets of the prize's family", async () => {
+    solanaReviewed.push(solanaReview);
+    fakeWallet();
+    await fakeSolanaWallet();
+    await openPot(fakeBackend({ pots: [solanaPotOf(keyOf(21), { chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } })] }));
+    await expect.element(button("Connect Sol wallet")).toBeVisible();
+    expect(page.getByRole("button", { name: "Connect Payer wallet" }).elements()).toHaveLength(0);
+    await close();
+    await openPot(fakeBackend({ pots: [potOf()] }));
+    await expect.element(button("Connect Payer wallet")).toBeVisible();
+    expect(page.getByRole("button", { name: "Connect Sol wallet" }).elements()).toHaveLength(0);
+  });
+
+  it("a funder deposits, and a mismatch sends nothing", async () => {
+    solanaReviewed.push(solanaReview);
+    const wallet = await fakeSolanaWallet();
+    const owner = keyOf(21);
+    const pot = solanaPotOf(owner, { chain: { readAt: now, freeBalance: "0", totalDeposited: "0", funded: false, frozen: false } });
+    const backend = fakeBackend({ pots: [pot] });
+    backend.state.step = (body) => preparedStep("deposit", planOf(pot, owner, { amount: String(BigInt(body.amount ?? "0") + 1n) }), body.wallet);
+    await openPot(backend);
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "60");
+    await userEvent.click(button("Fund this prize"));
+    await expect.element(text("The prepared transaction does not match this prize. Nothing was sent.")).toBeVisible();
+    expect(wallet.sent).toHaveLength(0);
+    backend.state.step = (body) => preparedStep("deposit", planOf(pot, owner, { amount: body.amount }), body.wallet);
+    await userEvent.click(button("Fund this prize"));
+    await expect.element(text("Deposit sent. The prize shows it once the network confirms it.")).toBeVisible();
+    expect(wallet.sent).toHaveLength(1);
+    expect(backend.posted.filter((entry) => entry.path === "/api/v1/prizes/pz_1/solana/step").map((entry) => entry.body)).toEqual([
+      { wallet: wallet.address, action: "deposit", amount: "60000000" },
+      { wallet: wallet.address, action: "deposit", amount: "60000000" },
+    ]);
+  });
+
+  it("picks reach commit, a stuck route stops, a changed list is refused", async () => {
+    solanaReviewed.push(solanaReview);
+    const wallet = await fakeSolanaWallet();
+    const reason = "First working proof of lemma 4.";
+    const pot = solanaPotOf(wallet.address, { rule: "picks", windowEnd: now - day, chain: { readAt: now, freeBalance: "100000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 0 } });
+    const entry = { actorId: "77", gross: "50000000", sourceDigest: pickSourceDigestSolana(pot.vault as Address, 1, 77n) };
+    const list: PrizeSolanaAttestation = { kind: "picks", sequence: 1, entries: [{ ...entry, reason }], total: "50000000", count: 1, root: `0x${"ab".repeat(32)}`, attestation: "cd".repeat(64), signer: picksSigner };
+    const backend = fakeBackend({ account: sponsor, pots: [pot] });
+    const plan = (fields: Partial<PrizeSolanaStepFacts>) => planOf(pot, wallet.address, { batch: "1", ...fields });
+    backend.state.step = (body) => {
+      if (wallet.sent.length === 0) return preparedStep("picks-open", plan({}), body.wallet);
+      if (wallet.sent.length === 1) return preparedStep("picks-stage", plan({ offset: "0", entries: [entry] }), body.wallet);
+      backend.state.pots = [{ ...pot, chain: { readAt: now, freeBalance: "50000000", totalDeposited: "100000000", funded: true, frozen: false, picksBatches: 1 } }];
+      return preparedStep("picks-commit", plan({ attestation: { signature: list.attestation, root: list.root, signer: picksSigner, total: list.total, count: "1", networkDomain: `0x${networkDomain}` } }), body.wallet);
+    };
+    await openPot(backend);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
+    backend.state.picksList = { listId: "pl_1", batch: 1, status: "signed", picks: [{ login: "lin", actorId: "77", amount: "50000000", reason }] };
+    backend.state.attestation = list;
+    await userEvent.click(button("Submit picks"));
+    await expect.element(page.getByRole("list", { name: "Picks to commit" }).getByText("@lin", { exact: true })).toBeVisible();
+    await userEvent.click(button("Connect Sol wallet"));
+    const first = wallet.hold();
+    await userEvent.click(button("Commit picks in wallet"));
+    await expect.element(text("Step 1: approve in your wallet")).toBeVisible();
+    const second = wallet.hold();
+    first();
+    await expect.element(text("Step 2: approve in your wallet")).toBeVisible();
+    second();
+    await expect.element(text("Committed picks: 1 batch")).toBeVisible();
+    expect(wallet.sent).toHaveLength(3);
+    await close();
+
+    const stuck = fakeBackend({ account: sponsor, pots: [pot] });
+    stuck.state.step = (body) => preparedStep("picks-open", plan({}), body.wallet);
+    stuck.state.picksList = backend.state.picksList;
+    stuck.state.attestation = list;
+    const sentBefore = wallet.sent.length;
+    await openPot(stuck);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
+    await userEvent.click(button("Submit picks"));
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.click(button("Commit picks in wallet"));
+    await expect.element(text("The picks could not be prepared. Reload the page and try again.")).toBeVisible();
+    expect(wallet.sent.length - sentBefore).toBe(1);
+    await close();
+
+    const differing = fakeBackend({ account: sponsor, pots: [pot] });
+    differing.state.step = stuck.state.step;
+    differing.state.picksList = { listId: "pl_1", batch: 1, status: "signed", picks: [{ login: "lin", actorId: "77", amount: "40000000", reason }] };
+    differing.state.attestation = list;
+    await openPot(differing);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "40");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
+    await userEvent.click(button("Submit picks"));
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.click(button("Commit picks in wallet"));
+    await expect.element(text("The signed list does not match the picks you submitted. Nothing was sent.")).toBeVisible();
+    expect(wallet.sent.length - sentBefore).toBe(1);
+    expect(differing.posted.some((entry) => entry.path.endsWith("/solana/step"))).toBe(false);
+    await close();
+
+    const otherSource = fakeBackend({ account: sponsor, pots: [pot] });
+    otherSource.state.step = stuck.state.step;
+    otherSource.state.picksList = backend.state.picksList;
+    otherSource.state.attestation = { ...list, entries: [{ ...entry, sourceDigest: `0x${"22".repeat(32)}`, reason }] };
+    await openPot(otherSource);
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
+    await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), reason);
+    await userEvent.click(button("Submit picks"));
+    await userEvent.click(button("Connect Sol wallet"));
+    await userEvent.click(button("Commit picks in wallet"));
+    await expect.element(text("The signed list does not match the picks you submitted. Nothing was sent.")).toBeVisible();
+    expect(wallet.sent.length - sentBefore).toBe(1);
+    expect(otherSource.posted.some((entry) => entry.path.endsWith("/solana/step"))).toBe(false);
   });
 });
 

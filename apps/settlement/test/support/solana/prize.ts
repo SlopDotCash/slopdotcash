@@ -12,9 +12,10 @@ import { Response, fetch } from "miniflare";
 import type { Bytes32 } from "../../../src/chain/evm/abi.ts";
 import { accountDiscriminator } from "../../../src/chain/solana/accounts.ts";
 import { type I64, concat, i64le, u32le, utf8 } from "../../../src/chain/solana/bytes.ts";
-import { type Built, INSTRUCTIONS_SYSVAR, anchorData, meta } from "../../../src/chain/solana/instructions.ts";
+import { type Built, anchorData, meta } from "../../../src/chain/solana/instructions.ts";
 import { UPGRADEABLE_LOADER, keyBytes, programDataAddress, tokenAccountAddress } from "../../../src/chain/solana/pda.ts";
 import { type PrizeAddresses, prizeAddresses } from "../../../src/chain/solana/prize/addresses.ts";
+import { commitPicks as productionCommitPicks, createPrize as productionCreatePrize, depositPrize, objectSplit as productionObjectSplit, withdrawUnused as productionWithdrawUnused } from "../../../src/chain/solana/prize/instructions.ts";
 import { type PrizeEntry, bytes32Bytes, u32Bytes, u64Bytes } from "../../../src/chain/solana/prize/tree.ts";
 import type { Instruction } from "../../../src/chain/solana/transactions.ts";
 import { type Keypair, type ValidatorChain, classicMint, finalizedTime, keypair, programAccounts, submit, tokenAccount } from "./program.ts";
@@ -81,37 +82,19 @@ export function unfreeze(at: PrizeAddresses, args: { readonly registrar: Address
 }
 
 export function createPrize(at: PrizeAddresses, args: { readonly owner: Address; readonly mint: Address; readonly tokenProgram?: Address; readonly prizeId: Bytes32; readonly windowStart: bigint; readonly windowEnd: bigint; readonly payoutDeadline: bigint; readonly rule: PrizeRuleName; readonly statedAmount: bigint }): Instruction {
-  const prize = at.prize(args.owner, args.prizeId);
-  return instruction(at, "create_prize", [
-    meta(args.owner, true, true),
-    meta(at.config(), false),
-    meta(at.allowedMint(args.mint), false),
-    meta(args.mint, false),
-    meta(prize, true),
-    meta(at.vault(prize), true),
-    meta(args.tokenProgram ?? TOKEN_PROGRAM, false),
-    meta(SYSTEM_PROGRAM, false),
-  ], bytes32Bytes(args.prizeId), i64Bytes(args.windowStart), i64Bytes(args.windowEnd), i64Bytes(args.payoutDeadline), Uint8Array.of(args.rule === "split" ? 0 : 1), u64Bytes(args.statedAmount));
+  return unwrap(productionCreatePrize({ ...args, program: at.program, rule: args.rule === "split" ? "split" : "picks" }));
 }
 
 export function deposit(at: PrizeAddresses, args: { readonly depositor: Address; readonly prize: Address; readonly mint: Address; readonly source: Address; readonly tokenProgram?: Address; readonly amount: bigint }): Instruction {
-  return instruction(at, "deposit", [meta(args.depositor, false, true), meta(args.prize, true), meta(args.mint, false), meta(args.source, true), meta(at.vault(args.prize), true), meta(args.tokenProgram ?? TOKEN_PROGRAM, false)], u64Bytes(args.amount));
+  return unwrap(depositPrize({ ...args, program: at.program }));
 }
 
 export function withdrawUnused(at: PrizeAddresses, args: { readonly owner: Address; readonly prize: Address; readonly mint: Address; readonly destination: Address; readonly tokenProgram?: Address; readonly gross: bigint; readonly split?: boolean }): Instruction {
-  return instruction(at, "withdraw_unused", [
-    meta(args.owner, false, true),
-    meta(args.prize, true),
-    meta(args.mint, false),
-    meta(at.vault(args.prize), true),
-    meta(args.destination, true),
-    meta(args.tokenProgram ?? TOKEN_PROGRAM, false),
-    meta(args.split === false ? at.program : at.split(args.prize), false),
-  ], u64Bytes(args.gross));
+  return unwrap(productionWithdrawUnused({ ...args, program: at.program }));
 }
 
 export function objectSplit(at: PrizeAddresses, args: { readonly owner: Address; readonly prize: Address }): Instruction {
-  return instruction(at, "object_split", [meta(args.owner, false, true), meta(args.prize, true), meta(at.split(args.prize), true)]);
+  return unwrap(productionObjectSplit({ ...args, program: at.program }));
 }
 
 export function voidSplit(at: PrizeAddresses, args: { readonly registrar: Address; readonly prize: Address }): Instruction {
@@ -119,15 +102,7 @@ export function voidSplit(at: PrizeAddresses, args: { readonly registrar: Addres
 }
 
 export function commitPicks(at: PrizeAddresses, args: { readonly owner: Address; readonly prize: Address; readonly batch: number }): Instruction {
-  return instruction(at, "commit_picks", [
-    meta(args.owner, true, true),
-    meta(at.config(), false),
-    meta(args.prize, true),
-    meta(at.staging(args.prize, args.owner), true),
-    meta(at.batch(args.prize, args.batch), true),
-    meta(INSTRUCTIONS_SYSVAR, false),
-    meta(SYSTEM_PROGRAM, false),
-  ], u32Bytes(args.batch));
+  return unwrap(productionCommitPicks({ ...args, program: at.program }));
 }
 
 export function cancelBinding(at: PrizeAddresses, args: { readonly owner: Address; readonly prize: Address; readonly actorId: bigint; readonly expectedVersion: bigint; readonly award?: Address }): Instruction {
