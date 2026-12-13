@@ -1,0 +1,294 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"; spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path"; spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ActiveRestriction, EnforcementRows } from "@repo/ports/security"
+import {
+  type RepositoryClaim,
+  closureOf,
+  githubIdKey,
+  identityOf,
+  listedById,
+  listedByKeys,
+  registryReadOf,
+  repositoryClaim,
+  restrictionFor,
+} from "../src/projectRegistry/claims.vibe"
+
+function enforcementLayer(active: ReadonlyArray<ActiveRestriction>) {
+  return Layer.succeed(EnforcementRows, {
+    scope: () => Effect.succeed({ version: sql`'0'`, reads: [] }),
+    decode: () => Effect.die("unused"),
+    writes: () => Effect.succeed([]),
+    generation: () => Effect.succeed(sql`0`),
+    restrictions: () => Effect.succeed(active),
+    recordedAt: () => Effect.succeed(undefined),
+    reinstatement: () => Effect.succeed({ pins: [], evidence: [] }),
+  })
+}
+
+effect function withMemoryD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  return try Effect.ensuring(use(memory.database), Effect.sync(() => { memory.close() }))
+}
+
+function manifestJson(
+  projectId: string,
+  authorityRepositoryId: string | number,
+  repositories: ReadonlyArray<{
+    readonly id: string
+    readonly aliases?: ReadonlyArray<string>
+    readonly githubId?: string | number
+  }>,
+) {
+  return JSON.stringify({
+    id: projectId,
+    status: "paused",
+    listingTier: "community",
+    steward: { github: { actorId: "1", nodeId: "U_1", login: "member-1" } },
+    authority: { repositoryId: authorityRepositoryId, repositoryNodeId: "R_primary" },
+    terms: {
+      repositoryLicense: {
+        state: "verified",
+        spdx: "MIT",
+        url: null,
+        commitSha: null,
+        fileSha256: null,
+      },
+    },
+    repositories,
+    reward: {
+      kind: "monthly-pool",
+      chain: "base",
+      fundingState: "pledged",
+      committedMinor: "0",
+      monthlyCapMinor: "0",
+      paymentMode: "disabled",
+    },
+    funding: {},
+  })
+}
+
+effect function seedProjectRow(db: D1Database, projectId: string, manifest: string) {
+  const digest = "a".repeat(64)
+  const at = "2026-11-01T00:00:00.000Z"
+  try promise(() =>
+    db.batch([
+      db
+        .prepare(
+          "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seeded', ?)",
+        )
+        .bind(projectId, manifest, digest, at),
+      db
+        .prepare(
+          "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)",
+        )
+        .bind(projectId, manifest, digest, at, at),
+    ]),
+  )
+}
+
+it.effect(
+  `restrictionFor and closureOf match mixed-case and trimmed repository keys and github-id keys while rejecting blank or non-positive identifiers (spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them")`,
+  () => effect {
+    const mixedCaseRestriction: ActiveRestriction = {
+      projectId: "restricted-source",
+      repositoryGithubId: "101",
+      repositoryKeys: ["  Owner/Shared-Repo  ", "GITHUB:404"],
+    }
+    const emptyRestriction: ActiveRestriction = {
+      projectId: "malformed-empty",
+      repositoryGithubId: "",
+      repositoryKeys: ["", "   ", "github:", "github:0"],
+    }
+
+    const byLowerPath = restrictionFor(
+      { githubIds: ["202"], keys: ["owner/shared-repo"] },
+      [emptyRestriction, mixedCaseRestriction],
+    )
+    const byUpperInput = restrictionFor(
+      { githubIds: [], keys: ["  OWNER/SHARED-REPO "] },
+      [emptyRestriction, mixedCaseRestriction],
+    )
+    const byAppendedId = restrictionFor(
+      { githubIds: ["404"], keys: [] },
+      [emptyRestriction, mixedCaseRestriction],
+    )
+    const byPrimaryIdKey = restrictionFor(
+      { githubIds: [], keys: [githubIdKey("101")] },
+      [emptyRestriction, mixedCaseRestriction],
+    )
+    const emptyIdentity = restrictionFor(
+      { githubIds: ["", "0", "-7", "abc"], keys: ["", "  ", "github:", "github:0"] },
+      [emptyRestriction, mixedCaseRestriction],
+    )
+
+    try withMemoryD1((db) => effect {
+      try seedProjectRow(
+        db,
+        "sharing-project",
+        manifestJson("sharing-project", "555", [{ id: "owner/shared-repo", githubId: "555" }]),
+      )
+      provide Layer.mergeAll(d1(db), enforcementLayer([emptyRestriction, mixedCaseRestriction])) {
+        const closed = try closureOf("sharing-project")
+        try Effect.try(() => {
+          assert.strictEqual(byLowerPath?.projectId, "restricted-source")
+          assert.strictEqual(byUpperInput?.projectId, "restricted-source")
+          assert.strictEqual(byAppendedId?.projectId, "restricted-source")
+          assert.strictEqual(byPrimaryIdKey?.projectId, "restricted-source")
+          assert.strictEqual(emptyIdentity, undefined)
+          assert.deepStrictEqual(closed, { restricted: true, sourceProjectId: "restricted-source" })
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `identityOf filters blank and non-positive appended githubId values and normalizes trimmed lowercase path and alias keys (spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project")`,
+  () => effect {
+    const identity = identityOf({
+      authority: { repositoryId: "111" },
+      repositories: [
+        { id: "  Owner/Primary  ", aliases: ["", "   ", "  Legacy/Primary  "], githubId: "111" },
+        { id: "Owner/Appended-Valid", aliases: ["Owner/Appended-Alias"], githubId: "222" },
+        { id: "Owner/Appended-Empty", githubId: "" },
+        { id: "Owner/Appended-Zero", githubId: "0" },
+        { id: "Owner/Appended-Padded", githubId: " 333 " },
+        { id: "Owner/Appended-Unsafe", githubId: "9007199254740993" },
+      ],
+    })
+    try Effect.try(() => {
+      assert.deepStrictEqual(identity.githubIds, ["111", "222"])
+      assert.deepStrictEqual(identity.keys, [
+        "owner/primary",
+        "legacy/primary",
+        "owner/appended-valid",
+        "owner/appended-alias",
+        "owner/appended-empty",
+        "owner/appended-zero",
+        "owner/appended-padded",
+        "owner/appended-unsafe",
+        "github:222",
+      ])
+    })
+  },
+)
+
+it.effect(
+  `listedById matches numeric and string appended githubId fields in D1 and short-circuits invalid repository ids to empty results (spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"; spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      try seedProjectRow(
+        db,
+        "proj-numeric-appended",
+        manifestJson("proj-numeric-appended", 701, [
+          { id: "owner/primary-701", githubId: 701 },
+          { id: "owner/appended-702", githubId: 702 },
+        ]),
+      )
+      try seedProjectRow(
+        db,
+        "proj-blank-appended",
+        manifestJson("proj-blank-appended", "", [
+          { id: "owner/primary-blank", githubId: "" },
+          { id: "owner/appended-zero", githubId: "0" },
+        ]),
+      )
+
+      provide d1(db) {
+        const primaryFound = try listedById("701")
+        const appendedNumericFound = try listedById("702")
+        const blankFound = try listedById("")
+        const zeroFound = try listedById("0")
+        const paddedFound = try listedById(" 702 ")
+        const unsafeFound = try listedById("9007199254740993")
+
+        try Effect.try(() => {
+          assert.deepStrictEqual(primaryFound, ["proj-numeric-appended"])
+          assert.deepStrictEqual(appendedNumericFound, ["proj-numeric-appended"])
+          assert.deepStrictEqual(blankFound, [])
+          assert.deepStrictEqual(zeroFound, [])
+          assert.deepStrictEqual(paddedFound, [])
+          assert.deepStrictEqual(unsafeFound, [])
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `listedByKeys and repositoryClaim normalize mixed-case and padded keys, resolve github-id registry keys, and ignore empty identifiers (spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      try seedProjectRow(
+        db,
+        "proj-b",
+        manifestJson("proj-b", "801", [{ id: "owner/listed-b", githubId: "801" }]),
+      )
+      try seedProjectRow(
+        db,
+        "proj-a",
+        manifestJson("proj-a", "802", [{ id: "owner/listed-a", githubId: "802" }]),
+      )
+      try seedProjectRow(
+        db,
+        "proj-id-holder",
+        manifestJson("proj-id-holder", "803", [{ id: "owner/former-name", githubId: "803" }]),
+      )
+      try promise(() =>
+        db.batch([
+          db
+            .prepare("INSERT INTO project_repositories (repository_key, project_id) VALUES (?, ?)")
+            .bind("owner/listed-b", "proj-b"),
+          db
+            .prepare("INSERT INTO project_repositories (repository_key, project_id) VALUES (?, ?)")
+            .bind("owner/listed-a", "proj-a"),
+          db
+            .prepare("INSERT INTO project_repositories (repository_key, project_id) VALUES (?, ?)")
+            .bind("github:909", "proj-id-holder"),
+        ]),
+      )
+
+      const active: ReadonlyArray<ActiveRestriction> = [
+        { projectId: "proj-empty-restriction", repositoryGithubId: "", repositoryKeys: ["", "github:"] },
+        { projectId: "proj-mixed-restriction", repositoryGithubId: "999", repositoryKeys: ["Owner/Restricted-Path"] },
+      ]
+
+      provide Layer.mergeAll(d1(db), enforcementLayer(active)) {
+        const byKeys = try listedByKeys(["  Owner/Listed-B  ", "OWNER/LISTED-A", "", "   ", "github:"])
+        const byGithubKey: RepositoryClaim = try repositoryClaim({
+          projectId: "candidate",
+          repositoryId: "909",
+          keys: ["owner/brand-new-path"],
+        })
+        const byTrimmedLegacyAndRestriction: RepositoryClaim = try repositoryClaim({
+          projectId: "candidate",
+          repositoryId: "",
+          keys: ["  ElizaOS/ASI  ", "  owner/restricted-path  "],
+        })
+        const byEmptyEntry: RepositoryClaim = try repositoryClaim({
+          projectId: "candidate",
+          repositoryId: "",
+          keys: ["", "   "],
+        })
+        const readForIdHolder = registryReadOf("909", byGithubKey)
+        const readForEmpty = registryReadOf("", byEmptyEntry)
+
+        try Effect.try(() => {
+          assert.deepStrictEqual(byKeys, ["proj-a", "proj-b"])
+          assert.deepStrictEqual(byGithubKey, { listedBy: "proj-id-holder", restrictedBy: undefined })
+          assert.deepStrictEqual(byTrimmedLegacyAndRestriction, {
+            listedBy: "asi",
+            restrictedBy: "proj-mixed-restriction",
+          })
+          assert.deepStrictEqual(byEmptyEntry, { listedBy: undefined, restrictedBy: undefined })
+          assert.deepStrictEqual(readForIdHolder, { repository: 909, listedBy: 1, restricted: false })
+          assert.deepStrictEqual(readForEmpty, { repository: 0, listedBy: 0, restricted: false })
+        })
+      }
+    })
+  },
+)

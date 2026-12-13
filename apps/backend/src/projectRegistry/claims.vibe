@@ -28,15 +28,50 @@ export function githubIdKey(githubId: string): string {
   return `github:${githubId}`
 }
 
+function canonicalGithubId(value: string | number | null | undefined): string | undefined {
+  const id = idOf(value)
+  return id > 0 ? String(id) : undefined
+}
+
+function normalizedKey(key: string): string | undefined {
+  const lowered = key.trim().toLowerCase()
+  if (lowered === "") return undefined
+  if (!lowered.startsWith("github:")) return lowered
+  const id = canonicalGithubId(lowered.slice("github:".length))
+  return id === undefined ? undefined : githubIdKey(id)
+}
+
+function normalizedKeys(keys: ReadonlyArray<string>): string[] {
+  return [...new Set(keys.flatMap((key) => {
+    const normalized = normalizedKey(key)
+    return normalized === undefined ? [] : [normalized]
+  }))]
+}
+
+function byProjectId(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
 export function identityOf(manifest: RepositoryClaims): Identity {
   const githubIds = [...new Set(repositoryIdsOf(manifest).filter((id) => id > 0).map(String))]
-  const appended = manifest.repositories.slice(1).flatMap((repository) => repository.githubId === undefined ? [] : [repository.githubId])
-  return { githubIds, keys: [...new Set([...repositoryKeysOf(manifest), ...appended.map(githubIdKey)])] }
+  const appended = manifest.repositories.slice(1).flatMap((repository) => {
+    const id = canonicalGithubId(repository.githubId)
+    return id === undefined ? [] : [githubIdKey(id)]
+  })
+  return { githubIds, keys: normalizedKeys([...repositoryKeysOf(manifest), ...appended]) }
 }
 
 export function restrictionFor(identity: Identity, active: ReadonlyArray<ActiveRestriction>): ActiveRestriction | undefined {
-  const keys = new Set([...identity.keys, ...identity.githubIds.map(githubIdKey)])
-  return active.find((restriction) => identity.githubIds.includes(restriction.repositoryGithubId) || restriction.repositoryKeys.some((key) => keys.has(key)))
+  const githubIds = new Set(identity.githubIds.flatMap((id) => {
+    const canonical = canonicalGithubId(id)
+    return canonical === undefined ? [] : [canonical]
+  }))
+  const keys = new Set([...normalizedKeys(identity.keys), ...[...githubIds].map(githubIdKey)])
+  if (githubIds.size === 0 && keys.size === 0) return undefined
+  return active.find((restriction) => {
+    const restrictedId = canonicalGithubId(restriction.repositoryGithubId)
+    return (restrictedId !== undefined && (githubIds.has(restrictedId) || keys.has(githubIdKey(restrictedId)))) || normalizedKeys(restriction.repositoryKeys).some((key) => keys.has(key))
+  })
 }
 
 export effect function activeRestrictions() {
@@ -57,23 +92,29 @@ export effect function closureOf(projectId: string) {
 }
 
 export effect function listedById(repositoryId: string) {
-  const found = try rows(ListedRow, sql`SELECT id AS project_id FROM projects WHERE CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT) = ${repositoryId} OR EXISTS (SELECT 1 FROM json_each(projects.manifest, '$.repositories') listed WHERE json_extract(listed.value, '$.githubId') = ${repositoryId}) ORDER BY id`)
+  const canonical = canonicalGithubId(repositoryId)
+  if (canonical === undefined) {
+    const none: string[] = []
+    return none
+  }
+  const found = try rows(ListedRow, sql`SELECT id AS project_id FROM projects WHERE CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT) = ${canonical} OR EXISTS (SELECT 1 FROM json_each(projects.manifest, '$.repositories') listed WHERE CAST(json_extract(listed.value, '$.githubId') AS TEXT) = ${canonical}) ORDER BY id`)
   return found.map((row) => row.project_id)
 }
 
 export effect function listedByKeys(keys: ReadonlyArray<string>) {
-  const found = try allChunked(ListedRow, keys, (chunk) => sql`SELECT project_id FROM project_repositories WHERE repository_key IN ${list(chunk)}`)
-  return [...new Set(found.map((row) => row.project_id))]
+  const found = try allChunked(ListedRow, normalizedKeys(keys), (chunk) => sql`SELECT project_id FROM project_repositories WHERE repository_key IN ${list(chunk)} ORDER BY project_id`)
+  return [...new Set(found.map((row) => row.project_id))].sort(byProjectId)
 }
 
 export effect function repositoryClaim(claim: { readonly projectId: string; readonly repositoryId: string; readonly keys: ReadonlyArray<string> }) {
-  const keys = [...new Set(claim.keys.map((key) => key.toLowerCase()))]
+  const canonicalId = canonicalGithubId(claim.repositoryId)
+  const keys = normalizedKeys([...claim.keys, ...(canonicalId === undefined ? [] : [githubIdKey(canonicalId)])])
   const listed = [...try listedById(claim.repositoryId), ...try listedByKeys(keys)].filter((projectId) => projectId !== claim.projectId)
   const legacy = keys.flatMap((key) => {
     const holder = legacyHolder(key)
     return holder === undefined || holder === claim.projectId ? [] : [holder]
   })
-  const restriction = restrictionFor({ githubIds: [claim.repositoryId], keys }, try activeRestrictions())
+  const restriction = restrictionFor({ githubIds: canonicalId === undefined ? [] : [canonicalId], keys }, try activeRestrictions())
   return { listedBy: listed[0] ?? legacy[0], restrictedBy: restriction?.projectId } satisfies RepositoryClaim
 }
 
