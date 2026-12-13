@@ -727,6 +727,8 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       writes: cloudflare.traffic.routes.filter((route) => !route.startsWith("GET ") && !route.endsWith("/query")),
       statements: cloudflare.traffic.statements.map((statement) => statement.startsWith("SELECT ")),
     }, {
+      malformed: { ...refused, stage: "operational-inspection" },
+      malformedRoutes: [`GET ${scripts}/deployments`, `GET ${scripts}/versions/${pinned.pinned}`, `GET ${scripts}/deployments`],
       outcome: refused,
       report: refused,
       writes: [`POST ${scripts}/tails`, `DELETE ${scripts}/tails/tail-0001`],
