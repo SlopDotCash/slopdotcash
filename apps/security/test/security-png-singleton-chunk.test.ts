@@ -74,5 +74,12 @@ describe("PNG singleton chunks (spec/security/admission.md, \"Every reviewed bat
     for (const [type, size] of singletonChunks) {
       expect(wellFormedImage("evidence.png", png([chunk(type, new Uint8Array(size)), chunk(type, new Uint8Array(size))]))).toBe(null);
     }
+    const duplicateHeader = new Uint8Array(13);
+    const duplicateView = new DataView(duplicateHeader.buffer);
+    duplicateView.setUint32(0, 320);
+    duplicateView.setUint32(4, 180);
+    duplicateHeader[8] = 8;
+    duplicateHeader[9] = 2;
+    expect(wellFormedImage("evidence.png", png([chunk("IHDR", duplicateHeader)]))).toBe(null);
   });
 });

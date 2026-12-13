@@ -36,6 +36,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       seenSingletonChunks.add(type);
     }
     if (first && (type !== "IHDR" || length !== 13)) return false;
+    if (!first && type === "IHDR") return false;
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
