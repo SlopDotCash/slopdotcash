@@ -12,10 +12,10 @@ const timestamp = Schema.String.check(
 const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
 const hostLabel = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
 const sourceUrl = Schema.String.check(
-  Schema.isPattern(new RegExp(`^https://(?:\\[[0-9A-Fa-f:]+\\]|${hostLabel}(?:\\.${hostLabel})*\\.?)(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\\\u0000-\\u001f\\u007f]*)?$`, "u")),
+  Schema.isPattern(new RegExp(`^https://(?:\\[[0-9A-Fa-f:]+\\]|${hostLabel}(?:\\.${hostLabel})*\\.?)(?::[0-9]{1,5})?(?:[/?#][^\\s\\\\\\p{Cc}]*)?$`, "u")),
   Schema.isMaxLength(2048),
   Schema.makeFilter((value: string) => {
-    if (/[\s\\\u0000-\u001f\u007f]/u.test(value)) return false;
+    if (/[\s\\\p{Cc}]/u.test(value)) return false;
     const parsed = URL.parse(value);
     if (parsed === null || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "") return false;
     return parsed.hostname.replace(/\.$/u, "").split(".").every((label) => new RegExp(`^(?:${hostLabel}|\\[[0-9A-Fa-f:]+\\])$`, "u").test(label));
