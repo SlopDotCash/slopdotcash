@@ -248,6 +248,7 @@ describe("Publish and edit posts", () => {
   });
 });
 
+// spec/frontend/blog.md, "Story: Read the blog"
 describe("blog post dates (run276)", () => {
   it("a nonexistent calendar day reads as no date, not the next month", () => {
     expect(formatPostDate("2026-02-30")).toBe("");
