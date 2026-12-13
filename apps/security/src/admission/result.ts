@@ -533,7 +533,7 @@ function scanProblems(result: ScanResult): string[] {
   const specialist = result.specialistReview;
   if (specialist !== null) {
     reviewProblems(specialist, "specialist");
-    if (escalated && specialist.risk === "high") problems.push("The specialist review did not clear the escalated result");
+    if (specialist.risk === "ambiguous" || specialist.risk === "high") problems.push("The specialist review left the result ambiguous or high risk");
   } else if (escalated) problems.push("An ambiguous or high-risk result needs a specialist review");
   if (result.primaryReview.risk === "high") problems.push("The primary review reported a high or critical finding");
   for (const threat of scanThreats) if (result.checks[threat] === "not-run") problems.push(`The ${threat} check did not run`);
