@@ -171,14 +171,28 @@ interface FontTable {
   readonly length: number;
 }
 
-function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>): number | null {
+function tablesEnd(bytes: Uint8Array, directoryEnd: number, tables: ReadonlyArray<FontTable>, extra: ReadonlyArray<{ readonly offset: number; readonly length: number }> = []): number | null {
   const tags = new Set<string>();
   let end = directoryEnd;
+  const intervals: Array<readonly [number, number]> = [];
   for (const table of tables) {
     if (tags.has(table.tag) || table.offset < directoryEnd || table.offset % 4 !== 0 || table.offset + table.length > bytes.length) return null;
     tags.add(table.tag);
     end = Math.max(end, table.offset + table.length);
+    intervals.push([table.offset, table.offset + table.length]);
   }
+  for (const interval of extra) {
+    if (interval.offset < directoryEnd || interval.offset + interval.length > bytes.length) return null;
+    end = Math.max(end, interval.offset + interval.length);
+    intervals.push([interval.offset, interval.offset + interval.length]);
+  }
+  intervals.sort((left, right) => left[0] - right[0]);
+  let covered = directoryEnd;
+  for (const [start, stop] of intervals) {
+    if (start > covered && bytes.subarray(covered, start).some((byte) => byte !== 0)) return null;
+    covered = Math.max(covered, stop);
+  }
+  if (bytes.subarray(end).some((byte) => byte !== 0)) return null;
   return end;
 }
 
@@ -210,13 +224,10 @@ function wellFormedWoff(bytes: Uint8Array): boolean {
   const directoryEnd = 44 + 20 * count;
   if (count === 0 || directoryEnd > bytes.length) return false;
   const tables = directory(bytes, 44, count, 20, (index) => (uint32(bytes, index + 8) > uint32(bytes, index + 12) ? null : { tag: ascii(bytes, index, 4), offset: uint32(bytes, index + 4), length: uint32(bytes, index + 8) }));
-  let end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables);
-  for (const [offsetAt, lengthAt] of [[24, 28], [36, 40]] as const) {
-    const offset = uint32(bytes, offsetAt);
-    const length = uint32(bytes, lengthAt);
-    if (end === null || length === 0) continue;
-    end = offset < directoryEnd || offset + length > bytes.length ? null : Math.max(end, offset + length);
-  }
+  const extra = ([[24, 28], [36, 40]] as const)
+    .map(([offsetAt, lengthAt]) => ({ offset: uint32(bytes, offsetAt), length: uint32(bytes, lengthAt) }))
+    .filter((interval) => interval.length > 0);
+  const end = tables === null ? null : tablesEnd(bytes, directoryEnd, tables, extra);
   return end !== null && bytes.length <= align4(end);
 }
 
