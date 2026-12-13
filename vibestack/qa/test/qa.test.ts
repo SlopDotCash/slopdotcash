@@ -1397,10 +1397,13 @@ describe("qa gradle module discovery", () => {
     const root = makeProject({
       "settings.gradle.kts": [
         'pluginManagement { includeBuild("build-logic") }',
+        'includeFlat("flat")',
         '// include(":old")',
         '/* include(":block") */',
-        'include(":app", ":core:net")',
+        'include(":app", ":core:net", ":ios")',
         'project(":app").projectDir = file("apps/android")',
+        'project(":core").projectDir = file("libs/core")',
+        'project(":ios").projectDir = new File(rootDir, "apps/ios")',
         "",
       ].join("\n"),
       "build-logic/.keep": "",
@@ -1408,14 +1411,22 @@ describe("qa gradle module discovery", () => {
       "block/.keep": "",
       "app/.keep": "",
       "apps/android/.keep": "",
+      "apps/ios/.keep": "",
       "core/net/.keep": "",
+      "libs/core/net/.keep": "",
+      "flat/.keep": "",
+      "ios/.keep": "",
     });
     const dirs = discoverCodeDirs(root);
     expect(dirs).toContain("apps/android/");
-    expect(dirs).toContain("core/net/");
+    expect(dirs).toContain("apps/ios/");
+    expect(dirs).toContain("libs/core/net/");
     expect(dirs).not.toContain("build-logic/");
+    expect(dirs).not.toContain("flat/");
     expect(dirs).not.toContain("old/");
     expect(dirs).not.toContain("block/");
     expect(dirs).not.toContain("app/");
+    expect(dirs).not.toContain("core/net/");
+    expect(dirs).not.toContain("ios/");
   });
 });
