@@ -50,7 +50,7 @@ const Recovery = Schema.Struct({
 
 const Settlement = Schema.Struct({
   state: Schema.String,
-  network: Schema.String,
+  network: Schema.Literals(["base-sepolia", "base-mainnet", "solana-devnet", "solana-testnet", "solana-mainnet", "robinhood-testnet", "robinhood-mainnet", "ethereum-sepolia", "ethereum"]),
   generation: Schema.optional(Schema.Number),
   transactionId: Schema.optional(Schema.NullOr(Schema.String)),
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
