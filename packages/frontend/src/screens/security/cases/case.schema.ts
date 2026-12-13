@@ -29,7 +29,7 @@ const Analysis = Schema.Struct({
 const AppealTriage = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
   proposedOutcome: Schema.NullOr(Schema.String),
-  rationale: Schema.NullOr(Schema.String),
+  rationale: Schema.NullOr(Schema.String.check(Schema.makeFilter((text: string) => text.length >= 1 && text.length <= 4000 && text.trimStart() === text && text.trim().length >= 1, { expected: "bounded analysis text" }))),
   confidence: Schema.NullOr(Schema.Number),
   escalationReasons: Schema.Array(Schema.String),
 });
