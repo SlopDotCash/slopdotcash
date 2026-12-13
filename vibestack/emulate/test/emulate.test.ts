@@ -2175,3 +2175,14 @@ describe("emulate/hardening", () => {
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
   });
 });
+
+describe("emulate/cli value flags (run276)", () => {
+  it("a value flag followed by another flag is refused, not fed the flag as its value", async () => {
+    const root = makeTempDir("vs-emu-flag-");
+    const swallowed = await runCliAt(root, ["capture", "--service", "--json", "--url", "https://example.invalid/ok"]);
+    expect(swallowed.code).toBe(2);
+    expect(swallowed.stderr).toContain("--service requires a value");
+    const normal = await runCliAt(root, ["status", "--json"]);
+    expect(normal.code).toBe(0);
+  });
+});

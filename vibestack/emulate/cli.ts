@@ -144,7 +144,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
         pushValue(key, val);
       } else if (VALUE_FLAGS.has(stripped)) {
         const next = args[i + 1];
-        if (next === undefined) throw new CliUsageError(`--${stripped} requires a value`);
+        if (next === undefined || next.startsWith("--")) throw new CliUsageError(`--${stripped} requires a value`);
         pushValue(stripped, next);
         i += 1;
       } else if (BOOLEAN_FLAGS.has(stripped)) {
