@@ -275,7 +275,7 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(bareDisable.map(({ ruleId, message }: { ruleId: string; message: string }) => [ruleId, message])).toEqual([[literal, expect.stringContaining("-- <reason>")]])
   const bareDisableReason = await lint("bare-disable-reason.tsx", eslint, '/* eslint-disable-next-line -- brand SVG color */\nexport const E = () => <svg fill="#4f46e5" />\n')
   expect(bareDisableReason).toEqual([])
-  const otherDisable = await lint("other-disable.tsx", eslint, '/* eslint-disable-next-line no-console */\nexport const F = () => <svg fill="#4f46e5" />\n')
+  const otherDisable = await lint("other-disable.tsx", eslint, '/* eslint-disable-next-line better-tailwindcss/no-restricted-classes */\nexport const F = () => <svg className="rounded-2xl" fill="#4f46e5" />\n')
   expect(otherDisable.map(({ ruleId }: { ruleId: string }) => ruleId)).toEqual([literal])
 
   const radiusMsg = await lint("radius.tsx", eslint, 'export const R = () => <p className="rounded-2xl">r</p>\n')
