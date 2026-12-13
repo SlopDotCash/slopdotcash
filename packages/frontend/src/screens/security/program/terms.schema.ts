@@ -11,7 +11,7 @@ export const ProgramFunding = Schema.Union([
 export const ProgramAmount = Schema.Struct({
   currency: Schema.String,
   decimals: Schema.Number,
-  grossMinor: Schema.String,
+  grossMinor: Schema.String.check(Schema.isPattern(/^[1-9][0-9]*$/u)),
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
 });
