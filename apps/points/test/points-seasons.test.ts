@@ -127,7 +127,7 @@ describe(`journal revision identity (spec/points/seasons.md, "A member's season 
     const text = JSON.stringify(ids.map((id, sequence) => ({ sequence, revision: revision(id) })));
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
     const sha256 = [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-    const index = { generatedAt: "2027-01-02T00:00:00.000Z", revisionCount: ids.length, shards: [{ path: "/data/points/0.json", sha256, count: ids.length }] };
+    const index = { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2027-01-02T00:00:00.000Z", revisionCount: ids.length, shards: [{ path: "/data/points/0.json", sha256, count: ids.length }] } as const;
     return journalRevisions(index, [text]);
   };
 
