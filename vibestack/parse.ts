@@ -225,7 +225,7 @@ const SCAN_QUOTED = 4;
 
 /**
  * Which characters of Quint are code, as opposed to part of a string or a comment, which are comments, which are in a
- * string, its quotes included, and what is still open at the end. A string ends at its next quote: Quint's have no escapes.
+ * string, its quotes included, and what is still open at the end. A string ends at its next unescaped quote.
  */
 function scan(text: string): { mask: Uint8Array; strings: Set<number>; mode: "" | '"' | "//" | "/*" } {
   const mask = new Uint8Array(text.length);
@@ -237,7 +237,7 @@ function scan(text: string): { mask: Uint8Array; strings: Set<number>; mode: "" 
     else if (mode === "" && (ch === "/" && text[i + 1] === "/")) { mask[i] = mask[i + 1] = SCAN_COMMENT; i++; mode = "//"; }
     else if (mode === "" && (ch === "/" && text[i + 1] === "*")) { mask[i] = mask[i + 1] = SCAN_COMMENT; i++; mode = "/*"; }
     else if (mode === "") mask[i] = SCAN_CODE;
-    else if (mode === '"') { mask[i] = SCAN_QUOTED; if (ch === '"') mode = ""; }
+    else if (mode === '"') { mask[i] = SCAN_QUOTED; if (ch === "\\" && i + 1 < text.length) mask[++i] = SCAN_QUOTED; else if (ch === '"') mode = ""; }
     else if (mode === "//" && ch === "\n") mode = "";
     else if (mode === "//") mask[i] = SCAN_COMMENT;
     else if (mode === "/*" && (ch === "*" && text[i + 1] === "/")) { mask[i] = mask[i + 1] = SCAN_COMMENT; i++; mode = ""; }
@@ -295,7 +295,8 @@ export function codeOf(text: string): string {
       }
     } else if (mode === '"') {
       emit(i, true);
-      if (c === 34) mode = "";
+      if (c === 92 && i + 1 < text.length) emit(++i, true);
+      else if (c === 34) mode = "";
     } else if (mode === "//") {
       if (c === 10) {
         mode = "";
