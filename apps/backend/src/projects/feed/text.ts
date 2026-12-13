@@ -38,7 +38,8 @@ export function cleanText(input: unknown, lines: Lines): string {
     kept += segment;
     used += width;
   }
-  return `${kept.trimEnd()}${cut}`;
+  const head = kept.trimEnd();
+  return head === "" ? "" : `${head}${cut}`;
 }
 
 /** @throws {never} */
