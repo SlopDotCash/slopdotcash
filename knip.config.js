@@ -137,7 +137,7 @@ function sameFileUsedNames(code) {
     if (!/^[A-Za-z_$]/u.test(token)) continue
     const prev = i > 0 ? tokens[i - 1] : ""
     const next = i + 1 < tokens.length ? tokens[i + 1] : ""
-    if (prev === ".") continue
+    if (prev === "." && !(tokens[i - 2] === "." && tokens[i - 3] === ".")) continue
     if ((prev === "{" || prev === ",") && next === ":") continue
     counts.set(token, (counts.get(token) ?? 0) + 1)
   }
