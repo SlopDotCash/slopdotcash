@@ -392,11 +392,12 @@ export effect function claimFailureNotice(callId: number) {
 
 export effect function recordFailureReceipt(callId: number, accepted: boolean) {
   const millis = Math.max(try Clock.currentTimeMillis, 0)
-  const now = Math.floor(millis / 1000)
   return try update(ledger(failureScope(callId, try windowAtMillis(millis)), millis), (current) => effect {
-    const next = try apply(current.spend, { type: "deliverFailure", call: ordinalOf(current, callId), accepted, now })
     const claimedAt = current.claimedMillis.get(callId) ?? 0
-    const at = try isoAt(Math.floor(claimedAt / 1000) === now ? Math.max(millis, claimedAt) : millis)
+    const recordedMillis = Math.max(millis, claimedAt)
+    const now = Math.floor(recordedMillis / 1000)
+    const next = try apply(current.spend, { type: "deliverFailure", call: ordinalOf(current, callId), accepted, now })
+    const at = try isoAt(recordedMillis)
     return {
       value: next,
       writes: [sql`INSERT INTO slopbot_provider_failure_receipts (call_id, outcome, recorded_at) VALUES (${callId}, ${accepted ? "accepted" : "ambiguous"}, ${at})`],

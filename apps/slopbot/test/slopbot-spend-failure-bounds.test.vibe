@@ -9,7 +9,7 @@ import { recordCalls } from "../src/route/calls.vibe"
 import { type CallRecord, stepOf } from "../src/route/route.vibe"
 import { dispatchFailureAlert, dispatchSpendAlert } from "../src/spend/jobs.vibe"
 import { type Notice, SpendNotify } from "../src/spend/notify.vibe"
-import { claimFailureNotice } from "../src/spend/store.vibe"
+import { claimFailureNotice, recordFailureReceipt } from "../src/spend/store.vibe"
 
 schema CostIdRow {
   readonly id: number
@@ -224,5 +224,37 @@ layer(Started)("slopbot spend and failure notice timestamp bounds and sub-second
     try same(skewState?.suppression_reason, "served-by-fallback")
     try same(skewState?.suppression_recorded_at, "2026-12-02T14:02:11.500Z")
     try store.run(sql`SELECT 1`)
+  })
+
+  it.effect("clamps failure receipt recorded_at to claimed_at across multi-second isolate clock skew so the six-hour repeat window is not shortened", () => effect {
+    const world = try SpendClockWorld
+
+    try world.setTime("2026-12-02T16:00:10.100Z")
+    try recordCalls("spend-skew-receipt-1", 1, "triage", [failedSurplusCall(1)])
+    const [firstFailed] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-skew-receipt-1' AND outcome = 'failed'`)
+    const firstCallId = firstFailed?.id ?? 0
+
+    try world.setTime("2026-12-02T16:02:11.500Z")
+    const claimed = try claimFailureNotice(firstCallId)
+    try same(claimed.suppressed, "NoSuppression")
+
+    try world.setTime("2026-12-02T16:02:08.100Z")
+    const afterReceipt = try recordFailureReceipt(firstCallId, true)
+    const recordedNotice = afterReceipt.failures.find((entry) => entry.receipt === "Accepted")
+    try same(recordedNotice?.recordedAt, Math.floor(Date.parse("2026-12-02T16:02:11.500Z") / 1000))
+
+    const receiptState = try failureStateOf(firstCallId)
+    try same(receiptState?.claimed_at, "2026-12-02T16:02:11.500Z")
+    try same(receiptState?.receipt_outcome, "accepted")
+    try same(receiptState?.receipt_recorded_at, "2026-12-02T16:02:11.500Z")
+
+    try world.setTime("2026-12-02T22:00:00.000Z")
+    try recordCalls("spend-skew-receipt-2", 1, "triage", [failedSurplusCall(1)])
+    const [secondFailed] = try rows(CostIdRow, sql`SELECT id, created_at FROM slopbot_costs WHERE review_key = 'spend-skew-receipt-2' AND outcome = 'failed'`)
+    const secondCallId = secondFailed?.id ?? 0
+
+    try world.setTime("2026-12-02T22:02:10.000Z")
+    const repeatCheck = try claimFailureNotice(secondCallId)
+    try same(repeatCheck.suppressed, "RepeatWithin6h")
   })
 })

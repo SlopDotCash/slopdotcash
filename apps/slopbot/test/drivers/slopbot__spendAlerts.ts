@@ -102,9 +102,14 @@ async function dispatched(event: Event) {
     case "claimFailure":
       clock.set(originOf(recorded[event.call - 2]?.month ?? 1) + event.now * 1000);
       return outcome(claimFailureNotice(await callIdOf(event.call)), runtime);
-    case "deliverFailure":
-      clock.set(originOf(recorded[event.call - 2]?.month ?? 1) + event.now * 1000);
-      return outcome(recordFailureReceipt(await callIdOf(event.call), event.accepted), runtime);
+    case "deliverFailure": {
+      const callId = await callIdOf(event.call);
+      const at = originOf(recorded[event.call - 2]?.month ?? 1) + event.now * 1000;
+      const iso = new Date(at).toISOString();
+      await db.prepare("UPDATE slopbot_provider_failure_notices SET claimed_at = ? WHERE call_id = ? AND claimed_at > ?").bind(iso, callId, iso).run();
+      clock.set(at);
+      return outcome(recordFailureReceipt(callId, event.accepted), runtime);
+    }
   }
 }
 
