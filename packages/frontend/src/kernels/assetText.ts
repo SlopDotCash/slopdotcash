@@ -103,10 +103,10 @@ export function formatRewardMinor(minor: bigint, asset?: RewardAmountAsset): str
 
 /** @throws {never} */
 export function formatRewardCapDisplay(display: string, asset?: AssetTicker): string {
+  const trimmed = display.trim();
   const ticker = asset && asset.kind !== "stablecoin" ? assetSymbol(asset) : undefined;
-  if (ticker === undefined) return display;
-  const trimmed = display.trimEnd();
-  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : display;
+  if (ticker === undefined) return trimmed;
+  return /\S\s+\S+$/u.test(trimmed) ? trimmed.replace(/\S+$/u, () => ticker) : trimmed;
 }
 
 /** @throws {never} */

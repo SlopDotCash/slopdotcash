@@ -52,6 +52,9 @@ export const capDisplaysSwapOnlyTheirUnit = vectors<readonly [string, AssetTicke
   [["$250", { kind: "token", symbol: "CREDIT" }], "$250"],
   [["250", { kind: "token", symbol: "CREDIT" }], "250"],
   [["1,000.5 CREDIT ", { kind: "token", symbol: "CREDIT" }], "1,000.5 $CREDIT"],
+  [[" 1,000.5 CREDIT", { kind: "token", symbol: "CREDIT" }], "1,000.5 $CREDIT"],
+  [["  $1,000  ", usdc], "$1,000"],
+  [[" 250 ", { kind: "token", symbol: "CREDIT" }], "250"],
   [["", { kind: "token", symbol: "CREDIT" }], ""],
 ], ([display, asset]) => formatRewardCapDisplay(display, asset));
 
