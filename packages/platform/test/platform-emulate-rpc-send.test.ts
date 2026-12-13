@@ -42,16 +42,14 @@ describe("RPC emulator eth_sendRawTransaction", () => {
 describe("cloudflareApi malformed upload fields", () => {
   it('answers a 400 envelope for upload metadata or a Pages manifest that is not JSON, instead of throwing (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', async () => {
     const api = cloudflareApi();
-    const headers = { authorization: "Bearer <redacted>" };
-    const metadata = new FormData();
-    metadata.set("metadata", "{bad");
-    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/site", { method: "PUT", headers, body: metadata }));
+    const form = (fields: ReadonlyArray<readonly [string, string]>) => ({
+      headers: { authorization: "Bearer <redacted>", "content-type": "multipart/form-data; boundary=slop-test-boundary" },
+      body: [...fields.map(([name, value]) => `--slop-test-boundary\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`), "--slop-test-boundary--\r\n"].join(""),
+    });
+    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/site", { method: "PUT", ...form([["metadata", "{bad"]]) }));
     expect(uploaded.status).toBe(400);
     expect(((await uploaded.json()) as { readonly success: boolean }).success).toBe(false);
-    const manifest = new FormData();
-    manifest.set("branch", "main");
-    manifest.set("manifest", "{bad");
-    const deployed = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/pages/projects/site/deployments", { method: "POST", headers, body: manifest }));
+    const deployed = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/pages/projects/site/deployments", { method: "POST", ...form([["branch", "main"], ["manifest", "{bad"]]) }));
     expect(deployed.status).toBe(400);
     expect(((await deployed.json()) as { readonly success: boolean }).success).toBe(false);
   });
