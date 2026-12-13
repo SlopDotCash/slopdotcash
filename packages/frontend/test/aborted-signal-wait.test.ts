@@ -23,3 +23,20 @@ describe("waiting on an already-aborted signal", () => {
     expect(addEventListener).not.toHaveBeenCalled();
   }, 1000);
 });
+
+describe("waiting on a signal that aborts while waiting (spec/frontend/emailAction.md, \"An email verify or unsubscribe token survives sign-in and is applied once to the signed-in account\") (run274)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("nextAddressChange resolves when the signal aborts after registering", async () => {
+    const removeEventListener = vi.fn();
+    vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener });
+    const controller = new AbortController();
+    const waiting = nextAddressChange(controller.signal);
+    controller.abort();
+    await waiting;
+    expect(removeEventListener).toHaveBeenCalledWith("hashchange", expect.any(Function));
+    expect(removeEventListener).toHaveBeenCalledWith("popstate", expect.any(Function));
+  }, 1000);
+});
