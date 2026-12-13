@@ -120,7 +120,9 @@ class Parser {
         this.#take("on");
         const on = this.#name();
         this.#directives();
-        fragments.set(name, { on, selections: this.#selections() });
+        const selections = this.#selections();
+        if (fragments.has(name)) throw new Syntax(`There can be only one fragment named "${name}".`);
+        fragments.set(name, { on, selections });
       } else operations.push(this.#operation());
     }
     return { operations, fragments };
