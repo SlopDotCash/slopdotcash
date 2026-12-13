@@ -144,6 +144,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts secret params after a semicolon separator in query, fragment, and inline text", () => {
+    const value = "opaqueSemicolonSecret123";
+    expect(redactUrl(`https://example.test/cb?page=2;token=${value}`)).not.toContain(value);
+    expect(redactUrl(`https://example.test/cb#page=2;access_token=${value}`)).not.toContain(value);
+    expect(redactStringSecrets(`callback?page=2;token=${value}&x=1`)).toBe("callback?page=2;token=[REDACTED]&x=1");
+    const payload = { callback_url: `https://example.test/cb?page=2;token=${value}`, note: `see cb?page=2; token=${value}` };
+    const scrubbed = redactPayload(payload);
+    expect(JSON.stringify(scrubbed)).not.toContain(value);
+    expect(findSecrets(payload).length).toBeGreaterThan(0);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactUrl("https://example.test/cb?page=2&theme=dark")).toContain("theme=dark");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
