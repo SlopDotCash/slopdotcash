@@ -312,6 +312,13 @@ describe("vibestack.json v2 schema and ownerConfigFor", () => {
     });
     expect(() => loadConfig(badCwd)).toThrow(/must stay within the project root/);
 
+    const duplicateKeys = makeProject({
+      "vibestack.json": JSON.stringify({
+        drivers: { x: { command: "echo hi", keys: ["a", " a"] } },
+      }),
+    });
+    expect(() => loadConfig(duplicateKeys)).toThrow(/drivers\.x\.keys must not repeat a key/);
+
     for (const explore of [
       { page: "..\\..\\secret.html" },
       { readyPath: "//evil.example/health" },

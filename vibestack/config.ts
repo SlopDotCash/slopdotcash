@@ -390,6 +390,9 @@ function parseDrivers(raw: unknown, field: string, source: string): Record<strin
         throw new Error(`${source}: ${entryField}.keys must be a non-empty array of strings`);
       }
       cfg.keys = entry.keys.map((k) => k.trim());
+      if (new Set(cfg.keys).size !== cfg.keys.length) {
+        throw new Error(`${source}: ${entryField}.keys must not repeat a key`);
+      }
     }
     if (entry.probeRaw !== undefined) {
       if (typeof entry.probeRaw !== "boolean") throw new Error(`${source}: ${entryField}.probeRaw must be true or false`);
