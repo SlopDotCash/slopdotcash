@@ -175,7 +175,18 @@ function coveredFrom(registry: Registry, reported: Period): number {
 
 /** @throws {RangeError} */
 function depositTime(project: string, depositedAt: string): number {
-  const time = Math.floor(Date.parse(depositedAt) / 1000);
+  // Date.parse alone rolls an impossible calendar date into the next
+  // month (2027-02-30 becomes 2027-03-02) and accepts non-ISO text, so
+  // a corrupt depositedAt would silently move outside money between
+  // months instead of being refused like the other inconsistent reads.
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.exec(depositedAt);
+  const valid = parts !== null && (() => {
+    const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(Number);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    return days !== undefined && day >= 1 && day <= days && hour <= 23 && minute <= 59 && second <= 59;
+  })();
+  const time = valid ? Math.floor(Date.parse(depositedAt) / 1000) : Number.NaN;
   if (!Number.isSafeInteger(time)) throw new RangeError(`a deposit of ${project} has no valid time`);
   return time;
 }
