@@ -35,3 +35,18 @@ describe("shown", () => {
     expect(shown({ a: 1 })).toBe(shown({ a: 1 }));
   });
 });
+
+describe("shown circular values (run278)", () => {
+  it('a value that refers to itself is shown, not a stack overflow (spec/frontend/presentation.md, "Story: Read exact amounts in their own asset")', () => {
+    const cyclic: Record<string, unknown> = { a: 1 };
+    cyclic.self = cyclic;
+    expect(shown(cyclic)).toBe('{"$object":{"a":1,"self":{"$circular":true}}}');
+    expect(shown(cyclic)).not.toBe(shown({ a: 1, self: { a: 1 } }));
+    expect(shown(cyclic)).not.toBe(shown({ $circular: true }));
+    const shared = { x: 1 };
+    expect(shown({ a: shared, b: shared })).toBe(shown({ a: { x: 1 }, b: { x: 1 } }));
+    const list: unknown[] = [1];
+    list.push(list);
+    expect(shown(list)).not.toBe(shown([1, [1]]));
+  });
+});
