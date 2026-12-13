@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { createXOAuthEmulator } from "../src/testing/emulate/xOAuth.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +57,23 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("X OAuth emulator malformed input", () => {
+  it('answers 401 and 400 for malformed basic credentials and a redirect URI that is not a URL (spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it")', async () => {
+    const emulator = await createXOAuthEmulator();
+    try {
+      const token = await fetch(`${emulator.origin}/2/oauth2/token`, {
+        method: "POST",
+        headers: { authorization: `Basic ${Buffer.from("%E0%A4%A:secret").toString("base64")}`, "content-type": "application/x-www-form-urlencoded" },
+        body: "grant_type=authorization_code&code=x&redirect_uri=https://example.test/cb&code_verifier=y",
+      });
+      expect(token.status).toBe(401);
+      const authorize = await fetch(`${emulator.origin}/i/oauth2/authorize?response_type=code&client_id=x&redirect_uri=${encodeURIComponent("not a url")}&state=s&code_challenge=c&code_challenge_method=S256`, { redirect: "manual" });
+      expect(authorize.status).toBe(400);
+    } finally {
+      await emulator.stop();
+    }
   });
 });

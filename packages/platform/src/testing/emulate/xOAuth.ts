@@ -76,10 +76,14 @@ function parseBasicCredentials(authorization: string | undefined): { readonly cl
   const decoded = Buffer.from(match[1], "base64").toString("utf8");
   const separator = decoded.indexOf(":");
   if (separator <= 0) return undefined;
-  return {
-    clientId: decodeURIComponent(decoded.slice(0, separator)),
-    clientSecret: decodeURIComponent(decoded.slice(separator + 1)),
-  };
+  try {
+    return {
+      clientId: decodeURIComponent(decoded.slice(0, separator)),
+      clientSecret: decodeURIComponent(decoded.slice(separator + 1)),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 function clientAuthorized(state: XOAuthState, authorization: string | undefined): { readonly clientId: string } | undefined {
@@ -113,7 +117,17 @@ function handleAuthorize(state: XOAuthState, req: ParsedRequest, res: ServerResp
     userId,
     used: false,
   };
-  const location = new URL(redirectUri);
+  let location: URL;
+  try {
+    location = new URL(redirectUri);
+  } catch {
+    sendJson(res, 400, { error: "invalid_request", error_description: "redirect_uri is not a URL" });
+    return;
+  }
+  if (location.protocol !== "http:" && location.protocol !== "https:") {
+    sendJson(res, 400, { error: "invalid_request", error_description: "redirect_uri is not a URL" });
+    return;
+  }
   location.searchParams.set("code", code);
   if (stateParam) location.searchParams.set("state", stateParam);
   sendRedirect(res, location.toString(), undefined, 302);
