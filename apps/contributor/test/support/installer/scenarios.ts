@@ -384,8 +384,33 @@ export async function aKilledHolderReleasesTheLock(): Promise<void> {
   installed(run(command(f.artifact, f.authority), f.installRoot), f.installRoot, revisionA);
 }
 
+const versionsDelayInjection = `
+import os, time
+original_mkdir = os.mkdir
+def mkdir(path, mode=0o777, *args, **kwargs):
+    if os.path.basename(os.fsdecode(path)).endswith("-versions"):
+        time.sleep(0.75)
+    return original_mkdir(path, mode, *args, **kwargs)
+os.mkdir = mkdir
+`;
+
 /** @throws {Error} */
 export async function competingInstallersLeaveOneVerifiedVersion(): Promise<void> {
+  const first = singleRevision("competing-first");
+  const firstScript = command(first.artifact, first.authority);
+  const firstEnvironment = { PYTHONPATH: injection(first.root, "first-install-injection", versionsDelayInjection) };
+  const firstRacers = await Promise.all([
+    runAsync(firstScript, first.installRoot, firstEnvironment),
+    runAsync(firstScript, first.installRoot, firstEnvironment),
+    runAsync(firstScript, first.installRoot, firstEnvironment),
+  ]);
+  expect(firstRacers.filter((racer) => racer.status === 0)).toHaveLength(1);
+  for (const racer of firstRacers) if (racer.status !== 0) expect(racer.stderr).toContain("another skill install, update, or rollback holds the concurrency lock");
+  expect(currentLink(first.installRoot)).toBe(versionLink(revisionA));
+  expect(stagedLeftovers(first.installRoot)).toEqual([]);
+  const firstSettled = run(firstScript, first.installRoot);
+  succeeded(firstSettled);
+  expect(firstSettled.stdout).toContain("is already verified");
   const f = updatedFixture("competing");
   const script = command(f.artifactB, f.updateAuthority);
   const racers = await Promise.all([runAsync(script, f.installRoot), runAsync(script, f.installRoot), runAsync(script, f.installRoot)]);

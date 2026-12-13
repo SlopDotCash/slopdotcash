@@ -498,10 +498,10 @@ export function holdLock(lock: string): Promise<Holder> {
 }
 
 /** @throws {Error} */
-export function runAsync(script: string, installationRoot: string): Promise<Ran> {
+export function runAsync(script: string, installationRoot: string, environment: Readonly<Record<string, string>> = {}): Promise<Ran> {
   const windows = process.platform === "win32";
   const child = spawn(process.env.SLOP_TEST_BASH ?? "bash", windows ? [] : ["-c", script], {
-    env: { ...process.env, CODEX_HOME: join(installationRoot, "codex"), HOME: join(installationRoot, "home") },
+    env: { ...process.env, CODEX_HOME: join(installationRoot, "codex"), HOME: join(installationRoot, "home"), ...environment },
     stdio: [windows ? "pipe" : "ignore", "pipe", "pipe"],
   });
   if (windows) child.stdin?.end(script);
