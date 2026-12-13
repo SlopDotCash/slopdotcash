@@ -36,7 +36,16 @@ export function pitchText(count: number, repo: string, link: string): string {
 
 const RepoPath = Schema.String.check(Schema.isPattern(repoPath))
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
-const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
+
+export function validInstantText(value: string) {
+  if (!instantShape.test(value)) return false
+  const normalized = value.includes(".") ? value : value.replace(/Z$/u, ".000Z")
+  const millis = Date.parse(normalized)
+  return Number.isFinite(millis) && new Date(millis).toISOString() === normalized
+}
+
+const Instant = Schema.String.check(Schema.makeFilter(validInstantText))
 
 const ProjectId = Schema.String.check(Schema.isPattern(projectId))
 const AnyField = Schema.Unknown
