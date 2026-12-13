@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,15 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shellDeletes git rm forms (run273)", () => {
+  it("does not count git rm --cached or a dry run as deleting the working-tree file", () => {
+    expect(shellDeletes("git rm --cached test/example.test.ts", "/repo")).toEqual([]);
+    expect(shellDeletes("git rm --dry-run test/example.test.ts", "/repo")).toEqual([]);
+    expect(shellDeletes("git rm -rn test/example.test.ts", "/repo")).toEqual([]);
+    expect(shellDeletes("git -C packages/app rm --cached test/example.test.ts", "/repo")).toEqual([]);
+    expect(shellDeletes("git rm test/example.test.ts", "/repo")).toEqual(["/repo/test/example.test.ts"]);
   });
 });
