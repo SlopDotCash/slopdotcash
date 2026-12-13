@@ -98,7 +98,7 @@ export function explainVerdict(raw: unknown): string | undefined {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return undefined
   const value = raw as Readonly<Record<string, unknown>>
   if (typeof value.confidence === "number" && !(value.confidence >= 0 && value.confidence <= 1)) return "field confidence is outside 0 to 1"
-  if (value.summary === "") return "field summary is empty"
+  if (typeof value.summary === "string" && value.summary.trim() === "") return "field summary is empty"
   if (typeof value.objective_defect === "string" && !objectiveDefectId.test(value.objective_defect)) return "field objective_defect is not a 64-character hex digest"
   return undefined
 }
@@ -107,7 +107,7 @@ export function validateVerdict(raw: unknown): Verdict | undefined {
   if (!Schema.is(VerdictWire)(raw)) return undefined
   const category = categoryOf(raw.category)
   if (category === undefined || !(raw.confidence >= 0 && raw.confidence <= 1) || !validConfidence(hundredths(raw.confidence))) return undefined
-  if (raw.summary.length === 0) return undefined
+  if (raw.summary.trim().length === 0) return undefined
   const defect = raw.objective_defect ?? null
   if (defect !== null && !objectiveDefectId.test(defect)) return undefined
   return {

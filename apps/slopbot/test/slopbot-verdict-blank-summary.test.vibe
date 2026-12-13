@@ -1,0 +1,25 @@
+// spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
+import { assert, it } from "@effect/vitest"
+import { explainVerdict, validateVerdict } from "../src/review/verdict.vibe"
+
+const verdict = (summary: string) => ({
+  category: "none",
+  confidence: 0.5,
+  rule_refs: [],
+  evidence: [],
+  summary,
+  limitations: [],
+  objective_defect: null,
+})
+
+it('a whitespace-only verdict summary is not a verdict (spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions")', () => {
+  const summaries = ["", "   ", "\n\t", "Finding summary", "  Finding summary  "]
+  assert.deepStrictEqual(
+    summaries.map((summary) => validateVerdict(verdict(summary))?.summary),
+    [undefined, undefined, undefined, "Finding summary", "  Finding summary  "],
+  )
+  assert.deepStrictEqual(
+    summaries.map((summary) => explainVerdict(verdict(summary))),
+    ["field summary is empty", "field summary is empty", "field summary is empty", undefined, undefined],
+  )
+})
