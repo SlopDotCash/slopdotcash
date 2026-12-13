@@ -28,7 +28,7 @@ const keyLimitBytes = 900
 const storeOperationsPerJob = 400
 const neverStored = /^\/(?:rate_limit|app(?:\/|$)|installation(?:\/|$))|\/access_tokens(?:$|\/)/u
 const sha = "[0-9a-f]{40}"
-const datedByContent = new RegExp(`^/(?:repos/[^/]+/[^/]+|repositories/\\d+)/(?:commits/${sha}$|git/(?:commits|trees|blobs)/${sha}$|compare/${sha}\\.\\.\\.${sha}$|pulls/\\d+/(?:files|commits)$|contents/.+)`, "u")
+const datedByContent = new RegExp(`^/(?:repos/[^/]+/[^/]+|repositories/\\d+)/(?:commits/${sha}$|git/(?:commits|trees|blobs)/${sha}$|compare/${sha}\\.\\.\\.${sha}$|contents/.+)`, "u")
 const pinnedRef = new RegExp(`(?:^|&)ref=${sha}(?:&|$)`, "u")
 
 function opaqueTag(tag: string | undefined) {
