@@ -27,7 +27,7 @@ function reservedHost(host: string): boolean {
   return reservedHostSuffixes.some((suffix) => lower === suffix || lower.endsWith(`.${suffix}`))
 }
 
-const nonPublicSuffixes = ["localhost", "local", "internal", "test", "example", "invalid", "home.arpa", "example.com", "example.net", "example.org"]
+const nonPublicSuffixes = ["localhost", "local", "internal", "test", "example", "invalid", "home.arpa", "onion", "alt", "example.com", "example.net", "example.org"]
 const ipv4Host = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u
 
 function nonPublicIpv4(host: string): boolean {

@@ -105,6 +105,8 @@ it.live(`An external web source names a public host (spec/points/evaluations.md,
     "https://blog.example.org/work",
     "https://foo.invalid/work",
     "https://foo.home.arpa/work",
+    "https://mysite.onion/work",
+    "https://mysite.alt/work",
     "https://foo..com/work",
   ]
   const admitted = ["https://blog.acme.dev/work", "https://8.8.8.8/work"]
