@@ -61,6 +61,11 @@ describe("skill registry emulator names (spec/contributor/publication.md, \"Each
         });
       expect((await publish("My_Skill")).status).toBe(400);
       expect((await publish("__proto__")).status).toBe(400);
+      expect((await publish("-")).status).toBe(400);
+      expect((await publish("---")).status).toBe(400);
+      expect((await publish("-my-skill")).status).toBe(400);
+      expect((await publish("my-skill-")).status).toBe(400);
+      expect((await publish("a".repeat(65))).status).toBe(400);
       expect((await publish("my-skill")).status).toBe(201);
       const read = await fetch(`${registry.origin}/api/v1/skills/my-skill`);
       expect(read.status).toBe(200);
