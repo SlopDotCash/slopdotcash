@@ -41,9 +41,18 @@ effect function storedOf(bytes: Uint8Array) {
   return new Set(Array.isArray(stored) ? stored.filter((sha) => typeof sha === "string") : [])
 }
 
+const evidenceKindRank: Readonly<Record<EvidenceObject["kind"], number>> = { trace: 0, manifest: 1, artifact: 2 }
+
+export function retainedEvidenceObject(existing: EvidenceObject | undefined, object: EvidenceObject) {
+  return existing === undefined || evidenceKindRank[object.kind] < evidenceKindRank[existing.kind] ? object : existing
+}
+
 export effect function retainEvidence(assessmentId: string, runId: string, objects: ReadonlyArray<EvidenceObject>) {
   const unique = new Map<string, EvidenceObject>()
-  for (const object of objects) unique.set(try sha256Hex(object.bytes), object)
+  for (const object of objects) {
+    const sha256 = try sha256Hex(object.bytes)
+    unique.set(sha256, retainedEvidenceObject(unique.get(sha256), object))
+  }
   const trace = [...unique].find(([, object]) => object.kind === "trace")
   if (trace === undefined) throw new ScanReportMissing()
   const parts = new Map<string, ReadonlyArray<Part>>()

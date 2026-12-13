@@ -1,0 +1,29 @@
+// spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"
+import { assert, it } from "@effect/vitest"
+import { type EvidenceObject, retainedEvidenceObject } from "../src/scanner/run/evidence.vibe"
+
+const object = (kind: EvidenceObject["kind"], label: string): EvidenceObject => ({ bytes: new TextEncoder().encode("same bytes"), kind, label, contentType: "application/json" })
+const retained = (objects: ReadonlyArray<EvidenceObject>) => {
+  let existing: EvidenceObject | undefined
+  for (const each of objects) existing = retainedEvidenceObject(existing, each)
+  return existing === undefined ? undefined : [existing.kind, existing.label]
+}
+
+it('identical evidence bytes keep their trace or manifest kind (spec/security/admission.md, "Evidence durability precedes a clean or malicious publication")', () => {
+  assert.deepStrictEqual(
+    [
+      [object("trace", "Bounded scan report"), object("artifact", "dependency.lock")],
+      [object("artifact", "dependency.lock"), object("trace", "Bounded scan report")],
+      [object("manifest", "Reviewed scan inventory"), object("artifact", "dependency.lock")],
+      [object("artifact", "dependency.lock"), object("manifest", "Reviewed scan inventory")],
+      [object("trace", "Bounded scan report"), object("trace", "Isolated artifact execution 1")],
+    ].map((objects) => retained(objects)),
+    [
+      ["trace", "Bounded scan report"],
+      ["trace", "Bounded scan report"],
+      ["manifest", "Reviewed scan inventory"],
+      ["manifest", "Reviewed scan inventory"],
+      ["trace", "Bounded scan report"],
+    ],
+  )
+})
