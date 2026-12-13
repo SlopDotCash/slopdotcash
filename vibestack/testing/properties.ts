@@ -10,7 +10,9 @@ export const fuzz = profile(mode);
 export type Source<A> = Schema.Schema<A> | Arbitrary.Arbitrary<A>;
 
 export const holds = <A>(source: Source<A>, property: (value: A) => boolean, options?: Arbitrary.CheckOptions) => {
-  const used = { ...fuzz, ...options };
+  // An option spelled `undefined` (a spread config that did not set it) keeps the profile's
+  // value: otherwise the seed is lost and the failure's rerun line cannot reproduce the run.
+  const used = { ...fuzz, ...Object.fromEntries(Object.entries(options ?? {}).filter(([, value]) => value !== undefined)) };
   return Arbitrary.checkEffect(
     Arbitrary.isArbitrary(source) ? source : Arbitrary.schema(source),
     (value) => {

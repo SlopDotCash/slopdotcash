@@ -547,3 +547,10 @@ it("built", () => expect([kit.transformed, shell.transformed, shell.state === st
     }
   });
 });
+
+describe("holds options (run271)", () => {
+  it("an undefined seed option keeps the profile seed in the failure", async () => {
+    await expect(Effect.runPromise(holds(Schema.Int, () => false, { seed: undefined } as never)))
+      .rejects.toThrow(`Seed: ${fuzz.seed}`);
+  });
+});
