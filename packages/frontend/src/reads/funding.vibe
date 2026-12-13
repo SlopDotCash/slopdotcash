@@ -63,19 +63,25 @@ function vaultOf(vault: FundedVault): FundingVault | undefined {
   if (freeBalance === undefined || totalGrossWithdrawn === undefined || openPledgedGross === undefined || seconds(vault.blockTime) === undefined || seconds(vault.observedAt) === undefined) return undefined
   const valid = monthStarts.filter((start): start is FundingMonthStart => start !== undefined)
   const pledges = pledgesOf(openPledgedGross, vault.pledges)
-  if (valid.length !== monthStarts.length || pledges === undefined) return undefined
+  if (valid.length !== monthStarts.length || new Set(valid.map((start) => start.period)).size !== valid.length || pledges === undefined) return undefined
   return { network: vault.network, vault: vault.vault, freeBalance, totalGrossWithdrawn, monthStarts: valid, openPledgedGross, pledges }
+}
+
+export function poolFundingIndexOf(projects: ReadonlyArray<{ projectId: string; vaults: ReadonlyArray<FundedVault> }>): PoolFundingIndex | undefined {
+  const index = new Map<string, ReadonlyArray<FundingVault>>()
+  for (const project of projects) {
+    const vaults = project.vaults.map(vaultOf)
+    const valid = vaults.filter((vault): vault is FundingVault => vault !== undefined)
+    if (valid.length !== vaults.length || index.has(project.projectId)) return undefined
+    index.set(project.projectId, valid)
+  }
+  return index
 }
 
 export effect function loadPoolFunding() {
   const read = try call(poolFunding, {}, { limitBytes: fundingLimitBytes })
-  const index = new Map<string, ReadonlyArray<FundingVault>>()
-  for (const project of read.projects) {
-    const vaults = project.vaults.map(vaultOf)
-    const valid = vaults.filter((vault): vault is FundingVault => vault !== undefined)
-    if (valid.length !== vaults.length) throw new Unreadable({ message: fundingMessages.poolInvalid })
-    index.set(project.projectId, valid)
-  }
+  const index = poolFundingIndexOf(read.projects)
+  if (index === undefined) throw new Unreadable({ message: fundingMessages.poolInvalid })
   return index satisfies PoolFundingIndex
 }
 
