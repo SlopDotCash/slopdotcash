@@ -408,10 +408,17 @@ function gypIncludeSpecifiers(text: string): { paths: string[]; unresolved: bool
 }
 
 /** @throws {never} */
-function resolveBuildInclude(fromFile: string, specifier: string): string | null {
-  const include = specifier.replaceAll("\\", "/").trim().replace(/^\$\{CMAKE_CURRENT_SOURCE_DIR\}\//u, "");
+function resolveBuildInclude(fromFile: string, specifier: string, sourceDirectory?: string): string | null {
+  const trimmed = specifier.replaceAll("\\", "/").trim();
+  const anchored = /^\$\{CMAKE_CURRENT_SOURCE_DIR\}\//u.test(trimmed);
+  const include = trimmed.replace(/^\$\{CMAKE_CURRENT_SOURCE_DIR\}\//u, "");
   if (include === "" || include.startsWith("/") || include.includes(":") || include.includes("\0") || /[<>|?*]/u.test(include)) return null;
-  const directory = fromFile.includes("/") ? fromFile.slice(0, fromFile.lastIndexOf("/") + 1) : "";
+  const directory =
+    anchored && sourceDirectory !== undefined
+      ? sourceDirectory
+      : fromFile.includes("/")
+        ? fromFile.slice(0, fromFile.lastIndexOf("/") + 1)
+        : "";
   const normalized: string[] = [];
   for (const part of `${directory}${include}`.split("/")) {
     if (part === "" || part === ".") continue;
@@ -603,21 +610,33 @@ function cmakeIncludeSpecifiers(text: string): string[] {
 export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const included = new Set<string>();
-  const seen = new Set<string>();
-  const queue = files.filter((file) => CMAKE_SOURCE.test(file.path)).map((file) => file.path);
+  const seeds = files.filter((file) => CMAKE_SOURCE.test(file.path)).map((file) => file.path);
+  const seedPaths = new Set(seeds);
+  const processed = new Set<string>();
+  const queue: Array<{ path: string; sourceDirectory: string | undefined }> = seeds.map((path) => ({
+    path,
+    sourceDirectory: /(?:^|\/)cmakelists\.txt$/iu.test(path)
+      ? path.includes("/")
+        ? path.slice(0, path.lastIndexOf("/") + 1)
+        : ""
+      : undefined,
+  }));
   while (queue.length > 0) {
-    const path = queue.pop();
-    if (path === undefined || seen.has(path)) continue;
-    seen.add(path);
+    const entry = queue.pop();
+    if (entry === undefined) continue;
+    const { path, sourceDirectory } = entry;
+    const key = `${sourceDirectory ?? "\0"}\0${path}`;
+    if (processed.has(key)) continue;
+    processed.add(key);
     const file = byPath.get(path);
     if (!file) continue;
     const text = decodeText(file.bytes);
     if (text === null) continue;
     for (const specifier of cmakeIncludeSpecifiers(text)) {
-      const resolved = resolveBuildInclude(path, specifier);
-      if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
-      included.add(resolved);
-      queue.push(resolved);
+      const resolved = resolveBuildInclude(path, specifier, sourceDirectory);
+      if (resolved === null || !byPath.has(resolved)) continue;
+      if (!seedPaths.has(resolved)) included.add(resolved);
+      queue.push({ path: resolved, sourceDirectory });
     }
   }
   return included;
