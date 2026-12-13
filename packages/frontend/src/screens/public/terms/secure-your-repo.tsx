@@ -1,11 +1,11 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { buttonVariants } from "@repo/ui";
+import { buttonVariants, Input } from "@repo/ui";
 import { REPORT_DEPOSIT_USD_TEXT } from "../../../projections/reportDeposit.ts";
 import type { TermsPage } from "./terms.ts";
 
 export const secureYourRepo: TermsPage = {
   title: "Private security reporting for your repo",
-  stamp: "Updated 12 December 2026.",
+  stamp: "Updated 13 December 2026.",
   status: (
     <>
       <p>
@@ -15,12 +15,20 @@ export const secureYourRepo: TermsPage = {
           reaches you. Free.
         </strong>
       </p>
-      <p className="mt-3">
-        <a className={buttonVariants({ variant: "primary" })} href="/projects/new">
+      <form className="mt-3 flex flex-wrap items-end gap-3" action="/projects/new" method="get">
+        <label className="min-w-0 flex-1 basis-64 text-sm font-medium">
+          Your GitHub repo
+          <Input className="mt-1" type="text" name="repo" placeholder="owner/repository or GitHub link" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={300} required />
+        </label>
+        <button className={buttonVariants({ variant: "primary" })} type="submit">
           List your repo
-        </a>
+        </button>
+      </form>
+      <p className="mt-2 text-sm">Takes about two minutes. Sign in with GitHub on the next page.</p>
+      <p className="mt-2 text-sm">
+        More than 300 private reports have come in through Slop Cash. See a live example:{" "}
+        <a href="/projects/slopdotcash/security">Slop's own security program</a>.
       </p>
-      <p className="mt-2 text-sm">Takes about two minutes. Sign in with GitHub.</p>
     </>
   ),
   body: (

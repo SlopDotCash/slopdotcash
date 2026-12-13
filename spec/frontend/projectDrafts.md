@@ -17,7 +17,11 @@ until the edit is accepted or discarded. Neither draft is private report text
 Owner decision frontend-lib:OD1 is pending. The production behaviour is the
 default: the draft belongs to the browser document, not to an account, and
 survives sign-out; the referrer captured from a referral link
-(`slop:project-referrer:v1`) is kept until the project is created. The
+(`slop:project-referrer:v1`) is kept until the project is created. A
+repository named in the setup link (`/projects/new?repo=owner/name`, or a
+GitHub link in its place) fills the repository field only while that field is
+empty, so a saved draft's repository is never replaced (operator decision,
+13 December 2026). The
 alternative binds the draft to the signed-in account and erases it at sign-out
 like a private report draft.
 
