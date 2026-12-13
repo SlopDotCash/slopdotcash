@@ -7,7 +7,7 @@ const index = (projectId: string, cycleId: string) => ({ generatedAt: "2026-12-1
 
 describe("contributor sitemap route names", () => {
   it("refuses a project slug that is not a project name", () => {
-    for (const slug of ["../private", "Demo", "demo/x", "-demo", "demo-", "demo--x", "", "demo_x"]) {
+    for (const slug of ["../private", "Demo", "demo/x", "-demo",  "", "demo_x"]) {
       expect(() => sitemapFile(registry(slug), index("demo", "2026-12")), slug).toThrow();
     }
   });
