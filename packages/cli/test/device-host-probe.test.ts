@@ -203,4 +203,31 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
       ws.cleanup();
     }
   });
+
+  test("accepts a host written as a fully qualified name with its trailing dot", async () => {
+    const ws = makeWorkspace();
+    try {
+      const ctx = makeCtx(ws.rootDir);
+      const flags = {
+        app: undefined,
+        port: "5173",
+        https: false,
+        ios: false,
+        android: false,
+        target: undefined,
+        "dry-run": true,
+      } as const;
+      const loopback = await runDeviceWith({ flags: { ...flags, host: "localhost." } }, ctx, makeOps());
+      expect(loopback.ok).toBe(true);
+      expect(loopback.data).toMatchObject({ host: "localhost.", localUrl: "http://localhost.:5173/", networkUrls: [] });
+      expect(loopback.data).not.toHaveProperty("exposureWarning");
+      const named = await runDeviceWith({ flags: { ...flags, host: "myhost.local." } }, ctx, makeOps());
+      expect(named.ok).toBe(true);
+      expect(named.data).toMatchObject({ host: "myhost.local.", networkUrls: ["http://myhost.local.:5173/"] });
+      const doubled = await runDeviceWith({ flags: { ...flags, host: "myhost.local.." } }, ctx, makeOps());
+      expect(doubled.ok).toBe(false);
+    } finally {
+      ws.cleanup();
+    }
+  });
 });
