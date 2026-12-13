@@ -29,7 +29,7 @@ export function Metric({ label, value, tone = "Neutral", icon, detail, className
         {icon !== undefined && icon !== null && icon !== false && icon !== "" ? <span aria-hidden className={cn("[&_svg]:size-5", tones[tone].text)}>{icon}</span> : null}
         {value}
       </dd>
-      {detail !== undefined && detail !== null ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
+      {detail !== undefined && detail !== null && detail !== false && detail !== "" ? <dd className="text-xs text-muted-foreground">{detail}</dd> : null}
     </div>
   );
 }
