@@ -28,6 +28,7 @@ import {
   withoutPreload,
   writeWhole,
 } from "../../memory.ts";
+import { findDefBodySpan } from "../../mutate.ts";
 import { codeOf, expandListHelpers } from "../../parse.ts";
 import { isolatedCopies, readVerdict } from "../../prove.ts";
 import { defines } from "../../review.ts";
@@ -505,6 +506,15 @@ describe("installed, toolchain, gen-fast, and cache fixes", () => {
 describe("parse, prove, review, and units fixes", () => {
   it("preserves /// doc comment immediately after block comment in codeOf", () => {
     expect(codeOf("/* a *//// doc\npure val x = 1")).toBe("/// doc pure val x = 1");
+  });
+
+  it("does not treat a lambda type in a def signature as its body", () => {
+    const qnt = "pure def canDo(p: Int): (Int) => Bool = q => q > p and q < 10\n";
+    const span = findDefBodySpan(qnt, "canDo");
+    expect(span && qnt.slice(span.start, span.end).trim()).toBe("q => q > p and q < 10");
+    const plain = "pure def canDo(x: Int): Bool = x > 0 and x < 10\n";
+    const plainSpan = findDefBodySpan(plain, "canDo");
+    expect(plainSpan && plain.slice(plainSpan.start, plainSpan.end).trim()).toBe("x > 0 and x < 10");
   });
 
   it("requires balanced parens in expandListHelpers lambdas", () => {
