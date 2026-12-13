@@ -3,18 +3,7 @@ import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
 import type { Rereads } from "../delta/dirty.vibe"
 
-export error MergedRecordInvalid { message: string }
-
-const readChangedMarks: ReadonlyArray<string> = [
-  "changed during collection; review connection totals no longer match",
-  "changed during collection; nested connection totals no longer match",
-  "inline comments, received",
-  "changed head during review pagination",
-  "references changed during collection",
-  "changed state during collection",
-  "Open work batch changed during",
-  "changed during commit collection",
-]
+export error MergedRecordInvalid { message: string; churn?: boolean }
 
 export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
   if (rereads === undefined) return try read(items)
@@ -42,9 +31,7 @@ export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: 
 }
 
 export function readChanged(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("_tag" in error) || !("message" in error) || typeof error.message !== "string") return false
-  const message = error.message
-  return (error._tag === "MergedRecordInvalid" || error._tag === "OpenSetChanged") && readChangedMarks.some((mark) => message.includes(mark))
+  return typeof error === "object" && error !== null && "churn" in error && error.churn === true
 }
 
 export const actorFragment = `

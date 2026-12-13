@@ -199,7 +199,8 @@ effect function expected<T extends { readonly __typename: string; readonly id: s
 
 effect function stateHolds(id: string, mergedAt: string | null, closedAt: string | null, state: ExpectedState) {
   if ((state === "merged" && mergedAt === null) || (state === "closed" && closedAt === null)) {
-    throw new MergedRecordInvalid({ message: `GitHub node ${id} changed state during collection; expected ${state}` })
+    const message = `GitHub node ${id} changed state during collection; expected ${state}`
+    throw new MergedRecordInvalid(state === "closed" ? { message, churn: true } : { message })
   }
 }
 
@@ -210,7 +211,7 @@ function openSetChanged(error: unknown) {
 export effect function retryOpenBatch<A, E, R>(state: ExpectedState, hydrate: (attempt: number) => A!E!R, attempt = 1): A!(E | OpenSetChanged)!R {
   return hydrate(attempt) catch effect (error) => {
     if (state !== "open" || !openSetChanged(error)) throw error
-    if (attempt >= maxTransientAttempts) throw new OpenSetChanged({ message: `Open work batch changed during ${maxTransientAttempts} consecutive hydration attempts` })
+    if (attempt >= maxTransientAttempts) throw new OpenSetChanged({ message: `Open work batch changed during ${maxTransientAttempts} consecutive hydration attempts`, churn: true })
     return try retryOpenBatch(state, hydrate, attempt + 1)
   }
 }
@@ -231,7 +232,7 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
     if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews cursor is missing` })
     const { node } = try decoded(ReviewsData, try (try Graphql).execute(moreReviews, { id: pull.id, after }), "data")
     if (node.id !== pull.id) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed identity during review pagination` })
-    if ((try commitSha(node.headRefOid, "data.node.headRefOid")) !== pull.headRefOid) throw new OpenSetChanged({ message: `PR #${pull.number} changed head during review pagination` })
+    if ((try commitSha(node.headRefOid, "data.node.headRefOid")) !== pull.headRefOid) throw new OpenSetChanged({ message: `PR #${pull.number} changed head during review pagination`, churn: true })
     const page = try reviewsOf(node.reviews, "data.node.reviews")
     pull.reviews.push(...page.nodes)
     reviewsState = pageState(page)
@@ -239,7 +240,7 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
   pull.comments = try uniqueById(pull.comments)
   pull.reviews = try uniqueById(pull.reviews)
   if (pull.comments.length !== comments.totalCount || pull.reviews.length !== reviews.totalCount) {
-    throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; review connection totals no longer match` })
+    throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; review connection totals no longer match`, churn: true })
   }
   return pull
 }
@@ -329,7 +330,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
   }
   pull.closingIssueIds = [...new Set(pull.closingIssueIds)]
   if ((pull.files !== null && pull.files.length !== parsed.files?.totalCount) || pull.closingIssueIds.length !== parsed.closing.totalCount) {
-    throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; nested connection totals no longer match` })
+    throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; nested connection totals no longer match`, churn: true })
   }
   return pull
 }
@@ -347,7 +348,7 @@ effect function inlineComments(reviewId: string, artifactId: string, first: Page
     pageInfo = page.pageInfo
   }
   const deduped = try uniqueById(comments)
-  if (deduped.length !== first.totalCount) throw new MergedRecordInvalid({ message: `Review ${reviewId} changed during collection; expected ${first.totalCount} inline comments, received ${deduped.length}` })
+  if (deduped.length !== first.totalCount) throw new MergedRecordInvalid({ message: `Review ${reviewId} changed during collection; expected ${first.totalCount} inline comments, received ${deduped.length}`, churn: true })
   return deduped
 }
 
@@ -481,7 +482,7 @@ effect function completeIssue(node: IssueNode, path: string) {
       if (after === null || after === "" || cursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} reference cursor is missing or repeated` })
       cursors.add(after)
       const page = (try decoded(IssueReferencesData, try (try Graphql).execute(moreIssueReferencesQuery, { id: node.id, after }), "data")).node.timelineItems
-      if (page.totalCount !== first.totalCount) throw new OpenSetChanged({ message: `Issue #${node.number} references changed during collection` })
+      if (page.totalCount !== first.totalCount) throw new OpenSetChanged({ message: `Issue #${node.number} references changed during collection`, churn: true })
       references.push(...page.nodes)
       pageInfo = page.pageInfo
     }
@@ -514,7 +515,7 @@ effect function completeIssue(node: IssueNode, path: string) {
   const uniqueComments = try uniqueById(allComments)
   const uniqueClosing = try uniqueById(closing)
   if (uniqueComments.length !== comments.totalCount || uniqueClosing.length !== node.closedByPullRequestsReferences.totalCount) {
-    throw new MergedRecordInvalid({ message: `Issue #${node.number} changed during collection; nested connection totals no longer match` })
+    throw new MergedRecordInvalid({ message: `Issue #${node.number} changed during collection; nested connection totals no longer match`, churn: true })
   }
   return {
     id: node.id,

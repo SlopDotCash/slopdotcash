@@ -128,3 +128,66 @@ export function commitsChangingWhileRead(inner: Fetcher, times: number): Fetcher
     },
   );
 }
+
+type NodeChange = (node: Record<string, unknown>) => Record<string, unknown>;
+
+/** @throws {never} */
+function nodeChanging(inner: Fetcher, queries: ReadonlyArray<string>, id: string, times: number, change: NodeChange): Fetcher {
+  let left = times;
+  return rewritten(
+    inner,
+    (body) => (queries.some((query) => body.query.includes(query)) && ((body.variables?.["ids"] ?? []) as ReadonlyArray<string>).includes(id) ? body : undefined),
+    (_body, data) => {
+      if (left <= 0) return undefined;
+      left -= 1;
+      const nodes = data["nodes"] as ReadonlyArray<Record<string, unknown> | null>;
+      return { ...data, nodes: nodes.map((node) => (node === null || node["id"] !== id ? node : change(node))) };
+    },
+  );
+}
+
+/** @throws {never} */
+export function issueChangingWhileRead(inner: Fetcher, id: string, times: number): Fetcher {
+  return nodeChanging(inner, ["LeaderboardIssueDetails"], id, times, (node) => {
+    const comments = node["comments"] as { readonly totalCount: number };
+    return { ...node, comments: { ...comments, totalCount: comments.totalCount + 1 } };
+  });
+}
+
+/** @throws {never} */
+export function reopenedWhileRead(inner: Fetcher, id: string, times: number): Fetcher {
+  return nodeChanging(inner, ["LeaderboardPullRequestDetails"], id, times, (node) => ({ ...node, state: "OPEN", closedAt: null }));
+}
+
+/** @throws {never} */
+export function mergedWithoutMergeTime(inner: Fetcher, id: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardPullRequestDetails", "LeaderboardMergedPullRequestReviews"], id, 1000, (node) => ({ ...node, mergedAt: null }));
+}
+
+/** @throws {never} */
+export function headChangesDuringReviews(inner: Fetcher, id: string): Fetcher {
+  const forced = nodeChanging(inner, ["LeaderboardPullRequestDetails", "LeaderboardMergedPullRequestReviews"], id, 1, (node) => {
+    const reviews = node["reviews"] as Record<string, unknown>;
+    return { ...node, reviews: { ...reviews, pageInfo: { hasNextPage: true, endCursor: btoa("cursor:0") } } };
+  });
+  return rewritten(
+    forced,
+    (body) => ((body.query.includes("LeaderboardMoreReviews(") || body.query.includes("LeaderboardMoreFormalReviews(")) && body.variables?.["id"] === id ? body : undefined),
+    (_body, data) => ({ ...data, node: { ...(data["node"] as Record<string, unknown>), headRefOid: "f".repeat(40) } }),
+  );
+}
+
+/** @throws {never} */
+export function searchCountDriftOnce(inner: Fetcher): Fetcher {
+  let left = 1;
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardSearchReferences") ? { ...body, variables: { ...body.variables, pageSize: 1 } } : undefined),
+    (body, data) => {
+      if (left <= 0 || body.variables?.["after"] === null || body.variables?.["after"] === undefined) return undefined;
+      left -= 1;
+      const search = data["search"] as { readonly issueCount: number };
+      return { ...data, search: { ...search, issueCount: search.issueCount + 1 } };
+    },
+  );
+}

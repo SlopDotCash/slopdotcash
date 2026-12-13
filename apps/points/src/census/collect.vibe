@@ -54,8 +54,8 @@ export const openIssuesQuery = `
 
 const fullCommitSha = /^[a-f0-9]{40}$/iu
 
-export error OpenSetChanged { message: string }
-export error CensusBroken { message: string }
+export error OpenSetChanged { message: string; churn?: boolean }
+export error CensusBroken { message: string; churn?: boolean }
 export error NotCollected { projectId: string }
 export error CensusWindowBack { lowerDay: number; publishedLower: number }
 
@@ -153,9 +153,9 @@ effect function failed(run: Machine.Shape) {
   try orDie(run.send({ type: "recordFailure" }))
 }
 
-effect function broken(run: Machine.Shape, message: string): never!CensusBroken {
+effect function broken(run: Machine.Shape, message: string, churn = false): never!CensusBroken {
   try failed(run)
-  throw new CensusBroken({ message })
+  throw new CensusBroken(churn ? { message, churn } : { message })
 }
 
 effect function failing<A, E, R>(run: Machine.Shape, work: A!E!R) {
@@ -165,11 +165,19 @@ effect function failing<A, E, R>(run: Machine.Shape, work: A!E!R) {
   }
 }
 
-const hydratedFewer = "GitHub returned"
+function fewerInOrder(references: ReadonlyArray<OpenReference>, hydrated: ReadonlyArray<Hydrated>, kind: ItemKind) {
+  let at = 0
+  for (const entry of hydrated) {
+    while (at < references.length && references[at]?.nodeId !== entry.nodeId) at += 1
+    if (at === references.length || entry.facts.kind !== kind) return false
+    at += 1
+  }
+  return hydrated.length < references.length
+}
 
 effect function matched(run: Machine.Shape, source: { readonly label: string; readonly kind: ItemKind }, references: ReadonlyArray<OpenReference>, hydrated: ReadonlyArray<Hydrated>) {
   if (hydrated.length !== references.length || hydrated.some((entry, index) => entry.nodeId !== references[index]?.nodeId || entry.facts.kind !== source.kind)) {
-    try broken(run, `${hydratedFewer} ${hydrated.length} ${source.label} for ${references.length} requested IDs`)
+    try broken(run, `GitHub returned ${hydrated.length} ${source.label} for ${references.length} requested IDs`, fewerInOrder(references, hydrated, source.kind))
   }
   return hydrated
 }
@@ -270,7 +278,7 @@ effect function relistedPass<E, R>(input: CensusInput, source: CensusSource<E, R
 export effect function tolerantPass<E, R>(input: CensusInput, source: CensusSource<E, R>, relisting?: Relisting) {
   if (relisting === undefined) return try censusPass(input, source)
   return censusPass(input, source) catch effect (error) => {
-    if (!(error instanceof OpenSetChanged) && !(error instanceof CensusBroken && error.message.startsWith(hydratedFewer))) throw error
+    if (!(error instanceof OpenSetChanged) && !(error instanceof CensusBroken && error.churn === true)) throw error
     return try relistedPass(input, source, relisting)
   }
 }
