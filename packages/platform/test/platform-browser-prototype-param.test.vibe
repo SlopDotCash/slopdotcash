@@ -1,6 +1,7 @@
 // spec/frontend/requests.md, "Only the current request may publish its validated result"
 import { assert, it } from "@effect/vitest"
 import { Response } from "miniflare"
+import { HttpClientError } from "effect/http"
 import { request } from "../src/browser.vibe"
 import { route } from "../src/route.vibe"
 
@@ -10,7 +11,7 @@ const item = route({ method: "GET", path: "/api/v1/fixture/items/:toString", acc
 
 it.effect('a missing path parameter named toString is missing, and a supplied one is used (spec/frontend/requests.md, "Only the current request may publish its validated result")', () => effect {
   const urls: string[] = []
-  const client = Layer.succeed(HttpClient.HttpClient, HttpClient.makeWith(
+  const client = Layer.succeed(HttpClient.HttpClient, HttpClient.makeWith<HttpClientError.HttpClientError, never, HttpClientError.HttpClientError, never>(
     (requestEffect) => effect {
       const sent = try requestEffect
       urls.push(sent.url)
