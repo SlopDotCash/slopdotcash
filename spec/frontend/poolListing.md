@@ -159,7 +159,9 @@ in the Security bounties section instead. The page shows a Featured section
 as a grid of cards, then a Community section as rows, ten to a page with
 previous and next controls ([pagination](../ui/pagination.md)), each holding
 the entries of its tier (`tier`) and hidden when it has none; with no entry
-at all, once the read settled, it says "No projects yet.". A description
+at all, once the read settled, it says "No funded projects this month." while
+the All projects view below has an entry, and "No projects yet." otherwise
+(`emptyProjectsText`). A description
 longer than 500 characters shows its first 500 characters, counted by code
 point, with trailing space trimmed and "..." after it. Whether the project
 is active and whether its security program is open are read once, from its

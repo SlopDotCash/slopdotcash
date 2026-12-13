@@ -54,7 +54,12 @@ stablecoin way asks exactly the pull request's recorded fee, as amount and
 as least accepted, and a SLOP way's pair is one the published rates allow
 (`publishedSlopPair`: the fee at the rate in force, its least accepted the
 lower of that and the previous rate's amount during the previous rate's 48
-hours, or the previous rate's amount for both). For a report the one way is
+hours, or the previous rate's amount for both). On Solana the one way for a pull request is
+USDC through the published program: the browser picks a random 64-bit nonce,
+the server prepares the deposit at the address derived from the payer and
+that nonce (a used nonce answers 409 `nonce_used` and the browser picks
+another), and the browser checks it before the wallet signs; the page offers the payer's own take-back once the
+30-day reclaim has passed (`SubmissionFeePaySolana.tsx`). For a report the one way is
 SLOP on Robinhood Chain, a whole number of SLOP, its amount and least
 accepted the record's own amount. The record must be this page's (its schema,
 its repository id and number or its case, its item), its recorded fee within
