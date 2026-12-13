@@ -53,12 +53,17 @@ export function responseSignature(path: string, result: unknown): string {
   const pull = pullResponse.test(path);
   const head = pull && typeof result === "object" && result !== null ? (result as { readonly head?: unknown }).head : undefined;
   const base = pull && typeof result === "object" && result !== null ? (result as { readonly base?: unknown }).base : undefined;
-  const kept = JSON.stringify(result, function (this: unknown, key: string, value: unknown) {
-    if (!pull) return value;
-    if (this === result && key === "milestone") return undefined;
-    if (key === "repo" && (this === head || this === base)) return undefined;
-    return value;
-  });
+  let kept: string | undefined;
+  try {
+    kept = JSON.stringify(result, function (this: unknown, key: string, value: unknown) {
+      if (!pull) return value;
+      if (this === result && key === "milestone") return undefined;
+      if (key === "repo" && (this === head || this === base)) return undefined;
+      return value;
+    });
+  } catch {
+    kept = undefined;
+  }
   return sha256Of(canonicalJson(kept === undefined ? null : JSON.parse(kept)));
 }
 
