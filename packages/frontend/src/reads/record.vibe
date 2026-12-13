@@ -144,7 +144,7 @@ export type PublicRecord = Schema.Schema.Type<typeof PublicRecordSchema>
 
 export effect function loadPublicRecord() {
   const body = try downloadBounded(RECORD_DATA_PATH, RECORD_MAX_BYTES, "The public record")
-  const record = try Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
+  const record: PublicRecord = try Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
     throw new Unreadable({ message: "The public record is not in the expected shape." })
   }
   if (!recordValid(record)) throw new Unreadable({ message: "The public record is not in the expected shape." });
@@ -175,7 +175,7 @@ export effect function recordPage() {
 
     effect function snapshot() {
       const state = try stateMachine.get()
-      const record = try Ref.get(kept)
+      const record: PublicRecord = try Ref.get(kept)
       return { state, shown: recordPageShown(state), record: state.read === "RecordReady" ? record : undefined } satisfies RecordPageSnapshot
     }
 
