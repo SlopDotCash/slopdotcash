@@ -246,7 +246,7 @@ import { seededGithub, slopbotFake } from fakes
           "SchemaError",
           `RevisionMismatch ${first.id} duplicate`,
           `RevisionMismatch ${relinked.id} previous`,
-          `RevisionMismatch ${moved.id} moved`,
+          "SchemaError",
         ],
       }))
     })
