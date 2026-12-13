@@ -232,7 +232,9 @@ export function shownPool(project: ShownProject, funding: PoolFunding, promise: 
 /** @throws {never} */
 export function contributionRepository(project: Pick<ShownProject, "repositories">): string | undefined {
   const target = project.repositories[0];
-  return target?.aliases?.at(-1) ?? target?.id;
+  if (target === undefined) return undefined;
+  const alias = [...(target.aliases ?? [])].reverse().map((name) => name.trim()).find((name) => name !== "");
+  return alias ?? (target.id.trim() === "" ? undefined : target.id.trim());
 }
 
 /** @throws {never} */
