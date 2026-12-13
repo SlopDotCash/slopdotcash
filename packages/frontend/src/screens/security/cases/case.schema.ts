@@ -64,7 +64,7 @@ const Settlement = Schema.Struct({
 const CaseEvent = Schema.Struct({
   revision: Schema.Number,
   kind: Schema.String,
-  at: Schema.String,
+  at: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an exact UTC time" })),
   reason: Schema.NullOr(Schema.String),
   evidenceReference: Schema.optional(Schema.NullOr(Schema.String)),
   detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
