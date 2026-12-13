@@ -1390,3 +1390,18 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ranTestFiles).toEqual([]);
   });
 });
+
+describe("writeEvidenceBundle slug collisions (run270)", () => {
+  it("keeps evidence for slugs that sanitize alike in separate directories", () => {
+    const root = makeProject({});
+    const bundle = {
+      storyId: "a/b", status: "pass" as const, timestamp: "2026-12-13T00:00:00.000Z",
+      consoleErrors: [], pageErrors: [], failedRequests: [], overflowFindings: [],
+    };
+    const slashed = writeEvidenceBundle(root, "a/b", bundle);
+    const dashed = writeEvidenceBundle(root, "a-b", { ...bundle, storyId: "a-b" });
+    expect(slashed.evidenceDir).not.toBe(dashed.evidenceDir);
+    expect(fs.existsSync(slashed.summaryPath)).toBe(true);
+    expect(fs.existsSync(dashed.summaryPath)).toBe(true);
+  });
+});
