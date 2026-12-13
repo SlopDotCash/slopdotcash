@@ -14702,7 +14702,7 @@
     },
     {
       "path": "spec/frontend/projectDrafts.md",
-      "sha256": "55145b7ab009385b0b7e64d68fcef0ab5880fb62b2e7fd41092e36a2381903aa",
+      "sha256": "61c1dcb9ef8a6c5045bd7582d8fa6cab570611115130253be96643e984495d78",
       "module": "frontend__projectDrafts",
       "stories": [
         {
@@ -14711,7 +14711,7 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted",
-          "line": 130
+          "line": 134
         }
       ],
       "rules": [
@@ -14744,7 +14744,7 @@
         },
         {
           "heading": "Story: Keep a project setup draft per browser document / Each saved setup draft has a strictly greater revision than the record it replaces",
-          "line": 83,
+          "line": 87,
           "definitions": [
             "canSaveDraft",
             "saveDraft",
@@ -14755,7 +14755,7 @@
         },
         {
           "heading": "Story: Keep a project setup draft per browser document / The legacy setup draft is imported once and the store falls back to memory when storage or locks are unavailable",
-          "line": 106,
+          "line": 110,
           "definitions": [
             "canObserveLegacy",
             "observeLegacy",
@@ -14771,7 +14771,7 @@
         },
         {
           "heading": "Story: Keep an administrator's manifest edit until it is accepted / An administrator's manifest draft is cleared only after its exact submitted text was accepted or on discard",
-          "line": 135,
+          "line": 139,
           "definitions": [
             "ManifestOutcome",
             "keptManifestDraft",
