@@ -11,5 +11,6 @@ describe("normalizeRepositoryInput", () => {
     expect(normalizeRepositoryInput("slop/tool")).toBe("slop/tool");
     expect(normalizeRepositoryInput("slop/tool/")).toBe("slop/tool");
     expect(normalizeRepositoryInput("slop/.git")).toBe("slop/.git");
+    expect(normalizeRepositoryInput("-/-")).toBe("-/-");
   });
 });

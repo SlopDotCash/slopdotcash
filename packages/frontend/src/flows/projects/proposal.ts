@@ -106,7 +106,9 @@ export function validRepositoryPath(value: string): boolean {
 export function normalizeRepositoryInput(value: string): string {
   const trimmed = value.trim();
   const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
-  return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
+  if (!match) return trimmed;
+  const normalized = `${match[1]}/${match[2]}`;
+  return normalized === trimmed ? trimmed : normalizeRepositoryInput(normalized);
 }
 
 /** @throws {never} */
