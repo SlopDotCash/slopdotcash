@@ -89,7 +89,7 @@ export const SecurityCase = Schema.Struct({
   awardState: Schema.String,
   award: Schema.NullOr(Shares),
   relatedParty: Schema.String,
-  relatedPartyReview: Schema.String,
+  relatedPartyReview: Schema.Literals(["not-applicable", "pending", "approved", "refused"]),
   paymentState: Schema.String,
   paymentRail: Schema.String,
   settlement: Schema.NullOr(Settlement),
