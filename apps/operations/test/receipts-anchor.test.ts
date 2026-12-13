@@ -1,7 +1,7 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
-import { feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
+import { feeOn, mergeFigures, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 
@@ -158,5 +158,21 @@ describe("receipt anchors", () => {
     const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
     expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
     expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
+
+  it("publishes no negative merge count or median hours from the merge-activity payload", () => {
+    const now = "2026-12-13T00:00:00.000Z";
+    expect(
+      mergeFigures([{ repository: "a/b", mergedOutsideLast30Days: -3, medianHoursToMerge: -1.5 }], now)
+        ?.repositories,
+    ).toEqual([{ repository: "a/b", mergedOutside: 0, medianHours: null }]);
+    expect(
+      mergeFigures([{ repository: "a/b", mergedOutsideLast30Days: 2, medianHoursToMerge: -1.5 }], now)
+        ?.repositories,
+    ).toEqual([{ repository: "a/b", mergedOutside: 2, medianHours: null }]);
+    expect(
+      mergeFigures([{ repository: "a/b", mergedOutsideLast30Days: 2, medianHoursToMerge: 1.25 }], now)
+        ?.repositories,
+    ).toEqual([{ repository: "a/b", mergedOutside: 2, medianHours: 1.3 }]);
   });
 });
