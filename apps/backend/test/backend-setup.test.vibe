@@ -487,6 +487,22 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     })
   })
 
+  it.effect('setup list names every owned project and application, not stop at 100 or 50 (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', effect {
+    const steward = try member(stewardId)
+    for (let i = 0; i < 101; i++) {
+      const id = `bulk-${i}`
+      try seedProject(id, JSON.stringify(manifest(try listed(id, "tool", primaryId))), `github:example/${id}`)
+    }
+    for (let i = 0; i < 51; i++) {
+      const id = `bulk-app-${i}`
+      try seedApplication(`app_bulk${i}`, id, `github:example/${id}`, JSON.stringify(manifest(try listed(id, "tool", primaryId))), null)
+    }
+    const answer = try (try Area).request('/api/v1/project-setup', { as: steward })
+    const projects = field(answer.body, "projects") as unknown[]
+    const applications = field(answer.body, "applications") as unknown[]
+    try same([answer.status, projects.length, applications.length], [200, 101, 51])
+  })
+
   it.effect('An applicant cancels a pending application over HTTP (spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access")', () => effect {
     const area = try Area
     const applicant = try member(43)
