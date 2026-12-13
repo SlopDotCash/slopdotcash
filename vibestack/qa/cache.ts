@@ -902,7 +902,7 @@ function resolvePackageExportPaths(pkg: WorkspacePkgInfo, subpath: string): stri
           const matched = subpath.slice(prefix.length, subpath.length - suffix.length);
           const raw: string[] = [];
           pickExportTargets(val, raw);
-          for (const item of raw) targets.push(item.replaceAll("*", matched));
+          for (const item of raw) targets.push(item.replaceAll("*", () => matched));
         }
       }
     }

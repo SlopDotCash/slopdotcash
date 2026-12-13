@@ -11,6 +11,7 @@ import {
   createQaFingerprintMemo,
   defineStoryFlow,
   discoverStories,
+  extractDirectImports,
   findStories,
   getChangedFiles,
   getCurrentBranch,
@@ -972,6 +973,39 @@ describe("qa disk index, branch detection, workspace imports, and evidence edge 
       JSON.stringify({ name: "@repo/app", type: "module", version: "1.0.1", dependencies: { "@repo/shared": "workspace:*" } }, null, 2),
     );
     expect(planQa(root, { changed: true }).stories[0].status).toBe("stale");
+  });
+
+  it("names workspace files reached through an exports pattern whose matched part contains a dollar sequence", () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "ws-root", private: true }, null, 2),
+      "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
+      "packages/shared/package.json": JSON.stringify({
+        name: "@repo/shared",
+        type: "module",
+        exports: { "./*": "./src/*.ts" },
+      }, null, 2),
+      "packages/shared/src/$&.ts": "export const amp = 1;\n",
+      "packages/shared/src/$$.ts": "export const pair = 2;\n",
+      "packages/shared/src/$`.ts": "export const tick = 4;\n",
+      "apps/app/package.json": JSON.stringify({
+        name: "@repo/app",
+        type: "module",
+        dependencies: { "@repo/shared": "workspace:*" },
+      }, null, 2),
+      "apps/app/src/greet.ts": "export const greet = () => 0;\n",
+    });
+
+    const imports = extractDirectImports(
+      root,
+      path.join(root, "apps/app/src/greet.ts"),
+      'import { amp } from "@repo/shared/$&";\nimport { pair } from "@repo/shared/$$";\nimport { tick } from "@repo/shared/$`";\n',
+    );
+
+    expect(imports.files).toEqual([
+      "packages/shared/src/$$.ts",
+      "packages/shared/src/$&.ts",
+      "packages/shared/src/$`.ts",
+    ]);
   });
 
   it("caps long evidence slugs, resets /g ignore patterns, and passes emulatorNamespace", async () => {
