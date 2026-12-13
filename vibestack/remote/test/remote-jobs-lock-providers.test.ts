@@ -392,3 +392,12 @@ esac`);
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
   });
 });
+
+describe("wire port frames (run272)", () => {
+  it("a port frame naming no port a server can listen on is not a frame", () => {
+    expect(() => decodeFromBox(JSON.stringify({ n: 1, t: "port", port: 70000, open: true }))).toThrow(/unexpected frame/);
+    expect(() => decodeFromBox(JSON.stringify({ n: 1, t: "port", port: -1, open: true }))).toThrow(/unexpected frame/);
+    expect(() => decodeFromBox(JSON.stringify({ n: 1, t: "port", port: 0, open: true }))).toThrow(/unexpected frame/);
+    expect(decodeFromBox(JSON.stringify({ n: 1, t: "port", port: 5173, open: true }))).toEqual({ n: 1, frame: { t: "port", port: 5173, open: true } });
+  });
+});
