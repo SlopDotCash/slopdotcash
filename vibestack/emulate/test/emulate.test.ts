@@ -2190,6 +2190,7 @@ describe("validateCapturedExchange completeness (run270)", () => {
     expect(() => validateCapturedExchange({ ...valid, response: undefined })).toThrow(/response/);
     expect(() => validateCapturedExchange({ ...valid, response: { ...valid.response, status: "200" } })).toThrow(/response\.status/);
     expect(() => validateCapturedExchange({ ...valid, capturedAt: 42 })).toThrow(/capturedAt/);
+    expect(() => validateCapturedExchange({ ...valid, capturedAt: "not-a-date" })).toThrow(/capturedAt/);
     expect(() => validateCapturedExchange({ ...valid, request: { ...valid.request, headers: { authorization: 42 } } })).toThrow(/request\.headers/);
   });
 });
