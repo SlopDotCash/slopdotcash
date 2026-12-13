@@ -51,7 +51,7 @@ export interface TextSize { size: string; leading?: string; tracking?: string }
 /** The only way a proposed change enters: a token's dotted path, its new value and why. */
 interface TokenChange { path: string; value: string; reason: string }
 
-const text: [RegExp, string] = [/^(?=.*\S)(?!.*\\)(?:(?!\/\*|\*\/)[^;{}\()\[\]"']|\((?:(?!\/\*|\*\/)[^;{}\()\[\]"']|\((?:(?!\/\*|\*\/)[^;{}\()\[\]"'])*\))*\)|\[(?:(?!\/\*|\*\/)[^;{}\()\[\]"'])*\]|"[^;{}\\"]*"|'[^;{}\\']*')+$/, "a non-blank value without ; { } backslash, CSS comments, or unbalanced () [] or quotes"]
+const text: [RegExp, string] = [/^(?=.*\S)(?!.*\\)(?:(?!\/\*|\*\/)[^];{}()["']|\((?:(?!\/\*|\*\/)[^];{}()["']|\((?:(?!\/\*|\*\/)[^];{}()["'])*\))*\)|\[(?:(?!\/\*|\*\/)[^];{}()["'])*\]|"[^;{}\\"]*"|'[^;{}\\']*')+$/, "a non-blank value without ; { } backslash, CSS comments, or unbalanced () [] or quotes"]
 const length: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)$/, "a length in rem or px"]
 const leading: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)?$/, "a line height: a number, or a length in rem or px"]
 const tracking: [RegExp, string] = [/^(?:0|-?\d*\.?\d+em)$/, "a letter spacing in em"]
