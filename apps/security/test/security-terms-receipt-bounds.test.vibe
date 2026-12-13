@@ -1,0 +1,373 @@
+// spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { RowMismatch, d1 } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { caseExclusions } from "../src/assessment/store.vibe"
+import { caseRecord, shownRecord } from "../src/cases/rows.vibe"
+import type { FrozenTerms } from "../src/receipt/program.vibe"
+import {
+  type StoredReceipt,
+  allowedAmount,
+  caseTerms,
+  eligibleUnder,
+  fixedOffer,
+  frozenOf,
+  frozenSplit,
+  fullAward,
+  offeredMinor,
+  sharesOf,
+} from "../src/terms/receipt.vibe"
+
+const standardJson = JSON.stringify({
+  grossMinor: "1000",
+  researcherMinor: "750",
+  slopMinor: "250",
+  currency: "USDC",
+  decimals: 6,
+  network: "base",
+  capacityAwards: 2,
+  eligibility: "in-scope-security",
+  fundingPolicy: "after-approval",
+})
+
+effect function expectRowMismatch<A, E, R>(program: A!E!R) {
+  const caught = Effect.map(program, () => "resolved") catch effect (error) => {
+    if (error instanceof RowMismatch) return "RowMismatch"
+    throw error
+  }
+  try Effect.try(() => assert.strictEqual(caught, "RowMismatch"))
+}
+
+effect function seedProject(db: D1Database, projectId: string, createdAt: string) {
+  const manifest = JSON.stringify({
+    id: projectId,
+    status: "active",
+    repositories: [{ id: `slop-test/${projectId}` }],
+    securityBounty: {
+      scope: {
+        includedAssets: [`slop-test/${projectId}`],
+        severityRubric: "Critical findings lose funds.",
+        lossDefinition: "Direct loss of user funds.",
+        excludedFindings: ["Self-inflicted key compromise"],
+      },
+    },
+  })
+  const digest = "a".repeat(64)
+  try promise(() =>
+    db.batch([
+      db
+        .prepare(
+          "INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,1,?,?,?,?)",
+        )
+        .bind(projectId, manifest, digest, "Seeded", createdAt),
+      db
+        .prepare(
+          "INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)",
+        )
+        .bind(projectId, manifest, digest, createdAt, createdAt),
+    ]),
+  )
+}
+
+effect function insertVerifiedCase(
+  db: D1Database,
+  input: {
+    readonly id: string
+    readonly projectId: string
+    readonly receivedAt: string | null
+    readonly policyRevision: number | null
+    readonly terms: string | null
+    readonly awardState: "pending" | "not-applicable"
+  },
+) {
+  const now = "2026-03-04T12:00:00.000Z"
+  try promise(() =>
+    db
+      .prepare(
+        `INSERT INTO security_cases (
+          id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login,
+          submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms,
+          receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition,
+          appeal_state, received_at_source, revision, created_at, updated_at
+        ) VALUES (?, ?, ?, NULL, '41001', 'researcher', 'verified', ?, ?, '70001', ?, ?, 'received', 'not-started', ?, 'not-applicable', 'embargoed', 'private', 'none', 'slop-received', 1, ?, ?)`,
+      )
+      .bind(
+        input.id,
+        input.projectId,
+        `slop-test/${input.projectId}`,
+        input.receivedAt,
+        now,
+        input.policyRevision,
+        input.terms,
+        input.awardState,
+        now,
+        now,
+      )
+      .run(),
+  )
+}
+
+it.effect(
+  `caseTerms rejects missing, non-positive, malformed, calendar-rolled-over, and post-receipt published timestamps with RowMismatch (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")`,
+  () => effect {
+    const invalidTimestamps: ReadonlyArray<StoredReceipt> = [
+      { terms: null, policyRevision: 0, receivedAt: null, publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "", publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "not-a-timestamp", publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "1970-01-01T00:00:00.000Z", publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "2026-02-30T00:00:00.000Z", publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "2025-02-29T12:00:00.000Z", publishedAt: null },
+      { terms: null, policyRevision: 0, receivedAt: "2026-02-30T00:00:00Z", publishedAt: null },
+      {
+        terms: standardJson,
+        policyRevision: 1,
+        receivedAt: "2026-03-04T12:00:00.000Z",
+        publishedAt: "not-a-timestamp",
+      },
+      {
+        terms: standardJson,
+        policyRevision: 1,
+        receivedAt: "2026-03-04T12:00:00.000Z",
+        publishedAt: "2026-02-30T00:00:00.000Z",
+      },
+      {
+        terms: standardJson,
+        policyRevision: 1,
+        receivedAt: "2026-03-04T12:00:00.000Z",
+        publishedAt: "2026-03-04T12:00:00.001Z",
+      },
+    ]
+    for (const stored of invalidTimestamps) {
+      try expectRowMismatch(caseTerms(stored))
+    }
+
+    const secondPrecision = try caseTerms({
+      terms: standardJson,
+      policyRevision: 2,
+      receivedAt: "2026-03-04T12:00:05Z",
+      publishedAt: "2026-03-04T12:00:00Z",
+    })
+    const unpaidLaterRevision = try caseTerms({
+      terms: null,
+      policyRevision: 1,
+      receivedAt: "2026-03-04T12:00:00.000Z",
+      publishedAt: "2026-03-05T00:00:00.000Z",
+    })
+    try Effect.try(() => {
+      assert.strictEqual(secondPrecision.receivedAt, Date.UTC(2026, 2, 4, 12, 0, 5))
+      assert.strictEqual(secondPrecision.publishedAt, Date.UTC(2026, 2, 4, 12, 0, 0))
+      assert.strictEqual(secondPrecision.paidTerms, true)
+      assert.strictEqual(unpaidLaterRevision.paidTerms, false)
+      assert.strictEqual(unpaidLaterRevision.publishedAt, 0)
+    })
+  },
+)
+
+it.effect(
+  `frozenOf and caseTerms reject invalid policyRevision bounds and corrupted paid-term invariants with RowMismatch (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award")`,
+  () => effect {
+    const receivedAt = "2026-03-04T12:00:00.000Z"
+    const publishedAt = "2026-03-04T11:00:00.000Z"
+    const invalidRevisions: ReadonlyArray<StoredReceipt> = [
+      { terms: null, policyRevision: -1, receivedAt, publishedAt: null },
+      { terms: null, policyRevision: 1.5, receivedAt, publishedAt: null },
+      { terms: null, policyRevision: Number.NaN, receivedAt, publishedAt: null },
+      { terms: standardJson, policyRevision: null, receivedAt, publishedAt },
+      { terms: standardJson, policyRevision: 0, receivedAt, publishedAt },
+      { terms: standardJson, policyRevision: -2, receivedAt, publishedAt },
+      { terms: standardJson, policyRevision: 2.25, receivedAt, publishedAt },
+    ]
+    for (const stored of invalidRevisions) {
+      try expectRowMismatch(caseTerms(stored))
+    }
+
+    const corruptedTerms: ReadonlyArray<string> = [
+      "{not-json",
+      "[]",
+      "null",
+      JSON.stringify({ currency: "USDC" }),
+      JSON.stringify({ grossMinor: "0", currency: "USDC" }),
+      JSON.stringify({ grossMinor: "000", currency: "USDC" }),
+      JSON.stringify({ grossMinor: "-100", currency: "USDC" }),
+      JSON.stringify({ grossMinor: "101", currency: "USDC" }),
+      JSON.stringify({ grossMinor: "100", currency: "" }),
+      JSON.stringify({ grossMinor: "100", currency: "   " }),
+      JSON.stringify({ grossMinor: "100", asset: "" }),
+      JSON.stringify({ grossMinor: "100", asset: [] }),
+      JSON.stringify({
+        grossMinor: "100",
+        currency: "USDC",
+        split: { researcherBasisPoints: 5000, slopBasisPoints: 5000 },
+      }),
+      JSON.stringify({
+        grossMinor: "100",
+        currency: "USDC",
+        split: { researcherBasisPoints: 10000, slopBasisPoints: 0, extra: 1 },
+      }),
+      JSON.stringify({ grossMinor: "100", currency: "USDC", split: "FullAward" }),
+      JSON.stringify({ grossMinor: "100", currency: "USDC", fundingPolicy: "discretionary" }),
+      JSON.stringify({ grossMinor: "100", currency: "USDC", eligibility: "any-bug" }),
+      JSON.stringify({
+        grossMinor: "101",
+        currency: "USDC",
+        split: { researcherBasisPoints: 10000, slopBasisPoints: 0 },
+        fundingPolicy: "prefunded",
+      }),
+    ]
+    for (const raw of corruptedTerms) {
+      try expectRowMismatch(caseTerms({ terms: raw, policyRevision: 1, receivedAt, publishedAt }))
+    }
+
+    const validOnTop = try caseTerms({
+      terms: JSON.stringify({
+        grossMinor: "101",
+        currency: "USDC",
+        split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
+        fundingPolicy: "after-approval",
+        eligibility: "in-scope-security",
+      }),
+      policyRevision: 3,
+      receivedAt,
+      publishedAt,
+    })
+    const validExplicitStandard = try frozenOf(
+      JSON.stringify({
+        grossMinor: "000400",
+        currency: "USDC",
+        split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+      }),
+    )
+    try Effect.try(() => {
+      assert.strictEqual(validOnTop.split, "FeeOnTop")
+      assert.strictEqual(allowedAmount(validOnTop, "101"), true)
+      assert.strictEqual(eligibleUnder(validOnTop, true, "High", "NotVerified"), true)
+      assert.strictEqual(frozenSplit(validExplicitStandard), "StandardSplit")
+      assert.strictEqual(offeredMinor(validExplicitStandard), "400")
+    })
+  },
+)
+
+it.effect(
+  `frozen term accessors ignore prototype-inherited fields and canonicalize leading-zero offeredMinor values (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award")`,
+  () => effect {
+    const inheritedProto = {
+      split: { researcherBasisPoints: 10000, slopBasisPoints: 0 },
+      fundingPolicy: "after-approval",
+      grossMinor: "1000",
+    }
+    const inherited = Object.create(inheritedProto) as FrozenTerms
+    const leadingZero: FrozenTerms = {
+      grossMinor: "000100",
+      currency: "USDC",
+      fundingPolicy: "after-approval",
+    }
+    const zeroGross: FrozenTerms = {
+      grossMinor: "000",
+      currency: "USDC",
+    }
+
+    try Effect.try(() => {
+      assert.strictEqual(frozenSplit(inherited), "StandardSplit")
+      assert.strictEqual(fullAward(inherited), false)
+      assert.strictEqual(fixedOffer(inherited), false)
+      assert.strictEqual(offeredMinor(inherited), undefined)
+      assert.deepStrictEqual(sharesOf(inherited, "1000"), {
+        grossMinor: "1000",
+        researcherMinor: "750",
+        slopMinor: "250",
+      })
+      assert.strictEqual(offeredMinor(leadingZero), "100")
+      assert.strictEqual(fixedOffer(leadingZero), true)
+      assert.deepStrictEqual(sharesOf(leadingZero, "000100"), {
+        grossMinor: "100",
+        researcherMinor: "75",
+        slopMinor: "25",
+      })
+      assert.strictEqual(offeredMinor(zeroGross), undefined)
+    })
+  },
+)
+
+it.effect(
+  `D1 case decoding fails closed with RowMismatch on corrupted verified receipt rows while loading valid receipts cleanly (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice")`,
+  () => effect {
+    const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+    const projectId = "terms-receipt-bounds"
+    try ensuring(
+      effect {
+        try seedProject(memory.database, projectId, "2026-03-04T11:00:00.000Z")
+        try insertVerifiedCase(memory.database, {
+          id: "sc_valid_paid_receipt_01",
+          projectId,
+          receivedAt: "2026-03-04T12:00:00.000Z",
+          policyRevision: 1,
+          terms: standardJson,
+          awardState: "pending",
+        })
+        try insertVerifiedCase(memory.database, {
+          id: "sc_rolled_received_at_01",
+          projectId,
+          receivedAt: "2026-02-30T00:00:00.000Z",
+          policyRevision: 1,
+          terms: standardJson,
+          awardState: "pending",
+        })
+        try insertVerifiedCase(memory.database, {
+          id: "sc_published_after_rcvd_01",
+          projectId,
+          receivedAt: "2026-03-04T10:00:00.000Z",
+          policyRevision: 1,
+          terms: standardJson,
+          awardState: "pending",
+        })
+        try insertVerifiedCase(memory.database, {
+          id: "sc_zero_rev_paid_terms_01",
+          projectId,
+          receivedAt: "2026-03-04T12:00:00.000Z",
+          policyRevision: 0,
+          terms: standardJson,
+          awardState: "pending",
+        })
+        try insertVerifiedCase(memory.database, {
+          id: "sc_unapproved_split_bps_01",
+          projectId,
+          receivedAt: "2026-03-04T12:00:00.000Z",
+          policyRevision: 1,
+          terms: JSON.stringify({
+            grossMinor: "1000",
+            currency: "USDC",
+            split: { researcherBasisPoints: 5000, slopBasisPoints: 5000 },
+          }),
+          awardState: "pending",
+        })
+
+        provide d1(memory.database) {
+          const loaded = try caseRecord("sc_valid_paid_receipt_01")
+          const shown = try shownRecord("sc_valid_paid_receipt_01")
+          const exclusions = try caseExclusions("sc_valid_paid_receipt_01")
+          try Effect.try(() => {
+            assert.strictEqual(loaded?.valid, true)
+            assert.strictEqual(shown?.valid, true)
+            assert.deepStrictEqual(exclusions, { defaults: 10, owner: [29] })
+          })
+
+          for (const badId of [
+            "sc_rolled_received_at_01",
+            "sc_published_after_rcvd_01",
+            "sc_zero_rev_paid_terms_01",
+            "sc_unapproved_split_bps_01",
+          ]) {
+            try expectRowMismatch(caseRecord(badId))
+            try expectRowMismatch(shownRecord(badId))
+          }
+          try expectRowMismatch(caseExclusions("sc_rolled_received_at_01"))
+          try expectRowMismatch(caseExclusions("sc_zero_rev_paid_terms_01"))
+          try expectRowMismatch(caseExclusions("sc_unapproved_split_bps_01"))
+        }
+      },
+      sync(() => memory.close()),
+    )
+  },
+)

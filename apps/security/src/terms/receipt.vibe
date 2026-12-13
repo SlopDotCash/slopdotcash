@@ -1,11 +1,11 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { RowMismatch } from "@repo/platform/d1"
 import type { AwardSplit, LossFinding, ReceiptTerms, Severity } from "../../gen/security__terms.ts"
-import { amountAllowed, eligibleFinding, unpaidTerms } from "../../gen/security__terms.effect.vibe"
+import { amountAllowed, eligibleFinding, unpaidTerms, validReceipt } from "../../gen/security__terms.effect.vibe"
 import { type FrozenTerms, receiptTermsOf } from "../receipt/program.vibe"
 import { type AwardShares, type SplitOutcome, awardSplit, limbsOf } from "./asset.ts"
-import { splitKindOf } from "../program/manifest.ts"
+import { SECURITY_FEE_ON_TOP_SPLIT, SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, splitKindOf } from "../program/manifest.ts"
 
 export interface StoredReceipt {
   readonly terms: string | null
@@ -17,33 +17,102 @@ export interface StoredReceipt {
 export const severities = { critical: "Critical", high: "High", medium: "Medium", low: "Low", informational: "Informational", unresolved: "SeverityUnresolved" } as const satisfies Readonly<Record<string, Severity>>
 export const losses = { "verified-potential": "VerifiedPotential", "verified-actual": "VerifiedActual", "not-verified": "NotVerified", unresolved: "LossUnresolved" } as const satisfies Readonly<Record<string, LossFinding>>
 
+const utcTimestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{3}))?Z$/u
+const decimalDigits = /^[0-9]+$/u
+const fundingPolicies = ["", "after-approval", "prefunded"]
+const eligibilities = ["", "in-scope-security", "critical-loss-of-funds"]
+const approvedSplits = [SECURITY_SPLIT, SECURITY_FULL_AWARD_SPLIT, SECURITY_FEE_ON_TOP_SPLIT]
+
 function isFrozen(value: unknown): value is FrozenTerms {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function own(value: unknown, key: string): unknown {
+  return isFrozen(value) && Object.hasOwn(value, key) ? value[key] : undefined
+}
+
+function text(terms: FrozenTerms | undefined, key: string) {
+  const value = own(terms, key)
+  return typeof value === "string" ? value : undefined
+}
+
+function canonicalPositiveMinor(value: string | undefined): string | undefined {
+  if (value === undefined || !decimalDigits.test(value)) return undefined
+  const trimmed = value.replace(/^0+/u, "")
+  return trimmed === "" ? undefined : trimmed
+}
+
+function validOptionalChoice(value: unknown, allowed: ReadonlyArray<string>): boolean {
+  return value === undefined || value === null || (typeof value === "string" && allowed.includes(value))
+}
+
+function validSplit(split: unknown): boolean {
+  if (split === undefined || split === null) return true
+  if (!isFrozen(split)) return false
+  if (Object.keys(split).length !== 2 || !Object.hasOwn(split, "researcherBasisPoints") || !Object.hasOwn(split, "slopBasisPoints")) return false
+  const researcher = own(split, "researcherBasisPoints")
+  const slop = own(split, "slopBasisPoints")
+  return approvedSplits.some((allowed) => researcher === allowed.researcherBasisPoints && slop === allowed.slopBasisPoints)
+}
+
+function validAssetOrCurrency(terms: FrozenTerms): boolean {
+  const asset = own(terms, "asset")
+  if (asset !== undefined && asset !== null) return isFrozen(asset)
+  const currency = text(terms, "currency")
+  return currency !== undefined && currency.trim().length > 0 && currency.trim() === currency
+}
+
+function validFrozenTerms(terms: FrozenTerms): boolean {
+  return canonicalPositiveMinor(text(terms, "grossMinor")) !== undefined
+    && validAssetOrCurrency(terms)
+    && validSplit(own(terms, "split"))
+    && validOptionalChoice(own(terms, "fundingPolicy"), fundingPolicies)
+    && validOptionalChoice(own(terms, "eligibility"), eligibilities)
+}
+
+effect function timestampMillis(value: string | null, issue: string) {
+  const matched = value === null ? null : utcTimestamp.exec(value)
+  if (matched === null) throw new RowMismatch({ text: "case terms", issue })
+  const millis = millisOf(value ?? "")
+  if (!Number.isSafeInteger(millis) || millis < 0) throw new RowMismatch({ text: "case terms", issue })
+  if ((try isoAt(millis)) !== `${matched[1]}.${matched[2] ?? "000"}Z`) throw new RowMismatch({ text: "case terms", issue })
+  return millis
+}
+
+effect function policyRevisionOf(policyRevision: number | null, paid: boolean) {
+  if (policyRevision === null) {
+    if (paid) throw new RowMismatch({ text: "case terms", issue: "paid terms require a positive policyRevision" })
+    return 0
+  }
+  if (typeof policyRevision !== "number" || !Number.isSafeInteger(policyRevision) || (paid ? policyRevision <= 0 : policyRevision < 0)) {
+    throw new RowMismatch({ text: "case terms", issue: "invalid policyRevision" })
+  }
+  return policyRevision
 }
 
 export effect function frozenOf(text: string | null) {
   if (text === null) return undefined
   const parsed = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new RowMismatch({ text: "case terms", issue: "not JSON" }) })
-  if (!isFrozen(parsed)) throw new RowMismatch({ text: "case terms", issue: "not a terms object" })
+  if (!isFrozen(parsed) || !validFrozenTerms(parsed)) throw new RowMismatch({ text: "case terms", issue: "not a terms object" })
   return parsed
 }
 
 export effect function caseTerms(stored: StoredReceipt) {
-  const receivedAtMs = stored.receivedAt === null ? 0 : millisOf(stored.receivedAt)
+  const receivedAtMs = try timestampMillis(stored.receivedAt, "receivedAt is not a valid UTC timestamp")
   const frozen = try frozenOf(stored.terms)
-  const revision = stored.policyRevision ?? 0
-  if (frozen === undefined) return unpaidTerms(revision, receivedAtMs)
-  const publishedAtMs = stored.publishedAt === null ? receivedAtMs : millisOf(stored.publishedAt)
-  return receiptTermsOf({ revision, publishedAt: stored.publishedAt ?? "", terms: frozen }, publishedAtMs, receivedAtMs)
-}
-
-function text(terms: FrozenTerms | undefined, key: string) {
-  const value = terms?.[key]
-  return typeof value === "string" ? value : undefined
+  const revision = try policyRevisionOf(stored.policyRevision, frozen !== undefined)
+  const publishedAtMs = stored.publishedAt === null ? receivedAtMs : try timestampMillis(stored.publishedAt, "publishedAt is not a valid UTC timestamp")
+  const receipt = frozen === undefined
+    ? unpaidTerms(revision, receivedAtMs)
+    : receiptTermsOf({ revision, publishedAt: stored.publishedAt ?? "", terms: frozen }, publishedAtMs, receivedAtMs)
+  const valid: boolean = validReceipt(receipt)
+  if (!valid) throw new RowMismatch({ text: "case terms", issue: "receipt terms violate spec invariants" })
+  return receipt
 }
 
 export function frozenSplit(terms: FrozenTerms | undefined): AwardSplit {
-  return terms?.split === undefined || terms.split === null ? "StandardSplit" : splitKindOf(terms.split)
+  const split = own(terms, "split")
+  return split === undefined || split === null ? "StandardSplit" : splitKindOf(split)
 }
 
 export function fullAward(terms: FrozenTerms | undefined) {
@@ -51,7 +120,7 @@ export function fullAward(terms: FrozenTerms | undefined) {
 }
 
 export function offeredMinor(terms: FrozenTerms | undefined) {
-  return text(terms, "grossMinor")
+  return canonicalPositiveMinor(text(terms, "grossMinor"))
 }
 
 export function fixedOffer(terms: FrozenTerms | undefined) {
