@@ -533,10 +533,45 @@ async function stats(args: string[], cwd: string): Promise<number> {
   return 0;
 }
 
-/** Whether the worktree's turbo.json lets CHROME, the browser the box runs page explores in, reach the tasks it starts; true with none or a loose one. */
+/** `text` (JSONC, as turbo.jsonc allows) with its comments and trailing commas removed, strings untouched. */
+function stripJsonc(text: string): string {
+  let out = "";
+  let quote = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = text[i + 1] ?? "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\") { out += next; i++; }
+      else if (ch === '"') quote = false;
+      continue;
+    }
+    if (ch === '"') { quote = true; out += ch; continue; }
+    if (ch === "/" && next === "/") { while (i < text.length && text[i] !== "\n") i++; out += "\n"; continue; }
+    if (ch === "/" && next === "*") { i += 2; while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++; i++; continue; }
+    if (ch === ",") {
+      let j = i + 1;
+      for (;;) {
+        while (j < text.length && /\s/.test(text[j]!)) j++;
+        if (text[j] === "/" && text[j + 1] === "/") { while (j < text.length && text[j] !== "\n") j++; continue; }
+        if (text[j] === "/" && text[j + 1] === "*") { j += 2; while (j < text.length && !(text[j] === "*" && text[j + 1] === "/")) j++; j += 2; continue; }
+        break;
+      }
+      if (text[j] === "}" || text[j] === "]") continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/** Whether the worktree's turbo.json or turbo.jsonc lets CHROME, the browser the box runs page explores in, reach the tasks it starts; true with neither or a loose one. */
 export function turboPassesChrome(worktree: string): boolean {
   let config: { envMode?: unknown; globalPassThroughEnv?: unknown };
-  try { config = JSON.parse(fs.readFileSync(path.join(worktree, "turbo.json"), "utf8")) as typeof config; } catch { return true; }
+  try {
+    const file = ["turbo.json", "turbo.jsonc"].map((name) => path.join(worktree, name)).find((candidate) => fs.existsSync(candidate));
+    if (!file) return true;
+    config = JSON.parse(stripJsonc(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""))) as typeof config;
+  } catch { return true; }
   return config.envMode === "loose" || (Array.isArray(config.globalPassThroughEnv) && config.globalPassThroughEnv.includes("CHROME"));
 }
 
