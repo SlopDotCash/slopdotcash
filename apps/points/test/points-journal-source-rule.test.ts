@@ -32,6 +32,7 @@ it('reads a journal revision whose recorded rule fits its category (spec/points/
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "github-merged-history-v1" }))).toBe(true);
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "verified-payout-v1", award: awardOf("payout-received") }))).toBe(true);
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "slopbot-penalties-v2", award: awardOf("slopbot-penalty"), penalty, decision }))).toBe(true);
+  expect(Schema.is(PointRevision)(revisionOf({ award: awardOf("trace-doubling") }))).toBe(true);
 });
 
 it('refuses a journal revision whose recorded rule belongs to another category (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
@@ -39,4 +40,6 @@ it('refuses a journal revision whose recorded rule belongs to another category (
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "slopbot-penalties-v1" }))).toBe(false);
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "slop-score-v2", award: awardOf("payout-received") }))).toBe(false);
   expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "slop-score-v2", award: awardOf("slopbot-penalty"), penalty, decision }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "slop-score-v1", award: awardOf("trace-doubling") }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ sourceRule: "github-merged-history-v1", award: awardOf("trace-doubling") }))).toBe(false);
 });
