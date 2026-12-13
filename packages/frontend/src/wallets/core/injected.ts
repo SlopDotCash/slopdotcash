@@ -167,7 +167,7 @@ export function listenProviders(): ProviderFeed {
 export function legacyEvmProviders(): ReadonlyArray<NamedLegacy<Eip1193>> {
   const ethereum = browserWindow()?.ethereum;
   if (ethereum === undefined) return [];
-  return [...new Set(ethereum.providers ?? [ethereum])].filter((provider): provider is InjectedEthereum => isEip1193(provider)).map((provider) => ({
+  return [...new Set(ethereum.providers?.length ? ethereum.providers : [ethereum])].filter((provider): provider is InjectedEthereum => isEip1193(provider)).map((provider) => ({
     provider,
     name: legacyEvmNames.find(([flag]) => provider[flag] === true)?.[1] ?? "Browser wallet",
   }));
