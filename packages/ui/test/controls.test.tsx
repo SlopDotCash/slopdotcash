@@ -135,5 +135,12 @@ it("shows list item slots of zero instead of dropping them", () => {
       <ListItem title="Row" leading={0} detail={0} trailing={0} actions={0} />
     </ul>,
   );
-  expect(host.textContent).toContain("0000");
+  expect(host.textContent).toBe("0Row000");
+  const absent = show(
+    <ul>
+      <ListItem title="Row" leading={false} detail="" trailing={false} actions={false} />
+    </ul>,
+  );
+  expect(absent.textContent).toBe("Row");
+  expect(absent.querySelectorAll("li > div")).toHaveLength(1);
 });
