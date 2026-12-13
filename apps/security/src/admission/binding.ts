@@ -1,5 +1,5 @@
 // spec/security/admission.md, "Evidence durability precedes a clean or malicious publication"; spec/security/evidence.md, "Successful admission stays permanent and ordinary evidence waits ninety days"; spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"; spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"
-import { type ScanResult, scanSurfaces } from "./result.ts";
+import { isInstant, type ScanResult, scanSurfaces } from "./result.ts";
 
 const hex = /^[a-f0-9]{64}$/u;
 const runPattern = /^[a-f0-9-]{36}$/u;
@@ -99,8 +99,7 @@ export function executionItem(bytes: Uint8Array, requested: ReadonlySet<string>,
     !isRecord(evidence)
     || evidence.schema !== "slop-isolated-artifact-v1"
     || typeof evidence.runId !== "string" || !runPattern.test(evidence.runId)
-    || typeof evidence.startedAt !== "string" || typeof evidence.completedAt !== "string"
-    || !Number.isFinite(Date.parse(evidence.startedAt)) || !Number.isFinite(Date.parse(evidence.completedAt))
+    || !isInstant(evidence.startedAt) || !isInstant(evidence.completedAt)
     || Date.parse(evidence.completedAt) < Date.parse(evidence.startedAt)
     || !(evidence.imageSha256 === null || (typeof evidence.imageSha256 === "string" && hex.test(evidence.imageSha256)))
     || !(evidence.sourceSha === null || (typeof evidence.sourceSha === "string" && sourceShaPattern.test(evidence.sourceSha)))
