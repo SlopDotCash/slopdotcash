@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import { ensureTargetsLoaded, getTarget } from "../index.ts";
 import { emitKotlinModule, kotlinTarget } from "../kotlin.ts";
-import { emitSwiftModule, swiftTarget } from "../swift.ts";
+import { emitSwiftModule, swiftStrLit, swiftTarget } from "../swift.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -375,5 +375,13 @@ describe("Swift and Kotlin TargetBackends", () => {
       if (prevCi !== undefined) process.env.CI = prevCi;
       else delete process.env.CI;
     }
+  });
+});
+
+describe("Swift string literals (run276)", () => {
+  it("control characters are written with Swift escapes, not JSON escapes", () => {
+    expect(swiftStrLit("a\bb\fc\u0001d")).toBe('"a\\u{8}b\\u{c}c\\u{1}d"');
+    expect(swiftStrLit('say "hi"\n\t\\')).toBe('"say \\"hi\\"\\n\\t\\\\"');
+    expect(swiftStrLit("plain")).toBe('"plain"');
   });
 });
