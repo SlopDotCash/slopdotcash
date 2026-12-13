@@ -93,15 +93,30 @@ function maxPositive(values: readonly (number | undefined)[]): number | undefine
 }
 
 /** Union-merge target preset layers: deduplicates string arrays and takes `Math.max` for memory/cpus. */
+/** Env entries merge by variable name, later layer winning: `NAME=value` and a bare `NAME` (take it from the shell) are the same variable, never two entries. */
+function mergeEnvLayers(layers: readonly RemoteProject[]): string[] | undefined {
+  const byName = new Map<string, string>();
+  for (const layer of layers) {
+    for (const entry of layer.env ?? []) {
+      const name = entry.split("=", 1)[0]!;
+      byName.delete(name);
+      byName.set(name, entry);
+    }
+  }
+  return byName.size ? [...byName.values()] : undefined;
+}
+
 export function mergePresetLayers(layers: readonly RemoteProject[]): RemoteProject {
   if (layers.length === 0) return {};
   const merged: RemoteProject = {};
+  const env = mergeEnvLayers(layers);
+  if (env) merged.env = env;
   const memoryGb = maxPositive(layers.map((layer) => layer.memoryGb));
   if (memoryGb !== undefined) merged.memoryGb = memoryGb;
   const cpus = maxPositive(layers.map((layer) => layer.cpus));
   if (cpus !== undefined) merged.cpus = cpus;
 
-  const listKeys = ["include", "outputs", "lazyOutputs", "env", "setup", "setupInputs", "provision", "provisionInputs", "start"] as const;
+  const listKeys = ["include", "outputs", "lazyOutputs", "setup", "setupInputs", "provision", "provisionInputs", "start"] as const;
   for (const key of listKeys) {
     const combined = dedupConcat(layers.map((layer) => layer[key]));
     if (combined !== undefined) merged[key] = combined;
