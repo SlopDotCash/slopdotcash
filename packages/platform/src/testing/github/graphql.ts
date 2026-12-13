@@ -61,7 +61,7 @@ class Obj {
   }
 }
 
-const lexeme = /[\s,]+|#[^\n\r]*|(\.\.\.|[!$&():=@[\]{|}])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|("""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*")|([_A-Za-z][_0-9A-Za-z]*)/uy;
+const lexeme = /[\s,]+|#[^\n\r]*|(\.\.\.|[!$&():=@[\]{|}])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|("""(?:\\"""|[\s\S])*?"""|"(?:[^"\\\n]|\\.)*")|([_A-Za-z][_0-9A-Za-z]*)/uy;
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -77,7 +77,7 @@ function tokenize(source: string): Token[] {
     else if (number !== undefined) tokens.push({ kind: "number", text: number, value: Number(number), at });
     else if (text !== undefined) {
       let value: string;
-      if (text.startsWith('"""')) value = text.slice(3, -3).trim();
+      if (text.startsWith('"""')) value = text.slice(3, -3).trim().replaceAll('\\"""', '"""');
       else {
         try {
           value = JSON.parse(text) as string;
