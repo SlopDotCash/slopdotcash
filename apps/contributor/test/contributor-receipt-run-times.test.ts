@@ -44,7 +44,6 @@ it('refuses a receipt whose run completes before it starts (spec/contributor/evi
   expect(Schema.is(ProjectRunReceipt)(receiptOf("2026-12-01T01:00:00.000Z", "2026-12-01T00:00:00.000Z"))).toBe(false);
 });
 
-const digest = "a".repeat(64);
 const markerWith = (usage: Record<string, unknown>) => ({
   provider: "anthropic",
   model: "claude-sonnet-5.5",
