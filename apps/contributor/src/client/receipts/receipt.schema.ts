@@ -35,7 +35,12 @@ export const RunUsage = Schema.Struct({
   totalTokens: Count,
   costMicroUsd: CanonicalUint,
   sessionCount: Count,
-});
+}).check(Schema.makeFilter(
+  (usage) => usage.confidence !== "unavailable"
+    || (usage.inputTokens === 0 && usage.outputTokens === 0 && usage.cacheCreationTokens === 0
+      && usage.cacheReadTokens === 0 && usage.totalTokens === 0 && usage.costMicroUsd === "0" && usage.sessionCount === 0),
+  { expected: "unavailable usage reporting no figures" },
+));
 
 export const PolicyAcknowledgement = Schema.Struct({
   policyRevision: PolicyRevision,
@@ -106,7 +111,12 @@ export const RunMarker = Schema.Struct({
       total_tokens: Count,
       cost_micro_usd: CanonicalUint,
       session_count: Count,
-    }),
+    }).check(Schema.makeFilter(
+      (usage) => usage.confidence !== "unavailable"
+        || (usage.input_tokens === 0 && usage.output_tokens === 0 && usage.cache_creation_tokens === 0
+          && usage.cache_read_tokens === 0 && usage.total_tokens === 0 && usage.cost_micro_usd === "0" && usage.session_count === 0),
+      { expected: "unavailable usage reporting no figures" },
+    )),
     trajectory_sha256: Schema.NullOr(Sha256),
     trace_upload: Schema.optionalKey(Schema.Struct({
       authority: Schema.Literal(TRACE_AUTHORITY),
