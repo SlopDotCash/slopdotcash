@@ -1,0 +1,352 @@
+// spec/slopbot/installation.md, "Story: Apply installation changes in GitHub's order"; spec/slopbot/installation.md, "An older or tied change cannot revive a removed or suspended installation"; spec/slopbot/installation.md, "Only an applied removal or suspension notifies the project owners"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { ProjectAudience, type ProjectView, Registry } from "@repo/ports/backend"
+import { Notices } from "@repo/ports/operations"
+import { servedProjects } from "../src/installation/notices.vibe"
+import { type Account, type Change, type Numbered, activeInstallation, deliver, installationOf, installationState, installationWrites } from "../src/installation/store.vibe"
+
+schema StoredInstallationRow {
+  readonly installation_id: number
+  readonly account_id: number
+  readonly account_login: string
+  readonly account_type: string
+  readonly created_at: string
+  readonly suspended_at: string | null
+  readonly removed_at: string | null
+  readonly source_updated_at: number | null
+}
+
+schema StoredDeliveryRow {
+  readonly delivery_id: string
+  readonly received_at: string
+  readonly installation_processed_at: string | null
+}
+
+schema StoredNoticeRow {
+  readonly event_key: string
+  readonly recipient_github_id: string
+  readonly kind: string
+  readonly subject: string
+  readonly source_at: string
+}
+
+service InstallationClockWorld {
+  setTime(iso: string): void!!
+  lookedUpRepositories(): ReadonlyArray<string>!!
+}
+
+const widgetView = {
+  projectId: "widgets",
+} as unknown as ProjectView
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-installation-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:00.500Z"))
+  const lookedUp: string[] = []
+
+  const audience = Layer.succeed(ProjectAudience, {
+    listedBy: () => effect { return sql`SELECT '501' AS recipient` },
+    owners: (project: Statement) => effect {
+      return sql`SELECT '501' AS recipient WHERE (${project}) IN ('widgets', 'gadgets')`
+    },
+  })
+
+  const notices = Layer.succeed(Notices, {
+    statements: () => effect { return [] },
+    fanout: (fanout) => effect {
+      return [sql`WITH audience(recipient) AS (${fanout.recipients})
+        INSERT INTO notifications (event_key, recipient_github_id, kind, subject, detail, action_path, source_at, created_at)
+        SELECT ${fanout.eventKey}, recipient, 'project_installation_lost', ${fanout.subject}, ${fanout.detail ?? null}, ${fanout.actionPath}, ${fanout.sourceAt}, ${fanout.sourceAt}
+          FROM audience
+         WHERE (${fanout.onlyIf ?? sql`1`})
+        ON CONFLICT (event_key, recipient_github_id) DO NOTHING`]
+    },
+    payoutRecipient: (project) => effect { return project.stewardGithubId },
+  })
+
+  const registry = Layer.succeed(Registry, {
+    byRepository: (repositoryId: string) => effect {
+      lookedUp.push(repositoryId)
+      return repositoryId === "7001" ? widgetView : undefined
+    },
+    byPath: () => effect { return undefined },
+    project: () => effect { return undefined },
+    active: () => effect { return [widgetView] },
+    pausedProjects: () => Effect.succeed([]),
+    appendVaultRegistration: () => Effect.die(new Error("this test registers no vault")),
+    fence: () => effect { return sql`1` },
+  })
+
+  return Layer.mergeAll(
+    Layer.succeed(InstallationClockWorld, {
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+      lookedUpRepositories: () => sync(() => [...lookedUp]),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    audience,
+    notices,
+    registry,
+  )
+})
+
+const userAccount: Account = { id: 101, login: "ada", type: "User" }
+const orgAccount: Account = { id: 202, login: "ada-org", type: "Organization" }
+
+function numberedOf(prefix: string, count: number): [Numbered, ...Numbered[]] {
+  const tail: Numbered[] = []
+  for (let i = 1; i <= count; i++) tail.push({ deliveryId: `${prefix}-${i}`, number: i })
+  return [{ deliveryId: `${prefix}-0`, number: 0 }, ...tail]
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function tagOf<A, E, R>(step: A!E!R) {
+  const ok = Effect.as(step, "ok") catch effect (error) => {
+    return typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "Error"
+  }
+  return ok
+}
+
+layer(Started)("slopbot installation loss notices, tie guards, clock monotonicity, and account bounds", (it) => {
+  it.effect("emits distinct idempotent loss notices when Suspend and Deleted both apply within the same wall-clock millisecond and filters invalid served projects", () => effect {
+    const world = try InstallationClockWorld
+    const installationId = 940_101
+    const deliveries = numberedOf("inst-loss", 5)
+
+    try world.setTime("2026-12-01T12:00:00.500Z")
+    const projects = try servedProjects([7001, 7001, 0, -5, Number.NaN])
+    try same(projects, ["widgets"])
+    try same(try world.lookedUpRepositories(), ["7001"])
+
+    try deliver({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-loss-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: ["widgets"],
+    }, deliveries)
+
+    const afterSuspend = try deliver({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-loss-2",
+      event: { delivery: 2, kind: "Suspend", sourceTime: 2_000, hasAccount: true, validTime: true },
+      servedProjects: ["widgets", "widgets", ""],
+    }, deliveries)
+    try same(afterSuspend.suspended, true)
+    try same(afterSuspend.removed, false)
+
+    const afterTiedDelete = try deliver({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-loss-3",
+      event: { delivery: 3, kind: "Deleted", sourceTime: 2_000, hasAccount: true, validTime: true },
+      servedProjects: ["widgets"],
+    }, deliveries)
+    try same(afterTiedDelete.suspended, true)
+    try same(afterTiedDelete.removed, true)
+
+    try deliver({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-loss-4",
+      event: { delivery: 4, kind: "Deleted", sourceTime: 2_000, hasAccount: true, validTime: true },
+      servedProjects: ["widgets"],
+    }, deliveries)
+
+    const writtenNotices = try rows(
+      StoredNoticeRow,
+      sql`SELECT event_key, recipient_github_id, kind, subject, source_at FROM notifications WHERE event_key LIKE 'slopbot-installation:940101:%' ORDER BY event_key`,
+    )
+    try same(writtenNotices, [
+      {
+        event_key: "slopbot-installation:940101:deleted:2000:widgets",
+        recipient_github_id: "501",
+        kind: "project_installation_lost",
+        subject: "widgets",
+        source_at: "2026-12-01T12:00:00.500Z",
+      },
+      {
+        event_key: "slopbot-installation:940101:suspend:2000:widgets",
+        recipient_github_id: "501",
+        kind: "project_installation_lost",
+        subject: "widgets",
+        source_at: "2026-12-01T12:00:00.500Z",
+      },
+    ])
+  })
+
+  it.effect("enforces tied sourceTime=0 SQL guards on legacy NULL source_updated_at rows, updates converted account metadata, and clamps timestamps under cross-isolate clock skew", () => effect {
+    const world = try InstallationClockWorld
+    const db = try D1
+    const installationId = 940_102
+    const deliveries = numberedOf("inst-skew", 4)
+
+    try db.run(sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at)
+      VALUES (${installationId}, 101, 'ada', 'User', '2026-12-01T12:00:10.500Z', '2026-12-01T12:00:10.500Z', '2026-12-01T12:00:10.500Z', NULL)`)
+    try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, installation_processed_at)
+      VALUES ('inst-skew-1', 'installation', '2026-12-01T12:00:12.800Z', NULL)`)
+
+    try world.setTime("2026-12-01T12:00:11.000Z")
+    const staleUnknown = try installationOf([[], []], [])
+    const tiedUpsertWrites = try installationWrites({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-skew-legacy-tie",
+      event: { delivery: 9, kind: "Created", sourceTime: 0, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }, staleUnknown)
+    if (tiedUpsertWrites.length > 0) try db.batch(tiedUpsertWrites)
+
+    const [afterLegacyTie] = try rows(
+      StoredInstallationRow,
+      sql`SELECT installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at FROM slopbot_installations WHERE installation_id = ${installationId}`,
+    )
+    try same(afterLegacyTie?.removed_at, "2026-12-01T12:00:10.500Z")
+    try same(afterLegacyTie?.suspended_at, "2026-12-01T12:00:10.500Z")
+
+    try world.setTime("2026-12-01T12:00:08.400Z")
+    try deliver({
+      installationId,
+      account: orgAccount,
+      deliveryId: "inst-skew-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 5_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }, deliveries)
+
+    try deliver({
+      installationId,
+      account: orgAccount,
+      deliveryId: "inst-skew-2",
+      event: { delivery: 2, kind: "Unsuspend", sourceTime: 6_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }, deliveries)
+    try same(try activeInstallation(installationId), true)
+
+    try deliver({
+      installationId,
+      account: orgAccount,
+      deliveryId: "inst-skew-3",
+      event: { delivery: 3, kind: "Deleted", sourceTime: 7_000, hasAccount: true, validTime: true },
+      servedProjects: ["widgets"],
+    }, deliveries)
+
+    const [storedRow] = try rows(
+      StoredInstallationRow,
+      sql`SELECT installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at FROM slopbot_installations WHERE installation_id = ${installationId}`,
+    )
+    try same(storedRow, {
+      installation_id: installationId,
+      account_id: 202,
+      account_login: "ada-org",
+      account_type: "Organization",
+      created_at: "2026-12-01T12:00:10.500Z",
+      suspended_at: null,
+      removed_at: "2026-12-01T12:00:12.800Z",
+      source_updated_at: 7_000,
+    })
+
+    const [deliveryRow] = try rows(
+      StoredDeliveryRow,
+      sql`SELECT delivery_id, received_at, installation_processed_at FROM slopbot_deliveries WHERE delivery_id = 'inst-skew-1'`,
+    )
+    try same(deliveryRow, {
+      delivery_id: "inst-skew-1",
+      received_at: "2026-12-01T12:00:12.800Z",
+      installation_processed_at: "2026-12-01T12:00:12.800Z",
+    })
+
+    const [skewNotice] = try rows(
+      StoredNoticeRow,
+      sql`SELECT event_key, recipient_github_id, kind, subject, source_at FROM notifications WHERE event_key = 'slopbot-installation:940102:deleted:7000:widgets'`,
+    )
+    try same(skewNotice?.source_at, "2026-12-01T12:00:12.800Z")
+  })
+
+  it.effect("fails closed on missing or malformed account changes without burning deliveries and rejects corrupt stored rows", () => effect {
+    const world = try InstallationClockWorld
+    const db = try D1
+    const installationId = 940_103
+    const deliveries = numberedOf("inst-invalid", 3)
+
+    try world.setTime("2026-12-01T12:00:20.000Z")
+    const missingAccount: Change = {
+      installationId,
+      account: undefined,
+      deliveryId: "inst-invalid-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }
+    try same(try tagOf(deliver(missingAccount, deliveries)), "InvalidInstallationAccount")
+
+    const enterpriseAccount: Change = {
+      installationId,
+      account: { id: 303, login: "acme-ent", type: "Enterprise" },
+      deliveryId: "inst-invalid-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }
+    try same(try tagOf(deliver(enterpriseAccount, deliveries)), "InvalidInstallationAccount")
+
+    const zeroAccountId: Change = {
+      installationId,
+      account: { id: 0, login: "ada", type: "User" },
+      deliveryId: "inst-invalid-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }
+    try same(try tagOf(deliver(zeroAccountId, deliveries)), "InvalidInstallationAccount")
+
+    const blankLogin: Change = {
+      installationId,
+      account: { id: 101, login: "", type: "User" },
+      deliveryId: "inst-invalid-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }
+    try same(try tagOf(deliver(blankLogin, deliveries)), "InvalidInstallationAccount")
+
+    const burned = try rows(
+      StoredDeliveryRow,
+      sql`SELECT delivery_id, received_at, installation_processed_at FROM slopbot_deliveries WHERE delivery_id = 'inst-invalid-1'`,
+    )
+    try same(burned, [])
+    try same(try activeInstallation(installationId), false)
+    try same(try activeInstallation(0), false)
+    try same(try activeInstallation(-5), false)
+
+    try deliver({
+      installationId,
+      account: userAccount,
+      deliveryId: "inst-invalid-1",
+      event: { delivery: 1, kind: "Created", sourceTime: 1_000, hasAccount: true, validTime: true },
+      servedProjects: [],
+    }, deliveries)
+    const duplicated: [Numbered, ...Numbered[]] = [
+      { deliveryId: "inst-invalid-1", number: 1 },
+      { deliveryId: "inst-invalid-1", number: 1 },
+    ]
+    const deduplicatedState = try installationState(installationId, duplicated)
+    try same(deduplicatedState.processed, [1])
+
+    const corruptInstallationId = 940_104
+    try db.run(sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
+      VALUES (${corruptInstallationId}, 101, 'ada', 'User', '2026-12-01T12:00:20.000Z', -1)`)
+    try same(try tagOf(activeInstallation(corruptInstallationId)), "RowMismatch")
+  })
+})

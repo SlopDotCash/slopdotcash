@@ -1,9 +1,11 @@
-// spec/slopbot/installation.md, "An older or tied change cannot revive a removed or suspended installation"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"; spec/slopbot/repositoryScope.md, "Installed, public and registered are separate conditions"
-import { isoNow } from "@repo/platform/clock"
+// spec/slopbot/installation.md, "An older or tied change cannot revive a removed or suspended installation"; spec/slopbot/installation.md, "Only an applied removal or suspension notifies the project owners"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"; spec/slopbot/repositoryScope.md, "Installed, public and registered are separate conditions"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { type NonEmpty, RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type InstallEvent, type Installation, NotAState, active, applies, apply, canDeliver, decodeState, initial } from "../../gen/slopbot__installation.effect.vibe"
 import { lostNotices } from "./notices.vibe"
+
+export error InvalidInstallationAccount { installationId: number; reason: string }
 
 export schema InstallationRow {
   installation_id: number
@@ -16,7 +18,11 @@ export schema InstallationRow {
   source_updated_at: number | null
 }
 
-schema ProcessedRow { delivery_id: string; installation_processed_at: string | null }
+schema ProcessedRow {
+  delivery_id: string
+  received_at?: string
+  installation_processed_at: string | null
+}
 
 export interface Account {
   readonly id: number
@@ -37,39 +43,86 @@ export interface Change {
   readonly servedProjects: ReadonlyArray<string>
 }
 
+interface LoadedInstallation {
+  readonly state: Installation
+  readonly floorMillis: number
+}
+
+function validPositiveId(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0
+}
+
+function validAccount(account: Account | undefined): Account | undefined {
+  if (account === undefined) return undefined
+  if (!validPositiveId(account.id) || account.login === "") return undefined
+  if (account.type !== "User" && account.type !== "Organization") return undefined
+  return account
+}
+
+function recordedMillisOf(iso: string | null | undefined): number {
+  if (iso == null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+effect function validateInstallationRow(row: typeof InstallationRow.Type) {
+  const validSource = row.source_updated_at === null || (Number.isSafeInteger(row.source_updated_at) && row.source_updated_at >= 0)
+  const validType = row.account_type === "User" || row.account_type === "Organization"
+  if (!validPositiveId(row.installation_id) || !validPositiveId(row.account_id) || row.account_login === "" || !validType || !validSource) {
+    throw new RowMismatch({ text: "slopbot installation", issue: "stored installation row is invalid" })
+  }
+}
+
 function ids(deliveries: NonEmpty<Numbered>) {
   const [firstDelivery, ...restDeliveries] = deliveries
   return list([firstDelivery.deliveryId, ...restDeliveries.map((delivery) => delivery.deliveryId)])
 }
 
 export function installationVersion(installationId: number, deliveries: NonEmpty<Numbered>): Statement {
-  return sql`(coalesce((SELECT account_login || ':' || coalesce(suspended_at, '-') || ':' || coalesce(removed_at, '-') || ':' || coalesce(source_updated_at, '-') FROM slopbot_installations WHERE installation_id = ${installationId}), '') || '|' || coalesce((SELECT group_concat(delivery_id || ':' || coalesce(installation_processed_at, '-'), ',') FROM (SELECT delivery_id, installation_processed_at FROM slopbot_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid)), ''))`
+  return sql`(coalesce((SELECT account_id || ':' || account_login || ':' || account_type || ':' || created_at || ':' || coalesce(suspended_at, '-') || ':' || coalesce(removed_at, '-') || ':' || coalesce(source_updated_at, '-') FROM slopbot_installations WHERE installation_id = ${installationId}), '') || '|' || coalesce((SELECT group_concat(delivery_id || ':' || received_at || ':' || coalesce(installation_processed_at, '-'), ',') FROM (SELECT delivery_id, received_at, installation_processed_at FROM slopbot_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid)), ''))`
 }
 
 export function installationReads(installationId: number, deliveries: NonEmpty<Numbered>): ReadonlyArray<Statement> {
   return [
     sql`SELECT installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at FROM slopbot_installations WHERE installation_id = ${installationId}`,
-    sql`SELECT delivery_id, installation_processed_at FROM slopbot_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid`,
+    sql`SELECT delivery_id, received_at, installation_processed_at FROM slopbot_deliveries WHERE delivery_id IN ${ids(deliveries)} ORDER BY rowid`,
   ]
 }
 
 export effect function installationOf(rows: ReadonlyArray<Rows>, deliveries: ReadonlyArray<Numbered>) {
   const [row] = try decoded(InstallationRow, rows[0] ?? [], "slopbot installation")
-  const processed = (try decoded(ProcessedRow, rows[1] ?? [], "installation deliveries"))
-    .filter((found) => found.installation_processed_at !== null)
-    .flatMap((found) => deliveries.filter((delivery) => delivery.deliveryId === found.delivery_id).map((delivery) => delivery.number))
+  const deliveryRows = try decoded(ProcessedRow, rows[1] ?? [], "installation deliveries")
+  const processed = [...new Set(
+    deliveryRows
+      .filter((found) => found.installation_processed_at !== null)
+      .flatMap((found) => deliveries.filter((delivery) => delivery.deliveryId === found.delivery_id).map((delivery) => delivery.number)),
+  )]
   if (row === undefined) return { ...initial, processed } satisfies Installation
+  try validateInstallationRow(row)
   return { known: true, suspended: row.suspended_at !== null, removed: row.removed_at !== null, sourceTime: row.source_updated_at ?? 0, processed, lostNotices: 0, failures: 0 } satisfies Installation
+}
+
+effect function floorMillisOf(rows: ReadonlyArray<Rows>) {
+  const [row] = try decoded(InstallationRow, rows[0] ?? [], "slopbot installation")
+  const deliveryRows = try decoded(ProcessedRow, rows[1] ?? [], "installation deliveries")
+  let floor = row === undefined
+    ? 0
+    : Math.max(recordedMillisOf(row.created_at), recordedMillisOf(row.suspended_at), recordedMillisOf(row.removed_at))
+  for (const delivery of deliveryRows) {
+    floor = Math.max(floor, recordedMillisOf(delivery.received_at), recordedMillisOf(delivery.installation_processed_at))
+  }
+  return floor
 }
 
 function upserted(installationId: number, account: Account, sourceTime: number, at: string) {
   return sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
     VALUES (${installationId}, ${account.id}, ${account.login}, ${account.type}, ${at}, ${sourceTime}) ON CONFLICT(installation_id) DO UPDATE SET
       removed_at = NULL,
+      account_id = excluded.account_id,
       account_login = excluded.account_login,
+      account_type = excluded.account_type,
       source_updated_at = excluded.source_updated_at
-    WHERE slopbot_installations.source_updated_at IS NULL
-      OR slopbot_installations.source_updated_at < excluded.source_updated_at`
+    WHERE coalesce(slopbot_installations.source_updated_at, 0) < excluded.source_updated_at`
 }
 
 function removed(installationId: number, account: Account, sourceTime: number, at: string) {
@@ -77,13 +130,13 @@ function removed(installationId: number, account: Account, sourceTime: number, a
     VALUES (${installationId}, ${account.id}, ${account.login}, ${account.type}, ${at}, NULL, ${at}, ${sourceTime})
     ON CONFLICT(installation_id) DO UPDATE SET
       removed_at = excluded.removed_at,
+      account_id = excluded.account_id,
       account_login = excluded.account_login,
+      account_type = excluded.account_type,
       source_updated_at = excluded.source_updated_at
-    WHERE slopbot_installations.source_updated_at IS NULL
-      OR slopbot_installations.source_updated_at < excluded.source_updated_at
-      OR (slopbot_installations.source_updated_at = excluded.source_updated_at AND slopbot_installations.removed_at IS NULL)`
+    WHERE coalesce(slopbot_installations.source_updated_at, 0) < excluded.source_updated_at
+      OR (coalesce(slopbot_installations.source_updated_at, 0) = excluded.source_updated_at AND slopbot_installations.removed_at IS NULL)`
 }
-
 
 function suspension(installationId: number, account: Account, sourceTime: number, at: string, suspendedAt: string | null) {
   const tieAllowed = suspendedAt === null ? sql`0` : sql`slopbot_installations.removed_at IS NULL AND slopbot_installations.suspended_at IS NULL`
@@ -91,15 +144,16 @@ function suspension(installationId: number, account: Account, sourceTime: number
     VALUES (${installationId}, ${account.id}, ${account.login}, ${account.type}, ${at}, ${suspendedAt}, NULL, ${sourceTime})
     ON CONFLICT(installation_id) DO UPDATE SET
       suspended_at = excluded.suspended_at,
+      account_id = excluded.account_id,
       account_login = excluded.account_login,
+      account_type = excluded.account_type,
       source_updated_at = excluded.source_updated_at
-    WHERE slopbot_installations.source_updated_at IS NULL
-      OR slopbot_installations.source_updated_at < excluded.source_updated_at
-      OR (slopbot_installations.source_updated_at = excluded.source_updated_at AND ${tieAllowed})`
+    WHERE coalesce(slopbot_installations.source_updated_at, 0) < excluded.source_updated_at
+      OR (coalesce(slopbot_installations.source_updated_at, 0) = excluded.source_updated_at AND ${tieAllowed})`
 }
 
-function changeWrite(change: Change, before: Installation, at: string): ReadonlyArray<Statement> {
-  const { account, event, installationId } = change
+function changeWrite(change: Change, account: Account | undefined, before: Installation, at: string): ReadonlyArray<Statement> {
+  const { event, installationId } = change
   if (account === undefined || !event.validTime || !applies(before, event)) return []
   switch (event.kind) {
     case "Created":
@@ -113,25 +167,44 @@ function changeWrite(change: Change, before: Installation, at: string): Readonly
 
 function processedWrite(deliveryId: string, at: string) {
   return sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, installation_processed_at) VALUES (${deliveryId}, 'installation', ${at}, ${at})
-    ON CONFLICT(delivery_id) DO UPDATE SET installation_processed_at = excluded.installation_processed_at
+    ON CONFLICT(delivery_id) DO UPDATE SET installation_processed_at = CASE
+      WHEN slopbot_deliveries.received_at > excluded.installation_processed_at THEN slopbot_deliveries.received_at
+      ELSE excluded.installation_processed_at
+    END
     WHERE slopbot_deliveries.installation_processed_at IS NULL`
 }
 
-export effect function installationWrites(change: Change, before: Installation) {
+export effect function installationWrites(change: Change, before: Installation, floorMillis = 0) {
   const { event } = change
   if (!canDeliver(before, event)) return []
-  const at = try isoNow()
-  const loss = event.hasAccount && event.validTime && (event.kind === "Deleted" || event.kind === "Suspend") && applies(before, event)
-  const notices = loss ? try lostNotices(change.installationId, at, change.servedProjects) : []
+  if (change.deliveryId === "") {
+    throw new InvalidInstallationAccount({ installationId: change.installationId, reason: "delivery ID is empty" })
+  }
+  const account = event.hasAccount && event.validTime ? validAccount(change.account) : undefined
+  if (event.hasAccount && event.validTime && (!validPositiveId(change.installationId) || account === undefined)) {
+    throw new InvalidInstallationAccount({
+      installationId: change.installationId,
+      reason: "account change requires a positive installation ID and a User or Organization account",
+    })
+  }
+  const millis = Math.max(0, try Clock.currentTimeMillis, floorMillis)
+  const at = try isoAt(millis)
+  const loss = account !== undefined && (event.kind === "Deleted" || event.kind === "Suspend") && applies(before, event)
+  const notices = loss && (event.kind === "Deleted" || event.kind === "Suspend")
+    ? try lostNotices(change.installationId, at, change.servedProjects, { kind: event.kind, sourceTime: event.sourceTime })
+    : []
   const flag = event.validTime || !event.hasAccount ? [processedWrite(change.deliveryId, at)] : []
-  return [...changeWrite(change, before, at), ...notices, ...flag]
+  return [...changeWrite(change, account, before, at), ...notices, ...flag]
 }
 
 effect function decodedInstallation(rows: ReadonlyArray<Rows>, deliveries: ReadonlyArray<Numbered>) {
-  return try decodeState(try installationOf(rows, deliveries))
+  return {
+    state: try decodeState(try installationOf(rows, deliveries)),
+    floorMillis: try floorMillisOf(rows),
+  } satisfies LoadedInstallation
 }
 
-function aggregate(installationId: number, deliveries: NonEmpty<Numbered>): Aggregate<Installation, NotAState | RowMismatch, never> {
+function aggregate(installationId: number, deliveries: NonEmpty<Numbered>): Aggregate<LoadedInstallation, NotAState | RowMismatch, never> {
   return {
     name: `slopbot installation ${installationId}`,
     version: sql`SELECT ${installationVersion(installationId, deliveries)} AS version`,
@@ -141,17 +214,18 @@ function aggregate(installationId: number, deliveries: NonEmpty<Numbered>): Aggr
 }
 
 export effect function deliver(change: Change, deliveries: NonEmpty<Numbered>) {
-  return try update(aggregate(change.installationId, deliveries), (before) => effect {
-    const after = try apply(before, { type: "deliver", e: change.event })
-    return { value: after, writes: try installationWrites(change, before) } satisfies Decision<Installation>
+  return try update(aggregate(change.installationId, deliveries), (loaded) => effect {
+    const after = try apply(loaded.state, { type: "deliver", e: change.event })
+    return { value: after, writes: try installationWrites(change, loaded.state, loaded.floorMillis) } satisfies Decision<Installation>
   })
 }
 
 export effect function installationState(installationId: number, deliveries: NonEmpty<Numbered>) {
-  return (try load(aggregate(installationId, deliveries))).state
+  return (try load(aggregate(installationId, deliveries))).state.state
 }
 
 export effect function activeInstallation(installationId: number) {
+  if (!validPositiveId(installationId)) return false
   const row = try first(InstallationRow, sql`SELECT installation_id, account_id, account_login, account_type, created_at, suspended_at, removed_at, source_updated_at FROM slopbot_installations WHERE installation_id = ${installationId}`)
   return active(try installationOf([row === undefined ? [] : [row]], []))
 }
