@@ -326,8 +326,17 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       if (unnamed.length > 0) continue;
       if (!outside.every(isFinal)) continue;
       if (known === null || tot === undefined) continue;
-      const newest = Math.max(...rows.map((p) => Date.parse(p.indexedAt)));
-      if (now.getTime() - newest < SETTLE_MS) continue;
+      let newest = -Infinity;
+      let validTimes = true;
+      for (const p of rows) {
+        const at = Date.parse(p.indexedAt);
+        if (!Number.isFinite(at)) {
+          validTimes = false;
+          break;
+        }
+        if (at > newest) newest = at;
+      }
+      if (!validTimes || !Number.isFinite(newest) || now.getTime() - newest < SETTLE_MS) continue;
     }
     const finalPayments = outside.filter(isFinal);
     if (finalPayments.length === 0) continue;
