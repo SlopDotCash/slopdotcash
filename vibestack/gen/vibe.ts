@@ -65,8 +65,12 @@ function buildVibeTemplate(name: string, source: string, text: string): CachedTe
   const step = funs.find((f) => f.name === "step");
   const storageCodec = names.includes("parseStoredState");
 
-  const reserved = (step ? [...OWN, ...RUNTIME_NAMES, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
-    .find((n) => names.includes(n) || types.includes(n)) ?? (types.length && names.includes("T") ? "T" : undefined);
+  const reserved = (step
+    ? [...OWN, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS].find((n) => names.includes(n) || types.includes(n))
+      ?? RUNTIME_NAMES.find((n) => names.includes(n))
+      ?? RUNTIME_TYPE_NAMES.find((n) => types.includes(n))
+    : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS].find((n) => names.includes(n) || types.includes(n)) : undefined)
+    ?? (types.length && names.includes("T") ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.vibe); name the definition otherwise`);
 
   const schemas = schemaLines(name, declared, foreignTypes, { foreignSuffix: ".effect.vibe" });
