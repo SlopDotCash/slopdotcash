@@ -123,7 +123,7 @@ it('refuses an empty host label in the steward website too (spec/backend/project
 });
 
 describe("canonical number spellings", () => {
-  it("keeps NaN, infinities and negative zero distinct from null and zero", () => {
+  it('keeps NaN, infinities and negative zero distinct from null and zero (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
     expect(canonical({ a: Number.NaN })).not.toBe(canonical({ a: null }));
     expect(canonical({ a: Number.POSITIVE_INFINITY })).not.toBe(canonical({ a: null }));
     expect(canonical({ a: Number.NEGATIVE_INFINITY })).not.toBe(canonical({ a: Number.POSITIVE_INFINITY }));
