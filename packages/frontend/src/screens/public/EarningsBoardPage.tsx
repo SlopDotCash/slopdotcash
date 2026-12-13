@@ -10,10 +10,13 @@ import type { RegistryBoot } from "../../reads/registry.vibe";
 
 const link = "text-primary underline underline-offset-4";
 
-function centsText(cents: number): string {
-  const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
-  const fraction = String(cents % 100).padStart(2, "0");
-  return fraction === "00" ? whole : `${whole}.${fraction}`;
+export function centsText(cents: number): string {
+  const rounded = Math.round(cents);
+  const sign = rounded < 0 ? "-" : "";
+  const absolute = Math.abs(rounded);
+  const whole = String(Math.floor(absolute / 100)).replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
+  const fraction = String(absolute % 100).padStart(2, "0");
+  return fraction === "00" ? `${sign}${whole}` : `${sign}${whole}.${fraction}`;
 }
 
 const paid = (amounts: ReadonlyArray<BoardAmount>) => amounts.map((amount) => `${centsText(amount.cents)} ${amount.asset}`).join(" · ");
