@@ -11,6 +11,37 @@ MAX_SKILL_NAME_LENGTH = 64
 MAX_SKILL_FILE_BYTES = 1024 * 1024
 
 
+class DuplicateKeyError(Exception):
+    pass
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    pass
+
+
+def construct_unique_mapping(loader, node, deep=False):
+    loader.flatten_mapping(node)
+    seen = set()
+    for key_node, _value_node in node.value:
+        key = loader.construct_object(key_node, deep=True)
+        try:
+            duplicate = key in seen
+            seen.add(key)
+        except TypeError:
+            continue
+        if duplicate:
+            raise DuplicateKeyError(
+                f"Duplicate key in SKILL.md frontmatter: {key}"
+            )
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+
+UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    construct_unique_mapping,
+)
+
+
 def validate_skill(skill_path):
     """Basic validation of a skill"""
     skill_path = Path(skill_path)
@@ -26,22 +57,24 @@ def validate_skill(skill_path):
         return False, "SKILL.md exceeds the 1 MiB validation limit"
 
     try:
-        content = skill_md.read_text(encoding="utf-8")
+        content = skill_md.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         return False, "SKILL.md must be valid UTF-8"
     if not content.startswith("---"):
         return False, "No YAML frontmatter found"
 
-    match = re.match(r"^---\n(.*?)\n---", content, re.DOTALL)
+    match = re.match(r"^---\n(.*?)\n---(?:\n|\Z)", content, re.DOTALL)
     if not match:
         return False, "Invalid frontmatter format"
 
     frontmatter_text = match.group(1)
 
     try:
-        frontmatter = yaml.safe_load(frontmatter_text)
+        frontmatter = yaml.load(frontmatter_text, Loader=UniqueKeyLoader)
         if not isinstance(frontmatter, dict):
             return False, "Frontmatter must be a YAML dictionary"
+    except DuplicateKeyError as e:
+        return False, str(e)
     except yaml.YAMLError as e:
         return False, f"Invalid YAML in frontmatter: {e}"
 
@@ -50,7 +83,7 @@ def validate_skill(skill_path):
     unexpected_keys = set(frontmatter.keys()) - allowed_properties
     if unexpected_keys:
         allowed = ", ".join(sorted(allowed_properties))
-        unexpected = ", ".join(sorted(unexpected_keys))
+        unexpected = ", ".join(sorted(str(key) for key in unexpected_keys))
         return (
             False,
             f"Unexpected key(s) in SKILL.md frontmatter: {unexpected}. Allowed properties are: {allowed}",
