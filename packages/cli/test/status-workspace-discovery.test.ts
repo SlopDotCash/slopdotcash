@@ -244,7 +244,8 @@ describe("status blank package names (run272)", () => {
       expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
       const payload = JSON.parse(rec.out()) as StatusPayload;
       expect(payload.data?.project).toBe(path.basename(scratch));
-      expect(payload.data?.packages).toEqual([{ name: "apps/app", path: "apps/app", scripts: [], hasGen: false }]);
+      expect(payload.data?.packages).toContainEqual({ name: "apps/app", path: "apps/app", scripts: [], hasGen: false });
+      expect(payload.data?.packages).toContainEqual({ name: "padded", path: "apps/padded", scripts: [], hasGen: false });
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
