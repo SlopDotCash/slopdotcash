@@ -319,7 +319,7 @@ function directPushSourceId(headSha: string): number {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1
 }
 
-effect function fetchDirectPushCommits(repository: string, shas: ReadonlyArray<string>, fallbackAt: string) {
+export effect function fetchDirectPushCommits(repository: string, shas: ReadonlyArray<string>, fallbackAt: string) {
   const unique = [...new Set(shas.map((sha) => sha.toLowerCase()).filter(isOid))].slice(0, directPushCommitLimit)
   const fetched = try Effect.forEach(unique, (sha) => effect {
     const detail = try answer(`/repos/${repository}/commits/${sha}`, CommitDetail)

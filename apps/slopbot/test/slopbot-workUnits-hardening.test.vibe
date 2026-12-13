@@ -15,7 +15,7 @@ import {
   vibestackEvidenceSection,
 } from "../src/value/inference/assessment.vibe"
 import { formatValuePolicyFiles, isSubscriptionProvenance, loadValuePolicy } from "../src/value/inference/publish.vibe"
-import { collectDirectPushWorkUnits, directCommitValueCall, directPushPolicyRef, filterDirectCommits } from "../src/value/workUnits/directCommits.vibe"
+import { collectDirectPushWorkUnits, directCommitValueCall, directPushPolicyRef, fetchDirectPushCommits, filterDirectCommits } from "../src/value/workUnits/directCommits.vibe"
 import { lockedMergedEvidence, prepareWorkUnitEvidence, sourceDigestOf } from "../src/value/workUnits/prepare.vibe"
 import { sourceKindOf } from "../src/value/workUnits/store.vibe"
 import { type Policy, Retention } from "../src/value/workUnits/types.vibe"
@@ -325,6 +325,62 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       unitClaims: ["src/hotfix.ts"],
       callEffort: "medium",
       callFramed: true,
+    }))
+  })
+
+  it.effect('A direct push past the commit limit is refused whole, never read as its first 64 commits, while merges and duplicates do not spend the limit (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const directShaOf = (index: number) => (index + 1).toString(16).padStart(40, "0")
+    const mergeShaOf = (index: number) => `f${(index + 1).toString(16).padStart(39, "0")}`
+    const fetched = { count: 0 }
+    const fakeGitHub = Layer.succeed(GitHub, {
+      json: (path: string, schema) => effect {
+        const sha = path.replace("/repos/ada/core/commits/", "")
+        if (sha === path || !/^[a-f0-9]{40}$/u.test(sha)) throw new NotFound({ path })
+        fetched.count += 1
+        const parents = sha.startsWith("f") ? [{ sha: "0".repeat(40) }, { sha: "1".repeat(40) }] : [{ sha: "0".repeat(40) }]
+        return try decoded(schema, {
+          sha,
+          html_url: `https://github.com/ada/core/commit/${sha}`,
+          parents,
+          author: { id: 1, node_id: "U_alice", login: "alice", type: "User" },
+          commit: { message: "Direct commit", committer: { date: "2026-12-05T10:00:00.000Z" } },
+        }, path)
+      },
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: () => Effect.fail(new NotFound({ path: "/graphql" })),
+      bytes: (path) => Effect.fail(new NotFound({ path })),
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(200),
+    })
+    const read = (shas: ReadonlyArray<string>) => effect {
+      provide fakeGitHub {
+        return try fetchDirectPushCommits("ada/core", shas, "2026-12-05T10:00:00.000Z")
+      }
+    }
+    const direct = Array.from({ length: 64 }, (_, index) => directShaOf(index))
+    const merges = Array.from({ length: 10 }, (_, index) => mergeShaOf(index))
+    const exactlyLimit = try read(direct)
+    const mergesFirst = try read([...merges, ...direct])
+    const duplicates = try read([...direct, ...direct.slice(0, 10).map((sha) => sha.toUpperCase()), "not-a-sha"])
+    const pastLimit = try read([...direct, directShaOf(64)])
+    fetched.count = 0
+    const farPastLimit = try read(Array.from({ length: 200 }, (_, index) => directShaOf(index)))
+    try Effect.try(() => assert.deepStrictEqual({
+      exactlyLimit: exactlyLimit?.length,
+      mergesFirst: mergesFirst?.length,
+      mergesFirstDirect: mergesFirst?.filter((commit) => commit.parentShas.length === 1).length,
+      duplicates: duplicates?.length,
+      pastLimit,
+      farPastLimit,
+      farPastLimitFetched: fetched.count < 200,
+    }, {
+      exactlyLimit: 64,
+      mergesFirst: 74,
+      mergesFirstDirect: 64,
+      duplicates: 64,
+      pastLimit: undefined,
+      farPastLimit: undefined,
+      farPastLimitFetched: true,
     }))
   })
 
