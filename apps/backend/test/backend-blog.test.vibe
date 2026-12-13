@@ -194,6 +194,17 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same((try act("withdraw", 9)).status, 200)
   })
 
+  it.effect('the blog lists name every post, not only the newest 200 or 500 (spec/frontend/blog.md, "Story: Read the blog")', function* () {
+    const area = try Area
+    const admin = try member("7")
+    for (let index = 0; index < 501; index += 1) {
+      try area.sql("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, created_at, published_at, updated_at) VALUES (?, ?, 'T', 'S', 'Ada', '[]', 0, NULL, NULL, 'published', 1, ?, ?, ?)", `post-${index}`, `post-${index}`, 1700000000000 + index, 1700000000000 + index, 1700000000000 + index)
+    }
+    const listed = slugs(try area.request(publicPosts, {}))
+    const managed = slugs(try area.request(managePosts, { method: "GET", as: admin }))
+    try same([Array.isArray(listed) ? listed.length : listed, Array.isArray(managed) ? managed.length : managed], [501, 501])
+  })
+
   it.effect(`An administrator uploads a video to R2 in parts, attaches it, and readers, X and oEmbed consumers get the video instead of the text (spec/backend/blog.md, "Story: Upload a video or image to R2 and attach it"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "Story: Share a post on X and embed it elsewhere"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for")`, () => effect {
     const area = try Area
     const admin = try member("7")
