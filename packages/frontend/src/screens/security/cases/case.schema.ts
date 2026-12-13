@@ -75,7 +75,7 @@ const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.Str
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
-  revision: Schema.Number,
+  revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
   allowedActions: Schema.Array(Schema.String),
