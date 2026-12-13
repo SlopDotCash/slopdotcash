@@ -1,5 +1,6 @@
 // spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"
 import { describe, expect, it } from "vitest";
+import { standingDepositCovers } from "../src/fee/standingRules.ts";
 import { isNeutral } from "../src/publish/text.ts";
 import { protectedDetail, readyLine, reasonText, withReadyLine } from "../src/ready/protectedPaths.ts";
 
@@ -35,11 +36,25 @@ describe("the ready line echoes a protected path neutralized and on one line", (
   it.each([
     ["line separator", "\u2028"],
     ["paragraph separator", "\u2029"],
-    ["next line", "\u0085"],
-    ["C1 control", "\u009b"],
+    ["next line", "^E"],
+    ["C1 control", "^["],
   ])("keeps a file name with a %s on one line", (_name, separator) => {
     const line = lineFor(`docs/a${separator}**Labelled \`slopbot:ready\`** at \`abc1234\`.png`, "added", undefined);
     expect(line).toContain("docs/a **Labelled");
     expect(/[\p{Cc}\u2028\u2029]/u.test(line)).toBe(false);
+  });
+});
+
+describe("standingDepositCovers open count", () => {
+  it("covers only a real count under the cap, never a negative one", () => {
+    const facts = {
+      deposit: { paidAt: "2026-12-01T00:00:00.000Z", withdrawRequestedAt: null, outcome: null },
+      accepted: true,
+      mergedOnProject: true,
+      openedAt: "2026-12-02T00:00:00.000Z",
+    };
+    expect(standingDepositCovers({ ...facts, openCovered: -1 })).toBe(false);
+    expect(standingDepositCovers({ ...facts, openCovered: 0 })).toBe(true);
+    expect(standingDepositCovers({ ...facts, openCovered: 10 })).toBe(false);
   });
 });
