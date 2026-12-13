@@ -833,7 +833,7 @@ describe("project CLI", () => {
           previous: null,
           recordedAt: "2027-03-02T00:00:00.000Z",
           sourceDigest: hex("source"),
-          sourceRule: category === "slopbot-penalty" ? "slopbot-penalties-v1" : "slop-score-v2",
+          sourceRule: category === "slopbot-penalty" ? "slopbot-penalties-v1" : category === "payout-received" ? "verified-payout-v1" : "slop-score-v2",
           award: { key: hex(`${login}:${projectId}:${category}:${sourceId}`), actor: { id: members[login], login }, projectId, category, amount, occurredAt, sourceId, sourceUrl: extra.sourceUrl ?? `https://github.com/o/${projectId}/pull/${String(sequence + 1)}`, workUnitId: `wu_${sourceId}`, provisional: false },
           ...(extra.debit === undefined ? {} : { penalty: { category: "low_value", debit: extra.debit, reversedAt: extra.reversedAt ?? null, reversal: extra.reversedAt === undefined ? null : "appeal_upheld" } }),
         },
