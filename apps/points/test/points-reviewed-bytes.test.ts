@@ -1,6 +1,7 @@
 // spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"
 import { describe, expect, it } from "vitest";
-import { base64Bytes, openedFrame, sameBytes, sealedFrame } from "../src/corrections/reviewed/bytes.ts";
+import { gzipSync } from "node:zlib";
+import { base64Bytes, inflated, openedFrame, sameBytes, sealedFrame } from "../src/corrections/reviewed/bytes.ts";
 
 describe("reviewed packet frame and base64 integrity", () => {
   const key = new Uint8Array(32).fill(7);
@@ -38,5 +39,17 @@ describe("reviewed packet frame and base64 integrity", () => {
     expect(base64Bytes("")).not.toBeNull();
     expect(base64Bytes("AB==")).toBeNull();
     expect(base64Bytes("AAB=")).toBeNull();
+  });
+});
+
+describe("inflated output limit", () => {
+  it("refuses content past the limit instead of returning the one byte zlib was allowed", () => {
+    const one = new Uint8Array(gzipSync(Buffer.from("x")));
+    const empty = new Uint8Array(gzipSync(Buffer.alloc(0)));
+    expect(inflated(one, "gzip", 0)).toBeNull();
+    expect(inflated(one, "gzip", -1)).toBeNull();
+    expect(inflated(one, "gzip", 1.5)).toBeNull();
+    expect(inflated(empty, "gzip", 0)?.length).toBe(0);
+    expect(inflated(one, "gzip", 1)?.length).toBe(1);
   });
 });
