@@ -67,5 +67,9 @@ describe("GitHub fake GraphQL fragment cycles", () => {
     const reused = await ask("query { ...A ...A } fragment A on Query { rateLimit { limit } }");
     expect(reused.errors).toBeUndefined();
     expect(reused.data).toBeDefined();
+    const indirect = await ask("query { ...A } fragment A on Query { ...B } fragment B on Query { ...A }");
+    expect(indirect.errors?.[0]?.message).toContain("Fragment cycle detected via A");
+    const inline = await ask("query { ...A } fragment A on Query { ... on Query { ...A } }");
+    expect(inline.errors?.[0]?.message).toContain("Fragment cycle detected via A");
   });
 });
