@@ -132,5 +132,8 @@ it("shows a name's first grapheme whole as its initial, never half a character",
 it("shows a metric detail and icon of zero instead of dropping them", () => {
   const host = show(<Metric label="Points" value="3" icon={0} detail={0} />);
   expect(host.querySelectorAll("dd")).toHaveLength(2);
-  expect(host.textContent).toContain("00");
+  expect(host.textContent).toBe("Points030");
+  const absent = show(<Metric label="Points" value="3" icon={false} detail="" />);
+  expect(absent.querySelectorAll("dd")).toHaveLength(1);
+  expect(absent.textContent).toBe("Points3");
 });
