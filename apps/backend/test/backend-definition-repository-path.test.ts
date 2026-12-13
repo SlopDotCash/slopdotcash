@@ -60,6 +60,21 @@ function projectWithAlias(alias: string | undefined) {
   };
 }
 
+
+function projectWithExternalPrizeFounder(githubId: string) {
+  const project: Record<string, unknown> = { ...projectWithAlias(undefined) };
+  delete project.rewardAsset;
+  const terms = project.terms as Record<string, unknown>;
+  return {
+    ...project,
+    terms: {
+      ...terms,
+      externalPrize: { organizer: "Partner Labs", rulesUrl: "https://prize.example.org/rules", allocationAuthority: "The organizer's judges", defaultContributorAllocation: "By frozen Points", eligibility: "Registered teams", ipTerms: "Contributors keep their rights", rulesSha256: "c".repeat(64), rulesCapturedAt: "2026-12-01T00:00:00.000Z", version: "2026-12" },
+    },
+    reward: { kind: "external-prize-share", currency: null, chain: null, rewardStartAt: "2026-12-10T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 1000, unusedFunds: "not-applicable", fundingState: "external-opportunity", externalOpportunity: { name: "Research prize", advertisedAmountDisplay: "$10,000", url: "https://prize.example.org/rules", deadlineAt: "2026-12-12T00:00:00.000Z", founderPledge: { githubId, basisPoints: 5000 } } },
+  };
+}
+
 it('accepts a manifest with no repository alias (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
   expect(definitionProblem(projectWithAlias(undefined), {})).toBeUndefined();
 });
@@ -120,4 +135,10 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('rejects an external prize founder id outside the safe integer range (spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts")', () => {
+  expect(definitionProblem(projectWithExternalPrizeFounder("9007199254740991"), {})).toBeUndefined();
+  expect(definitionProblem(projectWithExternalPrizeFounder("9007199254740992"), {})).toMatch(/founderPledge\.githubId must be a safe integer/);
+  expect(definitionProblem(projectWithExternalPrizeFounder("9007199254740993"), {})).toMatch(/founderPledge\.githubId must be a safe integer/);
 });
