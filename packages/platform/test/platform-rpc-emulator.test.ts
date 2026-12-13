@@ -43,7 +43,7 @@ describe("createRpcEmulator eth_getCode", () => {
 
 describe("internet fake host names", () => {
   it('answers a host named with capitals or its default port (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', async () => {
-    const net = internet({ hosts: { "EXAMPLE.com": async () => new Response("one"), "api.example.org:443": async () => new Response("two") } });
+    const net = internet({ hosts: { "EXAMPLE.com": () => new Response("one"), "api.example.org:443": () => new Response("two") } });
     const one = await net.handler(new Request("https://example.com/x"));
     expect(one.status).toBe(200);
     expect(await one.text()).toBe("one");
