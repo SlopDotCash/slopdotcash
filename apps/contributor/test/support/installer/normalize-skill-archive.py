@@ -41,6 +41,7 @@ def normalize_archive(archive_path: Path) -> None:
                 or path.is_absolute()
                 or ".." in path.parts
                 or any(part in ("", ".") for part in path.parts)
+                or path.as_posix() != entry.filename
                 or (mode & 0o170000) not in (0, 0o100000)
             ):
                 raise ValueError(f"skill archive contains an unsafe path: {entry.filename!r}")
