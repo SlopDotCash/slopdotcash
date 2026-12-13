@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { githubFake } from "../src/testing/github.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +57,31 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("GitHub fake GraphQL connection page size", () => {
+  it('refuses a fractional first instead of returning a short page that still claims a next page (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900015, login: "maintainer" });
+    fake.world.addUser({ id: 900016, login: "contributor" });
+    fake.world.addRepo({ id: 4002, owner: "maintainer", name: "app", defaultBranch: "develop" });
+    fake.world.addPull({ repo: "maintainer/app", number: 2, author: "contributor" });
+    fake.world.addPull({ repo: "maintainer/app", number: 3, author: "contributor" });
+    const ask = async (query: string) => {
+      const response = await fake.fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as { readonly data?: { readonly repository: { readonly pullRequests: { readonly nodes: ReadonlyArray<{ readonly number: number }> } | null } }; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const fractional = await ask('query { repository(owner: "maintainer", name: "app") { pullRequests(first: 1.5) { nodes { number } } } }');
+    expect(fractional.errors?.[0]?.message).toContain("not a whole number");
+    expect(fractional.data?.repository.pullRequests).toBeNull();
+    const whole = await ask('query { repository(owner: "maintainer", name: "app") { pullRequests(first: 1) { nodes { number } } } }');
+    expect(whole.errors).toBeUndefined();
+    expect(whole.data?.repository.pullRequests?.nodes).toHaveLength(1);
   });
 });
