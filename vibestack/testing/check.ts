@@ -244,7 +244,7 @@ function citationSpansIn(text: string, specDir: string): [start: number, end: nu
   if (!text.includes(`${specDir}/`)) return [];
   let pattern = citationSpanRegexes.get(specDir);
   if (!pattern) {
-    pattern = new RegExp(`(?<![\\w/.-])(${escapeRegex(specDir)}\\/(?:[A-Za-z0-9]+\\/)*[A-Za-z0-9]+\\.md), "(${QUOTED_HEADING})"`, "g");
+    pattern = new RegExp(`(?<![\\w/.-])(${escapeRegex(specDir)}\\/(?:[A-Za-z0-9_-]+\\/)*[A-Za-z0-9_-]+\\.md), "(${QUOTED_HEADING})"`, "g");
     citationSpanRegexes.set(specDir, pattern);
   }
   const spans: [number, number][] = [];

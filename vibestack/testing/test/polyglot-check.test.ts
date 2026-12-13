@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ownerConfigFor } from "../../config.ts";
 import { readSpecs } from "../../parse.ts";
 import { createTempTracker } from "../../targets/test/_helpers.ts";
-import { checkPolyglotTestFiles } from "../check.ts";
+import { checkPolyglotTestFiles, staticTestFindings } from "../check.ts";
 
 const cite = (spec: string, heading: string): string => `${spec}, "${heading}"`;
 const temps = createTempTracker();
@@ -109,5 +109,16 @@ describe("checkPolyglotTestFiles on Cargo workspaces", () => {
     expect(result.problems).toEqual([]);
     expect(result.notes).toEqual([]);
     expect(result.citations.some((c) => c.at.startsWith("crates/vaultbound/tests/gameplay.rs:"))).toBe(true);
+  });
+});
+
+describe("staticTestFindings hyphenated citations (run270)", () => {
+  it("counts a citation of a hyphenated spec file as covering its test", () => {
+    const root = makeProject({
+      "vibestack.json": JSON.stringify({ defaults: { lang: "rust" } }),
+      "test/game.test.ts": ['// spec/my-spec.md, "Story: Move player"', 'it("moves", () => {});'].join("\n"),
+    });
+    const found = staticTestFindings(root, "", [], ["test/game.test.ts"]);
+    expect(found.uncited).toEqual([]);
   });
 });
