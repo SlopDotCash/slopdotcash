@@ -15,7 +15,7 @@ describe("reviewIdentityOf", () => {
 
 describe(`reviewIdentityOf owner shape (spec/points/journal.md, "Story: Preserve accepted work and correct unpaid attribution")`, () => {
   it("refuses owners GitHub cannot have while keeping real logins", () => {
-    for (const owner of ["_acme", "acme.", "-acme", "acme-", "a".repeat(40)]) {
+    for (const owner of ["_acme", "acme.", "-acme", "acme-", "acme--x", "a".repeat(40)]) {
       expect(reviewIdentityOf(`https://github.com/${owner}/repo/pull/12#pullrequestreview-34`, repositoryId)).toBeUndefined();
     }
     expect(reviewIdentityOf("https://github.com/SlopDotCash/slopdotcash/pull/12#pullrequestreview-34", repositoryId)).toBe("slopdotcash/slopdotcash/pull/12");
