@@ -70,7 +70,7 @@ const CaseEvent = Schema.Struct({
   detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
 });
 
-const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
+const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an exact UTC time" }))) });
 
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
