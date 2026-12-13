@@ -17,7 +17,7 @@ export const ProgramAmount = Schema.Struct({
 });
 
 export const ProgramScope = Schema.Struct({
-  sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
+  sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u)) })),
   deployments: Schema.Array(Schema.Struct({ network: Schema.String, address: Schema.String, codeIdentity: Schema.NullOr(Schema.String) })),
   includedAssets: Schema.Array(Schema.String),
   excludedDependencies: Schema.Array(Schema.String),
