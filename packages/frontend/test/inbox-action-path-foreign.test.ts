@@ -6,12 +6,15 @@ function page(actionPath: string) {
   return {
     notices: [{
       id: "notice-1",
+      eventKey: "event-1",
       title: "Title",
+      subject: "Subject",
       body: "Body",
       actionLabel: "Open",
       actionPath,
       createdAt: "2026-12-13T00:00:00.000Z",
-      readAt: null,
+      sourceAt: "2026-12-13T00:00:00.000Z",
+      acknowledgedAt: null,
     }],
     nextCursor: null,
   };
