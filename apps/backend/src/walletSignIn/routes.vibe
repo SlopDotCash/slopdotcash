@@ -1,15 +1,15 @@
-// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "An administrator can only turn a member's wallet sign-in off"
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "An administrator can only turn a member's wallet sign-in off"; spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { base64url, randomBytes, sha256Hex } from "@repo/platform/crypto"
 import { D1, first, rows, sql } from "@repo/platform/d1"
-import { handleRaw } from "@repo/platform/http"
+import { type Actor, ActorChanged, Caller, Refused, Unauthenticated, admission, handleRaw } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { type Owners, admitted, challengeLifetime, initial, walletSessionLifetime } from "../../gen/backend__walletSignIn.effect.vibe"
 import { walletSignInChallenge, walletSignInComplete, walletSignInSetting, walletSignInSettingChange, walletSignInTurnOff } from "../client/accounts.vibe"
 import { pointsAnswer, pointsJson } from "../accounts/routes/admission.vibe"
 import { boundedObject, clearedSession, keysOf } from "../accounts/routes/membership.vibe"
-import { bare } from "../accounts/routes/refusals.vibe"
-import { sessionCookieHeader, sessionMember, walletSessionMember } from "../session.vibe"
+import { type Row, bare } from "../accounts/routes/refusals.vibe"
+import { sessionCookieHeader } from "../session.vibe"
 import { paymentSigner, signableSolanaAddress } from "../wallets/signatures.vibe"
 
 schema ChallengeRow { family: string; address: string; message: string }
@@ -18,14 +18,19 @@ schema MemberRow { actor_id: string; github_id: string; login: string; closed_at
 schema OffRow { off: number }
 
 type Family = "evm" | "solana"
+type Signed =
+  | { readonly kind: "actor"; readonly actor: Actor; readonly github: boolean }
+  | { readonly kind: "refused"; readonly response: HttpServerResponse.HttpServerResponse }
 
 export const walletRefusals = {
   invalidRequest: { status: 400, error: "invalid_request" },
   invalidAddress: { status: 400, error: "invalid_wallet_address" },
+  invalidExpectedActor: { status: 400, error: "invalid_expected_actor" },
   expired: { status: 401, error: "wallet_sign_in_expired" },
   invalidSignature: { status: 401, error: "wallet_signature_invalid" },
   cannotSignIn: { status: 403, error: "wallet_cannot_sign_in" },
   notSignedIn: { status: 401, error: "not_signed_in" },
+  actorChanged: { status: 403, error: "actor_changed" },
   githubRequired: { status: 403, error: "github_session_required" },
   administratorRequired: { status: 403, error: "administrator_required" },
   memberNotFound: { status: 404, error: "member_not_found" },
@@ -97,17 +102,44 @@ effect function completeSignIn() {
   return pointsJson({ signedIn: true, githubLogin: member.login }, sessionCookieHeader(token, walletSessionLifetime))
 }
 
-effect function caller() {
-  const github = try sessionMember()
-  if (github !== undefined) return { member: github, github: true }
-  const wallet = try walletSessionMember()
-  return wallet === undefined ? undefined : { member: wallet, github: false }
+function refusal(row: Row, message?: string): Signed {
+  return { kind: "refused", response: bare(row, message === undefined || message === "" ? {} : { message }) }
+}
+
+effect function githubActor() {
+  return { kind: "actor", actor: try (try Caller).current(), github: true } satisfies Signed
+}
+
+effect function walletActor(allowWallet: boolean, error: Unauthenticated) {
+  if (!allowWallet) throw error
+  return { kind: "actor", actor: try (try Caller).current({ walletSignIn: true }), github: false } satisfies Signed
+}
+
+effect function expectedActorRefusal(error: Refused) {
+  if (error.code !== walletRefusals.invalidExpectedActor.error) throw error
+  return refusal(walletRefusals.invalidExpectedActor, error.message)
+}
+
+effect function signedActor(allowWallet: boolean) {
+  return githubActor() catch effect (error) => match (error) {
+    when Unauthenticated: try walletActor(allowWallet, error);
+    default: throw error;
+  }
+}
+
+effect function caller(allowWallet = true) {
+  return signedActor(allowWallet) catch effect (error) => match (error) {
+    when Unauthenticated: refusal(walletRefusals.notSignedIn);
+    when ActorChanged: refusal(walletRefusals.actorChanged, admission.actorChanged.message);
+    when Refused: try expectedActorRefusal(error);
+    default: throw error;
+  }
 }
 
 effect function setting() {
   const signedIn = try caller()
-  if (signedIn === undefined) return bare(walletRefusals.notSignedIn)
-  const row = try first(OffRow, sql`SELECT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${signedIn.member.actor_id}) AS off`)
+  if (signedIn.kind === "refused") return signedIn.response
+  const row = try first(OffRow, sql`SELECT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${signedIn.actor.actorId}) AS off`)
   return pointsJson({ enabled: row?.off !== 1, signedInWith: signedIn.github ? "github" : "wallet" })
 }
 
@@ -122,23 +154,23 @@ effect function turnedOff(actor: string, by: "member" | "administrator") {
 
 effect function changeSetting() {
   const signedIn = try caller()
-  if (signedIn === undefined) return bare(walletRefusals.notSignedIn)
+  if (signedIn.kind === "refused") return signedIn.response
   const value = try boundedObject(256)
   if (value === undefined || keysOf(value) !== "enabled" || typeof value.enabled !== "boolean") return bare(walletRefusals.invalidRequest)
   if (value.enabled) {
     if (!signedIn.github) return bare(walletRefusals.githubRequired)
     const db = try D1
-    try db.run(sql`DELETE FROM wallet_sign_in_off WHERE actor_id = ${signedIn.member.actor_id}`)
+    try db.run(sql`DELETE FROM wallet_sign_in_off WHERE actor_id = ${signedIn.actor.actorId}`)
     return pointsJson({ enabled: true, signedInWith: "github" })
   }
-  try turnedOff(signedIn.member.actor_id, "member")
+  try turnedOff(signedIn.actor.actorId, "member")
   return pointsJson({ enabled: false, signedInWith: signedIn.github ? "github" : "wallet" }, signedIn.github ? undefined : clearedSession)
 }
 
 effect function turnOffFor() {
-  const admin = try sessionMember()
-  if (admin === undefined) return bare(walletRefusals.notSignedIn)
-  if (!(try (try Roles).has(admin.github_id, "administrator"))) return bare(walletRefusals.administratorRequired)
+  const admin = try caller(false)
+  if (admin.kind === "refused") return admin.response
+  if (!(try (try Roles).has(admin.actor.githubId, "administrator"))) return bare(walletRefusals.administratorRequired)
   const value = try boundedObject(256)
   if (value === undefined || keysOf(value) !== "githubId" || typeof value.githubId !== "string" || !githubIdShape.test(value.githubId)) return bare(walletRefusals.invalidRequest)
   const member = try first(MemberRow, sql`SELECT actor_id, github_id, login, closed_at, 0 AS off FROM points_members WHERE github_id = ${value.githubId}`)
