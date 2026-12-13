@@ -99,7 +99,12 @@ export function provisionDue(record: ProvisionRecord | null, commands: string, l
  */
 export function toolFingerprint(cache: string, home = HOME): string[] {
   const dirs = (dir: string) => {
-    try { return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => path.join(dir, entry.name)).filter(isToolDir); } catch { return []; }
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory()
+          || (entry.isSymbolicLink() && fs.statSync(path.join(dir, entry.name), { throwIfNoEntry: false })?.isDirectory()))
+        .map((entry) => path.join(dir, entry.name)).filter(isToolDir);
+    } catch { return []; }
   };
   const homes = [path.join(cache, "ms-playwright"), path.join(cache, "vibestack"), path.join(home, ".quint")];
   return homes.flatMap((base) => dirs(base).flatMap((dir) => [dir, ...dirs(dir)])).sort();

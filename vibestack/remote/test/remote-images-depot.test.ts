@@ -617,3 +617,16 @@ describe("depot", () => {
     }
   });
 });
+
+describe("toolFingerprint symlinked tool homes (run270)", () => {
+  it("counts a tool home reached through a symlink, and the directories under it", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-linked-tool-"));
+    dirs.push(home);
+    fs.mkdirSync(path.join(home, "real-tool", "v1"), { recursive: true });
+    fs.mkdirSync(path.join(home, "cache", "vibestack"), { recursive: true });
+    fs.symlinkSync(path.join(home, "real-tool"), path.join(home, "cache", "vibestack", "linked-tool"), "dir");
+    const held = toolFingerprint(path.join(home, "cache"), home).map((tool) => path.relative(home, tool));
+    expect(held).toContain(path.join("cache", "vibestack", "linked-tool"));
+    expect(held).toContain(path.join("cache", "vibestack", "linked-tool", "v1"));
+  });
+});
