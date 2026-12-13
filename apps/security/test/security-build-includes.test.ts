@@ -181,4 +181,28 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included].sort()).toEqual(["justfile", "pick.just"]);
   });
+  it("decodes just double-quoted escapes before resolving import and mod paths", () => {
+    const included = justIncludedPaths([
+      {
+        path: "justfile",
+        bytes: bytes(
+          [
+            'import "evil\\u{2e}just"',
+            'import "tab\\tdir/inner.just"',
+            'import "line\\nbreak.just"',
+            'mod ci "tools/ci\\u{2e}just"',
+            'import "\\u{7e}/home.just"',
+            'import "\\u{2e}\\u{2e}/outside.just"',
+          ].join("\n"),
+        ),
+      },
+      { path: "evil.just", bytes: bytes("") },
+      { path: "tab\tdir/inner.just", bytes: bytes("") },
+      { path: "line\nbreak.just", bytes: bytes("") },
+      { path: "tools/ci.just", bytes: bytes("") },
+      { path: "home.just", bytes: bytes("") },
+      { path: "outside.just", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["evil.just", "line\nbreak.just", "tab\tdir/inner.just", "tools/ci.just"]);
+  });
 });

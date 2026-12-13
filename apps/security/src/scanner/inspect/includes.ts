@@ -625,7 +625,21 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
 
 /** @throws {never} */
 function justStringValue(raw: string, quote: string): string {
-  return quote === '"' ? raw.replace(/\\(.)/gu, "$1") : raw;
+  if (quote !== '"') return raw;
+  // just decodes \\, \", \n, \r, \t and \u{...} (up to six hex digits) in
+  // double-quoted strings; single-quoted strings are literal.
+  return raw.replace(
+    /\\(?:u\{([0-9A-Fa-f]{1,6})\}|(.))/gsu,
+    (match, hex: string | undefined, escaped: string | undefined) => {
+      if (hex !== undefined) {
+        const codePoint = Number.parseInt(hex, 16);
+        return codePoint <= 0x10ffff && !(codePoint >= 0xd800 && codePoint <= 0xdfff)
+          ? String.fromCodePoint(codePoint)
+          : match;
+      }
+      return escaped === "n" ? "\n" : escaped === "r" ? "\r" : escaped === "t" ? "\t" : (escaped ?? "");
+    },
+  );
 }
 
 /** @throws {never} */
