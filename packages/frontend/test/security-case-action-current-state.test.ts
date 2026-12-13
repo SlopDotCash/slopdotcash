@@ -26,7 +26,7 @@ describe("security case state forms open on the current state", () => {
 describe("security case payment forms open on the settlement network", () => {
   const awaiting = {
     ...maintainerCase,
-    paymentNetworks: ["base-mainnet", "solana-mainnet"],
+    paymentNetworks: ["base-mainnet", "solana-mainnet"] as const,
     settlement: { state: "awaiting-external-payment", network: "solana-mainnet" },
   };
 
