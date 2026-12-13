@@ -36,7 +36,7 @@ const AppealTriage = Schema.Struct({
 
 const Recovery = Schema.Struct({
   generation: Schema.Number,
-  mode: Schema.String,
+  mode: Schema.Literals(["wallet-required", "expiry-required", "history-check", "signature-required", "payment-found", "resume-original", "legacy-manual", "consent-required", "fee-pending", "retirement-required", "payer-review", "cancellation-required"]),
   target: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), address: Schema.String, digest: Schema.optional(Schema.String) }))),
   consented: Schema.optional(Schema.Boolean),
   cancellationRequest: Schema.optional(Schema.Unknown),
@@ -44,7 +44,7 @@ const Recovery = Schema.Struct({
   messages: Schema.optional(Schema.Array(Schema.Struct({ messageId: Schema.String, message: Schema.String }))),
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
   retirementNonce: Schema.optional(Schema.String),
-  role: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.Literals(["researcher", "fee"])),
   legIndex: Schema.optional(Schema.Number),
 });
 
