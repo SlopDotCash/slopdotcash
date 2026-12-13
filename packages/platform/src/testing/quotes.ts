@@ -103,9 +103,10 @@ export function drippingSite(silentPath: string): DrippingSite {
     fetch: (input, init) => {
       const path = new URL(input instanceof globalThis.Request ? input.url : String(input)).pathname;
       const signal = init?.signal ?? (input instanceof globalThis.Request ? input.signal : undefined);
-      if (signal?.aborted) return Promise.reject(signal.reason);
+      const abortReason = () => (signal?.reason instanceof Error ? signal.reason : new Error(String(signal?.reason)));
+      if (signal?.aborted) return Promise.reject(abortReason());
       if (path === silentPath) return new Promise((_resolve, reject) => {
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+        signal?.addEventListener("abort", () => reject(abortReason()), { once: true });
       });
       const body = new ReadableStream<Uint8Array>({ start: (controller) => void bodies.set(path, controller), cancel: () => void bodies.delete(path) });
       return Promise.resolve(new globalThis.Response(body, { status: 200 }));
