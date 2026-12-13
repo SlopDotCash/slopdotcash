@@ -55,12 +55,13 @@ export function written(value: unknown): unknown {
     if (prototype !== Object.prototype && prototype !== null) throw new Error("non-plain object");
     refuseHiddenKeys(value);
     const keys = Object.keys(value).sort();
-    if (keys.length === 1 && (keys[0] === mapTag || keys[0] === setTag)) throw new Error(`record whose only key is ${keys[0]}`);
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
       if (item !== undefined) setOwn(copy, key, written(item));
     }
+    const kept = Object.keys(copy);
+    if (kept.length === 1 && (kept[0] === mapTag || kept[0] === setTag)) throw new Error(`record whose only key is ${kept[0]}`);
     return copy;
   }
   return value;

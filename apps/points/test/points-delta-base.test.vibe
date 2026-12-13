@@ -59,10 +59,12 @@ it.effect('A file of another format or shape is refused (spec/points/census.md, 
 })
 
 it.effect('A collection that would not survive the round trip is refused when it is saved (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const sparse: Array<unknown> = [1, , 3]
+  const sparse = new Array<unknown>(3)
+  sparse[0] = 1
+  sparse[2] = 3
   const tagged: Array<unknown> & { extra?: string } = [1, 2]
   tagged.extra = "x"
-  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, [undefined], new Map([["k", undefined]]), new Set([undefined]), { "$map": [] }, { "$set": [1] }, 10n, Object.create({ inherited: 1 }), -0, sparse, tagged, { [Symbol("s")]: 1, a: 2 }]
+  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, [undefined], new Map([["k", undefined]]), new Set([undefined]), { "$map": [] }, { "$set": [1] }, { "$map": [["k", 1]], extra: undefined }, { "$set": [1], extra: undefined }, 10n, Object.create({ inherited: 1 }), -0, sparse, tagged, { [Symbol("s")]: 1, a: 2 }]
   const outcomes: string[] = []
   for (const item of lossy) {
     const exit = try Effect.exit(encodeBase({ ...collection, work: item } as unknown as Collection, meta))
