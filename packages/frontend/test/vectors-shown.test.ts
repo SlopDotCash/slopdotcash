@@ -48,5 +48,11 @@ describe("shown circular values (run278)", () => {
     const list: unknown[] = [1];
     list.push(list);
     expect(shown(list)).not.toBe(shown([1, [1]]));
+    const map = new Map<string, unknown>();
+    map.set("self", map);
+    expect(shown(map)).toBe('{"$map":[["self",{"$circular":true}]]}');
+    const set = new Set<unknown>();
+    set.add(set);
+    expect(shown(set)).toBe('{"$set":[{"$circular":true}]}');
   });
 });
