@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { githubFake } from "../src/testing/github.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
   let emulator: RpcEmulator | undefined;
@@ -36,5 +37,28 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("GitHub fake GraphQL merged fields", () => {
+  it('reports two fields merged under one response key with different arguments as a conflict instead of answering the first (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900022, login: "maintainer" });
+    fake.world.addUser({ id: 900023, login: "contributor" });
+    const ask = async (query: string) => {
+      const response = await fake.fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as { readonly data?: { readonly who: { readonly login: string } | null }; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const conflict = await ask('query { who: user(login: "maintainer") { login } who: user(login: "contributor") { login } }');
+    expect(conflict.errors?.[0]?.message).toContain("Fields 'who' conflict");
+    expect(conflict.data?.who).toBeNull();
+    const merged = await ask('query { who: user(login: "maintainer") { login } who: user(login: "maintainer") { login } }');
+    expect(merged.errors).toBeUndefined();
+    expect(merged.data?.who?.login).toBe("maintainer");
   });
 });

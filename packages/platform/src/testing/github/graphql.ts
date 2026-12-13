@@ -1054,6 +1054,14 @@ function nodeById(ctx: GraphQLContext, id: unknown): Obj {
   throw new FieldFailure(`The GitHub fake resolves node(id) for repositories, issues, pull requests, commits and accounts, not ${type}.`, "UNSUPPORTED");
 }
 
+function canonicalValue(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalValue).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([name, entry]) => `${JSON.stringify(name)}:${canonicalValue(entry)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 class Execution {
   readonly errors: GraphQLError[] = [];
   readonly variables: Readonly<Record<string, unknown>>;
@@ -1137,6 +1145,16 @@ class Execution {
     for (const [key, group] of fields) {
       const [field] = group;
       if (field === undefined) continue;
+      const argumentsOf = (entry: typeof field) => Object.fromEntries(entry.args.map(([name, value]) => [name, this.#evaluate(value)]));
+      if (group.some((entry) => entry.name !== field.name || canonicalValue(argumentsOf(entry)) !== canonicalValue(argumentsOf(field)))) {
+        result[key] = null;
+        this.errors.push({
+          message: `Fields '${key}' conflict because they have differing arguments or field names. Use different aliases on the fields to fetch both if this was intentional.`,
+          locations: [field.at],
+          path: [...path, key],
+        });
+        continue;
+      }
       if (field.name === "__typename") {
         result[key] = obj.type;
         continue;
