@@ -509,7 +509,13 @@ function handleRequest(req: ParsedRequest, res: ServerResponse, ctx: EmulatorCon
     return;
   }
   if (host === "plc.directory" || req.pathname.startsWith("/did:")) {
-    const did = decodeURIComponent(req.pathname.slice(1));
+    let did: string;
+    try {
+      did = decodeURIComponent(req.pathname.slice(1));
+    } catch {
+      sendJson(res, 404, { message: "DID not found" });
+      return;
+    }
     const identity = ownGet(state.dids, did);
     if (!identity) {
       sendJson(res, 404, { message: "DID not found" });

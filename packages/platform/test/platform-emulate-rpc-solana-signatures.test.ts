@@ -3,6 +3,7 @@ import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { type Signature, type SignaturePage, SolanaRpc, addressOf, solanaRpc } from "../src/chain/solana.vibe";
 import { outbound } from "../src/http.vibe";
+import { createAtprotoEmulator } from "../src/testing/emulate/atproto.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -38,5 +39,20 @@ describe("RPC emulator Solana getSignaturesForAddress", () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getSignaturesForAddress", params: [project, { limit: 1001 }] }),
     });
     expect(((await res.json()) as { readonly error?: { readonly code: number } }).error?.code).toBe(-32602);
+  });
+});
+
+describe("atproto emulator DID lookup", () => {
+  it('answers 404 for a DID path with a malformed percent escape instead of throwing (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")', async () => {
+    const emulator = await createAtprotoEmulator();
+    try {
+      const malformed = await fetch(`${emulator.origin}/did:plc:%E0%A4%A`);
+      expect(malformed.status).toBe(404);
+      expect(((await malformed.json()) as { readonly message: string }).message).toBe("DID not found");
+      const unknown = await fetch(`${emulator.origin}/did:plc:${"z".repeat(24)}`);
+      expect(unknown.status).toBe(404);
+    } finally {
+      await emulator.stop();
+    }
   });
 });
