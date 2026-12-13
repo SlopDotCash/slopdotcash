@@ -62,7 +62,7 @@ const marketplaceIngressArea = areaLayer({
   },
   queues: {
     producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
-    consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 0 } },
+    consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 5 } },
   },
 })
 

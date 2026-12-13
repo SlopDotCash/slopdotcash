@@ -27,7 +27,7 @@ const ingressArea = (evidenceSwitch: Readonly<Record<string, string>>) => areaLa
   vars: { SLOPBOT_WEBHOOK_SECRET: secret, SLOPBOT_APP_USER_ID: appUserId, TEST_REGISTRY: registry(["ada/flaky"]), ...evidenceSwitch },
   queues: {
     producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
-    consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 0 } },
+    consumers: { "slopbot-jobs": { maxRetries, deadLetterQueue: "slopbot-jobs-dlq" }, "slopbot-jobs-dlq": { maxRetries: 5 } },
   },
 })
 

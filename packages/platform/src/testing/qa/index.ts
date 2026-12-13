@@ -682,7 +682,7 @@ function buildQaWorkerConfig(params: {
           producers: { SLOPBOT_QUEUE: "slopbot-jobs" },
           consumers: {
             "slopbot-jobs": { maxRetries: 5, deadLetterQueue: "slopbot-jobs-dlq" },
-            "slopbot-jobs-dlq": { maxRetries: 0 },
+            "slopbot-jobs-dlq": { maxRetries: 5 },
           },
         },
         services: {
