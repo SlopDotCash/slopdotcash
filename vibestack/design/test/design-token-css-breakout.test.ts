@@ -20,7 +20,7 @@ describe("design token CSS breakout", () => {
     expect(() => parseTokens(withFont("Inter */"))).toThrow(/font\.sans/);
   });
 
-  it("still accepts an ordinary font stack", () => {
+  it("rejects blank, backslash, and unbalanced values", () => { for (const v of ['   ', 'Inter' + String.fromCharCode(92), 'rgb(0 0 0', 'Inter)', 'Inter[', '"Inter', "Inter'"]) expect(() => parseTokens(withFont(v))).toThrow(/font\.sans/); }); it("still accepts an ordinary font stack", () => {
     expect(() => parseTokens(withFont("Inter, system-ui, sans-serif"))).not.toThrow();
   });
 });
