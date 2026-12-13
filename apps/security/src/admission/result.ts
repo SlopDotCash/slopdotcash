@@ -296,6 +296,7 @@ function findingOf<C extends string>(item: unknown, name: string, category: (val
 
 function releasedOnlyWhenClean(artifact: Artifact) {
   if (artifact.state === "released" && artifact.analysis !== "static-clean" && artifact.analysis !== "detonation-clean") reject("An artifact leaves quarantine only with a clean analysis");
+  if ((artifact.analysis === "suspicious" || artifact.analysis === "malicious") && artifact.state !== "blocked") reject("A suspicious or malicious analysis blocks the artifact");
   return artifact;
 }
 
