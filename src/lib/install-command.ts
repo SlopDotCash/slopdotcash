@@ -942,14 +942,14 @@ def main():
     if operation == "install" and rollback_revision:
         raise ValueError("SLOP_SKILL_REVISION is valid only for an explicit rollback")
     os.makedirs(skills_root, mode=0o755, exist_ok=True)
-    if os.path.lexists(versions_root):
-        metadata = os.lstat(versions_root)
-        if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-            raise ValueError("managed skill version store is not a real directory")
-    else:
-        os.mkdir(versions_root, 0o755)
     lock_file = acquire_lock()
     try:
+        if os.path.lexists(versions_root):
+            metadata = os.lstat(versions_root)
+            if not stat.S_ISDIR(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+                raise ValueError("managed skill version store is not a real directory")
+        else:
+            os.mkdir(versions_root, 0o755)
         if operation == "rollback":
             rollback()
         else:
