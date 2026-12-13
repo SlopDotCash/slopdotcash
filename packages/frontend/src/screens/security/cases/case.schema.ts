@@ -109,7 +109,7 @@ export const SecurityCase = Schema.Struct({
   analysis: Schema.optional(Schema.NullOr(Analysis)),
   appealTriage: Schema.optional(Schema.NullOr(AppealTriage)),
   rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)),
-  duplicateOf: Schema.optional(Schema.NullOr(Schema.String)),
+  duplicateOf: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^sc_[A-Za-z0-9_-]{8,72}$/u)))),
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
