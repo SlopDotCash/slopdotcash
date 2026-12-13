@@ -47,10 +47,13 @@ export interface Summary {
   readonly scan?: ClearanceFacts;
 }
 
-const evidencePath = /^([a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*)(?::\d+(?::\d+)?)?$/u;
+const evidencePath = /^([a-zA-Z0-9_.@+\-()[\]{}~%#,=!$&']+(?:\/[a-zA-Z0-9_.@+\-()[\]{}~%#,=!$&']+)*)(?::\d+(?::\d+)?)?$/u;
 
 function pathOf(evidence: string): string | null {
-  return evidencePath.exec(evidence.trim())?.[1] ?? null;
+  const trimmed = evidence.trim();
+  const located = /^(.*):\d+(?::\d+)?$/u.exec(trimmed)?.[1];
+  if (located !== undefined && (located.includes("/") || located.includes(".")) && !/[\u0000-\u001f\u007f]/u.test(located) && located.split("/").every((segment) => segment !== "")) return located;
+  return evidencePath.exec(trimmed)?.[1] ?? null;
 }
 
 function isTemplatePath(filePath: string): boolean {
