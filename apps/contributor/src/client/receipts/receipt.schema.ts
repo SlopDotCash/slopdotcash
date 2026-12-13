@@ -50,7 +50,7 @@ export const TraceUpload = Schema.Struct({
   serverRunId: ServerRunId,
   objectId: TraceObjectId,
   sha256: Sha256,
-});
+}).check(Schema.makeFilter((upload) => upload.objectId === `sha256:${upload.sha256}`, { expected: "a trace upload whose object id names its sha256" }));
 
 export const ProjectRunReceipt = Schema.Struct({
   schemaVersion: SchemaVersion,
@@ -113,7 +113,7 @@ export const RunMarker = Schema.Struct({
       server_run_id: ServerRunId,
       object_id: TraceObjectId,
       sha256: Sha256,
-    })),
+    }).check(Schema.makeFilter((upload) => upload.object_id === `sha256:${upload.sha256}`, { expected: "a trace upload whose object id names its sha256" }))),
     signature_algorithm: Schema.Literal("ed25519"),
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
