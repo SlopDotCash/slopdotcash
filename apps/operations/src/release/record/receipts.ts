@@ -88,7 +88,7 @@ export function groupKey(projectId: string, month: string, network: string, asse
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
   const minor = BigInt(minorUnits);
-  if (minor < 0n) return `-${amount(-minor, decimals)}`;
+  if (minor < 0n) { const text = amount(-minor, decimals); return text === "0" ? "0" : `-${text}`; }
   const scale = 10n ** BigInt(decimals);
   const scaled = minor * 100n;
   let cents = scaled / scale;
