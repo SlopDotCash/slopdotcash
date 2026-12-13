@@ -51,7 +51,7 @@ function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
     const pkgDir = path.join(rootDir, relPath);
     const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
     if (!manifest) continue;
-    const name = typeof manifest.name === "string" && manifest.name.trim().length > 0 ? manifest.name : relPath;
+    const name = typeof manifest.name === "string" && manifest.name.trim().length > 0 ? manifest.name.trim() : relPath;
     results.push({
       name,
       path: relPath,
