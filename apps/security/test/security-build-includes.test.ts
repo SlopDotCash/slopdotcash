@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, premakeIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,60 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("follows Premake include() files, directories, and transitive dofile() calls", () => {
+    const included = premakeIncludedPaths([
+      {
+        path: "premake5.lua",
+        bytes: bytes(
+          [
+            'workspace "Demo"',
+            'include "libs/core"',
+            'include("tools/opts.lua")',
+            "dofile 'scripts/setup.lua'",
+            'dofileopt("scripts/maybe")',
+          ].join("\n"),
+        ),
+      },
+      { path: "libs/core/premake5.lua", bytes: bytes('include "../shared.lua"\n') },
+      { path: "libs/shared.lua", bytes: bytes("-- shared\n") },
+      { path: "tools/opts.lua", bytes: bytes("-- opts\n") },
+      { path: "scripts/setup.lua", bytes: bytes("-- setup\n") },
+      { path: "scripts/maybe.lua", bytes: bytes("-- maybe\n") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "libs/core/premake5.lua",
+      "libs/shared.lua",
+      "scripts/maybe.lua",
+      "scripts/setup.lua",
+      "tools/opts.lua",
+    ]);
+  });
+  it("ignores Premake include mentions in comments and strings and non-literal calls", () => {
+    const included = premakeIncludedPaths([
+      {
+        path: "premake5.lua",
+        bytes: bytes(
+          [
+            '-- include "commented.lua"',
+            '--[[ include "block.lua" ]]',
+            'local note = "include \\"string.lua\\""',
+            'includedirs { "src" }',
+            'obj.include("method.lua")',
+            'include(path.join(_SCRIPT_DIR, "joined.lua"))',
+            'include("real" .. ".lua")',
+            'include [[long.lua]]',
+          ].join("\n"),
+        ),
+      },
+      { path: "commented.lua", bytes: bytes("") },
+      { path: "block.lua", bytes: bytes("") },
+      { path: "string.lua", bytes: bytes("") },
+      { path: "method.lua", bytes: bytes("") },
+      { path: "joined.lua", bytes: bytes("") },
+      { path: "real.lua", bytes: bytes("") },
+      { path: "long.lua", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["long.lua", "real.lua"]);
   });
 });

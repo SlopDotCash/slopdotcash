@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, PREMAKE_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,228 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+type PremakeCall = "include" | "dofile" | "dofileopt";
+
+/** @throws {never} */
+function luaLongBracket(text: string, start: number): { readonly level: number; readonly contentStart: number } | null {
+  if (text[start] !== "[") return null;
+  let level = 0;
+  while (text[start + 1 + level] === "=") level += 1;
+  if (text[start + 1 + level] !== "[") return null;
+  return { level, contentStart: start + level + 2 };
+}
+
+/** @throws {never} */
+function readLuaLongString(text: string, start: number): { readonly value: string; readonly next: number } | null {
+  const bracket = luaLongBracket(text, start);
+  if (bracket === null) return null;
+  const close = `]${"=".repeat(bracket.level)}]`;
+  const end = text.indexOf(close, bracket.contentStart);
+  if (end < 0) return { value: text.slice(bracket.contentStart), next: text.length };
+  let valueStart = bracket.contentStart;
+  if (text[valueStart] === "\r" && text[valueStart + 1] === "\n") valueStart += 2;
+  else if (text[valueStart] === "\n" || text[valueStart] === "\r") valueStart += 1;
+  return { value: text.slice(valueStart, end), next: end + close.length };
+}
+
+/** @throws {never} */
+function readLuaQuoted(text: string, start: number): { readonly value: string; readonly next: number } {
+  const quote = text[start] ?? "";
+  let i = start + 1;
+  let value = "";
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === quote) return { value, next: i + 1 };
+    if (c === "\n" || c === "\r") return { value, next: i };
+    if (c !== "\\") {
+      value += c;
+      i += 1;
+      continue;
+    }
+    const next = text[i + 1];
+    if (next === undefined) return { value: `${value}\\`, next: i + 1 };
+    i += 2;
+    if (next === "\n" || next === "\r") {
+      if (next === "\r" && text[i] === "\n") i += 1;
+      value += "\n";
+    } else if (next === "z") {
+      while (i < text.length && /\s/u.test(text[i] ?? "")) i += 1;
+    } else if (next === "x") {
+      const digits = text.slice(i, i + 2);
+      if (/^[0-9a-fA-F]{2}$/u.test(digits)) {
+        value += String.fromCharCode(Number.parseInt(digits, 16));
+        i += 2;
+      } else value += "x";
+    } else if (next === "u" && text[i] === "{") {
+      const close = text.indexOf("}", i + 1);
+      const digits = close < 0 ? "" : text.slice(i + 1, close);
+      const code = /^[0-9a-fA-F]+$/u.test(digits) ? Number.parseInt(digits, 16) : -1;
+      if (code >= 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)) {
+        value += String.fromCodePoint(code);
+        i = close + 1;
+      } else value += "u";
+    } else if (next >= "0" && next <= "9") {
+      let digits = next;
+      while (digits.length < 3 && (text[i] ?? "") >= "0" && (text[i] ?? "") <= "9") {
+        digits += text[i];
+        i += 1;
+      }
+      value += String.fromCharCode(Number.parseInt(digits, 10) % 256);
+    } else {
+      value += next === "a" ? "\u0007" : next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next === "v" ? "\v" : next;
+    }
+  }
+  return { value, next: i };
+}
+
+/** @throws {never} */
+function readLuaString(text: string, start: number): { readonly value: string; readonly next: number } | null {
+  if (text[start] === '"' || text[start] === "'") return readLuaQuoted(text, start);
+  return readLuaLongString(text, start);
+}
+
+/** @throws {never} */
+function skipLuaSpaceAndComments(text: string, start: number): number {
+  let i = start;
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (/\s/u.test(c)) {
+      i += 1;
+      continue;
+    }
+    if (c === "-" && text[i + 1] === "-") {
+      const long = readLuaLongString(text, i + 2);
+      if (long !== null) {
+        i = long.next;
+        continue;
+      }
+      const newline = text.indexOf("\n", i + 2);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    return i;
+  }
+  return i;
+}
+
+/** @throws {never} */
+function readLuaStringExpr(text: string, start: number): { readonly value: string; readonly next: number } | null {
+  const first = readLuaString(text, start);
+  if (first === null) return null;
+  let value = first.value;
+  let i = first.next;
+  while (true) {
+    const mark = skipLuaSpaceAndComments(text, i);
+    if (text[mark] !== "." || text[mark + 1] !== "." || text[mark + 2] === ".") return { value, next: i };
+    const operandStart = skipLuaSpaceAndComments(text, mark + 2);
+    const operand = readLuaString(text, operandStart);
+    if (operand === null) return null;
+    value += operand.value;
+    i = operand.next;
+  }
+}
+
+/** @throws {never} */
+function premakeCallSpecifiers(text: string, call: PremakeCall, start: number): { readonly values: string[]; readonly next: number } | null {
+  const argStart = skipLuaSpaceAndComments(text, start);
+  if (text[argStart] === "(") {
+    const inner = skipLuaSpaceAndComments(text, argStart + 1);
+    if (call === "dofileopt" && text[inner] === "{") return readLuaStringTable(text, inner);
+    const expr = readLuaStringExpr(text, inner);
+    if (expr === null) return null;
+    const after = skipLuaSpaceAndComments(text, expr.next);
+    if (text[after] !== ")" && text[after] !== ",") return null;
+    return { values: [expr.value], next: expr.next };
+  }
+  if (call === "dofileopt" && text[argStart] === "{") return readLuaStringTable(text, argStart);
+  const bare = readLuaString(text, argStart);
+  if (bare === null) return null;
+  return { values: [bare.value], next: bare.next };
+}
+
+/** @throws {never} */
+function readLuaStringTable(text: string, start: number): { readonly values: string[]; readonly next: number } | null {
+  const values: string[] = [];
+  let i = start + 1;
+  while (i < text.length) {
+    i = skipLuaSpaceAndComments(text, i);
+    if (text[i] === "}") return { values, next: i + 1 };
+    if (text[i] === "," || text[i] === ";") {
+      i += 1;
+      continue;
+    }
+    const expr = readLuaStringExpr(text, i);
+    if (expr === null) return null;
+    values.push(expr.value);
+    i = expr.next;
+  }
+  return null;
+}
+
+/** @throws {never} */
+function premakeIncludeSpecifiers(text: string): Array<{ readonly call: PremakeCall; readonly value: string }> {
+  const specifiers: Array<{ readonly call: PremakeCall; readonly value: string }> = [];
+  let i = 0;
+  while (i < text.length) {
+    i = skipLuaSpaceAndComments(text, i);
+    if (i >= text.length) break;
+    const c = text[i] ?? "";
+    if (c === '"' || c === "'" || (c === "[" && luaLongBracket(text, i) !== null)) {
+      i = readLuaString(text, i)?.next ?? i + 1;
+      continue;
+    }
+    if (/[A-Za-z_]/u.test(c)) {
+      const nameStart = i;
+      while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
+      const name = text.slice(nameStart, i);
+      if (name !== "include" && name !== "dofile" && name !== "dofileopt") continue;
+      let before = nameStart - 1;
+      while (before >= 0 && /\s/u.test(text[before] ?? "")) before -= 1;
+      if (text[before] === ":" || (text[before] === "." && text[before - 1] !== ".")) continue;
+      const parsed = premakeCallSpecifiers(text, name, i);
+      if (parsed === null) continue;
+      for (const value of parsed.values) if (value !== "") specifiers.push({ call: name, value });
+      i = parsed.next;
+      continue;
+    }
+    i += 1;
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function premakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => PREMAKE_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of premakeIncludeSpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier.value);
+      if (resolved === null) continue;
+      const candidates =
+        specifier.call === "include"
+          ? [resolved, `${resolved}/premake5.lua`, `${resolved}/premake4.lua`]
+          : specifier.call === "dofileopt"
+            ? [resolved, `${resolved}.lua`]
+            : [resolved];
+      for (const candidate of candidates) {
+        if (!byPath.has(candidate)) continue;
+        included.add(candidate);
+        if (!seen.has(candidate)) queue.push(candidate);
+      }
     }
   }
   return included;
