@@ -73,7 +73,7 @@ const CaseEvent = Schema.Struct({
 const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
 
 export const SecurityCase = Schema.Struct({
-  id: Schema.String,
+  id: Schema.String.check(Schema.isPattern(/^sc_[A-Za-z0-9_-]{8,72}$/u)),
   projectId: Schema.String,
   revision: Schema.Number,
   view: Schema.Literals(["restricted", "reporter", "financial"]),
