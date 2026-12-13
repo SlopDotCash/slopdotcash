@@ -1172,6 +1172,24 @@ class Execution {
 }
 
 /** @throws {never} */
+function unusedFragments(document: Document): string[] {
+  const used = new Set<string>();
+  const walk = (selections: ReadonlyArray<Selection>): void => {
+    for (const selection of selections) {
+      if (selection.kind === "spread") {
+        if (!used.has(selection.name)) {
+          used.add(selection.name);
+          const fragment = document.fragments.get(selection.name);
+          if (fragment !== undefined) walk(fragment.selections);
+        }
+      } else if (selection.selections !== undefined) walk(selection.selections);
+    }
+  };
+  for (const operation of document.operations) walk(operation.selections);
+  return [...document.fragments.keys()].filter((name) => !used.has(name));
+}
+
+/** @throws {never} */
 export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?: unknown; readonly errors?: ReadonlyArray<GraphQLError> } {
   const body = typeof request === "object" && request !== null ? request as Record<string, unknown> : {};
   if (typeof body.query !== "string") return { errors: [{ message: "A query attribute must be specified and must be a string." }] };
@@ -1182,6 +1200,8 @@ export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?
     if (error instanceof Syntax) return { errors: [{ message: error.message }] };
     throw error;
   }
+  const unused = unusedFragments(document);
+  if (unused.length > 0) return { errors: unused.map((fragment) => ({ message: `Fragment ${fragment} was defined, but not used` })) };
   const name = typeof body.operationName === "string" ? body.operationName : undefined;
   const operation = name === undefined ? document.operations[0] : document.operations.find((candidate) => candidate.name === name);
   if (operation === undefined || (name === undefined && document.operations.length > 1)) return { errors: [{ message: "An operation name is required" }] };
