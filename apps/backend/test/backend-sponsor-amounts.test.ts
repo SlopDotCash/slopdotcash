@@ -14,3 +14,12 @@ describe("sponsor programme amount accumulation", () => {
     expect(statusFromMinor("0", "0", "0", availableMinor(deposited, "0", "0", "0"))).toBe("active");
   });
 });
+
+describe("sponsor programme amount floor", () => {
+  it("floors at zero instead of writing a negative balance the readers parse as zero anyway", () => {
+    expect(addMinor("100", -150n)).toBe("0");
+    expect(addMinor("100", -100n)).toBe("0");
+    expect(addMinor("100", -40n)).toBe("60");
+    expect(availableMinor(addMinor("100", -150n), "0", "0", "0")).toBe(0n);
+  });
+});
