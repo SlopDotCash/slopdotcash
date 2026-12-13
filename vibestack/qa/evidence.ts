@@ -394,7 +394,9 @@ function sanitizeSlug(slug: string): string {
     .replace(/[^a-zA-Z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (!cleaned) return "story";
-  if (cleaned === slug && cleaned.length <= MAX_SLUG_LENGTH) return cleaned;
+  // A plain slug already shaped like a disambiguated one (`name-<8 hex>`) is suffixed too,
+  // so it cannot alias the directory a sanitized slug was disambiguated into.
+  if (cleaned === slug && cleaned.length <= MAX_SLUG_LENGTH && !/-[0-9a-f]{8}$/.test(cleaned)) return cleaned;
   const suffix = createHash("sha256").update(slug).digest("hex").slice(0, 8);
   const prefix = cleaned.slice(0, MAX_SLUG_LENGTH - 9).replace(/-+$/, "");
   return `${prefix}-${suffix}`;
