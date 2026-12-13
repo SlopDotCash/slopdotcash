@@ -66,7 +66,10 @@ export const EvidenceManifest = Schema.Struct({
   environment: Schema.Literal("production"),
   sourceSha: SourceSha,
   artifacts: Schema.Array(EvidenceArtifact).check(Schema.isBetweenLength(2, 2)),
-})
+}).check(Schema.makeFilter(
+  (manifest) => new Set(manifest.artifacts.map((artifact) => artifact.name)).size === manifest.artifacts.length,
+  { expected: "each evidence artifact bound once" },
+))
 
 export const ServedArtifact = Schema.Struct({
   origin: HttpsUrl,
