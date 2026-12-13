@@ -1030,3 +1030,21 @@ test(
     });
   }),
 );
+
+describe("R2 state prefix written with a leading slash", () => {
+  it("names the same prefix as the spelling without it", () => {
+    const stagingTarget = resolveStage({ stage: "staging", cwd: rootDir, env: {} });
+    expect(resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "/alchemy/custom" })).toBe(
+      "alchemy/custom/",
+    );
+    expect(resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "///alchemy/custom/" })).toBe(
+      "alchemy/custom/",
+    );
+    expect(resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "/" })).toBe(
+      "alchemy/slop-staging/",
+    );
+    expect(resolveSlopStatePrefix(stagingTarget, { R2_STATE_PREFIX: "alchemy/custom" })).toBe(
+      "alchemy/custom/",
+    );
+  });
+});

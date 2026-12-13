@@ -691,7 +691,7 @@ export function resolveSlopStatePrefix(
   stageTarget: StageTarget,
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  const explicitPrefix = env.R2_STATE_PREFIX?.trim();
+  const explicitPrefix = env.R2_STATE_PREFIX?.trim().replace(/^\/+/, "");
   if (explicitPrefix) {
     return explicitPrefix.endsWith("/") ? explicitPrefix : `${explicitPrefix}/`;
   }
