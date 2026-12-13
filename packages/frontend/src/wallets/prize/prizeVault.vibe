@@ -21,6 +21,9 @@ export const prizeWalletMessages = {
   noVault: "This prize has no vault yet.",
   invalidAmount: "Enter an amount the vault accepts.",
   invalidPicks: "The picks could not be prepared. Reload the page and try again.",
+  mismatch: "The prepared transaction does not match this prize. Nothing was sent.",
+  stepUnavailable: "This prize step could not be prepared. Try again.",
+  noSignature: "The wallet did not return a signature for this step. Check wallet activity before trying again.",
 } as const
 
 export type PrizeDeposit =
