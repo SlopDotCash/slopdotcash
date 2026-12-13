@@ -38,14 +38,15 @@ export schema ReportBody {
 }
 
 export function reportBody(draft: ReportDraft): ReportBody {
-  const cweIds = draft.cwe.split(/[\s,]+/u).map((entry) => entry.trim().toUpperCase()).filter((entry) => entry !== "")
+  const cweIds = [...new Set(draft.cwe.split(/[\s,]+/u).map((entry) => entry.trim().toUpperCase()).filter((entry) => entry !== ""))]
   const vector = draft.cvss.trim()
+  const severity = draft.severity.trim()
   return {
     summary: draft.summary.trim(),
     description: draft.description.trim(),
-    ...(vector !== "" ? { cvssVectorString: vector } : draft.severity !== "" ? { severity: draft.severity } : {}),
+    ...(vector !== "" ? { cvssVectorString: vector } : severity !== "" ? { severity } : {}),
     ...(cweIds.length > 0 ? { cweIds } : {}),
-    ...(draft.proofName !== "" && draft.proofText !== "" ? { proofOfConcept: { fileName: draft.proofName, patch: draft.proofText } } : {}),
+    ...(draft.proofName.trim() !== "" && draft.proofText.trim() !== "" ? { proofOfConcept: { fileName: draft.proofName, patch: draft.proofText } } : {}),
   }
 }
 

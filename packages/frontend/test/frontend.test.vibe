@@ -48,7 +48,7 @@ import { normalizeRepositoryInput } from "../src/flows/projects/proposal.ts"
 import { grantAdmissionExemption, revokeAdmissionExemption, vettingMessages } from "../src/flows/projects/vetting.vibe"
 import { draftMachine, draftState, editReport, openCompose, openReceipt, reviewReport, submitReport } from "../src/flows/security/composeDraft.vibe"
 import { closeReportDetail, detailStamp, openReportDetail, reportHeadings } from "../src/flows/security/details.vibe"
-import { emptyReport, type ReportDraft } from "../src/flows/security/private.vibe"
+import { emptyReport, reportBody, type ReportDraft } from "../src/flows/security/private.vibe"
 import { loadReportText, pruneReportTexts, reportTextErasure, saveReportText, type TextOwner } from "../src/flows/security/reportText.vibe"
 import { poolFunding } from "../src/kernels/poolFunding.ts"
 import { call, type NetworkError, type Refused } from "../src/platform/api.vibe"
@@ -4045,3 +4045,16 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     })
   })
 }
+
+describe('report body fields (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
+  it("names each CWE once and carries no blank severity or proof", () => {
+    assert.deepStrictEqual(
+      reportBody({ summary: " s ", description: " d ", severity: " ", cvss: "", cwe: "cwe-79, CWE-79 cwe-89", proofName: " ", proofText: "patch" }),
+      { summary: "s", description: "d", cweIds: ["CWE-79", "CWE-89"] },
+    )
+    assert.deepStrictEqual(
+      reportBody({ summary: "s", description: "d", severity: "high", cvss: "", cwe: "CWE-79", proofName: "p.patch", proofText: "x" }),
+      { summary: "s", description: "d", severity: "high", cweIds: ["CWE-79"], proofOfConcept: { fileName: "p.patch", patch: "x" } },
+    )
+  })
+})
