@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { githubFake } from "../src/testing/github.ts";
+import { perKey } from "../src/testing/area.ts";
 
 const api = "https://api.github.com";
 
@@ -46,5 +47,30 @@ describe("GitHub fake closing keywords", () => {
     const closing = Object.fromEntries(answer.data.repository.pulls.nodes.map((node) => [node.number, node.closingIssuesReferences.nodes.map((issue) => issue.number)]));
     expect(closing).toEqual({ 2: [1], 3: [1], 4: [1], 5: [1], 6: [], 7: [] });
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
+  });
+});
+
+describe("perKey concurrent starts (run272)", () => {
+  it('two callers racing one key share one start, and a failed start is retried (spec/backend/identity.md, "At most one poll receives the flow\'s identity")', async () => {
+    let starts = 0;
+    const per = perKey(async () => {
+      const mine = ++starts;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { mine };
+    });
+    const [a, b] = await Promise.all([per.get("k"), per.get("k")]);
+    expect(a).toBe(b);
+    expect(starts).toBe(1);
+    per.clear();
+    expect(await per.get("k")).not.toBe(a);
+    expect(starts).toBe(2);
+    let attempts = 0;
+    const flaky = perKey(async () => {
+      attempts++;
+      if (attempts === 1) throw new Error("no");
+      return attempts;
+    });
+    await expect(flaky.get("k")).rejects.toThrow("no");
+    await expect(flaky.get("k")).resolves.toBe(2);
   });
 });
