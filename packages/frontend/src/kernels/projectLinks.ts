@@ -78,16 +78,16 @@ function nonPublicIpv6(hostname: string): boolean {
     return nonPublicIpv4(`${seventh >> 8}.${seventh & 255}.${eighth >> 8}.${eighth & 255}`);
   }
   return (
-    (first === 0x0064 && second === 0xff9b) || // NAT64 well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48
-    (first === 0x0100 && second === 0 && third === 0 && fourth === 0) || // discard-only 100::/64
-    (first === 0x2001 && second < 0x0200) || // IETF protocol assignments 2001::/23 (Teredo, benchmarking, ORCHID)
-    (first === 0x2001 && second === 0x0db8) || // documentation 2001:db8::/32
-    (first === 0x3fff && (second & 0xf000) === 0) || // documentation 3fff::/20
-    first === 0x5f00 || // SRv6 SIDs 5f00::/16
-    (first & 0xfe00) === 0xfc00 || // unique-local fc00::/7
-    (first & 0xffc0) === 0xfe80 || // link-local fe80::/10
-    (first & 0xffc0) === 0xfec0 || // site-local fec0::/10, deprecated
-    (first & 0xff00) === 0xff00 // multicast ff00::/8
+    (first === 0x0064 && second === 0xff9b) ||
+    (first === 0x0100 && second === 0 && third === 0 && fourth === 0) ||
+    (first === 0x2001 && second < 0x0200) ||
+    (first === 0x2001 && second === 0x0db8) ||
+    (first === 0x3fff && (second & 0xf000) === 0) ||
+    first === 0x5f00 ||
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
+    (first & 0xff00) === 0xff00
   );
 }
 
