@@ -159,10 +159,18 @@ export function solanaPayRateLimiter(): SolanaPayRateLimiter {
     const existing = buckets.get(key)
     if (existing === undefined || existing.resetAt <= now) {
       if (existing === undefined && buckets.size >= maxRateBuckets) {
+        // At most 481 buckets can be live at once (120 global requests a
+        // minute across two adjacent windows, two buckets per request plus
+        // the global bucket), so forgetting expired buckets frees room in
+        // practice. If limits ever grow past that, evict oldest-first
+        // instead of clearing, and never evict the global bucket.
         for (const [name, bucket] of buckets) {
           if (bucket.resetAt <= now) buckets.delete(name)
         }
-        if (buckets.size >= maxRateBuckets) buckets.clear()
+        for (const name of buckets.keys()) {
+          if (buckets.size < maxRateBuckets) break
+          if (name !== "all") buckets.delete(name)
+        }
       }
       buckets.set(key, { count: 1, resetAt: now + 60_000 })
       return 0
