@@ -60,15 +60,35 @@ function nonPublicIpv4(hostname: string): boolean {
 
 function nonPublicIpv6(hostname: string): boolean {
   const inner = hostname.slice(1, -1).toLowerCase();
-  if (inner === "::" || inner === "::1") return true;
-  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(inner);
-  if (mapped) {
-    const high = Number.parseInt(mapped[1] ?? "0", 16);
-    const low = Number.parseInt(mapped[2] ?? "0", 16);
-    return nonPublicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  const halves = inner.split("::");
+  const parse = (part: string): number[] => (part === "" ? [] : part.split(":").map((group) => Number.parseInt(group, 16)));
+  let groups: number[];
+  if (halves.length === 2) {
+    const left = parse(halves[0] ?? "");
+    const right = parse(halves[1] ?? "");
+    groups = [...left, ...Array.from({ length: 8 - left.length - right.length }, () => 0), ...right];
+  } else {
+    groups = parse(inner);
   }
-  const head = Number.parseInt(inner.split(":")[0] || "0", 16);
-  return (head & 0xffc0) === 0xfe80 || (head & 0xfe00) === 0xfc00 || (head & 0xff00) === 0xff00 || inner.startsWith("2001:db8:");
+  if (groups.length !== 8 || groups.some((group) => !Number.isInteger(group))) return true;
+  const [first = 0, second = 0, third = 0, fourth = 0, fifth = 0, sixth = 0, seventh = 0, eighth = 0] = groups;
+  if (groups.every((group) => group === 0)) return true;
+  if (first === 0 && second === 0 && third === 0 && fourth === 0 && fifth === 0 && sixth === 0 && seventh === 0 && eighth === 1) return true;
+  if (first === 0 && second === 0 && third === 0 && fourth === 0 && fifth === 0 && sixth === 0xffff) {
+    return nonPublicIpv4(`${seventh >> 8}.${seventh & 255}.${eighth >> 8}.${eighth & 255}`);
+  }
+  return (
+    (first === 0x0064 && second === 0xff9b) || // NAT64 well-known 64:ff9b::/96 and local-use 64:ff9b:1::/48
+    (first === 0x0100 && second === 0 && third === 0 && fourth === 0) || // discard-only 100::/64
+    (first === 0x2001 && second < 0x0200) || // IETF protocol assignments 2001::/23 (Teredo, benchmarking, ORCHID)
+    (first === 0x2001 && second === 0x0db8) || // documentation 2001:db8::/32
+    (first === 0x3fff && (second & 0xf000) === 0) || // documentation 3fff::/20
+    first === 0x5f00 || // SRv6 SIDs 5f00::/16
+    (first & 0xfe00) === 0xfc00 || // unique-local fc00::/7
+    (first & 0xffc0) === 0xfe80 || // link-local fe80::/10
+    (first & 0xffc0) === 0xfec0 || // site-local fec0::/10, deprecated
+    (first & 0xff00) === 0xff00 // multicast ff00::/8
+  );
 }
 
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
