@@ -28,7 +28,7 @@ const keyLimitBytes = 900
 const storeOperationsPerJob = 400
 const neverStored = /^\/(?:rate_limit|app(?:\/|$)|installation(?:\/|$))|\/access_tokens(?:$|\/)/u
 const sha = "[0-9a-f]{40}"
-const datedByContent = new RegExp(`^/(?:repos/[^/]+/[^/]+|repositories/\\d+)/(?:commits/${sha}$|git/(?:commits|trees|blobs)/${sha}$|compare/${sha}\\.\\.\\.${sha}$|pulls/\\d+(?:/(?:files|commits))?$|contents/.+)`, "u")
+const datedByContent = new RegExp(`^/(?:repos/[^/]+/[^/]+|repositories/\\d+)/(?:commits/${sha}$|git/(?:commits|trees|blobs)/${sha}$|compare/${sha}\\.\\.\\.${sha}$|pulls/\\d+/(?:files|commits)$|contents/.+)`, "u")
 const pinnedRef = new RegExp(`(?:^|&)ref=${sha}(?:&|$)`, "u")
 
 function opaqueTag(tag: string | undefined) {
@@ -139,7 +139,7 @@ effect function kept(request: HttpClientRequest.HttpClientRequest, response: Htt
 
 effect function conditionalRead(base: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest, read: ReadKey, store: JobStore, tally: Ref.Ref<ReadTally>) {
   const stored = try recalled(store, read.key)
-  const byDate = read.byDate && stored?.lastModified !== undefined && stored.etag === undefined
+  const byDate = read.byDate && stored?.lastModified !== undefined
   if (stored === undefined || (!byDate && stored.etag === undefined)) return try kept(request, try base.execute(request), read, store, tally)
   const asked = byDate ? HttpClientRequest.setHeader(request, "if-modified-since", stored.lastModified ?? "") : HttpClientRequest.setHeader(request, "if-none-match", stored.etag ?? "")
   const response = try base.execute(asked)

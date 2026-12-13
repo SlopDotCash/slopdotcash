@@ -279,9 +279,11 @@ Every REST read a value job sends to GitHub for its installation carries the
 validators of the answer last stored for the same installation, path and
 accept type. The date GitHub gave is used only for answers whose content is
 fixed by a commit or a merged pull request (a commit, a git object, a
-comparison of two commits, a pull request with its files and commits, and a
+comparison of two commits, the files and commits of a pull request, and a
 file read at a commit); every other answer is asked by its tag, because its
-date need not move when it changes. GitHub does
+date need not move when it changes. The pull request answer itself is asked
+by its tag: its state, head and body change while it is open, within the
+same second its date names. GitHub does
 not count an "unchanged" answer against the installation's hourly allowance.
 When GitHub answers "unchanged" to the date, or to a tag equal to the stored
 one, the job reads the stored answer. Any other "unchanged" answer is asked
