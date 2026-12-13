@@ -35,4 +35,7 @@ it('reads a security case whose appeal triage names its escalation reasons (spec
 it('refuses a security case whose appeal triage names an unpublished escalation reason (spec/security/cases.md, "Slopbot drafts advice for each appeal and always escalates a private case")', () => {
   expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: null, confidence: 0.62, escalationReasons: ["low-confidence"] } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: null, confidence: 0.62, escalationReasons: ["private-security-case", ""] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: null, confidence: 0.62, escalationReasons: ["confidence-below-floor"] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: null, confidence: 0.62, escalationReasons: ["private-security-case", "private-security-case"] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: null, confidence: 0.62, escalationReasons: ["confidence-below-floor", "private-security-case"] } }))).toBeUndefined();
 });
