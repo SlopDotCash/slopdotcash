@@ -1088,6 +1088,44 @@ class Execution {
     });
   }
 
+  validateDefinitions(operation: Operation): void {
+    const used = new Set<string>();
+    const collectValue = (value: Value, into: Set<string>): void => {
+      if (value.kind === "variable") into.add(value.name);
+      else if (value.kind === "list") for (const entry of value.values) collectValue(entry, into);
+      else if (value.kind === "object") for (const [, entry] of value.fields) collectValue(entry, into);
+    };
+    const collectDirectives = (directives: ReadonlyArray<Directive>): void => {
+      for (const directive of directives) for (const [, value] of directive.args) collectValue(value, used);
+    };
+    const collectSelections = (selections: ReadonlyArray<Selection>, seenFragments: ReadonlySet<string>): void => {
+      for (const selection of selections) {
+        collectDirectives(selection.directives);
+        if (selection.kind === "field") {
+          for (const [, value] of selection.args) collectValue(value, used);
+          if (selection.selections !== undefined) collectSelections(selection.selections, seenFragments);
+        } else if (selection.kind === "inline") collectSelections(selection.selections, seenFragments);
+        else if (!seenFragments.has(selection.name)) {
+          const fragment = this.document.fragments.get(selection.name);
+          if (fragment !== undefined) collectSelections(fragment.selections, new Set([...seenFragments, selection.name]));
+        }
+      }
+    };
+    collectSelections(operation.selections, new Set());
+    const declared = new Set<string>();
+    for (const variable of operation.variables) {
+      const first = !declared.has(variable.name);
+      if (!first) this.errors.push({ message: `Variable $${variable.name} is defined more than once`, path: ["query"] });
+      declared.add(variable.name);
+      if (variable.fallback !== undefined) {
+        const inDefault = new Set<string>();
+        collectValue(variable.fallback, inDefault);
+        for (const name of inDefault) this.errors.push({ message: `Variable $${name} is not allowed in the default value of $${variable.name}`, path: ["query"] });
+      }
+      if (first && !used.has(variable.name)) this.errors.push({ message: `Variable $${variable.name} is defined but never used`, path: ["query"] });
+    }
+  }
+
   validate(selections: ReadonlyArray<Selection>, type: string, path: ReadonlyArray<string>, seen: ReadonlySet<string> = new Set()): void {
     for (const selection of selections) {
       if (selection.kind === "field") {
@@ -1188,6 +1226,7 @@ export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?
   if (operation.type !== "query") return { errors: [{ message: `The GitHub fake answers queries only, not ${operation.type}.`, extensions: { code: "unsupportedOperation" } }] };
   const variables = typeof body.variables === "object" && body.variables !== null ? body.variables as Record<string, unknown> : {};
   const execution = new Execution(document, ctx, variables, operation);
+  execution.validateDefinitions(operation);
   execution.validate(operation.selections, "Query", ["query"]);
   if (execution.errors.length > 0) return { errors: execution.errors };
   const data = execution.select(new Obj("Query", undefined), operation.selections, []);

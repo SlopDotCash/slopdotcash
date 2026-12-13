@@ -48,3 +48,27 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake GraphQL variable definitions", () => {
+  it('answers a duplicate, unused or default-referencing variable definition with a validation error, not executed data (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900032, login: "maintainer" });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" };
+    const ask = async (query: string, variables?: Record<string, unknown>) => {
+      const answer = await fake.fetch(`${api}/graphql`, { method: "POST", headers, body: JSON.stringify({ query, variables }) });
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as { readonly data?: { readonly viewer?: { readonly login: string } }; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    for (const [query, variables] of [
+      ["query($show: Boolean!, $show: Boolean!) { viewer @include(if: $show) { login } }", { show: true }],
+      ["query($unused: Boolean!) { viewer { login } }", { unused: true }],
+      ["query($show: Boolean = $other, $other: Boolean = true) { viewer @include(if: $show) { login } }", {}],
+    ] as const) {
+      const answer = await ask(query, variables);
+      expect(answer.data).toBeUndefined();
+      expect(answer.errors?.length).toBeGreaterThan(0);
+    }
+    expect((await ask("query($show: Boolean!) { ...ViewerFields } fragment ViewerFields on Query { viewer @include(if: $show) { login } }", { show: true })).data?.viewer?.login).toBe("maintainer");
+    expect((await ask("query($show: Boolean = true) { viewer @include(if: $show) { login } }")).data?.viewer?.login).toBe("maintainer");
+  });
+});
