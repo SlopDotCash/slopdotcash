@@ -6,16 +6,21 @@ import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
-import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import { type DecodedBase, decodeBase, encodeBase } from "../src/collect/base/base.vibe"
 import { written } from "../src/collect/base/canonical.ts"
-import { mergeCollection } from "../src/collect/delta/merge.vibe"
+import { deltaWindowOf, deltaWork, mergeWork } from "../src/collect/delta/merge.vibe"
+import { changedSince } from "../src/collect/delta/changed.vibe"
+import { dirtyList } from "../src/collect/delta/dirty.vibe"
+import { commitLineLoader } from "../src/collect/merged/commits.vibe"
+import { collectedTargets, fetchRegistry } from "../src/census/projects.vibe"
+import type { RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
-import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
+import { acceptedReviewHistoryJson, registryOrigin, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { closeQuietly, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
+import { closeQuietly, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -58,7 +63,7 @@ function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>) {
   )
 }
 
-effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}) {
+effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}, wrap: (fetcher: Fetcher) => Fetcher = (fetcher) => fetcher) {
   const fs = try FileSystem.FileSystem
   const directory = try fs.makeTempDirectoryScoped()
   try fs.makeDirectory(`${directory}/data`, { recursive: true })
@@ -66,7 +71,7 @@ effect function collected(world: Seeded, cutoffMs: number, extra: Partial<Collec
   try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
   const runs: Run[] = []
   const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
-  provide collectionLayers(world, deltaWorld(world).fetcher, runs) {
+  provide collectionLayers(world, wrap(deltaWorld(world).fetcher), runs) {
     try collectSnapshot(request)
   }
   const run = runs.at(-1)
@@ -96,6 +101,29 @@ function scored(raw: unknown) {
 function emptied(collection: Collection): Collection {
   const collections = collection.work.collections.map((repository) => ({ ...repository, outcomes: [], detailed: [], reviewed: [], closedUnmerged: [], closedIssues: [] }))
   return { ...collection, work: { ...collection.work, collections, outcomes: [], mergedPullRequests: [], reviewedMergedPullRequests: [], closedUnmergedPullRequests: [], closedIssues: [], candidates: [], plan: { ...collection.work.plan, reviewCounts: new Map() } } }
+}
+
+function mergedInto(base: Collection, fresh: Collection, reread: ReadonlySet<string>) {
+  return mergeWork(base.work, fresh.work, reread, deltaWindowOf(fresh.bounds, Date.parse(fresh.verificationWindowFrom)))
+}
+
+effect function directDelta(world: Seeded, base: DecodedBase, cutoffMs: number, limits: { readonly rounds: number; readonly items: number }) {
+  provide collectionLayers(world, deltaWorld(world).fetcher, []) {
+    const registered = try fetchRegistry(registryOrigin)
+    const targets = try collectedTargets(registered)
+    const views = new Map(registered.map((project) => [project.projectId, project.view] as const))
+    const bounds = try windowBounds(cutoffMs)
+    const changed = try changedSince(base, bounds, repositoryRegistry(world) as RepositoryRegistry, dirtyList())
+    return try deltaWork({ base: base.collection, changed, targets, views, bounds, window: deltaWindowOf(bounds, bounds.toMs - 35 * day), recollection: { attempt: 1, unavailableSources: [], allowJointHolds: false }, commitLines: commitLineLoader(), limits })
+  }
+}
+
+function messageOf(error: unknown) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""
+}
+
+function tagOf(error: unknown) {
+  return typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : ""
 }
 
 effect function assembled(collection: Collection) {
@@ -134,10 +162,10 @@ describe(`Merge a delta into the base (${rule})`, () => {
     provide layers(world) {
       try scoped(effect {
         const base = try savedBase((try collected(world, start)).collection)
-        const merged = mergeCollection(base.collection, emptied(base.collection), new Set(), base.collection.bounds)
+        const merged = mergedInto(base.collection, emptied(base.collection), new Set())
         provide snapshotAssembly {
           const before = try assembled(base.collection)
-          const afterMerge = try assembled(merged)
+          const afterMerge = try assembled({ ...base.collection, work: merged.work })
           try check(() => assert.deepStrictEqual(scored(afterMerge), scored(before)))
         }
       })
@@ -171,12 +199,39 @@ describe(`Merge a delta into the base (${rule})`, () => {
         try Effect.try(() => editBody(world, world.pulls.stacked, `Follows #${world.pulls.bulk}`, after(10)))
         const cutoff = start + 60 * minute
         const full = try collected(world, cutoff)
-        world.operations.length = 0
-        const delta = try collected(world, cutoff, { mode: "delta", base })
-        const probes = world.operations.filter((operation) => operation === "LeaderboardDeltaNodeStates").length
+        let probes: Array<ReadonlyArray<string>> = []
+        const delta = try collected(world, cutoff, { mode: "delta", base }, (fetcher) => {
+          const recording = recordingProbes(fetcher)
+          probes = recording.probes
+          return recording.fetcher
+        })
         try check(() => {
-          assert.strictEqual(probes, 2)
+          assert.strictEqual(probes.length, 2)
+          assert.deepStrictEqual(probes[1], [world.ids.bulk])
+          assert.isFalse(probes[0]?.includes(world.ids.bulk))
           assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a delta that needs more rounds or items than allowed stops and says to read everything instead", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => editBody(world, world.pulls.stacked, `Follows #${world.pulls.bulk}`, after(10)))
+        const cutoff = start + 60 * minute
+        const enough = try directDelta(world, base, cutoff, { rounds: 2, items: 3 })
+        const rounds = try Effect.flip(directDelta(world, base, cutoff, { rounds: 1, items: 3 }))
+        const items = try Effect.flip(directDelta(world, base, cutoff, { rounds: 2, items: 2 }))
+        const dirty = Array.from({ length: 5001 }, (_, index) => `PR_missing${index}`)
+        const defaults = try Effect.flip(collected(world, cutoff, { mode: "delta", base: { ...base, dirty } }))
+        try check(() => {
+          assert.deepStrictEqual(new Set(enough.reread), new Set([world.ids.stacked, world.ids.paired, world.ids.bulk]))
+          assert.deepStrictEqual([tagOf(rounds), messageOf(rounds)], ["DeltaRefused", "A delta still reached new items after 1 rounds; read everything instead"])
+          assert.deepStrictEqual([tagOf(items), messageOf(items)], ["DeltaRefused", "A delta would read more than 2 items again; read everything instead"])
+          assert.deepStrictEqual([tagOf(defaults), messageOf(defaults)], ["DeltaRefused", "A delta would read more than 5000 items again; read everything instead"])
         })
       })
     }
@@ -214,7 +269,7 @@ describe(`Merge a delta into the base (${rule})`, () => {
         const read = (try collected(world, start + 60 * minute)).collection
         const relabel = <T extends { readonly id: string; readonly title: string }>(record: T) => record.id === world.ids.bulk ? { ...record, title: "Read live" } : record
         const fresh = { ...read, work: { ...read.work, collections: read.work.collections.map((repository) => ({ ...repository, outcomes: repository.outcomes.map(relabel), detailed: repository.detailed.map(relabel) })) } }
-        const merged = mergeCollection(base.collection, fresh, new Set([world.ids.stacked]), fresh.bounds)
+        const merged = mergedInto(base.collection, fresh, new Set([world.ids.stacked]))
         const title = (records: ReadonlyArray<{ readonly id: string; readonly title: string }>) => records.find((record) => record.id === world.ids.bulk)?.title
         try check(() => {
           assert.strictEqual(title(base.collection.work.outcomes), "Bulk change")
@@ -234,11 +289,11 @@ describe(`Merge a delta into the base (${rule})`, () => {
         const base = try savedBase((try collected(world, start)).collection)
         const moved = try windowBounds(start + 2 * day)
         const fresh = { ...emptied(base.collection), bounds: moved, verificationWindowFrom: iso(moved.toMs - 35 * day) }
-        const merged = mergeCollection(base.collection, fresh, new Set(), moved)
+        const merged = mergedInto(base.collection, fresh, new Set())
         const full = try collected(world, moved.toMs)
         const delta = try collected(world, moved.toMs, { mode: "delta", base })
         const edgeId = nodeIdOf(world, edge)
-        const ids = (collection: Collection) => collection.work.outcomes.map(({ id }) => id).sort()
+        const ids = (collection: { readonly work: Collection["work"] }) => collection.work.outcomes.map(({ id }) => id).sort()
         try check(() => {
           assert.isTrue(base.collection.work.outcomes.some((outcome) => outcome.id === edgeId))
           assert.deepStrictEqual(ids(merged), base.collection.work.outcomes.filter((outcome) => outcome.id !== edgeId).map(({ id }) => id).sort())
@@ -261,11 +316,12 @@ describe(`Merge a delta into the base (${rule})`, () => {
         const inside = try Effect.try(() => mergedPull(world, "Merged inside", after(20)))
         const fresh = (try collected(world, start + 60 * minute)).collection
         const reread = new Set([world.ids.stacked, nodeIdOf(world, inside)])
-        const once = mergeCollection(base.collection, fresh, reread, fresh.bounds)
-        const twice = mergeCollection(once, fresh, reread, fresh.bounds)
+        const once = mergedInto(base.collection, fresh, reread)
+        const twice = mergedInto({ ...base.collection, work: once.work }, fresh, reread)
         try check(() => {
           assert.isTrue(once.work.outcomes.some((outcome) => outcome.id === nodeIdOf(world, inside)))
           assert.deepStrictEqual(twice.work, once.work)
+          assert.deepStrictEqual(twice.stale, once.stale)
         })
       })
     }
