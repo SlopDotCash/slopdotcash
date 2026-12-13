@@ -5,7 +5,7 @@ import { type AwardReservationPlan, ownerAwardBatchFinalized, ownerAwardBatchMat
 import { type EvmConnection, evmRequest } from "../core/evm.vibe"
 import { awardReservationsInReceipt, prepareOwnerAwardReservationBatch } from "./awardReservationEvidence.ts"
 import { awardCommitted } from "./commitmentCalls.ts"
-import { type Call, hexQuantity } from "./evmCalls.ts"
+import { hexQuantity } from "./evmCalls.ts"
 import { atomicAwardBatchReport, atomicSupported, blockNumberOf, isTransactionHash } from "./evmEvidence.ts"
 import { type EvmVault, VaultActionRefused, enterVaultWallet, readVault, receiptState, requestAtomicVaultCalls, requireVaultWallet } from "./evmVault.vibe"
 import { type EvmAwardBatchPlan, maxAwardBatchSize } from "./ownerPlans.schema.ts"
