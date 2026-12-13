@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { caseOf, type SecurityCase } from "../src/screens/security/cases/case.schema.ts";
 import { listPresentation } from "../src/screens/security/cases/labels.ts";
+import { githubSubmissionStatus, submissionStatus } from "../src/screens/security/program/summary.ts";
 
 function record(submissionState: string, receiptState?: string): SecurityCase {
   const decoded = caseOf({
@@ -51,4 +52,14 @@ describe("security case list badge", () => {
       expect(shown).toEqual({ label, tone, icon: "Dot" });
     });
   }
+});
+
+describe("security submission status labels (run279)", () => {
+  it('a failure or screening word naming an Object member reads as the fallback label (spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out")', () => {
+    expect(githubSubmissionStatus({ state: "failed", failureCode: "toString" } as never, 0)).toBe("GitHub did not accept the report.");
+    expect(githubSubmissionStatus({ state: "failed", failureCode: "constructor" } as never, 0)).toBe("GitHub did not accept the report.");
+    expect(githubSubmissionStatus({ state: "failed", failureCode: "forbidden" } as never, 0)).toBe("GitHub refused the report for your account.");
+    expect(submissionStatus({ intake: { state: "toString", canForward: false, routingState: "pending", reviewedAt: null } } as never, 0)).toBe("Unscreened");
+    expect(submissionStatus({ intake: { state: "queued", canForward: false, routingState: "pending", reviewedAt: null } } as never, 0)).toBe("Queued");
+  });
 });
