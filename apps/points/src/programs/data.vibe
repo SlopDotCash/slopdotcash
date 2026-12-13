@@ -1,5 +1,6 @@
 // spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"; spec/points/retainedFreshness.md, "A data-only main run publishes a trusted collection's data without deploying code"
 import { servedMismatches } from "@repo/operations/served"
+import { boundedBytes } from "@repo/platform/browser"
 import { sha256Hex } from "@repo/platform/crypto"
 import { retainedCurrent } from "../../gen/points__retainedFreshness.effect.vibe"
 import { profileIndexOf } from "../profiles/shape.vibe"
@@ -69,16 +70,28 @@ effect function generationOf(directory: string) {
 }
 
 effect function exchange(request: HttpClientRequest.HttpClientRequest, what: string, limitBytes = answerLimitBytes) {
-  for (let attempt = 1; ; attempt++) {
-    const answer = effect {
-      const response = try HttpClient.execute(request)
-      const text = try response.text
-      return { status: response.status, text: text.slice(0, limitBytes), generationTag: response.headers[dataGenerationTag] }
-    } catch () => undefined
-    if (answer !== undefined && answer.status < 500) return answer
-    if (attempt >= attempts) throw refused(`${what} failed${answer === undefined ? "" : ` with HTTP ${answer.status}`}`)
-    try Console.log(`${what} failed; retrying in ${retryMillis / 1000}s.`)
-    try sleep(Duration.millis(retryMillis))
+  provide FetchHttpClient.RequestInit = { redirect: "manual", cache: "no-store" } {
+    for (let attempt = 1; ; attempt++) {
+      const response = HttpClient.execute(request) catch () => undefined
+      if (response !== undefined && response.status < 500) {
+        if (response.status >= 300 && response.status < 400) throw refused(`${what} redirected (HTTP ${response.status})`)
+        const bytes = boundedBytes(response, limitBytes, what) catch effect (error) => {
+          if (error._tag === "BodyTooLarge") throw refused(`${what} exceeded ${limitBytes} bytes`)
+          if (error.cause === undefined) throw refused(error.reason)
+          return undefined
+        }
+        if (bytes !== undefined) {
+          const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch effect () => {
+            throw refused(`${what} is not valid UTF-8`)
+          }
+          return { status: response.status, text, generationTag: response.headers[dataGenerationTag] }
+        }
+      }
+      const failedStatus = response !== undefined && response.status >= 500 ? ` with HTTP ${response.status}` : ""
+      if (attempt >= attempts) throw refused(`${what} failed${failedStatus}`)
+      try Console.log(`${what} failed; retrying in ${retryMillis / 1000}s.`)
+      try sleep(Duration.millis(retryMillis))
+    }
   }
 }
 
