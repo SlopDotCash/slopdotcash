@@ -265,7 +265,7 @@ function fundingAssetForNetwork(network: unknown): string | undefined {
 }
 
 function isFundingAddress(network: unknown, value: unknown): boolean {
-  if (network === "solana") return base58Length(value, 32, 44) === 32;
+  if (network === "solana") return value !== solanaNativeAsset && base58Length(value, 32, 44) === 32;
   if (network === "bitcoin") return validBitcoinAddress(value);
   if (network === "base" || network === "ethereum" || network === "robinhood") return isEvmAccount(value);
   return false;
