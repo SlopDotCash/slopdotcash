@@ -14,7 +14,7 @@ export const CaseTerms = Schema.Struct({
   asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
 });
 
-const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String });
+const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String }).check(Schema.makeFilter((shares: { readonly grossMinor: string; readonly researcherMinor: string; readonly slopMinor: string }) => { const gross = BigInt(shares.grossMinor); const researcher = BigInt(shares.researcherMinor); const slop = BigInt(shares.slopMinor); return gross > 0n && ((researcher * 4n === gross * 3n && slop * 4n === gross) || (researcher === gross && slop === 0n) || (researcher === gross && slop === (gross * 1500n + 9999n) / 10000n)); }, { expected: "award shares under an approved split" }));
 
 const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
