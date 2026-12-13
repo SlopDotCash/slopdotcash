@@ -372,7 +372,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   })
 
   it.effect("a registry escrow without deployments fails the production watch", () => effect {
-    const registry = { projects: [{ id: "demo", escrow: {} }] }
+    const registry = { schemaVersion: "1", projects: [{ id: "demo", escrow: {} }] }
     try site({ "https://slop.cash/api/v1/projects": { status: 200, body: JSON.stringify(registry) } })
     const results = try watched(productionWatch())
     const api = results.find((result) => result.check === "registry api")
