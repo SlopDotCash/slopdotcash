@@ -21,7 +21,7 @@ const Analysis = Schema.Struct({
   summary: Schema.NullOr(Schema.String),
   proposedSeverity: Schema.NullOr(Schema.String),
   potentialLoss: Schema.NullOr(Schema.String),
-  duplicateCaseIds: Schema.Array(Schema.String),
+  duplicateCaseIds: Schema.Array(Schema.String).check(Schema.makeFilter((ids: ReadonlyArray<string>) => new Set(ids).size === ids.length, { expected: "each duplicate named once" })),
   rootCauseKey: Schema.NullOr(Schema.String),
   remediation: Schema.NullOr(Schema.String),
 });
