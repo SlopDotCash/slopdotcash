@@ -1402,5 +1402,9 @@ describe("isRunnableTestPath extensions (run271)", () => {
     expect(isRunnableTestPath("src/foo.spec.tsx")).toBe(true);
     expect(isRunnableTestPath("src/foo.test.mjs")).toBe(true);
     expect(isRunnableTestPath("tests/foo.test.rs")).toBe(true);
+    expect(isRunnableTestPath("src/foo.test.TS")).toBe(true);
+    expect(isRunnableTestPath("src/foo.spec.TSX")).toBe(true);
+    expect(isRunnableTestPath("src/foo.test.VIBE")).toBe(true);
+    expect(isRunnableTestPath("src/foo.spec.MD")).toBe(false);
   });
 });
