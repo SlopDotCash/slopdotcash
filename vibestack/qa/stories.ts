@@ -238,7 +238,8 @@ export function discoverCodeDirs(root: string): string[] {
 }
 
 function transitiveImportedSpecs(spec: Spec, byName: Map<string, Spec>): string[] {
-  const seen = new Set<string>();
+  // The story's own spec is never one of its imports, even when imports cycle back to it.
+  const seen = new Set<string>([spec.file]);
   const out: string[] = [];
   const visit = (current: Spec) => {
     for (const depName of [...current.imports, ...current.kinds.map((k) => k.module)]) {
