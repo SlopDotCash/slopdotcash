@@ -4,7 +4,7 @@ import { DatabaseFailure, RowMismatch, type Statement, decoded, sql } from "@rep
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
-import { type Admission, type Capacity, type Event, type Fence, type RegistryRead, type ReversalKind, NotAState, admission, apply, decodeState, defaultDailyCap, enabled, maxDailyCap, weekSeconds } from "../../gen/slopbot__closeCapacity.effect.vibe"
+import { type Admission, type Capacity, type Event, type Fence, type RegistryRead, type ReversalKind, NotAState, admission, apply, daySeconds, decodeState, defaultDailyCap, enabled, maxDailyCap, weekSeconds } from "../../gen/slopbot__closeCapacity.effect.vibe"
 
 schema AttemptRow {
   readonly ordinal: number
@@ -12,10 +12,18 @@ schema AttemptRow {
   readonly item_node_id: string
   readonly revision: string
   readonly state: string
+  readonly created_at: string
   readonly closed_at: string | null
+  readonly rejected_at: string | null
+}
+schema SummaryRow {
+  readonly n: number
+  readonly max_created_at: string | null
+  readonly max_closed_at: string | null
+  readonly max_rejected_at: string | null
 }
 schema ReversalRow { readonly item: string; readonly at: string; readonly kind: "human_reopen" | "appeal_upheld" }
-schema LeaseRow { readonly claim_token: string | null; readonly status: string; readonly lease_expires_at: string | null }
+schema LeaseRow { readonly claim_token: string | null; readonly status: string; readonly lease_expires_at: string | null; readonly created_at: string }
 schema CountRow { readonly n: number }
 
 export interface CloseFence {
@@ -47,6 +55,7 @@ export interface CapacityLoaded {
   readonly attempts: ReadonlyArray<typeof AttemptRow.Type>
   readonly lease: typeof LeaseRow.Type | undefined
   readonly disputed: boolean
+  readonly millis: number
   readonly iso: string
 }
 
@@ -68,11 +77,88 @@ export interface Refusal extends CapacityScope {
 
 export error CloseAttemptMissing { attemptKey: string }
 
+interface ProjectedClose {
+  readonly item: string
+  readonly revision: string
+  readonly attemptId: number
+  readonly closedMillis: number
+  readonly closedAt: number
+}
+
 const kinds: Readonly<Record<typeof ReversalRow.Type["kind"], ReversalKind>> = { human_reopen: "MaintainerReopen", appeal_upheld: "UpheldFindingAppeal" }
 const always = sql`1`
+const dayMillis = daySeconds * 1000
+const weekMillis = weekSeconds * 1000
+
+function recordedMillisOf(iso: string | null | undefined) {
+  if (iso == null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
 
 function seconds(iso: string) {
   return Math.floor(millisOf(iso) / 1000)
+}
+
+function closeSecondsAt(closedMillis: number, millis: number) {
+  const base = Math.floor(closedMillis / 1000)
+  const now = Math.floor(millis / 1000)
+  if (closedMillis + dayMillis > millis && base <= now - daySeconds) return now - daySeconds + 1
+  if (closedMillis + weekMillis > millis && base <= now - weekSeconds) return now - weekSeconds + 1
+  return base
+}
+
+function reversalSecondsAt(
+  revMillis: number,
+  millis: number,
+  itemCloses: ReadonlyArray<ProjectedClose>,
+) {
+  const base = Math.floor(revMillis / 1000)
+  const now = Math.floor(millis / 1000)
+  let at = revMillis + weekMillis > millis && base <= now - weekSeconds ? now - weekSeconds + 1 : base
+  const preceding = itemCloses.filter((close) => close.closedMillis <= revMillis)
+  if (preceding.length > 0) {
+    return Math.max(at, Math.min(...preceding.map((close) => close.closedAt)))
+  }
+  if (itemCloses.length > 0) {
+    const earliestLater = Math.min(...itemCloses.map((close) => close.closedAt))
+    if (at >= earliestLater) at = earliestLater - 1
+  }
+  return at
+}
+
+function leaseExpiresSecondsAt(iso: string | null | undefined, millis: number) {
+  if (iso == null) return 0
+  const expiresMillis = recordedMillisOf(iso)
+  const base = Math.floor(expiresMillis / 1000)
+  const now = Math.floor(millis / 1000)
+  return expiresMillis > millis ? Math.max(base, now + 1) : Math.min(base, now)
+}
+
+function floorMillisOf(
+  summary: typeof SummaryRow.Type | undefined,
+  attempts: ReadonlyArray<typeof AttemptRow.Type>,
+  reversals: ReadonlyArray<typeof ReversalRow.Type>,
+  lease: typeof LeaseRow.Type | undefined,
+) {
+  let floor = Math.max(
+    recordedMillisOf(summary?.max_created_at),
+    recordedMillisOf(summary?.max_closed_at),
+    recordedMillisOf(summary?.max_rejected_at),
+    recordedMillisOf(lease?.created_at),
+  )
+  for (const attempt of attempts) {
+    floor = Math.max(
+      floor,
+      recordedMillisOf(attempt.created_at),
+      recordedMillisOf(attempt.closed_at),
+      recordedMillisOf(attempt.rejected_at),
+    )
+  }
+  for (const reversal of reversals) {
+    floor = Math.max(floor, recordedMillisOf(reversal.at))
+  }
+  return floor
 }
 
 function reversalsSince(repositoryId: number, since: string) {
@@ -85,8 +171,8 @@ function reversalsSince(repositoryId: number, since: string) {
 
 function attemptsRead(scope: CapacityScope, since: string, attemptKey?: string) {
   const byKey = attemptKey === undefined ? sql`0` : sql`attempt_id = ${attemptKey}`
-  return sql`SELECT ordinal, attempt_id, item_node_id, revision, state, closed_at FROM (
-      SELECT attempt_id, item_node_id, revision, state, closed_at, ROW_NUMBER() OVER (ORDER BY rowid) AS ordinal
+  return sql`SELECT ordinal, attempt_id, item_node_id, revision, state, created_at, closed_at, rejected_at FROM (
+      SELECT attempt_id, item_node_id, revision, state, created_at, closed_at, rejected_at, ROW_NUMBER() OVER (ORDER BY rowid) AS ordinal
       FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId})
     WHERE state != 'confirmed' OR closed_at > ${since} OR item_node_id = ${scope.itemNodeId} OR ${byKey}
       OR item_node_id IN (SELECT item FROM (${reversalsSince(scope.repositoryId, since)}))
@@ -105,25 +191,43 @@ function revisionDisputeRead(itemNodeId: string, revision: string | undefined) {
 }
 
 function capacityVersion(scope: CapacityScope, fence: Statement, revision?: string) {
-  return sql`SELECT (SELECT count(*) || ':' || coalesce(sum(state = 'pending'), 0) || ':' || coalesce(sum(state = 'rejected'), 0) || ':' || coalesce(max(closed_at), '-')
+  return sql`SELECT (SELECT count(*) || ':' || coalesce(sum(state = 'pending'), 0) || ':' || coalesce(sum(state = 'confirmed'), 0) || ':' || coalesce(sum(state = 'rejected'), 0)
+      || ':' || coalesce(max(created_at), '-') || ':' || coalesce(max(closed_at), '-') || ':' || coalesce(max(rejected_at), '-')
       FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId})
-    || '|' || (SELECT count(*) FROM slopbot_actions WHERE repository_id = ${scope.repositoryId} AND action = 'human_reopen')
-    || '|' || (SELECT count(*) FROM slopbot_appeals WHERE repository_id = ${scope.repositoryId} AND resolution = 'upheld')
+    || '|' || (SELECT count(*) || ':' || coalesce(max(created_at), '-') FROM slopbot_actions WHERE repository_id = ${scope.repositoryId} AND action = 'human_reopen')
+    || '|' || (SELECT count(*) || ':' || coalesce(sum(appeal_key NOT LIKE 'value-appeal:%'), 0) || ':' || coalesce(max(resolved_at), '-') FROM slopbot_appeals WHERE repository_id = ${scope.repositoryId} AND resolution = 'upheld')
     || '|' || (SELECT n FROM (${revisionDisputeRead(scope.itemNodeId, revision)}))
-    || '|' || coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}), '-')
+    || '|' || coalesce((SELECT status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || created_at FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}), '-')
     || '|' || (CASE WHEN ${fence} THEN 1 ELSE 0 END) AS version`
 }
 
 effect function capacityOf(scope: CapacityScope, dailyCap: number, rows: ReadonlyArray<Rows>) {
-  const [attemptRows, countRows, reversalRows, leaseRows, disputeRows] = rows
+  const [attemptRows, summaryRows, reversalRows, leaseRows, disputeRows] = rows
   const attempts = try decoded(AttemptRow, attemptRows ?? [], "close attempts")
-  const [count] = try decoded(CountRow, countRows ?? [], "close attempt count")
+  const [summary] = try decoded(SummaryRow, summaryRows ?? [], "close attempt summary")
   const reversals = try decoded(ReversalRow, reversalRows ?? [], "close reversals")
   const [lease] = try decoded(LeaseRow, leaseRows ?? [], "review lease")
   const [dispute] = try decoded(CountRow, disputeRows ?? [], "revision dispute")
-  const millis = try Clock.currentTimeMillis
+  const rawMillis = try Clock.currentTimeMillis
+  const millis = Math.max(0, rawMillis, floorMillisOf(summary, attempts, reversals, lease))
   const confirmed = attempts.filter((row) => row.state === "confirmed")
-  const closes = confirmed.map((row) => ({ key: { item: row.item_node_id, revision: row.revision }, attemptId: row.ordinal, closedAt: seconds(row.closed_at ?? "") }))
+  const projectedCloses: ProjectedClose[] = confirmed.map((row) => {
+    const closedMillis = recordedMillisOf(row.closed_at)
+    return {
+      item: row.item_node_id,
+      revision: row.revision,
+      attemptId: row.ordinal,
+      closedMillis,
+      closedAt: closeSecondsAt(closedMillis, millis),
+    }
+  })
+  const closesByItem = new Map<string, ProjectedClose[]>()
+  for (const close of projectedCloses) {
+    const group = closesByItem.get(close.item)
+    if (group === undefined) closesByItem.set(close.item, [close])
+    else group.push(close)
+  }
+  const closes = projectedCloses.map((close) => ({ key: { item: close.item, revision: close.revision }, attemptId: close.attemptId, closedAt: close.closedAt }))
   const now = Math.max(Math.floor(millis / 1000), ...closes.map((close) => close.closedAt))
   const capacity = try decodeState({
     repository: scope.repositoryId,
@@ -132,10 +236,14 @@ effect function capacityOf(scope: CapacityScope, dailyCap: number, rows: Readonl
     closes,
     pending: attempts.filter((row) => row.state === "pending").map((row) => ({ key: { item: row.item_node_id, revision: row.revision }, attemptId: row.ordinal })),
     rejected: attempts.filter((row) => row.state === "rejected").map((row) => row.ordinal),
-    reversals: reversals.map((row) => ({ item: row.item, at: seconds(row.at), kind: kinds[row.kind] })),
-    lastAttempt: count?.n ?? 0,
+    reversals: reversals.map((row) => ({
+      item: row.item,
+      at: reversalSecondsAt(recordedMillisOf(row.at), millis, closesByItem.get(row.item) ?? []),
+      kind: kinds[row.kind],
+    })),
+    lastAttempt: summary?.n ?? 0,
   } satisfies Capacity)
-  return { capacity, attempts, lease, disputed: (dispute?.n ?? 0) > 0, iso: try isoAt(millis) } satisfies CapacityLoaded
+  return { capacity, attempts, lease, disputed: (dispute?.n ?? 0) > 0, millis, iso: try isoAt(millis) } satisfies CapacityLoaded
 }
 
 function capacityAggregate(scope: CapacityScope, dailyCap: number, fence: Statement, since: string, attemptKey?: string, revision?: string): Aggregate<CapacityLoaded, NotAState | RowMismatch, never> {
@@ -144,9 +252,9 @@ function capacityAggregate(scope: CapacityScope, dailyCap: number, fence: Statem
     version: capacityVersion(scope, fence, revision),
     reads: [
       attemptsRead(scope, since, attemptKey),
-      sql`SELECT count(*) AS n FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId}`,
+      sql`SELECT count(*) AS n, max(created_at) AS max_created_at, max(closed_at) AS max_closed_at, max(rejected_at) AS max_rejected_at FROM slopbot_close_attempts WHERE repository_id = ${scope.repositoryId}`,
       sql`SELECT item, at, kind FROM (${reversalsSince(scope.repositoryId, since)}) ORDER BY at, item`,
-      sql`SELECT claim_token, status, lease_expires_at FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}`,
+      sql`SELECT claim_token, status, lease_expires_at, created_at FROM slopbot_reviews WHERE review_key = ${scope.reviewKey}`,
       revisionDisputeRead(scope.itemNodeId, revision),
     ],
     decode: (rows) => capacityOf(scope, dailyCap, rows),
@@ -154,7 +262,7 @@ function capacityAggregate(scope: CapacityScope, dailyCap: number, fence: Statem
 }
 
 effect function weekAgo() {
-  return try isoAt(try Clock.currentTimeMillis - weekSeconds * 1000)
+  return try isoAt(try Clock.currentTimeMillis - (weekSeconds + 1) * 1000)
 }
 
 effect function fenceStatement(reservation: Reservation) {
@@ -183,7 +291,7 @@ effect function registryRead(reservation: Reservation, loaded: CapacityLoaded) {
     repositoriesRegistered: view?.repositories.some((repository) => repository.fullName.toLowerCase() === reservation.repositoryPath.toLowerCase()) === true,
     leaseToken: lease?.claim_token == null ? 0 : lease.claim_token === reservation.claimToken ? 1 : 2,
     leaseRunning: lease?.status === "running",
-    leaseExpiresAt: lease?.lease_expires_at == null ? 0 : seconds(lease.lease_expires_at),
+    leaseExpiresAt: leaseExpiresSecondsAt(lease?.lease_expires_at, loaded.millis),
     at: now,
   } satisfies RegistryRead
 }
@@ -252,7 +360,8 @@ export effect function confirmSlot(confirmation: Confirmation) {
     const event: Event = { type: "confirm", closeEvent: { attemptId, item: confirmation.itemNodeId, revision: confirmation.revision, actor: "SlopbotApp", closedAt: seconds(confirmation.closedAt) } }
     if (!enabled(loaded.capacity, event)) return { value: false, writes: [] } satisfies Decision<boolean>
     try apply(loaded.capacity, event)
-    return { value: true, writes: [closeActionWrite(confirmation.attemptKey, confirmation.closedAt), confirmWrite(confirmation.attemptKey, confirmation.closedAt), ...confirmation.also] } satisfies Decision<boolean>
+    const closedAt = try isoAt(millisOf(confirmation.closedAt))
+    return { value: true, writes: [closeActionWrite(confirmation.attemptKey, closedAt), confirmWrite(confirmation.attemptKey, closedAt), ...confirmation.also] } satisfies Decision<boolean>
   })
 }
 

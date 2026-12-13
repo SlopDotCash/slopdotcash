@@ -1,0 +1,380 @@
+// spec/slopbot/closeCapacity.md, "Story: Reserve a close slot before any GitHub request"; spec/slopbot/closeCapacity.md, "Confirmed closes in the rolling day plus every unresolved attempt consume the daily cap"; spec/slopbot/closeCapacity.md, "The reopen-rate breaker stops new reservations after more than one in ten recent closes was reversed"; spec/slopbot/closeCapacity.md, "A reservation is admitted only under the current registry fence and review lease, at most one pending per item"; spec/slopbot/closeCapacity.md, "A reservation, its confirmation and its rejection are each recorded once, on GitHub's evidence"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { type ProjectView, Registry } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { type CloseFence, confirmSlot, rejectSlot, reserveSlot } from "../src/closeCapacity/store.vibe"
+
+const PROJECT_ID = "close-capacity-bounds-project"
+const REPO_PATH = "ada/close-bounds"
+const MANIFEST_SHA = "m-close-bounds-1"
+
+const FENCE: CloseFence = {
+  projectId: PROJECT_ID,
+  revision: 3,
+  manifestSha256: MANIFEST_SHA,
+  enforcementGeneration: 4,
+}
+
+schema StoredAttemptTimestampsRow {
+  readonly state: string
+  readonly created_at: string
+  readonly closed_at: string | null
+  readonly rejected_at: string | null
+}
+
+service CloseCapacityClockWorld {
+  setTime(iso: string): void!!
+}
+
+function activeProjectView(): ProjectView {
+  return {
+    projectId: PROJECT_ID,
+    revision: FENCE.revision,
+    manifestSha256: FENCE.manifestSha256,
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "1",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: "1", nodeId: "R_1", fullName: REPO_PATH, integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+  }
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-close-capacity-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:00.800Z"))
+
+  const ports = Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === PROJECT_ID ? activeProjectView() : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("this test registers no vault")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: FENCE.enforcementGeneration, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+
+  return Layer.mergeAll(
+    Layer.succeed(CloseCapacityClockWorld, {
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    ports,
+  )
+})
+
+effect function seedRunningReview(params: {
+  readonly reviewKey: string
+  readonly repositoryId: number
+  readonly itemNodeId: string
+  readonly revision: string
+  readonly claimToken: string
+  readonly createdAt: string
+  readonly leaseExpiresAt: string
+}) {
+  try (try D1).run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+    VALUES (${params.reviewKey}, 1, ${params.repositoryId}, 'pull_request', 1, ${params.itemNodeId}, 77, ${params.revision}, 'c', 'p', 'running', ${params.createdAt}, ${params.claimToken}, ${params.leaseExpiresAt})`)
+}
+
+effect function reserveFor(params: {
+  readonly repositoryId: number
+  readonly reviewKey: string
+  readonly claimToken: string
+  readonly itemNodeId: string
+  readonly revision: string
+  readonly dailyCap: number
+}) {
+  return try reserveSlot({
+    repositoryId: params.repositoryId,
+    repositoryPath: REPO_PATH,
+    itemNodeId: params.itemNodeId,
+    reviewKey: params.reviewKey,
+    claimToken: params.claimToken,
+    authorId: 77,
+    revision: params.revision,
+    dailyCap: params.dailyCap,
+    penaltyEligible: false,
+    recovery: "{}",
+    fence: FENCE,
+  })
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot close capacity sub-second windows, same-second reversal ordering, and clock bounds", (it) => {
+  it.effect("enforces the full 86400-second millisecond daily cap window and admits unexpired sub-second review leases", () => effect {
+    const world = try CloseCapacityClockWorld
+    const repositoryId = 910_101
+
+    try world.setTime("2026-12-01T12:00:00.800Z")
+    try seedRunningReview({
+      reviewKey: "cap-day-review-1",
+      repositoryId,
+      itemNodeId: "PR_day_1",
+      revision: "rev-day-1",
+      claimToken: "tok-day-1",
+      createdAt: "2026-12-01T12:00:00.800Z",
+      leaseExpiresAt: "2026-12-01T12:10:00.000Z",
+    })
+    const first = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-day-review-1",
+      claimToken: "tok-day-1",
+      itemNodeId: "PR_day_1",
+      revision: "rev-day-1",
+      dailyCap: 1,
+    })
+    try same(first.kind, "admitted")
+    if (first.kind !== "admitted") return
+
+    const confirmed = try confirmSlot({
+      repositoryId,
+      itemNodeId: "PR_day_1",
+      reviewKey: "cap-day-review-1",
+      attemptKey: first.attemptKey,
+      revision: "rev-day-1",
+      closedAt: "2026-12-01T12:00:00.800Z",
+      also: [],
+    })
+    try same(confirmed, true)
+
+    try world.setTime("2026-12-02T12:00:00.100Z")
+    try seedRunningReview({
+      reviewKey: "cap-day-review-2",
+      repositoryId,
+      itemNodeId: "PR_day_2",
+      revision: "rev-day-2",
+      claimToken: "tok-day-2",
+      createdAt: "2026-12-02T12:00:00.100Z",
+      leaseExpiresAt: "2026-12-02T12:00:00.950Z",
+    })
+    const earlySecond = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-day-review-2",
+      claimToken: "tok-day-2",
+      itemNodeId: "PR_day_2",
+      revision: "rev-day-2",
+      dailyCap: 1,
+    })
+    try same(earlySecond, { kind: "refused", admission: "CapReached" })
+
+    try world.setTime("2026-12-02T12:00:00.800Z")
+    const atBoundary = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-day-review-2",
+      claimToken: "tok-day-2",
+      itemNodeId: "PR_day_2",
+      revision: "rev-day-2",
+      dailyCap: 1,
+    })
+    try same(atBoundary.kind, "admitted")
+  })
+
+  it.effect("distinguishes same-second pre-close reopens from post-close reversals and enforces the full seven-day breaker window", () => effect {
+    const world = try CloseCapacityClockWorld
+    const db = try D1
+    const repositoryId = 910_202
+
+    try world.setTime("2026-12-01T12:00:10.100Z")
+    try db.run(sql`INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at)
+      VALUES ('reopen:pre-close-1', ${repositoryId}, 'PR_order_1', 'human_reopen', '9', '2026-12-01T12:00:10.100Z')`)
+
+    try world.setTime("2026-12-01T12:00:10.800Z")
+    try seedRunningReview({
+      reviewKey: "cap-order-review-1",
+      repositoryId,
+      itemNodeId: "PR_order_1",
+      revision: "rev-order-1",
+      claimToken: "tok-order-1",
+      createdAt: "2026-12-01T12:00:10.800Z",
+      leaseExpiresAt: "2026-12-01T12:10:00.000Z",
+    })
+    const first = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-order-review-1",
+      claimToken: "tok-order-1",
+      itemNodeId: "PR_order_1",
+      revision: "rev-order-1",
+      dailyCap: 25,
+    })
+    try same(first.kind, "admitted")
+    if (first.kind !== "admitted") return
+
+    const firstConfirmed = try confirmSlot({
+      repositoryId,
+      itemNodeId: "PR_order_1",
+      reviewKey: "cap-order-review-1",
+      attemptKey: first.attemptKey,
+      revision: "rev-order-1",
+      closedAt: "2026-12-01T12:00:10.800Z",
+      also: [],
+    })
+    try same(firstConfirmed, true)
+
+    try world.setTime("2026-12-01T12:00:11.000Z")
+    try seedRunningReview({
+      reviewKey: "cap-order-review-2",
+      repositoryId,
+      itemNodeId: "PR_order_2",
+      revision: "rev-order-2",
+      claimToken: "tok-order-2",
+      createdAt: "2026-12-01T12:00:11.000Z",
+      leaseExpiresAt: "2026-12-01T12:10:00.000Z",
+    })
+    const notTripped = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-order-review-2",
+      claimToken: "tok-order-2",
+      itemNodeId: "PR_order_2",
+      revision: "rev-order-2",
+      dailyCap: 25,
+    })
+    try same(notTripped.kind, "admitted")
+    if (notTripped.kind !== "admitted") return
+
+    try world.setTime("2026-12-05T12:00:00.000Z")
+    const secondConfirmed = try confirmSlot({
+      repositoryId,
+      itemNodeId: "PR_order_2",
+      reviewKey: "cap-order-review-2",
+      attemptKey: notTripped.attemptKey,
+      revision: "rev-order-2",
+      closedAt: "2026-12-05T12:00:00.000Z",
+      also: [],
+    })
+    try same(secondConfirmed, true)
+
+    try db.run(sql`INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at)
+      VALUES ('reopen:post-close-1', ${repositoryId}, 'PR_order_1', 'human_reopen', '9', '2026-12-01T12:00:12.800Z')`)
+
+    try world.setTime("2026-12-08T12:00:12.100Z")
+    try seedRunningReview({
+      reviewKey: "cap-order-review-3",
+      repositoryId,
+      itemNodeId: "PR_order_3",
+      revision: "rev-order-3",
+      claimToken: "tok-order-3",
+      createdAt: "2026-12-08T12:00:12.100Z",
+      leaseExpiresAt: "2026-12-08T12:10:00.000Z",
+    })
+    const stillTripped = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-order-review-3",
+      claimToken: "tok-order-3",
+      itemNodeId: "PR_order_3",
+      revision: "rev-order-3",
+      dailyCap: 25,
+    })
+    try same(stillTripped, { kind: "refused", admission: "BreakerTripped" })
+
+    try world.setTime("2026-12-08T12:00:12.800Z")
+    const afterWeek = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-order-review-3",
+      claimToken: "tok-order-3",
+      itemNodeId: "PR_order_3",
+      revision: "rev-order-3",
+      dailyCap: 25,
+    })
+    try same(afterWeek.kind, "admitted")
+  })
+
+  it.effect("clamps logical capacity time and persisted created_at and rejected_at timestamps monotonically across skewed isolates", () => effect {
+    const world = try CloseCapacityClockWorld
+    const repositoryId = 910_303
+
+    try world.setTime("2026-12-01T15:00:15.400Z")
+    try seedRunningReview({
+      reviewKey: "cap-skew-review-1",
+      repositoryId,
+      itemNodeId: "PR_skew_1",
+      revision: "rev-skew-1",
+      claimToken: "tok-skew-1",
+      createdAt: "2026-12-01T15:00:15.400Z",
+      leaseExpiresAt: "2026-12-01T15:10:00.000Z",
+    })
+    const first = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-skew-review-1",
+      claimToken: "tok-skew-1",
+      itemNodeId: "PR_skew_1",
+      revision: "rev-skew-1",
+      dailyCap: 25,
+    })
+    try same(first.kind, "admitted")
+    if (first.kind !== "admitted") return
+
+    try world.setTime("2026-12-01T15:00:12.100Z")
+    const confirmedOnSkew = try confirmSlot({
+      repositoryId,
+      itemNodeId: "PR_skew_1",
+      reviewKey: "cap-skew-review-1",
+      attemptKey: first.attemptKey,
+      revision: "rev-skew-1",
+      closedAt: "2026-12-01T15:00:15.900Z",
+      also: [],
+    })
+    try same(confirmedOnSkew, true)
+
+    try seedRunningReview({
+      reviewKey: "cap-skew-review-2",
+      repositoryId,
+      itemNodeId: "PR_skew_2",
+      revision: "rev-skew-2",
+      claimToken: "tok-skew-2",
+      createdAt: "2026-12-01T15:00:15.500Z",
+      leaseExpiresAt: "2026-12-01T15:10:00.000Z",
+    })
+    const second = try reserveFor({
+      repositoryId,
+      reviewKey: "cap-skew-review-2",
+      claimToken: "tok-skew-2",
+      itemNodeId: "PR_skew_2",
+      revision: "rev-skew-2",
+      dailyCap: 25,
+    })
+    try same(second.kind, "admitted")
+    if (second.kind !== "admitted") return
+
+    const rejectedOnSkew = try rejectSlot({
+      repositoryId,
+      itemNodeId: "PR_skew_2",
+      reviewKey: "cap-skew-review-2",
+      attemptKey: second.attemptKey,
+      status: 422,
+    })
+    try same(rejectedOnSkew, true)
+
+    const [secondRow] = try rows(
+      StoredAttemptTimestampsRow,
+      sql`SELECT state, created_at, closed_at, rejected_at FROM slopbot_close_attempts WHERE attempt_id = ${second.attemptKey}`,
+    )
+    try same(secondRow?.state, "rejected")
+    try same(secondRow?.created_at, "2026-12-01T15:00:15.900Z")
+    try same(secondRow?.rejected_at, "2026-12-01T15:00:15.900Z")
+  })
+})
