@@ -80,7 +80,7 @@ function handlePublish(state: SkillRegistryState, req: ParsedRequest, res: Serve
   const content = asString(body?.content);
   if (
     !name ||
-    !/^[a-z0-9-]+$/u.test(name) ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u.test(name) ||
     !description ||
     !repository ||
     !sourcePath ||
