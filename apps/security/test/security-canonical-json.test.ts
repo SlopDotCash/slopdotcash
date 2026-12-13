@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { canonicalJson } from "../src/admission/binding.ts";
+import { canonicalJson, executionItem } from "../src/admission/binding.ts";
+import type { ScanResult } from "../src/admission/result.ts";
 import { ownerChangeOf } from "../src/program/manifest.ts";
 
 describe("canonicalJson", () => {
@@ -51,5 +52,35 @@ describe("program manifest canonical comparison", () => {
       canManageContacts: false, splitApprover: false, fundsAvailable: true,
     });
     assert.strictEqual(semantic.settlementChanged, true);
+  });
+});
+
+describe("executionItem evidence times", () => {
+  const sha = "a".repeat(64);
+  const result = {
+    execution: { imageSha256: sha, startedAt: "2026-02-01T00:00:00.000Z", completedAt: "2026-03-10T00:00:00.000Z" },
+  } as unknown as ScanResult;
+  const evidence = (startedAt: string, completedAt: string) => new TextEncoder().encode(JSON.stringify({
+    schema: "slop-isolated-artifact-v1",
+    runId: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+    startedAt,
+    completedAt,
+    imageSha256: sha,
+    sourceSha: "f".repeat(40),
+    artifactSha256: sha,
+    interpreter: "binary",
+    internetEnabled: false,
+    status: "exited",
+    exitCode: 0,
+    outputComplete: true,
+    stdoutBase64: "",
+    stderrBase64: "",
+  }));
+  const requested = new Set([sha]);
+
+  it('refuses evidence whose startedAt is an impossible date that Date.parse rolls into the execution window (spec/security/admission.md, "Evidence durability precedes a clean or malicious publication")', () => {
+    assert.strictEqual(executionItem(evidence("2026-02-30T10:00:00.000Z", "2026-03-03T10:00:00.000Z"), requested, result), undefined);
+    assert.strictEqual(executionItem(evidence("Feb 28 2026", "2026-03-01T10:00:00.000Z"), requested, result), undefined);
+    assert.notStrictEqual(executionItem(evidence("2026-02-28T10:00:00.000Z", "2026-03-01T10:00:00.000Z"), requested, result), undefined);
   });
 });
