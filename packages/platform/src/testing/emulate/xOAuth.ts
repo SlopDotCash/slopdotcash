@@ -95,7 +95,7 @@ function handleAuthorize(state: XOAuthState, req: ParsedRequest, res: ServerResp
   const responseType = ownGet(req.query, "response_type");
   const clientId = ownGet(req.query, "client_id") ?? "";
   const redirectUri = ownGet(req.query, "redirect_uri") ?? "";
-  const stateParam = ownGet(req.query, "state") ?? "";
+  const stateParam = ownGet(req.query, "state");
   const challenge = ownGet(req.query, "code_challenge") ?? "";
   const method = ownGet(req.query, "code_challenge_method") ?? "";
   if (responseType !== "code" || !clientId || !redirectUri || !challenge || method !== "S256") {
@@ -115,7 +115,7 @@ function handleAuthorize(state: XOAuthState, req: ParsedRequest, res: ServerResp
   };
   const location = new URL(redirectUri);
   location.searchParams.set("code", code);
-  if (stateParam) location.searchParams.set("state", stateParam);
+  if (stateParam !== undefined) location.searchParams.set("state", stateParam);
   sendRedirect(res, location.toString(), undefined, 302);
 }
 
