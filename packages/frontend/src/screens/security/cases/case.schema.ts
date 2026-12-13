@@ -117,7 +117,7 @@ export const SecurityCase = Schema.Struct({
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
-  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
+  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })).check(Schema.makeFilter((programs: ReadonlyArray<{ readonly projectId: string }>) => new Set(programs.map((program) => program.projectId)).size === programs.length, { expected: "each program named once" })),
   cases: Schema.Array(SecurityCase),
   authorityUnavailable: Schema.optional(Schema.Boolean),
 });
