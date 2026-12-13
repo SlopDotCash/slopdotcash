@@ -1,6 +1,6 @@
 // spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { type Address, address } from "@repo/platform/chain/solanaWire";
+import { TOKEN_PROGRAM, type Address, address } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "../chain/evm/abi.ts";
 import { type Built, ed25519Verification, withComputeBudget } from "../chain/solana/instructions.ts";
 import { prizeAddresses } from "../chain/solana/prize/addresses.ts";
@@ -108,6 +108,7 @@ function stepBody(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: 
   const prize = key(plan.prize);
   const mint = key(plan.mint);
   const tokenProgram = key(plan.tokenProgram);
+  if (plan.tokenProgram !== TOKEN_PROGRAM) throw new Unbuildable();
   const at = prizeAddresses(program);
   switch (step) {
     case "create": {
