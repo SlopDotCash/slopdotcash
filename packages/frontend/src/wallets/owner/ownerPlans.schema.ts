@@ -48,7 +48,7 @@ export const EvmAwardBatchPlan = Schema.Struct({
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
 }).check(Schema.makeFilter(
-  (plan) => ["id", "actor", "source"].every((field) => new Set(plan.awards.map((award) => award[field])).size === plan.awards.length),
+  (plan) => new Set(plan.awards.map((award) => award.id)).size === plan.awards.length && new Set(plan.awards.map((award) => award.actor)).size === plan.awards.length && new Set(plan.awards.map((award) => award.source)).size === plan.awards.length,
   { expected: "no actor, award id or source twice in the batch" },
 ));
 
