@@ -16,7 +16,7 @@ export const BountyFunding = Schema.Struct({
   network: Schema.optional(Schema.NullOr(Schema.String)),
   symbol: Schema.String,
   awardAmountMinor: Schema.String,
-  decimals: Schema.Number,
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 })),
   state: Schema.String,
 });
 
