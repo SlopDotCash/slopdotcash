@@ -378,23 +378,19 @@ effect function recordedAppeal(identity: ReviewIdentity) {
 }
 
 effect function disputed(record: ClosureRecord, identity: ReviewIdentity) {
-  let authorDisputed = false
   for (const reopen of try confirmedDeliveryReopens(identity)) {
     if (canObserveReopen(try closureState(record), reopen)) try sendClosure(record, { type: "observeReopen", reopen })
   }
   for (const reopen of try recordedReopens(identity)) {
-    if (reopen.role === "ReopenByAuthor" && reopen.actor === identity.author && positiveSafeInt(reopen.actor)) authorDisputed = true
     if (canObserveReopen(try closureState(record), reopen)) try sendClosure(record, { type: "observeReopen", reopen })
   }
   const appeal = try recordedAppeal(identity)
   if (appeal !== undefined) {
-    if (appeal.appellant === identity.author && positiveSafeInt(appeal.appellant)) authorDisputed = true
-    if (appeal.upheld) authorDisputed = true
     if (canObserveAuthorAppeal(try closureState(record), appeal.appellant)) try sendClosure(record, { type: "observeAuthorAppeal", appellant: appeal.appellant })
     const upheld: AppealOutcome = { itemNode: identity.itemNode, revision: identity.revision, verdict: "AppealUpheld" }
     if (appeal.upheld && canObserveAppealOutcome(try closureState(record), upheld)) try sendClosure(record, { type: "observeAppealOutcome", appealOutcome: upheld })
   }
-  return revisionDisputed(try closureState(record)) || authorDisputed
+  return revisionDisputed(try closureState(record))
 }
 
 effect function securityResult<E, R>(judged: Judged, record: ClosureRecord, hooks: ClosureHooks<E, R>) {

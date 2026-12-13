@@ -1,7 +1,8 @@
 // spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/slopbot/closure.md, "Only the author's own authenticated run for the exact PR supplies participation authority"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "An upheld appeal or a maintainer reopen removes the decision's finding label"
 import { assert, it } from "@effect/vitest"
+import * as Base64 from "effect/encoding/Base64"
 import { RunEvidenceLive } from "@repo/contributor/live"
-import { webCrypto } from "@repo/platform/crypto"
+import { ed25519Sign, fromBase64url, sha256Hex, utf8, webCrypto } from "@repo/platform/crypto"
 import { d1, sql } from "@repo/platform/d1"
 import { type GitHub, github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
@@ -18,6 +19,7 @@ import { RunEvidence } from "@repo/ports/contributor"
 import { Enforcement } from "@repo/ports/security"
 import { type ReviewIdentity, participationAuthority } from "../gen/slopbot__closure.effect.vibe"
 import { ClosureActivation, activationFrom, releaseOf } from "../src/activation/config.vibe"
+import { qualityHook, qualityMarker, qualitySubject } from "../src/activation/quality.vibe"
 import { closeRecheck, decideFinding } from "../src/closure/decide.vibe"
 import { closureEligibility, identityFor, participationOf } from "../src/closure/participation.vibe"
 import { recordedReopens } from "../src/closure/store.vibe"
@@ -675,6 +677,264 @@ it.effect(`decideFinding stops labeling, holding, and closing when slopbot_appea
           deliveryReopenedLabels: [],
           corruptAppealTag: "RowMismatch",
           corruptDeliveryTag: "RowMismatch",
+        })
+      }
+    },
+    effect {
+      memory.close()
+    },
+  )
+})
+
+it.effect(`decideFinding honors appeal-before-finding by recording low_quality shadow proposals across preemptive author appeals and author reopens in Triaged while blocking post-decision labels, whereas a maintainer reopen suppresses both (spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time")`, () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const db = memory.database
+  const nowMs = Date.UTC(2026, 10, 15, 12, 0, 0)
+  const clock = settableClock(nowMs)
+  const at = "2026-11-15T12:00:00.000Z"
+  const dueAt = "2026-11-22T12:00:00.000Z"
+  const verifiedAt = new Date(nowMs - 60_000).toISOString()
+  const expiresAt = new Date(nowMs + 3_600_000).toISOString()
+  const installationId = 9600
+  const repoId = 8601
+  const repoPath = "ada/shadowdisputes"
+  const qualityProfile = "e".repeat(64)
+  const lowRule = { source: "CONTRIBUTING.md", quote: "Every change must link an approved issue" }
+  const lowEvidence = "breaks the test suite on purpose"
+  const verifierJwk = JSON.stringify({ kty: "OKP", crv: "Ed25519", d: "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" })
+  const verifierKey = Base64.encode(fromBase64url("11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo") ?? new Uint8Array())
+  const shadowPolicyFiles = {
+    ...policyFiles,
+    ".github/slopbot.json": JSON.stringify({ version: 1, audience: "protection", closure: true, categories: { low_quality: "close" } }),
+  }
+
+  const seeded = try Effect.tryPromise(async () => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    const logins = ["preappeal", "prereopen", "maintreopen"] as const
+    logins.forEach((login, idx) => world.addUser({ id: 801 + idx, login }))
+    world.addRepo({ id: repoId, owner: "ada", name: "shadowdisputes", files: shadowPolicyFiles })
+    const base = world.addCommit(repoPath, { message: "Target tip for shadowdisputes" })
+    const pulls: Record<string, { readonly number: number; readonly nodeId: string; readonly headSha: string; readonly authorId: number }> = {}
+    for (let idx = 0; idx < logins.length; idx += 1) {
+      const login = logins[idx]!
+      const headSha = world.addCommit(repoPath, { branch: `pr-${login}`, parents: [base], author: login, files: { [`notes/${login}.txt`]: `${login}\n` } })
+      const number = world.addPull({ repo: repoPath, author: login, title: `${login.toUpperCase()}-SHDW tests`, body: `This change ${lowEvidence}.`, headRef: `pr-${login}`, headSha })
+      const nodeId = world.item(repoPath, number).nodeId
+      pulls[login] = { number, nodeId, headSha, authorId: 801 + idx }
+    }
+    world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    const providers = providerFake()
+    return { fake, providers, pulls, token: fake.tokens.installation(installationId) }
+  })
+
+  const projectView: ProjectView = {
+    projectId: "shadow-disputes-project",
+    revision: 3,
+    manifestSha256: "0".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "100",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(repoId), nodeId: `R_${repoId}`, fullName: repoPath, integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+    closureScope: "all_prs",
+  }
+
+  const releaseJson = JSON.stringify({ sequence: 1, branch: "main", workflow: "production-release", reviewedPullRequest: 77, sourceSha: "release-1" })
+  const activation = try activationFrom(
+    { decisions: [], qualifications: [], verifiers: [] },
+    try releaseOf({ SLOPBOT_CLOSURE_ENABLED: "true", SLOPBOT_RELEASE: releaseJson }),
+  )
+
+  const net = internet({ github: seeded.fake.handler, providers: seeded.providers.handler })
+  const out = outboundVia({ fetch: ((request) => asFetch(net.handler as Handler)(request)) })
+  const baseLayer = Layer.mergeAll(
+    d1(db),
+    clock.layer,
+    webCrypto,
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === "shadow-disputes-project" ? projectView : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: (fullName) => Effect.succeed(fullName.toLowerCase() === repoPath ? { match: "CurrentPath" as const, registeredRepositoryId: String(repoId), project: projectView } : undefined),
+      active: () => Effect.succeed([projectView]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+  const fullLayer = Layer.mergeAll(
+    baseLayer,
+    Layer.provide(github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-shadow-disputes-test" }), out),
+    Layer.provide(routeProviders({ ORBIO_API_KEY: "orbio-test" }), Layer.merge(out, webCrypto)),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Members, { status: () => Effect.succeed("MemberAbsent" as const) }),
+        Layer.succeed(Participation, { member: () => Effect.succeed(false) }),
+        RunEvidenceLive,
+      ),
+      baseLayer,
+    ),
+    Layer.succeed(ClosureActivation, { activation, trust: { verifierKey, profile: qualityProfile } }),
+    reviewIntakeGate(() => false),
+  )
+
+  try ensuring(
+    effect {
+      provide fullLayer {
+        const preappeal = seeded.pulls.preappeal!
+        const prereopen = seeded.pulls.prereopen!
+        const maintreopen = seeded.pulls.maintreopen!
+
+        const attachReceipt = (login: string, number: number) => effect {
+          const target: ReviewTarget = {
+            projectId: "shadow-disputes-project",
+            installationId,
+            repositoryId: repoId,
+            itemKind: "pull_request",
+            number,
+            securityOnly: false,
+            consent: "Enabled",
+            closureScope: "all_prs",
+          }
+          const loaded = try loadContext(target, activeObserved("shadow-disputes-project", repoId))
+          if (loaded === undefined) return try die(new Error(`missing context for ${login}`))
+          const subject = qualitySubject(target, loaded)
+          if (subject === undefined) return try die(new Error(`missing quality subject for ${login}`))
+          const environmentSha256 = "1".repeat(64)
+          const harnessSha256 = "2".repeat(64)
+          const payload = JSON.stringify({
+            version: 1,
+            status: "verified",
+            isolation: "approved-vm",
+            visibilityGaps: [],
+            profileSha256: qualityProfile,
+            repositoryId: subject.repository,
+            nodeId: subject.itemNode,
+            headSha: subject.headSha,
+            baseSha: subject.baseSha,
+            policyDigest: subject.policyDigest,
+            itemDigest: subject.itemDigest,
+            verifiedAt,
+            expiresAt,
+            rule: lowRule,
+            evidence: lowEvidence,
+            repair: "Restore the passing assertion in the test suite.",
+            kind: "reproduced_regression",
+            proof: {
+              command: "pnpm test --run",
+              environmentSha256,
+              harnessSha256,
+              workflowUnchanged: true,
+              patchCaused: true,
+              externalFailure: false,
+              baseline: { sourceSha: subject.baseSha, exitCode: 0, reportSha256: "3".repeat(64), harnessSha256, environmentSha256 },
+              candidate: { sourceSha: subject.headSha, exitCode: 1, reportSha256: "4".repeat(64), harnessSha256, environmentSha256 },
+            },
+          })
+          const signature = Base64.encode(try ed25519Sign(Redacted.make(verifierJwk), utf8(`${qualityMarker}\n${payload}`)))
+          const body = `${qualityMarker}\n${JSON.stringify({ payload, signature })}`
+          try Effect.try(() => seeded.fake.world.addComment(repoPath, number, { author: login, body }))
+          return try sha256Hex(payload)
+        }
+
+        const preappealDefect = try attachReceipt("preappeal", preappeal.number)
+        const prereopenDefect = try attachReceipt("prereopen", prereopen.number)
+        const maintreopenDefect = try attachReceipt("maintreopen", maintreopen.number)
+
+        const maintDeliverySource = JSON.stringify({
+          installationId,
+          repositoryId: repoId,
+          itemKind: "pull_request",
+          number: maintreopen.number,
+          senderId: 100,
+          itemNodeId: maintreopen.nodeId,
+          revision: maintreopen.headSha,
+          occurredAt: at,
+        })
+
+        try promise(() => db.batch([
+          db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 1)").bind(installationId, at),
+          db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by) VALUES (?, ?, ?, ?, '{}', ?, ?, ?, 'upheld', 'maintainer')")
+            .bind(`appeal:${preappeal.nodeId}:${preappeal.headSha}`, repoId, preappeal.nodeId, String(preappeal.authorId), at, dueAt, at),
+          db.prepare("INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_source, reopen_confirmed_at) VALUES ('del-maint-shadow-1', 'pull_request', ?, ?, ?)")
+            .bind(at, maintDeliverySource, at),
+        ]))
+
+        for (const [token, defect] of [["PREAPPEAL-SHDW", preappealDefect], ["PREREOPEN-SHDW", prereopenDefect], ["MAINTREOPEN-SHDW", maintreopenDefect]] as const) {
+          const lowVerdict = JSON.stringify({
+            category: "low_quality",
+            confidence: 0.97,
+            rule_refs: [lowRule],
+            evidence: [lowEvidence],
+            summary: "Verified low quality defect.",
+            limitations: [],
+            objective_defect: defect,
+          })
+          seeded.providers.reply(aboutTitle(token), { text: lowVerdict })
+          seeded.providers.reply(aboutTitle(token), { text: lowVerdict })
+        }
+
+        const settings: ReviewSettings = { appUserId: String(seeded.fake.app.bot.id), verifierKey }
+        const hooks: ReviewHooks<ReadFailure, ClosureActivation | Experimental.Crypto.Crypto | GitHub | Members | RunEvidence> = {
+          eligibility: closureEligibility,
+          quality: qualityHook(undefined),
+          closedItem: () => Effect.void,
+          onSkip: () => Effect.void,
+        }
+
+        const runOne = (login: string, number: number, beforeDecide?: () => void!!) => effect {
+          const reviewed = try reviewItem({ kind: "review", deliveryId: `del-shdw-${login}`, installationId, repositoryId: repoId, owner: "ada", repo: "shadowdisputes", itemKind: "pull_request", number }, settings, hooks)
+          if (reviewed.kind !== "finding") return try die(new Error(`expected finding for ${login}, got ${reviewed.kind}`))
+          if (beforeDecide !== undefined) try beforeDecide()
+          return try decideFinding(reviewed.finding, { reopened: () => Effect.succeed(false) })
+        }
+
+        const preappealOutcome = try runOne("preappeal", preappeal.number)
+        const prereopenOutcome = try runOne("prereopen", prereopen.number, () => effect {
+          try orDie(promise(() => db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'appeal', ?, ?)")
+            .bind(`reopen:${prereopen.nodeId}:${prereopen.headSha}`, repoId, prereopen.nodeId, String(prereopen.authorId), at).run()))
+        })
+        const maintreopenOutcome = try runOne("maintreopen", maintreopen.number)
+
+        const shadowRows = (try promise(() => db.prepare("SELECT item_node_id, defect_id FROM slopbot_quality_shadow ORDER BY item_node_id").all())).results
+        const labelsOf = (number: number) => effect {
+          return (try Effect.try(() => seeded.fake.world.item(repoPath, number))).labels.map((label) => label.name)
+        }
+
+        try same({
+          preappealOutcome,
+          prereopenOutcome,
+          maintreopenOutcome,
+          labels: [
+            try labelsOf(preappeal.number),
+            try labelsOf(prereopen.number),
+            try labelsOf(maintreopen.number),
+          ],
+          shadowRows,
+        }, {
+          preappealOutcome: { kind: "settled", result: "a maintainer reopen or an author appeal of this revision stops further action" },
+          prereopenOutcome: { kind: "settled", result: "a maintainer reopen or an author appeal of this revision stops further action" },
+          maintreopenOutcome: { kind: "settled", result: "review source or authorization changed before action" },
+          labels: [[], [], []],
+          shadowRows: [
+            { item_node_id: preappeal.nodeId, defect_id: preappealDefect },
+            { item_node_id: prereopen.nodeId, defect_id: prereopenDefect },
+          ].sort((a, b) => a.item_node_id.localeCompare(b.item_node_id)),
         })
       }
     },
