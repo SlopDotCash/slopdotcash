@@ -384,5 +384,8 @@ describe("Kotlin string literals (run276)", () => {
     expect(kotlinStrLit("a${x}b")).toBe('"a\\${x}b"');
     expect(kotlinStrLit('say "hi"\n')).toBe('"say \\"hi\\"\\n"');
     expect(kotlinStrLit("plain")).toBe('"plain"');
+    expect(kotlinStrLit("a\\$name")).toBe('"a\\\\\\$name"');
+    expect(kotlinStrLit("form\f$name")).toBe('"form\\u000c\\$name"');
+    expect(kotlinStrLit("literal\\f$name")).toBe('"literal\\\\f\\$name"');
   });
 });
