@@ -1,0 +1,14 @@
+// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
+import { assert, it } from "@effect/vitest"
+import { corsHeadersOf, route } from "../src/route.vibe"
+
+schema Answer { ok: boolean }
+
+it('listed CORS headers are named once, in lower case (spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account")', () => {
+  const listed = route({ method: "POST", path: "/api/v1/fixture/notes", access: "bearer", limitKib: 1, request: Answer, answer: Answer, rejected: "note_refused", cache: "no-store", corsHeaders: ["Authorization", "X-Custom", "authorization", " "] })
+  const defaults = route({ method: "POST", path: "/api/v1/fixture/notes", access: "bearer", limitKib: 1, request: Answer, answer: Answer, rejected: "note_refused", cache: "no-store" })
+  assert.deepStrictEqual(
+    { listed: corsHeadersOf(listed), defaults: corsHeadersOf(defaults) },
+    { listed: ["authorization", "x-custom"], defaults: ["authorization", "content-type", "traceparent", "tracestate", "baggage", "sentry-trace"] },
+  )
+})
