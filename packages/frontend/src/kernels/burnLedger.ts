@@ -119,7 +119,25 @@ function viewedBalance(balance: FinalizedFeeWalletBalance | null): LedgerView["b
 }
 
 /** @throws {RangeError} */
+export function pageValid(ledger: BurnLedger): boolean {
+if (ledger.lines.length > 100) return false;
+const ids = new Set<string>();
+let previous = Number.POSITIVE_INFINITY;
+for (const line of ledger.lines) {
+const at = Date.parse(line.finalizedAt);
+if (ids.has(line.id) || !Number.isFinite(at) || at <= 0 || new Date(at).toISOString() !== line.finalizedAt || at > previous) return false;
+ids.add(line.id);
+previous = at;
+}
+if (ledger.next === null) return true;
+const last = ledger.lines[ledger.lines.length - 1];
+if (ledger.lines.length !== 100 || last === undefined) return false;
+const parts = ledger.next.split(".");
+return parts.length === 3 && parts.every((part) => part !== "" && [...part].every((ch) => ch >= "0" && ch <= "9")) && Number(parts[0]) > 0 && Number(parts[1]) === Date.parse(last.finalizedAt) && parts[2] === last.id;
+}
+
 export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
+if (!pageValid(ledger)) return undefined;
   const bought = parseBaseUnits(ledger.bought);
   const burned = parseBaseUnits(ledger.burned);
   const entries = complete(ledger.lines.map(entryOf));
