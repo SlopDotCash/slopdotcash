@@ -206,5 +206,5 @@ export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyAr
 
 /** @throws {never} */
 export function changeLabel(field: string): string {
-  return changeLabels[field] ?? field.replace(/([a-z])([A-Z])/gu, "$1 $2");
+  return Object.hasOwn(changeLabels, field) ? changeLabels[field] : field.replace(/([a-z])([A-Z])/gu, "$1 $2");
 }
