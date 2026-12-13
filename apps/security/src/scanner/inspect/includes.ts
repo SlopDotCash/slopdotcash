@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, ZIG_BUILD_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,159 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+function skipZigSpaceAndComments(text: string, start: number): number {
+  let i = start;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char === " " || char === "\t" || char === "\n" || char === "\r") {
+      i += 1;
+      continue;
+    }
+    if (text.startsWith("//", i)) {
+      const newline = text.indexOf("\n", i);
+      i = newline === -1 ? text.length : newline + 1;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function readZigString(text: string, start: number): { value: string | null; end: number } {
+  let value = "";
+  let valid = true;
+  let i = start + 1;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char === '"') return { value: valid ? value : null, end: i + 1 };
+    if (char === "\n") break;
+    if (char !== "\\") {
+      value += char;
+      i += 1;
+      continue;
+    }
+    const escape = text[i + 1] ?? "";
+    if (escape === "n") {
+      value += "\n";
+      i += 2;
+    } else if (escape === "r") {
+      value += "\r";
+      i += 2;
+    } else if (escape === "t") {
+      value += "\t";
+      i += 2;
+    } else if (escape === "\\" || escape === '"' || escape === "'") {
+      value += escape;
+      i += 2;
+    } else if (escape === "x") {
+      const hex = text.slice(i + 2, i + 4);
+      if (/^[0-9a-fA-F]{2}$/u.test(hex)) {
+        value += String.fromCharCode(Number.parseInt(hex, 16));
+        i += 4;
+      } else {
+        valid = false;
+        i += 2;
+      }
+    } else if (escape === "u" && text[i + 2] === "{") {
+      const close = text.indexOf("}", i + 3);
+      const hex = close === -1 ? "" : text.slice(i + 3, close);
+      const code = /^[0-9a-fA-F]+$/u.test(hex) ? Number.parseInt(hex, 16) : -1;
+      if (close !== -1 && code >= 0 && code <= 0x10ffff) {
+        value += String.fromCodePoint(code);
+        i = close + 1;
+      } else {
+        valid = false;
+        i = close === -1 ? text.length : close + 1;
+      }
+    } else {
+      valid = false;
+      i += 2;
+    }
+  }
+  return { value: null, end: i };
+}
+
+function skipZigCharLiteral(text: string, start: number): number {
+  let i = start + 1;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char === "'") return i + 1;
+    if (char === "\n") return i;
+    if (char === "\\") {
+      if (text[i + 1] === "u" && text[i + 2] === "{") {
+        const close = text.indexOf("}", i + 3);
+        i = close === -1 ? text.length : close + 1;
+      } else if (text[i + 1] === "x") {
+        i += 4;
+      } else {
+        i += 2;
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+function zigImportSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    if (text.startsWith("//", i) || text.startsWith("\\\\", i)) {
+      const newline = text.indexOf("\n", i);
+      i = newline === -1 ? text.length : newline + 1;
+      continue;
+    }
+    const char = text[i] ?? "";
+    if (char === '"') {
+      i = readZigString(text, i).end;
+      continue;
+    }
+    if (char === "'") {
+      i = skipZigCharLiteral(text, i);
+      continue;
+    }
+    if (text.startsWith("@import", i) && !/[A-Za-z0-9_]/u.test(text[i + 7] ?? "")) {
+      let cursor = skipZigSpaceAndComments(text, i + 7);
+      if (text[cursor] === "(") {
+        cursor = skipZigSpaceAndComments(text, cursor + 1);
+        if (text[cursor] === '"') {
+          const parsed = readZigString(text, cursor);
+          if (parsed.value !== null && parsed.value.endsWith(".zig")) specifiers.push(parsed.value);
+          i = parsed.end;
+          continue;
+        }
+      }
+      i += 7;
+      continue;
+    }
+    i += 1;
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function zigIncludedPaths(files: readonly ScanInputFile[]): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const queue = files.filter((file) => ZIG_BUILD_SOURCE.test(file.path));
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (file === undefined) break;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of zigImportSpecifiers(text)) {
+      const resolved = resolveBuildInclude(file.path, specifier);
+      if (resolved === null || included.has(resolved)) continue;
+      const target = byPath.get(resolved);
+      if (target === undefined) continue;
+      included.add(resolved);
+      queue.push(target);
     }
   }
   return included;

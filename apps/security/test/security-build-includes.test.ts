@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, zigIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,59 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("follows Zig build.zig @import files transitively", () => {
+    const files = [
+      {
+        path: "build.zig",
+        bytes: bytes(
+          [
+            'const std = @import("std");',
+            'const helper = @import("build/helper.zig");',
+            'const escaped = @import("build/esc\\u{61}ped.zig");',
+          ].join("\n"),
+        ),
+      },
+      { path: "build/helper.zig", bytes: bytes('const flags = @import("../shared/flags.zig");') },
+      { path: "shared/flags.zig", bytes: bytes("pub const x = 1;") },
+      { path: "build/escaped.zig", bytes: bytes("pub const y = 2;") },
+      { path: "sub/build.zig", bytes: bytes('const local = @import("local.zig");') },
+      { path: "sub/local.zig", bytes: bytes("pub const z = 3;") },
+    ];
+    expect([...zigIncludedPaths(files)].sort()).toEqual([
+      "build/escaped.zig",
+      "build/helper.zig",
+      "shared/flags.zig",
+      "sub/local.zig",
+    ]);
+  });
+
+  it("ignores Zig @import spellings in comments, strings and multiline strings", () => {
+    const build = [
+      '// @import("comment.zig")',
+      'const s = "@import(\"string.zig\")";',
+      'const ml = \\\\',
+      '    \\\\ @import("multiline.zig")',
+      '    ;',
+      "const at = '@';",
+      "const quote = '\'';",
+      'const std = @import("std");',
+      'const builtin = @import("builtin");',
+      'const pkg = @import("some_package");',
+      'const missing = @import("missing.zig");',
+      'const outside = @import("../outside.zig");',
+      'const real = @import("real.zig");',
+    ].join("\n");
+    const files = [
+      { path: "build.zig", bytes: bytes(build) },
+      { path: "comment.zig", bytes: bytes("") },
+      { path: "string.zig", bytes: bytes("") },
+      { path: "multiline.zig", bytes: bytes("") },
+      { path: "outside.zig", bytes: bytes("") },
+      { path: "real.zig", bytes: bytes("") },
+      { path: "src/main.zig", bytes: bytes('const h = @import("main_helper.zig");') },
+      { path: "src/main_helper.zig", bytes: bytes("") },
+    ];
+    expect([...zigIncludedPaths(files)].sort()).toEqual(["real.zig"]);
   });
 });
