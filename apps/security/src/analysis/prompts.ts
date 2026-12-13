@@ -141,6 +141,8 @@ export function routineProposal(raw: string, input: Pick<RoutineInput, "doesNotQ
   if (typeof answer.lossOfFundsPlausible !== "boolean" || (answer.proof !== "present" && answer.proof !== "missing") || !isSeverity(answer.severity) || !Array.isArray(missing)) return undefined;
   if (!(duplicate === null || (typeof duplicate === "string" && input.earlierReports.some((entry) => entry.id === duplicate)))) return undefined;
   if (!(index === null || (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < input.doesNotQualify.length))) return undefined;
+  if (missing.some((word) => !routineMissingEvidence.some((known) => known === word))) return undefined;
+  if (answer.proof === "missing" && missing.length === 0) return undefined;
   return {
     lossOfFundsPlausible: answer.lossOfFundsPlausible,
     duplicateOfCaseId: duplicate,

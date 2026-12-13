@@ -2,6 +2,7 @@ import { gzipSync } from "node:zlib";
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "@repo/platform/git/bytes";
 import { inventoryBinds, jsonDocument, reportEvidence } from "../src/admission/binding.ts";
+import { routineProposal } from "../src/analysis/prompts.ts";
 import { isScanResult, parseResult, resultProblems } from "../src/admission/result.ts";
 import { treeEntries } from "../src/scanner/acquire/objects.ts";
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
@@ -157,5 +158,16 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
     assert.strictEqual(truncateVisibilityGap("   \t\n  "), "visibility-gap");
     assert.strictEqual(truncateVisibilityGap("normal gap"), "normal gap");
     assert.strictEqual(truncateVisibilityGap(`${"x".repeat(299)}😀`), "x".repeat(299));
+  });
+});
+
+describe("routineProposal missing evidence", () => {
+  it('rejects a missing-proof proposal that names nothing missing or a word outside the list, and keeps a named one (spec/security/routineDecisions.md, "Two independent calls must agree before a close, and a plausible loss of funds closes nothing")', () => {
+    const proposal = (proof: string, missing: ReadonlyArray<string>) =>
+      routineProposal(JSON.stringify({ lossOfFundsPlausible: false, duplicateOfCaseId: null, doesNotQualifyIndex: null, proof, missing, severity: "low" }), { doesNotQualify: [], earlierReports: [] });
+    assert.strictEqual(proposal("missing", []), undefined);
+    assert.strictEqual(proposal("missing", ["evidence"]), undefined);
+    assert.deepStrictEqual(proposal("missing", ["runnable-proof"])?.missing, ["runnable-proof"]);
+    assert.deepStrictEqual(proposal("present", [])?.missing, []);
   });
 });
