@@ -99,5 +99,5 @@ export function readySummary(manifest: unknown): string {
   if (settings === null) return "Off";
   const extra = settings.protectedPaths.length;
   const approvals = `${settings.approvals} approval${settings.approvals === 1 ? "" : "s"}`;
-  return `On: ${approvals}, at most ${settings.maxChangedLines} lines in ${settings.maxChangedFiles} files${extra ? `, ${extra} extra protected path${extra === 1 ? "" : "s"}` : ""}`;
+  return `On: ${approvals}, at most ${settings.maxChangedLines} line${settings.maxChangedLines === 1 ? "" : "s"} in ${settings.maxChangedFiles} file${settings.maxChangedFiles === 1 ? "" : "s"}${extra ? `, ${extra} extra protected path${extra === 1 ? "" : "s"}` : ""}`;
 }
