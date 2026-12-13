@@ -30,7 +30,9 @@ export function boatTypeFor(memoryBytes: number, cpus: number, maxType: BoatType
  */
 export function boatTypesToTry(preferred: BoatType, available: readonly BoatType[]): BoatType[] {
   const types = BOAT_TYPES.map((t) => t.type).filter((type) => !available.length || available.includes(type));
-  const top = types.findLast((type) => rank(type) <= rank(preferred)) ?? types[0]!;
+  // Nothing at or below the preferred size is on offer: never step up past it (it is also the maxType cap).
+  const top = types.findLast((type) => rank(type) <= rank(preferred));
+  if (!top) return [];
   return types.filter((type) => type === top || (rank(type) < rank(top) && rank(type) >= rank("default"))).reverse();
 }
 
@@ -207,7 +209,10 @@ export function boatProvider(name: string, config: Extract<ProviderConfig, { kin
   const on = async (sandbox: Sandbox) => Date.now() - sandbox.extendedAt < ttlMs || BOAT_ON.test(stateOf(await info(sandbox.id).catch(() => ({ state: "running" }))));
   const typeOf = (value: unknown) => BOAT_TYPES.find((t) => t.type === findKey(value, "type"))?.type ?? null;
   /** The type this project wants, capped by `maxType` and by what the plan allows. */
-  const wantedType = async (want: BoxWant) => boatTypeFor(want.memoryBytes, want.cpus, boatTypesToTry(config.maxType ?? "xlarge", (await boatPlan()).available)[0]!);
+  const wantedType = async (want: BoxWant) => {
+    const cap = boatTypesToTry(config.maxType ?? "xlarge", (await boatPlan()).available)[0] ?? config.maxType ?? "xlarge";
+    return boatTypeFor(want.memoryBytes, want.cpus, cap);
+  };
 
   /** `boat info` of a sandbox `boat new` just made, which boat may not answer for at first. */
   async function infoOfNew(id: string): Promise<unknown> {
@@ -317,7 +322,9 @@ export function boatProvider(name: string, config: Extract<ProviderConfig, { kin
       return wake(want, earlier);
     }
     // Plans refuse some sizes (xlarge needs $100/month, trials stop at default): step down until boat accepts one.
-    const types = boatTypesToTry(boatTypeFor(want.memoryBytes, want.cpus, config.maxType), (await boatPlan()).available);
+    const preferred = boatTypeFor(want.memoryBytes, want.cpus, config.maxType);
+    const types = boatTypesToTry(preferred, (await boatPlan()).available);
+    if (!types.length) throw new Error(`boat plan offers no sandbox type at or below ${preferred}`);
     for (const type of types) {
       const spec = BOAT_TYPES[rank(type)]!;
       const make = (from: string | undefined) => {
