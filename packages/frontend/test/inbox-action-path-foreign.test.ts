@@ -1,4 +1,4 @@
-// spec/frontend/notifications.md, "Story: Every other cycle action surfaces in the inbox"
+// spec/frontend/presentation.md, "Story: Read the Inbox like an email inbox"
 import { describe, expect, it } from "vitest";
 import { validInboxPage } from "../src/flows/account/inbox.vibe";
 
