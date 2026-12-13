@@ -30,7 +30,7 @@ export function prepareOwnerAwardReservationBatch(
     || fundedPlans.length !== frozenActors.length) return undefined;
 
   const awards: AwardReservation[] = [];
-  const calls: Call[] = [];
+  const calls: Array<EvmAwardBatchPlan["calls"][number]> = [];
   let totalGross = 0n;
   for (const [index, plan] of fundedPlans.entries()) {
     const deployment = deploymentOf(plan.deployment);
