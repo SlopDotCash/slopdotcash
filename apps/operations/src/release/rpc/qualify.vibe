@@ -1,6 +1,6 @@
 // spec/operations/robinhoodRpcRotation.md, "The candidate is an HTTPS endpoint without credentials, independent of the public reference"; spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block"
 import { WrongChain, jsonRpc } from "@repo/platform/chain/rpc"
-import { type CandidateUrl, type FinalizedRead, referenceRpc } from "../../../gen/operations__robinhoodRpcRotation.effect.vibe"
+import { type CandidateUrl, type FinalizedRead, referenceRpc, safeCandidate } from "../../../gen/operations__robinhoodRpcRotation.effect.vibe"
 
 export error RotationRefused { message: string }
 
@@ -35,7 +35,12 @@ export interface CandidateRead {
 
 const robinhoodChain = "0x1237"
 const blockHash = /^0x[a-f0-9]{64}$/u
+const zeroBlockHash = `0x${"0".repeat(64)}`
 const quantity = /^0x(?:0|[1-9a-f][0-9a-f]*)$/u
+const probeAddress = /^0x[a-fA-F0-9]{40}$/u
+const zeroProbeAddress = `0x${"0".repeat(40)}`
+const probeCalldata = /^0x(?:[a-fA-F0-9]{2}){4,}$/u
+const embeddedSpace = /[\t\n\r]/u
 const rpcMillis = 5_000
 const rpcBytes = 1024 * 1024
 const unparsed = "Supply the protected Robinhood RPC environment secret as an HTTPS URL."
@@ -45,17 +50,31 @@ const independent = "The independent Robinhood RPC did not verify the candidate 
 const unconfigured = "The reviewed production buyback configuration is unavailable."
 const unread: FinalizedRead = { liveConfig: true, verified: false, chainId: 0, block: 0, blockHash: 0, referenceChainId: 0, referenceFinalized: 0, referenceFinalizedHash: 0, referenceCanonical: 0, referenceCanonicalHash: 0 }
 
+function authorityOf(value: string) {
+  return value.trim().replace(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//u, "").split(/[/?#\\]/u, 1)[0] ?? ""
+}
+
+function validProbe(probe: ContractProbe) {
+  return probeAddress.test(probe.to) && probe.to.toLowerCase() !== zeroProbeAddress && probeCalldata.test(probe.data)
+}
+
+function safeHashId(hashId: (hash: string) => number, hash: string) {
+  const id = hashId(hash)
+  return Number.isSafeInteger(id) && id > 0 ? id : 0
+}
+
 export function candidateUrl(value: string) {
+  const trimmed = value === value.trim() && !embeddedSpace.test(value)
   const url = URL.parse(value)
   if (url === null) {
-    const malformed: Candidate = { facts: { https: false, credentials: false, fragment: false, trimmed: value === value.trim(), referenceOrigin: false }, url: undefined, refusal: unparsed }
+    const malformed: Candidate = { facts: { https: false, credentials: false, fragment: false, trimmed, referenceOrigin: false }, url: undefined, refusal: unparsed }
     return malformed
   }
   const facts: CandidateUrl = {
     https: url.protocol === "https:",
-    credentials: url.username !== "" || url.password !== "",
-    fragment: url.hash !== "",
-    trimmed: value === value.trim(),
+    credentials: url.username !== "" || url.password !== "" || authorityOf(value).includes("@"),
+    fragment: url.hash !== "" || value.includes("#"),
+    trimmed,
     referenceOrigin: url.origin === new URL(referenceRpc).origin,
   }
   const parsed: Candidate = { facts, url: url.href, refusal: unsafe }
@@ -77,9 +96,9 @@ function chainNumber(error: unknown) {
 }
 
 function blockNumber(block: FinalizedBlock) {
-  if (!quantity.test(block.number) || !blockHash.test(block.hash)) return undefined
+  if (!quantity.test(block.number) || !blockHash.test(block.hash) || block.hash === zeroBlockHash) return undefined
   const number = Number.parseInt(block.number.slice(2), 16)
-  return Number.isSafeInteger(number) ? number : undefined
+  return Number.isSafeInteger(number) && number > 0 ? number : undefined
 }
 
 effect function referenceRead(head: FinalizedRead, observed: FinalizedBlock, hashId: (hash: string) => number) {
@@ -95,13 +114,15 @@ effect function referenceRead(head: FinalizedRead, observed: FinalizedBlock, has
   const [finalized, canonical] = answers.value
   const finalizedNumber = blockNumber(finalized)
   const canonicalNumber = blockNumber(canonical)
+  const finalizedHash = finalizedNumber === undefined ? 0 : safeHashId(hashId, finalized.hash)
+  const canonicalHash = canonicalNumber === undefined ? 0 : safeHashId(hashId, canonical.hash)
   const read: FinalizedRead = {
     ...head,
     referenceChainId: 4663,
-    referenceFinalized: finalizedNumber ?? 0,
-    referenceFinalizedHash: finalizedNumber === undefined ? 0 : hashId(finalized.hash),
-    referenceCanonical: canonicalNumber ?? 0,
-    referenceCanonicalHash: canonicalNumber === undefined ? 0 : hashId(canonical.hash),
+    referenceFinalized: finalizedHash === 0 ? 0 : (finalizedNumber ?? 0),
+    referenceFinalizedHash: finalizedHash,
+    referenceCanonical: canonicalHash === 0 ? 0 : (canonicalNumber ?? 0),
+    referenceCanonicalHash: canonicalHash,
   }
   return read
 }
@@ -112,7 +133,16 @@ export effect function readFinalized(url: string, probe: ContractProbe, liveConf
     const unconfiguredRead: CandidateRead = { finalized: { ...unread, liveConfig: false }, observed: none, refusal: unconfigured }
     return unconfiguredRead
   }
-  const rpc = try client(url)
+  const checkedUrl = candidateUrl(url)
+  if (checkedUrl.url === undefined || !safeCandidate(checkedUrl.facts)) {
+    const unsafeRead: CandidateRead = { finalized: unread, observed: none, refusal: checkedUrl.refusal }
+    return unsafeRead
+  }
+  if (!validProbe(probe)) {
+    const invalidProbeRead: CandidateRead = { finalized: unread, observed: none, refusal: contractRead }
+    return invalidProbeRead
+  }
+  const rpc = try client(checkedUrl.url)
   const head = try exit(rpc.call("eth_getBlockByNumber", ["finalized", false], FinalizedBlock))
   if (Exit.isFailure(head)) {
     const unanswered: CandidateRead = { finalized: { ...unread, chainId: chainNumber(Cause.squash(head.cause)) }, observed: none, refusal: contractRead }
@@ -125,11 +155,13 @@ export effect function readFinalized(url: string, probe: ContractProbe, liveConf
     return read
   }
   if (number === undefined) return unverified(false, 0, 0)
+  const observedHashId = safeHashId(hashId, observed.hash)
+  if (observedHashId === 0) return unverified(false, 0, 0)
   const answer = rpc.call("eth_call", [{ to: probe.to, data: probe.data }, observed.number], Schema.String) catch () => undefined
-  if (answer === undefined) return unverified(false, number, hashId(observed.hash))
+  if (answer === undefined) return unverified(false, number, observedHashId)
   const own = rpc.call("eth_getBlockByNumber", [observed.number, false], FinalizedBlock) catch () => undefined
   const verified = probe.answers(answer) && own !== undefined && own.number === observed.number && own.hash === observed.hash
-  const candidate = unverified(verified, number, hashId(observed.hash))
+  const candidate = unverified(verified, number, observedHashId)
   if (!verified) return candidate
   const confirmed: CandidateRead = {
     finalized: try referenceRead(candidate.finalized, observed, hashId),

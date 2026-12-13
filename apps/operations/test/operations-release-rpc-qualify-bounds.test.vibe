@@ -1,0 +1,258 @@
+// spec/operations/robinhoodRpcRotation.md, "The candidate is an HTTPS endpoint without credentials, independent of the public reference"; spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block"
+import { assert, layer } from "@effect/vitest"
+import type { Handler } from "@repo/platform/testing"
+import { asFetch, parsedJson } from "@repo/platform/testing/quotes"
+import { Response } from "miniflare"
+import { Schemas, qualifies, referenceRpc, safeCandidate } from "../gen/operations__robinhoodRpcRotation.effect.vibe"
+import { type ContractProbe, candidateUrl, readFinalized } from "../src/release/rpc/qualify.vibe"
+
+const candidateEndpoint = "https://candidate-rpc.test/v1/journey"
+const validHash = `0x${"a".repeat(64)}`
+const higherHash = `0x${"b".repeat(64)}`
+const zeroHash = `0x${"0".repeat(64)}`
+const validContractAnswer = `0x${"0".repeat(256)}`
+
+const validProbe: ContractProbe = {
+  to: `0x${"d".repeat(40)}`,
+  data: `0x5b2f30e9${"0".repeat(64)}`,
+  answers: (result) => /^0x[0-9a-f]{256}$/u.test(result),
+}
+
+schema RpcWireCall {
+  readonly id: number | string | null
+  readonly method: string
+  readonly params: ReadonlyArray<string | number | boolean | { readonly to: string; readonly data: string }>
+}
+
+interface MockChain {
+  readonly chainId: string
+  readonly finalized: { readonly number: string; readonly hash: string }
+  readonly blocks: Readonly<Record<string, string>>
+  readonly contract: string
+}
+
+function rpcHost(
+  candidateChain: MockChain,
+  referenceChain: MockChain,
+  calls: string[],
+): Handler {
+  return async (request) => {
+    const url = new URL(request.url)
+    const call = Option.getOrUndefined(Schema.decodeUnknownOption(RpcWireCall)(parsedJson(await request.text())))
+    if (call === undefined) return new Response("bad rpc", { status: 400 })
+    calls.push(`${url.origin} ${call.method}`)
+    const chain = url.origin === new URL(referenceRpc).origin ? referenceChain : candidateChain
+    const [tag] = call.params
+    const result = call.method === "eth_chainId"
+      ? chain.chainId
+      : call.method === "eth_call"
+        ? chain.contract
+        : tag === "finalized"
+          ? chain.finalized
+          : typeof tag === "string" && chain.blocks[tag] !== undefined
+            ? { number: tag, hash: chain.blocks[tag] }
+            : null
+    return Response.json({ jsonrpc: "2.0", id: call.id, result })
+  }
+}
+
+function sequentialIds() {
+  const seen = new Map<string, number>()
+  return (value: string) => {
+    const existing = seen.get(value)
+    if (existing !== undefined) return existing
+    const next = seen.size + 1
+    seen.set(value, next)
+    return next
+  }
+}
+
+effect function runRead(
+  url: string,
+  probe: ContractProbe,
+  liveConfig: boolean,
+  hashId: (hash: string) => number,
+  candidateChain: MockChain,
+  referenceChain: MockChain,
+) {
+  const calls: string[] = []
+  provide FetchHttpClient.Fetch = asFetch(rpcHost(candidateChain, referenceChain, calls)) {
+    const result = try readFinalized(url, probe, liveConfig, hashId)
+    return { result, calls }
+  }
+}
+
+const healthyChain: MockChain = {
+  chainId: "0x1237",
+  finalized: { number: "0x10", hash: validHash },
+  blocks: { "0x10": validHash },
+  contract: validContractAnswer,
+}
+
+layer(FetchHttpClient.layer, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(
+    `candidateUrl flags bare trailing hash fragments, empty userinfo delimiters, and embedded tab or newline characters while admitting clean HTTPS paths containing @ (spec/operations/robinhoodRpcRotation.md, "The candidate is an HTTPS endpoint without credentials, independent of the public reference")`,
+    () => effect {
+      const bareHash = candidateUrl("https://candidate-rpc.test/v1#")
+      const emptyUser = candidateUrl("https://@candidate-rpc.test/v1")
+      const emptyUserPass = candidateUrl("https://:@candidate-rpc.test/v1")
+      const embeddedNewline = candidateUrl("https://candidate-rpc.test/v1\n/journey")
+      const embeddedCarriageReturn = candidateUrl("https://candidate-rpc.test/v1\r/journey")
+      const embeddedTab = candidateUrl("https://candidate\t-rpc.test/v1")
+      const atInPathAndQuery = candidateUrl("https://candidate-rpc.test/v1/@team/rpc?account=ops@slop.cash")
+
+      try Effect.try(() => {
+        assert.strictEqual(bareHash.facts.fragment, true)
+        assert.strictEqual(safeCandidate(bareHash.facts), false)
+        assert.strictEqual(emptyUser.facts.credentials, true)
+        assert.strictEqual(safeCandidate(emptyUser.facts), false)
+        assert.strictEqual(emptyUserPass.facts.credentials, true)
+        assert.strictEqual(safeCandidate(emptyUserPass.facts), false)
+        assert.strictEqual(embeddedNewline.facts.trimmed, false)
+        assert.strictEqual(safeCandidate(embeddedNewline.facts), false)
+        assert.strictEqual(embeddedCarriageReturn.facts.trimmed, false)
+        assert.strictEqual(safeCandidate(embeddedCarriageReturn.facts), false)
+        assert.strictEqual(embeddedTab.facts.trimmed, false)
+        assert.strictEqual(safeCandidate(embeddedTab.facts), false)
+        assert.strictEqual(atInPathAndQuery.facts.credentials, false)
+        assert.strictEqual(atInPathAndQuery.facts.fragment, false)
+        assert.strictEqual(atInPathAndQuery.facts.trimmed, true)
+        assert.strictEqual(safeCandidate(atInPathAndQuery.facts), true)
+      })
+    },
+  )
+
+  it.effect(
+    `readFinalized refuses reference-origin, plaintext, credentialed, fragment-bearing, and unparseable URLs before issuing any outbound RPC request (spec/operations/robinhoodRpcRotation.md, "The candidate is an HTTPS endpoint without credentials, independent of the public reference")`,
+    () => effect {
+      const selfReference = try runRead(referenceRpc, validProbe, true, sequentialIds(), healthyChain, healthyChain)
+      const plainHttp = try runRead("http://candidate-rpc.test/v1", validProbe, true, sequentialIds(), healthyChain, healthyChain)
+      const emptyCreds = try runRead("https://:@candidate-rpc.test/v1", validProbe, true, sequentialIds(), healthyChain, healthyChain)
+      const bareHash = try runRead("https://candidate-rpc.test/v1#", validProbe, true, sequentialIds(), healthyChain, healthyChain)
+      const unparsedUrl = try runRead("not-a-url", validProbe, true, sequentialIds(), healthyChain, healthyChain)
+      const unconfigured = try runRead(referenceRpc, validProbe, false, sequentialIds(), healthyChain, healthyChain)
+
+      try Effect.try(() => {
+        for (const attempt of [selfReference, plainHttp, emptyCreds, bareHash]) {
+          assert.strictEqual(qualifies(attempt.result.finalized), false)
+          assert.strictEqual(attempt.calls.length, 0)
+          assert.strictEqual(
+            attempt.result.refusal,
+            "The candidate must use TLS and be independent of the public reference.",
+          )
+        }
+        assert.strictEqual(qualifies(unparsedUrl.result.finalized), false)
+        assert.strictEqual(unparsedUrl.calls.length, 0)
+        assert.strictEqual(
+          unparsedUrl.result.refusal,
+          "Supply the protected Robinhood RPC environment secret as an HTTPS URL.",
+        )
+        assert.strictEqual(unconfigured.result.finalized.liveConfig, false)
+        assert.strictEqual(unconfigured.calls.length, 0)
+        assert.strictEqual(
+          unconfigured.result.refusal,
+          "The reviewed production buyback configuration is unavailable.",
+        )
+      })
+    },
+  )
+
+  it.effect(
+    `readFinalized rejects genesis 0x0 block heights and all-zero 32-byte block hashes on candidate and reference reads while qualifying positive finalized blocks (spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block")`,
+    () => effect {
+      const genesisChain: MockChain = {
+        ...healthyChain,
+        finalized: { number: "0x0", hash: validHash },
+        blocks: { "0x0": validHash },
+      }
+      const zeroHashCandidate: MockChain = {
+        ...healthyChain,
+        finalized: { number: "0x10", hash: zeroHash },
+        blocks: { "0x10": zeroHash },
+      }
+      const zeroHashReferenceFinalized: MockChain = {
+        ...healthyChain,
+        finalized: { number: "0x12", hash: zeroHash },
+        blocks: { "0x10": validHash, "0x12": zeroHash },
+      }
+      const higherReference: MockChain = {
+        ...healthyChain,
+        finalized: { number: "0x12", hash: higherHash },
+        blocks: { "0x10": validHash, "0x12": higherHash },
+      }
+
+      const genesisRead = try runRead(candidateEndpoint, validProbe, true, sequentialIds(), genesisChain, genesisChain)
+      const zeroCandidateRead = try runRead(candidateEndpoint, validProbe, true, sequentialIds(), zeroHashCandidate, zeroHashCandidate)
+      const zeroReferenceRead = try runRead(candidateEndpoint, validProbe, true, sequentialIds(), healthyChain, zeroHashReferenceFinalized)
+      const qualifiedRead = try runRead(candidateEndpoint, validProbe, true, sequentialIds(), healthyChain, higherReference)
+
+      try Effect.try(() => {
+        assert.strictEqual(qualifies(genesisRead.result.finalized), false)
+        assert.strictEqual(genesisRead.result.finalized.block, 0)
+        assert.strictEqual(genesisRead.result.observed.blockNumber, "")
+        assert.strictEqual(qualifies(zeroCandidateRead.result.finalized), false)
+        assert.strictEqual(zeroCandidateRead.result.finalized.block, 0)
+        assert.strictEqual(qualifies(zeroReferenceRead.result.finalized), false)
+        assert.strictEqual(zeroReferenceRead.result.finalized.referenceFinalized, 0)
+        assert.strictEqual(zeroReferenceRead.result.finalized.referenceFinalizedHash, 0)
+        assert.strictEqual(qualifies(qualifiedRead.result.finalized), true)
+        assert.strictEqual(qualifiedRead.result.observed.blockNumber, "16")
+        assert.strictEqual(qualifiedRead.result.observed.blockHash, validHash)
+      })
+    },
+  )
+
+  it.effect(
+    `readFinalized rejects zero-address or malformed ContractProbe definitions before RPC calls and clamps non-positive or non-safe-integer hashId outputs to 0 (spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block")`,
+    () => effect {
+      const zeroAddressProbe = try runRead(
+        candidateEndpoint,
+        { ...validProbe, to: `0x${"0".repeat(40)}` },
+        true,
+        sequentialIds(),
+        healthyChain,
+        healthyChain,
+      )
+      const shortAddressProbe = try runRead(
+        candidateEndpoint,
+        { ...validProbe, to: "0x1234" },
+        true,
+        sequentialIds(),
+        healthyChain,
+        healthyChain,
+      )
+      const shortSelectorProbe = try runRead(
+        candidateEndpoint,
+        { ...validProbe, data: "0x1234" },
+        true,
+        sequentialIds(),
+        healthyChain,
+        healthyChain,
+      )
+      const oddHexCalldataProbe = try runRead(
+        candidateEndpoint,
+        { ...validProbe, data: "0x123456789" },
+        true,
+        sequentialIds(),
+        healthyChain,
+        healthyChain,
+      )
+      const nanHashId = try runRead(candidateEndpoint, validProbe, true, () => Number.NaN, healthyChain, healthyChain)
+      const negativeHashId = try runRead(candidateEndpoint, validProbe, true, () => -7, healthyChain, healthyChain)
+      const floatHashId = try runRead(candidateEndpoint, validProbe, true, () => 2.5, healthyChain, healthyChain)
+
+      try Effect.try(() => {
+        for (const attempt of [zeroAddressProbe, shortAddressProbe, shortSelectorProbe, oddHexCalldataProbe]) {
+          assert.strictEqual(qualifies(attempt.result.finalized), false)
+          assert.strictEqual(attempt.calls.length, 0)
+          assert.strictEqual(attempt.result.refusal, "The candidate failed the finalized Robinhood contract read.")
+        }
+        for (const attempt of [nanHashId, negativeHashId, floatHashId]) {
+          assert.strictEqual(Option.isSome(Schema.decodeUnknownOption(Schemas.FinalizedRead)(attempt.result.finalized)), true)
+          assert.strictEqual(attempt.result.finalized.blockHash, 0)
+          assert.strictEqual(qualifies(attempt.result.finalized), false)
+        }
+      })
+    },
+  )
+})
