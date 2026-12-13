@@ -555,6 +555,25 @@ pure def lawOnlyTheOwnerWithdraws(now: int, windowEnd: int): bool =
   preparedRefusal("withdraw", true, Registered, now, windowEnd, false, true, true, true) == NotOwner
 ```
 
+### Deposit steps are limited for each caller address
+
+A deposit step needs no session and each one costs Slop chain reads, so
+deposit steps are counted for each caller address, across all prizes: a
+caller address is prepared at most 20 deposit steps in any 10 minutes, and a
+further one is refused 429 `too_many_requests` before the pot or the chain is
+read. Every deposit request counts, refused ones included. The count is kept
+in the serving instance's memory, so it bounds each instance and restarts
+with it. Steps that need the sponsor's session are not counted. Operator
+decision, 13 December 2026 (Drew).
+
+```quint
+pure val depositPrepareLimit = 20
+pure val depositPrepareWindowSeconds = 600
+pure def depositPrepareAdmitted(recent: int): bool = recent < depositPrepareLimit
+pure def lawDepositLimitHolds(recent: int): bool =
+  depositPrepareAdmitted(recent) implies recent + 1 <= depositPrepareLimit
+```
+
 ### Picks resume from the sponsor's staging account
 
 The picks step is chosen from the owner's own staging account for the prize,

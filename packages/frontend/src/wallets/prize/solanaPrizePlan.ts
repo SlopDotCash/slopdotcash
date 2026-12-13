@@ -117,6 +117,7 @@ const stepRefusals: Readonly<Record<string, string>> = {
   not_sponsor: "Only the sponsor of this prize can take this step.",
   invalid_step: "This prize step is not valid. Reload the page and try again.",
   chain_unavailable: "The chain could not be read. Try again.",
+  too_many_requests: "Too many deposit attempts from your network. Wait a few minutes and try again.",
   creation_wallet: "Use a Solana wallet registered to your account in Settings, then create the prize again.",
 };
 
