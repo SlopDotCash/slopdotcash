@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { inventoryBinds } from "../src/admission/binding.ts";
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
 import { preparedBundle } from "../src/scanner/providers/review.ts";
+import { expandGzipInputs } from "../src/scanner/inspect/gzip.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const parseInventory = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes));
@@ -90,5 +91,19 @@ describe('gzip derived path uniqueness and bounds (spec/security/admission.md, "
     });
     const derived = inspection.derivedFiles[0];
     expect(derived?.path).toMatch(/^\/slop-scan\/gzip\/[0-9a-f]{64}\/src\/app\.js$/u);
+  });
+});
+
+describe("gzip header path uniqueness", () => {
+  it("disambiguates the header input when the same gzip file appears twice", () => {
+    const gz = new Uint8Array(gzipSync(utf8("export const x = 3;\n")));
+    const expanded = expandGzipInputs([{ path: "src/app.js.gz", bytes: gz }, { path: "src/app.js.gz", bytes: gz }], () => true);
+    const headerPaths = expanded.files.map((file) => file.path);
+    expect(headerPaths).toHaveLength(2);
+    expect(new Set(headerPaths).size).toBe(2);
+    expect(headerPaths[0]).toMatch(/\/member-1\/AGENTS\.md$/u);
+    expect(headerPaths[1]).toMatch(/\/member-1-2\/AGENTS\.md$/u);
+    const allPaths = [...headerPaths, ...expanded.derivedFiles.map((file) => file.path)];
+    expect(new Set(allPaths).size).toBe(allPaths.length);
   });
 });

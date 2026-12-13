@@ -169,8 +169,13 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
       continue;
     }
     read.headers.forEach((header, member) => {
+      let headerPath = `/slop-scan/gzip-header/${digest}/${sha256Of(file.path)}/member-${member + 1}/AGENTS.md`;
+      for (let attempt = 2; usedPaths.has(headerPath); attempt += 1) {
+        headerPath = `/slop-scan/gzip-header/${digest}/${sha256Of(file.path)}/member-${member + 1}-${attempt}/AGENTS.md`;
+      }
+      usedPaths.add(headerPath);
       files.push({
-        path: `/slop-scan/gzip-header/${digest}/${sha256Of(file.path)}/member-${member + 1}/AGENTS.md`,
+        path: headerPath,
         logicalPath: "AGENTS.md",
         bytes: new TextEncoder().encode(header),
         parentArtifactSha256: digest,
