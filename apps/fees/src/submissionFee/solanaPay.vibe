@@ -146,26 +146,36 @@ function ok(body: unknown) {
   return json(body, 200, noStore)
 }
 
-const rateBuckets = new Map<string, { count: number; resetAt: number }>()
+export interface SolanaPayRateLimiter {
+  readonly retryAfter: (ip: string, repositoryId: number, pullNumber: number, now: number) => number
+  readonly tracked: () => number
+}
 
-function consumeRate(key: string, limit: number, now: number): number {
-  const existing = rateBuckets.get(key)
-  if (existing === undefined || existing.resetAt <= now) {
-    rateBuckets.set(key, { count: 1, resetAt: now + 60_000 })
+export function solanaPayRateLimiter(): SolanaPayRateLimiter {
+  const buckets = new Map<string, { count: number; resetAt: number }>()
+  const consume = (key: string, limit: number, now: number): number => {
+    const existing = buckets.get(key)
+    if (existing === undefined || existing.resetAt <= now) {
+      buckets.set(key, { count: 1, resetAt: now + 60_000 })
+      return 0
+    }
+    if (existing.count >= limit) return Math.ceil((existing.resetAt - now) / 1000)
+    existing.count += 1
     return 0
   }
-  if (existing.count >= limit) return Math.ceil((existing.resetAt - now) / 1000)
-  existing.count += 1
-  return 0
+  return {
+    tracked: () => buckets.size,
+    retryAfter: (ip, repositoryId, pullNumber, now) => {
+      const all = consume("all", SOLANA_PAY_LIMITS.all, now)
+      if (all > 0) return all
+      const address = consume(`ip:${ip}`, SOLANA_PAY_LIMITS.address, now)
+      if (address > 0) return address
+      return consume(`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item, now)
+    },
+  }
 }
 
-function rateLimitRetryAfter(ip: string, repositoryId: number, pullNumber: number, now: number): number {
-  const all = consumeRate("all", SOLANA_PAY_LIMITS.all, now)
-  if (all > 0) return all
-  const address = consumeRate(`ip:${ip}`, SOLANA_PAY_LIMITS.address, now)
-  if (address > 0) return address
-  return consumeRate(`item:${repositoryId}:${pullNumber}`, SOLANA_PAY_LIMITS.item, now)
-}
+const rateLimiter = solanaPayRateLimiter()
 
 interface ReadCounter {
   count: number
@@ -233,7 +243,7 @@ export effect function handleSolanaSubmissionFee(request: HttpServerRequest.Http
   if (!isSolanaAddress(parsed.wallet)) return refuse("Invalid Solana wallet address.", "invalid_request", 400)
   const ip = request.headers["cf-connecting-ip"] ?? "unknown"
   const now = try Clock.currentTimeMillis
-  const retryAfter = rateLimitRetryAfter(ip, repositoryId, parsed.pullNumber, now)
+  const retryAfter = rateLimiter.retryAfter(ip, repositoryId, parsed.pullNumber, now)
   if (retryAfter > 0)
     return json(
       { error: "rate_limited", message: "Too many Solana payment requests. Try again shortly." },
