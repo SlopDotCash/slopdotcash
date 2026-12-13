@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { canonicalJson } from "../src/admission/binding.ts";
-import { ownerChangeOf } from "../src/program/manifest.ts";
+import { ownerChangeOf, reservedMinor } from "../src/program/manifest.ts";
 
 describe("canonicalJson", () => {
   it('omits undefined object entries, maps sparse or undefined array elements to null, and orders keys by UTF-16 code units (spec/security/admission.md, "An assessment is bound to its queued revision, commit and template")', () => {
@@ -51,5 +51,19 @@ describe("program manifest canonical comparison", () => {
       canManageContacts: false, splitApprover: false, fundsAvailable: true,
     });
     assert.strictEqual(semantic.settlementChanged, true);
+  });
+});
+
+describe("reservedMinor", () => {
+  it('reserves nothing when the fund amounts are unreadable instead of echoing the raw free amount (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
+    const funds = (freeMinor: string, availableMinor: string) => ({
+      currency: "USDC", decimals: 6, network: "base", freeMinor, snapshotAt: "2026-12-13T00:00:00.000Z",
+      availableMinor, assetAddress: "0x0000000000000000000000000000000000000001", deploymentNetwork: "base-mainnet",
+    });
+    assert.strictEqual(reservedMinor(funds("-50", "0")), "0");
+    assert.strictEqual(reservedMinor(funds("abc", "0")), "0");
+    assert.strictEqual(reservedMinor(funds("100", "x")), "0");
+    assert.strictEqual(reservedMinor(funds("100", "30")), "70");
+    assert.strictEqual(reservedMinor(funds("30", "100")), "0");
   });
 });

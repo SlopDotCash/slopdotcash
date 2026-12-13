@@ -560,7 +560,7 @@ export function fundsCompatible(award: unknown, funds: ProgramFundsView): boolea
 
 /** @throws {never} */
 export function reservedMinor(funds: ProgramFundsView): string {
-  if (!baseUnits.test(funds.freeMinor) || !baseUnits.test(funds.availableMinor)) return funds.freeMinor;
+  if (!baseUnits.test(funds.freeMinor) || !baseUnits.test(funds.availableMinor)) return "0";
   const free = BigInt(funds.freeMinor);
   const available = BigInt(funds.availableMinor);
   return (free > available ? free - available : 0n).toString();
