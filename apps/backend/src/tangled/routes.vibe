@@ -1,6 +1,6 @@
-// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "Starting and finishing a link is on only when its setting says on and both secrets are present"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"; spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "Starting and finishing a link is on only when its setting says on and both secrets are present"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"; spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
-import { body, handle, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
+import { Caller, SessionExpired, Unauthenticated, body, handle, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
 import { signInStartAllowed, signInStartSeconds } from "../../gen/backend__blueskyReply.effect.vibe"
 import { linkDecision, linkScope, linkStartAllowed } from "../../gen/backend__tangledLink.effect.vibe"
 import { type SignInAsk, begunSignIn, finishedSignIn, limited, noStore, originForbidden, presentedFlow, siteOrigin } from "../atproto/signIn.vibe"
@@ -26,9 +26,21 @@ effect function linkClient() {
   return tangledLink
 }
 
+effect function signedInActor() {
+  const caller = try Caller
+  const actor = caller.current() catch effect (error) => match (error) {
+    when Unauthenticated: undefined;
+    when SessionExpired: undefined;
+    default: throw error;
+  }
+  if (!linkStartAllowed(actor !== undefined) || actor === undefined) throw signedOut
+  return actor
+}
+
 effect function signedInMember() {
+  const actor = try signedInActor()
   const member = try sessionMember()
-  if (!linkStartAllowed(member !== undefined) || member === undefined) throw signedOut
+  if (member === undefined || member.github_id !== actor.githubId) throw signedOut
   return member
 }
 
@@ -69,15 +81,15 @@ effect function callback(query: URLSearchParams) {
 }
 
 effect function mine() {
-  const member = try signedInMember()
-  const found = try linkOf(member.github_id)
+  const actor = try signedInActor()
+  const found = try linkOf(actor.githubId)
   return json({ link: found === undefined ? null : { did: found.did, handle: found.handle, linkedAt: found.linkedAt } } satisfies TangledLinkMine, 200, noStore)
 }
 
 effect function unlink() {
   if ((try HttpServerRequest.HttpServerRequest).headers.origin !== (try siteOrigin())) throw originForbidden
-  const member = try signedInMember()
-  try removeLink(member.github_id)
+  const actor = try signedInActor()
+  try removeLink(actor.githubId)
   return json({ unlinked: true } satisfies TangledUnlinked, 200, noStore)
 }
 
