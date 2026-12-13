@@ -606,6 +606,8 @@ function validateSkill(value: unknown, field: string, expectedId: string, public
 function validateContribution(value: unknown): void {
   const contribution = record(value, "project.contribution");
   exactKeys(contribution, contributionFields, "project.contribution");
+  const approvedScope = contribution.approvedScope;
+  if (typeof approvedScope === "string" && [...approvedScope.trim()].length < 6) fail("project.contribution.approvedScope is invalid");
   for (const field of contributionFields) {
     const entry = contribution[field];
     if (typeof entry !== "string" || !entry.isWellFormed() || entry.length < (field === "approvedScope" ? 6 : 0) || entry.length > 2000) fail(`project.contribution.${field} is invalid`);
