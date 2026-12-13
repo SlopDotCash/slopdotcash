@@ -98,8 +98,11 @@ export effect function approvedAward(caseId: string) {
   if (found.approved_revision === null || !Number.isSafeInteger(found.approved_revision) || found.approved_revision <= 0) throw mismatch("missing or invalid approval revision")
   const terms = try parsedTerms(found.terms, "approved case terms")
   const split = try validatedSplit(terms)
+  const rawAsset = member(terms, "asset")
   const asset = frozenAsset(terms)
-  if (asset === undefined) return undefined
+  if (asset === undefined || (rawAsset !== undefined && rawAsset !== null && (!isRecord(rawAsset) || member(rawAsset, "network") !== asset.chain || (member(terms, "network") !== undefined && member(terms, "network") !== asset.chain)))) {
+    throw mismatch("unrecognized or mismatched frozen asset")
+  }
   const hasDirect = found.direct_case_id !== null
   const hasVault = found.vault_case_id !== null
   if (hasDirect && hasVault) throw mismatch("case holds both direct and vault obligations")

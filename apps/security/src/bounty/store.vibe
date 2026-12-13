@@ -32,6 +32,7 @@ const unfunded: Funds = { snapshot: noFunds, reserved: zero, guards: [] }
 const positiveBaseUnits = /^[1-9][0-9]{0,38}$/u
 const nonNegativeBaseUnits = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxTimestampMs = 253_402_300_799_999
+const competitorScanLimit = 32
 
 const vaultChanged: Refusal = { status: 409, error: "insufficient_funds", message: "The award can no longer be reserved. Check the available funds and the recipient’s participation status." }
 const directChanged: Refusal = { status: 409, error: "award_changed", message: "The award can no longer be approved. Reload the case." }
@@ -42,9 +43,14 @@ export function heldElsewhere(projectId: string, caseId: string, rootCauseKey: s
     UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND (o.award_state IN ('approved', 'reserved') OR (o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL)))`
 }
 
+function qualifyingEarlierWhere(projectId: string, caseId: string, rootCauseKey: string, receivedAt: string): Statement {
+  const normalizedAt = sql`strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at)`
+  const latestDecision = sql`(SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1)`
+  return sql`earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (NOT json_valid(earlier.terms) OR json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (${normalizedAt} IS NULL OR ${normalizedAt} < ${receivedAt} OR (${normalizedAt} = ${receivedAt} AND earlier.id < ${caseId})) AND (SELECT CASE WHEN d.detail IS NULL THEN 0 WHEN NOT json_valid(d.detail) THEN 1 ELSE json_type(d.detail, '$.inScope') = 'true' END FROM (SELECT ${latestDecision} AS detail) d) = 1`
+}
+
 function earlierQualifying(projectId: string, caseId: string, rootCauseKey: string, receivedAt: string): Statement {
-  const earlierAt = sql`COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at), earlier.received_at)`
-  return sql`SELECT 1 FROM security_cases earlier WHERE earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (${earlierAt} < ${receivedAt} OR (${earlierAt} = ${receivedAt} AND earlier.id < ${caseId})) AND json_extract((SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1), '$.inScope') = 1`
+  return sql`SELECT 1 FROM security_cases earlier WHERE ${qualifyingEarlierWhere(projectId, caseId, rootCauseKey, receivedAt)}`
 }
 
 effect function recordOf(caseId: string) {
@@ -60,13 +66,15 @@ function receivedEarlier(other: CaseRecord, self: CaseRecord): boolean {
   return otherMs < selfMs || (otherMs === selfMs && other.row.id < self.row.id)
 }
 
-effect function competitorOf(record: CaseRecord, rootCauseKey: string) {
+effect function competitorOf(record: CaseRecord, rootCauseKey: string, receivedAt: string) {
   const { row } = record
-  const candidates = try rows(Candidate, sql`SELECT earlier.id FROM security_cases earlier WHERE earlier.project_id = ${row.project_id} AND earlier.id <> ${row.id} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) ORDER BY COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at), earlier.received_at), earlier.id`)
+  const normalizedAt = sql`strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at)`
+  const candidates = try rows(Candidate, sql`SELECT earlier.id FROM security_cases earlier WHERE ${qualifyingEarlierWhere(row.project_id, row.id, rootCauseKey, receivedAt)} ORDER BY COALESCE(${normalizedAt}, earlier.received_at), earlier.id LIMIT ${competitorScanLimit}`)
   for (const candidate of candidates) {
     const other = try recordOf(candidate.id)
     if (other !== undefined && receivedEarlier(other, record) && confirmedEligible(other.model)) return other
   }
+  if (candidates.length >= competitorScanLimit) throw new RowMismatch({ text: "security case", issue: "qualifying competitor scan exceeded bound without match" })
   return undefined
 }
 
@@ -151,7 +159,11 @@ export effect function commitment(request: AwardRequest) {
   const asset = self.terms.asset
   const identity = frozenAsset(request.terms)
   const full = self.terms.split === "FullAward"
-  const competitor = try competitorOf(record, rootCauseKey)
+  const selfReceivedMs = self.terms.receivedAt
+  const receivedAt = Number.isSafeInteger(selfReceivedMs) && selfReceivedMs >= 0 && selfReceivedMs <= maxTimestampMs
+    ? try isoAt(selfReceivedMs)
+    : record.row.received_at ?? ""
+  const competitor = try competitorOf(record, rootCauseKey, receivedAt)
   const held = (try first(Found, sql`${heldElsewhere(projectId, caseId, rootCauseKey)} LIMIT 1`)) !== undefined
   const rawFunds = full ? undefined : try readFunds(projectId)
   const rawRoute = full ? undefined : try readRoute(identity)
@@ -165,10 +177,6 @@ export effect function commitment(request: AwardRequest) {
   const restrictions = try Restrictions
   const reporterFree = try restrictions.unbanned(request.reporterGithubId)
   const actorFree = try restrictions.unbanned(request.actorGithubId)
-  const selfReceivedMs = self.terms.receivedAt
-  const receivedAt = Number.isSafeInteger(selfReceivedMs) && selfReceivedMs > 0 && selfReceivedMs <= maxTimestampMs
-    ? try isoAt(selfReceivedMs)
-    : record.row.received_at ?? ""
   const shared = sql`EXISTS (SELECT 1 FROM projects WHERE id = ${projectId} AND revision = ${pin.revision} AND manifest_sha256 = ${pin.manifest_sha256}) AND (SELECT COUNT(*) FROM project_enforcements) = ${pin.enforcements} AND NOT EXISTS (${heldElsewhere(projectId, caseId, rootCauseKey)}) AND NOT EXISTS (${earlierQualifying(projectId, caseId, rootCauseKey, receivedAt)}) AND ${reporterFree} AND ${actorFree}`
   if (request.proposal || full) return { clearance, before: [], require: shared, unmet: directChanged } satisfies AwardCommitment
   const guards = sql`(SELECT revision FROM security_cases WHERE id = ${caseId}) = ${request.caseRevision} AND ${shared}`

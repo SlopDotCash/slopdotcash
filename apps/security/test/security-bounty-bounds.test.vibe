@@ -301,7 +301,7 @@ it.effect('Chronological UTC received_at ordering and unbounded candidate scanni
         })
         const afterTimezoneOffset = try refusalCode(commitment(requestFor("sc_order_tzoffset_later0", "proj-order", "rc-timezone-offset")))
 
-        for (let i = 0; i < 21; i += 1) {
+        for (let i = 0; i < 40; i += 1) {
           const ts = new Date(Date.UTC(2026, 11, 13, 10, 0, i)).toISOString()
           try insertCase({
             id: `sc_order_noise_${String(i).padStart(4, "0")}`,
@@ -314,36 +314,50 @@ it.effect('Chronological UTC received_at ordering and unbounded candidate scanni
           })
         }
         try insertCase({
-          id: "sc_order_qual_0021",
+          id: "sc_order_qual_0040",
           projectId: "proj-order",
-          ghsa: ghsaOf(40),
+          ghsa: ghsaOf(55),
           reporterId: reporterA,
           receivedAt: "2026-12-13T10:30:00.000Z",
           rootCauseKey: "rc-beyond-twenty",
           inScope: true,
         })
         try insertCase({
-          id: "sc_order_late_0022",
+          id: "sc_order_late_0041",
           projectId: "proj-order",
-          ghsa: ghsaOf(41),
+          ghsa: ghsaOf(56),
           reporterId: reporterB,
           receivedAt: "2026-12-13T11:00:00.000Z",
           rootCauseKey: "rc-beyond-twenty",
           inScope: true,
         })
-        const afterTwentyOneIneligible = try refusalCode(commitment(requestFor("sc_order_late_0022", "proj-order", "rc-beyond-twenty")))
-        const earlierQualifyingWins = try refusalCode(commitment(requestFor("sc_order_qual_0021", "proj-order", "rc-beyond-twenty", { reporterGithubId: reporterA })))
+        let batchReads = 0
+        const originalBatch = memory.database.batch.bind(memory.database)
+        memory.database.batch = ((statements: Parameters<typeof originalBatch>[0]) => {
+          batchReads += 1
+          return originalBatch(statements)
+        }) as typeof memory.database.batch
+        const afterFortyIneligible = try refusalCode(commitment(requestFor("sc_order_late_0041", "proj-order", "rc-beyond-twenty")))
+        const boundedLateReads = batchReads <= 4
+        batchReads = 0
+        const earlierQualifyingWins = try refusalCode(commitment(requestFor("sc_order_qual_0040", "proj-order", "rc-beyond-twenty", { reporterGithubId: reporterA })))
+        const boundedWinnerReads = batchReads <= 3
+        memory.database.batch = originalBatch
 
         assert.deepStrictEqual({
           afterSecondPrecision,
           afterTimezoneOffset,
-          afterTwentyOneIneligible,
+          afterFortyIneligible,
+          boundedLateReads,
           earlierQualifyingWins,
+          boundedWinnerReads,
         }, {
           afterSecondPrecision: "409:earlier_qualifying_report",
           afterTimezoneOffset: "409:earlier_qualifying_report",
-          afterTwentyOneIneligible: "409:earlier_qualifying_report",
+          afterFortyIneligible: "409:earlier_qualifying_report",
+          boundedLateReads: true,
           earlierQualifyingWins: "accepted",
+          boundedWinnerReads: true,
         })
       }
     },
@@ -687,12 +701,49 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
         try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
           VALUES ('sc_tamper_valid_sol00', 'proj-tamper', 'rc-valid-solana', ${JSON.stringify(solanaStandardFrozen)}, '4000000', '2026-12-13T12:00:00.000Z')`)
 
+        const unknownAssetTerms = { ...standardFrozen, currency: "DOGE", network: "polygon" }
+        try insertCase({
+          id: "sc_tamper_unknown_ast",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(77),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: unknownAssetTerms,
+          awardState: "approved",
+          rootCauseKey: "rc-unknown-asset",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_unknown_ast', 'proj-tamper', 'rc-unknown-asset', ${JSON.stringify(unknownAssetTerms)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
+        const mismatchedAssetTerms = {
+          ...standardFrozen,
+          asset: { network: "arbitrum", address: usdcBase, symbol: "USDC", decimals: 6 },
+        }
+        try insertCase({
+          id: "sc_tamper_mismatch_as",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(78),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: mismatchedAssetTerms,
+          awardState: "approved",
+          rootCauseKey: "rc-mismatch-asset",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_mismatch_as', 'proj-tamper', 'rc-mismatch-asset', ${JSON.stringify(mismatchedAssetTerms)}, '1000000', '2026-12-13T12:00:00.000Z')`)
+
         const badSplit = try rowMismatchOr(approvedAward("sc_tamper_bad_split00"))
         const indivisible = try rowMismatchOr(approvedAward("sc_tamper_indivisible"))
         const solOverflow = try rowMismatchOr(approvedAward("sc_tamper_sol_overflw"))
         const fixedMismatch = try rowMismatchOr(approvedAward("sc_tamper_fixed_offer"))
         const crossGross = try rowMismatchOr(approvedAward("sc_tamper_cross_gross"))
         const crossProject = try rowMismatchOr(approvedAward("sc_tamper_cross_proj0"))
+        const unknownAsset = try rowMismatchOr(approvedAward("sc_tamper_unknown_ast"))
+        const mismatchedAsset = try rowMismatchOr(approvedAward("sc_tamper_mismatch_as"))
         const validSolana = try approvedAward("sc_tamper_valid_sol00")
 
         assert.deepStrictEqual({
@@ -702,6 +753,8 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
           fixedMismatch: fixedMismatch.tag,
           crossGross: crossGross.tag,
           crossProject: crossProject.tag,
+          unknownAsset: unknownAsset.tag,
+          mismatchedAsset: mismatchedAsset.tag,
           validSolana: validSolana === undefined ? undefined : { asset: validSolana.asset, network: validSolana.network, gross: validSolana.grossBaseUnits },
         }, {
           badSplit: "RowMismatch",
@@ -710,6 +763,8 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
           fixedMismatch: "RowMismatch",
           crossGross: "RowMismatch",
           crossProject: "RowMismatch",
+          unknownAsset: "RowMismatch",
+          mismatchedAsset: "RowMismatch",
           validSolana: { asset: solanaUsdc, network: "Solana", gross: "4000000" },
         })
       }
