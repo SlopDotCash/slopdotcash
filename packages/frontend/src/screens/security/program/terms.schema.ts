@@ -14,7 +14,7 @@ export const ProgramAmount = Schema.Struct({
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-});
+}).check(Schema.makeFilter((amount: { readonly network: string | null; readonly asset?: { readonly kind?: string; readonly symbol: string } }) => amount.asset?.kind !== "stablecoin" || amount.asset.symbol === (amount.network === "robinhood" ? "USDG" : "USDC"), { expected: "a stablecoin asset naming its chain stablecoin" }));
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
