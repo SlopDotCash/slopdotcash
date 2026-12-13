@@ -31,7 +31,7 @@ const AppealTriage = Schema.Struct({
   proposedOutcome: Schema.NullOr(Schema.String),
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
-  escalationReasons: Schema.Array(Schema.String),
+  escalationReasons: Schema.Array(Schema.String).check(Schema.makeFilter((reasons: ReadonlyArray<string>) => new Set(reasons).size === reasons.length, { expected: "each escalation reason once" })),
 });
 
 const Recovery = Schema.Struct({
