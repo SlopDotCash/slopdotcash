@@ -68,7 +68,7 @@ export function capturedGroup(table: ReadonlyArray<ProcessRow>, group: number, b
 }
 
 export function stillOwned(captured: Captured, table: ReadonlyArray<ProcessRow>): boolean {
-  const members = table.filter((row) => row.group === captured.group)
+  const members = table.filter((row) => row.group === captured.group && !finished.test(row.state))
   const leader = table.find((row) => row.pid === captured.group)
   const capturedLeader = captured.members.find((row) => row.pid === captured.group)
   if (leader !== undefined && leader.started !== capturedLeader?.started) return false

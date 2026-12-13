@@ -1,0 +1,19 @@
+// spec/operations/localCommand.md, "Cancellation or expiry requests graceful interruption before escalation"
+import { assert, it } from "@effect/vitest"
+import { stillOwned } from "../src/local/command/ownership.vibe"
+
+const row = (pid: number, state: string, started: string) => ({ pid, parent: 1, group: 100, state, started })
+const captured = { group: 100, members: [row(100, "S", "t0"), row(101, "S", "t1")] }
+
+it('a process group left with only finished members is not still owned (spec/operations/localCommand.md, "Cancellation or expiry requests graceful interruption before escalation")', () => {
+  assert.deepStrictEqual(
+    [
+      [row(100, "Z", "t0"), row(101, "Z+", "t1")],
+      [row(100, "Z", "t0"), row(101, "S", "t1")],
+      [row(100, "S", "t0"), row(101, "R", "t1")],
+      [],
+      [row(100, "S", "t9"), row(101, "S", "t1")],
+    ].map((table) => stillOwned(captured, table)),
+    [false, true, true, false, false],
+  )
+})
