@@ -3,6 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { gitObjectId, textBytes } from "@repo/platform/git/bytes"
+import { GitHub, NotFound } from "@repo/platform/github"
 import { mergeRecipe } from "@repo/platform/git/evidence"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
@@ -404,6 +405,45 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       carriers: [world.first, world.second, "2".repeat(40)].sort(),
       overflow: undefined,
     })
+  })
+
+  it.effect('An accepted-commit census refuses empty pages that claim another page instead of paging on fresh cursors (spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow")', () => effect {
+    const { world } = try Journey
+    const { second } = shapes(world)
+    const evidence: Evidence = sourceOf(world, second).evidence
+    let searchServed = 0
+    const emptySearch = Layer.succeed(GitHub, {
+      json: (path) => Effect.fail(new NotFound({ path })),
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: (_query, _variables, schema) => effect {
+        searchServed += 1
+        const reply = { search: { issueCount: 1, nodes: [], pageInfo: { hasNextPage: searchServed < 8, endCursor: `search-${searchServed}` } } }
+        return try orDie(Schema.decodeUnknownEffect(schema)(reply))
+      },
+      bytes: (path) => Effect.fail(new NotFound({ path })),
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(404),
+    })
+    let searchResult: unknown = undefined
+    provide emptySearch { searchResult = try collectAcceptedCommitCensus(evidence, startAt) }
+    let commitsServed = 0
+    const emptyCommits = Layer.succeed(GitHub, {
+      json: (path) => Effect.fail(new NotFound({ path })),
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: (query, _variables, schema) => effect {
+        commitsServed += 1
+        const reply = query.includes("search(")
+          ? { search: { issueCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: pullNodeId(2), number: 2, url: `https://github.com/${repository}/pull/2`, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, repository: { id: world.repositoryNodeId, databaseId: world.repositoryDatabaseId, nameWithOwner: repository, isPrivate: false }, mergeCommit: { oid: "2".repeat(40) }, commits: { totalCount: 2, nodes: [], pageInfo: { hasNextPage: true, endCursor: "commits-0" } } }] } }
+          : { repository: { id: world.repositoryNodeId, pullRequest: { id: pullNodeId(2), commits: { totalCount: 2, nodes: [], pageInfo: { hasNextPage: commitsServed < 8, endCursor: `commits-${commitsServed}` } } } } }
+        return try orDie(Schema.decodeUnknownEffect(schema)(reply))
+      },
+      bytes: (path) => Effect.fail(new NotFound({ path })),
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(404),
+    })
+    let commitsResult: unknown = undefined
+    provide emptyCommits { commitsResult = try collectAcceptedCommitCensus(evidence, startAt) }
+    try same({ searchResult, searchServed, commitsResult, commitsServed }, { searchResult: undefined, searchServed: 1, commitsResult: undefined, commitsServed: 1 })
   })
 
   it.effect('Stacked squashes, unchanged promotions and native merges are accepted only from hash-verified trees, and an unverified tree stays unresolved (spec/points/workUnits.md, "A no-change promotion adds no unit and no value; missing trees stay unresolved"; spec/slopbot/valueEvidence.md, "Absence is proved only by a hash-verified tree, never by a 404"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {

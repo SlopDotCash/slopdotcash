@@ -96,6 +96,7 @@ effect function pulledCommits(evidence: Evidence, current: string, pull: CensusP
   if (!Number.isSafeInteger(total) || total < 0) return undefined
   for (;;) {
     if (commits.totalCount !== total) return undefined
+    if (commits.nodes.length === 0 && commits.pageInfo.hasNextPage) return undefined
     for (const { commit } of commits.nodes) {
       if (!isOid(commit.oid) || shas.has(commit.oid)) return undefined
       shas.add(commit.oid)
@@ -172,6 +173,7 @@ effect function collectRange(evidence: Evidence, startAt: number, current: strin
     const issueCount = search.issueCount
     if (!Number.isSafeInteger(issueCount) || issueCount < 0 || (count !== undefined && count !== issueCount)) return undefined
     count = issueCount
+    if (search.nodes.length === 0 && search.pageInfo.hasNextPage) return undefined
     if (issueCount > searchResultLimit) return try splitRange(evidence, startAt, current, issueCount, range)
     for (const pull of search.nodes) {
       if (!identityMatches(pull, evidence, current, ids, range)) return undefined
