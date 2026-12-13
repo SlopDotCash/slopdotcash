@@ -181,4 +181,43 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ];
     expect([...zigIncludedPaths(files)].sort()).toEqual(["real.zig"]);
   });
+  it("follows Zig @import comptime string expressions, .zon and case-variant suffixes", () => {
+    const build = [
+      "const multiline = @import(",
+      "    \\\\build/multiline.zig",
+      ");",
+      'const concat = @import("build/" ++ "concat.zig");',
+      'const paren = @import(("build/paren.zig"));',
+      'const mixed = @import(("build/" ++ "mixed") ++ ".zig");',
+      'const utf8 = @import("build/\\xc3\\xa9.zig");',
+      'const manifest = @import("deps/manifest.zon");',
+      'const upper = @import("build/helper.ZIG");',
+      'const upperZon = @import("deps/upper.ZON");',
+      'const invalidUtf8 = @import("build/\\xff.zig");',
+      'const surrogate = @import("build/\\u{d800}.zig");',
+      'const text = @import("build/notes.txt");',
+    ].join("\n");
+    const files = [
+      { path: "build.zig", bytes: bytes(build) },
+      { path: "build/multiline.zig", bytes: bytes("") },
+      { path: "build/concat.zig", bytes: bytes("") },
+      { path: "build/paren.zig", bytes: bytes("") },
+      { path: "build/mixed.zig", bytes: bytes("") },
+      { path: "build/é.zig", bytes: bytes("") },
+      { path: "deps/manifest.zon", bytes: bytes("") },
+      { path: "build/helper.ZIG", bytes: bytes("") },
+      { path: "deps/upper.ZON", bytes: bytes("") },
+      { path: "build/notes.txt", bytes: bytes("") },
+    ];
+    expect([...zigIncludedPaths(files)].sort()).toEqual([
+      "build/concat.zig",
+      "build/helper.ZIG",
+      "build/mixed.zig",
+      "build/multiline.zig",
+      "build/paren.zig",
+      "build/é.zig",
+      "deps/manifest.zon",
+      "deps/upper.ZON",
+    ]);
+  });
 });

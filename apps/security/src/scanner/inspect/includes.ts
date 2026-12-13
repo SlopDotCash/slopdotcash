@@ -642,35 +642,42 @@ function skipZigSpaceAndComments(text: string, start: number): number {
 }
 
 function readZigString(text: string, start: number): { value: string | null; end: number } {
-  let value = "";
+  const bytes: number[] = [];
+  const encoder = new TextEncoder();
+  const pushText = (chunk: string): void => {
+    for (const byte of encoder.encode(chunk)) bytes.push(byte);
+  };
   let valid = true;
   let i = start + 1;
   while (i < text.length) {
     const char = text[i] ?? "";
-    if (char === '"') return { value: valid ? value : null, end: i + 1 };
+    if (char === '"') {
+      if (!valid) return { value: null, end: i + 1 };
+      try {
+        const value = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes));
+        return { value, end: i + 1 };
+      } catch {
+        return { value: null, end: i + 1 };
+      }
+    }
     if (char === "\n") break;
     if (char !== "\\") {
-      value += char;
-      i += 1;
+      const chunk = String.fromCodePoint(text.codePointAt(i) ?? 0);
+      pushText(chunk);
+      i += chunk.length;
       continue;
     }
     const escape = text[i + 1] ?? "";
-    if (escape === "n") {
-      value += "\n";
-      i += 2;
-    } else if (escape === "r") {
-      value += "\r";
-      i += 2;
-    } else if (escape === "t") {
-      value += "\t";
+    if (escape === "n" || escape === "r" || escape === "t") {
+      bytes.push(escape === "n" ? 0x0a : escape === "r" ? 0x0d : 0x09);
       i += 2;
     } else if (escape === "\\" || escape === '"' || escape === "'") {
-      value += escape;
+      pushText(escape);
       i += 2;
     } else if (escape === "x") {
       const hex = text.slice(i + 2, i + 4);
       if (/^[0-9a-fA-F]{2}$/u.test(hex)) {
-        value += String.fromCharCode(Number.parseInt(hex, 16));
+        bytes.push(Number.parseInt(hex, 16));
         i += 4;
       } else {
         valid = false;
@@ -680,8 +687,8 @@ function readZigString(text: string, start: number): { value: string | null; end
       const close = text.indexOf("}", i + 3);
       const hex = close === -1 ? "" : text.slice(i + 3, close);
       const code = /^[0-9a-fA-F]+$/u.test(hex) ? Number.parseInt(hex, 16) : -1;
-      if (close !== -1 && code >= 0 && code <= 0x10ffff) {
-        value += String.fromCodePoint(code);
+      if (close !== -1 && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+        pushText(String.fromCodePoint(code));
         i = close + 1;
       } else {
         valid = false;
@@ -693,6 +700,50 @@ function readZigString(text: string, start: number): { value: string | null; end
     }
   }
   return { value: null, end: i };
+}
+
+function readZigMultilineString(text: string, start: number): { value: string; end: number } {
+  const lines: string[] = [];
+  let i = start;
+  while (i < text.length) {
+    const newline = text.indexOf("\n", i + 2);
+    const lineEnd = newline === -1 ? text.length : newline;
+    const line = text.slice(i + 2, lineEnd);
+    lines.push(line.endsWith("\r") ? line.slice(0, -1) : line);
+    if (newline === -1) return { value: lines.join("\n"), end: text.length };
+    let next = newline + 1;
+    while (text[next] === " " || text[next] === "\t") next += 1;
+    if (!text.startsWith("\\\\", next)) return { value: lines.join("\n"), end: newline };
+    i = next;
+  }
+  return { value: lines.join("\n"), end: i };
+}
+
+function parseZigStringPrimary(text: string, start: number): { value: string | null; end: number } {
+  const cursor = skipZigSpaceAndComments(text, start);
+  const char = text[cursor] ?? "";
+  if (char === '"') return readZigString(text, cursor);
+  if (text.startsWith("\\\\", cursor)) return readZigMultilineString(text, cursor);
+  if (char === "(") {
+    const inner = parseZigStringExpr(text, cursor + 1);
+    const close = skipZigSpaceAndComments(text, inner.end);
+    if (text[close] === ")") return { value: inner.value, end: close + 1 };
+    return { value: null, end: inner.end };
+  }
+  return { value: null, end: cursor };
+}
+
+function parseZigStringExpr(text: string, start: number): { value: string | null; end: number } {
+  const first = parseZigStringPrimary(text, start);
+  let value = first.value;
+  let end = first.end;
+  for (;;) {
+    const cursor = skipZigSpaceAndComments(text, end);
+    if (!text.startsWith("++", cursor)) return { value, end };
+    const next = parseZigStringPrimary(text, cursor + 2);
+    value = value === null || next.value === null ? null : value + next.value;
+    end = next.end;
+  }
 }
 
 function skipZigCharLiteral(text: string, start: number): number {
@@ -738,10 +789,11 @@ function zigImportSpecifiers(text: string): string[] {
     if (text.startsWith("@import", i) && !/[A-Za-z0-9_]/u.test(text[i + 7] ?? "")) {
       let cursor = skipZigSpaceAndComments(text, i + 7);
       if (text[cursor] === "(") {
-        cursor = skipZigSpaceAndComments(text, cursor + 1);
-        if (text[cursor] === '"') {
-          const parsed = readZigString(text, cursor);
-          if (parsed.value !== null && parsed.value.endsWith(".zig")) specifiers.push(parsed.value);
+        const parsed = parseZigStringExpr(text, cursor + 1);
+        if (parsed.value !== null && /\.(?:zig|zon)$/iu.test(parsed.value)) {
+          specifiers.push(parsed.value);
+        }
+        if (parsed.end > cursor) {
           i = parsed.end;
           continue;
         }
