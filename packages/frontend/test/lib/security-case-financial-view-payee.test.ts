@@ -35,4 +35,6 @@ it('reads a security case where a financial security case view names its payee (
 
 it('refuses a security case where a financial security case view names its payee does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "   " } }))).toBeUndefined();
 });
