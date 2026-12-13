@@ -3,7 +3,7 @@ import { Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { vectors } from "../../kernels/vectors.ts";
 import type { Chain } from "@repo/settlement/kernels/networks";
-import { type EscrowPolicy, type FundingChoice, type MonthlyPoolReward, type MonthlyPoolValue, type PoolToken, type RewardFields, emptyProposal, immutableProposalTermsUrl, maxProjectIdLength, monthlyPoolValue, normalizeRepositoryInput, projectImageProblem, proposalOf, rewardFields, slugify, validRepositoryPath } from "./proposal.ts";
+import { type EscrowPolicy, type FundingChoice, type MonthlyPoolReward, type MonthlyPoolValue, type PoolToken, type RewardFields, emptyProposal, immutableProposalTermsUrl, maxProjectIdLength, monthlyPoolValue, normalizeRepositoryInput, projectImageProblem, proposalOf, rewardFields, safeProposalHttpsUrl, slugify, validRepositoryPath } from "./proposal.ts";
 
 export const pastedRepositoryLinksBecomeOwnerAndName = vectors<string, string>([
   ["https://github.com/slop/tool", "slop/tool"],
@@ -52,6 +52,17 @@ export const repositoryPathsAreOwnerAndName = vectors<string, boolean>([
   [`${"a".repeat(100)}/${"b".repeat(100)}`, true],
   [`${"a".repeat(101)}/${"b".repeat(100)}`, false],
 ], validRepositoryPath);
+
+export const proposalHttpsLinksNameAReachablePort = vectors<string, boolean>(
+  [
+    ["https://example.org/rules", true],
+    ["https://example.org:8443/rules", true],
+    ["https://example.org:443/rules", true],
+    ["https://example.org:0/rules", false],
+    ["https://example.org:000/rules", false],
+  ],
+  safeProposalHttpsUrl,
+);
 
 export const termsLinksPinTheRepositoryCommit = vectors<string, boolean>([
   [`https://github.com/slop/tool/blob/${"a".repeat(40)}/TERMS.md`, true],
