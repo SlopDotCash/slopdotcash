@@ -27,5 +27,10 @@ describe("planUniffiDev library name", () => {
     expect(libPlan.steps[1]?.args).toContain(
       path.join(lib, "android", "app", "src", "main", "jniLibs", "arm64-v8a", "libffi_core.so"),
     );
+    const mismatched = appWithCargo("mismatched", "[package]\nname = \"my-core'\n");
+    const mismatchedPlan = planUniffiDev({ appDir: mismatched, platform: "android" });
+    expect(mismatchedPlan.steps[1]?.args).toContain(
+      path.join(mismatched, "android", "app", "src", "main", "jniLibs", "arm64-v8a", "libcore.so"),
+    );
   });
 });

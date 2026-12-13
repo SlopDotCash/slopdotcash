@@ -216,10 +216,12 @@ function readCargoLibName(crateDir: string): string | undefined {
   try {
     const text = fs.readFileSync(cargoToml, "utf8");
     const libBlock = /\[lib\][\s\S]*?(?:\n\[|$)/.exec(text)?.[0];
-    const libName = libBlock ? /^\s*name\s*=\s*["']([^"']+)["']/m.exec(libBlock)?.[1] : undefined;
+    const libMatch = libBlock ? /^\s*name\s*=\s*(?:"([^"]+)"|'([^']+)')/m.exec(libBlock) : undefined;
+    const libName = libMatch?.[1] ?? libMatch?.[2];
     if (libName) return libName.replaceAll("-", "_");
     const pkgBlock = /\[package\][\s\S]*?(?:\n\[|$)/.exec(text)?.[0];
-    const pkgName = pkgBlock ? /^\s*name\s*=\s*["']([^"']+)["']/m.exec(pkgBlock)?.[1] : undefined;
+    const pkgMatch = pkgBlock ? /^\s*name\s*=\s*(?:"([^"]+)"|'([^']+)')/m.exec(pkgBlock) : undefined;
+    const pkgName = pkgMatch?.[1] ?? pkgMatch?.[2];
     return pkgName ? pkgName.replaceAll("-", "_") : undefined;
   } catch {
     return undefined;
