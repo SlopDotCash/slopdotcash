@@ -78,7 +78,9 @@ const statusText: Readonly<Record<number, string>> = { 401: "Bad credentials", 4
 
 function matches(match: string | RegExp, method: string, url: URL): boolean {
   const target = `${method} ${url.pathname}${url.search}`;
-  return typeof match === "string" ? target.includes(match) : match.test(target);
+  if (typeof match === "string") return target.includes(match);
+  match.lastIndex = 0;
+  return match.test(target);
 }
 
 function take<T extends { readonly match: string | RegExp }>(queue: T[], method: string, url: URL): T | undefined {
