@@ -65,7 +65,7 @@ const CaseEvent = Schema.Struct({
   revision: Schema.Number,
   kind: Schema.String,
   at: Schema.String,
-  reason: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String.check(Schema.makeFilter((reason: string) => reason.length >= 1 && reason.length <= 2000, { expected: "a bounded event reason" }))),
   evidenceReference: Schema.optional(Schema.NullOr(Schema.String)),
   detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
 });
