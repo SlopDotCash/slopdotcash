@@ -57,6 +57,7 @@ export function usdMicro(value: unknown, direction: "up" | "down" = "up"): bigin
   const digits = (match[1] ?? "") + fraction;
   const exponent = match[3] === undefined ? 0 : -Number(match[3]);
   const discarded = fraction.length + exponent - 6;
+  if (discarded < -1000) return undefined;
   if (discarded >= digits.length) return direction === "up" && /[1-9]/u.test(digits) ? 1n : 0n;
   if (discarded <= 0) return BigInt(digits) * 10n ** BigInt(-discarded);
   return roundedDivision(BigInt(digits), 10n ** BigInt(discarded), direction === "up");
