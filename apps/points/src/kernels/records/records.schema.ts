@@ -84,5 +84,16 @@ export const PointsJournal = Schema.Struct({
   generatedAt: timestamp,
   coverage: Schema.Array(Coverage),
   revisions: Schema.Array(PointRevision).check(Schema.isMaxLength(250000)),
-});
+}).check(Schema.makeFilter(
+  (journal) => {
+    const latest = new Map<string, (typeof journal.revisions)[number]>();
+    for (const revision of journal.revisions) {
+      const prior = latest.get(revision.award.key);
+      if (revision.decision !== undefined && revision.decision.delta !== revision.award.amount - (prior?.award.amount ?? 0)) return false;
+      latest.set(revision.award.key, revision);
+    }
+    return true;
+  },
+  { expected: "a decision delta reconciling the amount change" },
+));
 export type PointsJournal = typeof PointsJournal.Type;
