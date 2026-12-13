@@ -727,7 +727,8 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
       if (Date.parse(timestamp(external.deadlineAt, `${field}.externalOpportunity.deadlineAt`)) <= Date.parse(String(reward.rewardStartAt))) fail(`${field}.externalOpportunity.deadlineAt must be later than the event start`);
       const pledge = record(external.founderPledge, `${field}.externalOpportunity.founderPledge`);
       exactKeys(pledge, ["basisPoints", "githubId"], `${field}.externalOpportunity.founderPledge`);
-      numericId(pledge.githubId, `${field}.externalOpportunity.founderPledge.githubId`);
+      const founderGithubId = numericId(pledge.githubId, `${field}.externalOpportunity.founderPledge.githubId`);
+      if (BigInt(founderGithubId) > 9007199254740991n) fail(`${field}.externalOpportunity.founderPledge.githubId must be a safe integer`);
       if (typeof pledge.basisPoints !== "number" || !Number.isInteger(pledge.basisPoints) || !pledgeWithinLimits(pledge.basisPoints)) fail(`${field}.externalOpportunity.founderPledge.basisPoints must be whole basis points from 1 to 10000`);
     }
   } else {
