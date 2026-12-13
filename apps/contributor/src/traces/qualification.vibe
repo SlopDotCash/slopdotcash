@@ -1,5 +1,6 @@
 // spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
-import { D1, type Statement, first, sql } from "@repo/platform/d1"
+import { isoAt } from "@repo/platform/clock"
+import { D1, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type RunRow, TraceContentType } from "./codec.vibe"
 import { TraceObjects } from "./objects.vibe"
 
@@ -34,20 +35,56 @@ schema Checked {
 
 const cleanerPattern = /^slop-session-cleaner-[1-9][0-9]*$/u
 const commitPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u
+const isoTimestampPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|([+-])(\d{2}):?(\d{2}))$/u
 const clockSkewMs = 300_000
+const fourHundredYearsMs = 12_622_780_800_000
 const isHeader = Schema.is(SessionHeader)
 const isEvent = Schema.is(SessionEvent)
+
+effect function decodeUtf8(bytes: Uint8Array) {
+  return Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
+}
 
 effect function lineValue(line: string) {
   return Effect.try(() => JSON.parse(line) as unknown) catch () => undefined
 }
 
-function instantOf(at: string | null) {
-  return at === null ? Number.NaN : Date.parse(at)
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+}
+
+function daysInMonth(year: number, month: number): number {
+  if (month === 2) return isLeapYear(year) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+function instantOf(at: string | null): number {
+  if (at === null) return Number.NaN
+  const matched = isoTimestampPattern.exec(at)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6] ?? "0")
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const millis = matched[7] === undefined ? 0 : Number(matched[7].slice(0, 3).padEnd(3, "0"))
+  const offsetSign = matched[9] === "-" ? -1 : 1
+  const offsetHours = matched[8] === "Z" ? 0 : Number(matched[10])
+  const offsetMinutes = matched[8] === "Z" ? 0 : Number(matched[11])
+  if (offsetHours > 23 || offsetMinutes > 59) return Number.NaN
+  const utcMillis = year < 100
+    ? Date.UTC(year + 400, month - 1, day, hour, minute, second, millis) - fourHundredYearsMs
+    : Date.UTC(year, month - 1, day, hour, minute, second, millis)
+  const instant = utcMillis - offsetSign * (offsetHours * 60 + offsetMinutes) * 60_000
+  return Number.isSafeInteger(instant) ? instant : Number.NaN
 }
 
 export effect function structureOf(bytes: Uint8Array, run: Pick<RunRow, "provider" | "model" | "client" | "repository">, finalizedAt: number) {
-  const lines = new TextDecoder("utf-8").decode(bytes).split("\n").filter((line) => line.trim() !== "")
+  const text = try decodeUtf8(bytes)
+  if (text === undefined) return { reason: "not_session_export" satisfies StructureReason, endCommit: null, startedAt: null, endedAt: null }
+  const lines = text.split("\n").filter((line) => line.trim() !== "")
   const values: unknown[] = []
   for (const line of lines) values.push(try lineValue(line))
   const [header, ...events] = values
@@ -58,7 +95,7 @@ export effect function structureOf(bytes: Uint8Array, run: Pick<RunRow, "provide
   if (header.repository.toLowerCase() !== run.repository.toLowerCase()) return { reason: "repository_mismatch" satisfies StructureReason, ...binding }
   const started = instantOf(header.startedAt)
   const ended = instantOf(header.endedAt)
-  if (!(started <= ended && ended <= finalizedAt + clockSkewMs)) return { reason: "invalid_window" satisfies StructureReason, ...binding }
+  if (!Number.isSafeInteger(finalizedAt) || !(started <= ended && ended <= finalizedAt + clockSkewMs)) return { reason: "invalid_window" satisfies StructureReason, ...binding }
   if (header.endCommit === null || !commitPattern.test(header.endCommit)) return { reason: "missing_commit" satisfies StructureReason, ...binding }
   const kinds = new Set(events.map((event) => event.kind))
   if (!kinds.has("assistant") || !kinds.has("tool_call")) return { reason: "too_few_events" satisfies StructureReason, ...binding }
@@ -80,9 +117,15 @@ export const doublingSql: Statement = sql`CASE
 
 export const checkedJoin: Statement = sql`LEFT JOIN trace_qualifications check_row ON check_row.run_id = run.id AND check_row.trace_sha256 = run.trace_sha256`
 
+const FinalizedAt = Schema.Struct({
+  finalized_at: Schema.String.pipe(Schema.check(Schema.makeFilter((at: string) => Number.isSafeInteger(instantOf(at))))),
+})
+
 export effect function qualify(run: RunRow) {
   const digest = run.trace_sha256
   if (run.state !== "finalized" || digest === null || run.finalized_at === null) return
+  try decoded(FinalizedAt, [{ finalized_at: run.finalized_at }], "trace run")
+  const finalizedAt = instantOf(run.finalized_at)
   if ((try first(Checked, sql`SELECT run_id FROM trace_qualifications WHERE run_id = ${run.id}`)) !== undefined) return
   const stored = try first(StoredObject, sql`SELECT size_bytes, content_type FROM trace_objects WHERE sha256 = ${digest}`)
   if (stored === undefined) return
@@ -91,8 +134,8 @@ export effect function qualify(run: RunRow) {
     try Effect.logWarning("trace qualification could not read the stored trace", { runId: run.id })
     return
   }
-  const checked = try structureOf(bytes, run, Date.parse(run.finalized_at))
-  const at = new Date(try Clock.currentTimeMillis).toISOString()
+  const checked = try structureOf(bytes, run, finalizedAt)
+  const at = try isoAt(Math.floor(try Clock.currentTimeMillis))
   const outcome = checked.reason === "session_export" ? "qualified" : "unqualified"
   try (try D1).run(sql`INSERT INTO trace_qualifications (run_id, github_user_id, trace_sha256, validator_version, outcome, reason, at, end_commit, session_started_at, session_ended_at)
     SELECT run.id, run.github_user_id, run.trace_sha256, ${validatorVersion}, ${outcome}, ${checked.reason}, ${at}, ${checked.endCommit}, ${checked.startedAt}, ${checked.endedAt}

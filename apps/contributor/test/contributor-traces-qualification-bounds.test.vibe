@@ -1,0 +1,303 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
+import { assert, it } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { RowMismatch, d1 } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import type { RunRow } from "../src/traces/codec.vibe"
+import { type StoredTrace, TraceObjects } from "../src/traces/objects.vibe"
+import { qualify, structureOf } from "../src/traces/qualification.vibe"
+
+const encoder = new TextEncoder()
+const finalizedIso = "2026-12-06T12:00:00.000Z"
+const finalizedMs = Date.UTC(2026, 11, 6, 12, 0, 0, 0)
+
+const runMeta = {
+  provider: "anthropic",
+  model: "claude-opus-4-1",
+  client: "claude-code",
+  repository: "SlopDotCash/slopdotcash",
+}
+
+function sessionHeader(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    format: "slop-session-v1",
+    cleaner: "slop-session-cleaner-1",
+    provider: runMeta.provider,
+    model: runMeta.model,
+    client: runMeta.client,
+    repository: "slopdotcash/slopdotcash",
+    startedAt: "2026-12-06T11:00:00.000Z",
+    endedAt: "2026-12-06T11:55:00.000Z",
+    endCommit: "a".repeat(40),
+    ...overrides,
+  }
+}
+
+function ndjsonBytes(lines: ReadonlyArray<unknown>): Uint8Array {
+  return encoder.encode(`${lines.map((line) => JSON.stringify(line)).join("\n")}\n`)
+}
+
+function withCorruptedUtf8Byte(prefix: string, bad: ReadonlyArray<number>, suffix: string): Uint8Array {
+  const left = encoder.encode(prefix)
+  const right = encoder.encode(suffix)
+  const combined = new Uint8Array(left.length + bad.length + right.length)
+  combined.set(left, 0)
+  combined.set(bad, left.length)
+  combined.set(right, left.length + bad.length)
+  return combined
+}
+
+function traceObjectsLayer(blobs: ReadonlyMap<string, Uint8Array>) {
+  return Layer.succeed(TraceObjects, {
+    store: (_trace: StoredTrace, _bytes: Uint8Array) => Effect.succeed(true),
+    read: (trace: StoredTrace) => Effect.succeed(blobs.get(trace.digest)),
+  })
+}
+
+function clockLayer(nowMillis: number) {
+  const base = Clock.Clock.defaultValue()
+  return Layer.succeed(Clock.Clock, {
+    ...base,
+    currentTimeMillisUnsafe: () => nowMillis,
+    currentTimeMillis: Effect.sync(() => nowMillis),
+    currentTimeNanosUnsafe: () => 0n,
+    currentTimeNanos: Effect.sync(() => 0n),
+    monotonicTimeNanosUnsafe: () => 0n,
+    monotonicTimeNanos: Effect.sync(() => 0n),
+  })
+}
+
+effect function withMemoryD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  return try Effect.ensuring(use(memory.database), Effect.sync(() => { memory.close() }))
+}
+
+function runRowOf(id: string, digest: string, finalizedAt: string): RunRow {
+  return {
+    id,
+    client_run_id: `client-${id}`,
+    github_user_id: "7101",
+    github_login: "trace-author",
+    project_id: "slop",
+    repository: runMeta.repository,
+    project_policy_revision: "b".repeat(40),
+    provider: runMeta.provider,
+    model: runMeta.model,
+    client: runMeta.client,
+    client_version: "2.0.0",
+    state: "finalized",
+    trace_sha256: digest,
+    created_at: "2026-12-06T10:50:00.000Z",
+    finalized_at: finalizedAt,
+    create_idempotency_key: `create-${id}`,
+    terms_version: "private-trace-v4",
+  }
+}
+
+effect function seedRunAndObject(db: D1Database, run: RunRow, sizeBytes: number) {
+  const digest = run.trace_sha256 ?? ""
+  try promise(() =>
+    db.batch([
+      db
+        .prepare(
+          "INSERT INTO trace_objects (sha256, r2_key, size_bytes, content_type, created_by_github_id, created_at) VALUES (?, ?, ?, 'application/x-ndjson', ?, ?)",
+        )
+        .bind(digest, `traces/sha256/${digest.slice(0, 2)}/${digest}`, sizeBytes, run.github_user_id, run.created_at),
+      db
+        .prepare(
+          "INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(
+          run.id,
+          run.client_run_id,
+          run.github_user_id,
+          run.github_login,
+          run.project_id,
+          run.repository,
+          run.project_policy_revision,
+          run.provider,
+          run.model,
+          run.client,
+          run.client_version,
+          run.state,
+          digest,
+          run.created_at,
+          run.finalized_at,
+          run.create_idempotency_key,
+          run.terms_version,
+        ),
+    ]),
+  )
+}
+
+effect function expectRowMismatch<A, E, R>(program: A!E!R) {
+  const caught = Effect.map(program, () => "resolved") catch effect (error) => {
+    if (error instanceof RowMismatch) return "RowMismatch"
+    throw error
+  }
+  try Effect.try(() => assert.strictEqual(caught, "RowMismatch"))
+}
+
+it.effect(
+  `structureOf rejects invalid UTF-8 byte sequences as not_session_export instead of substituting replacement characters (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`,
+  () => effect {
+    const headerLine = `${JSON.stringify(sessionHeader())}\n`
+    const toolLine = `\n${JSON.stringify({ kind: "tool_call", tool: "Bash" })}\n`
+    const invalidSequences: ReadonlyArray<ReadonlyArray<number>> = [
+      [0xff],
+      [0x80],
+      [0xc0, 0xaf],
+      [0xe2, 0x82],
+    ]
+    for (const seq of invalidSequences) {
+      const corrupted = withCorruptedUtf8Byte(
+        `${headerLine}{"kind":"assistant","text":"bad-`,
+        seq,
+        `"}${toolLine}`,
+      )
+      const checked = try structureOf(corrupted, runMeta, finalizedMs)
+      try Effect.try(() =>
+        assert.deepStrictEqual(checked, {
+          reason: "not_session_export",
+          endCommit: null,
+          startedAt: null,
+          endedAt: null,
+        }),
+      )
+    }
+
+    const validMultibyte = ndjsonBytes([
+      sessionHeader(),
+      { kind: "assistant", text: "Verified UTF-8 ✓ — café 🚀" },
+      { kind: "tool_call", tool: "Bash" },
+    ])
+    const accepted = try structureOf(validMultibyte, runMeta, finalizedMs)
+    try Effect.try(() => assert.strictEqual(accepted.reason, "session_export"))
+  },
+)
+
+it.effect(
+  `structureOf rejects calendar-rolled-over, non-ISO, invalid-offset, and non-safe-integer window timestamps while accepting canonical RFC 3339 session timestamps (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`,
+  () => effect {
+    const invalidWindows: ReadonlyArray<{ readonly startedAt: string; readonly endedAt: string; readonly finalized: number }> = [
+      { startedAt: "2026-02-30T00:00:00.000Z", endedAt: "2026-03-03T00:00:00.000Z", finalized: Date.UTC(2026, 2, 3, 1, 0, 0) },
+      { startedAt: "2025-02-29T12:00:00Z", endedAt: "2025-03-01T12:30:00Z", finalized: Date.UTC(2025, 2, 1, 13, 0, 0) },
+      { startedAt: "2026-04-31T00:00:00+00:00", endedAt: "2026-05-01T01:00:00+00:00", finalized: Date.UTC(2026, 4, 1, 2, 0, 0) },
+      { startedAt: "Sun, 06 Dec 2026 11:00:00 GMT", endedAt: "2026-12-06T11:55:00.000Z", finalized: finalizedMs },
+      { startedAt: "2026-12-06", endedAt: "2026-12-06T11:55:00.000Z", finalized: finalizedMs },
+      { startedAt: "2026-12-06T11:00:00+24:00", endedAt: "2026-12-06T11:55:00.000Z", finalized: finalizedMs },
+      { startedAt: "2026-12-06T11:00:00+00:60", endedAt: "2026-12-06T11:55:00.000Z", finalized: finalizedMs },
+      { startedAt: "2026-12-06T11:00:00.000Z", endedAt: "2026-12-06T11:55:00.000Z", finalized: Number.POSITIVE_INFINITY },
+      { startedAt: "2026-12-06T11:00:00.000Z", endedAt: "2026-12-06T11:55:00.000Z", finalized: finalizedMs + 0.5 },
+    ]
+    for (const sample of invalidWindows) {
+      const bytes = ndjsonBytes([
+        sessionHeader({ startedAt: sample.startedAt, endedAt: sample.endedAt }),
+        { kind: "assistant" },
+        { kind: "tool_call" },
+      ])
+      const checked = try structureOf(bytes, runMeta, sample.finalized)
+      try Effect.try(() => assert.strictEqual(checked.reason, "invalid_window"))
+    }
+
+    const offsetAndNanoseconds = ndjsonBytes([
+      sessionHeader({
+        startedAt: "2026-12-06T06:00:00-05:00",
+        endedAt: "2026-12-06T11:55:00.123456Z",
+      }),
+      { kind: "assistant" },
+      { kind: "tool_call" },
+    ])
+    const valid = try structureOf(offsetAndNanoseconds, runMeta, finalizedMs)
+    try Effect.try(() => assert.strictEqual(valid.reason, "session_export"))
+  },
+)
+
+it.effect(
+  `qualify fails closed with RowMismatch and inserts no qualification row when run.finalized_at is malformed or calendar-rolled-over (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      const validBytes = ndjsonBytes([sessionHeader(), { kind: "assistant" }, { kind: "tool_call" }])
+      const digestA = "1".repeat(64)
+      const digestB = "2".repeat(64)
+      const malformedRun = runRowOf("run-malformed-finalized", digestA, "not-a-timestamp")
+      const rolledOverRun = runRowOf("run-rollover-finalized", digestB, "2026-02-30T12:00:00.000Z")
+
+      try seedRunAndObject(db, malformedRun, validBytes.length)
+      try seedRunAndObject(db, rolledOverRun, validBytes.length)
+
+      const blobs = new Map<string, Uint8Array>([
+        [digestA, validBytes],
+        [digestB, validBytes],
+      ])
+      provide Layer.mergeAll(d1(db), traceObjectsLayer(blobs)) {
+        try expectRowMismatch(qualify(malformedRun))
+        try expectRowMismatch(qualify(rolledOverRun))
+      }
+
+      const stored = try promise(() => db.prepare("SELECT run_id FROM trace_qualifications").all())
+      try Effect.try(() => assert.strictEqual(stored.results.length, 0))
+    })
+  },
+)
+
+it.effect(
+  `qualify floors fractional clock milliseconds via isoAt and records invalid UTF-8 trace objects as unqualified not_session_export in D1 (spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      const corruptedBytes = withCorruptedUtf8Byte(
+        `${JSON.stringify(sessionHeader())}\n{"kind":"assistant","text":"`,
+        [0xff, 0xfe],
+        `"}\n${JSON.stringify({ kind: "tool_call" })}\n`,
+      )
+      const cleanBytes = ndjsonBytes([sessionHeader(), { kind: "assistant" }, { kind: "tool_call" }])
+      const badDigest = "3".repeat(64)
+      const goodDigest = "4".repeat(64)
+      const badRun = runRowOf("run-bad-utf8", badDigest, finalizedIso)
+      const goodRun = runRowOf("run-good-utf8", goodDigest, finalizedIso)
+
+      try seedRunAndObject(db, badRun, corruptedBytes.length)
+      try seedRunAndObject(db, goodRun, cleanBytes.length)
+
+      const blobs = new Map<string, Uint8Array>([
+        [badDigest, corruptedBytes],
+        [goodDigest, cleanBytes],
+      ])
+      provide Layer.mergeAll(d1(db), traceObjectsLayer(blobs), clockLayer(-0.25)) {
+        try qualify(badRun)
+        try qualify(goodRun)
+      }
+
+      const rows = try promise(() =>
+        db
+          .prepare(
+            "SELECT run_id, outcome, reason, at, end_commit, session_started_at, session_ended_at FROM trace_qualifications ORDER BY run_id",
+          )
+          .all(),
+      )
+      try Effect.try(() => {
+        assert.deepStrictEqual(rows.results, [
+          {
+            run_id: "run-bad-utf8",
+            outcome: "unqualified",
+            reason: "not_session_export",
+            at: "1969-12-31T23:59:59.999Z",
+            end_commit: null,
+            session_started_at: null,
+            session_ended_at: null,
+          },
+          {
+            run_id: "run-good-utf8",
+            outcome: "qualified",
+            reason: "session_export",
+            at: "1969-12-31T23:59:59.999Z",
+            end_commit: "a".repeat(40),
+            session_started_at: "2026-12-06T11:00:00.000Z",
+            session_ended_at: "2026-12-06T11:55:00.000Z",
+          },
+        ])
+      })
+    })
+  },
+)
