@@ -123,6 +123,13 @@ class Parser {
         fragments.set(name, { on, selections: this.#selections() });
       } else operations.push(this.#operation());
     }
+    const operationNames = new Set<string>();
+    for (const operation of operations) {
+      if (operation.name === undefined) {
+        if (operations.length > 1) throw new Syntax("This anonymous operation must be the only defined operation.");
+      } else if (operationNames.has(operation.name)) throw new Syntax(`There can be only one operation named "${operation.name}".`);
+      else operationNames.add(operation.name);
+    }
     return { operations, fragments };
   }
 
