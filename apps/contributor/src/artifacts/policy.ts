@@ -192,7 +192,7 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
   for (const match of text.matchAll(/https:\/\/[^\s<>"'`)\]]+/gi)) {
-    add(match[0].replace(/[.,;:!?]+$/g, ""), "link");
+    add(match[0].replace(/[.,;:!?*_~|]+$/g, ""), "link");
   }
   return references;
 }
