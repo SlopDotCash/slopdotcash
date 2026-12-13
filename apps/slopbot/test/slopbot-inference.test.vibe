@@ -839,6 +839,11 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try sync(() => network.answer(200, "[1]", { "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT", link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"' }))
     try sync(() => network.answer(304, "", {}))
     const paged = [try read("/repos/ada/alpha/pulls/9/commits?page=1"), try read("/repos/ada/alpha/pulls/9/commits?page=1")]
+    try sync(() => network.answer(200, '{"state":"open"}', { etag: '"P"', "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    try sync(() => network.answer(304, "", { etag: '"P"' }))
+    try sync(() => network.answer(304, "", { etag: '"Q"' }))
+    try sync(() => network.answer(200, '{"state":"closed"}', { etag: '"Q"', "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
+    const datedTagged = [try read("/repos/ada/alpha/pulls/12"), try read("/repos/ada/alpha/pulls/12"), try read("/repos/ada/alpha/pulls/12")]
     try sync(() => network.answer(200, "{}", { "last-modified": "Mon, 16 Nov 2026 12:00:00 GMT" }))
     try sync(() => network.answer(404, '{"message":"Not Found"}', {}))
     const gone = [try read("/repos/ada/alpha/pulls/10"), try read("/repos/ada/alpha/pulls/10")]
@@ -854,9 +859,10 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const big = [(try read("/repos/ada/alpha/pulls/11/files")).body.length, (try read("/repos/ada/alpha/pulls/11/files")).body.length]
     try sync(() => network.answer(200, '{"b":1}', { etag: '"S"' }))
     const failing = try read("/repos/ada/alpha/pulls/9/reviews", true)
-    try same({ tagged, paged, gone, identity, listing, big, failing, sent: network.sent.map((entry) => [entry.path, entry.tag, entry.date]) }, {
+    try same({ tagged, paged, datedTagged, gone, identity, listing, big, failing, sent: network.sent.map((entry) => [entry.path, entry.tag, entry.date]) }, {
       tagged: [{ status: 200, link: null, body: '{"a":1}' }, { status: 200, link: null, body: '{"a":2}' }],
       paged: [{ status: 200, link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"', body: "[1]" }, { status: 200, link: '<https://api.github.com/repos/ada/alpha/pulls/9/commits?page=2>; rel="next"', body: "[1]" }],
+      datedTagged: [{ status: 200, link: null, body: '{"state":"open"}' }, { status: 200, link: null, body: '{"state":"open"}' }, { status: 200, link: null, body: '{"state":"closed"}' }],
       gone: [{ status: 200, link: null, body: "{}" }, { status: 404, link: null, body: "" }],
       identity: [{ status: 200, link: null, body: '{"private":false}' }, { status: 200, link: null, body: '{"private":false}' }],
       listing: [200, 200],
@@ -868,6 +874,10 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         ["/repos/ada/alpha/pulls/9/reviews", null, null],
         ["/repos/ada/alpha/pulls/9/commits?page=1", null, null],
         ["/repos/ada/alpha/pulls/9/commits?page=1", null, "Mon, 16 Nov 2026 12:00:00 GMT"],
+        ["/repos/ada/alpha/pulls/12", null, null],
+        ["/repos/ada/alpha/pulls/12", '"P"', null],
+        ["/repos/ada/alpha/pulls/12", '"P"', null],
+        ["/repos/ada/alpha/pulls/12", null, null],
         ["/repos/ada/alpha/pulls/10", null, null],
         ["/repos/ada/alpha/pulls/10", null, "Mon, 16 Nov 2026 12:00:00 GMT"],
         ["/repos/ada/alpha", null, null],
