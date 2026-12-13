@@ -14,7 +14,8 @@ import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { ClosedMonthLive, currentPointsBatch, currentStrictPointsBatch } from "../src/rewardWeights/live.vibe"
 import { WindowLedgerLive } from "../src/rewardWeights/window.vibe"
 import { closeoutLedger } from "../src/rewardWeights/closeout.vibe"
-import { collectionModeOf, importJournal, snapshotModeOf } from "../src/publication/import.vibe"
+import { collectionModeOf, importJournal, importStatements, snapshotModeOf } from "../src/publication/import.vibe"
+import { batchDigest } from "../src/kernels/records/ids.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
 service Bench { readonly db: D1Database }
@@ -136,6 +137,33 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.equal(confirmed.mode, "strict")
     assert.deepStrictEqual(try batches(), { newest: confirmed.digest, strict: confirmed.digest })
     assert.deepStrictEqual(((try ledger())?.weights ?? []).toSorted((a, b) => a.githubId.localeCompare(b.githubId)), [{ githubId: "1101", login: "ada", points: 45 }, { githubId: "1102", login: "grace", points: 30 }])
+  })
+
+  it.effect(`A correction import takes the mode of the newest stored batch, so a correction over a delta or full head is never recorded strict (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {
+    const { db } = try Bench
+    const ada = try revision("ada", 1101, "101", 30, "2026-11-21T00:00:00.000Z")
+    const corrected = try revision("ada", 1101, "101", 45, "2026-12-01T01:00:00.000Z", ada.id)
+    const grace = try revision("grace", 1102, "102", 30, "2026-12-01T01:00:00.000Z")
+    const coverage = [{ repository, from: starts, to: until, digest: "c".repeat(64) }]
+    const head: Journal = { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-01T03:00:00.000Z", coverage, revisions: [ada, corrected, grace] }
+    effect function corrects(at: string, extra: ReadonlyArray<Journal["revisions"][number]>) {
+      const journal = { ...head, generatedAt: at, revisions: [...head.revisions, ...extra] }
+      const digest = try batchDigest(journal)
+      provide d1(db) {
+        for (const statement of importStatements(digest, journal)) try (try D1).run(statement)
+        return { digest, mode: (try first(ModeRow, sql`SELECT collection_mode FROM points_batches WHERE digest = ${digest}`))?.collection_mode }
+      }
+    }
+    const overStrict = try corrects("2026-12-01T04:00:00.000Z", [])
+    assert.equal(overStrict.mode, "strict")
+    const linus = try revision("linus", 1103, "103", 30, "2026-12-01T05:00:00.000Z")
+    const delta = try imported({ ...head, generatedAt: "2026-12-01T05:00:00.000Z", revisions: [...head.revisions, linus] }, "delta")
+    assert.equal(delta.mode, "delta")
+    const margaret = try revision("margaret", 1104, "104", 30, "2026-12-01T06:00:00.000Z")
+    const overDelta = try corrects("2026-12-01T06:00:00.000Z", [linus, margaret])
+    assert.equal(overDelta.mode, "delta")
+    assert.deepStrictEqual(try batches(), { newest: overDelta.digest, strict: overStrict.digest })
+    assert.deepStrictEqual(((try ledger())?.weights ?? []).map((weight) => weight.login).toSorted(), ["ada", "grace"])
   })
 
   it.effect(`A journal import takes its collection mode from the snapshot's label, strict when the snapshot has none, never from SLOP_COLLECTION_MODE; a named --mode must equal the label and any other value is refused (spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {

@@ -347,13 +347,23 @@ the month's end and cover every repository of the project for the whole
 month. A newer `full` or `delta` batch, which tolerates changes during its
 read and reuses saved answers, never makes a ledger complete: a month whose
 only batch after its end is not strict is not proposed and waits, inside its
-window or late, for a strict collection.
+window or late, for a strict collection. Operator decision, 12 December
+2026: only strict snapshots record repository coverage
+(spec/points/journal.md, "Only a strict snapshot records repository
+coverage; a full or delta snapshot records one marker"), so the month is
+covered only by intervals strict collections read. A strict batch collected
+so late that its own window no longer reaches the month's first days does
+not complete the ledger through days that only full or delta runs read, and
+the month waits like any month without complete coverage.
 
 ```quint
 pure def strictLedgerComplete(strictBatch: bool, generatedAfterMonthEnd: bool, covered: bool): bool =
   strictBatch and generatedAfterMonthEnd and covered
 pure def lawNonStrictBatchNeverCompletesALedger(generatedAfterMonthEnd: bool, covered: bool): bool =
   not(strictLedgerComplete(false, generatedAfterMonthEnd, covered))
+pure def monthCovered(strictRanges: bool, nonStrictRanges: bool): bool = strictRanges
+pure def lawNonStrictRangesNeverCoverAMonth(nonStrictRanges: bool): bool =
+  not(strictLedgerComplete(true, true, monthCovered(false, nonStrictRanges)))
 ```
 
 ### A month proposed neither in its window nor late gets no proposal

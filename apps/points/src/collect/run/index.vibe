@@ -10,7 +10,7 @@ export { type IngestionGitHubOptions, type TransportOptions, ingestionGitHub } f
 export { actionsToken, collectorRenewal } from "../../ingestion/token.vibe"
 export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
 export { audited, auditedAt } from "../../../gen/points__collectionMemo.effect.vibe"
-export { baseAfterAudit, baseSaved, collectionPlan, decisionReused } from "../../../gen/points__census.effect.vibe"
+export { auditOutcome, baseAfterAudit, collectionPlan, decisionReused, verifyBase } from "../../../gen/points__census.effect.vibe"
 export { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
 export { type BaseUse, type CollectionBaseFile, type CollectionMode, type DecodedBase, BaseRefused, baseUsable, collectionBaseFormat, collectionRulesDigest, deltaBaseProblem, readBaseFromEnv, writeBaseToEnv } from "../base/base.vibe"
 export { DeltaRefused } from "../delta/merge.vibe"

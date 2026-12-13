@@ -41,6 +41,8 @@ const staged = sql`s.payload`
 const prior = sql`prior.payload`
 const latestBatch = sql`SELECT digest, revision_count FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`
 
+const headMode = sql`COALESCE((SELECT collection_mode FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1), 'strict')`
+
 const collectionModes: ReadonlyArray<CollectionMode> = ["strict", "full", "delta"]
 
 const batchModes = { strict: "StrictBatch", full: "FullBatch", delta: "DeltaBatch" } as const
@@ -151,7 +153,7 @@ function fingerprintColumn(start: number) {
 const storedPrefix = { text: `SELECT COUNT(*) AS revisions, ${fingerprintColumn(0)} AS first, ${fingerprintColumn(8)} AS second FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY rowid) AS position FROM points_revisions)`, params: [] } satisfies Statement
 
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
-  return importPlan(digest, journal, holds, "strict").statements
+  return planOf(digest, stagingStatements(digest, journal, holds, 0), activateBatch(digest, journal, headMode)).statements
 }
 
 interface ImportStep { readonly name: string; readonly end: number }
@@ -202,7 +204,7 @@ function extensionPlan(digest: string, journal: Journal, holds: ReadonlyArray<As
 }
 
 export function extendingStatements(digest: string, journal: Journal, base: ExtendedBatch, holds: ReadonlyArray<AssemblyHold> = []) {
-  return extensionPlan(digest, journal, holds, "strict", base).statements
+  return planOf(digest, stagingStatements(digest, journal, holds, base.revisions), activateExtension(digest, journal, headMode, base)).statements
 }
 
 const reasonLimit = 300

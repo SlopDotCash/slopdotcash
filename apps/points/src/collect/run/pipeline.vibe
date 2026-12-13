@@ -34,7 +34,7 @@ import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
 import { type CollectionMode, type DecodedBase, deltaBaseProblem } from "../base/base.vibe"
 import { type ChangedSet, type ChangedSources, changedSince } from "../delta/changed.vibe"
-import { type DeltaAudit, auditSampleOf, auditVerdicts, readingOnly } from "../delta/audit.vibe"
+import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
 import { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
@@ -512,7 +512,7 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
     ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }),
   })
-  const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt)))
+  const generated = try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, "delta", deltaReuse(base.collection, delta.reread), changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt)))
   const result: Generated = { ...generated, reread: delta.reread, changed: changed.sources, logSeq: changed.logSeq }
   return result
 }
@@ -538,7 +538,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
   const acceptance = reuse?.base.implementation?.acceptanceNodes
   const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
-  const implementation = implementationRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: implementationRequest, ...saved })
+  const implementation = implementationRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: implementationRequest, ...saved, ...(mode === "strict" ? {} : { reuseLineProofs: true as const }) })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }) }, registry.targets.map((target) => target.id), request.evidenceToken)
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
@@ -595,11 +595,12 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
 }
 
 effect function finishedAudit(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
-  const audit: DeltaAudit = auditPass(request, implementationRequest, bounds, recollection, collected, work, first, firstRaw, reuse, sinceMs) catch (error) => ({ sampled: 0, mismatches: [], excused: 0, failed: error._tag })
+  const found: DeltaAudit[] = []
+  const audit: DeltaAudit = auditPass(request, implementationRequest, bounds, recollection, collected, work, first, firstRaw, reuse, sinceMs, found) catch (error) => ({ sampled: found[0]?.sampled ?? 0, mismatches: found[0]?.mismatches ?? [], excused: found[0]?.excused ?? 0, failed: error._tag })
   return audit
 }
 
-effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number) {
+effect function auditPass(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, recollection: Recollection, collected: MergedWork<OpenCollection>, work: MergedWork<OpenCollection>, first: Collection, firstRaw: unknown, reuse: DeltaReuse, sinceMs: number, found: DeltaAudit[]) {
   const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
   if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
   if (request.onPhase !== undefined) try request.onPhase(`reading ${sample.size} sampled unchanged pull requests live`)
@@ -607,7 +608,8 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   const unchanged = (id: string) => known.has(id) && !sample.has(id)
   const liveRequest = implementationRequest === undefined ? undefined : { ...implementationRequest, memo: readingOnly(implementationRequest.memo, sample), onAuditMismatch: () => Effect.void } satisfies ImplementationRequest
   const acceptance = first.implementation?.acceptanceNodes
-  const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
+  const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
+  if (implementation !== undefined) found.push(try implementationVerdicts(first, implementation, sample, sinceMs))
   const auditDirty = dirtyList()
   const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged }, auditDirty, request.auditValues, sample)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))

@@ -1071,7 +1071,11 @@ mode that differs from the label, or any other value, is refused (operator
 decision, 12 December 2026). A batch recorded before modes existed
 is `strict`. A recorded
 batch keeps its mode, and a payout-recognition repair batch takes the mode
-of the batch it extends. Every reader that feeds money or a payout decision
+of the batch it extends. A reviewed correction import takes the mode of the
+newest stored batch (operator decision, 12 December 2026), `strict` when no
+batch is stored, so a correction applied over a `full` or `delta` head is
+never recorded as strict and reaches a payout only with the next strict
+collection. Every reader that feeds money or a payout decision
 takes the newest `strict` batch and only the revisions inside that batch's
 prefix: the closed-month ledger, the closeout ledger, a complete prize or
 event window, and the closeout and October guards. A newer `full` or `delta`
@@ -1089,6 +1093,46 @@ pure def importAccepted(label: BatchMode, named: bool, namedMode: BatchMode): bo
 pure def lawNamedModeMustMatchTheLabel(label: BatchMode, namedMode: BatchMode): bool =
   importAccepted(label, true, namedMode) == (namedMode == label)
 pure def lawUnnamedImportTakesTheLabel(label: BatchMode, namedMode: BatchMode): bool = importAccepted(label, false, namedMode)
+```
+
+### Only a strict snapshot records repository coverage; a full or delta snapshot records one marker
+
+Operator decision, 12 December 2026: the journal's coverage list says which
+repositories were read over which interval, and a closed month, a closeout
+and a complete prize or event window are only as good as that reading. A
+snapshot a `strict` collection produced adds one range for each of its
+repositories, exactly as before modes existed, so a history of strict
+snapshots alone is the same journal, byte for byte. A snapshot a `full` or
+`delta` collection produced adds no repository range. It adds a single
+entry whose repository is the marker `_collection/full` or
+`_collection/delta`, with the snapshot's window and digest. The marker
+records that the snapshot was applied, so it is never applied twice, and it
+is the only growth of the list a non-strict run causes: one entry a run,
+where a strict run adds one for each repository it collected. No registered
+repository can carry a marker's name, because a GitHub owner name never
+starts with an underscore, and every reader that decides whether a
+repository is covered leaves the markers out. Days that only non-strict
+runs read are therefore not covered: a strict batch whose own window starts
+after those days does not complete the month, however many full or delta
+batches came before it.
+
+```quint
+pure val fullCollectionMarker = "_collection/full"
+pure val deltaCollectionMarker = "_collection/delta"
+pure def collectionMarker(mode: BatchMode): str =
+  if (mode == FullBatch) fullCollectionMarker else if (mode == DeltaBatch) deltaCollectionMarker else ""
+pure def coverageRepositories(mode: BatchMode, repositories: List[str]): List[str] =
+  if (mode == StrictBatch) repositories else List(collectionMarker(mode))
+pure def coverageCounts(repository: str): bool =
+  repository != fullCollectionMarker and repository != deltaCollectionMarker
+pure val coverageSample: List[str] = List("acme/widgets", "acme/gears", "acme/legacy-widgets")
+pure def lawStrictSnapshotCoversItsRepositories(mode: BatchMode): bool =
+  mode == StrictBatch implies
+    (coverageRepositories(mode, coverageSample) == coverageSample and coverageSample.every(r => coverageCounts(r)))
+pure def lawNonStrictSnapshotCoversNoRepository(mode: BatchMode): bool =
+  mode != StrictBatch implies
+    (coverageRepositories(mode, coverageSample).length() == 1 and
+     coverageRepositories(mode, coverageSample).every(r => not(coverageCounts(r))))
 ```
 
 ### An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal
