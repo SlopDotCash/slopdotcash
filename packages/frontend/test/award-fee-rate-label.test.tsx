@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { AwardAmounts } from "../src/screens/funding/awards/AwardAmounts.tsx";
-import { poolFeePercent } from "../src/screens/funding/awards/month.ts";
+import { monthsBetween, poolFeePercent } from "../src/screens/funding/awards/month.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 environment.IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,5 +42,14 @@ describe("award fee rate label", () => {
     const january = await render("2027-01");
     expect(january.textContent).toContain("Fee (10%)");
     expect(january.textContent).not.toContain("Fee (2%)");
+  });
+});
+
+describe("months between award periods (run275)", () => {
+  it("an endpoint that is not a real month names no months", () => {
+    expect(monthsBetween("2026-13", "2027-01")).toEqual([]);
+    expect(monthsBetween("2026-1", "2026-12")).toEqual([]);
+    expect(monthsBetween("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
+    expect(monthsBetween("2027-02", "2026-11")).toEqual([]);
   });
 });
