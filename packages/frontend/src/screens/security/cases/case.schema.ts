@@ -46,7 +46,7 @@ const Recovery = Schema.Struct({
   retirementNonce: Schema.optional(Schema.String),
   role: Schema.optional(Schema.String),
   legIndex: Schema.optional(Schema.Number),
-});
+}).check(Schema.makeFilter((recovery: { readonly mode: string; readonly target?: unknown; readonly consented?: boolean }) => recovery.mode !== "wallet-required" || ((recovery.target === undefined || recovery.target === null) && recovery.consented !== true), { expected: "a wallet-required recovery naming no target" }));
 
 const Settlement = Schema.Struct({
   state: Schema.String,
