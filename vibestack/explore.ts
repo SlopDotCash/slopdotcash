@@ -517,7 +517,8 @@ export function isExploreExcludedPath(relPosix: string): boolean {
     || /(?:^|\/)tests\/(?:.*\/)?test_[^/]*\.py$/.test(norm)
     || /(?:^|\/)tests\/(?:.*\/)?[^/]+_test\.py$/.test(norm)
     || /(?:^|\/)tests?\/drivers(?:\/|$)/.test(norm)
-    || /\.test\.[^/]+$/.test(norm)
+    || /\.(?:test|spec)\.[^/]+$/.test(norm)
+    || /(?:^|\/)[^/]+_test\.rs$/.test(norm)
     || /(?:^|\/)conftest\.py$/.test(norm);
 }
 
