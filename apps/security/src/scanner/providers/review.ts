@@ -322,7 +322,7 @@ export function reviewedReply(evidence: ScannerEvidence, profile: ScannerProfile
     const rawReference = gap?.reference;
     const exactSupplied = gap?.supplied === true && typeof rawReference === "string" && ids.has(rawReference);
     const reference = exactSupplied ? rawReference : boundedText(rawReference, 1100)?.trim();
-    if (gap === undefined || reference === undefined || !areas.has(gap.threat) || typeof gap.supplied !== "boolean") return failedWith(counted, "invalid-review");
+    if (gap === undefined || reference === undefined || !areas.has(gap.threat) || typeof gap.supplied !== "boolean" || (gap.supplied === true && !exactSupplied)) return failedWith(counted, "invalid-review");
     coverageGaps.push({ threat: gap.threat as ScanArea, supplied: gap.supplied, reference });
   }
   const covered = Object.fromEntries(SCAN_REVIEW_AREAS.map((area) => [area, String(coverage[area])])) as Coverage;
