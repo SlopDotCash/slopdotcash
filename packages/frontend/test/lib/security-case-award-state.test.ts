@@ -31,6 +31,9 @@ it('reads a security case whose award state is a published state (spec/security/
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ awardState: "pending" }))).toBeDefined();
   expect(caseOf(caseRecordOf({ awardState: "capacity-exhausted" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ awardState: "not-applicable" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ awardState: "ineligible" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ awardState: "reserved" }))).toBeDefined();
 });
 
 it('refuses a security case whose award state is no published state (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
