@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"
+// spec/settlement/prizeSigner.md, "Only the live split signer signs, and never with the identity authority's key"; spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizeSigner.md, "Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
 import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, evmAddress } from "../chain/evm/abi.ts";
 import { type PrizeListPlan, type PrizeSplitState, parsedAwards, parsedJson, prizeListPlan, wholeAmount } from "../chain/evm/prizeState.ts";
 import { PRIZE_CHUNK_MAX, type PrizeAward } from "../chain/evm/prizeTypedData.ts";
@@ -6,14 +6,13 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { keccak256 } from "viem";
 import { TEAM_GITHUB_IDS } from "@repo/platform/team";
-import { trimmedCharacters } from "../prizes/record.ts";
+import { pickReasonOk } from "../prizes/record.ts";
 
 export const SPLIT_REVIEW_SECONDS = 72n * 3600n;
 export const SPLIT_MARGIN_SECONDS = 24n * 3600n;
 export const BACKSTOP_SECONDS = 90n * 86400n;
 export const REASON_MIN = 20;
 export const REASON_MAX = 500;
-const reasonLengthOk = (length: number): boolean => length >= REASON_MIN && length <= REASON_MAX;
 
 export type PrizeRefusal =
   | "signer_not_split_signer"
@@ -107,7 +106,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePr
   const excluded = excludedIds(row.excludedActorIds);
   if (parsed === undefined || excluded === undefined) return refused("bad_entries");
   if (row.kind === "picks") {
-    if (parsed.reasons.some((reason) => reason === undefined || !reasonLengthOk(trimmedCharacters(reason)))) return refused("reason_missing");
+    if (parsed.reasons.some((reason) => reason === undefined || !pickReasonOk(reason))) return refused("reason_missing");
     if (parsed.awards.length > PRIZE_CHUNK_MAX) return refused("too_many");
   }
   return { kind: "entries", awards: parsed.awards, excluded };

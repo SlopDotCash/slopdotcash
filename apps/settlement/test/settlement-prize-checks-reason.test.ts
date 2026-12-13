@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+// spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
 import { assert, describe, it } from "@effect/vitest";
 import type { EvmAddress } from "../src/chain/evm/abi.ts";
 import { pickReasonOk } from "../src/prizes/record.ts";
@@ -42,6 +42,23 @@ describe("prize signer pick reason length", () => {
   it("measures the trimmed reason at both bounds", () => {
     assert.strictEqual(prizePrecheck(rowWithReason(`  ${"a".repeat(500)}  `), view).kind, "entries");
     assert.deepStrictEqual(prizePrecheck(rowWithReason(`  ${"a".repeat(19)}  `), view), { kind: "refused", reason: "reason_missing" });
+  });
+
+  it("refuses multi-line or control-character reasons as reason_missing", () => {
+    for (const reason of [
+      "Picked for the clearest\nwrite-up of the protocol change",
+      "Picked for the clearest\rwrite-up of the protocol change",
+      `\n${"a".repeat(25)}\n`,
+      "Picked for the clearest\u0000write-up of the protocol change",
+      "Picked for the clearest\u001b[31mwrite-up of the protocol change",
+      "Picked for the clearest\u007fwrite-up of the protocol change",
+    ]) {
+      assert.strictEqual(pickReasonOk(reason), false);
+      assert.deepStrictEqual(prizePrecheck(rowWithReason(reason), view), { kind: "refused", reason: "reason_missing" });
+    }
+    const tabbed = "Picked for\tthe clearest write-up of the protocol change";
+    assert.strictEqual(pickReasonOk(tabbed), true);
+    assert.strictEqual(prizePrecheck(rowWithReason(tabbed), view).kind, "entries");
   });
 
   it("gives the same answer at submission and at signing", () => {
