@@ -33,5 +33,9 @@ describe('JPEG standalone markers (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("evidence.jpg", jpeg([secondSoi]))).toBeNull();
     expect(wellFormedImage("evidence.jpg", jpeg([restart]))).toBeNull();
     expect(wellFormedImage("evidence.jpg", jpeg([Uint8Array.from([0xff, 0xd7])]))).toBeNull();
+    // FF 00 is byte stuffing, only legal inside the entropy-coded scan.
+    expect(wellFormedImage("evidence.jpg", jpeg([Uint8Array.from([0xff, 0x00, 0x00, 0x02])]))).toBeNull();
+    // TEM (FF 01) is a standalone marker with no length field.
+    expect(wellFormedImage("evidence.jpg", jpeg([Uint8Array.from([0xff, 0x01])]))).toBe("jpeg");
   });
 });

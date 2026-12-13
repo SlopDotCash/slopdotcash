@@ -33,5 +33,9 @@ describe('JPEG standalone markers (spec/points/scoringPolicy.md, "A scored sourc
     expect(jpegMedia(jpeg([secondSoi]), true).kind).toBe(noKind);
     expect(jpegMedia(jpeg([restart]), true).kind).toBe(noKind);
     expect(jpegMedia(jpeg([Uint8Array.from([0xff, 0xd7])]), true).kind).toBe(noKind);
+    // FF 00 is byte stuffing, only legal inside the entropy-coded scan.
+    expect(jpegMedia(jpeg([Uint8Array.from([0xff, 0x00, 0x00, 0x02])]), true).kind).toBe(noKind);
+    // TEM (FF 01) is a standalone marker with no length field.
+    expect(jpegMedia(jpeg([Uint8Array.from([0xff, 0x01])]), true).kind).toBe(imageKind);
   });
 });
