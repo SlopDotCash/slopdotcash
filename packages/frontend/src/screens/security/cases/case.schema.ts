@@ -51,7 +51,7 @@ const Recovery = Schema.Struct({
 const Settlement = Schema.Struct({
   state: Schema.String,
   network: Schema.String,
-  generation: Schema.optional(Schema.Number),
+  generation: Schema.optional(Schema.Number.check(Schema.makeFilter((value: number) => Number.isInteger(value) && value >= 0, { expected: "a generation count" }))),
   transactionId: Schema.optional(Schema.NullOr(Schema.String)),
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
   confirmedTransactionIds: Schema.optional(Schema.Array(Schema.String)),
