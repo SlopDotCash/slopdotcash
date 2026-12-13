@@ -1,4 +1,5 @@
 // spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { boundedBytes } from "./browser.vibe"
 import { D1, DatabaseFailure, type Outcome, type Statement, classified } from "./d1.vibe"
 
 export interface D1HttpOptions {
@@ -20,6 +21,23 @@ export const cloudflareApi = "https://api.cloudflare.com/client/v4"
 
 export const registryDatabases = { production: "1b453124-2709-45af-8389-151a8105c461", staging: "6fcddcc1-f3d7-4175-bdde-09afddd53a8a" } as const
 
+const segmentPattern = /^[A-Za-z0-9_-]{1,128}$/u
+const maxResponseBytes = 64 * 1024 * 1024
+const d1RequestInit: globalThis.RequestInit = { redirect: "manual", cache: "no-store" }
+
+function isLoopbackHost(hostname: string) {
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]"
+}
+
+function queryUrl(options: D1HttpOptions): string | undefined {
+  if (!segmentPattern.test(options.accountId) || !segmentPattern.test(options.databaseId)) return undefined
+  const parsed = URL.parse(options.api ?? cloudflareApi)
+  if (parsed === null || parsed.username !== "" || parsed.password !== "" || parsed.search !== "" || parsed.hash !== "") return undefined
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))) return undefined
+  const base = `${parsed.origin}${parsed.pathname.replace(/\/+$/u, "")}`
+  return `${base}/accounts/${options.accountId}/d1/database/${options.databaseId}/query`
+}
+
 function refusal(status: number, answer: QueryAnswer | undefined) {
   const reasons = (answer?.errors ?? []).map((error) => error.message).join("; ")
   return reasons === "" ? `D1 HTTP API answered ${status}` : reasons
@@ -34,19 +52,30 @@ function outcome(result: QueryResult): Outcome {
 }
 
 export function d1Http(options: D1HttpOptions) {
-  const url = `${options.api ?? cloudflareApi}/accounts/${options.accountId}/d1/database/${options.databaseId}/query`
+  const url = queryUrl(options)
   return Layer.effect(D1, effect {
     const client = try HttpClient.HttpClient
     const post = (operation: string, body: unknown, count: number) => effect {
+      if (url === undefined) throw new DatabaseFailure({ operation, message: "D1 HTTP API configuration is invalid" })
       const request = HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.bearerToken(HttpClientRequest.post(url), options.token), body)
-      const response = timeout(provideService(client.execute(request), FetchHttpClient.RequestInit, { redirect: "manual" }), "30 seconds") catch effect (error) => {
+      const exchanged = effect {
+        provide FetchHttpClient.RequestInit = d1RequestInit {
+          const response = try client.execute(request)
+          if (response.status >= 300 && response.status <= 399) return { status: response.status, bytes: undefined as Uint8Array | undefined }
+          const bytes = try boundedBytes(response, maxResponseBytes, "D1 HTTP API")
+          return { status: response.status, bytes: bytes as Uint8Array | undefined }
+        }
+      }
+      const received = timeout(exchanged, "30 seconds") catch effect (error) => {
         throw new DatabaseFailure({ operation, message: `D1 HTTP API request failed: ${error._tag}` })
       }
-      const json = response.json catch () => undefined
+      const rawBytes = received.bytes
+      if (rawBytes === undefined) throw new DatabaseFailure({ operation, message: refusal(received.status, undefined) })
+      const json = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(rawBytes)) as unknown) catch () => undefined
       const answer = Schema.decodeUnknownEffect(QueryAnswer)(json) catch () => undefined
       const results = answer?.result ?? []
-      if (response.status < 200 || response.status > 299 || answer?.success !== true || results.length !== count || results.some((result) => result.success !== true)) {
-        throw classified(operation, refusal(response.status, answer))
+      if (received.status < 200 || received.status > 299 || answer?.success !== true || results.length !== count || results.some((result) => result.success !== true)) {
+        throw classified(operation, refusal(received.status, answer))
       }
       return results
     }
