@@ -43,7 +43,11 @@ export const Award = Schema.Struct({
   sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
   workUnitId: text(300),
   provisional: Schema.Boolean,
-});
+}).check(Schema.makeFilter(
+  (award) => award.category !== "evaluated-contribution"
+    || (award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0),
+  { expected: "an evaluated award amount in whole assessed steps" },
+));
 
 export const Penalty = Schema.Struct({
   category: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
