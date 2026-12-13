@@ -41,4 +41,6 @@ it('reads a security program where a security program asset amount names its net
 
 it('refuses a security program where a security program asset amount names its network does not hold (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
   expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: null, asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: "", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: " ", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
 });
