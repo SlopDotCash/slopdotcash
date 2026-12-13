@@ -20,10 +20,11 @@ const pendingWithBranch = (integrationBranch: string) =>
 it('restores a pending appended repository naming a real integration branch (spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month")', () => {
   expect(pendingRepositories(pendingWithBranch("main"))).toHaveLength(1);
   expect(pendingRepositories(pendingWithBranch("release/2026-12"))).toHaveLength(1);
+  expect(pendingRepositories(pendingWithBranch("a".repeat(255)))).toHaveLength(1);
 });
 
 it('refuses a pending appended repository whose integration branch is not a Git branch name (spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month")', () => {
-  for (const branch of ["main branch", "-main", "a..b", "release.lock", "feat/@{upstream}", "main\nnext", "HEAD", "@"]) {
+  for (const branch of ["main branch", "-main", "a..b", "release.lock", "feat/@{upstream}", "main\nnext", "HEAD", "@", "a".repeat(256)]) {
     expect(pendingRepositories(pendingWithBranch(branch))).toHaveLength(0);
   }
 });
