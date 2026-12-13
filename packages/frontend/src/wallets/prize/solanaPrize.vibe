@@ -56,6 +56,7 @@ effect function signed(pot: PrizePot, connection: SolanaConnection, action: Priz
 }
 
 export effect function solanaPrizeStep(walletId: number, pot: PrizePot, action: PrizeSolanaAction, extra: PrizeSolanaExtra) {
+  if ((action === "deposit" || action === "withdraw") && (extra.amount === undefined || extra.amount <= 0n)) throw refused(prizeWalletMessages.invalidAmount)
   const connection = try connected(walletId)
   const answer = try prepared(pot, connection, action, extra)
   return try signed(pot, connection, action, extra, answer)
