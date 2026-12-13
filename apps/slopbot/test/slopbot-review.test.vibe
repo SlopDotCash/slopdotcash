@@ -379,6 +379,7 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
     for (const copy of items.manyCopies.slice(0, 25)) {
       try reviewed(area, copy)
       try Effect.try(() => { fake.world.item(repo, copy).state = "closed" })
+      try area.sql("UPDATE slopbot_reviews SET created_at = '2000-01-01T00:00:00.000Z', completed_at = '2000-01-01T00:00:00.000Z' WHERE item_node_id = ?", try nodeOf(fake, copy))
     }
     const original = try reviewed(area, items.manyCopies[25] ?? 0)
     const latest = try reviewed(area, items.manyCopies[26] ?? 0)
