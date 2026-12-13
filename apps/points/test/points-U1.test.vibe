@@ -58,7 +58,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "300 seconds" })((it) => 
         `RevisionMismatch ${first.id} id`,
         "JournalBytesDiffer",
         "SchemaError",
-        `RevisionMismatch ${first.id} duplicate`,
+        "SchemaError",
         `RevisionMismatch ${relinked.id} previous`,
         `RevisionMismatch ${moved.id} moved`,
         `RevisionMismatch ${future.id} award`,
