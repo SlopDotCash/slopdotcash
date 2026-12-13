@@ -14,7 +14,7 @@ export const ProgramAmount = Schema.Struct({
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-});
+}).check(Schema.makeFilter((amount: { readonly grossMinor: string; readonly network: string | null; readonly asset?: unknown }) => amount.asset === undefined || amount.network !== "solana" || (/^[0-9]+$/u.test(amount.grossMinor) && BigInt(amount.grossMinor) <= 18446744073709551615n), { expected: "a Solana gross within u64" }));
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
