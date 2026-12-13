@@ -112,8 +112,26 @@ module host {
     }
     serve()
   }
+  interface PullTimelineAnswer { readonly data?: { readonly repository?: { readonly pullRequest?: { readonly body?: string | null; readonly timelineItems?: { readonly pageInfo?: { readonly hasPreviousPage?: boolean; readonly startCursor?: string | null }; readonly nodes?: ReadonlyArray<unknown> } } } } }
+  export function cyclingPullTimelinePages(fake: GitHubFake, keepAt: string, pullBody: string): void {
+    let served = 0
+    const serve = (): void => {
+      fake.alterNext(/^POST \/graphql$/u, async (response) => {
+        const body = await response.clone().json() as PullTimelineAnswer
+        const pull = body.data?.repository?.pullRequest
+        if (pull?.timelineItems === undefined || pull.body !== pullBody) { if (served < 3) serve(); return response }
+        served += 1
+        const capped = served >= 8
+        const startCursor = Buffer.from(served % 2 === 1 ? "cursor:1" : "cursor:2").toString("base64")
+        const nodes = [{ __typename: "LabeledEvent", createdAt: keepAt, label: { name: capped ? "slop-keep-fee" : "triage" } }]
+        if (!capped) serve()
+        return new globalThis.Response(JSON.stringify({ data: { repository: { pullRequest: { ...pull, timelineItems: { pageInfo: { hasPreviousPage: !capped, startCursor }, nodes } } } } }), { status: 200, headers: { "content-type": "application/json" } })
+      })
+    }
+    serve()
+  }
 }
-import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce, cyclingIssueTimelinePages } from host
+import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce, cyclingIssueTimelinePages, cyclingPullTimelinePages } from host
 
 interface Fees extends Wire {
   readonly db: D1Database
@@ -709,17 +727,18 @@ layer(World, { timeout: "240 seconds" })((it) => {
       crossOnly: { item: "kept_due", gate: "kept_due: closed" },
     })
   })
-  it.effect('An empty trailing label-event page and a final page repeating the cursor still decide the wanted link from the events read (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+  it.effect('An empty trailing label-event page and a final page repeating the cursor still decide the wanted link from the events read, cycling closing-issue pages fail closed, and cycling keep-fee pages leave the fee undecided and read again (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
     const wantedAt = t0 - day
     const filler = Array.from({ length: 100 }, (_, index) => ({ event: "labeled", label: "triage", at: wantedAt - (100 - index) * 1000 }))
     const busy = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }])
     const empty = try opened("Wanted link with an empty trailing label page", t0 - 1000, `Closes #${busy}`)
     const repeated = try opened("Wanted link with a final label page repeating the cursor", t0 - 1000, `Closes #${busy}`)
     const cycling = try opened("Wanted link with label pages cycling between two cursors", t0 - 1000, `Closes #${busy}`)
-    for (const number of [empty, repeated, cycling]) try gated(number, t0)
-    for (const number of [empty, repeated, cycling]) try paidBy(number, t0 + 1000)
-    for (const number of [empty, repeated, cycling]) try refreshed(number, t0 + 3000)
-    for (const number of [empty, repeated, cycling]) try closed(number, t0 + 4000, false)
+    const cyclingKeep = try opened("Keep-fee label pages cycling between two cursors", t0 - 1000, `Closes #${busy}`)
+    for (const number of [empty, repeated, cycling, cyclingKeep]) try gated(number, t0)
+    for (const number of [empty, repeated, cycling, cyclingKeep]) try paidBy(number, t0 + 1000)
+    for (const number of [empty, repeated, cycling, cyclingKeep]) try refreshed(number, t0 + 3000)
+    for (const number of [empty, repeated, cycling, cyclingKeep]) try closed(number, t0 + 4000, false)
     const { fees } = try FeeWorld
     try Effect.try(() => emptyIssueTimelinePageOnce(fees.fake))
     try refreshed(empty, t0 + 4000 + 7 * day)
@@ -727,14 +746,20 @@ layer(World, { timeout: "240 seconds" })((it) => {
     try refreshed(repeated, t0 + 4000 + 7 * day)
     try Effect.try(() => cyclingIssueTimelinePages(fees.fake))
     try refreshed(cycling, t0 + 4000 + 7 * day)
+    try keepMarked(cyclingKeep, t0 + 4000 + 2 * day)
+    const labelCallsBefore = try keepLabelCalls()
+    try Effect.try(() => cyclingPullTimelinePages(fees.fake, iso(t0 + 4000 + 2 * day), `Closes #${busy}`))
+    try refreshed(cyclingKeep, t0 + 4000 + 7 * day)
     try same({
       empty: { item: (try seen(empty)).item?.outcome ?? null, gate: (try gateOf(empty))?.reason ?? null },
       repeated: { item: (try seen(repeated)).item?.outcome ?? null, gate: (try gateOf(repeated))?.reason ?? null },
       cycling: { item: (try seen(cycling)).item?.outcome ?? null, gate: (try gateOf(cycling))?.reason ?? null },
+      cyclingKeep: { item: (try seen(cyclingKeep)).item?.outcome ?? null, gate: try gateOf(cyclingKeep), labelCalls: (try keepLabelCalls()).slice(labelCallsBefore.length) },
     }, {
       empty: { item: "kept_due", gate: "kept_due: closed" },
       repeated: { item: "refund_due", gate: "refund_due: wanted" },
       cycling: { item: "kept_due", gate: "kept_due: closed" },
+      cyclingKeep: { item: null, gate: { reason: "fee-paid", next_check_at: iso(t0 + 4000 + 8 * day) }, labelCalls: [] },
     })
   })
   it.effect('A pull request whose closing keyword is followed by a colon, as GitHub reads it, links its wanted issue and is invited work (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {

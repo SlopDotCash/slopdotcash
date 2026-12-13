@@ -169,7 +169,7 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   const seenStartCursors = new Set<string>()
   while (invited === "InvitedWork" && keepMarked && labelEventsOf(nodes, keepFeeLabel).length === 0 && pageInfo?.hasPreviousPage === true && pageInfo.startCursor !== null) {
     const cursor = pageInfo.startCursor
-    if (cursor === null || seenStartCursors.has(cursor)) break
+    if (cursor === null || cursor === undefined || seenStartCursors.has(cursor)) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
     seenStartCursors.add(cursor)
     const older = try readPage(cursor)
     if (older === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
