@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loginPath } from "../src/platform/environment.ts";
+import { formatPostDate, formatPostMoment } from "../src/screens/blog/BlogBody.tsx";
 import { clip, cover } from "./support/blog/media.ts";
 import { at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
 
@@ -244,5 +245,16 @@ describe("Publish and edit posts", () => {
     await site.open("/blog");
     await shown(named("link", "A third post", { exact: false })).toMatchObject({ visible: true });
     await shown(named("link", "Manage blog")).toMatchObject({ href: "/blog/manage" });
+  });
+});
+
+describe("blog post dates (run276)", () => {
+  it("a nonexistent calendar day reads as no date, not the next month", () => {
+    expect(formatPostDate("2026-02-30")).toBe("");
+    expect(formatPostDate("2026-02-29T10:00:00.000Z")).toBe("");
+    expect(formatPostMoment("2026-04-31T10:00:00.000Z")).toBe("");
+    expect(formatPostDate("2024-02-29")).toBe("29 February 2024");
+    expect(formatPostDate("2026-12-01T00:00:00.000Z")).toBe("1 December 2026");
+    expect(formatPostDate(null)).toBe("");
   });
 });
