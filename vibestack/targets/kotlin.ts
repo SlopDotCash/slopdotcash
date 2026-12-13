@@ -56,6 +56,10 @@ function ktIdent(name: string): string {
   return KOTLIN_KEYWORDS.has(safe) ? `\`${safe}\`` : safe;
 }
 
+export function kotlinStrLit(value: string): string {
+  return JSON.stringify(value).replaceAll("$", "\\$");
+}
+
 function ktTypeStr(t: NativeType): string {
   switch (t.kind) {
     case "bool": return "Boolean";
@@ -72,7 +76,7 @@ function kotlinExprDialect(): NativeExprDialect {
   return {
     boolLit: (v) => (v ? "true" : "false"),
     intLit: (v) => `${v}L`,
-    strLit: (v) => JSON.stringify(v),
+    strLit: kotlinStrLit,
     ident: ktIdent,
     enumRef: (enumName, variant) => `${enumName}.${toNativePascal(variant)}`,
     taggedCtor: (unionName, variant, fields) => {

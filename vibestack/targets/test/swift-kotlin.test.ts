@@ -3,7 +3,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
 import { ensureTargetsLoaded, getTarget } from "../index.ts";
-import { emitKotlinModule, kotlinTarget } from "../kotlin.ts";
+import { emitKotlinModule, kotlinStrLit, kotlinTarget } from "../kotlin.ts";
 import { emitSwiftModule, swiftTarget } from "../swift.ts";
 import {
   compileSpecMarkdown,
@@ -375,5 +375,14 @@ describe("Swift and Kotlin TargetBackends", () => {
       if (prevCi !== undefined) process.env.CI = prevCi;
       else delete process.env.CI;
     }
+  });
+});
+
+describe("Kotlin string literals (run276)", () => {
+  it("a dollar in a spec string is written escaped, not as a Kotlin template", () => {
+    expect(kotlinStrLit("price $name")).toBe('"price \\$name"');
+    expect(kotlinStrLit("a${x}b")).toBe('"a\\${x}b"');
+    expect(kotlinStrLit('say "hi"\n')).toBe('"say \\"hi\\"\\n"');
+    expect(kotlinStrLit("plain")).toBe('"plain"');
   });
 });
