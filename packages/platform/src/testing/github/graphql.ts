@@ -1182,6 +1182,8 @@ export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?
     if (error instanceof Syntax) return { errors: [{ message: error.message }] };
     throw error;
   }
+  const anonymous = document.operations.filter((candidate) => candidate.name === undefined);
+  if (document.operations.length > 1 && anonymous.length > 0) return { errors: anonymous.map(() => ({ message: "This anonymous operation must be the only defined operation." })) };
   const name = typeof body.operationName === "string" ? body.operationName : undefined;
   const operation = name === undefined ? document.operations[0] : document.operations.find((candidate) => candidate.name === name);
   if (operation === undefined || (name === undefined && document.operations.length > 1)) return { errors: [{ message: "An operation name is required" }] };
