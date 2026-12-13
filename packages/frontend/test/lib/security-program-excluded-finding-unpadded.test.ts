@@ -51,4 +51,5 @@ it('reads a security program whose excluded finding is unpadded (spec/security/t
 
 it('refuses a security program whose excluded finding is padded (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
   expect(programProjectOf(termsOf({ scope: scopeOf({ excludedFindings: [" Price feed staleness "] }) }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ scope: scopeOf({ excludedFindings: ["Price feed\nstaleness"] }) }))).toBeUndefined();
 });
