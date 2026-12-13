@@ -272,7 +272,7 @@ function locksOf(value: unknown): Lock[] {
 function artifactOf(item: unknown, name: string): Artifact {
   const artifact = object(item, name, ["sha256", "parentSha256", "origin", "path", "type", "state", "analysis", "requestedExecution"]);
   if (typeof artifact.requestedExecution !== "boolean") reject(`${name}.requestedExecution must be a boolean`);
-  return {
+  const read: Artifact = {
     sha256: digest(artifact.sha256, `${name}.sha256`),
     parentSha256: artifact.parentSha256 === null ? null : digest(artifact.parentSha256, `${name}.parentSha256`),
     origin: text(artifact.origin, `${name}.origin`, 500),
@@ -282,6 +282,9 @@ function artifactOf(item: unknown, name: string): Artifact {
     analysis: oneOf(artifact.analysis, `${name}.analysis`, artifactAnalyses),
     requestedExecution: artifact.requestedExecution,
   };
+  if (read.parentSha256 === read.sha256) reject(`${name} cannot be its own parent`);
+  if (read.origin !== (read.parentSha256 === null ? "repository" : "archive")) reject(`${name}.origin must name whether the artifact came from the repository or an archive`);
+  return read;
 }
 
 function findingOf<C extends string>(item: unknown, name: string, category: (value: unknown, name: string) => C): Finding<C> {
