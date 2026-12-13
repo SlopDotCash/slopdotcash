@@ -111,7 +111,7 @@ export const SecurityCase = Schema.Struct({
   rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)),
   duplicateOf: Schema.optional(Schema.NullOr(Schema.String)),
   triagers: Schema.optional(Schema.Array(Triager)),
-  events: Schema.optional(Schema.Array(CaseEvent)),
+  events: Schema.optional(Schema.Array(CaseEvent).check(Schema.makeFilter((events: ReadonlyArray<{ readonly revision: number }>) => events.every((event, index) => index === 0 || (events[index - 1]?.revision ?? 0) <= event.revision), { expected: "events in revision order" }))),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
 });
 
