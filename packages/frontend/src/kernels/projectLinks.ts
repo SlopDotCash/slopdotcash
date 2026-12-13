@@ -27,7 +27,7 @@ const xHandlePattern = /^[A-Za-z0-9_]{1,15}$/u;
 
 const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 
-const xReservedPaths: ReadonlySet<string> = new Set(["account", "bookmarks", "compose", "explore", "hashtag", "home", "i", "intent", "lists", "login", "messages", "notifications", "privacy", "search", "settings", "share", "signup", "tos"]);
+const xReservedPaths: ReadonlySet<string> = new Set(["about", "account", "bookmarks", "compose", "download", "explore", "hashtag", "help", "home", "i", "intent", "jobs", "lists", "login", "logout", "messages", "notifications", "privacy", "search", "settings", "share", "signup", "tos", "welcome"]);
 
 function isXHandle(name: string): boolean {
   return xHandlePattern.test(name) && !xReservedPaths.has(name.toLowerCase());
