@@ -11,7 +11,7 @@ it('reads a journal penalty in a published category (spec/points/journal.md, "Re
 });
 
 it('refuses a journal penalty in no published category (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
-  for (const category of ["none", "banana", "_", "___", "low-quality", "SPAM", ""]) {
+  for (const category of ["none", "banana", "_", "___", "low-quality", "low_value", "SPAM", ""]) {
     expect(Schema.is(Penalty)(penaltyOf(category))).toBe(false);
   }
 });
