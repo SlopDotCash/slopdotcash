@@ -32,12 +32,12 @@ describe("pkcs8FromPem armor and base64 validation", () => {
 
 describe("conditional GitHub fake 304 headers", () => {
   it('keeps the served rate-limit and link headers on a not-modified answer, beside its validators (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
-    const served = async () =>
-      new Response(JSON.stringify({ ok: true }), {
+    const served = () =>
+      Promise.resolve(new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { "content-type": "application/json", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000", link: '<https://api.github.com/repos/a/b/pulls?page=2>; rel="next"' },
-      });
-    const conditional = conditionalGitHub(served as typeof fetch, "Wed, 01 Jan 2030 00:00:00 GMT");
+      }));
+    const conditional = conditionalGitHub(served, "Wed, 01 Jan 2030 00:00:00 GMT");
     const first = await conditional.fetch(new Request("https://api.github.com/repos/a/b/pulls"));
     expect(first.status).toBe(200);
     const etag = first.headers.get("etag");
