@@ -3885,7 +3885,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const { world } = try Browser
       const recipientToken = try seeded(world, member("42", "recipient", recipientNode))
       const bystanderToken = try seeded(world, member("43", "bystander"))
-      const current = try seeded(world, retained("manual-award-1", 90, "2026-11-16T10:00:00.000Z"))
+      const current = try seeded(world, retained("manual-award-1", 90, "2026-11-09T10:00:00.000Z"))
       try seeded(world, retained("manual-award-2", 40, "2026-09-01T10:00:00.000Z"))
       world.files.set("/data/profiles.json", JSON.stringify({ schemaVersion: "2", startedAt: seededAt, generatedAt: seededAt, repositories: [], people: [{ id: recipientNode, login: "recipient", avatarUrl: "https://avatars.githubusercontent.com/u/42", repositories: [] }] }))
       world.useCookie(recipientToken)
