@@ -74,6 +74,12 @@ const fileFields = `
   }
 `
 
+const forcePushFields = `
+  totalCount
+  pageInfo { hasPreviousPage startCursor }
+  nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } }
+`
+
 const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
 
 const pullRequestFragment = `
@@ -106,7 +112,7 @@ const pullRequestFragment = `
     files(first: 100) { ${fileFields} }
     closedEvents: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { ...LeaderboardActor } } } }
     mergedBy { ...LeaderboardActor }
-    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { ${forcePushFields} }
     closingIssuesReferences(first: 100) {
       totalCount
       pageInfo { hasNextPage endCursor }
@@ -134,7 +140,7 @@ const mergedPullRequestReviewFragment = `
     comments(first: 100) { ${commentFields} }
     reviews(states: $reviewStates, first: 100) { ${reviewFields} }
     mergedBy { ...LeaderboardActor }
-    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { ... on HeadRefForcePushedEvent { actor { ...LeaderboardActor } } } }
+    forcePushes: timelineItems(last: 20, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { ${forcePushFields} }
   }
 `
 
@@ -498,8 +504,23 @@ export const moreClosingPullRequestsQuery = `
   ${actorFragment}
 `
 
+export const moreForcePushesQuery = `
+  query LeaderboardMoreForcePushes($id: ID!, $before: String!) {
+    node(id: $id) {
+      ... on PullRequest {
+        id
+        forcePushes: timelineItems(last: 100, before: $before, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT]) { ${forcePushFields} }
+      }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+  ${actorFragment}
+`
+
 export schema ActorNode { readonly __typename: string; readonly id: string; readonly login: string; readonly avatarUrl: string; readonly url: string }
 export schema PageInfoNode { readonly hasNextPage: boolean; readonly endCursor: string | null }
+export schema PreviousPageInfoNode { readonly hasPreviousPage: boolean; readonly startCursor: string | null }
+export schema ForcePushConnection { readonly totalCount: number; readonly pageInfo: PreviousPageInfoNode; readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
 export schema CommentNode { readonly id: string; readonly body: string; readonly createdAt: string; readonly updatedAt: string; readonly authorAssociation: string; readonly url: string; readonly author: ActorNode | null }
 export schema CommentConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<CommentNode> }
 export schema ReviewNode { readonly id: string; readonly body: string; readonly state: string; readonly submittedAt: string | null; readonly url: string; readonly commit: { readonly oid: string } | null; readonly author: ActorNode | null }

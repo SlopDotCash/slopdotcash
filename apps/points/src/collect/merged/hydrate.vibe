@@ -5,10 +5,10 @@ import { Graphql, detailBatchSize, executeNodeBatch, reviewDetailBatchSize } fro
 import type { Actor } from "../../score/facts.vibe"
 import { type FileTarget, recoverPullRequestFiles } from "./files.vibe"
 import {
-  ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
+  ActorNode, AssigneeConnection, ClosingPullRequestConnection, CommentConnection, FileConnection, ForcePushConnection, IdConnection, IssueReferenceConnection, type Label, LabelConnection,
   MergedRecordInvalid, type NodeReference, type Page, type PageState, type PendingReview, type PullRequestFile, type Review, ReviewConnection, type TextSource,
   actorOf, arrayAt, assigneesOf, chunks, commentsOf, commitSha, decoded, issueDetailsQuery, labelsOf, mergedPullRequestReviewsQuery, moreClosingIssuesQuery,
-  moreClosingPullRequestsQuery, moreFilesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
+  moreClosingPullRequestsQuery, moreFilesQuery, moreForcePushesQuery, moreFormalReviewsQuery, moreIssueCommentsQuery, moreIssueReferencesQuery, morePullRequestCommentsQuery,
   moreReviewInlineCommentsQuery, moreReviewsQuery, pageState, pullRequestDetailsQuery, recordAt, reviewInlineCommentsQuery, reviewsOf, uniqueById,
 } from "./wire.vibe"
 
@@ -129,7 +129,7 @@ schema PullRequestNode {
   readonly files: FileConnection | null
   readonly closedEvents?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
   readonly mergedBy?: ActorNode | null
-  readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
+  readonly forcePushes?: ForcePushConnection
   readonly closingIssuesReferences: IdConnection
 }
 
@@ -152,7 +152,7 @@ schema ReviewedPullNode {
   readonly comments: CommentConnection
   readonly reviews: ReviewConnection
   readonly mergedBy?: ActorNode | null
-  readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
+  readonly forcePushes?: ForcePushConnection
 }
 
 schema IssueNode {
@@ -179,6 +179,7 @@ schema CommentsData { readonly node: { readonly comments: CommentConnection } }
 schema ReviewsData { readonly node: { readonly id: string; readonly headRefOid: string; readonly reviews: ReviewConnection } }
 schema FilesData { readonly node: { readonly state: string; readonly isDraft: boolean; readonly headRefOid: string; readonly files: FileConnection | null } }
 schema ClosingIssuesData { readonly node: { readonly closingIssuesReferences: IdConnection } }
+schema ForcePushesData { readonly node: { readonly id: string; readonly forcePushes: ForcePushConnection } }
 schema IssueReferencesData { readonly node: { readonly timelineItems: IssueReferenceConnection } }
 schema ClosingPullRequestsData { readonly node: { readonly closedByPullRequestsReferences: ClosingPullRequestConnection } }
 schema InlineReviewNode { readonly __typename: string; readonly id: string; readonly comments: CommentConnection }
@@ -243,14 +244,49 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
   return pull
 }
 
-effect function mergeActors(node: { readonly mergedBy?: ActorNode | null; readonly forcePushes?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> } }, path: string) {
-  if (node.mergedBy === undefined || node.forcePushes === undefined) return {}
-  const forcePushedBy: Actor[] = []
-  for (const [index, event] of node.forcePushes.nodes.entries()) {
-    const actor = try actorOf(event?.actor ?? null, `${path}.forcePushes.nodes[${index}].actor`)
-    if (actor !== null) forcePushedBy.push(actor)
+interface ForcePushPage {
+  readonly totalCount: number
+  readonly hasPreviousPage: boolean
+  readonly startCursor: string | null
+  readonly seen: number
+}
+
+effect function forcePushActors(connection: ForcePushConnection, path: string) {
+  const actors: Actor[] = []
+  for (const [index, event] of connection.nodes.entries()) {
+    const actor = try actorOf(event?.actor ?? null, `${path}.nodes[${index}].actor`)
+    if (actor !== null) actors.push(actor)
   }
-  return { mergedBy: try actorOf(node.mergedBy, `${path}.mergedBy`), forcePushedBy }
+  return actors
+}
+
+effect function mergeActors(node: { readonly mergedBy?: ActorNode | null; readonly forcePushes?: ForcePushConnection }, path: string) {
+  if (node.mergedBy === undefined || node.forcePushes === undefined) return { actors: {}, page: undefined }
+  const forcePushedBy = try forcePushActors(node.forcePushes, `${path}.forcePushes`)
+  const page: ForcePushPage = { totalCount: node.forcePushes.totalCount, hasPreviousPage: node.forcePushes.pageInfo.hasPreviousPage, startCursor: node.forcePushes.pageInfo.startCursor, seen: node.forcePushes.nodes.length }
+  return { actors: { mergedBy: try actorOf(node.mergedBy, `${path}.mergedBy`), forcePushedBy }, page }
+}
+
+effect function completeForcePushes(id: string, number: number, mergedBy: Actor | null | undefined, forcePushedBy: Actor[] | undefined, page: ForcePushPage | undefined) {
+  if (mergedBy === null || mergedBy === undefined || forcePushedBy === undefined || page === undefined) return
+  if (forcePushedBy.some((actor) => actor.id === mergedBy.id) || !page.hasPreviousPage) return
+  let seen = page.seen
+  let hasPreviousPage: boolean = page.hasPreviousPage
+  let startCursor: string | null = page.startCursor
+  const cursors = new Set<string>()
+  while (hasPreviousPage) {
+    if (startCursor === null || startCursor === "" || cursors.has(startCursor)) throw new MergedRecordInvalid({ message: `PR #${number} force-push cursor is missing or repeated` })
+    cursors.add(startCursor)
+    const { node } = try decoded(ForcePushesData, try (try Graphql).execute(moreForcePushesQuery, { id, before: startCursor }), "data")
+    if (node.id !== id) throw new MergedRecordInvalid({ message: `PR #${number} changed identity during force-push pagination` })
+    if (node.forcePushes.totalCount !== page.totalCount) throw new MergedRecordInvalid({ message: `PR #${number} changed during collection; force-push total no longer matches` })
+    forcePushedBy.unshift(...try forcePushActors(node.forcePushes, "data.node.forcePushes"))
+    seen += node.forcePushes.nodes.length
+    if (forcePushedBy.some((actor) => actor.id === mergedBy.id)) return
+    hasPreviousPage = node.forcePushes.pageInfo.hasPreviousPage
+    startCursor = node.forcePushes.pageInfo.startCursor
+  }
+  if (seen !== page.totalCount) throw new MergedRecordInvalid({ message: `PR #${number} force-push count is incomplete` })
 }
 
 effect function parsedPull(node: PullRequestNode, path: string) {
@@ -260,6 +296,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
   const closing = node.closingIssuesReferences
   const headRefOid = try commitSha(node.headRefOid, `${path}.headRefOid`)
   const author = try actorOf(node.author, `${path}.author`)
+  const merged = try mergeActors(node, path)
   const pending: PendingPull = {
     id: node.id,
     number: node.number,
@@ -282,7 +319,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
       mergedAt: node.mergedAt,
       closedAt: node.closedAt ?? null,
       closedBy: try actorOf(node.closedEvents?.nodes.at(-1)?.actor ?? null, `${path}.closedEvents`),
-      ...(try mergeActors(node, path)),
+      ...merged.actors,
       isDraft: node.isDraft,
       headRefOid,
       activeReviewRequestCount: node.reviewRequests.totalCount,
@@ -295,11 +332,12 @@ effect function parsedPull(node: PullRequestNode, path: string) {
       commitCount: node.commits.totalCount,
     },
   }
-  return { pending, state: node.state, comments: pageState(comments), reviews: pageState(reviews), files: node.files === null ? null : pageState({ ...node.files, nodes: node.files.nodes }), closing: pageState({ ...closing, nodes: closing.nodes }) }
+  return { pending, state: node.state, comments: pageState(comments), reviews: pageState(reviews), files: node.files === null ? null : pageState({ ...node.files, nodes: node.files.nodes }), closing: pageState({ ...closing, nodes: closing.nodes }), forcePushes: merged.page }
 }
 
-effect function completePull(parsed: { readonly pending: PendingPull; readonly state: string; readonly comments: PageState; readonly reviews: PageState; readonly files: PageState | null; readonly closing: PageState }) {
+effect function completePull(parsed: { readonly pending: PendingPull; readonly state: string; readonly comments: PageState; readonly reviews: PageState; readonly files: PageState | null; readonly closing: PageState; readonly forcePushes: ForcePushPage | undefined }) {
   const pull = try completeText(parsed.pending, parsed.comments, parsed.reviews, moreReviewsQuery)
+  try completeForcePushes(pull.id, pull.number, pull.record.mergedBy, pull.record.forcePushedBy as Actor[] | undefined, parsed.forcePushes)
   let filesState = parsed.files
   if (parsed.state === "OPEN" && pull.record.changedFiles > maxOpenPullRequestFiles && filesState?.pageInfo.hasNextPage === true) {
     pull.files = null
@@ -443,7 +481,9 @@ export effect function hydrateReviewedPullRequests(references: ReadonlyArray<Nod
       const reviews = try reviewsOf(node.reviews, `${path}.reviews`)
       const headRefOid = try commitSha(node.headRefOid, `${path}.headRefOid`)
       const author = try actorOf(node.author, `${path}.author`)
-      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, ...(try mergeActors(node, path)), ...(node.closedAt === undefined ? {} : { closedAt: node.closedAt }), headRefOid, author }
+      const merged = try mergeActors(node, path)
+      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, ...merged.actors, ...(node.closedAt === undefined ? {} : { closedAt: node.closedAt }), headRefOid, author }
+      try completeForcePushes(node.id, node.number, record.mergedBy, record.forcePushedBy, merged.page)
       pending.push(try completeText({ id: node.id, number: node.number, headRefOid, author, comments: [...comments.nodes], reviews: [...reviews.nodes], record }, pageState(comments), pageState(reviews), allReviews ? moreReviewsQuery : moreFormalReviewsQuery))
     }
   }
