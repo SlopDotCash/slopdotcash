@@ -11,6 +11,19 @@ export const UsageSource = Schema.Literals(["ccusage-session-v20", "none"]);
 
 export const UsageConfidence = Schema.Literals(["bounded", "exact", "unavailable"]);
 
+export const ProjectId = Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/));
+
+export const RepositoryId = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/),
+  Schema.makeFilter(
+    (value) => {
+      const [owner, repository] = value.split("/");
+      return owner !== undefined && repository !== undefined && /^[A-Za-z0-9](?:-?[A-Za-z0-9])*$/.test(owner) && /[A-Za-z0-9]/.test(repository);
+    },
+    { expected: "an owner/repository path" },
+  ),
+);
+
 export const RunId = Schema.String.check(Schema.isPattern(/^run_[0-9A-HJKMNP-TV-Z]{26}$/));
 
 export const SkillRevision = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+@[0-9a-fA-F]{40}:[^\s`]+$/));
@@ -55,8 +68,8 @@ export const TraceUpload = Schema.Struct({
 export const ProjectRunReceipt = Schema.Struct({
   schemaVersion: SchemaVersion,
   runId: RunId,
-  projectId: Schema.String,
-  repositoryId: Schema.String,
+  projectId: ProjectId,
+  repositoryId: RepositoryId,
   startedAt: ExactUtc,
   completedAt: ExactUtc,
   provider: ProviderIdentifier,
@@ -84,8 +97,8 @@ export const RunMarker = Schema.Struct({
   run: Schema.Struct({
     schema_version: SchemaVersion,
     run_id: RunId,
-    project: Schema.String,
-    repository: Schema.String,
+    project: ProjectId,
+    repository: RepositoryId,
     started_at: ExactUtc,
     completed_at: ExactUtc,
     skill_sha256: Sha256,
