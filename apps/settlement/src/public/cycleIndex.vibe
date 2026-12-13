@@ -56,7 +56,11 @@ export effect function validIndex(value: unknown) {
   }
   if (!(try utcValid(index.generatedAt))) return try refused("cycle index.generatedAt is not a UTC timestamp")
   if (index.cycles.length > maxCycles) return try refused("cycle limit exceeded")
-  if (index.cycles.some((entry) => Date.parse(entry.generatedAt) > Date.parse(index.generatedAt))) return try refused("cycle index predates one of its cycle entries")
+  const indexTime = Date.parse(index.generatedAt)
+  for (const entry of index.cycles) {
+    if (!(try utcValid(entry.generatedAt))) return try refused("cycle entry.generatedAt is not a UTC timestamp")
+    if (Date.parse(entry.generatedAt) > indexTime) return try refused("cycle index predates one of its cycle entries")
+  }
   const keys = index.cycles.map((entry) => `${entry.projectId}\u0000${entry.cycleId}`)
   if (new Set(keys).size !== keys.length) return try refused("cycle index repeats a project cycle")
   for (let position = 1; position < index.cycles.length; position += 1) {
