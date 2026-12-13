@@ -41,8 +41,11 @@ for (const spec of catalog) {
   if (sha256(spec.path) !== spec.sha256) gap("formal/spec-catalog.json", `${spec.path} sha256 ${spec.sha256} does not match the file`)
   for (const imported of spec.imports) if (!modules.has(imported)) gap("formal/spec-catalog.json", `${spec.path} imports ${imported}, which no entry defines`)
   for (const { target } of spec.references) {
-    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), target.split("#")[0]))
-    if (!exists(resolved)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`)
+    let link: string
+    try { link = decodeURIComponent(target.split(/[?#]/, 1)[0]) } catch { link = "" }
+    const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(spec.path), link)).replace(/\/$/, "")
+    const candidates = path.posix.extname(resolved) ? [resolved] : [resolved, `${resolved}.md`, `${resolved}/index.md`]
+    if (!link || !candidates.some(exists)) gap("formal/spec-catalog.json", `${spec.path} references ${target}, which does not exist`)
   }
 }
 
