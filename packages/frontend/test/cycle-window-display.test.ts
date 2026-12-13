@@ -3,6 +3,7 @@ import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { contributionWindowText, stagesOf } from "../src/screens/cycles/stages.ts";
+import { formatNoticeAge } from "../src/app/format.ts";
 
 const cases = [
   ["2026-11", "2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z", "Nov 1, 2026–Nov 30, 2026"],
@@ -20,5 +21,14 @@ describe("cycle contribution window display", () => {
     const { stages } = stagesOf({ record, view: undefined, period, capMinor: 0n, from, to, nowMs: Date.parse("2026-12-08T00:00:00.000Z") });
     expect(contributionWindowText(from, to)).toBe(expected);
     expect(stages[0]?.description).toBe(expected);
+  });
+});
+
+describe("notice age date (run271)", () => {
+  it("an unparseable date reads as a dash, not a RangeError", () => {
+    expect(formatNoticeAge({ unit: "AgeDate" } as never, "not-a-date", Date.parse("2026-12-08T00:00:00.000Z")))
+      .toEqual({ short: "—", long: "—" });
+    expect(formatNoticeAge({ unit: "AgeDate" } as never, "2020-01-02T12:00:00.000Z", Date.parse("2026-12-08T00:00:00.000Z")).long)
+      .toContain("2020");
   });
 });
