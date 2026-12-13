@@ -546,6 +546,19 @@ export function resolvePolyglotStoryTests(
         matched = spans.find((s) => s.startLine <= citeLine && citeLine <= s.endLine);
       }
       if (matched) names.add(matched.name);
+      if (!matched && (runnerId === "gradle" || runnerId === "swift" || runnerId === "foundry")) {
+        for (let ln = citeLine + 1; ln <= lines.length; ln += 1) {
+          const trimmed = lines[ln - 1]!.trim();
+          if (isSkippable(trimmed)) continue;
+          if (/\b(?:class|interface|object|enum|record|contract)\s+[A-Za-z_$]/.test(trimmed)) {
+            const endLine = findSpanBraceEnd(lines, ln - 1);
+            for (const span of spans) {
+              if (span.startLine > ln && span.startLine <= endLine) names.add(span.name);
+            }
+          }
+          break;
+        }
+      }
     }
     if (names.size > 0) result.set(storyId, [...names].sort());
   }

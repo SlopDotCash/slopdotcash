@@ -230,6 +230,9 @@ export function discoverCodeDirs(root: string): string[] {
       const childAbs = path.join(resolvedRoot, entry.name);
       if (POLYGLOT_PROJECT_MANIFESTS.some((m) => fs.existsSync(path.join(childAbs, m)))) {
         tryAdd(childAbs);
+        for (const mod of parseGradleModules(childAbs)) {
+          tryAdd(path.join(entry.name, mod));
+        }
       }
     }
   } catch { /* ignore */ }
