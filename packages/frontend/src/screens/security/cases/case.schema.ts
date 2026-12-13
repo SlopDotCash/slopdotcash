@@ -18,7 +18,7 @@ const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schem
 
 const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
-  summary: Schema.NullOr(Schema.String),
+  summary: Schema.NullOr(Schema.String.check(Schema.makeFilter((text: string) => text.length >= 1 && text.length <= 4000 && text.trimStart() === text && text.trim().length >= 1, { expected: "bounded analysis text" }))),
   proposedSeverity: Schema.NullOr(Schema.String),
   potentialLoss: Schema.NullOr(Schema.String),
   duplicateCaseIds: Schema.Array(Schema.String),
