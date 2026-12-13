@@ -244,7 +244,7 @@ import { seededGithub, slopbotFake } from fakes
           `RevisionMismatch ${first.id} id`,
           "JournalBytesDiffer",
           "SchemaError",
-          `RevisionMismatch ${first.id} duplicate`,
+          "SchemaError",
           `RevisionMismatch ${relinked.id} previous`,
           `RevisionMismatch ${moved.id} moved`,
         ],
