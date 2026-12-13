@@ -33,6 +33,11 @@ it('reads a security case where security case settlement state is a published st
   expect(caseOf(caseRecordOf({ settlement: { state: "held", network: "ethereum" } }))).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: { state: "awaiting-external-payment", network: "ethereum" } }))).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: { state: "needs-wallet", network: "ethereum" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "awaiting-owner-commitment", network: "ethereum" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "uncertain", network: "ethereum" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "ready", network: "ethereum" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "processing", network: "ethereum" } }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: { state: "submitted", network: "ethereum" } }))).toBeDefined();
 });
 
 it('refuses a security case where security case settlement state is a published state does not hold (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
