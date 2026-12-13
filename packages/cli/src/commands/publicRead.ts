@@ -88,7 +88,8 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
 }
 
 export async function readJson(origin: string, pathname: string, maxBytes = maxPublicJsonBytes): Promise<unknown> {
-  return JSON.parse(await readText(origin, pathname, maxBytes)) as unknown;
+  const text = await readText(origin, pathname, maxBytes);
+  return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
 }
 
 export async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {

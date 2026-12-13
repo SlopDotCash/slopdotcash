@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { readText } from "../src/commands/publicRead.ts";
+import { readJson, readText } from "../src/commands/publicRead.ts";
 
 describe("publicRead byte limit enforcement", () => {
   afterEach(() => {
@@ -58,5 +58,21 @@ describe("publicRead byte limit enforcement", () => {
     const exactBytes = new TextEncoder().encode(body).byteLength;
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(body, { status: 200 }))));
     await expect(readText("https://slop.cash", "/ok.json", exactBytes)).resolves.toBe(body);
+  });
+});
+
+describe("publicRead JSON byte order mark", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("reads a BOM-prefixed JSON body instead of failing to parse it", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("\uFEFF{\"ok\":true}", { status: 200 }))));
+    await expect(readJson("https://slop.cash", "/seasons.json")).resolves.toEqual({ ok: true });
+  });
+
+  test("still reads a plain JSON body", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{\"ok\":true}", { status: 200 }))));
+    await expect(readJson("https://slop.cash", "/seasons.json")).resolves.toEqual({ ok: true });
   });
 });
