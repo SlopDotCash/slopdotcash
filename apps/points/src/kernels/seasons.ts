@@ -251,6 +251,7 @@ export function journalIndex(raw: unknown): JournalIndex {
   const index = Schema.decodeUnknownSync(JournalIndex)(raw);
   const expected = Array.from({ length: journalShards }, (_, position) => `/data/points/${position.toString(16)}.json`);
   if (index.shards.map((shard) => shard.path).join() !== expected.join()) throw new RangeError(`the journal index must name its ${String(journalShards)} shards in order`);
+  if (index.revisionCount < 0 || index.shards.some((shard) => shard.count < 0)) throw new RangeError("the journal index counts must not be negative");
   if (index.shards.reduce((total, shard) => total + shard.count, 0) !== index.revisionCount) throw new RangeError("the journal index counts do not add up to its revision count");
   return index;
 }
