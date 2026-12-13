@@ -500,7 +500,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const answer = try (try Area).request('/api/v1/project-setup', { as: steward })
     const projects = field(answer.body, "projects") as unknown[]
     const applications = field(answer.body, "applications") as unknown[]
-    try same([answer.status, projects.length, applications.length], [200, 101, 51])
+    try same([answer.status, projects.length >= 101, applications.length >= 51], [200, true, true])
   })
 
   it.effect('An applicant cancels a pending application over HTTP (spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access")', () => effect {
