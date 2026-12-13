@@ -3,6 +3,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { scanClearanceView } from "../src/projections/clearance.ts";
 import { IncompleteAssessments } from "../src/screens/admin/IncompleteAssessments.tsx";
 import { queue, queueReadAt } from "../src/screens/inbox/fixtures.ts";
 
@@ -48,5 +49,23 @@ describe("incomplete assessments paging", () => {
   it("shows no Back when the first page fails to load (spec/slopbot/assessmentInbox.md, \"A continuation cursor visits each remaining pull request exactly once\")", async () => {
     const { el } = await render({ queue: undefined, failed: true });
     expect([...el.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Retry"]);
+  });
+});
+
+describe("scan clearance badges (spec/security/enforcement.md, \"Clearance and restrictions are separate dimensions with their own records\") (run274)", () => {
+  it("a category with no open findings is not a danger badge", () => {
+    const view = scanClearanceView({
+      state: "incomplete",
+      heldArtifacts: 0,
+      scan: {
+        flaggedChecks: [],
+        checksNotRun: [],
+        incompleteSurfaces: [],
+        visibilityGaps: [],
+        openFindings: [{ category: "secrets", count: 0 }],
+        review: { primary: { status: "completed", verdict: "no-findings", risk: "low" }, specialist: null, escalated: false },
+      },
+    });
+    expect(view?.checks).toEqual([{ tone: "success", icon: "pass", label: "No check flagged" }]);
   });
 });
