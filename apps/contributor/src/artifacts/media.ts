@@ -39,7 +39,19 @@ interface Dimensions {
 }
 
 const textDecoder = new TextDecoder();
-const documentWords = new Intl.Segmenter(undefined, { granularity: "word" });
+// Word segmentation is only a fallback for spaceless scripts, with an explicit
+// locale per script so the verdict does not depend on the host locale. A token
+// qualifies only when it is written entirely in one spaceless script, so a
+// repeated separator-bearing token ("a-b-c", "foo-bar", a URL) can never be
+// split into distinct words it does not contain.
+const spacelessWordSegmenters: ReadonlyArray<{ readonly pattern: RegExp; readonly segmenter: Intl.Segmenter }> = [
+  { pattern: /^[\p{Script=Han}\p{M}]+$/u, segmenter: new Intl.Segmenter("zh", { granularity: "word" }) },
+  {
+    pattern: /^[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}\p{M}\u30FC]+$/u,
+    segmenter: new Intl.Segmenter("ja", { granularity: "word" }),
+  },
+  { pattern: /^[\p{Script=Thai}\p{M}]+$/u, segmenter: new Intl.Segmenter("th", { granularity: "word" }) },
+];
 const unreliableContentTypes: ReadonlySet<string> = new Set(["", "application/octet-stream", "binary/octet-stream"]);
 const isoBmffVideoBrands: ReadonlySet<string> = new Set([
   "3g2a", "3g2b", "3gp4", "3gp5", "3gp6", "M4V ", "M4VH", "M4VP", "MSNV", "avc1", "cmfc", "cmfv", "dash",
@@ -592,13 +604,17 @@ function utf8Text(bytes: Uint8Array): string | null {
   }
 }
 
-function hasDistinctDocumentWords(text: string, tokens: ReadonlyArray<string>): boolean {
-  if (new Set(tokens.map((token) => token.toLowerCase())).size >= 3) return true;
+function hasDistinctDocumentWords(tokens: ReadonlyArray<string>): boolean {
+  if (new Set(tokens.map((token) => token.normalize("NFC").toLowerCase())).size >= 3) return true;
   const words = new Set<string>();
-  for (const part of documentWords.segment(text)) {
-    if (!part.isWordLike) continue;
-    words.add(part.segment.toLowerCase());
-    if (words.size >= 3) return true;
+  for (const token of tokens) {
+    const entry = spacelessWordSegmenters.find(({ pattern }) => pattern.test(token));
+    if (entry === undefined) continue;
+    for (const part of entry.segmenter.segment(token)) {
+      if (!part.isWordLike) continue;
+      words.add(part.segment.normalize("NFC").toLowerCase());
+      if (words.size >= 3) return true;
+    }
   }
   return false;
 }
@@ -609,7 +625,11 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
   if (text === null) return "document is not valid UTF-8 text";
   if (new TextEncoder().encode(text).length < 64 || nonRealDocument.test(text)) return "document is too small or identifies itself as non-real evidence";
   const tokens = text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}._:/-]*/gu) ?? [];
-  if (tokens.join("").length < 40 || !hasDistinctDocumentWords(text, tokens)) {
+  // Substance is measured in UTF-8 bytes like the size gate above, so a short
+  // CJK report is not refused for its UTF-16 length; combining marks are
+  // excluded so accent padding cannot inflate a trivial document past the floor.
+  const substance = tokens.join("").replace(/\p{M}/gu, "");
+  if (new TextEncoder().encode(substance).length < 40 || !hasDistinctDocumentWords(tokens)) {
     return "document is structurally trivial and lacks substantive records";
   }
   let json: { readonly value: unknown } | null = null;

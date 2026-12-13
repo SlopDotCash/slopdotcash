@@ -32,6 +32,14 @@ describe("document evidence substance is not ASCII-only", () => {
       "Проверка завершена, все тесты пройдены, доказательства приложены к отчёту, а шаги воспроизведения и окружение записаны полностью.",
     ],
     [
+      "Japanese of 111 UTF-8 bytes",
+      "検証結果は正常で全てのテストが合格しました証拠は添付済みです再現手順も記録",
+    ],
+    [
+      "Chinese of 108 UTF-8 bytes",
+      "验证结果正常所有测试均已通过证据文件已经附上复现步骤和运行环境也一并记录",
+    ],
+    [
       "accented French",
       "Résumé vérifié : les résultats sont conformes aux attentes, les preuves sont jointes et la procédure de reproduction est décrite en détail.",
     ],
@@ -45,6 +53,11 @@ describe("document evidence substance is not ASCII-only", () => {
     ["one repeated CJK character", "증".repeat(80)],
     ["symbols only", "★☆✦✧ ".repeat(20)],
     ["a short non-ASCII note", "검증 완료했습니다."],
+    ["one repeated hyphenated token", "a-b-c ".repeat(12)],
+    ["one repeated URL token", "https://example.com/path ".repeat(4)],
+    ["two repeated tokens, one hyphenated", "foo-bar baz ".repeat(10)],
+    ["combining-mark padding", "a" + "\u0301".repeat(38) + " b c"],
+    ["one repeated Chinese word", "验证".repeat(30)],
   ])("still refuses %s", (_name, text) => {
     expect(verdictFor(text).valid).toBe(false);
   });
