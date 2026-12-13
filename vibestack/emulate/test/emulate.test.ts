@@ -2175,3 +2175,14 @@ describe("emulate/hardening", () => {
     expect(loadManifest(root).entries.find((e) => e.service === "nofiles")).toBeUndefined();
   });
 });
+
+describe("emulate pagination limits (run275)", () => {
+  it("a non-finite limit still returns a page instead of an empty page that claims more", () => {
+    const page = paginateSlice(["a", "b"], undefined, Number.NaN);
+    expect(page.items).toEqual(["a"]);
+    expect(page.hasMore).toBe(true);
+    expect(paginateSlice(["a", "b"], page.nextCursor, Number.NaN).items).toEqual(["b"]);
+    expect(paginateSlice(["a", "b", "c"], undefined, 2.9).items).toEqual(["a", "b"]);
+    expect(paginateSlice(["a", "b"], undefined, 0).items).toEqual(["a"]);
+  });
+});
