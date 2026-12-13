@@ -118,6 +118,15 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   const minors = [reward.monthlyCapMinor, ...caps.map((cap) => cap.monthlyCapMinor)].map((minor) => parseBaseUnits(minor));
   const [monthlyCapMinor, ...capMinors] = minors;
   if (monthlyCapMinor === undefined || capMinors.some((minor) => minor === undefined)) return undefined;
+  const cycleIds = caps.map((cap) => cap.cycleId);
+  const shareHistory = reward.maintainerShareHistory ?? [];
+  if (
+    cycleIds.some((cycleId) => parsePeriod(cycleId) === undefined) ||
+    new Set(cycleIds).size !== cycleIds.length ||
+    shareHistory.some((entry) => parsePeriod(entry.throughCycle) === undefined)
+  ) {
+    return undefined;
+  }
   const common = { id, rewardStartAt: reward.rewardStartAt, repositories, payoutExclusions: reward.payoutExclusions ?? [] };
   if (reward.kind === "external-prize-share") {
     const opportunity = reward.externalOpportunity;
@@ -138,10 +147,7 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
       escrow,
       maintainerShare: {
         setting: reward.maintainerShare ?? 0,
-        history: (reward.maintainerShareHistory ?? []).flatMap((entry) => {
-          const throughMonth = parsePeriod(entry.throughCycle);
-          return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
-        }),
+        history: shareHistory.map((entry) => ({ throughMonth: parsePeriod(entry.throughCycle) ?? 0, basisPoints: entry.basisPoints })),
       },
     },
   };
