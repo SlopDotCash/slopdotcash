@@ -663,20 +663,20 @@ export async function loadAll(
     .map(aggregateProject)
     .sort((a, b) => (Object.hasOwn(order, a.status) ? (order[a.status] ?? 2) : 2) - (Object.hasOwn(order, b.status) ? (order[b.status] ?? 2) : 2) || a.name.localeCompare(b.name));
 
-  const snaps: Record<string, CycleSnapshotCounts> = { ...(options.cycleSnapshots ?? {}) };
+  const snaps: Record<string, CycleSnapshotCounts> = Object.assign(Object.create(null) as Record<string, CycleSnapshotCounts>, options.cycleSnapshots ?? {});
   if (options.fetchCycleSnapshots === true) {
     for (const c of cycleDocs) {
       const key = c.sourceSnapshotSha256;
-      if (key === "" || snaps[key] !== undefined) continue;
+      if (key === "" || Object.hasOwn(snaps, key)) continue;
       snaps[key] = aggregateCycleSnapshot(
         await raw(`cycles/${c.projectId}/${c.month}/source-snapshot.json`),
         c.month,
       );
     }
   }
-  const usedSnaps: Record<string, CycleSnapshotCounts> = {};
+  const usedSnaps: Record<string, CycleSnapshotCounts> = Object.create(null) as Record<string, CycleSnapshotCounts>;
   for (const c of cycleDocs) {
-    const snap = snaps[c.sourceSnapshotSha256];
+    const snap = Object.hasOwn(snaps, c.sourceSnapshotSha256) ? snaps[c.sourceSnapshotSha256] : undefined;
     if (c.sourceSnapshotSha256 !== "" && snap !== undefined) {
       usedSnaps[c.sourceSnapshotSha256] = snap;
     }
