@@ -91,9 +91,10 @@ function safeReason(reason: string): string {
   return cleaned === "" ? "exhausted queue retries" : cleaned
 }
 
-function boundedLimit(limit: number): number {
+export function boundedLimit(limit: number): number {
+  if (limit > maxListLimit) return maxListLimit
   if (!Number.isSafeInteger(limit) || limit < 1) return defaultListLimit
-  return Math.min(limit, maxListLimit)
+  return limit
 }
 
 export effect function recordDeadLetter(job: unknown, reason: string, attempts: number, meta?: DeadLetterMeta) {

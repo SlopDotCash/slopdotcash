@@ -1,0 +1,10 @@
+// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"
+import { assert, it } from "@effect/vitest"
+import { boundedLimit } from "../src/jobs/dlq.vibe"
+
+it('an over-large dead-letter list limit clamps to the maximum (spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue")', () => {
+  assert.deepStrictEqual(
+    [0, -1, 1.5, 1, 50, 200, 201, 1000, Number("9".repeat(400)), Number.NaN].map((limit) => boundedLimit(limit)),
+    [50, 50, 50, 1, 50, 200, 200, 200, 200, 50],
+  )
+})
