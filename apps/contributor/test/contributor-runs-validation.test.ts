@@ -35,9 +35,10 @@ describe("runs validation repository and githubUrl guards", () => {
   });
 
   it('rejects githubUrl spellings the URL parser would silently rewrite (spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload")', () => {
-    for (const value of ["https://github.com\\owner\\repo", "https://github.com/owner/repo ", "https://github.com/owner/re\tpo", "https://github.com/owner/repo\n"]) {
+    for (const value of ["https://github.com\\owner\\repo", "https://github.com/owner/repo ", "https://github.com/owner/re\tpo", "https://github.com/owner/repo\n", "https://github.com/owner/repo\u0001", "https://github.com/ow\u0001ner/repo", "https://github\u3002com/owner/repo", "https://%67ithub.com/owner/repo", "https://github.com/owner/../owner/repo", "https://github.com/owner/%2e%2e/owner/repo", "https://github.com/./owner/repo"]) {
       expect(validGithubUrl(value)).toBe(false);
     }
     expect(validGithubUrl("https://github.com/owner/repo")).toBe(true);
+    expect(validGithubUrl("https://github.com:443/owner/repo")).toBe(true);
   });
 });
