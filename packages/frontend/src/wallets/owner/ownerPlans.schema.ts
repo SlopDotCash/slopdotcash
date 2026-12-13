@@ -61,14 +61,15 @@ export const SolanaCommitmentPlan = Schema.Struct({
 
 export const EvmReleasePlan = Schema.Struct({ kind: Schema.Literal("evmRelease"), planId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)), call: Schema.optional(EvmCallPlan) });
 
-export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting"), from: address, cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,38})$/u)), enabled: Schema.Boolean });
+export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting"), from: address, cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,38})$/u)), enabled: Schema.Boolean })
+  .check(Schema.makeFilter((plan) => !plan.enabled || plan.cap !== "0", { expected: "an enabled monthly setting with a positive cap" }));
 
 export const SolanaSettingPlan = Schema.Struct({
   kind: Schema.Literal("solanaSetting"),
   cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,19})$/u)),
   enabled: Schema.Boolean,
   blockhash,
-});
+}).check(Schema.makeFilter((plan) => !plan.enabled || plan.cap !== "0", { expected: "an enabled monthly setting with a positive cap" }));
 
 export const VaultCreationPlan = Schema.Struct({
   kind: Schema.Literal("vaultCreation"),
