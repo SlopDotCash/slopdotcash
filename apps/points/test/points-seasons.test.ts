@@ -87,7 +87,7 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     window: { from: "2026-12-01T00:00:00.000Z", to: "2027-01-02T00:00:00.000Z" },
     repositories: [{ id: "repo-1", projectId: "alpha" }],
     pullRequestOutcomes: [
-      { id: "pull-1", repository: "repo-1", state: "merged", openedAt: "2026-12-20T00:00:00.000Z", outcomeAt, models: [], clients: [] },
+      { id: "pull-1", repository: "repo-1", state: "merged", openedAt: "2026-12-01T00:00:00.000Z", outcomeAt, models: [], clients: [] },
     ],
   });
   const keys = { model: (identifier: string) => identifier, client: (value: string) => value };
