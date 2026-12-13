@@ -209,11 +209,11 @@ describe("settableClock whole milliseconds (run272)", () => {
     const clock = settableClock(1000.9);
     expect(clock.now()).toBe(1000);
     clock.advance(0.9);
-    expect(clock.now()).toBe(1000);
-    clock.advance(1.9);
     expect(clock.now()).toBe(1001);
-    expect(Effect.runSync(Effect.provide(Clock.currentTimeNanos, clock.layer as Layer.Layer<Clock.Clock>))).toBe(1001000000n);
+    clock.advance(0.9);
+    expect(clock.now()).toBe(1002);
+    expect(Effect.runSync(Effect.provide(Clock.currentTimeNanos, clock.layer as Layer.Layer<Clock.Clock>))).toBe(1002000000n);
     clock.set(Number.NaN);
-    expect(clock.now()).toBe(1001);
+    expect(clock.now()).toBe(1002);
   });
 });
