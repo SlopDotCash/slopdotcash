@@ -139,7 +139,7 @@ effect function kept(request: HttpClientRequest.HttpClientRequest, response: Htt
 
 effect function conditionalRead(base: HttpClient.HttpClient, request: HttpClientRequest.HttpClientRequest, read: ReadKey, store: JobStore, tally: Ref.Ref<ReadTally>) {
   const stored = try recalled(store, read.key)
-  const byDate = read.byDate && stored?.lastModified !== undefined
+  const byDate = read.byDate && stored?.lastModified !== undefined && stored.etag === undefined
   if (stored === undefined || (!byDate && stored.etag === undefined)) return try kept(request, try base.execute(request), read, store, tally)
   const asked = byDate ? HttpClientRequest.setHeader(request, "if-modified-since", stored.lastModified ?? "") : HttpClientRequest.setHeader(request, "if-none-match", stored.etag ?? "")
   const response = try base.execute(asked)
