@@ -62,7 +62,7 @@ describe("runQaStoryFlow thrown value", () => {
       run: () => {
         const thrown: Record<string, unknown> = {};
         thrown.self = thrown;
-        throw thrown as Error;
+        throw thrown as unknown as Error;
       },
     });
     const evidenceRoot = mkdtempSync(join(tmpdir(), "slop-qa-flow-"));
