@@ -57,7 +57,7 @@ const Settlement = Schema.Struct({
   confirmedTransactionIds: Schema.optional(Schema.Array(Schema.String)),
   remainingTransfers: Schema.optional(Schema.Array(Schema.Struct({ recipient: Schema.String, amountBase: Schema.String, role: Schema.String }))),
   recovery: Schema.optional(Schema.NullOr(Recovery)),
-  privacyNotice: Schema.optional(Schema.String),
+  privacyNotice: Schema.optional(Schema.Literals(["The reporter's wallet changed. Payment is held. Existing exact transfers can still be verified.", "The external wallet signs and sends these transfers. Chain records reveal the payer, recipients, asset and amounts. Slop verifies final receipts and never signs or broadcasts.", "Chain transactions reveal the vault, GitHub actor number, destination, time and amounts. Never include report data in a transaction."])),
   ownerRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
 });
 
