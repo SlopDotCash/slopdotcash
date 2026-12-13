@@ -3,7 +3,7 @@ import { Result, Schema } from "effect";
 
 const Login = Schema.Struct({ githubLogin: Schema.String });
 
-const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number });
+const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }).check(Schema.makeFilter((split: { readonly researcherBasisPoints: number; readonly slopBasisPoints: number }) => (split.researcherBasisPoints === 7500 && split.slopBasisPoints === 2500) || (split.researcherBasisPoints === 10000 && split.slopBasisPoints === 0) || (split.researcherBasisPoints === 10000 && split.slopBasisPoints === 1500), { expected: "an approved split pair" }));
 
 export const CaseTerms = Schema.Struct({
   grossMinor: Schema.optional(Schema.String),
