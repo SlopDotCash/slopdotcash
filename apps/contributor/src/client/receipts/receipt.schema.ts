@@ -13,7 +13,9 @@ export const UsageConfidence = Schema.Literals(["bounded", "exact", "unavailable
 
 export const RunId = Schema.String.check(Schema.isPattern(/^run_[0-9A-HJKMNP-TV-Z]{26}$/));
 
-export const SkillRevision = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+@[0-9a-fA-F]{40}:[^\s`]+$/));
+export const SkillRevision = Schema.String.check(
+  Schema.isPattern(/^[a-zA-Z0-9_.-]*[a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z0-9_.-]*[a-zA-Z0-9][a-zA-Z0-9_.-]*@[0-9a-fA-F]{40}:[^\s`]+$/),
+);
 
 export const PolicyRevision = concreteIdentifier(80);
 

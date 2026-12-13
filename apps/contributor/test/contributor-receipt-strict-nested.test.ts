@@ -1,7 +1,8 @@
 // spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { describe, expect, it } from "vitest";
 import { type ReceiptRegistry, parseRunReceipt } from "../src/client/receipts/receipt.ts";
-import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
+import { Schema } from "effect";
+import { SkillRevision, TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
@@ -115,5 +116,15 @@ describe("parseRunReceipt strict nested object validation", () => {
       const v1WithBadAck = parseRunReceipt(validV1Receipt({ policyAcknowledgement: bad }), REGISTRY);
       expect(v1WithBadAck.kind).toBe("invalid");
     }
+  });
+});
+
+describe(`skill revision shape (spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key")`, () => {
+  it("refuses dot-segment owners and repositories while keeping dotted names", () => {
+    const sha = "1".repeat(40);
+    expect(Schema.is(SkillRevision)(`../..@${sha}:skills/x/SKILL.md`)).toBe(false);
+    expect(Schema.is(SkillRevision)(`org/..@${sha}:skills/x/SKILL.md`)).toBe(false);
+    expect(Schema.is(SkillRevision)(`SlopDotCash/slopdotcash@${sha}:skills/x/SKILL.md`)).toBe(true);
+    expect(Schema.is(SkillRevision)(`acme.org/widget.js@${sha}:SKILL.md`)).toBe(true);
   });
 });
