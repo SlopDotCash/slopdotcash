@@ -48,7 +48,9 @@ function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
   let globs: readonly string[];
   try {
     globs = workspaceGlobs(rootDir);
-  } catch {
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "EISDIR" && code !== "ENOTDIR") throw error;
     globs = [];
   }
   const results: PackageSummary[] = [];
