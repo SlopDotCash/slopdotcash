@@ -16,7 +16,8 @@ const awardOf = (category: string, provisional = false) => ({
   provisional,
 });
 const penalty = { category: "spam", debit: 30, reversedAt: null, reversal: null };
-const decision = { sourceId: "1234", effectiveAt: "2026-12-01T00:00:00.000Z", reason: "reviewed", delta: 30 };
+const decision = { sourceId: "PR_42", effectiveAt: "2026-12-01T00:00:00.000Z", reason: "reviewed", delta: -30 };
+const penaltyAward = { ...awardOf("slopbot-penalty"), amount: -30, workUnitId: "PR_42:penalty" };
 const revisionOf = (overrides: Record<string, unknown>) => ({
   id: digest,
   previous: null,
@@ -29,11 +30,17 @@ const revisionOf = (overrides: Record<string, unknown>) => ({
 
 it('reads a journal revision whose penalty matches its category (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(PointRevision)(revisionOf({}))).toBe(true);
-  expect(Schema.is(PointRevision)(revisionOf({ award: awardOf("slopbot-penalty"), penalty, decision }))).toBe(true);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, penalty, decision }))).toBe(true);
+  expect(Schema.is(PointRevision)(revisionOf({ award: { ...penaltyAward, amount: 0 }, penalty: { ...penalty, reversedAt: "2026-12-01T12:00:00.000Z", reversal: "appeal_upheld" }, decision }))).toBe(true);
 });
 
 it('refuses a journal penalty revision without its penalty or decision, and a penalty elsewhere (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
-  expect(Schema.is(PointRevision)(revisionOf({ award: awardOf("slopbot-penalty"), decision }))).toBe(false);
-  expect(Schema.is(PointRevision)(revisionOf({ award: awardOf("slopbot-penalty"), penalty }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, decision }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, penalty }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: { ...penaltyAward, provisional: true }, penalty, decision }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, penalty, decision: { ...decision, sourceId: "PR_43" } }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, penalty: { ...penalty, debit: 10 }, decision }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: { ...penaltyAward, workUnitId: "wu_42" }, penalty, decision }))).toBe(false);
+  expect(Schema.is(PointRevision)(revisionOf({ award: penaltyAward, penalty: { ...penalty, reversedAt: "2026-12-01T12:00:00.000Z", reversal: "appeal_upheld" }, decision }))).toBe(false);
   expect(Schema.is(PointRevision)(revisionOf({ penalty }))).toBe(false);
 });
