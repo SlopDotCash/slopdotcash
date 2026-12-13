@@ -129,12 +129,23 @@ function casefoldPath(path: string): string {
   return path.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u00df", "ss").replaceAll("\u03c2", "\u03c3");
 }
 
+// A segment Windows cannot store under its own name: extraction strips a trailing
+// dot or space, device names and forbidden/control characters are refused or
+// rewritten, and no component may exceed 255 bytes.
+function windowsUnusableSegment(segment: string): boolean {
+  const stem = segment.split(".")[0] ?? "";
+  return /[. ]$/.test(segment)
+    || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/iu.test(stem)
+    || [...segment].some((char) => { const code = char.codePointAt(0) ?? 0; return code < 32 || code === 127 || '<>:"|?*'.includes(char); })
+    || encoder.encode(segment).byteLength > 255;
+}
+
 function safeTemplatePath(path: string): string | undefined {
   if (path.length === 0) return undefined;
   const normalized = path.replaceAll("\\", "/");
   if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
+  if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || windowsUnusableSegment(segment))) return undefined;
   if (reservedTemplatePaths.some((reserved) => casefoldPath(reserved) === casefoldPath(normalized))) return undefined;
   return normalized;
 }
