@@ -1091,7 +1091,11 @@ class Execution {
   validate(selections: ReadonlyArray<Selection>, type: string, path: ReadonlyArray<string>, seen: ReadonlySet<string> = new Set()): void {
     for (const selection of selections) {
       if (selection.kind === "field") {
-        if (selection.name === "__typename") continue;
+        if (selection.name === "__typename") {
+          for (const [argument] of selection.args) this.errors.push({ message: `Field '__typename' doesn't accept argument '${argument}'`, locations: [selection.at], path: [...path, selection.name] });
+          if (selection.selections !== undefined) this.errors.push({ message: "Selections can't be made on scalars (field '__typename' returns String! but has selections [...])", locations: [selection.at], path: [...path, selection.name] });
+          continue;
+        }
         const declared = fieldType(type, selection.name);
         if (declared === undefined) {
           this.errors.push({ message: `Field '${selection.name}' doesn't exist on type '${type}'`, locations: [selection.at], path: [...path, selection.name], extensions: { code: "undefinedField", typeName: type, fieldName: selection.name } });
