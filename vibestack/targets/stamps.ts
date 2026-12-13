@@ -125,7 +125,9 @@ function solanaIdlPaths(ownerDir: string): string[] {
     for (const entry of fs.readdirSync(targetIdl).sort()) {
       if (entry.endsWith(".json")) paths.add(path.join(targetIdl, entry));
     }
-  } catch {
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    if (code !== "ENOTDIR" && code !== "ENOENT") throw error;
   }
   const rootIdl = path.join(ownerDir, "idl.json");
   if (fs.existsSync(rootIdl)) paths.add(rootIdl);
