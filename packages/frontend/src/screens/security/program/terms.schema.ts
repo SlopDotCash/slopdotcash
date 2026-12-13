@@ -19,7 +19,7 @@ export const ProgramAmount = Schema.Struct({
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
   deployments: Schema.Array(Schema.Struct({ network: Schema.String, address: Schema.String, codeIdentity: Schema.NullOr(Schema.String) })),
-  includedAssets: Schema.Array(Schema.String),
+  includedAssets: Schema.Array(Schema.String.check(Schema.makeFilter((text: string) => text.trim() === text, { expected: "unpadded text" }))),
   excludedDependencies: Schema.Array(Schema.String),
   excludedFindings: Schema.optional(Schema.Array(Schema.String)),
   testingPermission: Schema.String,
