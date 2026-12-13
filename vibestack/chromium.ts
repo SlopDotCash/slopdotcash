@@ -19,16 +19,16 @@ export function hostedCiWorkspace(): string | undefined {
   }
 }
 
-function isWorkspaceChromium(workspace: string): boolean {
+export function isWorkspaceChromium(workspace: string, filename = import.meta.filename): boolean {
   const candidates = [
     path.join(workspace, "vibestack", "chromium.ts"),
     path.join(workspace, "packages", "vibestack", "src", "chromium.ts"),
     path.join(workspace, "packages", "vibestack", "dist", "chromium.js"),
     path.join(workspace, "node_modules", "vibestack", "dist", "chromium.js"),
   ];
-  if (candidates.includes(import.meta.filename)) return true;
-  const rel = path.relative(workspace, import.meta.filename);
-  return !rel.startsWith("..") && !path.isAbsolute(rel);
+  if (candidates.includes(filename)) return true;
+  const rel = path.relative(workspace, filename);
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 export function hostedVerify() {
