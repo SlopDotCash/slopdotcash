@@ -12,7 +12,8 @@ it('a registry instant on a day that does not exist is not a sync time (spec/ope
       "2026-04-31T12:00:00.000Z",
       "2026-01-01T24:00:00Z",
       "2026-01-01 00:00:00Z",
+      "0000-01-01T00:00:00Z",
     ].map((text) => validIsoInstant(text)),
-    [true, true, false, false, false, false, false],
+    [true, true, false, false, false, false, false, false],
   )
 })

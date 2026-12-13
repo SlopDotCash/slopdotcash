@@ -178,7 +178,7 @@ const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
 export function validIsoInstant(text: string) {
   if (!isoInstant.test(text)) return false
   const millis = Date.parse(text)
-  return Number.isFinite(millis) && new Date(millis).toISOString() === (text.includes(".") ? text : text.replace(/Z$/u, ".000Z"))
+  return Number.isFinite(millis) && millis > 0 && new Date(millis).toISOString() === (text.includes(".") ? text : text.replace(/Z$/u, ".000Z"))
 }
 
 export effect function publishedAt(bundle: string) {
