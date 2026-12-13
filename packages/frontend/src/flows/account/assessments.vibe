@@ -26,7 +26,14 @@ function instant(value: string): boolean {
   return Number.isFinite(Date.parse(value))
 }
 
-export function queueValid(queue: IncompleteAssessments): boolean {
+export function queueValid(queue: IncompleteAssessments, project: string | null, cursor: string | null): boolean {
+  const keys = queue.items.map((item) => [item.projectId, item.repository, item.pullRequest].join("|"))
+  if (new Set(keys).size !== keys.length) return false
+  if (project !== null && queue.items.some((item) => item.projectId !== project)) return false
+  for (let i = 1; i < queue.items.length; i++) { const a = queue.items[i - 1]!; const b = queue.items[i]!; if (a.projectId > b.projectId || (a.projectId === b.projectId && (a.repository > b.repository || (a.repository === b.repository && a.pullRequest >= b.pullRequest)))) return false }
+  const triple = (value: string | null): [string, number, number] | null => { if (value === null) return null; try { const parsed: unknown = JSON.parse(value); return Array.isArray(parsed) && parsed.length === 3 && typeof parsed[0] === "string" && Number.isSafeInteger(parsed[1]) && Number.isSafeInteger(parsed[2]) ? parsed as [string, number, number] : null } catch { return null } }
+  if (cursor !== null) { const at = triple(cursor); const first = queue.items[0]; if (at === null || (first !== undefined && (first.projectId < at[0] || (first.projectId === at[0] && first.pullRequest === at[2])))) return false }
+  if (queue.next !== null) { const at = triple(queue.next); const last = queue.items[queue.items.length - 1]; if (queue.items.length !== assessmentsPerPage || at === null || last === undefined || at[0] !== last.projectId || at[2] !== last.pullRequest || queue.next === cursor) return false }
   return recipient.test(queue.recipientGithubId) && queue.items.length <= assessmentsPerPage && (queue.next === null || queue.next.length <= maxCursorLength)
     && queue.items.every((item) => repository.test(item.repository) && Number.isSafeInteger(item.pullRequest) && item.pullRequest > 0 && instant(item.since) && (item.retryAt === null || instant(item.retryAt)))
 }
@@ -48,7 +55,7 @@ export effect function loadAssessmentQueue(actor: string, cursor: string | null,
     if (failure._tag === "ActorChanged" || (failure._tag === "Refused" && accessRefused(failure.status))) return { kind: "refresh", message: assessmentMessages.accessChanged } satisfies AssessmentQueue
     return { kind: "retry", message: assessmentMessages.unavailable } satisfies AssessmentQueue
   }
-  if (!queueValid(read)) return { kind: "retry", message: assessmentMessages.invalid } satisfies AssessmentQueue
+  if (!queueValid(read, project, cursor)) return { kind: "retry", message: assessmentMessages.invalid } satisfies AssessmentQueue
   if (read.recipientGithubId !== actor) return { kind: "refresh", message: assessmentMessages.accessChanged } satisfies AssessmentQueue
   if (!(try browser.acceptPrivate({ actorId: actorNumber(actor), epoch: lifetime.epoch }, read.items.length, true))) {
     return { kind: "suppressed", currentActor: current.githubId } satisfies AssessmentQueue
