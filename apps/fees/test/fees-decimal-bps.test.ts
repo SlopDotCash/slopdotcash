@@ -1,5 +1,6 @@
 // spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"
 import { describe, expect, it } from "vitest";
+import { buildSlippage } from "../src/kyber/swap.ts";
 import { decimalBps } from "../src/solana/bytes.ts";
 
 describe("decimalBps Jupiter priceImpactPct parsing", () => {
@@ -37,5 +38,16 @@ describe("decimalBps Jupiter priceImpactPct parsing", () => {
     expect(decimalBps("")).toBeUndefined();
     expect(decimalBps(null)).toBeUndefined();
     expect(decimalBps(undefined)).toBeUndefined();
+  });
+});
+
+describe("buildSlippage", () => {
+  it("keeps the Kyber build slippage a finite basis-point value", () => {
+    expect(buildSlippage(Number.NaN)).toBe(1);
+    expect(buildSlippage(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(buildSlippage(40_000)).toBe(10_000);
+    expect(buildSlippage(100)).toBe(50);
+    expect(buildSlippage(0)).toBe(1);
+    expect(buildSlippage(-5)).toBe(1);
   });
 });
