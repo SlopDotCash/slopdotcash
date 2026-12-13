@@ -46,7 +46,7 @@ export function reportBody(draft: ReportDraft): ReportBody {
     description: draft.description.trim(),
     ...(vector !== "" ? { cvssVectorString: vector } : severity !== "" ? { severity } : {}),
     ...(cweIds.length > 0 ? { cweIds } : {}),
-    ...(draft.proofName.trim() !== "" && draft.proofText.trim() !== "" ? { proofOfConcept: { fileName: draft.proofName, patch: draft.proofText } } : {}),
+    ...(draft.proofName.trim() !== "" && draft.proofText.trim() !== "" ? { proofOfConcept: { fileName: draft.proofName.trim(), patch: draft.proofText } } : {}),
   }
 }
 
