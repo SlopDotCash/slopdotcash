@@ -183,21 +183,46 @@ export function segments(command: string, cwd: string): Segment[] {
         operand = words[at];
         break;
       }
-      if (words[0] === "pushd" && operand === undefined && dirStack.length) {
+      const rotation = operand !== undefined && /^[+-]\d+$/.test(operand) ? operand : undefined;
+      if (words[0] === "pushd" && rotation !== undefined && !noChange) {
+        const full = [dir, ...[...dirStack].reverse()];
+        const at = rotation.startsWith("+") ? Number(rotation.slice(1)) : full.length - 1 - Number(rotation.slice(1));
+        if (at >= 0 && at < full.length) {
+          const rotated = [...full.slice(at), ...full.slice(0, at)];
+          dir = rotated[0]!;
+          dirStack = rotated.slice(1).reverse();
+        }
+      } else if (words[0] === "pushd" && operand === undefined && dirStack.length) {
         const top = dirStack[dirStack.length - 1]!;
         dirStack[dirStack.length - 1] = dir;
         dir = top;
       } else if (words[0] === "pushd" && operand === undefined) {
         // A bare pushd with an empty stack changes nothing.
-      } else if (!noChange && !(operand !== undefined && /^[+-]\d+$/.test(operand))) {
+      } else if (rotation === undefined && !(words[0] === "cd" && noChange)) {
         const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
         if (!/[$`]/.test(target) && target !== "-") {
-          if (words[0] === "pushd") dirStack.push(dir);
-          dir = path.resolve(dir, target);
+          if (words[0] === "pushd" && noChange) dirStack.push(path.resolve(dir, target));
+          else {
+            if (words[0] === "pushd") dirStack.push(dir);
+            dir = path.resolve(dir, target);
+          }
         }
       }
-    } else if (words[0] === "popd" && !words.slice(1).some((word) => /^[+-]\d+$/.test(word) || /^-\w*n/.test(word))) {
-      dir = dirStack.pop() ?? dir;
+    } else if (words[0] === "popd") {
+      const noChange = words.slice(1).some((word) => /^-[a-zA-Z]*n/.test(word));
+      const rotation = words.slice(1).find((word) => /^[+-]\d+$/.test(word));
+      if (rotation === undefined) {
+        if (noChange) dirStack.pop();
+        else dir = dirStack.pop() ?? dir;
+      } else {
+        const full = [dir, ...[...dirStack].reverse()];
+        const at = rotation.startsWith("+") ? Number(rotation.slice(1)) : full.length - 1 - Number(rotation.slice(1));
+        if (at >= 0 && at < full.length && full.length > 1) {
+          full.splice(at, 1);
+          if (!noChange) dir = full[0]!;
+          dirStack = full.slice(1).reverse();
+        }
+      }
     }
     words = []; writes = [];
   };

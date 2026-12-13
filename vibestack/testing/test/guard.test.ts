@@ -59,4 +59,14 @@ describe("shell pushd/popd (run266)", () => {
     expect(shellWrites("pushd gen && cd sub && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
     expect(shellWrites("(pushd gen && echo x > f) && echo y > g", "/repo")).toEqual(["/repo/gen/f", "/repo/g"]);
   });
+
+  it("models pushd/popd -n and +N/-N rotations", () => {
+    expect(shellWrites("pushd -n gen && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd -n gen && popd && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd gen && pushd ../sub && popd -n && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd gen && pushd ../sub && pushd +1 && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("pushd gen && pushd ../sub && pushd -0 && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd gen && pushd ../sub && popd +1 && popd && echo x > f", "/repo")).toEqual(["/repo/f"]);
+    expect(shellWrites("pushd gen && pushd ../sub && popd -0 && popd && popd && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
 });
