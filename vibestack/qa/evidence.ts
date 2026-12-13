@@ -154,9 +154,9 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
     return style;
   };
   const clipHidden = (style) => {
-    const inset = /^inset\\(\\s*([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+round\\b[^)]*)?)?)?)?\\s*\\)$/.exec(style.clipPath || "");
+    const inset = /^inset\\(\\s*([\\d.]+%|0(?:px)?)(?:\\s+([\\d.]+%|0(?:px)?)(?:\\s+([\\d.]+%|0(?:px)?)(?:\\s+([\\d.]+%|0(?:px)?)(?:\\s+round\\b[^)]*)?)?)?)?\\s*\\)$/.exec(style.clipPath || "");
     if (inset) {
-      const values = inset.slice(1).filter((value) => value !== undefined).map(Number);
+      const values = inset.slice(1).filter((value) => value !== undefined).map((value) => value.endsWith("%") ? parseFloat(value) : 0);
       const top = values[0];
       const right = values.length > 1 ? values[1] : top;
       const bottom = values.length > 2 ? values[2] : top;
@@ -170,23 +170,36 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
     (style.filter && style.filter !== "none") ||
     (style.perspective && style.perspective !== "none") ||
     /(?:^|\\s)(?:paint|layout|strict|content)(?:\\s|$)/.test(style.contain || "");
+  const visuallyHiddenBox = (node, style) => {
+    if ((style.position !== "absolute" && style.position !== "fixed") ||
+        (style.overflowX !== "hidden" && style.overflowX !== "clip") ||
+        (style.overflowY !== "hidden" && style.overflowY !== "clip")) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width <= 1 && rect.height <= 1;
+  };
   const ancestorState = (el, style) => {
     let invisible = false;
-    let clipped = false;
+    let clippedRight = false;
+    let clippedLeft = false;
     let passedContainingBlock = style.position !== "absolute" && style.position !== "fixed";
     let cur = el.parentElement;
     while (cur) {
       const ancestorStyle = styleOf(cur);
-      if (ancestorStyle.opacity === "0" || clipHidden(ancestorStyle)) invisible = true;
+      if (ancestorStyle.opacity === "0" || clipHidden(ancestorStyle) || visuallyHiddenBox(cur, ancestorStyle)) invisible = true;
       const isContainingBlock = style.position === "fixed"
         ? createsContainingBlock(ancestorStyle)
         : ancestorStyle.position !== "static" || createsContainingBlock(ancestorStyle);
       if ((passedContainingBlock || isContainingBlock) &&
-          (ancestorStyle.overflowX === "hidden" || ancestorStyle.overflowX === "clip")) clipped = true;
+          cur !== document.body && cur !== document.documentElement &&
+          (ancestorStyle.overflowX === "hidden" || ancestorStyle.overflowX === "clip")) {
+        const ancestorRect = cur.getBoundingClientRect();
+        if (ancestorRect.right <= vw + 1) clippedRight = true;
+        if (ancestorRect.left >= -1) clippedLeft = true;
+      }
       if (isContainingBlock) passedContainingBlock = true;
       cur = cur.parentElement;
     }
-    return { invisible, clipped };
+    return { invisible, clippedRight, clippedLeft };
   };
   const scrollerCache = new WeakMap();
   const insideHorizontalScroller = (el) => {
@@ -220,14 +233,11 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
     if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0" || clipHidden(style)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
-    if (rect.width <= 1 && rect.height <= 1 &&
-        (style.position === "absolute" || style.position === "fixed") &&
-        (style.overflowX === "hidden" || style.overflowX === "clip") &&
-        (style.overflowY === "hidden" || style.overflowY === "clip")) continue;
+    if (visuallyHiddenBox(el, style)) continue;
     const ancestors = ancestorState(el, style);
     if (ancestors.invisible) continue;
     const text = (el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-    if (vw > 0 && (rect.right > vw + 1 || rect.left < -1) && !ancestors.clipped && !insideHorizontalScroller(el)) {
+    if (vw > 0 && ((rect.right > vw + 1 && !ancestors.clippedRight) || (rect.left < -1 && !ancestors.clippedLeft)) && !insideHorizontalScroller(el)) {
       const overflowPx = Math.round(Math.max(rect.right - vw, -rect.left));
       findings.push({
         kind: "element-overflow",
