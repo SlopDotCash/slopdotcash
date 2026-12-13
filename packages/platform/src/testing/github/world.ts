@@ -1367,10 +1367,14 @@ export class GitHubWorld {
     const tests: Array<(item: Item) => boolean> = [];
     let order: [string, "asc" | "desc"] = ["created", "desc"];
     for (const term of terms) {
-      const colon = term.indexOf(":");
       const negate = term.startsWith("-");
+      const rest = negate ? term.slice(1) : term;
+      // A quoted phrase is search text even when it contains a colon
+      // (`"error: timeout"`); only an unquoted term can name a qualifier.
+      const quoted = rest.startsWith('"');
+      const colon = quoted ? -1 : term.indexOf(":");
       const key = colon === -1 ? "" : term.slice(negate ? 1 : 0, colon).toLowerCase();
-      const value = colon === -1 ? term.replaceAll('"', "").toLowerCase() : term.slice(colon + 1).replaceAll('"', "");
+      const value = colon === -1 ? (quoted ? rest : term).replaceAll('"', "").toLowerCase() : term.slice(colon + 1).replaceAll('"', "");
       const test = qualifier(key, value, this);
       if (key === "sort") {
         const [field = "created", direction = "desc"] = value.split("-");
