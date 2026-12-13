@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.events === undefined || record.events.every((event) => event.detail === undefined || event.detail === null), { expected: "a reporter view event carrying no detail" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
