@@ -516,7 +516,9 @@ sponsor's session (401 without one, 403 `not_sponsor` for another account),
 and a pot that is not registered is answered 404 `not_found` to
 anyone but its sponsor. The checks run in this order: `create` on a pot that is no longer
 a draft is refused 409 `already_created` and after its window end 409
-`window_ended`; any other action on a pot that is not registered, or registered with no
+`window_ended`, and `create` from a wallet that is not one of the sponsor's
+registered Solana payment wallets is refused 409 `creation_wallet`, since
+registration would refuse that creation; any other action on a pot that is not registered, or registered with no
 recorded owner, is refused 409 `not_registered`; a deposit after the window end is refused 409
 `window_ended`; `object`, `withdraw` and `picks` from any wallet but the
 pot's owner are refused 409 `not_owner`; a withdrawal the program would

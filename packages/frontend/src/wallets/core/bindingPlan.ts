@@ -147,7 +147,7 @@ function escrowMessage(prepared: Uint8Array, context: SolanaBindingContext): Uin
 /** @throws {never} */
 function prizeMessage(prepared: Uint8Array, context: SolanaBindingContext): Uint8Array | undefined {
   const reviewed = reviewedSolanaPrizeProgram("solana-mainnet");
-  if (reviewed === undefined || reviewed.programId !== context.programId) return undefined;
+  if (reviewed === undefined || reviewed.programId !== context.programId || context.projectPda !== context.vault) return undefined;
   if (!preparedPrizeBindingShape(prepared) || !hexDigest.test(context.networkDomain) || !hexDigest.test(context.claimDigest)) return undefined;
   const message = preparedMessage(prepared);
   const count = message[3] ?? 0;

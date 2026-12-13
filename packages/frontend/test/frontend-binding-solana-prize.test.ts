@@ -173,6 +173,14 @@ describe("A Solana prize binding is rebuilt from the deployment and compared byt
     }).toStrictEqual({ honest: true, version: false, expiry: false, attesterKey: false, identityAuthorityIsNotTheFeePayer: undefined });
   });
 
+  it(`a prize binding whose payment row names another vault than the prize it rebuilds is refused (${bytesEqual})`, () => {
+    const prepared = handed(prizeMessage());
+    expect({
+      rowNamesOtherVault: expectedSolanaMessage(prepared, prizeContext({ vault: otherPrize })),
+      rowNamesThisPrize: expectedSolanaMessage(prepared, prizeContext({ vault: prize })),
+    }).toStrictEqual({ rowNamesOtherVault: undefined, rowNamesThisPrize: prizeMessage() });
+  });
+
   it(`a prize binding is refused while no Solana prize program is reviewed (${bytesEqual})`, () => {
     const prepared = handed(prizeMessage());
     reviewed.splice(reviewed.indexOf(review), 1);

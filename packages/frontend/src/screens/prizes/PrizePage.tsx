@@ -14,7 +14,7 @@ import { useView } from "../account/useView.ts";
 import { watchOffers } from "../funding/vault/funding.vibe";
 import { PrizeFacts } from "./PrizesPage.tsx";
 import { PrizeSponsorControls, type Wallet } from "./PrizeSponsorControls.tsx";
-import { connectWallet, fundPot, loadPot, loadStandings, potKey, prizeFollowMs, prizeRuntime, standingsKey } from "./reads.vibe";
+import { connectWallet, fundPot, loadPot, loadStandings, potKey, prizeFollowMs, prizeRuntime, prizeStepWaitMs, standingsKey } from "./reads.vibe";
 import { amountOf, cutText, decimalsOf, fundingText, missedText, prizeText, splitText, symbolOf } from "./text.ts";
 
 export { symbolOf };
@@ -77,7 +77,7 @@ function Settled({ runtime, pot }: { runtime: PageRuntime; pot: PrizePot }) {
   );
 }
 
-export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: number }) {
+export function PrizeView({ runtime, route, followMs, stepWaitMs }: PageProps & { followMs: number; stepWaitMs: number }) {
   const id = route.prizeId;
   const { section, read } = usePot(runtime, id);
   const shown = useSession(runtime);
@@ -87,6 +87,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
   const [wallet, setWallet] = useState<Wallet>();
   const [amount, setAmount] = useState("");
   const [problem, setProblem] = useState("");
+  const [registrationRefusal, setRegistrationRefusal] = useState("");
   const reload = () => retryOnce(section, potKey(id));
   if (read.status === "running")
     return (
@@ -158,7 +159,7 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
           </div>
         </section>
       ) : null}
-      {sponsor && session !== undefined ? <PrizeSponsorControls section={section} pot={pot} now={now} actor={session.githubId} wallet={wallet} busy={busy} act={act} reload={reload} followMs={followMs} symbol={symbol} /> : null}
+      {sponsor && session !== undefined ? <PrizeSponsorControls section={section} pot={pot} now={now} actor={session.githubId} wallet={wallet} busy={busy} act={act} reload={reload} followMs={followMs} stepWaitMs={stepWaitMs} symbol={symbol} registrationRefusal={registrationRefusal} setRegistrationRefusal={setRegistrationRefusal} /> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <p role="status">{notice}</p> : null}
     </PageShell>
@@ -166,5 +167,5 @@ export function PrizeView({ runtime, route, followMs }: PageProps & { followMs: 
 }
 
 export function PrizePage(props: PageProps) {
-  return <PrizeView {...props} followMs={prizeFollowMs} />;
+  return <PrizeView {...props} followMs={prizeFollowMs} stepWaitMs={prizeStepWaitMs} />;
 }

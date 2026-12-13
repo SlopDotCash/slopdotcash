@@ -216,11 +216,13 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       bench.open.solana = undefined
       const closed = try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "create" })
       bench.open.solana = { programs: [bench.review], genesis: chain.validator.genesis }
+      const unregistered = try refusalOf(SPONSOR, pot.id, { wallet: bench.funder.address, action: "create" })
       const answer = try ask(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "create" })
       const signature = try sent(answer, chain.keys.sponsor)
       const registered = try registerPrizeVaultFor(SPONSOR, pot.id, signature)
       try same({
         closed,
+        unregistered,
         step: answer.step,
         payer: answer.payer,
         plan: { program: answer.plan.program, prize: answer.plan.prize, owner: answer.plan.owner, mint: answer.plan.mint, rule: answer.plan.rule },
@@ -230,6 +232,7 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
         badWallet: try refusalOf(SPONSOR, pot.id, { wallet: "not-a-wallet", action: "deposit", amount: "5" }),
       }, {
         closed: "409 prizes_not_open",
+        unregistered: "409 creation_wallet",
         step: "create",
         payer: chain.keys.sponsor.address,
         plan: { program: chain.programId, prize: chain.addresses.prize(chain.keys.sponsor.address, pot.prizeId as Bytes32), owner: chain.keys.sponsor.address, mint: USDC, rule: "split" },

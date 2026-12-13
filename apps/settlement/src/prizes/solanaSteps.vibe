@@ -12,7 +12,7 @@ import { parseBaseUnits } from "../kernels/amounts.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
 import { picksStep, preparedRefusal, stagedUntil, withdrawableNow } from "../../gen/settlement__prizePots.effect.vibe"
 import { PrizeAward, type PrizeSolanaStepBody, type PrizeSolanaStepFacts, prizeSolanaStep } from "./client.vibe"
-import { prizeReviewOf } from "./pots.vibe"
+import { prizeReviewOf, sponsorSolanaWallets } from "./pots.vibe"
 import { type PrizeSolanaStepName, stagedPrefix, stepInstructions } from "./solanaStepPlan.ts"
 
 schema StepPot {
@@ -58,6 +58,8 @@ const refusalOf = {
   NothingToObject: [409, "nothing_to_object", "There is no proposed split to object to."],
   NoSignedList: [409, "no_signed_list", "This batch has no signed picks list yet."],
 } as const
+
+const strangerWallet = refusal(409, "creation_wallet", "A prize is created only from a Solana wallet registered to the sponsor.")
 
 function refusal(status: number, code: string, message: string) {
   return new Refused({ status, code, message })
@@ -140,6 +142,7 @@ effect function chainStep(pot: StepPot, program: Address, networkDomain: string,
     const [code, name, message] = refusalOf[refused]
     throw refusal(code, name, message)
   }
+  if (created && !(try sponsorSolanaWallets(pot.sponsor_github_id)).has(wallet)) throw strangerWallet
   const base = {
     program, prize, owner, mint: pot.token, tokenProgram: TOKEN_PROGRAM, prizeId: pot.prize_id,
     windowStart: String(pot.window_start), windowEnd: String(pot.window_end), payoutDeadline: String(pot.payout_deadline), rule: pot.rule, statedAmount: pot.stated_amount,
@@ -159,7 +162,7 @@ effect function chainStep(pot: StepPot, program: Address, networkDomain: string,
 effect function prepared(wallet: Address, step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts) {
   const instructions = stepInstructions(step, plan, wallet)
   if (instructions === undefined) throw invalidStep
-  const latest = try (try SolanaRpc).blockhash("finalized")
+  const latest = try (try SolanaRpc).blockhash("confirmed")
   const compiled = compileLegacy({ payer: wallet, blockhash: latest.blockhash, instructions })
   const wire = compiled.kind === "compiled" ? unsignedTransaction(compiled.message) : undefined
   if (wire === undefined) throw invalidStep

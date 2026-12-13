@@ -3,8 +3,9 @@ import { reviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed";
 import { TOKEN_PROGRAM, type Address, address } from "@repo/platform/chain/solanaWire";
 import type { Bytes32 } from "@repo/settlement/chain/evm/abi";
 import { prizeAddresses } from "@repo/settlement/chain/solana/prize/addresses";
+import { pickSourceDigestSolana } from "@repo/settlement/chain/solana/prize/tree";
 import type { PrizePot, PrizeSolanaAttestation, PrizeSolanaStep } from "@repo/settlement/client";
-import { type PrizeSolanaStepFacts, type PrizeSolanaStepName, stepInstructions } from "@repo/settlement/prizes/solanaStepPlan";
+import { type PrizeSolanaStepFacts, type PrizeSolanaStepName, stagedPerStep, stepInstructions } from "@repo/settlement/prizes/solanaStepPlan";
 import { type ReviewedWire, wireMatches } from "../owner/solanaPlans.ts";
 
 export type PrizeSolanaAction = "create" | "deposit" | "object" | "withdraw" | "picks";
@@ -17,8 +18,6 @@ export interface ExpectedStep {
   readonly wallet: string;
   readonly list?: PrizeSolanaAttestation;
 }
-
-const stagedPerStep = 15;
 
 const stepsOf: Readonly<Record<PrizeSolanaAction, ReadonlyArray<PrizeSolanaStepName>>> = {
   create: ["create"],
@@ -104,4 +103,36 @@ export function reviewedStep(prepared: PrizeSolanaStep, expected: ExpectedStep):
 /** @throws {never} */
 export function stepKey(prepared: PrizeSolanaStep): string {
   return `${prepared.step}:${prepared.plan.offset ?? ""}`;
+}
+
+const stepRefusals: Readonly<Record<string, string>> = {
+  prizes_not_open: "Prizes are not open on this network yet.",
+  already_created: "This prize has already been created. Reload the page.",
+  window_ended: "The prize window has ended.",
+  not_registered: "This prize has no vault yet.",
+  not_owner: "Connect the wallet that created this prize.",
+  locked: "The prize's money is still locked. Unused money can be withdrawn only after the payout deadline.",
+  nothing_to_object: "There is no proposed split to object to.",
+  no_signed_list: "Slop has not signed this batch of picks yet.",
+  not_sponsor: "Only the sponsor of this prize can take this step.",
+  invalid_step: "This prize step is not valid. Reload the page and try again.",
+  chain_unavailable: "The chain could not be read. Try again.",
+  creation_wallet: "Use a Solana wallet registered to your account in Settings, then create the prize again.",
+};
+
+/** @throws {never} */
+export function stepRefusedText(code: string, message: string): string {
+  return (Object.hasOwn(stepRefusals, code) ? stepRefusals[code] : undefined) ?? (message === "" ? "This prize step could not be prepared. Try again." : message);
+}
+
+/** @throws {never} */
+export function signedPickDigests(pot: PrizePot, list: PrizeSolanaAttestation): boolean {
+  const prize = address(pot.vault ?? "");
+  if (prize === undefined) return false;
+  try {
+    return list.entries.every((entry) => entry.sourceDigest === pickSourceDigestSolana(prize, list.sequence, BigInt(entry.actorId)));
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof SyntaxError || error instanceof TypeError) return false;
+    throw error;
+  }
 }

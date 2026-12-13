@@ -10,6 +10,8 @@ import { type PrizeEntry, prizeFrontierRoot, prizeRoot } from "../chain/solana/p
 import type { Instruction } from "../chain/solana/transactions.ts";
 import { stagedPerStep } from "../../gen/settlement__prizePots.ts";
 
+export { stagedPerStep };
+
 export type PrizeSolanaStepName = "create" | "deposit" | "object" | "withdraw" | "picks-open" | "picks-stage" | "picks-commit" | "picks-restart";
 
 export interface PrizeSolanaStepEntry {

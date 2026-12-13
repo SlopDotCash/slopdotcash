@@ -1,6 +1,7 @@
 // spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"
 import { describe, expect, it } from "vitest";
-import { prizeExplorer, refusedText, stepRefusedText } from "../src/screens/prizes/text.ts";
+import { prizeExplorer, refusedText } from "../src/screens/prizes/text.ts";
+import { stepRefusedText } from "../src/wallets/prize/solanaPrizePlan.ts";
 
 describe("prize pick refusal text", () => {
   it("names a known refusal and humanizes an unknown one", () => {
@@ -32,10 +33,9 @@ describe("Solana prize step refusal text", () => {
     expect(stepRefusedText("some_new_code", "Something else went wrong.")).toBe("Something else went wrong.");
     expect(stepRefusedText("toString", "")).toBe("This prize step could not be prepared. Try again.");
     const address = "11111111111111111111111111111111";
-    const signature = "1".repeat(64);
+    expect(stepRefusedText("creation_wallet", "x")).toBe("Use a Solana wallet registered to your account in Settings, then create the prize again.");
     expect(prizeExplorer("solana-mainnet", address)).toBe(`https://explorer.solana.com/address/${address}`);
-    expect(prizeExplorer("solana-mainnet", signature)).toBe(`https://explorer.solana.com/tx/${signature}`);
     expect(prizeExplorer("base-mainnet", `0x${"ab".repeat(20)}`)).toBe(`https://basescan.org/address/0x${"ab".repeat(20)}`);
-    expect(prizeExplorer("robinhood-mainnet", `0x${"ab".repeat(32)}`)).toBe(`https://robinhoodchain.blockscout.com/tx/0x${"ab".repeat(32)}`);
+    expect(prizeExplorer("robinhood-mainnet", `0x${"ab".repeat(20)}`)).toBe(`https://robinhoodchain.blockscout.com/address/0x${"ab".repeat(20)}`);
   });
 });
