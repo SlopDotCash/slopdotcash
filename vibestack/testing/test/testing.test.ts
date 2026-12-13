@@ -547,3 +547,23 @@ it("built", () => expect([kit.transformed, shell.transformed, shell.state === st
     }
   });
 });
+
+describe("runModel handler lookup (run271)", () => {
+  it("an event named toString with no handler is named, not run through Object.prototype", async () => {
+    const oracle = {
+      initial: { count: 0 },
+      enabled: (_s: { count: number }, _e: { type: "toString" }) => true,
+      step: (s: { count: number }, _e: { type: "toString" }) => ({ count: s.count + 1 }),
+      parseState: (raw: unknown): { count: number } | undefined =>
+        raw && typeof raw === "object" && Number.isSafeInteger((raw as Record<string, unknown>).count)
+          ? { count: (raw as Record<string, unknown>).count as number } : undefined,
+      parseEvent: (raw: unknown): { type: "toString" } | undefined =>
+        raw && typeof raw === "object" && (raw as Record<string, unknown>).type === "toString" ? { type: "toString" } : undefined,
+    };
+    await expect(runModel(oracle, {
+      setup: () => undefined,
+      events: {} as never,
+      assertState: () => {},
+    }, { events: [{ type: "toString" }] })).rejects.toThrow(/No handler registered for event type "toString"/);
+  });
+});
