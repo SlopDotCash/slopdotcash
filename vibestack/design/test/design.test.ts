@@ -284,3 +284,11 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   expect(escapedDoc).toContain("| `keyframes.fade` | 0% { opacity: 0; } 100% { opacity: 1; } |")
   expect(check(special, escapedDoc)).toEqual([])
 }, 60_000)
+
+test("syncDoc finds the end marker after the start, not one mentioned in prose before it (run271)", () => {
+  const doc = "Mention <!-- tokens:end --> in prose.\n<!-- tokens:start -->\nold\n<!-- tokens:end -->\n"
+  const out = syncDoc(doc, tokens)
+  expect(out).toContain("Mention <!-- tokens:end --> in prose.")
+  expect(out).not.toContain("\nold\n")
+  expect(check(tokens, out)).toEqual([])
+})
