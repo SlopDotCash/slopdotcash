@@ -1,0 +1,300 @@
+// spec/slopbot/valueDisputes.md, "Story: An affected participant disputes the retained assessment of a PR"; spec/slopbot/valueDisputes.md, "Only the author, a current maintainer, an affected implementation actor or a credited reviewer may dispute, once per record and actor"; spec/slopbot/valueDisputes.md, "Slopbot drafts once; incomplete evidence, a partial joint record, a ban or low confidence go to a moderator"; spec/slopbot/valueDisputes.md, "The disputer or a maintainer answers the draft; a moderator other than the disputer decides an escalated dispute"
+import { assert, layer } from "@effect/vitest"
+import { noticePorts } from "@repo/operations/live"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1, rows, sql } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { githubApp } from "@repo/platform/github/app"
+import { outbound } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { Provider } from "@repo/platform/providers"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { canDispatchDue, due, slopModerators } from "../gen/slopbot__valueDisputes.effect.vibe"
+import type { Binding, JournalRead, ProjectView, SourceRead } from "../gen/slopbot__valueDisputes.ts"
+import { dispatchDueAppeals, dueJobOf, escalateDueAppeal } from "../src/appeals/due.vibe"
+import type { AppealSettings } from "../src/appeals/session.vibe"
+import { unregisteredRepository } from "../src/appeals/session.vibe"
+import { valueDisputeHooks } from "../src/disputes/valueHooks.vibe"
+import { commitDispute, loadDispute, valueKeyOf } from "../src/disputes/valueStore.vibe"
+import { JobQueue } from "../src/jobs/job.vibe"
+
+const DISPUTER_ID = 801
+const MODERATOR_ID = slopModerators[0] ?? 18633264
+const REPOSITORY_ID = 8501
+const PR_NUMBER = 42
+const HEAD_SHA = "1".repeat(40)
+const BASE_SHA = "2".repeat(40)
+const POLICY_SHA = "3".repeat(40)
+const DIGEST_A = "a".repeat(64)
+const DIGEST_B = "b".repeat(64)
+const DIGEST_C = "c".repeat(64)
+
+const settings: AppealSettings = {
+  appUserId: "999999",
+  trust: { verifierKey: "", profile: "" },
+}
+
+schema StoredAppealRow {
+  readonly opened_at: string
+  readonly due_at: string
+  readonly drafted_at: string | null
+  readonly escalated_at: string | null
+  readonly escalation: string | null
+  readonly queued_at: string | null
+  readonly resolved_at: string | null
+  readonly resolution: string | null
+}
+
+service ValueDisputeClockWorld {
+  readonly db: D1Database
+  readonly queuedJobs: Array<{ readonly kind: string; readonly appealKey?: string }>
+  setTime(iso: string): void!!
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-value-disputes-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:10.900Z"))
+  const queuedJobs: Array<{ readonly kind: string; readonly appealKey?: string }> = []
+
+  return Layer.mergeAll(
+    Layer.succeed(ValueDisputeClockWorld, {
+      db,
+      queuedJobs,
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    noticePorts,
+    rolesFrom({ ADMIN_GITHUB_IDS: "18633264,202660855", PROJECT_MODERATOR_GITHUB_IDS: "18633264,202660855" }),
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Registry, {
+      project: () => Effect.succeed(undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused in value dispute clock test")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(JobQueue, {
+      send: (job) => sync(() => { queuedJobs.push(job) }),
+    }),
+    Layer.succeed(Provider, {
+      configured: new Set<never>(),
+      complete: () => Effect.die(new Error("unused in value dispute clock test")),
+    }),
+    Layer.provide(github({ authority: "https://api.github.test", token: Redacted.make("test-token"), userAgent: "slopbot-test" }), outbound),
+    Layer.provide(githubApp({ appId: "1", privateKey: Redacted.make("test-key"), userAgent: "slopbot-test" }), outbound),
+  )
+})
+
+function bindingFor(digest: string, item: string): Binding {
+  return {
+    kind: "SingleRecord",
+    digest,
+    project: 1,
+    repository: REPOSITORY_ID,
+    item,
+    number: PR_NUMBER,
+    headSha: HEAD_SHA,
+    baseSha: BASE_SHA,
+    policySha: POLICY_SHA,
+    sources: 1,
+  }
+}
+
+function readFor(digest: string, item: string): JournalRead {
+  return {
+    digest,
+    bytesMatchDigest: true,
+    project: 1,
+    repository: REPOSITORY_ID,
+    item,
+    number: PR_NUMBER,
+  }
+}
+
+const activeProjectView: ProjectView = {
+  project: 1,
+  repository: REPOSITORY_ID,
+  registry: "RegisteredActive",
+}
+
+function sourceFor(digest: string, item: string): SourceRead {
+  return {
+    digest,
+    item,
+    headSha: HEAD_SHA,
+    baseSha: BASE_SHA,
+    sourceComplete: true,
+    policySha: POLICY_SHA,
+    policyComplete: true,
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot value dispute clock bounds and sub-second deadlines", (it) => {
+  it.effect("clamps whole-second and sub-second clock skew across loadDispute and commitDispute without throwing ValueDisputeClockBehind or persisting regressed timestamps", () => effect {
+    const world = try ValueDisputeClockWorld
+    const item = "PR_kwDOValueSkew1"
+    const key = valueKeyOf("single", DIGEST_A, DISPUTER_ID, REPOSITORY_ID, PR_NUMBER)
+    const job = dueJobOf(key, {
+      installationId: 9800,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "values",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    const opened = try commitDispute(key, { opening: { job } }, () => [{
+      event: {
+        type: "open",
+        binding: bindingFor(DIGEST_A, item),
+        read: readFor(DIGEST_A, item),
+        check: { actor: DISPUTER_ID, item, role: "PrAuthor" },
+        view: activeProjectView,
+      },
+      by: DISPUTER_ID,
+    }])
+    try same(opened.dispute.opened, true)
+
+    try world.setTime("2026-12-01T12:00:09.850Z")
+    const skewedLoad = try loadDispute(key)
+    try same(skewedLoad.dispute.opened, true)
+
+    const drafted = try commitDispute(key, {}, () => [
+      { event: { type: "draft", uphold: true, confidenceHundredths: 95, source: sourceFor(DIGEST_A, item) }, by: 0, confidence: 0.95 },
+      { event: { type: "observeBan", status: "NotBanned" }, by: 0 },
+    ])
+    try same(drafted.dispute.draft, "DraftUphold")
+
+    try world.setTime("2026-12-01T12:00:15.900Z")
+    const rejected = try commitDispute(key, {}, () => [
+      { event: { type: "observeBan", status: "NotBanned" }, by: 0, optional: true },
+      { event: { type: "reject", check: { actor: DISPUTER_ID, item, role: "PrAuthor" } }, by: DISPUTER_ID },
+    ])
+    try same(rejected.dispute.escalation, "DraftRejected")
+
+    try world.setTime("2026-12-01T12:00:14.950Z")
+    const decided = try commitDispute(key, {}, () => [
+      { event: { type: "moderatorDecide", uphold: true }, by: MODERATOR_ID },
+    ])
+    try same(decided.dispute.resolution, "Upheld")
+
+    const [stored] = try rows(StoredAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${key}`)
+    try same(stored?.opened_at, "2026-12-01T12:00:10.900Z")
+    try same(stored?.drafted_at, "2026-12-01T12:00:10.900Z")
+    try same(stored?.escalated_at, "2026-12-01T12:00:15.900Z")
+    try same(stored?.resolved_at, "2026-12-01T12:00:15.900Z")
+    try same(stored?.resolution, "upheld")
+  })
+
+  it.effect("enforces full millisecond seven-day due_at and twenty-four-hour requeue bounds and escalates overdue disputes cleanly on skewed consumer clocks", () => effect {
+    const world = try ValueDisputeClockWorld
+    const itemB = "PR_kwDOValueDue2"
+    const keyB = valueKeyOf("single", DIGEST_B, DISPUTER_ID, REPOSITORY_ID, PR_NUMBER)
+    const jobB = dueJobOf(keyB, {
+      installationId: 9800,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "values",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    const itemC = "PR_kwDOValueRequeue3"
+    const keyC = valueKeyOf("single", DIGEST_C, DISPUTER_ID, REPOSITORY_ID, PR_NUMBER)
+    const jobC = dueJobOf(keyC, {
+      installationId: 9800,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "values",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try commitDispute(keyB, { opening: { job: jobB } }, () => [{
+      event: {
+        type: "open",
+        binding: bindingFor(DIGEST_B, itemB),
+        read: readFor(DIGEST_B, itemB),
+        check: { actor: DISPUTER_ID, item: itemB, role: "PrAuthor" },
+        view: activeProjectView,
+      },
+      by: DISPUTER_ID,
+    }])
+    try commitDispute(keyC, { opening: { job: jobC } }, () => [{
+      event: {
+        type: "open",
+        binding: bindingFor(DIGEST_C, itemC),
+        read: readFor(DIGEST_C, itemC),
+        check: { actor: DISPUTER_ID, item: itemC, role: "PrAuthor" },
+        view: activeProjectView,
+      },
+      by: DISPUTER_ID,
+    }])
+
+    try world.setTime("2026-12-08T12:00:10.100Z")
+    const earlyLoaded = try loadDispute(keyB)
+    try same(due(earlyLoaded.dispute), false)
+
+    const earlyDueResult = try escalateDueAppeal(jobB, settings, valueDisputeHooks(settings))
+    try same(earlyDueResult, "appeal not due")
+
+    const earlyEscalation = try commitDispute(keyB, {}, () => [
+      { event: { type: "dispatchDue" }, by: 0, optional: true },
+      { event: { type: "escalateOverdue" }, by: 0, optional: true },
+    ])
+    try same(earlyEscalation.applied, [])
+
+    try world.setTime("2026-12-08T12:00:10.920Z")
+    const dispatchedCount = try dispatchDueAppeals()
+    try same(dispatchedCount, 2)
+    const dueJobB = world.queuedJobs.find((queued) => queued.kind === "appeal_due" && queued.appealKey === keyB)
+    try same(dueJobB !== undefined, true)
+
+    try world.setTime("2026-12-08T12:00:09.950Z")
+    const consumerResult = try escalateDueAppeal(jobB, settings, valueDisputeHooks(settings))
+    try same(consumerResult, `appeal escalated; ${unregisteredRepository}`)
+
+    const [storedB] = try rows(StoredAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${keyB}`)
+    try same(storedB?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedB?.queued_at, "2026-12-08T12:00:10.920Z")
+    try same(storedB?.escalated_at, "2026-12-08T12:00:10.920Z")
+
+    try world.setTime("2026-12-09T12:00:10.100Z")
+    const beforeRequeue = try loadDispute(keyC)
+    try same(canDispatchDue(beforeRequeue.dispute), false)
+
+    try world.setTime("2026-12-09T12:00:10.920Z")
+    const atRequeue = try loadDispute(keyC)
+    try same(canDispatchDue(atRequeue.dispute), true)
+  })
+})

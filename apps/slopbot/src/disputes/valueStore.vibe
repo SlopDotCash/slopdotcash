@@ -4,7 +4,7 @@ import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { Restrictions } from "@repo/ports/backend"
 import { closeConfidence } from "../../gen/slopbot__categories.effect.vibe"
-import { type Binding, type Dispute, type DraftChoice, type Escalation, type Event, NotAState, type ProjectScope, type Resolution, type ResolvedVia, apply, decodeState, enabled, initial, partialJoint, slopModerators } from "../../gen/slopbot__valueDisputes.effect.vibe"
+import { type Binding, type Dispute, type DraftChoice, type Escalation, type Event, NotAState, type ProjectScope, type Resolution, type ResolvedVia, apply, decodeState, enabled, initial, partialJoint, requeueSeconds, resolutionSeconds, slopModerators } from "../../gen/slopbot__valueDisputes.effect.vibe"
 import { escalationStatements, publicationConfirmed, resolutionDays } from "../appeals/store.vibe"
 import type { AppealDueJob } from "../jobs/job.vibe"
 import { actionStatement } from "../publish/actions.vibe"
@@ -21,6 +21,7 @@ export schema ValueDisputeRow {
   readonly due_at: string
   readonly draft: "uphold" | "deny" | null
   readonly draft_confidence: number | null
+  readonly drafted_at: string | null
   readonly escalated_at: string | null
   readonly escalation: string | null
   readonly queued_at: string | null
@@ -149,8 +150,24 @@ function seconds(iso: string) {
   return Math.floor(millisOf(iso) / 1000)
 }
 
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+function floorMillisOf(row: typeof ValueDisputeRow.Type) {
+  return Math.max(
+    recordedMillisOf(row.opened_at),
+    recordedMillisOf(row.drafted_at),
+    recordedMillisOf(row.escalated_at),
+    recordedMillisOf(row.queued_at),
+    recordedMillisOf(row.resolved_at),
+  )
+}
+
 function disputeRead(key: string) {
-  return sql`SELECT appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, draft, draft_confidence,
+  return sql`SELECT appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, draft, draft_confidence, drafted_at,
       escalated_at, escalation, queued_at, resolved_at, resolution, resolved_by FROM slopbot_appeals WHERE appeal_key = ${key}`
 }
 
@@ -190,15 +207,26 @@ effect function stateOf(options: ValueOptions, rows: ReadonlyArray<Rows>) {
   const [posted] = try decoded(PostedRow, postedRows ?? [], "slopbot value dispute comments")
   const [ban] = try decoded(BanRow, banRows ?? [], "slopbot value disputer ban")
   const [lease] = try decoded(LeaseRow, leaseRows ?? [], "slopbot value dispute publication")
-  const millis = try Clock.currentTimeMillis
-  const at = try isoAt(millis)
-  const now = Math.floor(millis / 1000)
-  const fenceHeld = options.fence !== undefined && lease?.claim_token === options.fence.token && (lease.lease_expires_at ?? "") > at
+  const rawMillis = try Clock.currentTimeMillis
+  const rawAt = try isoAt(rawMillis)
+  const fenceHeld = options.fence !== undefined && lease?.claim_token === options.fence.token && (lease.lease_expires_at ?? "") > rawAt
   const banned = (ban?.banned ?? 0) === 1
-  if (row === undefined) return { dispute: { ...initial, now }, row, banned, fenceHeld, at, millis } satisfies LoadedDispute
+  if (row === undefined) {
+    const now = Math.floor(rawMillis / 1000)
+    return { dispute: { ...initial, now }, row, banned, fenceHeld, at: rawAt, millis: rawMillis } satisfies LoadedDispute
+  }
+  const millis = Math.max(rawMillis, floorMillisOf(row))
+  const at = millis === rawMillis ? rawAt : try isoAt(millis)
   const openedAt = seconds(row.opened_at)
-  const queuedAt = row.queued_at === null ? 0 : seconds(row.queued_at)
-  if (openedAt > now || queuedAt > now) throw new ValueDisputeClockBehind({ appealKey: row.appeal_key })
+  const queuedMillis = row.queued_at === null ? null : recordedMillisOf(row.queued_at)
+  const queuedAt = queuedMillis === null ? 0 : Math.max(Math.floor(queuedMillis / 1000), openedAt + resolutionSeconds)
+  const rawNow = Math.max(Math.floor(millis / 1000), openedAt, queuedAt)
+  let now = queuedMillis === null && millis < recordedMillisOf(row.due_at)
+    ? Math.min(rawNow, openedAt + resolutionSeconds - 1)
+    : rawNow
+  if (queuedMillis !== null && millis < queuedMillis + requeueSeconds * 1000) {
+    now = Math.min(now, queuedAt + requeueSeconds - 1)
+  }
   const escalation = escalationOf(row.escalation)
   if (escalation === undefined) throw new RowMismatch({ text: "slopbot value dispute", issue: "unknown escalation reason" })
   const job = try storedJob(row)
@@ -239,8 +267,8 @@ effect function aggregateOf(key: string, options: ValueOptions) {
   const lease = leaseRead(options.fence)
   const aggregate: Aggregate<LoadedDispute, NotAState | RowMismatch | ValueDisputeClockBehind, never> = {
     name: `slopbot value dispute ${key}`,
-    version: sql`SELECT coalesce((SELECT opened_at || ':' || coalesce(draft, '-') || ':' || coalesce(draft_confidence, '-') || ':' || coalesce(escalated_at, '-') || ':'
-        || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(resolved_by, '-') FROM slopbot_appeals WHERE appeal_key = ${key}), 'none')
+    version: sql`SELECT coalesce((SELECT opened_at || ':' || coalesce(draft, '-') || ':' || coalesce(draft_confidence, '-') || ':' || coalesce(drafted_at, '-') || ':' || coalesce(escalated_at, '-') || ':'
+        || coalesce(escalation, '-') || ':' || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(resolution, '-') || ':' || coalesce(resolved_by, '-') FROM slopbot_appeals WHERE appeal_key = ${key}), 'none')
       || '|' || (SELECT n FROM (${postedRead(key)})) || '|' || (SELECT banned FROM (${banRead}))
       || '|' || coalesce((SELECT coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') FROM (${lease})), 'none') AS version`,
     reads: [disputeRead(key), postedRead(key), banRead, lease],
