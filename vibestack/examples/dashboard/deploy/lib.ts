@@ -64,7 +64,7 @@ export const authenticateDashboardSender = async (
     const entries: { readonly digest: Uint8Array; readonly sender: string }[] = [];
     for (const [token, name] of Object.entries(parsed)) {
       const by = TrackerModel.parseSender(name);
-      if (by === undefined || token.length === 0) {
+      if (by === undefined || token.length === 0 || /\s/.test(token)) {
         return { ok: false, status: 500, error: "SENDER_TOKENS is not a JSON object from token to sender" };
       }
       entries.push({ digest: await sha256(token), sender: by });
