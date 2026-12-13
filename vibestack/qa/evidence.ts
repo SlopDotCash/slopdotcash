@@ -215,8 +215,8 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
 function matchesAny(value: string, patterns: readonly (string | RegExp)[] | undefined): boolean {
   if (!patterns?.length) return false;
   return patterns.some((pattern) => {
-    // An empty substring matches everything; it is no pattern at all, not a blanket ignore.
     if (typeof pattern === "string") return pattern !== "" && value.includes(pattern);
+    if (pattern.source === "(?:)") return false;
     pattern.lastIndex = 0;
     return pattern.test(value);
   });
