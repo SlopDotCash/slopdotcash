@@ -76,6 +76,11 @@ function picksMatch(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, expec
 }
 
 /** @throws {never} */
+function amountAsked(asked: bigint | undefined, planned: string | undefined): boolean {
+  return asked !== undefined && asked > 0n && planned === asked.toString();
+}
+
+/** @throws {never} */
 export function reviewedStep(prepared: PrizeSolanaStep, expected: ExpectedStep): ReviewedWire | undefined {
   const { pot, action } = expected;
   const reviewed = reviewedSolanaPrizeProgram(pot.network);
@@ -90,7 +95,7 @@ export function reviewedStep(prepared: PrizeSolanaStep, expected: ExpectedStep):
   if (plan.prize !== expectedPrize(pot, action, program, wallet) || !recordMatches(plan, pot)) return undefined;
   const owner = action === "create" ? wallet : pot.owner;
   if (owner === undefined || plan.owner !== owner || (ownerActions.has(action) && wallet !== owner)) return undefined;
-  if ((action === "deposit" || action === "withdraw") && expected.amount !== undefined && plan.amount !== expected.amount.toString()) return undefined;
+  if ((action === "deposit" || action === "withdraw") && !amountAsked(expected.amount, plan.amount)) return undefined;
   if (action === "picks" && !picksMatch(step, plan, expected, reviewed.networkDomain)) return undefined;
   const instructions = stepInstructions(step, plan, wallet);
   return instructions === undefined ? undefined : wireMatches(prepared, instructions);
