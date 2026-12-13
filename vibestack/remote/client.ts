@@ -972,8 +972,19 @@ function hasNonRemoteVibestackConfig(root: string): boolean {
  */
 export function defaultProvision(root: string): string[] {
   const hasPkg = exists(root, "package.json");
-  const manifest = hasPkg ? JSON.parse(readText(path.join(root, "package.json")) || "{}") as Record<string, Record<string, string> | undefined> : {};
-  const declares = (name: string) => ["dependencies", "devDependencies"].some((field) => manifest[field]?.[name] !== undefined);
+  const manifest = ((): Record<string, unknown> => {
+    if (!hasPkg) return {};
+    try {
+      const parsed: unknown = JSON.parse(readText(path.join(root, "package.json")) || "{}");
+      return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+    } catch {
+      return {};
+    }
+  })();
+  const declares = (name: string) => ["dependencies", "devDependencies"].some((field) => {
+    const deps = manifest[field];
+    return deps !== null && typeof deps === "object" && !Array.isArray(deps) && (deps as Record<string, unknown>)[name] !== undefined;
+  });
   if (exists(root, "packages/vibestack/src/spec.ts")) return ["node packages/vibestack/src/spec.ts doctor --install"];
   if (exists(root, "vibestack/spec.ts")) return ["node vibestack/spec.ts doctor --install"];
   if (declares("vibestack")) return ["pnpm exec vibestack doctor --install"];
