@@ -59,7 +59,7 @@ const Settlement = Schema.Struct({
   recovery: Schema.optional(Schema.NullOr(Recovery)),
   privacyNotice: Schema.optional(Schema.String),
   ownerRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((settlement: { readonly state: string; readonly ownerRequest?: unknown }) => settlement.state !== "paid" || settlement.ownerRequest === undefined || settlement.ownerRequest === null, { expected: "a paid settlement asking no owner request" }));
 
 const CaseEvent = Schema.Struct({
   revision: Schema.Number,
