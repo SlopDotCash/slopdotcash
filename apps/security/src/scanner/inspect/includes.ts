@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, TASKFILE_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,95 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function yamlScalar(raw: string): string {
+  const value = raw.trim();
+  const single = /^'((?:[^']|'')*)'/u.exec(value);
+  if (single?.[1] !== undefined) return single[1].replaceAll("''", "'");
+  const double = /^"((?:[^"\\]|\\.)*)"/u.exec(value);
+  if (double?.[1] !== undefined) return double[1].replace(/\\(.)/gu, "$1");
+  return value.split(/\s+#/u)[0]?.trim() ?? "";
+}
+
+/** @throws {never} */
+function taskfileIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let inIncludes = false;
+  let entryIndent = -1;
+  let childIndent = -1;
+  for (const line of text.split(/\r\n|\r|\n/u)) {
+    if (/^\s*(?:#.*)?$/u.test(line)) continue;
+    const indent = line.length - line.trimStart().length;
+    const content = line.trim();
+    if (indent === 0) {
+      inIncludes = /^(?:includes|'includes'|"includes")\s*:(?:\s*(?:#.*)?)?$/u.test(content);
+      entryIndent = -1;
+      childIndent = -1;
+      continue;
+    }
+    if (!inIncludes) continue;
+    if (entryIndent === -1) entryIndent = indent;
+    if (indent === entryIndent) {
+      childIndent = -1;
+      const entry = /^[^:]+:\s*(.*)$/u.exec(content);
+      const value = entry?.[1]?.trim() ?? "";
+      if (value === "" || value.startsWith("#")) continue;
+      if (value.startsWith("{")) {
+        const flow = /(?:^|[{,]\s*)(?:taskfile|'taskfile'|"taskfile")\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[^,}]+)/u.exec(value);
+        if (flow?.[1]) specifiers.push(yamlScalar(flow[1]));
+        continue;
+      }
+      specifiers.push(yamlScalar(value));
+      continue;
+    }
+    if (indent < entryIndent) continue;
+    if (childIndent === -1) childIndent = indent;
+    if (indent !== childIndent) continue;
+    const child = /^(?:taskfile|'taskfile'|"taskfile")\s*:\s*(.+)$/u.exec(content);
+    if (child?.[1]) specifiers.push(yamlScalar(child[1]));
+  }
+  return specifiers;
+}
+
+const TASKFILE_NAMES = [
+  "Taskfile.yml",
+  "taskfile.yml",
+  "Taskfile.yaml",
+  "taskfile.yaml",
+  "Taskfile.dist.yml",
+  "taskfile.dist.yml",
+  "Taskfile.dist.yaml",
+  "taskfile.dist.yaml",
+];
+
+/** @throws {never} */
+export function taskfileIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => TASKFILE_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of taskfileIncludeSpecifiers(text)) {
+      if (specifier.includes("{{")) continue;
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null) continue;
+      const candidates = byPath.has(resolved) ? [resolved] : TASKFILE_NAMES.map((name) => `${resolved}/${name}`);
+      const target = candidates.find((candidate) => byPath.has(candidate));
+      if (target === undefined) continue;
+      included.add(target);
+      if (!seen.has(target)) queue.push(target);
     }
   }
   return included;

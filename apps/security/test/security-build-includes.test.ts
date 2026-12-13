@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, taskfileIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -124,6 +124,79 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
         bytes: bytes("if(DEFINED X)\n  set(dirs include\n    (other))\nendif()\n"),
       },
       { path: "other", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual([]);
+  });
+  it("resolves Taskfile includes in string, object, flow and directory forms transitively", () => {
+    const included = taskfileIncludedPaths([
+      {
+        path: "Taskfile.yml",
+        bytes: bytes(
+          [
+            "version: '3'",
+            "includes:",
+            "  docs: ./documentation # will look for ./documentation/Taskfile.yml",
+            "  docker: './DockerTasks.yml'",
+            "  api:",
+            "    taskfile: ./services/api/tasks.yml",
+            "    dir: ./services/api",
+            '  lib: {taskfile: "./libs/lib.yaml", dir: ./libs}',
+            "  remote: https://example.com/Taskfile.yml",
+            "  os: ./Taskfile_{{OS}}.yml",
+            "  # ghost: ./ghost.yml",
+            "tasks:",
+            "  build:",
+            "    cmds: [echo ok]",
+          ].join("\n"),
+        ),
+      },
+      {
+        path: "documentation/Taskfile.yml",
+        bytes: bytes(["version: '3'", "includes:", "  shared: ../shared/Utils.yml", "tasks: {}"].join("\n")),
+      },
+      {
+        path: "DockerTasks.yml",
+        bytes: bytes(["version: '3'", "includes:", "  ci: ./ci/ci.yml", "tasks: {}"].join("\n")),
+      },
+      { path: "services/api/tasks.yml", bytes: bytes("version: '3'\n") },
+      { path: "libs/lib.yaml", bytes: bytes("version: '3'\n") },
+      { path: "shared/Utils.yml", bytes: bytes("version: '3'\n") },
+      { path: "ci/ci.yml", bytes: bytes("version: '3'\n") },
+      { path: "ghost.yml", bytes: bytes("version: '3'\n") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "DockerTasks.yml",
+      "ci/ci.yml",
+      "documentation/Taskfile.yml",
+      "libs/lib.yaml",
+      "services/api/tasks.yml",
+      "shared/Utils.yml",
+    ]);
+  });
+  it("does not resolve Taskfile includes nested outside the top-level includes map", () => {
+    const included = taskfileIncludedPaths([
+      {
+        path: "Taskfile.yml",
+        bytes: bytes(
+          [
+            "version: '3'",
+            "x-includes:",
+            "  ghost: ./ghost.yml",
+            "includes:",
+            "  api:",
+            "    vars:",
+            "      taskfile: ./vars.yml",
+            "    dir: ./api",
+            "tasks:",
+            "  build:",
+            "    cmds:",
+            "      - echo includes: ./nested.yml",
+          ].join("\n"),
+        ),
+      },
+      { path: "ghost.yml", bytes: bytes("version: '3'\n") },
+      { path: "vars.yml", bytes: bytes("version: '3'\n") },
+      { path: "nested.yml", bytes: bytes("version: '3'\n") },
     ]);
     expect([...included]).toEqual([]);
   });
