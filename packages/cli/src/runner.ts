@@ -193,15 +193,24 @@ function commandManifest(command: RegisteredCommand) {
   };
 }
 
-function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<string> {
-  const tokens = new Set<string>();
-  if (command === undefined) return tokens;
+function stringFlagTokens(command: RegisteredCommand | undefined): { readonly long: ReadonlySet<string>; readonly short: ReadonlySet<string> } {
+  const long = new Set<string>();
+  const short = new Set<string>();
+  if (command === undefined) return { long, short };
   for (const [name, spec] of Object.entries(command.flags)) {
     if (spec.kind !== "string") continue;
-    tokens.add(`--${name}`);
-    if (spec.short) tokens.add(`-${spec.short}`);
+    long.add(`--${name}`);
+    if (spec.short) short.add(spec.short);
   }
-  return tokens;
+  return { long, short };
+}
+
+function takesFlagValue(token: string, valueFlags: { readonly long: ReadonlySet<string>; readonly short: ReadonlySet<string> }): boolean {
+  if (valueFlags.long.has(token)) return true;
+  if (!token.startsWith("-") || token.startsWith("--") || token.includes("=")) return false;
+  const group = token.slice(1);
+  const last = group.at(-1);
+  return last !== undefined && valueFlags.short.has(last) && ![...group.slice(0, -1)].some((letter) => valueFlags.short.has(letter));
 }
 
 function extractGlobalFlags(
@@ -212,7 +221,7 @@ function extractGlobalFlags(
   let help = false;
   let passthrough = false;
   let expectFlagValue = false;
-  let valueFlags: ReadonlySet<string> = new Set();
+  let valueFlags: { readonly long: ReadonlySet<string>; readonly short: ReadonlySet<string> } = { long: new Set(), short: new Set() };
   let sawCommand = false;
   const rest: string[] = [];
   for (const token of argv) {
@@ -241,7 +250,7 @@ function extractGlobalFlags(
     if (!sawCommand) {
       sawCommand = true;
       valueFlags = stringFlagTokens(byName.get(token));
-    } else if (valueFlags.has(token)) {
+    } else if (takesFlagValue(token, valueFlags)) {
       expectFlagValue = true;
     }
     rest.push(token);
