@@ -76,6 +76,9 @@ describe("flipByte offsets (spec/operations/release.md, \"Every required check b
       const empty = join(dir, "empty.bin");
       writeFileSync(empty, Buffer.alloc(0));
       expect(() => flipByte(empty, 0)).toThrow(/empty/);
+      expect(() => flipByte(file, 1.5)).toThrow(/integer/);
+      expect(() => flipByte(file, Number.NaN)).toThrow(/integer/);
+      expect([...readFileSync(file)]).toEqual([1, 3, 2]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
