@@ -22,7 +22,7 @@ const Analysis = Schema.Struct({
   proposedSeverity: Schema.NullOr(Schema.String),
   potentialLoss: Schema.NullOr(Schema.String),
   duplicateCaseIds: Schema.Array(Schema.String),
-  rootCauseKey: Schema.NullOr(Schema.String),
+  rootCauseKey: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$/u))),
   remediation: Schema.NullOr(Schema.String),
 });
 
