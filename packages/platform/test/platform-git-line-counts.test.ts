@@ -1,6 +1,7 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "../src/git/bytes.ts";
+import { fetchVia } from "../src/fetcher.ts";
 import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
 
 const oid = (character: string) => character.repeat(40);
@@ -38,5 +39,21 @@ describe("mergeResolutionLineCounts", () => {
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
     );
+  });
+});
+
+describe("fetchVia", () => {
+  it('rejects a malformed request address the way fetch does, instead of throwing before a promise exists (spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")', async () => {
+    const seen: string[] = [];
+    const via = fetchVia({
+      fetch: async (request: Request) => {
+        seen.push(request.url);
+        return new Response("ok");
+      },
+    });
+    await assert.rejects(via("::not-a-url"));
+    const answered = await via("https://example.test/hook");
+    assert.strictEqual(await answered.text(), "ok");
+    assert.deepStrictEqual(seen, ["https://example.test/hook"]);
   });
 });
