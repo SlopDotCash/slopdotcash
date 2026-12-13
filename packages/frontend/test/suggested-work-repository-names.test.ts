@@ -13,7 +13,7 @@ describe("suggestedWork", () => {
       pullRequests: [],
     };
     const project = { repositories: [{ id: "SlopDotCash/tool", aliases: ["old-owner/tool"], githubUrl: "https://github.com/SlopDotCash/tool" }] };
-    const shown = suggestedWork(queue as never, project as never, []);
+    const shown = suggestedWork(queue as never, project, []);
     expect(shown.map(({ url }) => url)).toEqual([
       "https://github.com/SlopDotCash/tool/issues/1",
       "https://github.com/old-owner/tool/issues/2",
