@@ -92,6 +92,7 @@ export function stripJsonc(text: string): string {
       i += 2;
       while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
       i++;
+      out += " ";
       continue;
     }
     out += ch;

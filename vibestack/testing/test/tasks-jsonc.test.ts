@@ -8,3 +8,11 @@ describe("stripJsonc", () => {
     expect(JSON.parse(stripJsonc('{"tasks":{"build":{"env":["A,]"]}},}'))).toEqual({ tasks: { build: { env: ["A,]"] } } });
   });
 });
+
+describe("stripJsonc block comments (run269)", () => {
+  it("a block comment separates tokens instead of joining them", () => {
+    expect(stripJsonc("[1/*x*/2]")).toBe("[1 2]");
+    expect(() => JSON.parse(stripJsonc("[1/*x*/2]"))).toThrow();
+    expect(JSON.parse(stripJsonc('{"a":/*x*/1,}'))).toEqual({ a: 1 });
+  });
+});
