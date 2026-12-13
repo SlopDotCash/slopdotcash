@@ -87,5 +87,15 @@ export const PointsJournal = Schema.Struct({
   generatedAt: timestamp,
   coverage: Schema.Array(Coverage),
   revisions: Schema.Array(PointRevision).check(Schema.isMaxLength(250000)),
-});
+}).check(Schema.makeFilter(
+  (journal) => {
+    const latest = new Map<string, string>();
+    for (const revision of journal.revisions) {
+      if (revision.previous !== (latest.get(revision.award.key) ?? null)) return false;
+      latest.set(revision.award.key, revision.id);
+    }
+    return true;
+  },
+  { expected: "every revision following the latest revision of its key" },
+));
 export type PointsJournal = typeof PointsJournal.Type;
