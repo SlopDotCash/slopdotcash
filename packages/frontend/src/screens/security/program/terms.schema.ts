@@ -14,7 +14,7 @@ export const ProgramAmount = Schema.Struct({
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-}).check(Schema.makeFilter((amount: { readonly network: string | null; readonly asset?: unknown }) => amount.asset === undefined || (amount.network !== null && amount.network.trim().length > 0), { expected: "an asset amount naming its network" }));
+}).check(Schema.makeFilter((amount: { readonly network: string | null; readonly asset?: unknown }) => amount.asset === undefined || (amount.network !== null && /^[a-z0-9]+$/u.test(amount.network)), { expected: "an asset amount naming its network" }));
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
