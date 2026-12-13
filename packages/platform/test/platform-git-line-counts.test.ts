@@ -51,7 +51,14 @@ describe("fetchVia", () => {
         return new Response("ok");
       },
     });
-    await assert.rejects(via("::not-a-url"));
+    const malformed = via("::not-a-url");
+    let rejected = false;
+    try {
+      await malformed;
+    } catch {
+      rejected = true;
+    }
+    assert.strictEqual(rejected, true);
     const answered = await via("https://example.test/hook");
     assert.strictEqual(await answered.text(), "ok");
     assert.deepStrictEqual(seen, ["https://example.test/hook"]);
