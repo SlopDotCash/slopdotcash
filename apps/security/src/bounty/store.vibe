@@ -19,7 +19,7 @@ import { limbsOf } from "../terms/asset.ts"
 import { directRouteOf, programFundsOf } from "./funds.vibe"
 
 schema Found { found: number }
-schema Candidate { id: string }
+schema Candidate { id: string; normalized_at: string | null; invalid_decision: number }
 schema Pin { revision: number; manifest_sha256: string; enforcements: number }
 
 interface Funds {
@@ -33,6 +33,68 @@ const positiveBaseUnits = /^[1-9][0-9]{0,38}$/u
 const nonNegativeBaseUnits = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxTimestampMs = 253_402_300_799_999
 const competitorScanLimit = 32
+const rfc3339Timestamp = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  probe.setUTCFullYear(year)
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return Number.NaN
+  return millisOf(raw)
+}
+
+function utcAtSql(column: Statement): Statement {
+  return sql`(SELECT CASE
+    WHEN utc IS NOT NULL AND length(utc) = 24 AND utc >= '1970-01-01T00:00:00.000Z' AND utc <= '9999-12-31T23:59:59.999Z' THEN utc
+    ELSE NULL
+  END FROM (
+    SELECT CASE
+      WHEN core IS NOT NULL
+        AND length(core) >= 19
+        AND substr(core, 5, 1) = '-' AND substr(core, 8, 1) = '-' AND substr(core, 11, 1) = 'T' AND substr(core, 14, 1) = ':' AND substr(core, 17, 1) = ':'
+        AND ltrim(substr(core, 1, 4) || substr(core, 6, 2) || substr(core, 9, 2) || substr(core, 12, 2) || substr(core, 15, 2) || substr(core, 18, 2), '0123456789') = ''
+        AND substr(core, 6, 2) BETWEEN '01' AND '12'
+        AND substr(core, 9, 2) BETWEEN '01' AND '31'
+        AND substr(core, 12, 2) BETWEEN '00' AND '23'
+        AND substr(core, 15, 2) BETWEEN '00' AND '59'
+        AND substr(core, 18, 2) BETWEEN '00' AND '59'
+        AND (length(core) = 19 OR (substr(core, 20, 1) = '.' AND length(core) BETWEEN 21 AND 29 AND ltrim(substr(core, 21), '0123456789') = ''))
+        AND substr(strftime('%Y-%m-%dT%H:%M:%fZ', substr(core, 1, 19) || 'Z'), 1, 10) = substr(core, 1, 10)
+      THEN strftime('%Y-%m-%dT%H:%M:%fZ', substr(core, 1, 23) || 'Z', adj_h, adj_m)
+      ELSE NULL
+    END AS utc
+    FROM (
+      SELECT
+        CASE
+          WHEN substr(${column}, -1) = 'Z' THEN substr(${column}, 1, length(${column}) - 1)
+          WHEN length(${column}) >= 25 AND substr(${column}, -6, 1) IN ('+', '-') AND substr(${column}, -3, 1) = ':'
+            AND ltrim(substr(${column}, -5, 2) || substr(${column}, -2, 2), '0123456789') = ''
+            AND substr(${column}, -5, 2) BETWEEN '00' AND '23'
+            AND substr(${column}, -2, 2) BETWEEN '00' AND '59'
+          THEN substr(${column}, 1, length(${column}) - 6)
+          ELSE NULL
+        END AS core,
+        CASE
+          WHEN substr(${column}, -1) = 'Z' THEN '+00 hours'
+          WHEN substr(${column}, -6, 1) = '+' THEN '-' || substr(${column}, -5, 2) || ' hours'
+          ELSE '+' || substr(${column}, -5, 2) || ' hours'
+        END AS adj_h,
+        CASE
+          WHEN substr(${column}, -1) = 'Z' THEN '+00 minutes'
+          WHEN substr(${column}, -6, 1) = '+' THEN '-' || substr(${column}, -2, 2) || ' minutes'
+          ELSE '+' || substr(${column}, -2, 2) || ' minutes'
+        END AS adj_m
+    )
+  ))`
+}
 
 const vaultChanged: Refusal = { status: 409, error: "insufficient_funds", message: "The award can no longer be reserved. Check the available funds and the recipient’s participation status." }
 const directChanged: Refusal = { status: 409, error: "award_changed", message: "The award can no longer be approved. Reload the case." }
@@ -44,9 +106,9 @@ export function heldElsewhere(projectId: string, caseId: string, rootCauseKey: s
 }
 
 function qualifyingEarlierWhere(projectId: string, caseId: string, rootCauseKey: string, receivedAt: string): Statement {
-  const normalizedAt = sql`strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at)`
+  const normalizedAt = utcAtSql(sql`earlier.received_at`)
   const latestDecision = sql`(SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1)`
-  return sql`earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (NOT json_valid(earlier.terms) OR json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (${normalizedAt} IS NULL OR ${normalizedAt} < ${receivedAt} OR (${normalizedAt} = ${receivedAt} AND earlier.id < ${caseId})) AND (SELECT CASE WHEN d.detail IS NULL THEN 0 WHEN NOT json_valid(d.detail) THEN 1 ELSE json_type(d.detail, '$.inScope') = 'true' END FROM (SELECT ${latestDecision} AS detail) d) = 1`
+  return sql`earlier.project_id = ${projectId} AND earlier.id <> ${caseId} AND earlier.root_cause_key = ${rootCauseKey} AND earlier.submission_state = 'verified' AND (earlier.receipt_state = 'confirmed' OR (earlier.appeal_state = 'open' AND earlier.appeal_from_state = 'confirmed')) AND earlier.terms IS NOT NULL AND earlier.policy_revision > 0 AND (NOT json_valid(earlier.terms) OR json_extract(earlier.terms, '$.eligibility') = 'in-scope-security' OR (earlier.severity = 'critical' AND earlier.loss_finding IN ('verified-potential', 'verified-actual'))) AND (${normalizedAt} IS NULL OR ${normalizedAt} < ${receivedAt} OR (${normalizedAt} = ${receivedAt} AND earlier.id < ${caseId})) AND (SELECT CASE WHEN d.detail IS NULL THEN 0 WHEN NOT json_valid(d.detail) OR json_type(d.detail) <> 'object' THEN 1 ELSE json_type(d.detail, '$.inScope') = 'true' END FROM (SELECT ${latestDecision} AS detail) d) = 1`
 }
 
 function earlierQualifying(projectId: string, caseId: string, rootCauseKey: string, receivedAt: string): Statement {
@@ -68,9 +130,14 @@ function receivedEarlier(other: CaseRecord, self: CaseRecord): boolean {
 
 effect function competitorOf(record: CaseRecord, rootCauseKey: string, receivedAt: string) {
   const { row } = record
-  const normalizedAt = sql`strftime('%Y-%m-%dT%H:%M:%fZ', earlier.received_at)`
-  const candidates = try rows(Candidate, sql`SELECT earlier.id FROM security_cases earlier WHERE ${qualifyingEarlierWhere(row.project_id, row.id, rootCauseKey, receivedAt)} ORDER BY COALESCE(${normalizedAt}, earlier.received_at), earlier.id LIMIT ${competitorScanLimit}`)
+  const normalizedAt = utcAtSql(sql`earlier.received_at`)
+  const latestDecision = sql`(SELECT e.detail FROM security_case_events e WHERE e.case_id = earlier.id AND e.kind = 'decide' ORDER BY e.case_revision DESC LIMIT 1)`
+  const invalidDecision = sql`(SELECT CASE WHEN d.detail IS NOT NULL AND (NOT json_valid(d.detail) OR json_type(d.detail) <> 'object') THEN 1 ELSE 0 END FROM (SELECT ${latestDecision} AS detail) d)`
+  const candidates = try rows(Candidate, sql`SELECT earlier.id, ${normalizedAt} AS normalized_at, ${invalidDecision} AS invalid_decision FROM security_cases earlier WHERE ${qualifyingEarlierWhere(row.project_id, row.id, rootCauseKey, receivedAt)} ORDER BY CASE WHEN ${normalizedAt} IS NULL THEN 0 ELSE 1 END, ${normalizedAt}, earlier.id LIMIT ${competitorScanLimit}`)
   for (const candidate of candidates) {
+    if (candidate.normalized_at === null || candidate.invalid_decision === 1) {
+      throw new RowMismatch({ text: "security case", issue: "corrupt peer received_at or decision detail" })
+    }
     const other = try recordOf(candidate.id)
     if (other !== undefined && receivedEarlier(other, record) && confirmedEligible(other.model)) return other
   }
@@ -103,7 +170,7 @@ effect function readFunds(projectId: string) {
 function fundsOf(read: ProgramFundsRead | undefined, award: unknown, asset: string, clockMs: number): Funds {
   const funds = read?.funds
   if (funds === undefined) return unfunded
-  const observedAt = millisOf(funds.snapshotAt)
+  const observedAt = strictTimestampMillis(funds.snapshotAt)
   if (!validObservedAt(observedAt, clockMs)) return unfunded
   if (!nonNegativeBaseUnits.test(funds.freeMinor) || !nonNegativeBaseUnits.test(funds.availableMinor)) return unfunded
   if (exceedsDecimal(funds.availableMinor, funds.freeMinor)) return unfunded
@@ -119,7 +186,7 @@ effect function readRoute(identity: AssetIdentity | undefined) {
 function routeOf(route: { readonly qualified: boolean; readonly observedAt: string } | undefined, asset: string, clockMs: number): RouteObservation {
   const none: RouteObservation = { asset: "", qualified: false, observedAt: 0 }
   if (route === undefined) return none
-  const observedAt = millisOf(route.observedAt)
+  const observedAt = strictTimestampMillis(route.observedAt)
   if (!validObservedAt(observedAt, clockMs)) return none
   return { asset, qualified: route.qualified, observedAt }
 }
@@ -159,10 +226,12 @@ export effect function commitment(request: AwardRequest) {
   const asset = self.terms.asset
   const identity = frozenAsset(request.terms)
   const full = self.terms.split === "FullAward"
-  const selfReceivedMs = self.terms.receivedAt
-  const receivedAt = Number.isSafeInteger(selfReceivedMs) && selfReceivedMs >= 0 && selfReceivedMs <= maxTimestampMs
-    ? try isoAt(selfReceivedMs)
-    : record.row.received_at ?? ""
+  const rawReceivedAt = record.row.received_at
+  const selfReceivedMs = rawReceivedAt === null ? Number.NaN : strictTimestampMillis(rawReceivedAt)
+  if (!Number.isSafeInteger(selfReceivedMs) || selfReceivedMs < 0 || selfReceivedMs > maxTimestampMs) {
+    throw new RowMismatch({ text: "security case", issue: "missing or invalid case received_at" })
+  }
+  const receivedAt = try isoAt(selfReceivedMs)
   const competitor = try competitorOf(record, rootCauseKey, receivedAt)
   const held = (try first(Found, sql`${heldElsewhere(projectId, caseId, rootCauseKey)} LIMIT 1`)) !== undefined
   const rawFunds = full ? undefined : try readFunds(projectId)

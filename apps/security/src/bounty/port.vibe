@@ -39,9 +39,37 @@ const positiveBaseUnits = /^[1-9][0-9]{0,38}$/u
 const maxEvmBaseUnits = "340282366920938463463374607431768211455"
 const maxSolanaBaseUnits = "18446744073709551615"
 const maxTimestampMs = 253_402_300_799_999
+const rfc3339Timestamp = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u
 
 function exceedsDecimal(left: string, right: string): boolean {
   return left.length !== right.length ? left.length > right.length : left > right
+}
+
+function addDecimal(left: string, right: string): string {
+  let carry = 0
+  let out = ""
+  for (let i = left.length - 1, j = right.length - 1; i >= 0 || j >= 0 || carry > 0; i -= 1, j -= 1) {
+    const sum = (i >= 0 ? left.charCodeAt(i) - 48 : 0) + (j >= 0 ? right.charCodeAt(j) - 48 : 0) + carry
+    out = `${sum % 10}${out}`
+    carry = Math.floor(sum / 10)
+  }
+  return out === "" ? "0" : out
+}
+
+function strictTimestampMillis(raw: string): number {
+  const matched = rfc3339Timestamp.exec(raw)
+  if (matched === null) return Number.NaN
+  const year = Number(matched[1])
+  const month = Number(matched[2])
+  const day = Number(matched[3])
+  const hour = Number(matched[4])
+  const minute = Number(matched[5])
+  const second = Number(matched[6])
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) return Number.NaN
+  const probe = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  probe.setUTCFullYear(year)
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() + 1 !== month || probe.getUTCDate() !== day) return Number.NaN
+  return millisOf(raw)
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -124,11 +152,13 @@ export effect function approvedAward(caseId: string) {
   const amounts = [found.direct_gross_base, found.vault_gross_minor, found.award_gross_base, found.award_gross_minor].filter((entry): entry is string => entry !== null)
   const gross = amounts[0]
   if (gross === undefined || new Set(amounts).size !== 1) throw mismatch("missing or disagreeing award gross amounts")
-  if (!positiveBaseUnits.test(gross) || exceedsDecimal(gross, maxUnitsFor(asset.chain)) || awardSplit(gross, split).kind !== "split") throw mismatch("invalid or indivisible award gross amount")
+  const splitOutcome = awardSplit(gross, split)
+  if (!positiveBaseUnits.test(gross) || exceedsDecimal(gross, maxUnitsFor(asset.chain)) || splitOutcome.kind !== "split") throw mismatch("invalid or indivisible award gross amount")
+  if (split === "FeeOnTop" && exceedsDecimal(addDecimal(gross, splitOutcome.shares.slopMinor), maxUnitsFor(asset.chain))) throw mismatch("fee-on-top total obligation exceeds chain base-unit ceiling")
   if (member(terms, "fundingPolicy") === "after-approval" && member(terms, "grossMinor") !== gross) throw mismatch("after-approval award gross does not match fixed offer")
   const rawApprovedAt = found.direct_approved_at ?? found.event_approved_at
   if (rawApprovedAt === null) throw mismatch("missing approval timestamp")
-  const approvedAtMs = millisOf(rawApprovedAt)
+  const approvedAtMs = strictTimestampMillis(rawApprovedAt)
   if (!Number.isSafeInteger(approvedAtMs) || approvedAtMs < 0 || approvedAtMs > maxTimestampMs) throw mismatch("invalid approval timestamp")
   const approvedAt = try isoAt(approvedAtMs)
   return {

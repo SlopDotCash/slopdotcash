@@ -301,6 +301,149 @@ it.effect('Chronological UTC received_at ordering and unbounded candidate scanni
         })
         const afterTimezoneOffset = try refusalCode(commitment(requestFor("sc_order_tzoffset_later0", "proj-order", "rc-timezone-offset")))
 
+        try insertCase({
+          id: "sc_order_wide_earlier00",
+          projectId: "proj-order",
+          ghsa: ghsaOf(5),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-wide-offset-later",
+        })
+        try insertCase({
+          id: "sc_order_wide_minus1500",
+          projectId: "proj-order",
+          ghsa: ghsaOf(6),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:00:00-15:00",
+          verifiedAt: "2026-12-14T03:00:00.000Z",
+          rootCauseKey: "rc-wide-offset-later",
+        })
+        const minus15BlockedByEarlier = try refusalCode(commitment(requestFor("sc_order_wide_minus1500", "proj-order", "rc-wide-offset-later")))
+        const earlierBeforeMinus15 = try commitment(requestFor("sc_order_wide_earlier00", "proj-order", "rc-wide-offset-later", { reporterGithubId: reporterA }))
+        const earlierBeforeMinus15Inserted = earlierBeforeMinus15.before[0] === undefined ? 0 : try (try D1).run(earlierBeforeMinus15.before[0])
+
+        try insertCase({
+          id: "sc_order_wide_plus15000",
+          projectId: "proj-order",
+          ghsa: ghsaOf(7),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T10:00:00+15:00",
+          verifiedAt: "2026-12-12T19:00:00.000Z",
+          rootCauseKey: "rc-wide-offset-early",
+        })
+        try insertCase({
+          id: "sc_order_wide_utc_later",
+          projectId: "proj-order",
+          ghsa: ghsaOf(8),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T00:00:00.000Z",
+          rootCauseKey: "rc-wide-offset-early",
+        })
+        const afterPlus15Earlier = try refusalCode(commitment(requestFor("sc_order_wide_utc_later", "proj-order", "rc-wide-offset-early")))
+
+        const db = try D1
+        try db.run(sql`PRAGMA ignore_check_constraints = ON`)
+        try db.run(sql`INSERT INTO security_cases (
+          id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login,
+          submission_state, received_at, verified_at, verified_by_github_id, policy_revision, terms,
+          evidence_digest, receipt_state, remediation_state, award_state, payment_state, disclosure_state,
+          recognition, severity, loss_finding, root_cause_key, technical_decider_github_id,
+          appeal_state, related_party, related_party_review, received_at_source,
+          award_gross_minor, award_gross_base, revision, created_at, updated_at
+        ) VALUES (
+          'sc_order_corrupt_decide', 'proj-order', 'owner/proj-order', ${ghsaOf(9)}, ${reporterA}, ${`user-${reporterA}`},
+          'verified', '2026-12-13T08:00:00.000Z', '2026-12-13T08:00:00.000Z', ${maintainerId}, 1, ${JSON.stringify(standardFrozen)},
+          ${shaB}, 'confirmed', 'not-started', 'pending', 'not-applicable', 'embargoed',
+          'private', 'critical', 'verified-potential', 'rc-corrupt-decide', ${maintainerId},
+          'none', 'unrelated', 'not-applicable', 'slop-received',
+          NULL, NULL, 2, '2026-12-13T08:00:00.000Z', '2026-12-13T08:00:00.000Z'
+        )`)
+        try db.run(sql`INSERT INTO security_case_events (
+          case_id, case_revision, kind, actor_github_id, actor_role, idempotency_key, reason, evidence_reference, detail, at
+        ) VALUES (
+          'sc_order_corrupt_decide', 2, 'decide', ${maintainerId}, 'security-maintainer', 'idem-corrupt-decide-0001',
+          'Corrupt row', NULL, '{bad-json', '2026-12-13T08:00:00.000Z'
+        )`)
+        try db.run(sql`PRAGMA ignore_check_constraints = OFF`)
+        try insertCase({
+          id: "sc_order_after_corrupt0",
+          projectId: "proj-order",
+          ghsa: ghsaOf(57),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T09:00:00.000Z",
+          rootCauseKey: "rc-corrupt-decide",
+        })
+        const afterCorruptDecide = try refusalCode(commitment(requestFor("sc_order_after_corrupt0", "proj-order", "rc-corrupt-decide")))
+
+        try insertCase({
+          id: "sc_order_rolled_date000",
+          projectId: "proj-order",
+          ghsa: ghsaOf(58),
+          reporterId: reporterA,
+          receivedAt: "2026-02-30T12:00:00.000Z",
+          verifiedAt: "2026-03-02T12:00:00.000Z",
+          rootCauseKey: "rc-rolled-date",
+        })
+        const rolledReceivedAt = try refusalCode(commitment(requestFor("sc_order_rolled_date000", "proj-order", "rc-rolled-date", { reporterGithubId: reporterA })))
+
+        try insertCase({
+          id: "sc_order_subms_a_winner",
+          projectId: "proj-order",
+          ghsa: ghsaOf(59),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T12:00:00.0009Z",
+          verifiedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-subms-tie",
+        })
+        try insertCase({
+          id: "sc_order_subms_z_loser0",
+          projectId: "proj-order",
+          ghsa: ghsaOf(82),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-subms-tie",
+        })
+        const subMsLoserBlocked = try refusalCode(commitment(requestFor("sc_order_subms_z_loser0", "proj-order", "rc-subms-tie")))
+        const subMsWinnerAccepted = try refusalCode(commitment(requestFor("sc_order_subms_a_winner", "proj-order", "rc-subms-tie", { reporterGithubId: reporterA })))
+
+        try insertCase({
+          id: "sc_order_hour24_corrupt",
+          projectId: "proj-order",
+          ghsa: ghsaOf(83),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T24:00:00Z",
+          verifiedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-hour24",
+        })
+        try insertCase({
+          id: "sc_order_after_hour2400",
+          projectId: "proj-order",
+          ghsa: ghsaOf(84),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-hour24",
+        })
+        const afterHour24Peer = try refusalCode(commitment(requestFor("sc_order_after_hour2400", "proj-order", "rc-hour24")))
+
+        try insertCase({
+          id: "sc_order_spacez_corrupt",
+          projectId: "proj-order",
+          ghsa: ghsaOf(85),
+          reporterId: reporterA,
+          receivedAt: "2026-12-13T12:00:00   Z",
+          verifiedAt: "2026-12-13T12:00:00.000Z",
+          rootCauseKey: "rc-space-z",
+        })
+        try insertCase({
+          id: "sc_order_after_spacez00",
+          projectId: "proj-order",
+          ghsa: ghsaOf(86),
+          reporterId: reporterB,
+          receivedAt: "2026-12-13T12:05:00.000Z",
+          rootCauseKey: "rc-space-z",
+        })
+        const afterSpaceZPeer = try refusalCode(commitment(requestFor("sc_order_after_spacez00", "proj-order", "rc-space-z")))
+
         for (let i = 0; i < 40; i += 1) {
           const ts = new Date(Date.UTC(2026, 11, 13, 10, 0, i)).toISOString()
           try insertCase({
@@ -347,6 +490,15 @@ it.effect('Chronological UTC received_at ordering and unbounded candidate scanni
         assert.deepStrictEqual({
           afterSecondPrecision,
           afterTimezoneOffset,
+          minus15BlockedByEarlier,
+          earlierBeforeMinus15Inserted,
+          afterPlus15Earlier,
+          afterCorruptDecide,
+          rolledReceivedAt,
+          subMsLoserBlocked,
+          subMsWinnerAccepted,
+          afterHour24Peer,
+          afterSpaceZPeer,
           afterFortyIneligible,
           boundedLateReads,
           earlierQualifyingWins,
@@ -354,6 +506,15 @@ it.effect('Chronological UTC received_at ordering and unbounded candidate scanni
         }, {
           afterSecondPrecision: "409:earlier_qualifying_report",
           afterTimezoneOffset: "409:earlier_qualifying_report",
+          minus15BlockedByEarlier: "409:earlier_qualifying_report",
+          earlierBeforeMinus15Inserted: 1,
+          afterPlus15Earlier: "409:earlier_qualifying_report",
+          afterCorruptDecide: "RowMismatch",
+          rolledReceivedAt: "RowMismatch",
+          subMsLoserBlocked: "409:earlier_qualifying_report",
+          subMsWinnerAccepted: "accepted",
+          afterHour24Peer: "RowMismatch",
+          afterSpaceZPeer: "RowMismatch",
           afterFortyIneligible: "409:earlier_qualifying_report",
           boundedLateReads: true,
           earlierQualifyingWins: "accepted",
@@ -736,9 +897,75 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
         try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
           VALUES ('sc_tamper_mismatch_as', 'proj-tamper', 'rc-mismatch-asset', ${JSON.stringify(mismatchedAssetTerms)}, '1000000', '2026-12-13T12:00:00.000Z')`)
 
+        const solanaOnTopGross = "17000000000000000000"
+        const solanaOnTopTerms: FrozenTerms = {
+          grossMinor: solanaOnTopGross,
+          researcherMinor: solanaOnTopGross,
+          slopMinor: "2550000000000000000",
+          split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
+          currency: "USDC",
+          decimals: 6,
+          network: "solana",
+          capacityAwards: 5,
+          eligibility: "in-scope-security",
+          fundingPolicy: "prefunded",
+        }
+        try insertCase({
+          id: "sc_tamper_sol_ontop_ovf",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(79),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: solanaOnTopTerms,
+          awardState: "approved",
+          rootCauseKey: "rc-sol-ontop-ovf",
+          awardGrossBase: solanaOnTopGross,
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at)
+          VALUES ('sc_tamper_sol_ontop_ovf', 'proj-tamper', 'rc-sol-ontop-ovf', 1, ${solanaOnTopGross}, 'USDC', '2026-12-13T12:00:00.000Z')`)
+
+        const evmOnTopGross = "300000000000000000000000000000000000000"
+        const evmOnTopTerms: FrozenTerms = {
+          ...onTopFrozen,
+          fundingPolicy: "prefunded",
+        }
+        try insertCase({
+          id: "sc_tamper_evm_ontop_ovf",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(80),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: evmOnTopTerms,
+          awardState: "approved",
+          rootCauseKey: "rc-evm-ontop-ovf",
+          awardGrossBase: evmOnTopGross,
+          revision: 3,
+          approvalAt: "2026-12-13T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_award_reservations (case_id, project_id, root_cause_key, policy_revision, gross_minor, currency, reserved_at)
+          VALUES ('sc_tamper_evm_ontop_ovf', 'proj-tamper', 'rc-evm-ontop-ovf', 1, ${evmOnTopGross}, 'USDC', '2026-12-13T12:00:00.000Z')`)
+
+        try insertCase({
+          id: "sc_tamper_rolled_apprv0",
+          projectId: "proj-tamper",
+          ghsa: ghsaOf(81),
+          receivedAt: "2026-12-13T10:00:00.000Z",
+          terms: discretionaryFrozen,
+          awardState: "approved",
+          rootCauseKey: "rc-rolled-approved-at",
+          awardGrossMinor: "1000000",
+          revision: 3,
+          approvalAt: "2026-02-30T12:00:00.000Z",
+        })
+        try db.run(sql`INSERT INTO security_direct_awards (case_id, project_id, root_cause_key, terms, gross_base, approved_at)
+          VALUES ('sc_tamper_rolled_apprv0', 'proj-tamper', 'rc-rolled-approved-at', ${JSON.stringify(discretionaryFrozen)}, '1000000', '2026-02-30T12:00:00.000Z')`)
+
         const badSplit = try rowMismatchOr(approvedAward("sc_tamper_bad_split00"))
         const indivisible = try rowMismatchOr(approvedAward("sc_tamper_indivisible"))
         const solOverflow = try rowMismatchOr(approvedAward("sc_tamper_sol_overflw"))
+        const solOnTopOverflow = try rowMismatchOr(approvedAward("sc_tamper_sol_ontop_ovf"))
+        const evmOnTopOverflow = try rowMismatchOr(approvedAward("sc_tamper_evm_ontop_ovf"))
+        const rolledApprovedAt = try rowMismatchOr(approvedAward("sc_tamper_rolled_apprv0"))
         const fixedMismatch = try rowMismatchOr(approvedAward("sc_tamper_fixed_offer"))
         const crossGross = try rowMismatchOr(approvedAward("sc_tamper_cross_gross"))
         const crossProject = try rowMismatchOr(approvedAward("sc_tamper_cross_proj0"))
@@ -750,6 +977,9 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
           badSplit: badSplit.tag,
           indivisible: indivisible.tag,
           solOverflow: solOverflow.tag,
+          solOnTopOverflow: solOnTopOverflow.tag,
+          evmOnTopOverflow: evmOnTopOverflow.tag,
+          rolledApprovedAt: rolledApprovedAt.tag,
           fixedMismatch: fixedMismatch.tag,
           crossGross: crossGross.tag,
           crossProject: crossProject.tag,
@@ -760,6 +990,9 @@ it.effect('approvedAward rejects corrupted split basis points, indivisible or ov
           badSplit: "RowMismatch",
           indivisible: "RowMismatch",
           solOverflow: "RowMismatch",
+          solOnTopOverflow: "RowMismatch",
+          evmOnTopOverflow: "RowMismatch",
+          rolledApprovedAt: "RowMismatch",
           fixedMismatch: "RowMismatch",
           crossGross: "RowMismatch",
           crossProject: "RowMismatch",
