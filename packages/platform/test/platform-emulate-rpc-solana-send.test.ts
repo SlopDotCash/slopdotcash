@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type Blockhash, type Message, SYSTEM_PROGRAM, SolanaRpc, addressOf, base64Encode, encodeMessage, encodeTransaction, solanaRpc } from "../src/chain/solana.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { startStandaloneEmulator } from "../src/testing/emulate/serve.ts";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -85,5 +86,28 @@ describe("RPC emulator Solana sendTransaction", () => {
     expect((await send([encoded, { encoding: null }])).result).toBe(base58.encode(signature));
     expect((await send([base64Encode(wire), { encoding: "base64" }])).result).toBe(base58.encode(signature));
     expect(emulator.getState().solana["mainnet-beta"].sentTransactions).toEqual([encoded, encoded, encoded, encoded, encoded, base64Encode(wire)]);
+  });
+});
+
+describe("standalone emulator raw provider replies", () => {
+  it('keeps the headers of a scripted raw reply, so a retry-after can be rehearsed (spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route")', async () => {
+    const service = (await startStandaloneEmulator({ service: "orbio" })) as unknown as { readonly origin: string; stop(): Promise<void> };
+    try {
+      const scripted = await fetch(`${service.origin}/__control/reply`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ raw: { status: 429, headers: { "retry-after": "7" }, body: { error: "slow down" } } }),
+      });
+      expect(scripted.status).toBe(200);
+      const answer = await fetch(`${service.origin}/v1/messages`, {
+        method: "POST",
+        headers: { authorization: "Bearer key", "content-type": "application/json" },
+        body: JSON.stringify({ model: "model", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }),
+      });
+      expect(answer.status).toBe(429);
+      expect(answer.headers.get("retry-after")).toBe("7");
+    } finally {
+      await service.stop();
+    }
   });
 });

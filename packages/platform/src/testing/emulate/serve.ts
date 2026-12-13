@@ -319,9 +319,11 @@ function registerProviderReply(active: ProviderFake, body: unknown): number {
     }
   } else if (asRecord(rec.raw) !== undefined) {
     const raw = asRecord(rec.raw)!;
+    const headers = stringMap(raw.headers);
     answer = {
       raw: {
         status: typeof raw.status === "number" ? raw.status : 200,
+        ...(headers === undefined ? {} : { headers }),
         body: raw.body ?? "",
       },
     };
