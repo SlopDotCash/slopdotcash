@@ -41,8 +41,6 @@ export interface NativeDevicePlan {
   readonly appDir: string;
   readonly serverUrl?: string;
   readonly steps: readonly NativeCommandStep[];
-  readonly ephemeralConfigPath?: string;
-  readonly ephemeralConfig?: Readonly<Record<string, unknown>>;
   readonly depsHash?: string;
   readonly depsHashPath?: string;
   readonly warning?: string;
@@ -123,7 +121,6 @@ export interface NativeRunResult {
   readonly platform: NativePlatform;
   readonly plan: NativeDevicePlan;
   readonly results: readonly NativeStepResult[];
-  readonly cleanedEphemeralConfig: boolean;
 }
 
 const CAPACITOR_CONFIG_FILES = [
@@ -134,9 +131,7 @@ const CAPACITOR_CONFIG_FILES = [
   "capacitor.config.json",
 ] as const;
 
-const EPHEMERAL_CAP_CONFIG = "capacitor.dev.config.json";
 const CAP_DEPS_HASH_FILE = "capacitor.deps.sha256";
-const CLEANUP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const MAX_EXEC_BUFFER = 16 * 1024 * 1024;
 
 function isFile(filePath: string): boolean {
@@ -296,8 +291,15 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
   } catch {
     throw new NativeDeviceError("INVALID_OPTION", `Invalid Capacitor dev serverUrl: "${opts.serverUrl}".`);
   }
-  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must use http or https, got "${opts.serverUrl}".`);
+  // The Capacitor CLI only reads capacitor.config.{ts,js,json} in the app root;
+  // the dev server reaches the device through `cap run --live-reload --host --port`,
+  // which builds an http://host:port origin. Refuse what that cannot express
+  // instead of silently dropping it.
+  if (parsedUrl.protocol !== "http:") {
+    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must use http for live reload, got "${opts.serverUrl}".`);
+  }
+  if (parsedUrl.username !== "" || parsedUrl.password !== "" || parsedUrl.pathname !== "/" || parsedUrl.search !== "" || parsedUrl.hash !== "") {
+    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must be a bare http origin for live reload, got "${opts.serverUrl}".`);
   }
 
   const checkedHosts = [parsedUrl.hostname, ...(opts.host !== undefined ? [opts.host] : [])];
@@ -310,19 +312,6 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
   }
 
   const cacheDir = path.resolve(opts.cacheDir ?? path.join(appDir, ".cache"));
-  const ephemeralConfigPath = path.join(cacheDir, EPHEMERAL_CAP_CONFIG);
-  const baseConfig = configFile.endsWith(".json") ? (readJsonObject(configFile) ?? {}) : {};
-  const existingServer = typeof baseConfig.server === "object" && baseConfig.server !== null && !Array.isArray(baseConfig.server)
-    ? (baseConfig.server as Record<string, unknown>)
-    : {};
-  const ephemeralConfig: Record<string, unknown> = {
-    ...baseConfig,
-    server: {
-      ...existingServer,
-      url: opts.serverUrl,
-      cleartext: true,
-    },
-  };
 
   const depsHash = capacitorDepsHash(appDir);
   const depsHashPath = path.join(cacheDir, CAP_DEPS_HASH_FILE);
@@ -330,27 +319,31 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
   const needsSync = previousHash === undefined || previousHash !== depsHash;
 
   const capBin = opts.capBin ?? "cap";
-  const stepEnv: Record<string, string> = {
-    VIBESTACK_CAP_DEV_URL: opts.serverUrl,
-    VIBESTACK_CAP_DEV_CONFIG: ephemeralConfigPath,
-  };
 
   const syncOrCopyStep: NativeCommandStep = {
     label: needsSync ? `capacitor sync (${opts.platform})` : `capacitor copy (${opts.platform})`,
     command: capBin,
     args: [needsSync ? "sync" : "copy", opts.platform],
     cwd: appDir,
-    env: stepEnv,
     shell: false,
   };
 
-  const runArgs = ["run", opts.platform, "--no-sync", ...(opts.target ? ["--target", opts.target] : [])];
+  const runArgs = [
+    "run",
+    opts.platform,
+    "--no-sync",
+    "--live-reload",
+    "--host",
+    parsedUrl.hostname,
+    "--port",
+    parsedUrl.port === "" ? "80" : parsedUrl.port,
+    ...(opts.target ? ["--target", opts.target] : []),
+  ];
   const runStep: NativeCommandStep = {
     label: `capacitor run (${opts.platform})`,
     command: capBin,
     args: runArgs,
     cwd: appDir,
-    env: stepEnv,
     shell: false,
   };
 
@@ -360,8 +353,6 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
     appDir,
     serverUrl: opts.serverUrl,
     steps: [syncOrCopyStep, runStep],
-    ephemeralConfigPath,
-    ephemeralConfig,
     depsHash,
     depsHashPath,
     ...(exposedHost !== undefined ? { warning: EXPOSURE } : {}),
@@ -794,16 +785,6 @@ export function execNativeStep(step: NativeCommandStep): Promise<Omit<NativeStep
   });
 }
 
-function removeFileQuietly(filePath: string): boolean {
-  try {
-    if (!fs.existsSync(filePath)) return false;
-    fs.rmSync(filePath, { force: true });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function runNativeDevice(opts: NativeRunOptions): Promise<NativeRunResult> {
   const mode = opts.mode ?? detectNativeMode(opts.appDir);
   if (mode === "web") {
@@ -862,44 +843,22 @@ export async function runNativeDevice(opts: NativeRunOptions): Promise<NativeRun
   }
 
   const execute = opts.executor ?? execNativeStep;
-  const ephemeralPath = plan.ephemeralConfigPath;
-  let cleanedEphemeralConfig = false;
-
-  const cleanupEphemeral = () => {
-    if (ephemeralPath !== undefined && removeFileQuietly(ephemeralPath)) {
-      cleanedEphemeralConfig = true;
-    }
-  };
-  const onSignal = () => {
-    cleanupEphemeral();
-  };
-
-  if (ephemeralPath !== undefined && plan.ephemeralConfig !== undefined) {
-    fs.mkdirSync(path.dirname(ephemeralPath), { recursive: true });
-    fs.writeFileSync(ephemeralPath, `${JSON.stringify(plan.ephemeralConfig, null, 2)}\n`, "utf8");
-    for (const signal of CLEANUP_SIGNALS) process.once(signal, onSignal);
-  }
 
   const results: NativeStepResult[] = [];
-  try {
-    for (const step of plan.steps) {
-      const outcome = await execute(step);
-      const stepResult: NativeStepResult = { step, ...outcome };
-      results.push(stepResult);
-      if (!outcome.ok) {
-        throw new NativeDeviceError(
-          "COMMAND_FAILED",
-          `${step.label} (${[step.command, ...step.args].join(" ")}) exited with code ${String(outcome.exitCode)}: ${outcome.stderr.trim()}`,
-        );
-      }
+  for (const step of plan.steps) {
+    const outcome = await execute(step);
+    const stepResult: NativeStepResult = { step, ...outcome };
+    results.push(stepResult);
+    if (!outcome.ok) {
+      throw new NativeDeviceError(
+        "COMMAND_FAILED",
+        `${step.label} (${[step.command, ...step.args].join(" ")}) exited with code ${String(outcome.exitCode)}: ${outcome.stderr.trim()}`,
+      );
     }
-    if (plan.depsHash !== undefined && plan.depsHashPath !== undefined) {
-      fs.mkdirSync(path.dirname(plan.depsHashPath), { recursive: true });
-      fs.writeFileSync(plan.depsHashPath, `${plan.depsHash}\n`, "utf8");
-    }
-  } finally {
-    for (const signal of CLEANUP_SIGNALS) process.off(signal, onSignal);
-    cleanupEphemeral();
+  }
+  if (plan.depsHash !== undefined && plan.depsHashPath !== undefined) {
+    fs.mkdirSync(path.dirname(plan.depsHashPath), { recursive: true });
+    fs.writeFileSync(plan.depsHashPath, `${plan.depsHash}\n`, "utf8");
   }
 
   return {
@@ -907,6 +866,5 @@ export async function runNativeDevice(opts: NativeRunOptions): Promise<NativeRun
     platform: plan.platform,
     plan,
     results,
-    cleanedEphemeralConfig,
   };
 }

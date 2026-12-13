@@ -220,17 +220,15 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
     expect(allowed.steps.every((step) => step.shell === false)).toBe(true);
   });
 
-  it("uses cap sync on first run or plugin dep change, cap copy when unchanged, never mutates capacitor.config.json, and cleans ephemeral config", async () => {
+  it("uses cap sync on first run or plugin dep change, cap copy when unchanged, hands the dev server to cap run live reload, and never mutates capacitor.config.json", async () => {
     const { dir, configPath, trackedJson } = setupCapApp({
       "@capacitor/core": "7.0.0",
       "@capacitor/camera": "7.0.0",
     });
 
     const firstSteps: NativeCommandStep[] = [];
-    let ephemeralSeenDuringRun = false;
-    let ephemeralParsed: Record<string, unknown> | undefined;
 
-    const firstRun = await runNativeDevice({
+    await runNativeDevice({
       appDir: dir,
       mode: "capacitor",
       platform: "android",
@@ -238,25 +236,16 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
       target: "emulator-5554",
       executor: (step) => {
         firstSteps.push(step);
-        const cfgPath = step.env?.VIBESTACK_CAP_DEV_CONFIG;
-        if (cfgPath && fs.existsSync(cfgPath)) {
-          ephemeralSeenDuringRun = true;
-          ephemeralParsed = JSON.parse(fs.readFileSync(cfgPath, "utf8")) as Record<string, unknown>;
-        }
         return Promise.resolve({ ok: true, exitCode: 0, stdout: "", stderr: "" });
       },
     });
 
-    expect(ephemeralSeenDuringRun).toBe(true);
-    expect(ephemeralParsed?.server).toEqual({ url: "http://127.0.0.1:5173", cleartext: true });
-    expect(firstRun.cleanedEphemeralConfig).toBe(true);
-    expect(fs.existsSync(firstRun.plan.ephemeralConfigPath!)).toBe(false);
     expect(fs.readFileSync(configPath, "utf8")).toBe(trackedJson);
     expect(firstSteps.map((s) => [s.command, ...s.args])).toEqual([
       ["cap", "sync", "android"],
-      ["cap", "run", "android", "--no-sync", "--target", "emulator-5554"],
+      ["cap", "run", "android", "--no-sync", "--live-reload", "--host", "127.0.0.1", "--port", "5173", "--target", "emulator-5554"],
     ]);
-    expect(firstSteps[0]?.env?.VIBESTACK_CAP_DEV_URL).toBe("http://127.0.0.1:5173");
+    expect(firstSteps.every((step) => step.env === undefined)).toBe(true);
     expect(firstSteps.every((s) => s.shell === false)).toBe(true);
 
     const secondPlan = planCapacitorDev({
@@ -282,9 +271,38 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
     expect(thirdPlan.steps[0]?.args).toEqual(["sync", "android"]);
   });
 
-  it("cleans up ephemeral dev config even when a Capacitor command fails", async () => {
+  it("reads the live reload host and port from the dev server origin in every written form", () => {
+    const { dir } = setupCapApp();
+    const runArgs = (serverUrl: string) =>
+      planCapacitorDev({ appDir: dir, platform: "android", serverUrl, allowExposure: true }).steps[1]?.args;
+    expect(runArgs("http://192.168.1.10:5173")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--host", "192.168.1.10", "--port", "5173",
+    ]);
+    expect(runArgs("http://[::1]:5173")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--host", "[::1]", "--port", "5173",
+    ]);
+    expect(runArgs("http://127.0.0.1")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--host", "127.0.0.1", "--port", "80",
+    ]);
+    expect(runArgs("http://localhost.:5173/")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--host", "localhost.", "--port", "5173",
+    ]);
+  });
+
+  it("refuses a dev server URL live reload cannot express instead of dropping part of it", () => {
+    const { dir } = setupCapApp();
+    for (const serverUrl of [
+      "https://127.0.0.1:5173",
+      "http://127.0.0.1:5173/app",
+      "http://127.0.0.1:5173/?debug=1",
+      "http://user:pass@127.0.0.1:5173",
+    ]) {
+      expect(() => planCapacitorDev({ appDir: dir, platform: "android", serverUrl })).toThrowError(NativeDeviceError);
+    }
+  });
+
+  it("never mutates capacitor.config.json when a Capacitor command fails", async () => {
     const { dir, configPath, trackedJson } = setupCapApp();
-    let capturedEphemeralPath = "";
 
     await expect(
       runNativeDevice({
@@ -292,15 +310,10 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
         mode: "capacitor",
         platform: "android",
         serverUrl: "http://127.0.0.1:5173",
-        executor: (step) => {
-          capturedEphemeralPath = step.env?.VIBESTACK_CAP_DEV_CONFIG ?? "";
-          return Promise.resolve({ ok: false, exitCode: 1, stdout: "", stderr: "boom" });
-        },
+        executor: () => Promise.resolve({ ok: false, exitCode: 1, stdout: "", stderr: "boom" }),
       }),
     ).rejects.toMatchObject({ code: "COMMAND_FAILED" });
 
-    expect(capturedEphemeralPath).not.toBe("");
-    expect(fs.existsSync(capturedEphemeralPath)).toBe(false);
     expect(fs.readFileSync(configPath, "utf8")).toBe(trackedJson);
   });
 
