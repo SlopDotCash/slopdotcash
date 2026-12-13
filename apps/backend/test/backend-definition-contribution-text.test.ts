@@ -58,3 +58,10 @@ it('counts contribution text characters, not UTF-16 units (spec/backend/projects
   expect(definitionProblem(projectWithContribution("🚀".repeat(3), ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
   expect(definitionProblem(projectWithContribution("Bug fixes and documented features in the toolkit.", "🚀".repeat(2001)), {})).toMatch(/project\.contribution\.maintainerNotes is invalid/);
 });
+
+it('counts contribution text after trimming, as the setup forms do (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  expect(definitionProblem(projectWithContribution("      ", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
+  expect(definitionProblem(projectWithContribution("  abc  ", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
+  expect(definitionProblem(projectWithContribution("\n\t abc \r\n", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
+  expect(definitionProblem(projectWithContribution("  Bug fixes.  ", `  ${"🚀".repeat(2000)}  `), {})).toBeUndefined();
+});
