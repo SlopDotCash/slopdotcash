@@ -1390,3 +1390,19 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ranTestFiles).toEqual([]);
   });
 });
+
+describe("attachQaProbes ignore patterns (run272)", () => {
+  it("an empty ignore pattern does not ignore every console error and failed request", async () => {
+    const listeners = new Map<string, (arg: never) => void>();
+    const page: QaPageLike = {
+      on: (event, listener) => listeners.set(event, listener as (arg: never) => void),
+    };
+    const probes = attachQaProbes(page, { ignoreConsolePatterns: [""], ignoreUrlPatterns: [""] });
+    (listeners.get("console") as (m: QaConsoleMessageLike) => void)({ type: () => "error", text: () => "boom" });
+    (listeners.get("response") as (r: QaResponseLike) => void)({ url: () => "http://localhost:5173/api", status: () => 500 });
+    const bundle = await probes.collect({ storyId: "empty-pattern" });
+    expect(bundle.consoleErrors.map((e) => e.text)).toEqual(["boom"]);
+    expect(bundle.failedRequests.map((r) => r.status)).toEqual([500]);
+    expect(bundle.status).toBe("fail");
+  });
+});
