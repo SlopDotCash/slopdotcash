@@ -101,7 +101,7 @@ export const SecurityCase = Schema.Struct({
   remediationState: Schema.optional(Schema.String),
   disclosureState: Schema.optional(Schema.String),
   recognition: Schema.optional(Schema.String),
-  severity: Schema.optional(Schema.NullOr(Schema.String)),
+  severity: Schema.optional(Schema.NullOr(Schema.Literals(["critical", "high", "medium", "low", "informational", "unresolved"]))),
   lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
   appealState: Schema.optional(Schema.String),
   reporter: Schema.optional(Login),
