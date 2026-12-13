@@ -312,7 +312,7 @@ async function runVerifySubcommand(
       explicitPath,
       realCapture.request.url,
     );
-    const method = (explicitMethod ?? realCapture.request.method ?? "GET").toUpperCase();
+    const method = (explicitMethod?.trim() || realCapture.request.method || "GET").toUpperCase();
     const parity = await verifyEmulatorParity({
       realCapture,
       emulatorOrigin: origin,
@@ -572,11 +572,11 @@ export async function runEmulateCommand(
     }
 
     if (subcommand === "capture") {
-      const service = getFlag(parsed, "service");
-      const url = getFlag(parsed, "url");
+      const service = getFlag(parsed, "service")?.trim();
+      const url = getFlag(parsed, "url")?.trim();
       if (!service) throw new Error("capture requires --service <name>");
       if (!url) throw new Error("capture requires --url <url>");
-      const method = (getFlag(parsed, "method") ?? "GET").toUpperCase();
+      const method = (getFlag(parsed, "method")?.trim() || "GET").toUpperCase();
       const headers = parseHeaderFlags(getAllFlags(parsed, "header"));
       const body = parseBodyFlag(getFlag(parsed, "body"));
       const outRel = getFlag(parsed, "out") ?? defaultCaptureFile(service, method, url);
