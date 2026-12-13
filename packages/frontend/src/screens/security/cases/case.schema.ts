@@ -35,7 +35,7 @@ const AppealTriage = Schema.Struct({
 });
 
 const Recovery = Schema.Struct({
-  generation: Schema.Number,
+  generation: Schema.Number.check(Schema.makeFilter((value: number) => Number.isInteger(value) && value >= 0, { expected: "a generation count" })),
   mode: Schema.String,
   target: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), address: Schema.String, digest: Schema.optional(Schema.String) }))),
   consented: Schema.optional(Schema.Boolean),
