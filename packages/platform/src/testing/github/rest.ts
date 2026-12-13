@@ -48,18 +48,32 @@ export function failure(status: number, message: string, headers: Readonly<Recor
   return reply(status, { message, documentation_url: docs, status: String(status) }, headers);
 }
 
+function decodedSegment(value: string): string | undefined {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return undefined;
+  }
+}
+
 function match(template: string, path: string): Params | undefined {
   if (template === path) return {};
   const want = template.split("/"), have = path.split("/");
   const params: Record<string, string> = {};
   for (const [index, part] of want.entries()) {
     if (part.startsWith("*")) {
-      params[part.slice(1)] = have.slice(index).map(decodeURIComponent).join("/");
+      const segments = have.slice(index).map(decodedSegment);
+      if (segments.some((segment) => segment === undefined)) return undefined;
+      params[part.slice(1)] = segments.join("/");
       return params;
     }
     const value = have[index];
     if (value === undefined) return undefined;
-    if (part.startsWith(":") && value !== "") params[part.slice(1)] = decodeURIComponent(value);
+    if (part.startsWith(":") && value !== "") {
+      const decoded = decodedSegment(value);
+      if (decoded === undefined) return undefined;
+      params[part.slice(1)] = decoded;
+    }
     else if (part !== value) return undefined;
   }
   return want.length === have.length ? params : undefined;
@@ -1358,7 +1372,9 @@ export function rest(ctx: Context): Answer {
   const byName = /^\/repos\/([^/]+)\/([^/]+)(\/.*)?$/u.exec(path);
   const byId = /^\/repositories\/(\d+)(\/.*)?$/u.exec(path);
   if (byName !== null) {
-    const name = `${decodeURIComponent(byName[1] ?? "")}/${decodeURIComponent(byName[2] ?? "")}`;
+    const owner = decodedSegment(byName[1] ?? ""), repoName = decodedSegment(byName[2] ?? "");
+    if (owner === undefined || repoName === undefined) return notFound();
+    const name = `${owner}/${repoName}`;
     const rest = byName[3] ?? "";
     const repo = ctx.world.findRepo(name);
     if (repo !== undefined) return repoRoute(ctx, repo, rest);
@@ -1379,7 +1395,9 @@ export function rest(ctx: Context): Answer {
 
 /** @throws {never} */
 export function raw(world: GitHubWorld, url: URL): Response {
-  const [, owner = "", name = "", ref = "", ...rest] = url.pathname.split("/").map(decodeURIComponent);
+  const segments = url.pathname.split("/").map(decodedSegment);
+  if (segments.some((segment) => segment === undefined)) return new Response("404: Not Found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  const [, owner = "", name = "", ref = "", ...rest] = segments as string[];
   const repo = world.findRepo(`${owner}/${name}`);
   const sha = repo === undefined || repo.private ? undefined : resolveRef(repo, ref);
   const filePath = rest.join("/");

@@ -48,3 +48,11 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake malformed percent escapes (spec/points/ingestion.md, \"A read classifies each response and waits only for a rate limit, a retried page or a gateway error\")", () => {
+  it("answers 404 for a path whose percent escape does not decode, on the API and raw hosts", async () => {
+    const fake = githubFake();
+    expect((await fake.fetch(`${api}/repos/%E0%A4%A/app`)).status).toBe(404);
+    expect((await fake.fetch("https://raw.githubusercontent.com/%E0%A4%A/app/main/file.txt")).status).toBe(404);
+  });
+});
