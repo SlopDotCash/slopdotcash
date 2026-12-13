@@ -192,7 +192,9 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const canvasWidth = little16(bytes, 6);
   const canvasHeight = little16(bytes, 8);
   if (!usefulImageDimensions(canvasWidth, canvasHeight)) return null;
-  let offset = 13 + colorTableBytes(bytes[10] ?? 0);
+const packedFields = bytes[10] ?? 0;
+  if ((packedFields & 0x80) !== 0 && (bytes[11] ?? 0) * 3 >= colorTableBytes(packedFields)) return null;
+  let offset = 13 + colorTableBytes(packedFields);
   let imagePayloadBytes = 0;
   const partialAccepted = (): Dimensions | null => (!complete && imagePayloadBytes >= 256 ? image : null);
   while (offset < bytes.length) {
