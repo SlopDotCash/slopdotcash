@@ -146,7 +146,7 @@ export const authenticateAssistantSender = async (
     const entries: { readonly digest: Uint8Array; readonly actor: Model.Actor }[] = [];
     for (const [token, name] of Object.entries(parsed)) {
       const actor = Model.parseSender(name);
-      if (actor === undefined || token.length === 0) {
+      if (actor === undefined || token.length === 0 || /\s/.test(token)) {
         return { ok: false, status: 500, error: "SENDER_TOKENS contains an invalid entry" };
       }
       entries.push({ digest: await sha256(token), actor });
