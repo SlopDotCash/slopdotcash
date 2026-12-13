@@ -812,3 +812,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("--lang");
   });
 });
+
+describe("vibestack device duplicate value flags (run269)", () => {
+  it("refuses a value flag passed twice instead of silently keeping the last", async () => {
+    const dir = makeTempDir("vs-device-dupe-");
+    const res = await runSpecCli(["device", "--port", "5173", "--port=9999", "--json"], dir);
+    expect(res.code).toBe(2);
+    expect(JSON.parse(res.stdout)).toMatchObject({ ok: false, code: "INVALID_OPTION" });
+    expect(res.stdout).toContain("pass --port once");
+  });
+});

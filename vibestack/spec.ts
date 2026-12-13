@@ -81,6 +81,7 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
     "--target", "--simulator", "--scheme", "--bundle-id", "--activity",
     "--crate-dir", "--library", "--port", "--host", "--url", "--app",
   ]);
+  const seenValueFlags = new Set<string>();
 
   for (let i = 0; i < argv.length; i++) {
     const raw = argv[i];
@@ -102,6 +103,8 @@ function parseDeviceArgs(argv: readonly string[]): ParsedDeviceArgs {
     const flag = eq >= 0 ? raw.slice(0, eq) : raw;
     const inline = eq >= 0 ? raw.slice(eq + 1) : undefined;
     if (valueFlags.has(flag)) {
+      if (seenValueFlags.has(flag)) return fail(`pass ${flag} once`);
+      seenValueFlags.add(flag);
       const taken = takeValue(flag, inline, argv[i + 1]);
       if (taken.error || taken.value === undefined) return fail(taken.error ?? `${flag} requires a value`);
       if (taken.consumed) i++;
