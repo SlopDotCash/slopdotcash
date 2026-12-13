@@ -51,19 +51,19 @@ function vp8lChunk(payloadBytes: number): Uint8Array {
 describe("animated WebP evidence", () => {
   it("recognizes an ANMF frame payload as image evidence", () => {
     const document = webpDocument(vp8xChunk(320, 240), anmfChunk(300));
-    expect(mediaOf(document, true)).toBe(imageKind);
+    expect(mediaOf(document, true).kind).toBe(imageKind);
   });
 
   it("accumulates ANMF frame payloads and recognizes a ranged prefix", () => {
     const accumulated = webpDocument(vp8xChunk(320, 240), anmfChunk(100), anmfChunk(100), anmfChunk(100));
-    expect(mediaOf(accumulated, true)).toBe(imageKind);
+    expect(mediaOf(accumulated, true).kind).toBe(imageKind);
     const document = webpDocument(vp8xChunk(320, 240), anmfChunk(300));
-    expect(mediaOf(document.subarray(0, document.length - 20), false)).toBe(imageKind);
+    expect(mediaOf(document.subarray(0, document.length - 20), false).kind).toBe(imageKind);
   });
 
   it("rejects insufficient, header-only, and mixed small frame payloads", () => {
-    expect(mediaOf(webpDocument(vp8xChunk(320, 240), anmfChunk(100)), true)).toBe(noKind);
-    expect(mediaOf(webpDocument(vp8xChunk(320, 240), anmfChunk(16)), true)).toBe(noKind);
-    expect(mediaOf(webpDocument(vp8xChunk(320, 240), vp8lChunk(100), anmfChunk(150)), true)).toBe(noKind);
+    expect(mediaOf(webpDocument(vp8xChunk(320, 240), anmfChunk(100)), true).kind).toBe(noKind);
+    expect(mediaOf(webpDocument(vp8xChunk(320, 240), anmfChunk(16)), true).kind).toBe(noKind);
+    expect(mediaOf(webpDocument(vp8xChunk(320, 240), vp8lChunk(100), anmfChunk(150)), true).kind).toBe(noKind);
   });
 });
