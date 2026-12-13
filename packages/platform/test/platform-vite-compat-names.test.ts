@@ -1,13 +1,13 @@
 // spec/operations/release.md, "Every required check binds the same source and built artifact"
-import { assert, it } from "@effect/vitest"
-import { workerBuild } from "../src/vite.ts"
+import { assert, it } from "@effect/vitest";
+import { workerBuild } from "../src/vite.ts";
 
 function refused(run: () => unknown): string {
   try {
-    run()
-    return ""
+    run();
+    return "";
   } catch (error) {
-    return error instanceof Error ? error.message : String(error)
+    return error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -23,5 +23,5 @@ it('a compat list naming no worker or program is refused, and a named one builds
       typoProgram: "workerBuild localPrograms names no program: locl",
       named: "",
     },
-  )
-})
+  );
+});

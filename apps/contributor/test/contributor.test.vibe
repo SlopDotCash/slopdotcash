@@ -980,7 +980,7 @@ const SiteBuilt = Layer.effect(SiteProgram, effect {
   const path = try Path.Path
   const scratch = try fs.makeTempDirectoryScoped({ prefix: "slop-site-" })
   const packageRoot = urlPath(new URL("..", import.meta.url))
-  const build = workerBuild({ programs: { main: "src/programs/main.vibe" }, outDir: path.join(scratch, "dist") })
+  const build = try Effect.try(() => workerBuild({ programs: { main: "src/programs/main.vibe" }, outDir: path.join(scratch, "dist") }))
   try promise(() => createBuilder({ root: packageRoot, configFile: false, logLevel: "error", ...build }).then((builder) => builder.buildApp()))
   const repository = path.join(scratch, "repository")
   for (const source of copiedSources) {

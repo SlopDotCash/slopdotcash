@@ -400,7 +400,7 @@ effect function objectTick(mf: StartedWorker, name: string, method: string, path
 
 effect function keeperProgram(scratch: string) {
   const outDir = `${scratch}/dist`
-  const build = workerBuild({ programs: { main: "src/programs/main.vibe" }, outDir })
+  const build = try Effect.try(() => workerBuild({ programs: { main: "src/programs/main.vibe" }, outDir }))
   try promise(() => createBuilder({ root: urlPath(new URL("..", import.meta.url)), configFile: false, logLevel: "error", ...build }).then((builder) => builder.buildApp()))
   return `${outDir}/programs/main.js`
 }

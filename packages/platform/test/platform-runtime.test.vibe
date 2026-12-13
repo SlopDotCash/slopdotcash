@@ -50,7 +50,7 @@ const Started = Layer.effect(Fixture, effect {
   try fs.makeDirectory(`${out}/site`, { recursive: true })
   try fs.writeFileString(`${out}/site/index.html`, page)
   try fs.writeFileString(`${out}/site/about.txt`, about)
-  const config = workerBuild({ workers: { _worker: "test/worker/runtime.vibe" }, programs: { main: "test/worker/program.vibe" }, outDir: `${out}/dist` })
+  const config = try Effect.try(() => workerBuild({ workers: { _worker: "test/worker/runtime.vibe" }, programs: { main: "test/worker/program.vibe" }, outDir: `${out}/dist` }))
   try promise(() => createBuilder({ root, configFile: false, logLevel: "error", ...config }).then((builder) => builder.buildApp()))
   const script = try fs.readFileString(`${out}/dist/_worker.js`)
   const started = Effect.try(() => new Miniflare({
