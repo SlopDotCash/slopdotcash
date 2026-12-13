@@ -256,12 +256,50 @@ const REPLACED = [
 /** The lowest major version of the stack's parts that a project may depend on. */
 const MAJORS: Record<string, number> = { tailwindcss: 4, alchemy: 2 };
 
+/** The `key: value` pairs of a YAML flow mapping body, split on top-level commas; values keep any nested `{...}`. */
+function flowPairs(body: string): [string, string][] {
+  const parts: string[] = [];
+  let depth = 0, quote = "", start = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (quote) { if (ch === quote) quote = ""; }
+    else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+    else if (ch === "," && depth === 0) { parts.push(body.slice(start, i)); start = i + 1; }
+  }
+  parts.push(body.slice(start));
+  const unquote = (text: string) => text.trim().replace(/^["'](.*)["']$/, "$1");
+  return parts.flatMap((part) => {
+    const colon = part.indexOf(":");
+    return colon === -1 ? [] : [[unquote(part.slice(0, colon)), unquote(part.slice(colon + 1))] as [string, string]];
+  });
+}
+
 /** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
 function catalogs(workspace: string): Map<string, Map<string, string>> {
   const found = new Map<string, Map<string, string>>();
+  const into = (name: string, body: string) => {
+    const map = found.get(name) ?? new Map<string, string>();
+    found.set(name, map);
+    for (const [dep, version] of flowPairs(body)) if (dep && version) map.set(dep, version);
+  };
   let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
+  let flow: { kind: "catalog" | "catalogs" | "named"; name: string; text: string } | undefined;
+  const finishFlow = () => {
+    const body = flow!.text.slice(flow!.text.indexOf("{") + 1, flow!.text.lastIndexOf("}"));
+    if (flow!.kind === "catalogs") {
+      for (const [name, inner] of flowPairs(body)) into(name === "default" ? "" : name, inner.replace(/^\{/, "").replace(/\}$/, ""));
+    } else into(flow!.name, body);
+    flow = undefined;
+  };
   for (const raw of workspace.split(/\r?\n/)) {
     const line = raw.replace(/\s+#.*$/, "");
+    if (flow) {
+      flow.text += ` ${line.trim()}`;
+      if ((flow.text.match(/\{/g) ?? []).length <= (flow.text.match(/\}/g) ?? []).length) finishFlow();
+      continue;
+    }
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const indent = line.length - line.trimStart().length;
     const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
@@ -269,11 +307,24 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
     if (indent === 0) {
       block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
       current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
+      // A catalog written as a YAML flow mapping (`catalog: { tailwindcss: ^3 }`) names the same pins.
+      if (block && /^catalogs?:\s*\{/.test(line)) {
+        flow = { kind: block, name: "", text: line };
+        if ((line.match(/\{/g) ?? []).length <= (line.match(/\}/g) ?? []).length) finishFlow();
+      }
+      continue;
+    }
+    const namedFlow = block === "catalogs" && (depth === 0 || indent <= depth) && /^\s*["']?([^"'\s:]+)["']?\s*:\s*\{/.exec(line);
+    if (namedFlow) {
+      depth = indent;
+      flow = { kind: "named", name: namedFlow[1] === "default" ? "" : namedFlow[1]!, text: line };
+      if ((line.match(/\{/g) ?? []).length <= (line.match(/\}/g) ?? []).length) finishFlow();
       continue;
     }
     if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }
     if (current && entry && value && (block === "catalog" || indent > depth)) current.set(entry[1]!, value);
   }
+  if (flow) finishFlow();
   return found;
 }
 
