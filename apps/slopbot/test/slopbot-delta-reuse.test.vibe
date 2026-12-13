@@ -23,7 +23,7 @@ import { noRetainedCopies, policyText } from "./support/workUnitsWorker.vibe"
 import { historyIdentity } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, bindingOf, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, seeded } from "./support/evidenceWorker.vibe"
 
-const rule = 'spec/points/census.md, "A delta reuses an unchanged item\'s saved answers and reads its journals, registry and feeds fresh"'
+const rule = `spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"`
 const feedHost = new URL(historyOrigin).host
 const codeDigest = "a".repeat(64)
 const trustedMain = { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_EVENT_NAME: "push" }

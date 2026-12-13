@@ -112,6 +112,25 @@ describe(`A collection uses a base only when asked and able (${modes})`, () => {
     }
   })
 
+  it.live(`a base whose discard marker cannot be read is not used: the run says so and reads everything (${modes})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const short = `${world.outputDirectory}/base/first.json`
+      const first = `${world.outputDirectory}/base/${"b".repeat(245)}.json`
+      try collected(world, { ...world.env, SLOP_COLLECTION_BASE_OUT: short })
+      try (try FileSystem.FileSystem).copyFile(short, first)
+      const unreadable: string | boolean = exists(`${first}.discard`) catch (error) => error._tag
+      const delta = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first })
+      try same({
+        saved: try exists(first),
+        unreadable: typeof unreadable === "string",
+        refused: matching(delta.lines, /delta: reading everything instead: the base's discard marker could not be read$/u).length,
+        mode: matching(delta.lines, /collection summary: mode full \(asked delta\)/u).length,
+        label: labelOf(try readJson(world.leaderboardPath)),
+      }, { saved: true, unreadable: true, refused: 1, mode: 1, label: "full" })
+    }
+  })
+
   it.live(`an item on the base's dirty list is read again by the next delta, which saves a delta base carrying the last full read (${modes})`, () => effect {
     provide NodeServices.layer, webCrypto {
       const world = try collectWorld()
@@ -134,7 +153,7 @@ describe(`A collection uses a base only when asked and able (${modes})`, () => {
 })
 
 describe(`Verify compares a delta with a full read (${verify})`, () => {
-  it.live(`verify finds no difference on an unchanged world, names the node a base lost, and publishes the full read (${verify})`, () => effect {
+  it.live(`verify finds no difference on an unchanged world and saves the delta half as the next base, so the next verify checks a delta built on a delta; it names the node a base lost, then saves the full read, and always publishes the full read (${verify})`, () => effect {
     provide NodeServices.layer, webCrypto {
       const world = try collectWorld()
       const first = `${world.outputDirectory}/base/first.json`
@@ -143,23 +162,36 @@ describe(`Verify compares a delta with a full read (${verify})`, () => {
       while (!auditedAt(try auditSample(soloId(world), new Date(cutoffMs).toISOString()), 50)) cutoffMs -= 1000
       const cutoffAt = new Date(cutoffMs).toISOString()
       try collected(world, { ...world.env, SLOP_COLLECTION_BASE_OUT: first }, cutoffAt)
+      const original = try readJson(first)
       const clean = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: out }, cutoffAt)
       const cleanLabel = labelOf(try readJson(world.leaderboardPath))
-      const verifiedMode = (try readJson(out))["mode"]
-      try writeJson(first, pruned(try readJson(first), soloId(world)))
-      const planted = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_BASE: first }, cutoffAt)
+      const verified = try readJson(out)
+      const chainedOut = `${world.outputDirectory}/base/chained.json`
+      const chained = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_BASE: out, SLOP_COLLECTION_BASE_OUT: chainedOut }, cutoffAt)
+      const rechained = try readJson(chainedOut)
+      const plantedOut = `${world.outputDirectory}/base/planted.json`
+      try writeJson(first, pruned(original, soloId(world)))
+      const planted = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: plantedOut }, cutoffAt)
       try same({
         clean: clean.outcome,
         cleanCompare: matching(clean.lines, /^\[slop\.cash\] delta compare: 0 differences, 0 excused$/u).length,
         cleanLabel,
-        verifiedMode,
+        verifiedMode: verified["mode"],
+        verifiedLastFull: verified["lastFullAt"] === original["lastFullAt"],
+        chained: chained.outcome,
+        chainedCompare: matching(chained.lines, /^\[slop\.cash\] delta compare: 0 differences, 0 excused$/u).length,
+        chainedBaseAge: matching(chained.lines, /collection summary: mode full \(asked verify\); base age /u).length,
+        chainedLabel: labelOf(try readJson(world.leaderboardPath)),
+        rechainedMode: rechained["mode"],
+        rechainedLastFull: rechained["lastFullAt"] === original["lastFullAt"],
+        plantedMode: (try readJson(plantedOut))["mode"],
         planted: planted.outcome,
         plantedCompare: matching(planted.lines, /^\[slop\.cash\] delta compare: [1-9][0-9]* differences/u).length,
         plantedNode: matching(planted.lines, new RegExp(`delta compare difference: ledger ${soloId(world)}$`, "u")).length,
         plantedLabel: labelOf(try readJson(world.leaderboardPath)),
         audited: matching([...clean.lines, ...planted.lines], /delta audit:/u).length,
         lineProofs: matching(clean.lines, /collection summary: .*, line proofs [0-9]+; dirty/u).length,
-      }, { clean: "completed", cleanCompare: 1, cleanLabel: "full", verifiedMode: "full", planted: "completed", plantedCompare: 1, plantedNode: 1, plantedLabel: "full", audited: 0, lineProofs: 1 })
+      }, { clean: "completed", cleanCompare: 1, cleanLabel: "full", verifiedMode: "delta", verifiedLastFull: true, chained: "completed", chainedCompare: 1, chainedBaseAge: 1, chainedLabel: "full", rechainedMode: "delta", rechainedLastFull: true, plantedMode: "full", planted: "completed", plantedCompare: 1, plantedNode: 1, plantedLabel: "full", audited: 0, lineProofs: 1 })
     }
   })
 })
@@ -196,6 +228,36 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
         refused: matching(afterMarker.lines, /delta: reading everything instead: the base was discarded after an audit mismatch$/u).length,
         refusedMode: matching(afterMarker.lines, /collection summary: mode full \(asked delta\)/u).length,
       }, { honest: "completed", honestAudit: 1, honestSaved: true, tampered: "completed", tamperedAudit: 1, tamperedNode: 1, tamperedSaved: false, markedBefore: false, markerNode: true, markerAt: true, refused: 1, refusedMode: 1 })
+    }
+  })
+
+  it.live(`an audit that fails part-way after finding a saved answer that differs keeps that mismatch: the run saves no base and writes the discard marker (${audit})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const id = soloId(world)
+      let cutoffMs = Date.parse(world.cutoffAt)
+      while (!auditedAt(try auditSample(id, new Date(cutoffMs).toISOString()), 50)) cutoffMs -= 1000
+      const cutoffAt = new Date(cutoffMs).toISOString()
+      const first = `${world.outputDirectory}/base/first.json`
+      const second = `${world.outputDirectory}/base/second.json`
+      try collected(world, { ...world.env, SLOP_COLLECTION_BASE_OUT: first }, cutoffAt)
+      try writeJson(first, saved(try readJson(first), id))
+      const probed = world.feed.asked.length
+      try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first }, cutoffAt)
+      try (try FileSystem.FileSystem).remove(`${first}.discard`)
+      const soloKeys = world.feed.asked.slice(probed).filter((key) => key === `joint:${world.solo}`)
+      world.feed.passing.set(`joint:${world.solo}`, soloKeys.length - 1)
+      const broken = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: first, SLOP_COLLECTION_BASE_OUT: second }, cutoffAt)
+      const marker: Record<string, unknown> = readJson(`${first}.discard`) catch () => ({})
+      try same({
+        broken: broken.outcome,
+        couldNotFinish: matching(broken.lines, /^\[slop\.cash\] delta audit: could not finish \([A-Za-z]+\)$/u).length,
+        counted: matching(broken.lines, /^\[slop\.cash\] delta audit: sampled [1-9][0-9]*, mismatches 1, excused 0$/u).length,
+        named: matching(broken.lines, new RegExp(`delta audit mismatch: ${id} \\(acceptance answer`, "u")).length,
+        saved: try exists(second),
+        markerNode: JSON.stringify(marker["mismatches"] ?? []).includes(id),
+        noBase: matching(broken.lines, /no base written: the delta audit found a mismatch/u).length,
+      }, { broken: "completed", couldNotFinish: 1, counted: 1, named: 1, saved: false, markerNode: true, noBase: 1 })
     }
   })
 

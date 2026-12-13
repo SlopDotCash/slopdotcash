@@ -83,7 +83,9 @@ export effect function windowWeights(window: PointsWindow) {
   }
   const projects = JSON.stringify([...scoped.keys()])
   const bound = batchRevisionBound(batch.revision_count)
-  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE r.rowid <= ${bound} AND json_extract(r.payload, '$.award.projectId') IN (SELECT value FROM json_each(${projects})) AND json_extract(r.payload, '$.award.occurredAt') >= ${window.from} AND json_extract(r.payload, '$.award.occurredAt') < ${window.until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id AND s.rowid <= ${bound}) ORDER BY r.source_key`)
+  const inBatch = window.complete ? sql`r.rowid <= ${bound}` : sql`1`
+  const supersededInBatch = window.complete ? sql`s.rowid <= ${bound}` : sql`1`
+  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE ${inBatch} AND json_extract(r.payload, '$.award.projectId') IN (SELECT value FROM json_each(${projects})) AND json_extract(r.payload, '$.award.occurredAt') >= ${window.from} AND json_extract(r.payload, '$.award.occurredAt') < ${window.until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id AND ${supersededInBatch}) ORDER BY r.source_key`)
   const today = instantOf(try isoNow())
   if (today === null) return try die(new Error("the clock is not an exact UTC instant"))
   const groups = new Map<string, { project: string; period: number; revisions: Row[] }>()

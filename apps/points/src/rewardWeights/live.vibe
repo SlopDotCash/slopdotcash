@@ -1,4 +1,4 @@
-// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced"
+// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced"; spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
@@ -8,6 +8,7 @@ import { revisionText } from "../kernels/records/canonical.ts"
 import { instantOf } from "../kernels/records/instants.ts"
 import { RegistryRepository } from "../census/projects.vibe"
 import { PointRevision } from "../kernels/records/records.schema.ts"
+import { deltaCollectionMarker, fullCollectionMarker } from "../../gen/points__journal.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { exclusionsOf, monthWeights, periodOfCycle, projectionOf } from "./weights.vibe"
 
@@ -73,6 +74,7 @@ export effect function coversWindow(batch: string, repository: RegistryRepositor
       FROM points_batches b, json_each(b.coverage) c
       WHERE b.digest = ${batch}
         AND lower(json_extract(c.value, '$.repository')) IN (SELECT lower(value) FROM json_each(${identities}))
+        AND json_extract(c.value, '$.repository') NOT IN (${fullCollectionMarker}, ${deltaCollectionMarker})
         AND json_extract(c.value, '$.from') < ${until}
         AND json_extract(c.value, '$.to') > ${firstCounted}
     ),

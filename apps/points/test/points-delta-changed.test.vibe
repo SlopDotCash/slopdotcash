@@ -1,3 +1,4 @@
+// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"
 import { assert, describe, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
@@ -84,11 +85,11 @@ effect function collectedBase(world: Seeded) {
   }))
 }
 
-effect function delta(world: Seeded, log: DeltaWorld, base: DecodedBase, cutoffMs = start + 60 * minute) {
+effect function delta(world: Seeded, log: DeltaWorld, base: DecodedBase, cutoffMs = start + 60 * minute, registry = repositoryRegistry(world)) {
   const dirty = dirtyList()
   const bounds = try windowBounds(cutoffMs)
   provide outbound(log.fetcher, world) {
-    const changed = try changedSince(base, bounds, repositoryRegistry(world) as RepositoryRegistry, dirty)
+    const changed = try changedSince(base, bounds, registry as RepositoryRegistry, dirty)
     return { changed, dirty: dirty.ids() }
   }
 }
@@ -250,6 +251,19 @@ describe(`Find what changed since the base (${rule})`, () => {
           assert.deepStrictEqual(twice.dirty, [nodeIdOf(world, open.issue), nodeIdOf(world, open.pull)].sort())
           assert.isTrue(twice.changed.open[0]?.pullRequests.has(nodeIdOf(world, open.pull)))
         })
+      })
+    }
+  })
+
+  it.live("a registry whose recorded node id no longer matches the repository stops the delta with a refusal, so the run reads everything, as a full read does not check that id", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try collectedBase(world)
+        const registry = repositoryRegistry(world)
+        const stale = { ...registry, targets: registry.targets.map((target) => ({ ...target, nodeId: "R_stale" })) }
+        const refused: string = Effect.as(delta(world, deltaWorld(world), base, start + 60 * minute, stale), "read") catch (error) => `${error._tag}: ${"message" in error ? error.message : ""}`
+        try check(() => assert.match(refused, /^DeltaRefused: .*R_stale.*read everything instead$/u))
       })
     }
   })

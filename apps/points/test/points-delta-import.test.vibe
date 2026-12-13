@@ -15,7 +15,7 @@ service Bench { readonly suffix: D1Database; readonly full: D1Database; readonly
 const Started = Layer.effect(Bench, effect {
   const worker = try acquireRelease(sync(() => startWorker({ d1: { SUFFIX_DB: "delta-import-suffix", FULL_DB: "delta-import-full", UNMIGRATED_DB: "delta-import-unmigrated", RETRIED_DB: "delta-import-retried" } })), (started) => promise(() => started.dispose()))
   for (const name of ["SUFFIX_DB", "UNMIGRATED_DB"]) {
-    const before = (try promise(() => migrate(worker, name, migrationsDir, (file) => file < "0254"))).find((applied) => applied.error !== undefined)
+    const before = (try promise(() => migrate(worker, name, migrationsDir, (file) => file < "0255"))).find((applied) => applied.error !== undefined)
     if (before !== undefined) return try die(new Error(`migration ${before.file}: ${before.error}`))
   }
   for (const name of ["FULL_DB", "RETRIED_DB"]) {
@@ -106,8 +106,8 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const old = try counted(suffix, a)
     assert.isTrue(old.outcome._tag === "Success")
     assert.equal(old.tally.stagedRevisions, 100)
-    const upgraded = (try promise(() => migrate(suffixWorker, "SUFFIX_DB", migrationsDir, (file) => file >= "0254"))).map((applied) => [applied.file, applied.error ?? "ok"])
-    assert.deepStrictEqual(upgraded, [["0254_points_batch_suffix.sql", "ok"]])
+    const upgraded = (try promise(() => migrate(suffixWorker, "SUFFIX_DB", migrationsDir, (file) => file >= "0255"))).map((applied) => [applied.file, applied.error ?? "ok"])
+    assert.deepStrictEqual(upgraded, [["0255_points_batch_suffix.sql", "ok"]])
     const digestA = try batchDigest(a)
     assert.deepStrictEqual((try batches(suffix)).map((row) => [row.digest, row.revision_count, row.extends_digest]), [[digestA, 100, null]])
 

@@ -13,6 +13,8 @@ import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
 import { type DirtyList, type SearchRange, isSearchRangeMarker, searchRangeMarker, searchRangeOf } from "./dirty.vibe"
 
+export error DeltaRefused { message: string }
+
 export interface OpenListing {
   readonly repository: string
   readonly repositoryNodeId: string
@@ -311,7 +313,7 @@ function heldIds(collection: Collection) {
 }
 
 export effect function changedSince(base: DecodedBase, bounds: WindowBounds, registry: RepositoryRegistry, dirty: DirtyList, options: ChangedOptions = {}) {
-  const sinceMs = changedSinceMs(millisOf(base.producedAt))
+  const sinceMs = changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt))
   const updatedToMs = Math.max(bounds.toMs, (try Clock.currentTimeMillis) + 1_000)
   const stats: SearchStats = { searchSliceCount: 0 }
   const searchIds = new Set<string>()
@@ -329,8 +331,9 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
   const held = markers.length === 0 ? new Set<string>() : heldIds(base.collection)
   const markedIds = new Set<string>()
   for (const registered of registry.targets) {
-    const target: SearchTarget = { owner: registered.owner, name: registered.name, expectedNodeId: registered.nodeId === "" ? null : registered.nodeId }
+    const target: SearchTarget = { owner: registered.owner, name: registered.name, expectedNodeId: null }
     const preflight = try preflightRepository(target, false)
+    if (registered.nodeId !== "" && preflight.id !== registered.nodeId) throw new DeltaRefused({ message: `The registry records node ${registered.nodeId} for ${registered.id} and GitHub answers ${preflight.id}; read everything instead` })
     for (const range of markers.filter((marked) => marked.repositoryNodeId === preflight.id)) {
       const relisted = try searchedTwice(target, preflight.id, stats, range.fromMs, range.toMs, range.qualifier, range.kindQualifier, range.kindQualifier.startsWith("is:issue") ? "Issue" : "PullRequest")
       for (const id of [...relisted.seen, ...relisted.references.map((reference) => reference.id)]) if (!held.has(id)) markedIds.add(id)

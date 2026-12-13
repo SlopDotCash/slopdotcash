@@ -68,7 +68,11 @@ cursor is neither its own cursor nor one already followed, or the pass stops
 (development `collectOpenReferences`, "cursor did not advance"). The first
 changed `totalCount` restarts collection once; a second change leaves the
 census incomplete. The terminal page is required even when the count already
-matches. This is `strict` mode, the mode of a month-end collection. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There an open listing whose count changes
+matches. That is the rule of a `strict` collection, the mode a month-end
+collection runs in. A `full` or `delta` collection does not stop for a count
+that changes while it reads (operator decision, 12 December 2026): it keeps
+what it read, puts every item that changed on the dirty list for the next
+run, and continues. In those modes an open listing whose count changes
 a second time, or whose last page leaves fewer unique items than its count, is
 listed once more through to its last page whatever the counts say, each item
 it names is hydrated once, the census holds exactly those items, and every
@@ -228,7 +232,8 @@ pure def lawEveryReasonListed(i: Item): bool =
 ### Only a complete census is ready for publication
 
 A census is complete only when its last page is seen and it holds as many
-items as its count. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. A census listed again after a
+items as its count. In a `full` or `delta` collection (operator decision,
+12 December 2026) a census listed again after a
 changed count is complete by the count of the listing that was read, and the
 items it held are on the dirty list for the next run.
 
@@ -324,7 +329,8 @@ enumerated node that became unavailable (`SourceNodeUnavailableError`)
 discards the first attempt and recollects every source once, with the same
 client: the cost spent, the reserve and the reset already waited for carry
 over. Any other failure, or a second such failure, stops the collection.
-This is `strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. A changed review census then
+That is the rule of a `strict` collection. In a `full` or `delta` collection
+(operator decision, 12 December 2026) a changed review census
 does not recollect: each pull request whose count changed keeps the record
 and the count it was hydrated with. A count that still differs from the
 hydrated record after the reconciling read keeps the record's own count.
@@ -436,7 +442,8 @@ cutoff and completeness checks carry over). A mismatch in the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
 that changes between the cursor pages of one range refuses the snapshot in
-`strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There a range whose
+a `strict` collection. In a `full` or `delta` collection (operator decision,
+12 December 2026) a range whose
 count changes is read once more from scratch; if it changes again, the range
 keeps the unique references that second read returned, is not split for the
 count change, every reference read goes on the dirty list, and so does a
@@ -654,7 +661,9 @@ pure val ageMsValues = Set(-1000, 0, 691199000, 691200000, 691201000)
 ### A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one
 
 Operator decision, 12 December 2026. A delta run finds what changed since
-the base from a time 15 minutes before the base was produced. It takes the
+the base from a time 15 minutes before the earlier of the base's cutoff and
+the time the base was produced, so a base collected to a cutoff before its
+own start loses nothing that changed in between. It takes the
 union of four sources, so that no single hint is trusted alone: a GitHub
 search per repository for pull requests and for issues updated since that
 time; every pull request and issue, and every review and comment, named by
@@ -691,15 +700,20 @@ decision, 12 December 2026).
 
 ```quint
 pure val deltaLookbackMs = 900000
-pure def changedSinceMs(producedAtMs: int): int = producedAtMs - deltaLookbackMs
+pure def changedSinceMs(producedAtMs: int, cutoffAtMs: int): int =
+  (if (cutoffAtMs < producedAtMs) cutoffAtMs else producedAtMs) - deltaLookbackMs
 type ListingOutcome = ListingComplete | ListingRepeated | ListingDirty
 pure def listingOutcome(attempt: int, countChanged: bool): ListingOutcome =
   if (not(countChanged)) ListingComplete else if (attempt < 2) ListingRepeated else ListingDirty
-pure def lawLookbackPrecedesTheBase(producedAtMs: int): bool = changedSinceMs(producedAtMs) < producedAtMs
+pure def lawLookbackPrecedesTheBase(producedAtMs: int, cutoffAtMs: int): bool =
+  changedSinceMs(producedAtMs, cutoffAtMs) < producedAtMs
+pure def lawLookbackPrecedesTheCutoff(producedAtMs: int, cutoffAtMs: int): bool =
+  changedSinceMs(producedAtMs, cutoffAtMs) < cutoffAtMs
 pure def lawListingRepeatsOnlyOnce(attempt: int, countChanged: bool): bool =
   attempt >= 2 implies listingOutcome(attempt, countChanged) != ListingRepeated
 pure def lawUnchangedCountCompletes(attempt: int): bool = listingOutcome(attempt, false) == ListingComplete
 pure val producedAtMsValues = Set(0, 900000, 1765519200000)
+pure val cutoffAtMsValues = Set(0, 900000, 1765519100000, 1765519200000)
 ```
 
 ### A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window
@@ -783,15 +797,23 @@ qualifications and evaluation feeds are read fresh every run. A base that
 holds no saved acceptance answers cannot serve a delta, and the run reads
 everything instead. Line proofs, the accepted line counts of a pull request
 with several commits, are kept in the accepted implementation memo under the
-exact commits and trees they read, so every mode reuses them; a proof is
-saved only when it was read, and a proof that could not be read is read again
-next run. A delta can differ from a full read at the same cutoff in four
-known ways, each corrected by the weekly full read: a mention of an unchanged
-pull request from outside the window that does not change its update time; a
-commit email that GitHub links to another account; an item that changed but
-that search, the event log and the open list all missed; and a reused value
-decision whose context file or recovery source, read at a pinned commit,
-would no longer be readable or would read differently.
+exact commits and trees they read. A `full` or `delta` collection reuses a
+saved proof and saves each proof it reads; a proof that could not be read is
+read again next run. A `strict` collection reads every line proof live and
+neither reuses nor saves one (operator decision, 12 December 2026), so its
+reads and its result are those of a collection from before modes existed,
+whatever the memo holds. A delta can differ from a full read at the same
+cutoff in six known ways, each corrected by the weekly full read: a mention
+of an unchanged pull request from outside the window that does not change
+its update time; a commit email that GitHub links to another account; an
+item that changed but that search, the event log and the open list all
+missed; a reused value decision whose context file or recovery source, read
+at a pinned commit, would no longer be readable or would read differently;
+an item whose own pages kept changing while the delta read it again, which
+keeps the base's version for that run and is on the dirty list for the next;
+and an acceptance answer, saved in the base or reused on the value side,
+for an unchanged pull request whose base branch history was rewritten
+afterwards, which a full read would read again.
 
 ```quint
 pure def reusesSaved(delta: bool, inBase: bool, readAgain: bool): bool = delta and inBase and not(readAgain)
@@ -813,7 +835,9 @@ collection run is asked to do: `strict` (the default when unset), `full`,
 A `strict` or `full` run never reads a base. A `delta` or `verify` run reads
 the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
 `full` mode, saying why in one line, when there is no base file, when the
-base cannot be decoded, when a discard marker lies beside it (the file named
+base cannot be decoded, when the run cannot tell whether a discard marker
+lies beside it (it says "the base's discard marker could not be read"), when
+one does (the file named
 like the base with `.discard` appended, which a run writes after an audit
 mismatch; the run says "discarded after an audit mismatch" and never removes
 the marker itself, the runner does when it makes a new base current), when
@@ -821,8 +845,11 @@ the base is not usable (older than 8 days, a
 last full read in the future, or another code, rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
-when the delta stops itself (more than six rounds or 5,000 items read again).
-A run that read everything records `full` everywhere it records a mode. The
+when the delta stops itself (more than six rounds or 5,000 items read again,
+or a repository whose node id on GitHub is not the one the registry records,
+which a full read does not compare unless the repository was renamed).
+A delta or verify run that read everything records `full` everywhere it
+records a mode. The
 code digest of a base is the collection memo's code digest, and its rules
 digest covers the pinned attribution and accepted-implementation rule
 digests. The run writes a base only after its snapshot was written, and only
@@ -877,9 +904,15 @@ review exclusions and penalties; never opportunities, the work queue, times
 or source metadata) item by item, prints `delta compare: N differences` with
 the first 20 differing sections and node ids, and counts separately the
 differences on items either half put on its dirty list, which are excused.
-It publishes the full read, labelled `full`, and saves its base from the full
-read. A verify run without a usable base reads everything and compares
-nothing.
+It publishes the full read, labelled `full`. Operator decision, 12 December
+2026: when the comparison finds no difference that is not excused, the base
+it saves is the delta half's collection, recorded as `delta` with the time
+of the last full read carried from the base it used and the dirty lists of
+both halves, so the next verify run compares a delta built on a delta with
+a full read, as production chains deltas for up to eight days. When a
+difference remains, or the delta half did not finish, it saves its base from
+the full read. The delta half's side file is removed when the run ends. A
+verify run without a usable base reads everything and compares nothing.
 
 ```quint
 type DifferenceVerdict = Agrees | ExcusedDifference | Differs
@@ -887,6 +920,11 @@ pure def differenceVerdict(differs: bool, excused: bool): DifferenceVerdict =
   if (not(differs)) Agrees else if (excused) ExcusedDifference else Differs
 pure def lawExcusedNeverCountsAsADifference(differs: bool): bool = differenceVerdict(differs, true) != Differs
 pure def lawUnexcusedDifferenceCounts(excused: bool): bool = (not(excused)) implies differenceVerdict(true, excused) == Differs
+type VerifyBase = BaseFromDeltaHalf | BaseFromFullHalf
+pure def verifyBase(compared: bool, differs: bool): VerifyBase =
+  if (compared and not(differs)) BaseFromDeltaHalf else BaseFromFullHalf
+pure def lawOnlyACleanComparisonChainsTheDelta(compared: bool, differs: bool): bool =
+  (verifyBase(compared, differs) == BaseFromDeltaHalf) == (compared and not(differs))
 ```
 
 ### A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently
@@ -907,7 +945,12 @@ ids, the paths and the time, so the next run refuses that base and reads
 everything. When the second pass itself cannot finish (a read failed), the
 run logs `delta audit: could not finish (<error>)`, publishes the first pass,
 saves no base and writes no marker, so the old base stays and the next run is
-a larger delta. The run logs one line,
+a larger delta. Operator decision, 12 December 2026: a pass that fails after
+its live read of the sample's acceptance answers, line proofs and
+implementation digests has already found one that differs from the saved
+answer, on an item not updated since the delta looked back, keeps that
+finding: it is an audit mismatch, with the marker and no base, even though
+the scored comparison was never reached. The run logs one line,
 `delta audit: sampled N, mismatches M, excused K`. The memos' own one-in-fifty
 audits are unchanged.
 
@@ -922,5 +965,11 @@ type BaseAfterRun = SaveNewBase | KeepOldBase | DiscardOldBase
 pure def baseAfterAudit(audit: AuditOutcome): BaseAfterRun =
   if (audit == AuditClean) SaveNewBase else if (audit == AuditMismatched) DiscardOldBase else KeepOldBase
 pure def lawUnfinishedAuditKeepsTheOldBase(audit: AuditOutcome): bool = (audit == AuditUnfinished) implies baseAfterAudit(audit) == KeepOldBase
+pure def auditOutcome(finished: bool, mismatched: bool): AuditOutcome =
+  if (mismatched) AuditMismatched else if (finished) AuditClean else AuditUnfinished
+pure def lawMismatchFoundBeforeAFailureDiscards(finished: bool): bool =
+  baseAfterAudit(auditOutcome(finished, true)) == DiscardOldBase
+pure def lawFailureWithoutAMismatchKeepsTheOldBase(mismatched: bool): bool =
+  not(mismatched) implies baseAfterAudit(auditOutcome(false, mismatched)) == KeepOldBase
 pure def lawMismatchDiscardsTheOldBase(audit: AuditOutcome): bool = (audit == AuditMismatched) implies baseAfterAudit(audit) == DiscardOldBase
 ```
