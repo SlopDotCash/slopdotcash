@@ -16,6 +16,15 @@ describe("slopbot proof encoding helpers", () => {
     expect(responseSignature(path, { ä: 1, z: 2 })).toBe("896b8dd27b9b539d56c30c96acce8910a2293d7bef3fc3ef87195bc2eb778073");
   });
 
+  it("signs an unserializable response as null instead of throwing", () => {
+    const path = "/repos/acme/widget/contents/src/a.ts?ref=abc";
+    const circular: Record<string, unknown> = { a: 1 };
+    circular.self = circular;
+    expect(responseSignature(path, circular)).toBe(responseSignature(path, null));
+    expect(responseSignature(path, { amount: 10n })).toBe(responseSignature(path, null));
+    expect(responseSignature(path, { a: 1 })).not.toBe(responseSignature(path, null));
+  });
+
   it("rejects non-integer, negative, and NaN expected sizes in gunzipped", async () => {
     const emptyGz = new Uint8Array(gzipSync(new Uint8Array(0)));
     const payload = new TextEncoder().encode("hello");
