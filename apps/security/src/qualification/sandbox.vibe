@@ -47,6 +47,10 @@ const stagingDomain = "staging.slop.cash"
 const scannerKeyName = "VETTING_RESULT_PUBLIC_KEYS"
 const sandboxBindings: ReadonlySet<string> = new Set(["RUNNER", "RUNNER_IMAGE_SHA256", "SLOP_RELEASE_SHA"])
 
+export function sandboxBindingNamesExact(bindings: ReadonlyArray<{ readonly name: string }>) {
+  return bindings.length === sandboxBindings.size && new Set(bindings.map((entry) => entry.name)).size === bindings.length && bindings.every((entry) => sandboxBindings.has(entry.name))
+}
+
 export function sandboxPlan() {
   return { mode: "plan", origin: stagingOrigin, worker: stagingSandbox, probes: sandboxProbes, changes: "Only harmless disposable sandbox executions; no model, case or evidence publication" }
 }
@@ -113,7 +117,7 @@ effect function deployedIdentity(sha: string, key: PublicScannerKey) {
   const image = binding("RUNNER_IMAGE_SHA256")?.text ?? ""
   const runner = binding("RUNNER")
   try expectMetadata(binding("SLOP_RELEASE_SHA")?.text === sha && /^[a-f0-9]{64}$/u.test(image) && runner?.class_name === "OfflineSandbox")
-  try expectMetadata(bindings.every((entry) => sandboxBindings.has(entry.name)))
+  try expectMetadata(sandboxBindingNamesExact(bindings))
   const subdomain = try metadataRead("sandbox subdomain", `workers/scripts/${stagingSandbox}/subdomain`, Subdomain)
   try expectMetadata(subdomain.enabled === false && subdomain.previews_enabled === false)
   const domains = try metadataRead("worker domains", "workers/domains", Schema.Array(WorkerDomain))

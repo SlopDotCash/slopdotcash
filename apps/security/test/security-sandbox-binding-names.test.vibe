@@ -1,0 +1,17 @@
+// spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
+import { assert, it } from "@effect/vitest"
+import { sandboxBindingNamesExact } from "../src/qualification/sandbox.vibe"
+
+const binding = (name: string) => ({ name })
+
+it('a repeated sandbox binding name is not the exact binding set (spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox")', () => {
+  assert.deepStrictEqual(
+    [
+      [binding("RUNNER"), binding("RUNNER_IMAGE_SHA256"), binding("SLOP_RELEASE_SHA")],
+      [binding("RUNNER"), binding("RUNNER"), binding("RUNNER_IMAGE_SHA256"), binding("SLOP_RELEASE_SHA")],
+      [binding("RUNNER_IMAGE_SHA256"), binding("SLOP_RELEASE_SHA")],
+      [binding("RUNNER"), binding("RUNNER_IMAGE_SHA256"), binding("SLOP_RELEASE_SHA"), binding("EXTRA")],
+    ].map((bindings) => sandboxBindingNamesExact(bindings)),
+    [true, false, false, false],
+  )
+})
