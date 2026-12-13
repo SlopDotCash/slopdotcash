@@ -46,15 +46,15 @@ function whoBuildsDateLabel(date: string): string {
 }
 
 /** @throws {never} */
-function percentOfRatio(ratio: number): string {
-  if (ratio <= 0) return "0%";
+export function percentOfRatio(ratio: number): string {
+  if (!Number.isFinite(ratio) || ratio <= 0) return "0%";
   const rounded = Math.round(100 * ratio);
   return rounded === 0 ? "under 1%" : `${rounded}%`;
 }
 
 /** @throws {never} */
-function percent(part: number, whole: number): string {
-  return whole <= 0 ? "0%" : percentOfRatio(part / whole);
+export function percent(part: number, whole: number): string {
+  return !Number.isFinite(part) || !Number.isFinite(whole) || whole <= 0 ? "0%" : percentOfRatio(part / whole);
 }
 
 /** @throws {never} */

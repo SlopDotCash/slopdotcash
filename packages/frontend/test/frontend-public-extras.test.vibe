@@ -6,6 +6,7 @@ import { Response as MiniflareResponse } from "miniflare"
 import { extraRouteHead, extraRouteOf } from "../src/app/extraRouteHead.ts"
 import { SITE_ORIGIN } from "../src/platform/site.ts"
 import { noticePresentation } from "../src/projections/notices.ts"
+import { percent, percentOfRatio } from "../src/screens/public/WhoBuilds.tsx"
 import { loadProvingGround } from "../src/reads/provingGround.vibe"
 import { loadRecruitingDirectory } from "../src/reads/recruiting.vibe"
 import { loadSeasons } from "../src/reads/seasons.vibe"
@@ -337,4 +338,17 @@ describe("public extra reads", () => {
     }
     return jsonResponse({ error: "not_found" }, 404)
   })))
+})
+
+describe("who-builds percentages (run279)", () => {
+  it("a non-finite count reads as zero percent, never NaN or Infinity (spec/frontend/views.md, \"Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum\")", () => {
+    assert.strictEqual(percentOfRatio(Number.NaN), "0%")
+    assert.strictEqual(percentOfRatio(Number.POSITIVE_INFINITY), "0%")
+    assert.strictEqual(percentOfRatio(0.004), "under 1%")
+    assert.strictEqual(percentOfRatio(0.5), "50%")
+    assert.strictEqual(percent(Number.NaN, 4), "0%")
+    assert.strictEqual(percent(1, Number.POSITIVE_INFINITY), "0%")
+    assert.strictEqual(percent(1, 4), "25%")
+    assert.strictEqual(percent(1, 0), "0%")
+  })
 })
