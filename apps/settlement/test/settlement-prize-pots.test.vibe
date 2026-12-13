@@ -378,7 +378,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const db = try D1
       for (let index = 0; index < 120; index++) {
         const id = `wide-${index}`
-        try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, ${index % 2 === 0 ? "active" : "paused"}, 1, '{}', ${"a".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z') ON CONFLICT (id) DO NOTHING`)
+        try seedProject(id, index % 2 === 0 ? "active" : "paused", [`${id}/thing`])
       }
       for (let pot = 0; pot < 6; pot++) {
         const id = `p_wide_${pot}`
@@ -392,10 +392,10 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       }
       const listed = try prizePotList(true)
       const wide = listed.pots.filter((pot) => pot.id.startsWith("p_wide_"))
-      try same({ pots: wide.length, repositories: wide.map((pot) => pot.repositories.length), statuses: wide[0]?.repositories.map((repository) => repository.projectStatus) }, {
+      try same({ pots: wide.length, repositories: wide.map((pot) => pot.repositories.length), statuses: wide.flatMap((pot) => pot.repositories.map((repository) => repository.projectStatus)) }, {
         pots: 6,
         repositories: [20, 20, 20, 20, 20, 20],
-        statuses: Array.from({ length: 20 }, (_, at) => at % 2 === 0 ? "active" : "paused"),
+        statuses: Array.from({ length: 120 }, (_, at) => at % 2 === 0 ? "active" : "paused"),
       })
     }
   })

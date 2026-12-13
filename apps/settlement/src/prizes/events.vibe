@@ -1,5 +1,5 @@
 // spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
-import { list, rows, sql } from "@repo/platform/d1"
+import { allChunked, list, sql } from "@repo/platform/d1"
 
 schema FounderPledge { readonly githubId: string }
 schema Opportunity { readonly deadlineAt?: string; readonly founderPledge?: FounderPledge }
@@ -15,10 +15,8 @@ export interface PrizeEvent {
 }
 
 effect function rewardsOf(projectIds: ReadonlyArray<string>) {
-  const [head, ...rest] = [...new Set(projectIds)]
-  if (head === undefined) return []
   const rewards: EventReward[] = []
-  for (const row of try rows(ManifestRow, sql`SELECT manifest FROM projects WHERE id IN ${list([head, ...rest])}`)) {
+  for (const row of try allChunked(ManifestRow, [...new Set(projectIds)], (chunk) => sql`SELECT manifest FROM projects WHERE id IN ${list(chunk)}`)) {
     const { reward } = try Schema.decodeUnknownEffect(StoredManifest)(row.manifest)
     if (reward?.kind === "external-prize-share") rewards.push(reward)
   }
