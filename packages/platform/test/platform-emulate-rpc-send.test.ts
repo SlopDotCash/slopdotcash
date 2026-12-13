@@ -1,6 +1,7 @@
 import { Effect, Layer, Redacted } from "effect";
 import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { Request } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
@@ -44,10 +45,9 @@ describe("cloudflareApi Pages deployments pagination", () => {
     const deployments = "https://api.cloudflare.com/client/v4/accounts/account-test/pages/projects/site/deployments";
     const headers = { authorization: "Bearer <redacted>" };
     for (const branch of ["one", "two", "three"]) {
-      const form = new FormData();
-      form.set("branch", branch);
-      form.set("manifest", "{}");
-      expect((await api.handler(new Request(deployments, { method: "POST", headers, body: form }))).status).toBe(200);
+      const boundary = "----slop-pages-boundary";
+      const body = `--${boundary}\r\nContent-Disposition: form-data; name="branch"\r\n\r\n${branch}\r\n--${boundary}\r\nContent-Disposition: form-data; name="manifest"\r\n\r\n{}\r\n--${boundary}--\r\n`;
+      expect((await api.handler(new Request(deployments, { method: "POST", headers: { ...headers, "content-type": `multipart/form-data; boundary=${boundary}` }, body }))).status).toBe(200);
     }
     const listed = await api.handler(new Request(`${deployments}?per_page=2.5&page=1.5`, { headers }));
     expect(listed.status).toBe(200);
