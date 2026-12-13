@@ -49,7 +49,9 @@ const markerWith = (usage: Record<string, unknown>) => ({
 it('reads unavailable receipt usage that reports no figures (spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key")', () => {
   expect(Schema.is(RunUsage)(zero)).toBe(true);
   expect(Schema.is(RunUsage)({ ...zero, source: "ccusage-session-v20", confidence: "exact", totalTokens: 10, sessionCount: 1 })).toBe(true);
+  expect(Schema.is(RunUsage)({ ...zero, source: "ccusage-session-v20" })).toBe(true);
   expect(Schema.is(RunMarker)(markerWith(zero))).toBe(true);
+  expect(Schema.is(RunMarker)(markerWith({ ...zero, source: "ccusage-session-v20" }))).toBe(true);
 });
 
 it('refuses unavailable receipt usage that still reports figures (spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key")', () => {
