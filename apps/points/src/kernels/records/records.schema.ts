@@ -55,6 +55,7 @@ export const Penalty = Schema.Struct({
 export const Decision = Schema.Struct({
   sourceId: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9_=-]{4,256}|value:[a-f0-9]{64})$/u)),
   effectiveAt: timestamp,
+  // eslint-disable-next-line no-control-regex, no-misleading-character-class -- the exclusion set is exactly the control and default-ignorable characters a visible reason must not consist of
   reason: Schema.String.check(Schema.isPattern(/[^\s\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufe00-\ufe0f\ufeff\u{e0100}-\u{e01ef}]/u)),
   delta: amount,
 });
