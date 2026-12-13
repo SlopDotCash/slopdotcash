@@ -671,3 +671,15 @@ describe("linkAgentHooks unreadable hook file (run266)", () => {
     expect(fs.statSync(path.join(root, ".codex", "hooks.json")).isDirectory()).toBe(true);
   });
 });
+
+describe("linkAgentHooks unstatable hook path (run267)", () => {
+  it("preserves a hook path whose parent is not a directory, and still sets the other hosts", () => {
+    const root = makeTempDir("vibestack-hook-notdir-");
+    fs.writeFileSync(path.join(root, ".codex"), "not a directory\n");
+    const warnings: string[] = [];
+    expect(() => linkAgentHooks(root, (message) => warnings.push(message))).not.toThrow();
+    expect(warnings.some((message) => message.includes(".codex/hooks.json"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".cursor", "hooks.json"))).toBe(true);
+    expect(fs.readFileSync(path.join(root, ".codex"), "utf8")).toBe("not a directory\n");
+  });
+});

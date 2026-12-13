@@ -273,7 +273,11 @@ function editAgentHooks(project: string, warn: (message: string) => void, remove
     const where = path.join(project, file);
     const text = readText(where);
     if (text === undefined && remove) continue;
-    if (text === undefined && fs.lstatSync(where, { throwIfNoEntry: false })) {
+    let present = false;
+    if (text === undefined) {
+      try { present = fs.lstatSync(where, { throwIfNoEntry: false }) !== undefined; } catch { present = true; }
+    }
+    if (text === undefined && present) {
       warn(`Preserved ${file}. Expected a readable JSON file, so its worktree hook is not set.`);
       continue;
     }
