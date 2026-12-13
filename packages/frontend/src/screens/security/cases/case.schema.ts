@@ -6,7 +6,7 @@ const Login = Schema.Struct({ githubLogin: Schema.String });
 const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number });
 
 export const CaseTerms = Schema.Struct({
-  grossMinor: Schema.optional(Schema.String),
+  grossMinor: Schema.optional(Schema.String.check(Schema.isPattern(/^[1-9][0-9]*$/u))),
   currency: Schema.String,
   decimals: Schema.Number,
   fundingPolicy: Schema.optional(Schema.String),
