@@ -132,6 +132,25 @@ it.effect('A maintainer claim counts only from a trusted association or a claim 
   }))
 })
 
+it.effect('Security labels in plural, colon and slash spellings still exclude the item (spec/points/census.md, "Every retained item has a deterministic, fail-closed selection decision with all its reasons")', () => effect {
+  const excluded = ["vulnerabilities", "credentials-leak", "secret-leaks", "security:critical", "area/security", "cves"].map((label) => decide(censusItem(issue(["help wanted", label], []), now)))
+  const offered = ["securities", "secret-rotation"].map((label) => decide(censusItem(issue(["help wanted", label], []), now)))
+  try Effect.try(() => assert.deepStrictEqual({ excluded, offered }, {
+    excluded: [
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+      { status: "Excluded", reasons: ["SecurityLabel"] },
+    ],
+    offered: [
+      { status: "Candidate", reasons: [] },
+      { status: "Candidate", reasons: [] },
+    ],
+  }))
+})
+
 const reviewer = { id: "U_rev", login: "Reviewer", kind: "User" }
 const pull = { author: { id: "U_dev", login: "dev", kind: "User" }, mergedAt: now, externalPrize: false }
 
