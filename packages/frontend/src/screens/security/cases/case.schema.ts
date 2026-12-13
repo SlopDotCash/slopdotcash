@@ -1,7 +1,7 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
 import { Result, Schema } from "effect";
 
-const Login = Schema.Struct({ githubLogin: Schema.String });
+const Login = Schema.Struct({ githubLogin: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}$/u)) });
 
 const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number });
 
