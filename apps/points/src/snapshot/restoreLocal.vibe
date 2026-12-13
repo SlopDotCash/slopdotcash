@@ -7,12 +7,14 @@ export const ledgerEntry = "data/leaderboard.json"
 export const profilesEntry = "data/profiles.json"
 const freshDigestEntry = "data/leaderboard-fresh.sha256"
 const freshDigestBytes = 65
+const maxArchiveBytes = 2 * 1024 * 1024 * 1024
 export const maxCollectedParts = 8
 export const maxCollectedProfilesBytes = 8 * 1024 * 1024
 
 const partEntry = /^data\/leaderboard\/[a-f0-9]{64}\.part$/u
 const partPath = /^\/data\/leaderboard\/([a-f0-9]{64})\.part$/u
 const regularFile = 0o100000
+const directoryFile = 0o040000
 
 export error CollectedDataRefused { message: string }
 
@@ -20,24 +22,97 @@ effect function refuse(refused: boolean, message: string) {
   if (refused) throw new CollectedDataRefused({ message })
 }
 
+function invalidPath(value: string) {
+  return value.trim().length === 0 || value.includes("\0")
+}
+
+function hasControl(value: string) {
+  return [...value].some((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return code <= 31 || code === 127
+  })
+}
+
+function canonicalArchivePath(path: string) {
+  if (path.length === 0 || path.startsWith("/") || path.endsWith("//") || path.includes("\\") || hasControl(path) || path.normalize("NFC") !== path) return false
+  const trimmed = path.endsWith("/") ? path.slice(0, -1) : path
+  return trimmed.length > 0 && trimmed.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== "..")
+}
+
+function uint16Le(bytes: Uint8Array, at: number) {
+  return (bytes[at] ?? 0) + (bytes[at + 1] ?? 0) * 256
+}
+
+function uint32Le(bytes: Uint8Array, at: number) {
+  return uint16Le(bytes, at) + uint16Le(bytes, at + 2) * 65536
+}
+
+function entryBound(name: string) {
+  if (name === ledgerEntry) return maxFileBytes
+  if (name === profilesEntry) return maxCollectedProfilesBytes
+  if (name === freshDigestEntry) return freshDigestBytes
+  return maxPartBytes
+}
+
+function localSpan(bytes: Uint8Array, entry: ZipEntry): { readonly start: number; readonly end: number } | undefined {
+  const local = entry.localOffset
+  if (!Number.isSafeInteger(local) || local < 0 || local + 30 > bytes.byteLength) return undefined
+  if (uint32Le(bytes, local) !== 0x04034b50) return undefined
+  const flags = uint16Le(bytes, local + 6)
+  const method = uint16Le(bytes, local + 8)
+  if (flags % 2 === 1 || method !== entry.method) return undefined
+  if ((flags & 8) === 0 && (uint32Le(bytes, local + 14) !== entry.crc || uint32Le(bytes, local + 18) !== entry.compressedSize || uint32Le(bytes, local + 22) !== entry.size)) {
+    return undefined
+  }
+  const nameLength = uint16Le(bytes, local + 26)
+  const extraLength = uint16Le(bytes, local + 28)
+  const end = local + 30 + nameLength + extraLength + entry.compressedSize
+  if (!Number.isSafeInteger(entry.nameStart) || !Number.isSafeInteger(entry.nameEnd) || entry.nameStart < 0 || entry.nameEnd > bytes.byteLength || entry.nameEnd - entry.nameStart !== nameLength || end > bytes.byteLength) {
+    return undefined
+  }
+  for (let index = 0; index < nameLength; index += 1) {
+    if (bytes[local + 30 + index] !== bytes[entry.nameStart + index]) return undefined
+  }
+  return { start: local, end }
+}
+
+effect function linkedTarget(path: string) {
+  const fs = try FileSystem.FileSystem
+  return fs.readLink(path) catch () => undefined
+}
+
+effect function verifiedDirectory(path: string, unavailableMessage: string, invalidMessage: string) {
+  const fs = try FileSystem.FileSystem
+  try refuse((try linkedTarget(path)) !== undefined, invalidMessage)
+  const info = try attempt(fs.stat(path), path, unavailableMessage)
+  try refuse(info.type !== "Directory", invalidMessage)
+}
+
 effect function bounded(path: string, maximum: number) {
   const fs = try FileSystem.FileSystem
+  try refuse((try linkedTarget(path)) !== undefined, "Restored leaderboard file must not be a symbolic link")
   const info = try attempt(fs.stat(path), path, "Restored leaderboard file is unavailable")
-  try refuse(info.type !== "File" || Number(info.size) > maximum, "Restored leaderboard file exceeds its bound")
+  const size = Number(info.size)
+  try refuse(info.type !== "File" || !Number.isSafeInteger(size) || size <= 0 || size > maximum, "Restored leaderboard file exceeds its bound")
   const bytes = try attempt(fs.readFile(path), path, "Restored leaderboard file is unavailable")
-  try refuse(bytes.length > maximum, "Restored leaderboard file exceeds its bound")
+  try refuse(bytes.byteLength <= 0 || bytes.byteLength > maximum || bytes.byteLength !== size, "Restored leaderboard file exceeds its bound")
   return bytes
 }
 
 export effect function restoreLocal(directory: string, output: string) {
+  try refuse(invalidPath(directory) || invalidPath(output), "Invalid restored leaderboard path")
   const files = try Path.Path
+  try verifiedDirectory(directory, "Restored leaderboard file is unavailable", "Restored leaderboard directory is invalid")
+  const target = files.resolve(output)
+  try refuse((try linkedTarget(target)) !== undefined, "Restored leaderboard output must not be a symbolic link")
   const root = try bounded(files.join(directory, "leaderboard.json"), maxSnapshotBytes)
   const bytes = try readParts(root, (path) => effect {
     const match = partPath.exec(path)
     if (match === null) throw new CollectedDataRefused({ message: "Invalid restored leaderboard part path" })
-    return try bounded(files.join(directory, "leaderboard", `${match[1] ?? ""}.part`), maxPartBytes)
+    const partsDir = files.join(directory, "leaderboard")
+    try verifiedDirectory(partsDir, "Restored leaderboard file is unavailable", "Restored leaderboard directory is invalid")
+    return try bounded(files.join(partsDir, `${match[1] ?? ""}.part`), maxPartBytes)
   })
-  const target = files.resolve(output)
   try atomicWrite(target, bytes)
   return bytes.byteLength
 }
@@ -45,11 +120,35 @@ export effect function restoreLocal(directory: string, output: string) {
 export function collectedEntries(entries: ReadonlyArray<ZipEntry>): ReadonlyArray<ZipEntry> | string {
   const wanted: ZipEntry[] = []
   const names = new Set<string>()
+  const directories = new Set<string>()
+  const offsets = new Set<number>()
   let parts = 0
   for (const entry of entries) {
+    if (!canonicalArchivePath(entry.name)) return "Invalid data entry in the checked bundle"
+    if (!Number.isSafeInteger(entry.localOffset) || entry.localOffset < 0 || offsets.has(entry.localOffset)) return "Invalid data entry in the checked bundle"
+    offsets.add(entry.localOffset)
+    const lower = entry.name.toLowerCase()
+    if (lower === "data" || lower === "data/leaderboard") return "Invalid data entry in the checked bundle"
+    if (lower === "data/" || lower === "data/leaderboard/") {
+      if (entry.name !== lower || directories.has(entry.name) || entry.size !== 0 || (entry.fileType !== 0 && entry.fileType !== directoryFile)) {
+        return "Invalid data entry in the checked bundle"
+      }
+      directories.add(entry.name)
+      continue
+    }
     const part = partEntry.test(entry.name)
+    if (lower.startsWith("data/leaderboard/") && !part) return "Invalid data entry in the checked bundle"
+    if ((lower === ledgerEntry || lower === profilesEntry || lower === freshDigestEntry) && entry.name !== lower) {
+      return "Invalid data entry in the checked bundle"
+    }
     if (entry.name !== ledgerEntry && entry.name !== profilesEntry && entry.name !== freshDigestEntry && !part) continue
-    if (names.has(entry.name) || (entry.fileType !== 0 && entry.fileType !== regularFile) || entry.size <= 0) return "Invalid data entry in the checked bundle"
+    const validZipHeader = (entry.fileType === 0 || entry.fileType === regularFile)
+      && (entry.method === 0 || entry.method === 8)
+      && Number.isSafeInteger(entry.flags) && entry.flags >= 0 && entry.flags % 2 === 0
+      && Number.isSafeInteger(entry.size) && entry.size > 0
+      && Number.isSafeInteger(entry.compressedSize) && entry.compressedSize > 0
+      && (entry.method !== 0 || entry.compressedSize === entry.size)
+    if (names.has(entry.name) || !validZipHeader) return "Invalid data entry in the checked bundle"
     if (entry.name === ledgerEntry && entry.size > maxFileBytes) return "Ledger exceeds its bound"
     if (entry.name === profilesEntry && entry.size > maxCollectedProfilesBytes) return "Profiles exceed their bound"
     if (entry.name === freshDigestEntry && entry.size !== freshDigestBytes) return "Fresh collection digest is malformed"
@@ -64,25 +163,58 @@ export function collectedEntries(entries: ReadonlyArray<ZipEntry>): ReadonlyArra
 }
 
 export effect function extractCollectedData(archive: string, destination: string) {
+  try refuse(invalidPath(archive) || invalidPath(destination), "Invalid checked bundle")
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
+  try refuse((try linkedTarget(archive)) !== undefined, "Checked bundle must not be a symbolic link")
+  try refuse((try linkedTarget(destination)) !== undefined, "Collected data directory must not be a symbolic link")
+  const archiveInfo = try attempt(fs.stat(archive), archive, "Checked bundle is unavailable")
+  const archiveSize = Number(archiveInfo.size)
+  try refuse(archiveInfo.type !== "File" || !Number.isSafeInteger(archiveSize) || archiveSize <= 0 || archiveSize > maxArchiveBytes, "Invalid checked bundle")
   const bytes = try attempt(fs.readFile(archive), archive, "Checked bundle is unavailable")
+  try refuse(bytes.byteLength <= 0 || bytes.byteLength > maxArchiveBytes || bytes.byteLength !== archiveSize, "Invalid checked bundle")
   const entries = Effect.try(() => zipEntries(bytes)) catch effect () => {
     throw new CollectedDataRefused({ message: "Invalid checked bundle" })
   }
   const wanted = collectedEntries(entries)
   if (typeof wanted === "string") throw new CollectedDataRefused({ message: wanted })
-  try attempt(fs.makeDirectory(destination, { mode: 0o700 }), destination, "Collected data directory could not be created")
-  try attempt(fs.makeDirectory(files.join(destination, "leaderboard"), { mode: 0o700 }), destination, "Collected data directory could not be created")
+  const extracted: Array<{ readonly relativePath: string; readonly content: Uint8Array }> = []
+  const spans: Array<{ readonly start: number; readonly end: number }> = []
   for (const entry of wanted) {
+    const span = localSpan(bytes, entry)
+    if (span === undefined || spans.some((prior) => span.start < prior.end && prior.start < span.end)) {
+      throw new CollectedDataRefused({ message: "Invalid data entry in the checked bundle" })
+    }
+    spans.push(span)
     const content = Effect.try(() => zipContent(bytes, entry)) catch effect () => {
       throw new CollectedDataRefused({ message: "Invalid data entry in the checked bundle" })
     }
-    if (entry.name === freshDigestEntry && !/^[a-f0-9]{64}\n$/u.test(new TextDecoder().decode(content))) {
-      throw new CollectedDataRefused({ message: "Fresh collection digest is malformed" })
+    const limit = entryBound(entry.name)
+    if (content.byteLength <= 0 || content.byteLength !== entry.size || content.byteLength > limit) {
+      throw new CollectedDataRefused({ message: "Invalid data entry in the checked bundle" })
     }
-    const target = files.join(destination, entry.name.slice("data/".length))
-    try attempt(fs.writeFile(target, content, { flag: "wx", mode: 0o600 }), target, "Collected data could not be written")
+    if (entry.name === freshDigestEntry) {
+      const digestText = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(content)) catch effect () => {
+        throw new CollectedDataRefused({ message: "Fresh collection digest is malformed" })
+      }
+      if (!/^[a-f0-9]{64}\n$/u.test(digestText)) {
+        throw new CollectedDataRefused({ message: "Fresh collection digest is malformed" })
+      }
+    }
+    extracted.push({ relativePath: entry.name.slice("data/".length), content })
   }
+  try attempt(fs.makeDirectory(destination, { mode: 0o700 }), destination, "Collected data directory could not be created")
+  let completed = false
+  const written = effect {
+    try attempt(fs.makeDirectory(files.join(destination, "leaderboard"), { mode: 0o700 }), destination, "Collected data directory could not be created")
+    for (const item of extracted) {
+      const target = files.join(destination, item.relativePath)
+      try attempt(fs.writeFile(target, item.content, { flag: "wx", mode: 0o600 }), target, "Collected data could not be written")
+    }
+    completed = true
+  }
+  try ensuring(written, effect {
+    if (!completed) try Effect.ignore(fs.remove(destination, { recursive: true, force: true }))
+  })
   return wanted.length
 }

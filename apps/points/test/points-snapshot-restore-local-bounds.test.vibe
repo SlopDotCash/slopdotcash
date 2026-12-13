@@ -1,0 +1,369 @@
+// spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { encodeParts } from "../src/client/snapshot/parts.vibe"
+import { type ZipEntry, zipEntries } from "../src/ingestion/archive.ts"
+import {
+  CollectedDataRefused,
+  collectedEntries,
+  extractCollectedData,
+  ledgerEntry,
+  profilesEntry,
+  restoreLocal,
+} from "../src/snapshot/restoreLocal.vibe"
+import { zipOf } from "./support/u3/archive.ts"
+
+const encoder = new TextEncoder()
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function entriesOf(bytes: Uint8Array) {
+  return try Effect.try(() => zipEntries(bytes))
+}
+
+effect function outcomeTag<A, E, R>(program: A!E!R) {
+  const ended = try exit(program)
+  if (Exit.isSuccess(ended)) return { ok: true as const, value: ended.value }
+  const cause = Cause.squash(ended.cause)
+  return {
+    ok: false as const,
+    tag: cause instanceof CollectedDataRefused ? cause._tag : typeof cause === "object" && cause !== null && "_tag" in cause ? String((cause as { readonly _tag: unknown })._tag) : String(cause),
+  }
+}
+
+function splitPayload() {
+  return encoder.encode(JSON.stringify({ filler: "x".repeat(25 * 1024 * 1024 + 64) }))
+}
+
+function directoryZipEntry(name: string, localOffset: number, fileType: number = 0o040000): ZipEntry {
+  return {
+    name,
+    nameStart: 0,
+    nameEnd: name.length,
+    method: 0,
+    flags: 0,
+    crc: 0,
+    compressedSize: 0,
+    size: 0,
+    fileType,
+    localOffset,
+  }
+}
+
+it.live(
+  'restoreLocal refuses symlinked directories, ledger files, parts, output targets, and blank paths while preserving valid single and multi-part restores (spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation")',
+  () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const result = try scoped(effect {
+        const root = try fs.makeTempDirectoryScoped()
+        const singleBytes = encoder.encode("{\"generatedAt\":\"2026-12-13T00:00:00.000Z\"}\n")
+
+        const validSingle = `${root}/valid-single`
+        try fs.makeDirectory(validSingle)
+        try fs.writeFile(`${validSingle}/leaderboard.json`, singleBytes)
+        const singleRestored = try outcomeTag(restoreLocal(validSingle, `${root}/single-out.json`))
+
+        const outsideFile = `${root}/outside.json`
+        try fs.writeFile(outsideFile, singleBytes)
+
+        const emptyLedgerDir = `${root}/empty-ledger`
+        try fs.makeDirectory(emptyLedgerDir)
+        try fs.writeFile(`${emptyLedgerDir}/leaderboard.json`, new Uint8Array(0))
+        const emptyLedger = try outcomeTag(restoreLocal(emptyLedgerDir, `${root}/empty-ledger-out.json`))
+
+        const symlinkLedgerDir = `${root}/symlink-ledger`
+        try fs.makeDirectory(symlinkLedgerDir)
+        try fs.symlink(outsideFile, `${symlinkLedgerDir}/leaderboard.json`)
+        const symlinkLedger = try outcomeTag(restoreLocal(symlinkLedgerDir, `${root}/symlink-ledger-out.json`))
+
+        const symlinkDir = `${root}/symlink-dir`
+        try fs.symlink(validSingle, symlinkDir)
+        const symlinkDirectory = try outcomeTag(restoreLocal(symlinkDir, `${root}/symlink-dir-out.json`))
+
+        const symlinkTarget = `${root}/symlink-out.json`
+        try fs.symlink(outsideFile, symlinkTarget)
+        const symlinkOutput = try outcomeTag(restoreLocal(validSingle, symlinkTarget))
+
+        const splitBytes = splitPayload()
+        const encoded = try encodeParts(splitBytes)
+        const validSplit = `${root}/valid-split`
+        try fs.makeDirectory(`${validSplit}/leaderboard`, { recursive: true })
+        try fs.writeFile(`${validSplit}/leaderboard.json`, encoded.root)
+        for (const part of encoded.parts) {
+          try fs.writeFile(`${validSplit}/${part.path.slice("/data/".length)}`, part.bytes)
+        }
+        const splitRestored = try outcomeTag(restoreLocal(validSplit, `${root}/split-out.json`))
+
+        const symlinkPartDir = `${root}/symlink-part`
+        try fs.makeDirectory(`${symlinkPartDir}/leaderboard`, { recursive: true })
+        try fs.writeFile(`${symlinkPartDir}/leaderboard.json`, encoded.root)
+        const [firstPart, ...otherParts] = encoded.parts
+        if (firstPart !== undefined) {
+          const outsidePart = `${root}/outside.part`
+          try fs.writeFile(outsidePart, firstPart.bytes)
+          try fs.symlink(outsidePart, `${symlinkPartDir}/${firstPart.path.slice("/data/".length)}`)
+        }
+        for (const part of otherParts) {
+          try fs.writeFile(`${symlinkPartDir}/${part.path.slice("/data/".length)}`, part.bytes)
+        }
+        const symlinkPart = try outcomeTag(restoreLocal(symlinkPartDir, `${root}/symlink-part-out.json`))
+
+        const emptyPartDir = `${root}/empty-part`
+        try fs.makeDirectory(`${emptyPartDir}/leaderboard`, { recursive: true })
+        try fs.writeFile(`${emptyPartDir}/leaderboard.json`, encoded.root)
+        if (firstPart !== undefined) {
+          try fs.writeFile(`${emptyPartDir}/${firstPart.path.slice("/data/".length)}`, new Uint8Array(0))
+        }
+        for (const part of otherParts) {
+          try fs.writeFile(`${emptyPartDir}/${part.path.slice("/data/".length)}`, part.bytes)
+        }
+        const emptyPart = try outcomeTag(restoreLocal(emptyPartDir, `${root}/empty-part-out.json`))
+
+        const blankDirectory = try outcomeTag(restoreLocal("   ", `${root}/blank-dir-out.json`))
+        const blankOutput = try outcomeTag(restoreLocal(validSingle, ""))
+
+        return {
+          singleRestored,
+          splitRestored,
+          emptyLedger,
+          emptyPart,
+          symlinkLedger,
+          symlinkDirectory,
+          symlinkOutput,
+          symlinkPart,
+          blankDirectory,
+          blankOutput,
+        }
+      })
+
+      try same(result, {
+        singleRestored: { ok: true, value: 43 },
+        splitRestored: { ok: true, value: splitPayload().byteLength },
+        emptyLedger: { ok: false, tag: "CollectedDataRefused" },
+        emptyPart: { ok: false, tag: "CollectedDataRefused" },
+        symlinkLedger: { ok: false, tag: "CollectedDataRefused" },
+        symlinkDirectory: { ok: false, tag: "CollectedDataRefused" },
+        symlinkOutput: { ok: false, tag: "CollectedDataRefused" },
+        symlinkPart: { ok: false, tag: "CollectedDataRefused" },
+        blankDirectory: { ok: false, tag: "CollectedDataRefused" },
+        blankOutput: { ok: false, tag: "CollectedDataRefused" },
+      })
+    }
+  },
+)
+
+it.live(
+  'collectedEntries refuses malformed data/leaderboard entries, non-canonical or case-aliased paths, aliased local offsets, and invalid ZipEntry headers (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")',
+  () => effect {
+    const baseEntries = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: true },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "index.html", content: encoder.encode("<!doctype html>"), deflated: false },
+        { name: "data/cycles/2026-11.json", content: encoder.encode("{}"), deflated: false },
+      ]),
+    )
+    const validWithDirectories = collectedEntries([
+      directoryZipEntry("data/", 100_000),
+      directoryZipEntry("data/leaderboard/", 100_100),
+      ...baseEntries,
+    ])
+
+    const badPartEntries = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "data/leaderboard/not-a-sha256.part", content: encoder.encode("part"), deflated: false },
+      ]),
+    )
+    const upperPartEntries = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: `data/leaderboard/${"A".repeat(64)}.part`, content: encoder.encode("part"), deflated: false },
+      ]),
+    )
+    const fileAtPartsDir = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "data/leaderboard", content: encoder.encode("bad"), deflated: false },
+      ]),
+    )
+    const caseCollision = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "data/Leaderboard.json", content: encoder.encode("{\"dup\":true}\n"), deflated: false },
+      ]),
+    )
+    const dotDotPath = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "data/../other.json", content: encoder.encode("{}"), deflated: false },
+      ]),
+    )
+    const backslashPath = try entriesOf(
+      zipOf([
+        { name: ledgerEntry, content: encoder.encode("{\"ok\":true}\n"), deflated: false },
+        { name: profilesEntry, content: encoder.encode("{}\n"), deflated: false },
+        { name: "data\\cycles.json", content: encoder.encode("{}"), deflated: false },
+      ]),
+    )
+
+    const [firstEntry, secondEntry] = baseEntries
+    const nanSize = firstEntry === undefined || secondEntry === undefined
+      ? "missing"
+      : collectedEntries([{ ...firstEntry, size: Number.NaN }, secondEntry])
+    const storedMismatch = firstEntry === undefined || secondEntry === undefined
+      ? "missing"
+      : collectedEntries([firstEntry, { ...secondEntry, method: 0, compressedSize: secondEntry.size + 1 }])
+    const sharedOffset = firstEntry === undefined || secondEntry === undefined
+      ? "missing"
+      : collectedEntries([firstEntry, { ...secondEntry, localOffset: firstEntry.localOffset }])
+
+    try same(
+      {
+        validCount: Array.isArray(validWithDirectories) ? validWithDirectories.length : validWithDirectories,
+        badPart: collectedEntries(badPartEntries),
+        upperPart: collectedEntries(upperPartEntries),
+        fileAtPartsDir: collectedEntries(fileAtPartsDir),
+        caseCollision: collectedEntries(caseCollision),
+        dotDotPath: collectedEntries(dotDotPath),
+        backslashPath: collectedEntries(backslashPath),
+        nanSize,
+        storedMismatch,
+        sharedOffset,
+      },
+      {
+        validCount: 2,
+        badPart: "Invalid data entry in the checked bundle",
+        upperPart: "Invalid data entry in the checked bundle",
+        fileAtPartsDir: "Invalid data entry in the checked bundle",
+        caseCollision: "Invalid data entry in the checked bundle",
+        dotDotPath: "Invalid data entry in the checked bundle",
+        backslashPath: "Invalid data entry in the checked bundle",
+        nanSize: "Invalid data entry in the checked bundle",
+        storedMismatch: "Invalid data entry in the checked bundle",
+        sharedOffset: "Invalid data entry in the checked bundle",
+      },
+    )
+  },
+)
+
+it.live(
+  'extractCollectedData refuses symlinked archives and local-header filename or metadata mismatches against the central directory (spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment")',
+  () => effect {
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      const result = try scoped(effect {
+        const root = try fs.makeTempDirectoryScoped()
+        const validZip = zipOf([
+          { name: ledgerEntry, content: encoder.encode("{\"window\":35}\n"), deflated: false },
+          { name: profilesEntry, content: encoder.encode("{\"profiles\":[]}\n"), deflated: false },
+        ])
+        const archivePath = `${root}/valid.zip`
+        try fs.writeFile(archivePath, validZip)
+        const extractedValid = try extractCollectedData(archivePath, `${root}/valid-out`)
+
+        const symlinkArchive = `${root}/symlink.zip`
+        try fs.symlink(archivePath, symlinkArchive)
+        const symlinkOutcome = try outcomeTag(extractCollectedData(symlinkArchive, `${root}/symlink-out`))
+        const symlinkOutExists = try fs.exists(`${root}/symlink-out`)
+
+        const spoofedNameZip = validZip.slice()
+        spoofedNameZip[30 + 5] = 0x78
+        const spoofedNamePath = `${root}/spoofed-name.zip`
+        try fs.writeFile(spoofedNamePath, spoofedNameZip)
+        const spoofedNameOutcome = try outcomeTag(extractCollectedData(spoofedNamePath, `${root}/spoofed-name-out`))
+        const spoofedNameOutExists = try fs.exists(`${root}/spoofed-name-out`)
+
+        const spoofedSizeZip = validZip.slice()
+        spoofedSizeZip[22] = 0
+        const spoofedSizePath = `${root}/spoofed-size.zip`
+        try fs.writeFile(spoofedSizePath, spoofedSizeZip)
+        const spoofedSizeOutcome = try outcomeTag(extractCollectedData(spoofedSizePath, `${root}/spoofed-size-out`))
+        const spoofedSizeOutExists = try fs.exists(`${root}/spoofed-size-out`)
+
+        return {
+          extractedValid,
+          symlinkOutcome,
+          symlinkOutExists,
+          spoofedNameOutcome,
+          spoofedNameOutExists,
+          spoofedSizeOutcome,
+          spoofedSizeOutExists,
+        }
+      })
+
+      try same(result, {
+        extractedValid: 2,
+        symlinkOutcome: { ok: false, tag: "CollectedDataRefused" },
+        symlinkOutExists: false,
+        spoofedNameOutcome: { ok: false, tag: "CollectedDataRefused" },
+        spoofedNameOutExists: false,
+        spoofedSizeOutcome: { ok: false, tag: "CollectedDataRefused" },
+        spoofedSizeOutExists: false,
+      })
+    }
+  },
+)
+
+it.live(
+  'extractCollectedData validates and decompresses all wanted entries before creating destination so refused bundles leave no partial data directory (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")',
+  () => effect {
+    provide NodeServices.layer {
+      const fs = try FileSystem.FileSystem
+      const result = try scoped(effect {
+        const root = try fs.makeTempDirectoryScoped()
+
+        const badDigestZip = zipOf([
+          { name: ledgerEntry, content: encoder.encode("{\"window\":35}\n"), deflated: true },
+          { name: profilesEntry, content: encoder.encode("{}\n"), deflated: true },
+          { name: "data/leaderboard-fresh.sha256", content: encoder.encode("z".repeat(65)), deflated: false },
+        ])
+        const badDigestArchive = `${root}/bad-digest.zip`
+        const badDigestDest = `${root}/bad-digest-out`
+        try fs.writeFile(badDigestArchive, badDigestZip)
+        const badDigestOutcome = try outcomeTag(extractCollectedData(badDigestArchive, badDigestDest))
+        const badDigestDestExists = try fs.exists(badDigestDest)
+
+        const validTwo = zipOf([
+          { name: ledgerEntry, content: encoder.encode("{\"window\":35}\n"), deflated: false },
+          { name: profilesEntry, content: encoder.encode("{\"actors\":1}\n"), deflated: false },
+        ])
+        const entries = try entriesOf(validTwo)
+        const second = entries[1]
+        const corruptedSecondZip = validTwo.slice()
+        if (second !== undefined) {
+          const payloadByte = second.localOffset + 30 + second.name.length
+          corruptedSecondZip[payloadByte] = (corruptedSecondZip[payloadByte] ?? 0) ^ 0xff
+        }
+        const badCrcArchive = `${root}/bad-crc.zip`
+        const badCrcDest = `${root}/bad-crc-out`
+        try fs.writeFile(badCrcArchive, corruptedSecondZip)
+        const badCrcOutcome = try outcomeTag(extractCollectedData(badCrcArchive, badCrcDest))
+        const badCrcDestExists = try fs.exists(badCrcDest)
+
+        return {
+          badDigestOutcome,
+          badDigestDestExists,
+          badCrcOutcome,
+          badCrcDestExists,
+        }
+      })
+
+      try same(result, {
+        badDigestOutcome: { ok: false, tag: "CollectedDataRefused" },
+        badDigestDestExists: false,
+        badCrcOutcome: { ok: false, tag: "CollectedDataRefused" },
+        badCrcDestExists: false,
+      })
+    }
+  },
+)
