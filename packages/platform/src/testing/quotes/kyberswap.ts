@@ -111,8 +111,10 @@ export function kyberswap() {
   function build(chain: string, request: unknown): Answered {
     const parsed = Schema.decodeUnknownOption(BuildRequest)(request);
     if (Option.isNone(parsed)) return { response: body(4001, "unable to bind request body", 400), scripted: false };
-    const { routeSummary, recipient, slippageTolerance } = parsed.value;
+    const { routeSummary, sender, recipient, deadline, slippageTolerance } = parsed.value;
+    if (!isAddress(sender, { strict: false })) return { response: body(4001, "sender is not an address", 400), scripted: false };
     if (!isAddress(recipient, { strict: false })) return { response: body(4001, "recipient is not an address", 400), scripted: false };
+    if (!Number.isInteger(deadline) || deadline <= 0) return { response: body(4001, "deadline is not a unix timestamp", 400), scripted: false };
     const route = issued.get(routeSummary.routeID);
     if (route === undefined || route.chain !== chain || route.summary.checksum !== routeSummary.checksum)
       return { response: body(4227, "route summary is not valid", 400), scripted: false };

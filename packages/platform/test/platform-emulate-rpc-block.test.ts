@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { kyberswap } from "../src/testing/quotes/kyberswap.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +57,31 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("KyberSwap fake route build sender and deadline", () => {
+  it('refuses a build whose sender is not an address or whose deadline is not a unix timestamp, and builds a well-formed one (spec/fees/conversion.md, "Story: Sign only a reserved, inspected, same-wallet send")', async () => {
+    const tokenIn = "0x1111111111111111111111111111111111111111" as const;
+    const tokenOut = "0x2222222222222222222222222222222222222222" as const;
+    const fake = kyberswap();
+    fake.script.route({ tokenIn, tokenOut, amountOut: 1000n, routerAddress: "0x3333333333333333333333333333333333333333" });
+    const routes = fake.answer("GET", "/base/api/v1/routes", new URL(`https://aggregator-api.kyberswap.com/base/api/v1/routes?tokenIn=${tokenIn}&tokenOut=${tokenOut}&amountIn=100`), undefined);
+    expect(routes.response.status).toBe(200);
+    const routed = (await routes.response.json()) as { readonly data: { readonly routeSummary: { readonly routeID: string; readonly checksum: string } } };
+    const build = (overrides: Record<string, unknown>) =>
+      fake.answer("POST", "/base/api/v1/route/build", new URL("https://aggregator-api.kyberswap.com/base/api/v1/route/build"), {
+        routeSummary: routed.data.routeSummary,
+        sender: "0x4444444444444444444444444444444444444444",
+        recipient: "0x5555555555555555555555555555555555555555",
+        slippageTolerance: 50,
+        deadline: 1893456000,
+        source: "test",
+        ...overrides,
+      }).response.status;
+    expect(build({ sender: "not-an-address" })).toBe(400);
+    expect(build({ deadline: 1.5 })).toBe(400);
+    expect(build({ deadline: 0 })).toBe(400);
+    expect(build({})).toBe(200);
   });
 });
