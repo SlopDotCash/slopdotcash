@@ -1,5 +1,5 @@
 // spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/backend/projects.md, "A revision's reward records the named fee rate of its rail"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
-import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
+import { catchUpCanMove, catchUpCanStart, catchUpMaxHours } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
 import { honorSystemValid, maxShareBasisPoints, pledgeWithinLimits, type PrizeTerms, prizeRevisionAccepted, railFeeBasisPoints } from "../../../gen/backend__projects.ts";
 import { githubUserIdFromNodeId } from "../nodeId.ts";
@@ -1146,12 +1146,12 @@ function assertCatchUpTransition(previous: unknown, next: unknown, nowIso: strin
   const lastStart = starts.length === 0? undefined: starts[starts.length - 1];
   const lastStartMonth = lastStart === undefined? 0: Number(lastStart.slice(0, 4) + lastStart.slice(5, 7));
   if (previousUntil!== undefined && Date.parse(previousUntil) > Date.parse(nowIso)) {
-    if (untilHours <= Math.floor(Date.parse(previousUntil) / hourMs)) return;
+    if (Date.parse(nextUntil) <= Date.parse(previousUntil)) return;
     const startedAtHours = lastStart === undefined? nowHours: Math.floor(Date.parse(lastStart) / hourMs);
-    if (!catchUpCanMove(startedAtHours, untilHours, nowHours)) fail("project.slopbot.catchUpUntil cannot move a running pause past fourteen days from its start");
+    if (!catchUpCanMove(startedAtHours, untilHours, nowHours) || Date.parse(nextUntil) - Date.parse(lastStart ?? nowIso) > catchUpMaxHours * hourMs) fail("project.slopbot.catchUpUntil cannot move a running pause past fourteen days from its start");
     return;
   }
-  if (!catchUpCanStart(untilHours, nowHours, lastStartMonth, nowMonth)) fail("project.slopbot.catchUpUntil must start a pause at most fourteen days ahead and at most once per UTC month");
+  if (!catchUpCanStart(untilHours, nowHours, lastStartMonth, nowMonth) || Date.parse(nextUntil) - Date.parse(nowIso) > catchUpMaxHours * hourMs) fail("project.slopbot.catchUpUntil must start a pause at most fourteen days ahead and at most once per UTC month");
 }
 
 /** @throws {never} */
