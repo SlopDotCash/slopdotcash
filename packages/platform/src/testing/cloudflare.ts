@@ -190,7 +190,19 @@ async function modulesOf(form: Form): Promise<Record<string, string>> {
 async function metadataOf(form: Form): Promise<typeof VersionMetadata.Type> {
   const entry = form.get("metadata");
   const raw = entry === null ? "{}" : typeof entry === "string" ? entry : await entry.text();
-  return Schema.decodeUnknownSync(VersionMetadata)(JSON.parse(raw));
+  try {
+    return Schema.decodeUnknownSync(VersionMetadata)(JSON.parse(raw));
+  } catch (error) {
+    throw new Refusal(400, 10021, `invalid request body: ${String(error)}`);
+  }
+}
+
+function manifestOf(form: Form): typeof Manifest.Type {
+  try {
+    return Schema.decodeUnknownSync(Manifest)(JSON.parse(text(form.get("manifest")) ?? "{}"));
+  } catch (error) {
+    throw new Refusal(400, 10021, `invalid request body: ${String(error)}`);
+  }
 }
 
 async function bundleBindings(bundle: { arrayBuffer(): Promise<ArrayBuffer> }): Promise<ReadonlyArray<typeof Binding.Type>> {
@@ -274,7 +286,7 @@ function pagesApi({ next, createdOn }: Sequence) {
         branch,
         commitHash: text(form.get("commit_hash")) ?? "",
         commitDirty: text(form.get("commit_dirty")) === "true",
-        manifest: Schema.decodeUnknownSync(Manifest)(JSON.parse(text(form.get("manifest")) ?? "{}")),
+        manifest: manifestOf(form),
         worker: worker === null || typeof worker === "string" ? undefined : sha256(new Uint8Array(await worker.arrayBuffer())),
         services: bindings.flatMap((binding) => binding.type === "service" ? [binding.name] : []).sort(),
       };

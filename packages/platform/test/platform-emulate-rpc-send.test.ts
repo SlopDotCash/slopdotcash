@@ -4,6 +4,8 @@ import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
+import { Request } from "miniflare";
+import { cloudflareApi } from "../src/testing/cloudflare.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 const signer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
@@ -34,5 +36,23 @@ describe("RPC emulator eth_sendRawTransaction", () => {
     });
     expect(((await empty.json()) as { readonly error?: { readonly code: number } }).error?.code).toBe(-32602);
     expect(emulator.getState().evm.base.sentTransactions).toEqual([raw]);
+  });
+});
+
+describe("cloudflareApi malformed upload fields", () => {
+  it('answers a 400 envelope for upload metadata or a Pages manifest that is not JSON, instead of throwing (spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled")', async () => {
+    const api = cloudflareApi();
+    const headers = { authorization: "Bearer <redacted>" };
+    const metadata = new FormData();
+    metadata.set("metadata", "{bad");
+    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/site", { method: "PUT", headers, body: metadata }));
+    expect(uploaded.status).toBe(400);
+    expect(((await uploaded.json()) as { readonly success: boolean }).success).toBe(false);
+    const manifest = new FormData();
+    manifest.set("branch", "main");
+    manifest.set("manifest", "{bad");
+    const deployed = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/pages/projects/site/deployments", { method: "POST", headers, body: manifest }));
+    expect(deployed.status).toBe(400);
+    expect(((await deployed.json()) as { readonly success: boolean }).success).toBe(false);
   });
 });
