@@ -1,0 +1,95 @@
+// spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"
+import { base58Encode, publicKey, verifyMessageSignature } from "@repo/platform/chain/solana"
+import { type PrizePot, type PrizeSolanaAttestation, type PrizeSolanaStep, prizeAttestation, prizeSolanaStep } from "@repo/settlement/client"
+import { call } from "../../platform/api.vibe"
+import { type SolanaConnection, connectSolana, solanaSignAndSend } from "../core/solana.vibe"
+import { solanaChainOf } from "../owner/solanaPlans.ts"
+import { PrizeWalletRefused, prizeWalletMessages } from "./prizeVault.vibe"
+import { type PrizeSolanaAction, reviewedStep, stepKey } from "./solanaPrizePlan.ts"
+
+export interface PrizeSolanaExtra {
+  readonly amount?: bigint
+  readonly batch?: number
+  readonly list?: PrizeSolanaAttestation
+}
+
+export interface PrizeSolanaSent {
+  readonly step: PrizeSolanaStep["step"]
+  readonly signature: string
+}
+
+const limitBytes = 64 * 1024
+const picksPrompts = 8
+const progressChecks = 20
+const progressSpacingMs = 3_000
+
+function refused(message: string) {
+  return new PrizeWalletRefused({ message })
+}
+
+effect function connected(walletId: number) {
+  const connection = connectSolana(walletId) catch effect (failure) => { throw refused(failure.message) }
+  return connection
+}
+
+effect function prepared(pot: PrizePot, connection: SolanaConnection, action: PrizeSolanaAction, extra: PrizeSolanaExtra) {
+  const body = {
+    wallet: connection.address,
+    action,
+    ...extra.amount === undefined ? {} : { amount: extra.amount.toString() },
+    ...extra.batch === undefined ? {} : { batch: extra.batch },
+  }
+  const answer = call(prizeSolanaStep, { params: { id: pot.id }, body }, { limitBytes }) catch effect (failure) => {
+    throw refused(failure._tag === "Refused" && failure.message !== "" ? failure.message : prizeWalletMessages.stepUnavailable)
+  }
+  return answer
+}
+
+effect function signed(pot: PrizePot, connection: SolanaConnection, action: PrizeSolanaAction, extra: PrizeSolanaExtra, answer: PrizeSolanaStep) {
+  const chain = solanaChainOf(pot.network)
+  const key = publicKey(connection.address)
+  const reviewed = reviewedStep(answer, { pot, action, wallet: connection.address, ...extra })
+  if (chain === undefined || key === undefined || reviewed === undefined) throw refused(prizeWalletMessages.mismatch)
+  const signature = solanaSignAndSend(connection, chain, reviewed.wire, Effect.void) catch effect (failure) => { throw refused(failure.message) }
+  if (!(try verifyMessageSignature(key, reviewed.message, signature))) throw refused(prizeWalletMessages.noSignature)
+  return { step: answer.step, signature: base58Encode(signature) } satisfies PrizeSolanaSent
+}
+
+export effect function solanaPrizeStep(walletId: number, pot: PrizePot, action: PrizeSolanaAction, extra: PrizeSolanaExtra) {
+  const connection = try connected(walletId)
+  const answer = try prepared(pot, connection, action, extra)
+  return try signed(pot, connection, action, extra, answer)
+}
+
+effect function signedList(pot: PrizePot, batch: number) {
+  const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes }) catch () => undefined
+  if (read === undefined || !("entries" in read) || read.kind !== "picks" || read.sequence !== batch) throw refused(prizeWalletMessages.invalidPicks)
+  return read
+}
+
+effect function nextStep(pot: PrizePot, connection: SolanaConnection, extra: PrizeSolanaExtra, sent: string) {
+  let check = 0
+  while (check < progressChecks) {
+    const answer = try prepared(pot, connection, "picks", extra)
+    if (stepKey(answer) !== sent) return answer
+    check += 1
+    try sleep(progressSpacingMs)
+  }
+  throw refused(prizeWalletMessages.invalidPicks)
+}
+
+export effect function solanaPicks<E>(walletId: number, pot: PrizePot, batch: number, onStep: (sent: PrizeSolanaSent) => void!E) {
+  const connection = try connected(walletId)
+  const list = try signedList(pot, batch)
+  const extra = { batch, list } satisfies PrizeSolanaExtra
+  let answer = try prepared(pot, connection, "picks", extra)
+  let prompts = 0
+  while (prompts < picksPrompts) {
+    const sent = try signed(pot, connection, "picks", extra, answer)
+    prompts += 1
+    try onStep(sent)
+    if (sent.step === "picks-commit") return sent
+    answer = try nextStep(pot, connection, extra, stepKey(answer))
+  }
+  throw refused(prizeWalletMessages.invalidPicks)
+}
