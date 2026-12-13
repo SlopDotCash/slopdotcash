@@ -279,6 +279,15 @@ test(
     expect(() => loadAssistantColdStateStrict(initial, [], [{ delivery: 0 }], undefined, undefined)).toThrow(
       CorruptStateError,
     );
+    expect(() =>
+      loadAssistantColdStateStrict(
+        initial,
+        [{ entry: JSON.stringify({ tag: "Submitted", page: "Genuine", amount: -5 }) }],
+        [],
+        undefined,
+        undefined,
+      ),
+    ).toThrow(CorruptStateError);
 
     const midTurn = {
       ...initial,
