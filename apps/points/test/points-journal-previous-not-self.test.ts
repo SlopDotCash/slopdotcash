@@ -32,3 +32,28 @@ it('reads a journal revision that follows another revision or none (spec/points/
 it('refuses a journal revision that follows itself (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(PointRevision)(revisionOf({ previous: digest }))).toBe(false);
 });
+
+const journalOf = (revisions: ReadonlyArray<Record<string, unknown>>) => ({
+  schemaVersion: "1",
+  ruleVersion: "slop-points-v1",
+  generatedAt: "2026-12-03T00:00:00.000Z",
+  coverage: [],
+  revisions,
+});
+
+it('reads a journal whose revisions follow the latest revision of their key (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
+  const first = revisionOf({});
+  const second = revisionOf({ id: "b".repeat(64), previous: digest });
+  expect(Schema.is(PointsJournal)(journalOf([first, second]))).toBe(true);
+});
+
+it('refuses a journal revision following no revision, another key, or a cycle (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
+  const first = revisionOf({});
+  const dangling = revisionOf({ id: "b".repeat(64), previous: "c".repeat(64) });
+  const otherKey = revisionOf({ id: "b".repeat(64), previous: digest, award: { ...revisionOf({}).award, key: "d".repeat(64) } });
+  const cycleA = revisionOf({ previous: "b".repeat(64) });
+  const cycleB = revisionOf({ id: "b".repeat(64), previous: digest });
+  expect(Schema.is(PointsJournal)(journalOf([dangling]))).toBe(false);
+  expect(Schema.is(PointsJournal)(journalOf([first, otherKey]))).toBe(false);
+  expect(Schema.is(PointsJournal)(journalOf([cycleA, cycleB]))).toBe(false);
+});
