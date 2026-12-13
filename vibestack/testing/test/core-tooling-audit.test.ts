@@ -24,6 +24,7 @@ import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
+import { expandOutItf } from "../../simulator.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
@@ -656,5 +657,14 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+});
+
+describe("simulator trace file naming (run274)", () => {
+  it("numbers the file name, not a dotted directory above it", () => {
+    expect(expandOutItf("traces.v2/out.itf.json", 1, true)).toBe("traces.v2/out1.itf.json");
+    expect(expandOutItf("out.itf.json", 2, true)).toBe("out2.itf.json");
+    expect(expandOutItf("dir/out", 3, true)).toBe("dir/out3");
+    expect(expandOutItf("traces.v2/out.itf.json", 1, false)).toBe("traces.v2/out.itf.json");
   });
 });
