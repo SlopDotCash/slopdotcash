@@ -24,7 +24,7 @@ export const ProgramScope = Schema.Struct({
   excludedFindings: Schema.optional(Schema.Array(Schema.String)),
   testingPermission: Schema.String,
   severityRubric: Schema.String,
-  lossDefinition: Schema.String,
+  lossDefinition: Schema.String.check(Schema.makeFilter((text: string) => text.trim() === text, { expected: "unpadded text" })),
 });
 
 export const ProgramTerms = Schema.Struct({
