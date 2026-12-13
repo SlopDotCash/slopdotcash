@@ -24,7 +24,7 @@ const Analysis = Schema.Struct({
   duplicateCaseIds: Schema.Array(Schema.String),
   rootCauseKey: Schema.NullOr(Schema.String),
   remediation: Schema.NullOr(Schema.String),
-});
+}).check(Schema.makeFilter((analysis: { readonly state: string; readonly summary: string | null; readonly proposedSeverity: string | null; readonly potentialLoss: string | null; readonly remediation: string | null }) => analysis.state !== "complete" || (analysis.summary !== null && analysis.proposedSeverity !== null && analysis.potentialLoss !== null && analysis.remediation !== null), { expected: "a complete analysis carrying its proposal" }));
 
 const AppealTriage = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
