@@ -17,6 +17,10 @@ it('a responsible account named twice is looked up once (spec/backend/access.md,
     uniqueAccountSelections([{ githubLogin: "alice", githubId: "41" }, { githubLogin: "alice", githubId: "42" }])?.length,
     2,
   )
+  assert.deepStrictEqual(
+    uniqueAccountSelections([{ githubLogin: "alice" }, { githubLogin: "alice", githubId: null }, { githubLogin: 'alice\n"41"' }, { githubLogin: "alice", githubId: "41" }])?.length,
+    4,
+  )
   assert.deepStrictEqual(uniqueAccountSelections(undefined), [])
   assert.deepStrictEqual(uniqueAccountSelections("alice"), undefined)
   assert.deepStrictEqual(uniqueAccountSelections([{ githubId: "41" }]), undefined)

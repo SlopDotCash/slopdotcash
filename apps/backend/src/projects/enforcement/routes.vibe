@@ -87,7 +87,7 @@ export function uniqueAccountSelections(value: unknown): ReadonlyArray<AccountSe
     if (typeof selected !== "object" || selected === null) return undefined
     const { githubLogin: login, githubId } = selected as { readonly githubLogin?: unknown; readonly githubId?: unknown }
     if (typeof login !== "string") return undefined
-    const key = `${login.toLowerCase()}\n${githubId === undefined ? "" : JSON.stringify(githubId)}`
+    const key = JSON.stringify([login.toLowerCase(), githubId === undefined ? ["absent"] : ["present", githubId]])
     if (seen.has(key)) continue
     seen.add(key)
     selections.push({ login, githubId })
