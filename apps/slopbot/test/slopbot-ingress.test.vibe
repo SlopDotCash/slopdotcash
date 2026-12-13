@@ -208,6 +208,42 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     })
   })
 
+  it.effect('A delivery about a pull request that is still open queues no value request, and its close, a reopen or a delivery after it closed does (spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope")', () => effect {
+    const area = try Area
+    try prepared(area)
+    const stated = (action: string, number: number, state: string) => {
+      const event = pullEvent(action, "ada/widgets", 7001, number)
+      return { ...event, pull_request: { ...event.pull_request, state } }
+    }
+    const commented = (number: number, state: string) => ({
+      action: "created",
+      installation: { id: 9100 },
+      repository: repository("ada/widgets", 7001),
+      sender: { id: 77, type: "User" },
+      issue: { number, state, pull_request: { url: `https://api.github.com/repos/ada/widgets/pulls/${number}` } },
+      comment: { id: 5000 + number, body: "Looks right to me." },
+    })
+    const reviewed = (number: number, state: string) => ({ ...stated("submitted", number, state), review: { id: 6000 + number, state: "approved" } })
+    try delivered(area, "pull_request", stated("synchronize", 41, "open"), { deliveryId: "v-open-push" })
+    try delivered(area, "pull_request", stated("edited", 42, "open"), { deliveryId: "v-open-edit" })
+    try delivered(area, "issue_comment", commented(43, "open"), { deliveryId: "v-open-comment" })
+    try delivered(area, "pull_request_review", reviewed(44, "open"), { deliveryId: "v-open-review" })
+    try delivered(area, "pull_request_review_comment", { ...stated("created", 45, "open"), comment: { id: 7045, body: "Nit." } }, { deliveryId: "v-open-line" })
+    try delivered(area, "pull_request", stated("closed", 46, "closed"), { deliveryId: "v-closed" })
+    try delivered(area, "issue_comment", commented(47, "closed"), { deliveryId: "v-closed-comment" })
+    try delivered(area, "pull_request_review", reviewed(48, "closed"), { deliveryId: "v-closed-review" })
+    try delivered(area, "pull_request", stated("reopened", 49, "open"), { deliveryId: "v-reopened" })
+    try delivered(area, "pull_request", pullEvent("synchronize", "ada/widgets", 7001, 50), { deliveryId: "v-unstated" })
+    const values = try area.sql("SELECT delivery_id, pull_request_number FROM slopbot_value_requests WHERE delivery_id LIKE 'v-%' ORDER BY delivery_id")
+    try same(values, [
+      { delivery_id: "v-closed", pull_request_number: 46 },
+      { delivery_id: "v-closed-comment", pull_request_number: 47 },
+      { delivery_id: "v-closed-review", pull_request_number: 48 },
+      { delivery_id: "v-reopened", pull_request_number: 49 },
+      { delivery_id: "v-unstated", pull_request_number: 50 },
+    ])
+  })
+
   it.effect('A failed lookup or queue send releases the receipt, and a pinned reopen source survives and refuses a changed source (spec/slopbot/webhookDelivery.md, "Story: Recover an uncertain queue submission without changing source authority"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/webhookDelivery.md, "An ordinary pending receipt does not claim exclusive execution")', () => effect {
     const area = try Area
     try prepared(area)
