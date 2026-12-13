@@ -180,15 +180,27 @@ effect function synthetic(profiles: Profiles) {
   if (failed) throw new VettingReviewQualificationFailed({ message: "A synthetic case did not meet its expectation" })
 }
 
-export effect function vettingReviewQualification(args: ReadonlyArray<string>) {
-  const at = (flag: string) => {
-    const index = args.indexOf(flag)
-    return index >= 0 ? args[index + 1] : undefined
+export function vettingReviewArgs(args: ReadonlyArray<string>): { readonly repository: string; readonly commit: string } | undefined | null {
+  if (args.length === 0) return undefined
+  if (args.length !== 4) return null
+  const values = new Map<string, string>()
+  for (let index = 0; index < args.length; index += 2) {
+    const flag = args[index]
+    const value = args[index + 1]
+    if ((flag !== "--repository" && flag !== "--commit") || value === undefined || values.has(flag)) return null
+    values.set(flag, value)
   }
-  const repository = at("--repository")
-  const commit = at("--commit")
-  const replay = repository !== undefined || commit !== undefined
-  if (replay && (repository === undefined || commit === undefined || !/^[0-9a-f]{40}$/u.test(commit))) throw new VettingReviewQualificationFailed({ message: usage })
+  const repository = values.get("--repository")
+  const commit = values.get("--commit")
+  return repository !== undefined && commit !== undefined && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository) && /^[0-9a-f]{40}$/u.test(commit) ? { repository, commit } : null
+}
+
+export effect function vettingReviewQualification(args: ReadonlyArray<string>) {
+  const parsed = vettingReviewArgs(args)
+  if (parsed === null) throw new VettingReviewQualificationFailed({ message: usage })
+  const repository = parsed?.repository
+  const commit = parsed?.commit
+  const replay = parsed !== undefined
   const { apiKey, profiles } = try pinned()
   provide providers({ surplus: { apiKey }, timeoutMs: 600_000, maxReplyBytes }) {
     if (replay && repository !== undefined && commit !== undefined) {

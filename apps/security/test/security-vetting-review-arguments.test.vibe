@@ -1,0 +1,20 @@
+// spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"
+import { assert, it } from "@effect/vitest"
+import { vettingReviewArgs } from "../src/qualification/vettingReview.vibe"
+
+const commit = "a".repeat(40)
+
+it('vetting review qualification refuses arguments it does not name (spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist")', () => {
+  assert.deepStrictEqual(vettingReviewArgs([]), undefined)
+  assert.deepStrictEqual(vettingReviewArgs(["--commit", commit, "--repository", "owner/repo"]), { repository: "owner/repo", commit })
+  assert.deepStrictEqual(
+    [
+      ["--repository", "owner/repo", "--commit", commit, "--unknown", "x"],
+      ["--repository", "owner/repo", "--repository", "other/repo", "--commit", commit],
+      ["--repository", "--commit", commit],
+      ["--repository", "not a repo", "--commit", commit],
+      ["extra"],
+    ].map((args) => vettingReviewArgs(args)),
+    [null, null, null, null, null],
+  )
+})
