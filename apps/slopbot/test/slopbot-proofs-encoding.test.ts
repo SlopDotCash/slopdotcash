@@ -32,7 +32,7 @@ describe("slopbot proof encoding helpers", () => {
   });
 });
 
-describe('replayed stored answers (spec/slopbot/valueRequests.md, "A value job\'s GitHub read reuses a stored answer only when GitHub confirms it unchanged")', () => {
+describe("replayed stored answers (spec/slopbot/valueRequests.md, \"A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged\")", () => {
   it("replays a bodiless status without handing the Response constructor a body", () => {
     const request = HttpClientRequest.get("https://api.github.com/repos/acme/widget");
     expect(replayedAnswer(request, 304, {}, new Uint8Array([1])).status).toBe(304);
