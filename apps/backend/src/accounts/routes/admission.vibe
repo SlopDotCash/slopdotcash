@@ -47,6 +47,12 @@ function extraOrigins(configured: string | undefined): ReadonlyArray<string> {
   return configured !== undefined && (stagingOrigins.includes(configured) || localDevelopmentOrigin(configured)) ? [configured] : []
 }
 
+export function configuredXClient(secretText: string, clientId: string, clientSecret: string): XClient | undefined {
+  return secretText.length >= 32 && clientId !== "" && clientSecret !== ""
+    ? { clientId, clientSecret: Redacted.make(clientSecret) }
+    : undefined
+}
+
 export function accountSettings(vars: AccountVars) {
   return Layer.effect(AccountSettings, effect {
     const tier = try tierOf(vars.SLOP_ENVIRONMENT)
@@ -57,7 +63,7 @@ export function accountSettings(vars: AccountVars) {
       browserOrigins: new Set([...(tier === "local" ? [] : deploymentOrigins(tier).browserOrigins), ...extraOrigins(vars.PAYMENTS_ALLOWED_ORIGIN)]),
       limiterSecret: secretText.length >= 32 ? Redacted.make(secretText) : undefined,
       pkceKey: Redacted.make(try challengeOf(`slop-x-pkce:${secretText}`)),
-      x: clientId !== "" && clientSecret !== "" ? { clientId, clientSecret: Redacted.make(clientSecret) } : undefined,
+      x: configuredXClient(secretText, clientId, clientSecret),
       identity: vars.SLOP_IDENTITY,
       notify: vars.SLOP_NOTIFY,
     } satisfies AccountSettings.Shape
